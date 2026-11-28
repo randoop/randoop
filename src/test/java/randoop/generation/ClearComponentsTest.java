@@ -142,6 +142,28 @@ public class ClearComponentsTest {
     assertNull(selector.getWeight(generated));
   }
 
+  /** A selector reports whether it has stored data since the last clear. */
+  @Test
+  public void selectorsReportDataSinceClear() {
+    Sequence seed = Sequence.createSequenceForPrimitive(1);
+    Sequence candidate = Sequence.createSequenceForPrimitive(2);
+    SIList<Sequence> candidates = SIList.from(Arrays.asList(seed, candidate));
+
+    SmallTestsSequenceSelection smallTests = new SmallTestsSequenceSelection();
+    assertFalse(smallTests.hasDataSinceClear());
+    smallTests.selectInputSequence(candidates);
+    assertTrue(smallTests.hasDataSinceClear());
+    smallTests.componentsCleared(Collections.singleton(seed));
+    assertFalse(smallTests.hasDataSinceClear());
+
+    OrienteeringSelection orienteering = new OrienteeringSelection(Collections.singleton(seed));
+    assertFalse(orienteering.hasDataSinceClear());
+    orienteering.selectInputSequence(candidates);
+    assertTrue(orienteering.hasDataSinceClear());
+    orienteering.componentsCleared(Collections.singleton(seed));
+    assertFalse(orienteering.hasDataSinceClear());
+  }
+
   /**
    * After a clear, sequences created before the clear can be created again to rebuild the component
    * set, but are not output as tests again.

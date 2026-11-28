@@ -83,8 +83,8 @@ public class ForwardGenerator extends AbstractGenerator {
    * clear, and clearing it again would only discard the duplicate tracking in {@link
    * #sequencesSinceClear} and restore {@link #removedParameterlessOperations}. (If {@link
    * #sequencesSinceClear} is non-empty, then clearing it frees memory, so {@link #step} clears it
-   * when memory is low.) (The demand-driven secondary pool, which a clear also empties, is tracked
-   * separately; see {@link #step}.)
+   * when memory is low.) (The demand-driven secondary pool and the input selector's data, which a
+   * clear also discards, are tracked separately; see {@link #step}.)
    */
   private int numComponentsAfterClear = -1;
 
@@ -261,9 +261,15 @@ public class ForwardGenerator extends AbstractGenerator {
     // The secondary pool of demand-driven input creation is empty immediately after a clear.  It
     // can grow while the component set does not, so consider it when checking memory use.
     boolean secondaryPoolChanged = componentManager.numSecondarySequences() != 0;
+    // The input selector may store data about candidates (such as fresh helper sequences) even
+    // when an attempt creates no sequence.
+    boolean selectorChanged = inputSequenceSelector.hasDataSinceClear();
     if (componentsChanged && numComponents >= GenInputsAbstract.clear) {
       clearComponents();
-    } else if ((componentsChanged || secondaryPoolChanged || !sequencesSinceClear.isEmpty())
+    } else if ((componentsChanged
+            || secondaryPoolChanged
+            || selectorChanged
+            || !sequencesSinceClear.isEmpty())
         && SystemPlume.usedMemory(false) > GenInputsAbstract.clear_memory
         && SystemPlume.usedMemory(true) > GenInputsAbstract.clear_memory) {
       clearComponents();
