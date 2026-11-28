@@ -1,5 +1,6 @@
 package randoop.types;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -24,6 +25,9 @@ public class MemberClassOfParameterizedTypeTest {
 
     /** Another non-generic member class of a generic class. */
     class Other {}
+
+    /** A non-generic member class of a generic class, whose superclass is a member class. */
+    class InnerSub extends Inner {}
   }
 
   /**
@@ -140,5 +144,14 @@ public class MemberClassOfParameterizedTypeTest {
     assertFalse(new EagerReferenceBound(integerList).isLowerBound(inner, empty));
     assertFalse(new EagerReferenceBound(inner).isUpperBound(integerList, empty));
     assertFalse(integerList.isSubtypeOfOrEqualTo(inner));
+  }
+
+  @Test
+  public void testSuperclassOfGenericFormMemberClass() {
+    ClassOrInterfaceType innerSub = ClassOrInterfaceType.forClass(Outer.InnerSub.class);
+    ClassOrInterfaceType inner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+
+    assertEquals(inner, innerSub.getSuperclass());
+    assertTrue(innerSub.isSubtypeOfOrEqualTo(inner));
   }
 }
