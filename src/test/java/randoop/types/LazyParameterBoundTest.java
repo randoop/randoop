@@ -314,6 +314,42 @@ public class LazyParameterBoundTest {
   }
 
   /**
+   * A type parameter whose bound is an array of a type parameter that is bounded by another.
+   *
+   * @param <F> the bound of {@code T}
+   * @param <T> the component type of the bound of {@code A}
+   * @param <A> the type parameter whose bound is {@code T[]}
+   */
+  static class ArrayOfBoundedVariable<F, T extends F, A extends T[]> {}
+
+  /**
+   * A class whose type parameter is bounded by {@code CharSequence}.
+   *
+   * @param <E> a type parameter bounded by {@code CharSequence}
+   */
+  static class CharSequenceBounded<E extends CharSequence> {}
+
+  /**
+   * A type variable that the substitution maps a type variable in the bound to keeps its own bound,
+   * not the substituted bound of the type variable that it replaces.
+   */
+  @Test
+  public void testLowerBoundKeepsBoundOfReplacementVariable() {
+    java.lang.reflect.TypeVariable<?>[] parameters =
+        ArrayOfBoundedVariable.class.getTypeParameters();
+    // T[]
+    LazyParameterBound bound = new LazyParameterBound(parameters[2].getBounds()[0]);
+    TypeVariable f = TypeVariable.forType(parameters[0]);
+    TypeVariable t = TypeVariable.forType(parameters[1]);
+    TypeVariable e = TypeVariable.forType(CharSequenceBounded.class.getTypeParameters()[0]);
+    ReferenceType charSequenceType = ReferenceType.forClass(CharSequence.class);
+    // T := E, F := Number.  The bound is E[], where E is bounded by CharSequence, not by Number.
+    Substitution substitution =
+        new Substitution(t, e).extend(new Substitution(f, ReferenceType.forClass(Number.class)));
+    assertTrue(bound.isLowerBound(ArrayType.ofComponentType(charSequenceType), substitution));
+  }
+
+  /**
    * A type parameter whose bound contains, in a type argument, an array of the type parameter, and
    * another type parameter.
    *

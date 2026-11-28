@@ -42,6 +42,21 @@ public class InstantiatedTypeTest {
     /** A non-generic member class, unrelated to {@link A}. */
     class B {}
 
+    /**
+     * A generic member class whose superclass is a non-generic member class.
+     *
+     * @param <C> the type parameter
+     */
+    class ChildOfA<C> extends A {}
+
+    /**
+     * A generic member class whose superclass is a raw generic member class.
+     *
+     * @param <R> the type parameter
+     */
+    @SuppressWarnings("rawtypes") // tests a raw superclass
+    class RawInnerChild<R> extends Inner {}
+
     /** A non-generic member class that has a generic member class. */
     class Middle {
       /**
@@ -130,6 +145,51 @@ public class InstantiatedTypeTest {
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
   }
 
+  /**
+   * An instantiated type whose superclass is a non-generic member class, such as {@code
+   * Outer<String>.A}, instantiates a goal type that is that member class with a generic enclosing
+   * type, such as {@code Outer<T>.A}.
+   */
+  @Test
+  public void getInstantiatingSubstitutionNonGenericMemberSuperclassTest() {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType childOfA =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.ChildOfA.class);
+    // Outer<String>.ChildOfA<Integer>, whose superclass is Outer<String>.A
+    InstantiatedType receiver = childOfA.instantiate(JavaTypes.STRING_TYPE, integerType);
+    // Outer<T>.A
+    ClassOrInterfaceType a = ClassOrInterfaceType.forClass(Outer.A.class);
+    assertTrue(a instanceof NonParameterizedType);
+    TypeVariable outerParameter =
+        ((GenericClassType) ClassOrInterfaceType.forClass(Outer.class)).getTypeParameters().get(0);
+    Substitution substitution = receiver.getInstantiatingSubstitution(a);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+
+    // Outer<Long>.A
+    ClassOrInterfaceType aOfLong =
+        a.substitute(new Substitution(outerParameter, ReferenceType.forClass(Long.class)));
+    assertNull(receiver.getInstantiatingSubstitution(aOfLong));
+  }
+
+  /**
+   * A type whose superclass is raw, such as raw {@code Inner}, does not instantiate a goal type
+   * that has type arguments, such as {@code Outer<T>.Inner<Integer>}.
+   */
+  @Test
+  public void getInstantiatingSubstitutionRawMemberSuperclassTest() {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType rawInnerChild =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.RawInnerChild.class);
+    // Outer<String>.RawInnerChild<Integer>, whose superclass is raw Inner
+    InstantiatedType receiver = rawInnerChild.instantiate(JavaTypes.STRING_TYPE, integerType);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    // Outer<T>.Inner<Integer>
+    InstantiatedType goal =
+        inner.substitute(new Substitution(inner.getTypeParameters().get(1), integerType));
+    assertNull(receiver.getInstantiatingSubstitution(goal));
+  }
+
   /** A field whose type is a reflected member type, with an owner that has no type parameters. */
   @SuppressWarnings("UnusedVariable")
   private Outer<String>.Middle.Deep<Integer> reflectedDeep;
@@ -148,17 +208,17 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a member class of a generic member class of {@code Outer<String>}. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<String>.GenericMiddle<Integer>.Leaf stringOuterLeaf;
 
   /** A field of the same type as {@link #stringOuterLeaf}. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<String>.GenericMiddle<Integer>.Leaf stringOuterLeaf2;
 
   /**
    * A field whose type differs from that of {@link #stringOuterLeaf} only in the outermost type.
    */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<Long>.GenericMiddle<Integer>.Leaf longOuterLeaf;
 
   /**
@@ -287,6 +347,31 @@ public class InstantiatedTypeTest {
     assertEquals(fromReflection, fromInstantiation);
     assertEquals(fromInstantiation, fromReflection);
     assertEquals(fromReflection.hashCode(), fromInstantiation.hashCode());
+  }
+
+  /**
+   * An owner type in declaration form, such as {@code Outer<T>}, is the same whether it is
+   * represented by the generic class, as from reflection, or by an instantiated type, as from a
+   * substitution. An owner that has a copy of {@code T} with another bound differs.
+   */
+  @Test
+  public void areIdenticalDeclarationFormOwnersTest() throws NoSuchFieldException {
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable t = inner.getTypeParameters().get(0);
+    // Outer<T>.Inner<String>, whose enclosing type is the GenericClassType for Outer.
+    ReferenceType fromReflection =
+        (ReferenceType) Type.forType(Outer.class.getDeclaredField("innerOfString").getGenericType());
+    // Outer<T>.Inner<String>, whose enclosing type is an InstantiatedType.
+    InstantiatedType fromInstantiation = inner.instantiate(t, JavaTypes.STRING_TYPE);
+    assertTrue(TypeVariable.areIdentical(fromReflection, fromInstantiation));
+    assertTrue(TypeVariable.areIdentical(fromInstantiation, fromReflection));
+
+    TypeVariable boundedCopy =
+        t.createCopyWithBounds(
+            t.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.STRING_TYPE));
+    InstantiatedType withBoundedCopy = inner.instantiate(boundedCopy, JavaTypes.STRING_TYPE);
+    assertFalse(TypeVariable.areIdentical(fromReflection, withBoundedCopy));
+    assertFalse(TypeVariable.areIdentical(withBoundedCopy, fromReflection));
   }
 
   @Test

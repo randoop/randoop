@@ -34,8 +34,8 @@ public class Substitution {
 
   /**
    * The type variables that occur in a type that this substitution maps a different type variable
-   * to; null if not yet computed. Use {@link #getReplacementVariables()} instead of reading this
-   * field.
+   * to; null if not yet computed, or if a replacement contains a capture variable, whose bounds can
+   * change. Use {@link #getReplacementVariables()} instead of reading this field.
    */
   private @Nullable Set<TypeVariable> replacementVariables = null;
 
@@ -318,7 +318,9 @@ public class Substitution {
     // type variable by a different type (or by a distinct copy of it), and the result does.
     if (!oldIsReplacement && !isIdentityEntry(parameter, argument)) {
       Set<TypeVariable> oldReplacementVariables = replacementVariables;
-      if (oldReplacementVariables != null) {
+      // As in getReplacementVariables, the cache is not kept for a replacement that contains a
+      // capture variable, whose bounds can change.
+      if (oldReplacementVariables != null && !argument.hasCaptureVariable()) {
         Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
         newReplacementVariables.addAll(argument.getTypeParameters());
         result.replacementVariables = newReplacementVariables;
@@ -425,12 +427,22 @@ public class Substitution {
     Set<TypeVariable> result = replacementVariables;
     if (result == null) {
       result = new HashSet<>();
+      // CaptureTypeVariable.convert can change the bounds of a capture variable after this
+      // substitution is created, which changes the type variables that occur in a replacement that
+      // contains it.  So the result is not cached in that case.
+      boolean cacheable = true;
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         if (!isIdentityEntry(entry.getKey(), entry.getValue())) {
-          result.addAll(entry.getValue().getTypeParameters());
+          ReferenceType replacement = entry.getValue();
+          result.addAll(replacement.getTypeParameters());
+          if (replacement.hasCaptureVariable()) {
+            cacheable = false;
+          }
         }
       }
-      replacementVariables = result;
+      if (cacheable) {
+        replacementVariables = result;
+      }
     }
     return result;
   }

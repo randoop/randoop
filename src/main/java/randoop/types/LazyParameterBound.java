@@ -559,12 +559,15 @@ class LazyParameterBound extends ParameterBound {
       // The bound has no type variable, so no substitution changes it.
       return ReferenceType.forType(boundType).isSubtypeOfOrEqualTo(argType);
     }
-    // Compare the converted bound, in which each type variable is the one in this bound, so that
-    // the comparison applies the substitution exactly once.  Applying the substitution first, and
-    // then again in the comparison, would replace a type variable that the substitution put in the
-    // bound:  for `T[]` with `T := W` and `W := Integer`, it would compare Integer[], not W[].
-    ReferenceBound converted = toReferenceBound();
-    return converted != null && converted.isLowerBound(argType, substitution);
+    // Apply the substitution to this bound, rather than comparing the converted bound with the
+    // substitution.  Substituting into the converted bound would replace a type variable by a copy
+    // of the replacement type variable with the substituted bounds of the original:  for `T[]` with
+    // `T extends F`, `T := E`, and `F := Number`, where `E extends Integer`, it would compare E[]
+    // with E bounded by Number rather than by Integer.  As in isUpperBound(Type, Substitution), the
+    // comparison does not apply the substitution again to a type variable that the substitution put
+    // in the bound:  for `T[]` with `T := W` and `W := Integer`, it compares W[], not Integer[].
+    ParameterBound b = substituteWithUnknowns(substitution);
+    return b != null && b.isLowerBound(argType, withoutReplacingTypeVariablesOf(b, substitution));
   }
 
   @Override

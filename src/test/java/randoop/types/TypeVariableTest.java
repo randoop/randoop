@@ -3494,14 +3494,14 @@ public class TypeVariableTest {
    * @param <K> a type parameter
    * @param <V> a type parameter whose bound mentions {@code K}
    * @param <T> a type parameter whose bound mentions {@code V} and {@code
-   *     OuterWithMemberClass<K>.Inner}
+   *     NonGenericInnerOuter<K>.Inner}
    */
   static class BoundWithMemberClassOfVariable<
-      K, V extends Map<K, V>, T extends Map<V, OuterWithMemberClass<K>.Inner>> {}
+      K, V extends Map<K, V>, T extends Map<V, NonGenericInnerOuter<K>.Inner>> {}
 
   /**
    * A substitution for {@code K} applies to the owner type of a non-generic member class in the
-   * bound of {@code T}, giving {@code OuterWithMemberClass<String>.Inner}.
+   * bound of {@code T}, giving {@code NonGenericInnerOuter<String>.Inner}.
    */
   @Test
   public void testSubstitutionReachesOwnerOfMemberClass() throws NoSuchFieldException {
@@ -3543,11 +3543,35 @@ public class TypeVariableTest {
             new Substitution(first, ClassOrInterfaceType.forClass(Integer.class))));
   }
 
+  /** A field whose type arguments are unbounded wildcards. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  SecondBoundedByFirst<?, ?> unboundedPairField;
+
+  /**
+   * A substitution that maps only capture variables can map the capture variable that bounds
+   * another to a type variable. That type variable is fixed, so a type is within the bound only if
+   * it is a subtype of that type variable.
+   */
+  @Test
+  public void testCaptureOnlySubstitutionToTypeVariableIsFixed() throws NoSuchFieldException {
+    InstantiatedType capturedType = capturedFieldType("unboundedPairField");
+    TypeVariable first = typeArgument(capturedType, 0);
+    TypeVariable second = typeArgument(capturedType, 1);
+    // An unbounded type parameter.
+    TypeVariable e = typeParameter(MemberClassOfVariableBound.class, 0);
+    ReferenceType integerType = ClassOrInterfaceType.forClass(Integer.class);
+    assertFalse(second.canBeInstantiatedBy(integerType, new Substitution(first, e)));
+    assertTrue(
+        second.canBeInstantiatedBy(
+            integerType, new Substitution(first, ClassOrInterfaceType.forClass(Number.class))));
+  }
+
   /**
    * A class that is comparable to its own instantiations.
    *
    * @param <P> a type parameter
    */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // only its type is used
   static class ComparableParent<P> implements Comparable<ComparableParent<P>> {
     @Override
     public int compareTo(ComparableParent<P> other) {
@@ -3586,16 +3610,16 @@ public class TypeVariableTest {
    * mentions the other.
    *
    * @param <K> a type parameter
-   * @param <T> a type parameter bounded by {@code OuterWithMemberClass<K>.Inner}
+   * @param <T> a type parameter bounded by {@code NonGenericInnerOuter<K>.Inner}
    */
-  static class MemberClassOfVariableBound<K, T extends OuterWithMemberClass<K>.Inner> {}
+  static class MemberClassOfVariableBound<K, T extends NonGenericInnerOuter<K>.Inner> {}
 
-  /** A field of type {@code OuterWithMemberClass<Integer>.Inner}. */
+  /** A field of type {@code NonGenericInnerOuter<Integer>.Inner}. */
   @SuppressWarnings("UnusedVariable") // the field is read reflectively
-  OuterWithMemberClass<Integer>.Inner integerInnerField;
+  NonGenericInnerOuter<Integer>.Inner integerInnerField;
 
   /**
-   * The bound {@code OuterWithMemberClass<K>.Inner} depends on {@code K}, and it is checked with
+   * The bound {@code NonGenericInnerOuter<K>.Inner} depends on {@code K}, and it is checked with
    * the type for {@code K}.
    */
   @Test

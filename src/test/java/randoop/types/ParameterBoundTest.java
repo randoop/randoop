@@ -1371,7 +1371,7 @@ public class ParameterBoundTest {
    * @param <T> a type parameter bounded by {@code Outer<T>.Inner<String>}
    */
   @SuppressWarnings("unused")
-  private static class OwnerRecursiveBound<T extends Outer<T>.Inner<String>> {}
+  private static class OwnerTypeVariableBound<T extends Outer<T>.Inner<String>> {}
 
   /**
    * A class whose second type parameter has a bound with a fixed owner type, and with a type
@@ -1417,7 +1417,7 @@ public class ParameterBoundTest {
   public void testBoundWithVariableInOwnerType() {
     // Creating the type parameter does not recurse forever through the owner type of its bound.
     TypeVariable t =
-        GenericClassType.forClass(OwnerRecursiveBound.class).getTypeParameters().get(0);
+        GenericClassType.forClass(OwnerTypeVariableBound.class).getTypeParameters().get(0);
     ParameterBound bound = t.getUpperTypeBound();
     assertTrue(bound instanceof LazyParameterBound);
     Substitution stringSubstitution = new Substitution(t, JavaTypes.STRING_TYPE);
@@ -1799,5 +1799,7 @@ public class ParameterBoundTest {
     GenericClassType inner =
         (GenericClassType) ClassOrInterfaceType.forClass(PlainOuter.GenericInner.class);
     assertEquals(inner.instantiate(JavaTypes.STRING_TYPE), converted);
+    // InstantiatedType.equals does not distinguish a missing enclosing type from a non-generic one.
+    assertEquals(ClassOrInterfaceType.forClass(PlainOuter.class), converted.enclosingType);
   }
 }

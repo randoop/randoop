@@ -509,6 +509,26 @@ public abstract class TypeVariable extends ParameterType {
     // is not fixed.  A fixed type variable, such as one that the substitution put in the bound or a
     // type parameter of an enclosing class, stands for itself:  for `<K, V extends K>` with `K`
     // mapped to a type variable `U`, `String` is not known to be a subtype of `U`.
+    //
+    // A type variable that the substitution put in the bound, in place of the bound's own type
+    // variable, is fixed even if the substitution maps only capture variables, so that
+    // instantiatesTypeParameters() is false:  for captures `C1` and `C2 extends C1` with `C1 := E`,
+    // Integer is within the bound of C2 only if it is a subtype of E.  EagerReferenceBound treats a
+    // type variable as unknown for a substitution that instantiates no type parameter, so the types
+    // are compared directly.  With such a substitution, Subtyping treats every type variable as
+    // fixed.
+    TypeVariable boundVariable =
+        bound instanceof ReferenceBound
+            ? (TypeVariable) ((ReferenceBound) bound).getBoundType()
+            : bound.getTypeParameters().get(0);
+    if (!substitution.instantiatesTypeParameters()
+        && boundVariable.getSubstitutedType(substitution) != null) {
+      Substitution comparisonSubstitution =
+          withoutReplacing(Collections.singletonList(variable), substitution);
+      return isUpperBound
+          ? Subtyping.isSubtypeOrEqual(otherType, variable, comparisonSubstitution)
+          : Subtyping.isSubtypeOrEqual(variable, otherType, comparisonSubstitution);
+    }
     Substitution completeSubstitution =
         substitution.extendWithIdentity(Collections.singletonList(variable));
     if (substitution.instantiatesTypeParameters() && !completeSubstitution.isUnknown(variable)) {
@@ -854,31 +874,68 @@ public abstract class TypeVariable extends ParameterType {
       return ((TypeVariable) type1).isIdenticalTo((TypeVariable) type2);
     }
     if (type1 instanceof ClassOrInterfaceType && type2 instanceof ClassOrInterfaceType) {
-      ClassOrInterfaceType classType1 = (ClassOrInterfaceType) type1;
-      ClassOrInterfaceType classType2 = (ClassOrInterfaceType) type2;
-      // Compare the enclosing types by identity, as the type arguments are compared below.
-      // InstantiatedType.equals compares the enclosing types only by `equals`.
-      if (classType1.isMemberClass() != classType2.isMemberClass()) {
-        return false;
-      }
-      if (classType1.isMemberClass()
-          && classType2.isMemberClass()
-          && !areIdentical(classType1.enclosingType, classType2.enclosingType)) {
-        return false;
-      }
-      List<TypeArgument> arguments1 = classType1.getTypeArguments();
-      List<TypeArgument> arguments2 = classType2.getTypeArguments();
-      if (arguments1.size() != arguments2.size()) {
-        return false;
-      }
-      for (int i = 0; i < arguments1.size(); i++) {
-        if (!areIdentical(arguments1.get(i), arguments2.get(i))) {
-          return false;
-        }
-      }
-      return true;
+      return haveIdenticalStructure((ClassOrInterfaceType) type1, (ClassOrInterfaceType) type2);
     }
     return areIdentical(type1.getTypeParameters(), type2.getTypeParameters());
+  }
+
+  /**
+   * Returns true if the given class or interface types, which are of the same class, have
+   * identical enclosing types and type arguments, as determined by {@link
+   * #areIdentical(ReferenceType, ReferenceType)}.
+   *
+   * @param classType1 a class or interface type
+   * @param classType2 a class or interface type of the same class as {@code classType1}
+   * @return true if the enclosing types and type arguments of the types are identical
+   */
+  private static boolean haveIdenticalStructure(
+      ClassOrInterfaceType classType1, ClassOrInterfaceType classType2) {
+    // Compare the enclosing types by identity, as the type arguments are compared below.
+    // InstantiatedType.equals compares the enclosing types only by `equals`.
+    if (classType1.isMemberClass() != classType2.isMemberClass()) {
+      return false;
+    }
+    if (classType1.isMemberClass()
+        && classType2.isMemberClass()
+        && !areIdenticalEnclosingTypes(classType1.enclosingType, classType2.enclosingType)) {
+      return false;
+    }
+    List<TypeArgument> arguments1 = classType1.getTypeArguments();
+    List<TypeArgument> arguments2 = classType2.getTypeArguments();
+    if (arguments1.size() != arguments2.size()) {
+      return false;
+    }
+    for (int i = 0; i < arguments1.size(); i++) {
+      if (!areIdentical(arguments1.get(i), arguments2.get(i))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns true if the given enclosing types are identical, as determined by {@link
+   * #areIdentical(ReferenceType, ReferenceType)}. Also returns true if one is the {@link
+   * GenericClassType} of a class and the other is an {@link InstantiatedType} of the same class
+   * whose type arguments are identical to the type parameters of the class. Both represent the
+   * owner type in declaration form, such as {@code Outer<T>} for {@code Outer<T>.Inner<Integer>}:
+   * reflection gives the former, and a substitution converts it to the latter. A copy of {@code T}
+   * with other bounds is not identical to {@code T}, so an owner that contains it differs.
+   *
+   * @param enclosing1 an enclosing type
+   * @param enclosing2 an enclosing type
+   * @return true if the enclosing types are identical
+   */
+  private static boolean areIdenticalEnclosingTypes(
+      ClassOrInterfaceType enclosing1, ClassOrInterfaceType enclosing2) {
+    boolean genericAndInstantiated =
+        (enclosing1 instanceof GenericClassType && enclosing2 instanceof InstantiatedType)
+            || (enclosing1 instanceof InstantiatedType && enclosing2 instanceof GenericClassType);
+    if (genericAndInstantiated) {
+      return enclosing1.getRuntimeClass().equals(enclosing2.getRuntimeClass())
+          && haveIdenticalStructure(enclosing1, enclosing2);
+    }
+    return areIdentical(enclosing1, enclosing2);
   }
 
   /**

@@ -518,7 +518,11 @@ public class InstantiatedType extends ParameterizedType {
       return null;
     }
     // TODO: Why is this test so late, after expensive computation?
-    if (goalType instanceof GenericClassType) {
+    // A generic NonParameterizedType goal is a member class of a generic class, such as
+    // Outer<X>.Base.  The superclass method has matched the enclosing type of the supertype of this
+    // type that is of the goal's class, as for Outer<String>.Child<Integer> where Child<U> extends
+    // Base, and returned null if it does not match.
+    if (goalType instanceof GenericClassType || goalType instanceof NonParameterizedType) {
       return substitution;
     }
     return null;

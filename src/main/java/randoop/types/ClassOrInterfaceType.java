@@ -503,6 +503,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // type.  For a generic class goal type, the matching supertype, below, determines the
       // substitution of the goal's own type arguments.
       if (!sameType(memberSupertype, this) && !(goalType instanceof GenericClassType)) {
+        // A raw supertype, as for `Derived<D> extends Owner.Base` (raw), binds none of the type
+        // arguments of an instantiated goal type such as Owner.Base<X>.  The delegated call would
+        // see the same class and return a substitution that does not bind X.
+        if (memberSupertype.isRawtype() && goalType instanceof InstantiatedType) {
+          return null;
+        }
         return memberSupertype.getInstantiatingSubstitution(goalType);
       }
       if (memberSupertype.isMemberClass()) {
