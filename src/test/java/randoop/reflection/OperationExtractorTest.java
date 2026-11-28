@@ -20,6 +20,7 @@ import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedOperation;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.GenericClassType;
 import randoop.types.JavaTypes;
 import randoop.types.ReferenceType;
 import randoop.types.Substitution;
@@ -225,6 +226,16 @@ public class OperationExtractorTest {
     assertEquals(integerType, substitution.get(genericInner.getTypeParameters().get(0)));
     assertEquals(
         integerType, methodOutputTypes(MemberSubclassOuter.InnerSubclass.class).get("getT"));
+
+    // GenericInnerSubclass<X> extends MemberSubclassOuter<Integer>.Inner; an instantiation of it
+    // matches the goal type through its superclass.
+    ClassOrInterfaceType genericInnerSubclassOfString =
+        ((GenericClassType)
+                ClassOrInterfaceType.forClass(MemberSubclassOuter.GenericInnerSubclass.class))
+            .instantiate(JavaTypes.STRING_TYPE);
+    substitution = genericInnerSubclassOfString.getInstantiatingSubstitution(genericInner);
+    assertNotNull(substitution);
+    assertEquals(integerType, substitution.get(genericInner.getTypeParameters().get(0)));
 
     // StringInnerSubclass extends MemberSubclassOuter<Integer>.StringInner, which extends
     // GenericInner<String>.

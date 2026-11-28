@@ -1,7 +1,7 @@
 package randoop.reflection;
 
 /**
- * A generic class whose member classes are extended by classes that are not generic.
+ * A generic class whose member classes are extended by other classes, generic or not.
  *
  * @param <T> a type parameter
  */
@@ -55,6 +55,22 @@ public class MemberSubclassOuter<T> {
      * @param outer the enclosing instance of the superclass
      */
     public InnerSubclass(MemberSubclassOuter<Integer> outer) {
+      outer.super();
+    }
+  }
+
+  /**
+   * A generic subclass of {@code MemberSubclassOuter<Integer>.Inner}.
+   *
+   * @param <X> a type parameter
+   */
+  public static class GenericInnerSubclass<X> extends MemberSubclassOuter<Integer>.Inner {
+    /**
+     * Creates a GenericInnerSubclass.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    public GenericInnerSubclass(MemberSubclassOuter<Integer> outer) {
       outer.super();
     }
   }

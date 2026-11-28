@@ -459,6 +459,14 @@ public class InstantiatedType extends ParameterizedType {
     if (goalType instanceof GenericClassType) {
       return substitution;
     }
+    if (goalType instanceof NonParameterizedType) {
+      // The goal type is a member class of a generic class, such as Outer<E>.Inner, whose class
+      // declares no type parameters.  This type's class is generic, so it differs from the goal
+      // type's class, and the superclass implementation matched the goal type against a strict
+      // superclass of this type, such as Outer<Integer>.Inner for Sub<String> that extends
+      // Outer<Integer>.Inner.  This type's own type arguments and enclosing type are irrelevant.
+      return substitution;
+    }
     return null;
   }
 
