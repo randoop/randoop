@@ -212,6 +212,42 @@ public class InstantiatedTypeTest {
     assertTrue(innerOfStringOuter.isInstantiationOf(innerOfGenericOuter));
   }
 
+  /** A field whose type is a member class, with a wildcard, of {@code Outer<String>}. */
+  @SuppressWarnings("UnusedVariable")
+  private Outer<String>.Inner<?> stringOuterWildcardInner;
+
+  /** A field whose type is a member class, with a wildcard, of {@code Outer<Integer>}. */
+  @SuppressWarnings("UnusedVariable")
+  private Outer<Integer>.Inner<?> integerOuterWildcardInner;
+
+  /** A field whose type is a member class, with a wildcard, of {@code Outer<?>}. */
+  @SuppressWarnings("UnusedVariable")
+  private Outer<?>.Inner<?> wildcardOuterWildcardInner;
+
+  @Test
+  public void isSubtypeOfOrEqualToComparesEnclosingTypeTest() throws NoSuchFieldException {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+
+    // Outer<String>.Inner<Integer> and Outer<Integer>.Inner<Integer>
+    InstantiatedType innerOfStringOuter = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
+    InstantiatedType innerOfIntegerOuter = inner.instantiate(integerType, integerType);
+    ClassOrInterfaceType stringOuterWildcardInner = fieldType("stringOuterWildcardInner");
+    ClassOrInterfaceType integerOuterWildcardInner = fieldType("integerOuterWildcardInner");
+    ClassOrInterfaceType wildcardOuterWildcardInner = fieldType("wildcardOuterWildcardInner");
+
+    assertTrue(innerOfStringOuter.isSubtypeOfOrEqualTo(innerOfStringOuter));
+    assertFalse(innerOfIntegerOuter.isSubtypeOfOrEqualTo(innerOfStringOuter));
+    assertTrue(innerOfStringOuter.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertFalse(innerOfIntegerOuter.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertTrue(stringOuterWildcardInner.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertFalse(integerOuterWildcardInner.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertTrue(integerOuterWildcardInner.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner));
+    assertTrue(innerOfIntegerOuter.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner));
+    // Every instantiation is a subtype of the generic form.
+    assertTrue(innerOfIntegerOuter.isSubtypeOfOrEqualTo(inner));
+  }
+
   /** A field whose type is a reflected member type. */
   @SuppressWarnings("UnusedVariable")
   private Outer<String>.Inner<Integer> reflectedInner;
