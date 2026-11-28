@@ -377,6 +377,9 @@ public class CaptureConversionTest {
     InstantiatedType capturedType = memberType.applyCaptureConversion();
     assertFalse(capturedType.hasWildcardArgument());
     assertTrue(((InstantiatedType) capturedType.enclosingType).hasCaptureVariable());
+    // The capture variable is only in the enclosing type, not in a type argument of the member.
+    assertFalse(memberType.hasCaptureVariable());
+    assertTrue(capturedType.hasCaptureVariable());
   }
 
   /**
@@ -399,6 +402,8 @@ public class CaptureConversionTest {
     assertSame(wildcardOuter, memberType.enclosingType);
     assertTrue(((InstantiatedType) capturedType.enclosingType).hasCaptureVariable());
     assertFalse(((InstantiatedType) memberType.enclosingType).hasCaptureVariable());
+    assertTrue(capturedType.hasCaptureVariable());
+    assertFalse(memberType.hasCaptureVariable());
   }
 
   /**
