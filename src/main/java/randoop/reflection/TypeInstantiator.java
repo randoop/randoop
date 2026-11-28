@@ -614,10 +614,7 @@ public class TypeInstantiator {
     worklist.addAll(typeParameters);
     while (!worklist.isEmpty()) {
       TypeVariable variable = worklist.remove();
-      List<TypeVariable> boundVariables =
-          new ArrayList<>(variable.getLowerTypeBound().getTypeParameters());
-      boundVariables.addAll(variable.getUpperTypeBound().getTypeParameters());
-      for (TypeVariable boundVariable : boundVariables) {
+      for (TypeVariable boundVariable : boundVariables(variable)) {
         if (!instantiated.contains(boundVariable) && typeParameters.add(boundVariable)) {
           worklist.add(boundVariable);
         }
@@ -703,9 +700,7 @@ public class TypeInstantiator {
     Map<TypeVariable, List<TypeVariable>> result = new HashMap<>();
     for (TypeVariable variable : instantiated) {
       // The uninstantiated type variables in the bounds of `variable`.
-      Set<TypeVariable> boundVariables =
-          new LinkedHashSet<>(variable.getLowerTypeBound().getTypeParameters());
-      boundVariables.addAll(variable.getUpperTypeBound().getTypeParameters());
+      Set<TypeVariable> boundVariables = new LinkedHashSet<>(boundVariables(variable));
       boundVariables.removeAll(instantiated);
       if (boundVariables.size() == 1) {
         TypeVariable boundVariable = boundVariables.iterator().next();
@@ -755,9 +750,7 @@ public class TypeInstantiator {
     Set<TypeVariable> variables = new LinkedHashSet<>(substitution.keySet());
     variables.addAll(parameters);
     for (TypeVariable variable : variables) {
-      Set<TypeVariable> needed =
-          new LinkedHashSet<>(variable.getLowerTypeBound().getTypeParameters());
-      needed.addAll(variable.getUpperTypeBound().getTypeParameters());
+      Set<TypeVariable> needed = new LinkedHashSet<>(boundVariables(variable));
       needed.add(variable);
       int last = -1;
       for (TypeVariable neededVariable : needed) {
