@@ -462,38 +462,36 @@ public class InstantiatedType extends ParameterizedType {
       // For example, the enclosing type of this member class does not match that of `goalType`.
       return null;
     }
-    if (goalType instanceof InstantiatedType) {
-      InstantiatedType otherInstType = (InstantiatedType) goalType;
-      if (this.getGenericClassType().equals(otherInstType.getGenericClassType())) {
-        for (int i = 0; i < this.argumentList.size(); i++) {
-          TypeArgument thisTArg = this.argumentList.get(i);
-          TypeArgument otherTArg = otherInstType.argumentList.get(i);
-          if (!otherTArg.isGeneric()) {
-            // A type argument with no type variables binds none, so it must match exactly.
-            if (!thisTArg.equals(otherTArg)) {
-              return null;
-            }
-            continue;
-          }
-          Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
-          // The substitutions conflict if they map a type variable to different types, as for
-          // Pair<String, Integer> and Pair<K, K>, or as for an enclosing type and a type argument
-          // that map a type variable differently, as for Outer<String>.Inner<Integer> and
-          // Outer<U>.Inner<U>.  Then this type does not instantiate goalType.
-          if (subst == null || !substitution.isConsistentWith(subst)) {
-            return null;
-          }
-          substitution = substitution.extend(subst);
-        }
-        return substitution;
-      }
-      return null;
-    }
-    // TODO: Why is this test so late, after expensive computation?
-    if (goalType instanceof GenericClassType) {
+    // For any other goal type, such as a GenericClassType or a member class of a superclass of this
+    // type's class, super.getInstantiatingSubstitution has matched the goal type against this type
+    // or a supertype of this type.
+    if (!(goalType instanceof InstantiatedType)
+        || !this.getGenericClassType()
+            .equals(((InstantiatedType) goalType).getGenericClassType())) {
       return substitution;
     }
-    return null;
+    InstantiatedType otherInstType = (InstantiatedType) goalType;
+    for (int i = 0; i < this.argumentList.size(); i++) {
+      TypeArgument thisTArg = this.argumentList.get(i);
+      TypeArgument otherTArg = otherInstType.argumentList.get(i);
+      if (!otherTArg.isGeneric()) {
+        // A type argument with no type variables binds none, so it must match exactly.
+        if (!thisTArg.equals(otherTArg)) {
+          return null;
+        }
+        continue;
+      }
+      Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
+      // The substitutions conflict if they map a type variable to different types, as for
+      // Pair<String, Integer> and Pair<K, K>, or as for an enclosing type and a type argument that
+      // map a type variable differently, as for Outer<String>.Inner<Integer> and
+      // Outer<U>.Inner<U>.  Then this type does not instantiate goalType.
+      if (subst == null || !substitution.isConsistentWith(subst)) {
+        return null;
+      }
+      substitution = substitution.extend(subst);
+    }
+    return substitution;
   }
 
   @Override
@@ -555,9 +553,11 @@ public class InstantiatedType extends ParameterizedType {
             && otherTypeArguments.get(i).contains(thisTypeArguments.get(i))) {
           i++;
         }
-        // For a member class, such as Outer<String>.Inner<Integer>, the enclosing types must also
-        // be related:  it is not a subtype of Outer<Long>.Inner<Integer>.  The enclosing types are
-        // of the same class, so subtyping between them is containment of their type arguments.
+        // True if this type and otherType are not both member classes, or if this type's enclosing
+        // type is a subtype of the other's.  For a member class, such as
+        // Outer<String>.Inner<Integer>, the enclosing types must also be related:  it is not a
+        // subtype of Outer<Long>.Inner<Integer>.  The enclosing types are of the same class, so
+        // subtyping between them is containment of their type arguments.
         boolean enclosingTypesRelated =
             !(this.isMemberClass() && otherInstantiatedType.isMemberClass())
                 || this.enclosingType.isSubtypeOfOrEqualTo(otherInstantiatedType.enclosingType);
@@ -584,9 +584,6 @@ public class InstantiatedType extends ParameterizedType {
     }
 
     // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
-    // TODO: This test does not check whether one enclosing type's type arguments contain the
-    // other's, so it does not report that a generic subclass of `Outer<Integer>.Inner` is a subtype
-    // of `Outer<? extends Number>.Inner`.
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }

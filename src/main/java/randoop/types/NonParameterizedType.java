@@ -129,10 +129,26 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * @return the list of direct interfaces for this class or interface type
    */
   private List<ClassOrInterfaceType> getGenericInterfaces() {
+    return CollectionsPlume.mapList(this::forSupertype, runtimeType.getGenericInterfaces());
+  }
+
+  /**
+   * Returns the Randoop type for the given direct supertype of this type's class. For a member
+   * class, such as {@code Outer<Integer>.Inner}, the supertype is instantiated by the type
+   * arguments of the enclosing types. If there are no such type arguments, as for {@code
+   * Outer<T>.Inner} in generic form, the result is the type that {@link
+   * ClassOrInterfaceType#forType} returns.
+   *
+   * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
+   *     or {@code getGenericInterfaces()}
+   * @return the Randoop type for {@code supertype}
+   */
+  private ClassOrInterfaceType forSupertype(java.lang.reflect.Type supertype) {
+    ClassOrInterfaceType result = forType(supertype);
     Substitution substitution = getEnclosingTypeSubstitution();
-    return CollectionsPlume.mapList(
-        (java.lang.reflect.Type type) -> forType(type).substitute(substitution),
-        runtimeType.getGenericInterfaces());
+    // Substituting even an empty substitution can change the representation of a generic-form
+    // enclosing type, making the result unequal to the canonical type.
+    return substitution.isEmpty() ? result : result.substitute(substitution);
   }
 
   @Override
@@ -172,11 +188,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       return superclass == null ? null : forClass(superclass);
     } else {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
-      // For a member class, such as Outer<Integer>.Inner, instantiate the superclass by the type
-      // arguments of the enclosing types.
-      return supertype == null
-          ? null
-          : forType(supertype).substitute(getEnclosingTypeSubstitution());
+      return supertype == null ? null : forSupertype(supertype);
     }
   }
 
@@ -269,10 +281,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * {@code List<T>} for a type variable {@code T}; it is assignable to such a parameterized type
    * only by unchecked conversion.
    *
-   * <p>A member class of a parameterized type is a subtype of the same member class of another
-   * parameterized type if its enclosing type is a subtype of the other's. For example, {@code
-   * Outer<Integer>.Inner} is a subtype of {@code Outer<? extends Number>.Inner}, but not of {@code
-   * Outer<String>.Inner}.
+   * <p>A member class is a subtype of a member class of the same class whose enclosing type is a
+   * supertype of this type's enclosing type. For example, {@code Outer<String>.Inner} is a subtype
+   * of {@code Outer<? extends CharSequence>.Inner}, and {@code Outer<Integer>.Inner} is a subtype
+   * of {@code Outer<? extends Number>.Inner}, but not of {@code Outer<String>.Inner}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
@@ -286,8 +298,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (otherClassType.isGenericForm()) {
       return true;
     }
-    // Both types are the same class, so their enclosing types are of the same class too.
-    return this.isMemberClass()
+    // As in InstantiatedType.isSubtypeOfOrEqualTo, the enclosing types are of the same class, so
+    // subtyping between them is containment of their type arguments.  An InstantiatedType of this
+    // class, such as Outer<String>.GenericInner<Integer>, is not a supertype of a rawtype.
+    return otherType instanceof NonParameterizedType
+        && this.isMemberClass()
         && otherClassType.isMemberClass()
         && this.enclosingType.isSubtypeOfOrEqualTo(otherClassType.enclosingType);
   }
