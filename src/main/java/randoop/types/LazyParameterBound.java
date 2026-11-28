@@ -162,8 +162,10 @@ class LazyParameterBound extends ParameterBound {
       ParameterizedType parameterizedType = (ParameterizedType) type;
       Class<?> rawType = (Class<?>) parameterizedType.getRawType();
       // As in ClassOrInterfaceType.forType, a parameterized owner type, such as Outer<String> in
-      // Outer<String>.Inner<Integer>, becomes the enclosing type of the result, unless it is the
-      // generic form of its class.
+      // Outer<String>.Inner<Integer>, becomes the enclosing type of the result.  The result retains
+      // an owner type that is the generic form of its class, such as Outer<T>, so that a later
+      // substitution for T applies to it.  Equality treats such an enclosing type like no enclosing
+      // type.
       ClassOrInterfaceType enclosingType = null;
       java.lang.reflect.Type ownerType = parameterizedType.getOwnerType();
       if (ownerType instanceof ParameterizedType && !Modifier.isStatic(rawType.getModifiers())) {
@@ -173,14 +175,13 @@ class LazyParameterBound extends ParameterBound {
         }
         enclosingType =
             (ClassOrInterfaceType) ((ReferenceArgument) ownerArgument).getReferenceType();
-        if (enclosingType.isGenericForm()) {
-          enclosingType = null;
-        }
       }
 
       if (rawType.getTypeParameters().length == 0) {
         // A member class that declares no type parameters, such as Outer<String>.Inner.
-        if (enclosingType == null) {
+        // ClassOrInterfaceType.forClass gives the generic form of the member class, whose
+        // enclosing type is the generic form of the enclosing class.
+        if (enclosingType == null || enclosingType.isGenericForm()) {
           return TypeArgument.forType(ClassOrInterfaceType.forClass(rawType));
         }
         // Do not use NonParameterizedType.forClass, which returns a shared cached object.

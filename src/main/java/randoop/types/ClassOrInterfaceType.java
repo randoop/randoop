@@ -88,25 +88,23 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // A member class with no type parameters of its own, such as Outer<E>.Inner, shows up as a
       // ParameterizedType whose owner type supplies the type arguments.
       Class<?> rawType = (Class<?>) t.getRawType();
-      // The enclosing type of the result, converted from the owner type, such as Outer<E> in
-      // Outer<E>.Inner or Outer<E>.Middle<String> in Outer<E>.Middle<String>.Inner.  It is null if
-      // the owner type supplies no type arguments or is the generic form of its class; equality
-      // treats such a result like one whose enclosing type is that generic form (see
-      // constrainingEnclosingType), as substitution into a generic member class produces.  Use the
-      // owner type rather than the enclosing class, because the owner type's type arguments may
-      // differ from the enclosing class's type parameters.  For example, in
-      // `<E> void m(Outer<E>.Inner inner)`, the owner type is `Outer<E>` where `E` is the method's
-      // type parameter, not the type parameter declared by `Outer`.
-      ClassOrInterfaceType ownerClassType = null;
       java.lang.reflect.Type ownerType = t.getOwnerType();
-      if (ownerType instanceof java.lang.reflect.ParameterizedType
-          && !java.lang.reflect.Modifier.isStatic(rawType.getModifiers())) {
-        ownerClassType = forType(ownerType);
-        if (ownerClassType.isGenericForm()) {
-          ownerClassType = null;
-        }
-      }
       if (rawType.getTypeParameters().length == 0) {
+        // The enclosing type of the result, converted from the owner type, such as Outer<E> in
+        // Outer<E>.Inner or Outer<E>.Middle<String> in Outer<E>.Middle<String>.Inner.  It is null
+        // if the owner type supplies no type arguments or is the generic form of its class.  Use
+        // the owner type rather than the enclosing class, because the owner type's type arguments
+        // may differ from the enclosing class's type parameters.  For example, in
+        // `<E> void m(Outer<E>.Inner inner)`, the owner type is `Outer<E>` where `E` is the
+        // method's type parameter, not the type parameter declared by `Outer`.
+        ClassOrInterfaceType ownerClassType = null;
+        if (ownerType instanceof java.lang.reflect.ParameterizedType
+            && !java.lang.reflect.Modifier.isStatic(rawType.getModifiers())) {
+          ownerClassType = forType(ownerType);
+          if (ownerClassType.isGenericForm()) {
+            ownerClassType = null;
+          }
+        }
         if (ownerClassType == null) {
           // The result is the generic form of the member class.
           return forClass(rawType);
@@ -116,10 +114,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         result.enclosingType = ownerClassType;
         return result;
       }
+      // ParameterizedType.forType converts a parameterized owner type, such as Outer<E> in
+      // Outer<E>.Inner<String>, to the enclosing type of the result.
       ParameterizedType result = ParameterizedType.forType(t);
-      if (ownerClassType != null) {
-        result.enclosingType = ownerClassType;
-      } else if (ownerType instanceof Class<?>
+      if (ownerType instanceof Class<?>
           && !java.lang.reflect.Modifier.isStatic(rawType.getModifiers())) {
         // The owner type supplies no type arguments, as for NonGenericOuter.Base<String>.  Set the
         // enclosing type as GenericClassType#substitute does for a member class, so that the two
@@ -165,9 +163,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * enclosing type is the generic form of its class. Equality and hashing use this rather than the
    * enclosing type itself. A generic-form enclosing type, such as {@code Outer<T>} in {@code
    * Outer<T>.Inner<String>}, places no constraint on the type, so it is equivalent to no enclosing
-   * type. Different construction paths yield either representation: {@link
-   * #forType(java.lang.reflect.Type)} omits a generic-form owner type, but substitution into a
-   * generic member class retains its generic-form enclosing type.
+   * type. Different construction paths yield either representation: for example, the {@link
+   * GenericClassType} that {@link ParameterizedType#forClass(Class)} returns has no enclosing type,
+   * but substitution into a generic member class retains its generic-form enclosing type.
    *
    * @return the enclosing type of this type, or null if it does not constrain this type
    */
@@ -390,6 +388,26 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
 
     assert goalType.isGeneric() : "goal type must be generic";
+
+    // A goal type that is a member class, such as Outer<E>.Inner, can be generic only through its
+    // enclosing type.  If this type's class is a strict subclass of the goal type's class, as for
+    // Sub that extends Outer<String>.Inner, then match the supertype of this type whose class is
+    // the goal type's class.  Its enclosing type, not that of this type, instantiates the enclosing
+    // type of the goal type.  The supertype matching below handles only a GenericClassType goal.
+    if (goalType instanceof ClassOrInterfaceType && !(goalType instanceof GenericClassType)) {
+      ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
+      Class<?> goalClass = goalClassType.getRuntimeClass();
+      if (goalClassType.isMemberClass()
+          && !this.runtimeClassIs(goalClass)
+          && goalClass.isAssignableFrom(this.getRuntimeClass())) {
+        for (ClassOrInterfaceType supertype : this.getSupertypesStrict()) {
+          if (supertype.runtimeClassIs(goalClass)) {
+            return supertype.getInstantiatingSubstitution(goalType);
+          }
+        }
+        return null;
+      }
+    }
 
     Substitution substitution = new Substitution();
     // For a member class such as Outer<String>.Inner and a member class goal type such as

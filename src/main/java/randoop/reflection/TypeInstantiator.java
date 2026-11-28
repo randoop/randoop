@@ -184,23 +184,30 @@ public class TypeInstantiator {
     Type outputType = operation.getOutputType();
     // The instantiated operation, or null if none was found.
     TypedClassOperation result;
-    if (goalType instanceof InstantiatedType
-        && outputType instanceof ParameterizedType
-        && ((ParameterizedType) outputType)
-            .getGenericClassType()
-            .equals(((InstantiatedType) goalType).getGenericClassType())) {
-      InstantiatedType goalInstantiatedType = (InstantiatedType) goalType;
+    // The output type matches the goal type if they are instantiations of the same generic class,
+    // or are member classes of the same class whose type arguments come from their enclosing types,
+    // such as Outer<E>.Inner and Outer<String>.Inner.
+    if (goalType instanceof ClassOrInterfaceType
+        && outputType instanceof ClassOrInterfaceType
+        && ((ClassOrInterfaceType) goalType).isParameterized()
+        && (outputType instanceof ParameterizedType
+            || ((ClassOrInterfaceType) outputType).isMemberClass())
+        && outputType.runtimeClassIs(goalType.getRuntimeClass())) {
+      ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
       // The substitution that makes the output type of the operation equal to the goal type.  The
       // output type of a constructor is a generic class type, such as Box<T>.
       Substitution substitution =
-          matchingSubstitution((ParameterizedType) outputType, goalInstantiatedType);
+          matchingSubstitution((ClassOrInterfaceType) outputType, goalClassType);
       if (substitution != null
-          && operation.getDeclaringType().equals(goalInstantiatedType.getGenericClassType())) {
+          && goalType instanceof InstantiatedType
+          && operation
+              .getDeclaringType()
+              .equals(((InstantiatedType) goalType).getGenericClassType())) {
         // A static method does not use the type parameters of its class, such as T in Box<T>.
         // Instantiate them as in the goal type, as for a constructor, so that the declaring type
         // is not generic.  Otherwise, instantiate(TypedClassOperation) would fail to instantiate
         // the declaring type.
-        Substitution classSubstitution = goalInstantiatedType.getTypeSubstitution();
+        Substitution classSubstitution = ((InstantiatedType) goalType).getTypeSubstitution();
         substitution = classSubstitution == null ? null : substitution.extend(classSubstitution);
       }
       if (substitution == null || !satisfiesBounds(substitution)) {
@@ -223,22 +230,28 @@ public class TypeInstantiator {
   }
 
   /**
-   * Returns the substitution that, applied to the given parameterized type, yields the given
-   * instantiated type. For example, for {@code Box<T>} and {@code Box<MarkerImpl>}, returns the
-   * substitution that maps {@code T} to {@code MarkerImpl}.
+   * Returns the substitution that, applied to the given class or interface type, yields the given
+   * type. For example, for {@code Box<T>} and {@code Box<MarkerImpl>}, returns the substitution
+   * that maps {@code T} to {@code MarkerImpl}, and for {@code Outer<E>.Inner} and {@code
+   * Outer<String>.Inner}, returns the substitution that maps {@code E} to {@code String}.
    *
-   * @param pattern a parameterized type that can contain type variables, such as {@code Box<T>}
-   * @param instance the instantiated type of the same generic class as {@code pattern}, such as
-   *     {@code Box<MarkerImpl>}
+   * @param pattern a class or interface type that can contain type variables, such as {@code
+   *     Box<T>}
+   * @param instance a type of the same class as {@code pattern}, such as {@code Box<MarkerImpl>}
    * @return the substitution {@code s} such that {@code pattern.substitute(s)} equals {@code
    *     instance}, or null if there is no such substitution
    */
   private static @Nullable Substitution matchingSubstitution(
-      ParameterizedType pattern, InstantiatedType instance) {
+      ClassOrInterfaceType pattern, ClassOrInterfaceType instance) {
     Substitution substitution;
-    if (pattern instanceof GenericClassType) {
+    if (!pattern.isGeneric()) {
+      substitution = new Substitution();
+    } else if (pattern instanceof GenericClassType) {
       // A generic class type, such as Box<T>.
-      substitution = instance.getTypeSubstitution();
+      if (!(instance instanceof InstantiatedType)) {
+        return null;
+      }
+      substitution = ((InstantiatedType) instance).getTypeSubstitution();
     } else if (instance.isInstantiationOf(pattern)) {
       substitution = instance.getInstantiatingSubstitution(pattern);
     } else {

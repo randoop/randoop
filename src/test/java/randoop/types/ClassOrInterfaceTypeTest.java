@@ -217,6 +217,36 @@ public class ClassOrInterfaceTypeTest {
 
     /** A field whose type has the generic form {@code Outer<T>} as its owner type. */
     public GenericInner<String> ownGenericInnerOfString;
+
+    /** A field whose array element type has the generic form {@code Outer<T>} as its owner type. */
+    public GenericInner<String>[] ownGenericInnerArray;
+  }
+
+  /**
+   * A class whose type parameter's bound mentions a member class of this class, with a wildcard
+   * owner type.
+   *
+   * @param <T> the type parameter
+   */
+  static class WildcardOwnerBound<T extends Comparable<WildcardOwnerBound<?>.Inner>> {
+    /** An inner class that declares no type parameters. */
+    class Inner {}
+  }
+
+  /**
+   * A class whose type parameter's bound mentions a generic member class of this class, with a
+   * wildcard owner type.
+   *
+   * @param <T> the type parameter
+   */
+  static class WildcardOwnerGenericBound<
+      T extends Comparable<WildcardOwnerGenericBound<?>.Inner<String>>> {
+    /**
+     * A generic inner class.
+     *
+     * @param <U> the type parameter
+     */
+    class Inner<U> {}
   }
 
   /** Methods whose return types {@link #memberOfWildcardTypeHasWildcardTest} uses. */
@@ -350,6 +380,15 @@ public class ClassOrInterfaceTypeTest {
      * @param inner an inner object
      */
     static <E> void sameVariable(Outer<E>.GenericInner<E> inner) {}
+
+    /**
+     * A method whose parameter type is a member class that is generic only through its enclosing
+     * type.
+     *
+     * @param <E> the type argument of the enclosing type
+     * @param inner an inner object
+     */
+    static <E> void outerInner(Outer<E>.Inner inner) {}
   }
 
   /**
@@ -859,9 +898,8 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * {@code ClassOrInterfaceType.forType} omits a generic-form owner type, but substitution into the
-   * generic form of a member class retains its generic-form enclosing type. The two representations
-   * of {@code Outer<T>.GenericInner<String>} are equal.
+   * {@code ClassOrInterfaceType.forType} and substitution into the generic form of a member class
+   * both yield {@code Outer<T>.GenericInner<String>}, and the two representations are equal.
    */
   @Test
   public void genericFormOwnerEqualityTest() throws NoSuchFieldException {
@@ -917,6 +955,82 @@ public class ClassOrInterfaceTypeTest {
             .getInstantiatingSubstitution(goal);
     assertNotNull(substitution);
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(goal.getTypeParameters().get(0)));
+  }
+
+  /**
+   * Computing the type parameters of a class whose bound mentions a member class of the class with
+   * a wildcard owner type, such as {@code WildcardOwnerBound<?>.Inner}, terminates.
+   */
+  @Test
+  public void wildcardOwnerInOwnBoundTest() {
+    for (Class<?> c : Arrays.asList(WildcardOwnerBound.class, WildcardOwnerGenericBound.class)) {
+      List<TypeVariable> parameters = GenericClassType.forClass(c).getTypeParameters();
+      assertEquals(1, parameters.size());
+      assertTrue(
+          parameters.get(0).getUpperTypeBound().toString().contains(Comparable.class.getName()));
+    }
+  }
+
+  /**
+   * A subclass of {@code Outer<String>.Inner} instantiates {@code Outer<E>.Inner} with {@code E}
+   * mapped to {@code String}, though {@code Outer<E>.Inner} is generic only through its enclosing
+   * type.
+   */
+  @Test
+  public void subclassInstantiatesMemberGoalTest() throws NoSuchMethodException {
+    ClassOrInterfaceType goal = memberParameterType("outerInner", Outer.Inner.class);
+    TypeVariable e = goal.getTypeParameters().get(0);
+    List<ClassOrInterfaceType> subclasses =
+        Arrays.asList(
+            ClassOrInterfaceType.forClass(StringOuterInnerSubclass.class),
+            ((GenericClassType) ClassOrInterfaceType.forClass(GenericStringOuterInnerSubclass.class))
+                .instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive()));
+    for (ClassOrInterfaceType subclass : subclasses) {
+      Substitution substitution = subclass.getInstantiatingSubstitution(goal);
+      assertNotNull(subclass.toString(), substitution);
+      assertEquals(JavaTypes.STRING_TYPE, substitution.get(e));
+    }
+  }
+
+  /**
+   * Capture conversion of a type whose enclosing type has a wildcard argument does not change a
+   * capture variable that is already a type argument of the type.
+   */
+  @Test
+  public void captureConversionKeepsExistingCaptureTest() throws NoSuchMethodException {
+    ClassOrInterfaceType wildcardOuter = wildcardHolderReturnType("wildcardOuter");
+    CaptureTypeVariable existingCapture = captureVariable(wildcardOuter);
+    ParameterBound existingBound = existingCapture.getUpperTypeBound();
+    ClassOrInterfaceType genericForm = ClassOrInterfaceType.forClass(Outer.GenericInner.class);
+    InstantiatedType type =
+        (InstantiatedType)
+            genericForm.substitute(
+                new Substitution(genericForm.getTypeParameters().get(1), existingCapture));
+    type.enclosingType = wildcardOuter;
+    InstantiatedType converted = type.applyCaptureConversion();
+    assertTrue(converted.enclosingType.hasCaptureVariable());
+    assertEquals(
+        existingCapture,
+        ((ReferenceArgument) converted.getTypeArguments().get(0)).getReferenceType());
+    assertTrue(existingBound == existingCapture.getUpperTypeBound());
+  }
+
+  /**
+   * A lazy bound whose owner type is the generic form {@code Outer<T>} retains it, so that a later
+   * substitution for {@code T} applies to the owner type.
+   */
+  @Test
+  public void lazyBoundRetainsGenericFormOwnerTest() throws NoSuchFieldException {
+    LazyParameterBound lazyBound =
+        new LazyParameterBound(Outer.class.getField("ownGenericInnerArray").getGenericType());
+    ReferenceBound bound = lazyBound.toReferenceBound();
+    assertNotNull(bound);
+    TypeVariable t = GenericClassType.forClass(Outer.class).getTypeParameters().get(0);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    ReferenceBound substituted = bound.substitute(new Substitution(t, integerType));
+    assertEquals(
+        ArrayType.ofComponentType(genericInnerType(integerType, JavaTypes.STRING_TYPE)),
+        substituted.getBoundType());
   }
 
   /**

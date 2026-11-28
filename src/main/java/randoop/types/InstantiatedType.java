@@ -129,7 +129,10 @@ public class InstantiatedType extends ParameterizedType {
       substitution = convertedEnclosingType.getReferenceArgumentSubstitution().extend(substitution);
     }
     for (int i = 0; i < convertedTypeList.size(); i++) {
-      if (convertedTypeList.get(i).isCaptureVariable()) {
+      // Set the bounds only of the capture variables that this conversion created.  A type argument
+      // that is not a wildcard can be a capture variable from an earlier conversion, as when the
+      // enclosing type has a wildcard argument; its bounds are already set.
+      if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
         captureVariable.convert(genericType.getDeclaredTypeParameters().get(i), substitution);
       }
@@ -322,7 +325,29 @@ public class InstantiatedType extends ParameterizedType {
 
   @Override
   public boolean isGenericForm() {
-    return argumentList.equals(genericType.getTypeArguments()) && super.isGenericForm();
+    // Compare to the reflective type parameters of the class, rather than to
+    // genericType.getTypeArguments(), which computes the bounds of the type parameters.  This
+    // method can be called while those bounds are being computed, as for `Outer<?>.Inner` in
+    // `class Outer<T extends Comparable<Outer<?>.Inner>>`, and computing them would recurse
+    // infinitely.
+    java.lang.reflect.TypeVariable<?>[] typeParameters = getRuntimeClass().getTypeParameters();
+    if (argumentList.size() != typeParameters.length) {
+      return false;
+    }
+    for (int i = 0; i < typeParameters.length; i++) {
+      TypeArgument argument = argumentList.get(i);
+      if (!(argument instanceof ReferenceArgument)) {
+        return false;
+      }
+      ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
+      if (!(argumentType instanceof ExplicitTypeVariable)
+          || !((ExplicitTypeVariable) argumentType)
+              .getReflectionTypeVariable()
+              .equals(typeParameters[i])) {
+        return false;
+      }
+    }
+    return super.isGenericForm();
   }
 
   @Override
@@ -459,7 +484,11 @@ public class InstantiatedType extends ParameterizedType {
       return null;
     }
     // TODO: Why is this test so late, after expensive computation?
-    if (goalType instanceof GenericClassType) {
+    // A goal type that is a member class, such as Outer<E>.Inner, need not be a GenericClassType.
+    // The superclass method matches it against the supertype of this type of the goal type's class.
+    if (goalType instanceof GenericClassType
+        || (goalType instanceof ClassOrInterfaceType
+            && ((ClassOrInterfaceType) goalType).isMemberClass())) {
       return substitution;
     }
     return null;

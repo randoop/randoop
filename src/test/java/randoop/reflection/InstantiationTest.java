@@ -715,6 +715,30 @@ public class InstantiationTest {
   }
 
   /**
+   * Tests that goal-directed instantiation of {@code <U> MemberTypeOuter<U>.Inner
+   * echo(MemberTypeOuter<U>.Inner)} for the goal type {@code MemberTypeOuter<String>.Inner} infers
+   * {@code U} from the goal type, though neither the output type nor the goal type is a
+   * parameterized type.
+   */
+  @Test
+  public void testMemberTypeGoalInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType stringInner = memberInnerType(JavaTypes.STRING_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JavaTypes.INT_TYPE.toBoxedPrimitive(), inputTypes);
+    inputTypes.addAll(stringInner.getSupertypesInclusive());
+    TypedClassOperation echo =
+        TypedOperation.forMethod(
+            MemberTypeCase.class.getMethod("echo", MemberTypeOuter.Inner.class));
+
+    TypedClassOperation instance = new TypeInstantiator(inputTypes).instantiate(echo, stringInner);
+    assertNotNull("instantiation failed for " + echo, instance);
+    assertEquals(stringInner, instance.getInputTypes().get(0));
+    assertEquals(stringInner, instance.getOutputType());
+  }
+
+  /**
    * Tests that the instantiation of {@code <U> U
    * getInner2Leaf(MemberTypeOuter<U>.Inner2<Integer>.Leaf)}, whose parameter type has an owner type
    * {@code MemberTypeOuter<U>.Inner2<Integer>} with a type argument of its own, instantiates the
