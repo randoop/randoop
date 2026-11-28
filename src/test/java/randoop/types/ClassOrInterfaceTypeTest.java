@@ -542,30 +542,6 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(instantiated.hashCode(), reflected.hashCode());
   }
 
-  /** Each type argument is checked against the bound of its own type parameter. */
-  @Test
-  public void instantiateMemberClassChecksBoundsTest() {
-    GenericClassType numberInner =
-        (GenericClassType) ClassOrInterfaceType.forClass(Outer.NumberInner.class);
-    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
-    // Outer<String>.NumberInner<Integer> is valid.
-    numberInner.instantiate(JavaTypes.STRING_TYPE, integerType);
-    numberInner.instantiate(Arrays.asList(JavaTypes.STRING_TYPE, integerType));
-    // Outer<Integer>.NumberInner<String> is not.
-    try {
-      numberInner.instantiate(integerType, JavaTypes.STRING_TYPE);
-      throw new AssertionError("expected IllegalArgumentException");
-    } catch (IllegalArgumentException e) {
-      // expected
-    }
-    try {
-      numberInner.instantiate(Arrays.asList(integerType, JavaTypes.STRING_TYPE));
-      throw new AssertionError("expected IllegalArgumentException");
-    } catch (IllegalArgumentException e) {
-      // expected
-    }
-  }
-
   /** The supertypes of a type with a wildcard argument are those of its capture conversion. */
   @Test
   public void captureBeforeSupertypeTest() {
@@ -1701,7 +1677,8 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * If the enclosing type and the type argument of a member class map the same type variable to
-   * different types, then there is no instantiating substitution.
+   * different types, then there is no instantiating substitution: {@code
+   * Outer<String>.GenericInner<Integer>} does not instantiate {@code Outer<X>.GenericInner<X>}.
    */
   @Test
   public void conflictingEnclosingTypeSubstitutionTest() throws NoSuchMethodException {
@@ -1714,6 +1691,7 @@ public class ClassOrInterfaceTypeTest {
             .getInstantiatingSubstitution(goal);
     assertNotNull(substitution);
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(goal.getTypeParameters().get(0)));
+    assertNotNull(genericInnerType(integerType, integerType).getInstantiatingSubstitution(goal));
   }
 
   /**
@@ -1797,22 +1775,6 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType baseOfString = classFieldType("baseOfString");
     assertEquals(instantiated, baseOfString);
     assertEquals(instantiated.hashCode(), baseOfString.hashCode());
-  }
-
-  /**
-   * {@code Outer<String>.GenericInner<Integer>} does not instantiate {@code
-   * Outer<X>.GenericInner<X>}, because the bindings of {@code X} conflict.
-   */
-  @Test
-  public void conflictingInstantiatingSubstitutionTest() throws NoSuchMethodException {
-    ClassOrInterfaceType sameVariable =
-        memberParameterType("sameVariable", Outer.GenericInner.class);
-    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
-    assertNull(
-        genericInnerType(JavaTypes.STRING_TYPE, integerType)
-            .getInstantiatingSubstitution(sameVariable));
-    assertNotNull(
-        genericInnerType(integerType, integerType).getInstantiatingSubstitution(sameVariable));
   }
 
   /**

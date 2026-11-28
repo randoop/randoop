@@ -157,6 +157,10 @@ public class TypeVariableTest {
                 .substitute(new Substitution(v, JavaTypes.STRING_TYPE));
     TypeVariable direct = (TypeVariable) u.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
     assertEquals(direct.getUpperTypeBound(), throughV.getUpperTypeBound());
+    // The substitution reaches the component type of the array in the wildcard bound.
+    ReferenceType expected = fieldType("stringArrayWildcard");
+    assertEquals(expected, ((ReferenceBound) direct.getUpperTypeBound()).getBoundType());
+    assertEquals(expected, ((ReferenceBound) throughV.getUpperTypeBound()).getBoundType());
   }
 
   /**
@@ -244,6 +248,9 @@ public class TypeVariableTest {
 
     /** A wildcard type with a lower bound. */
     Comparable<? super String> superStringWildcard;
+
+    /** A wildcard type whose bound is an array type. */
+    Collection<? extends String[]> stringArrayWildcard;
   }
 
   @Test

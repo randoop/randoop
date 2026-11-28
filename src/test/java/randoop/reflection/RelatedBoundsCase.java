@@ -82,8 +82,9 @@ public class RelatedBoundsCase {
   public static class Node extends HashMap<Key, Node> {}
 
   /**
-   * Returns null. {@code V} is instantiated by matching an input type, and {@code T} must then be a
-   * proper supertype of the type of {@code V}.
+   * Returns null. {@code V} is instantiated by matching an input type, and {@code T} must then be
+   * the type of {@code V} or a supertype of it that is comparable to itself. For an argument of type
+   * {@code List<Derived>}, {@code T} must be the proper supertype {@link Base}.
    *
    * @param <T> the result type
    * @param <V> the type of the elements
