@@ -20,6 +20,7 @@ import org.plumelib.util.StringsPlume;
 import randoop.main.GenInputsAbstract;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
+import randoop.types.ArrayType;
 import randoop.types.BoundsCheck;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
@@ -606,7 +607,7 @@ public class TypeInstantiator {
    * @return a substitution that extends {@code fixed}, instantiates the generic types of {@code
    *     operation}, and satisfies the bounds of its type variables, or null if none was found
    */
-  private @Nullable Substitution selectOperationSubstitution(
+  /*package-private for testing*/ @Nullable Substitution selectOperationSubstitution(
       TypedClassOperation operation, Substitution fixed) {
     // Why the most recent attempt failed; used for diagnostics.  It is computed only if logging is
     // on, because failure is common and computing it calls toString() on types and substitutions.
@@ -975,20 +976,46 @@ public class TypeInstantiator {
       return null;
     }
     ReferenceType boundType = ((ReferenceBound) bound).getBoundType();
-    if (!(boundType instanceof InstantiatedType) || !boundType.isGeneric()) {
+    if (!(boundType instanceof ClassOrInterfaceType)
+        || boundType instanceof GenericClassType
+        || !boundType.isGeneric()) {
       return null;
     }
-    InstantiatedType pattern = (InstantiatedType) boundType;
-    InstantiatedType supertype = type.getMatchingSupertype(pattern.getGenericClassType());
+    ClassOrInterfaceType supertype;
+    if (boundType instanceof InstantiatedType) {
+      supertype = type.getMatchingSupertype(((InstantiatedType) boundType).getGenericClassType());
+    } else {
+      // A member class that declares no type parameters, as in `Outer<U>.Inner`, is generic only
+      // through its enclosing type.  The supertype of `type` of the same class determines `U`.
+      supertype = supertypeOfClass(type, boundType.getRuntimeClass());
+    }
     if (supertype == null) {
       return null;
     }
-    Substitution matching = supertype.getInstantiatingSubstitution(pattern);
+    Substitution matching = supertype.getInstantiatingSubstitution(boundType);
     if (matching == null) {
       return null;
     }
     ReferenceType witness = matching.get(parameter);
     return witness == null || witness.isGeneric() ? null : witness;
+  }
+
+  /**
+   * Returns the given type, or its strict supertype, whose runtime class is the given class.
+   *
+   * @param type a class or interface type
+   * @param c a class
+   * @return {@code type} or a supertype of it whose runtime class is {@code c}, or null if there is
+   *     none
+   */
+  private static @Nullable ClassOrInterfaceType supertypeOfClass(
+      ClassOrInterfaceType type, Class<?> c) {
+    for (ClassOrInterfaceType supertype : type.getSupertypesInclusive()) {
+      if (supertype.runtimeClassIs(c)) {
+        return supertype;
+      }
+    }
+    return null;
   }
 
   /**
@@ -1014,7 +1041,9 @@ public class TypeInstantiator {
 
   /**
    * Returns the non-generic strict supertypes of the given type. The result includes {@code Object}
-   * for every type other than {@code Object}.
+   * for every type other than {@code Object}. For an array type, the result includes {@code
+   * Cloneable}, {@code Serializable}, and, if the component type is a reference type, the arrays
+   * whose component types are the non-generic strict supertypes of the component type.
    *
    * @param type a non-generic reference type
    * @return the non-generic strict supertypes of {@code type}
@@ -1030,6 +1059,13 @@ public class TypeInstantiator {
     } else if (type.isArray()) {
       result.add(JavaTypes.CLONEABLE_TYPE);
       result.add(JavaTypes.SERIALIZABLE_TYPE);
+      // Arrays are covariant:  for example, Object[] is a supertype of String[].
+      Type componentType = ((ArrayType) type).getComponentType();
+      if (componentType.isReferenceType()) {
+        for (ReferenceType componentSupertype : nonGenericSupertypes((ReferenceType) componentType)) {
+          result.add(ArrayType.ofComponentType(componentSupertype));
+        }
+      }
     }
     if (!type.isObject() && !result.contains(JavaTypes.OBJECT_TYPE)) {
       result.add(JavaTypes.OBJECT_TYPE);

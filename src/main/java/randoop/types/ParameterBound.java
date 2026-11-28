@@ -166,7 +166,7 @@ public abstract class ParameterBound {
    * Such a type variable is a member of {@code variableSet}, or a type variable whose bound has
    * such a type variable. Either would make an eager bound recursive.
    *
-   * <p>The owner type of a member class is examined (see {@link #getPreservedOwnerType}), because
+   * <p>The owner type of a member class is examined (see {@link #getParameterizedOwnerType}), because
    * the conversion of a reflection type to a {@link ReferenceType} can preserve it, as in {@code
    * Outer<T>} for {@code Outer<T>.Inner}. Converting such an owner type eagerly can recursively
    * convert a type variable that is being converted, so an eager bound such as {@code
@@ -200,7 +200,7 @@ public abstract class ParameterBound {
         }
       }
       // The owner type of a member class can mention a variable, as in Outer<T>.Inner<String>.
-      java.lang.reflect.ParameterizedType ownerType = getPreservedOwnerType(pt);
+      java.lang.reflect.ParameterizedType ownerType = getParameterizedOwnerType(pt);
       if (ownerType != null && hasTypeVariable(ownerType, variableSet)) {
         return true;
       }
@@ -236,7 +236,7 @@ public abstract class ParameterBound {
    * @return the parameterized owner type of {@code type}, or null if {@code type} is not a member
    *     class of a parameterized type
    */
-  /*package*/ static java.lang.reflect.@Nullable ParameterizedType getPreservedOwnerType(
+  /*package*/ static java.lang.reflect.@Nullable ParameterizedType getParameterizedOwnerType(
       java.lang.reflect.ParameterizedType type) {
     java.lang.reflect.Type ownerType = type.getOwnerType();
     Class<?> rawType = (Class<?>) type.getRawType();

@@ -473,7 +473,13 @@ public class InstantiatedType extends ParameterizedType {
         }
         return substitution;
       }
-      return null;
+      // The superclass method matched the goal type with a supertype of this type of another
+      // generic class, as for Child<Long> that extends Outer<Integer>.Parent<String> and the goal
+      // type Outer<X>.Parent<Y>.  A raw supertype, which getMatchingSupertype does not return,
+      // does not instantiate the goal type.
+      return getMatchingSupertype(otherInstType.getGenericClassType()) != null
+          ? substitution
+          : null;
     }
     // TODO: Why is this test so late, after expensive computation?
     if (goalType instanceof GenericClassType) {
@@ -634,6 +640,15 @@ public class InstantiatedType extends ParameterizedType {
     while (enclosing.isMemberClass() && otherEnclosing.isMemberClass()) {
       enclosing = enclosing.enclosingType;
       otherEnclosing = otherEnclosing.enclosingType;
+      if (enclosing instanceof InstantiatedType && otherEnclosing instanceof GenericClassType) {
+        // An owner type in declaration form, as Outer<T> in Outer<T>.Inner<Integer>, has type
+        // arguments too:  its own type parameters, which stand for themselves.
+        GenericClassType genericEnclosing = (GenericClassType) otherEnclosing;
+        InstantiatedType declarationForm =
+            new InstantiatedType(genericEnclosing, genericEnclosing.getTypeArguments());
+        declarationForm.enclosingType = genericEnclosing.enclosingType;
+        otherEnclosing = declarationForm;
+      }
       if (enclosing instanceof InstantiatedType && otherEnclosing instanceof InstantiatedType) {
         return ((InstantiatedType) enclosing)
             .typeArgumentsAreContainedBy((InstantiatedType) otherEnclosing);

@@ -171,10 +171,13 @@ class LazyParameterBound extends ParameterBound {
       // ClassOrInterfaceType.forType, so that type variables in it are treated as in type
       // arguments.  The result is unchanged if the owner type has no type variable.
       ParameterizedType parameterizedType = (ParameterizedType) type;
-      ParameterizedType owner = getPreservedOwnerType(parameterizedType);
-      if (owner == null || ClassOrInterfaceType.isDeclarationForm(owner)) {
+      ParameterizedType owner = getParameterizedOwnerType(parameterizedType);
+      if (owner == null) {
         return TypeArgument.forType(ClassOrInterfaceType.forType(type).substitute(substitution));
       }
+      // An owner type in declaration form, as Outer<K, A> for `class Outer<K, A extends K>`, is
+      // converted here too, rather than by GenericClassType.substitute, which does not apply the
+      // substitution to the bounds of the type parameters that it does not map, such as A.
       TypeArgument ownerArgument = substitute(owner, substitution);
       if (!(ownerArgument instanceof ReferenceArgument)) {
         return null;
@@ -182,6 +185,12 @@ class LazyParameterBound extends ParameterBound {
       ReferenceType ownerType = ((ReferenceArgument) ownerArgument).getReferenceType();
       if (!(ownerType instanceof ClassOrInterfaceType)) {
         return null;
+      }
+      if (ClassOrInterfaceType.isDeclarationForm(owner)
+          && TypeVariable.areIdentical(ownerType, ClassOrInterfaceType.forType(owner))) {
+        // The substitution changes neither the type arguments of the declaration-form owner nor
+        // their bounds, so the member class is its generic form.
+        return TypeArgument.forType(ClassOrInterfaceType.forType(type));
       }
       // Do not use NonParameterizedType.forClass, which returns a shared cached object.
       NonParameterizedType memberType =

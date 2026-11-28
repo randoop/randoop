@@ -349,13 +349,21 @@ public class InstantiationTest {
     assertFalse(inputTypes.contains(JavaTypes.INT_TYPE.toBoxedPrimitive()));
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
     // <T> void copy(List<? super T>, List<? extends T>)
-    TypedClassOperation copy =
-        TypedOperation.forMethod(Collections.class.getMethod("copy", List.class, List.class));
+    Method copyMethod = Collections.class.getMethod("copy", List.class, List.class);
+    TypedClassOperation copy = TypedOperation.forMethod(copyMethod);
+    TypeVariable t = TypeVariable.forType(copyMethod.getTypeParameters()[0]);
     for (int seed = 0; seed < 10; seed++) {
       Randomness.setSeed(seed);
       TypedClassOperation copyInstance = instantiator.instantiate(copy);
       assertNotNull("instantiation failed for " + copy, copyInstance);
       assertFalse(copyInstance.isGeneric(/* ignoreWildcards= */ true));
+      // The parameter types do not show whether T is instantiated, because T occurs only in the
+      // bounds of the wildcards, so check the substitution.
+      Randomness.setSeed(seed);
+      Substitution substitution =
+          instantiator.selectOperationSubstitution(copy.applyCaptureConversion(), new Substitution());
+      assertNotNull("no substitution for " + copy, substitution);
+      assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(t));
     }
     Randomness.setSeed(0);
   }

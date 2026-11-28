@@ -513,11 +513,13 @@ public abstract class TypeVariable extends ParameterType {
    * @return false if the lower bound of this variable is a type that cannot instantiate it
    */
   private boolean lowerBoundCanInstantiate(Substitution context) {
-    ParameterBound lowerBound = getLowerTypeBound();
+    // Substituting materializes a lazy lower bound that has a type, such as the non-generic member
+    // class `Outer<String>.Inner`, so that it is checked too.
+    ParameterBound lowerBound = getLowerTypeBound().substitute(context);
     if (!(lowerBound instanceof ReferenceBound)) {
       return true;
     }
-    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType().substitute(context);
+    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType();
     if (lowerType.isVariable() || lowerType instanceof NullReferenceType) {
       return true;
     }
@@ -764,10 +766,43 @@ public abstract class TypeVariable extends ParameterType {
     if (!type.isMemberClass()) {
       return null;
     }
-    if (type instanceof InstantiatedType && type.enclosingType.isGenericForm()) {
+    // isGenericForm compares the type arguments with equals, which ignores their bounds, so an
+    // enclosing type whose type arguments are copies of the type parameters with other bounds is
+    // kept and compared.
+    if (type instanceof InstantiatedType
+        && type.enclosingType.isGenericForm()
+        && hasDeclaredTypeArguments(type.enclosingType)) {
       return null;
     }
     return type.enclosingType;
+  }
+
+  /**
+   * Returns true if each type argument of the given type, and of its enclosing types, is the type
+   * parameter of its declaration with the declared bounds, as determined by {@link
+   * #isIdenticalTo(TypeVariable)}.
+   *
+   * @param type a class or interface type
+   * @return true if the type arguments of {@code type} and its enclosing types are the declared
+   *     type parameters
+   */
+  private static boolean hasDeclaredTypeArguments(ClassOrInterfaceType type) {
+    for (ClassOrInterfaceType t = type; t != null; t = t.getEnclosingMemberType()) {
+      for (TypeArgument argument : t.getTypeArguments()) {
+        if (!(argument instanceof ReferenceArgument)) {
+          return false;
+        }
+        ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
+        if (!(argumentType instanceof ExplicitTypeVariable)) {
+          return false;
+        }
+        ExplicitTypeVariable variable = (ExplicitTypeVariable) argumentType;
+        if (!variable.isIdenticalTo(forType(variable.getReflectionTypeVariable()))) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   /**
