@@ -372,7 +372,8 @@ public class InstantiatedType extends ParameterizedType {
         return false;
       }
       // The substitution that the enclosing type and the type arguments so far induce.  They must
-      // induce consistent substitutions:  Map<String, Integer> is not an instantiation of Map<X, X>,
+      // induce consistent substitutions:  Map<String, Integer> is not an instantiation of Map<X,
+      // X>,
       // and Outer<String>.GenericInner<Integer> is not an instantiation of
       // Outer<X>.GenericInner<X>.
       Substitution substitution = new Substitution();
@@ -405,7 +406,8 @@ public class InstantiatedType extends ParameterizedType {
           try {
             substitution = substitution.extend(subst);
           } catch (IllegalArgumentException e) {
-            // The bindings map a type variable to distinct types (see getInstantiatingSubstitution).
+            // The bindings map a type variable to distinct types (see
+            // getInstantiatingSubstitution).
             return false;
           }
         }
