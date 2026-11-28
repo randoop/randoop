@@ -466,4 +466,28 @@ public class ParameterBoundTest {
     assertTrue(
         t.canBeInstantiatedBy(ClassOrInterfaceType.forClass(SelfMemberClassBoundMember.class)));
   }
+
+  /**
+   * A class whose type parameter is bounded by a generic member class of the class, whose owner
+   * type is in declaration form.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings({"unused", "ClassCanBeStatic"})
+  private static class DeclarationFormOwnerBound<
+      T extends DeclarationFormOwnerBound<T>.GenericMember<String>> {
+    /**
+     * An inner class that has a type parameter of its own.
+     *
+     * @param <U> the type parameter
+     */
+    class GenericMember<U> {}
+  }
+
+  @Test
+  public void testDeclarationFormOwnerBound() {
+    TypeVariable t =
+        GenericClassType.forClass(DeclarationFormOwnerBound.class).getTypeParameters().get(0);
+    assertFalse(t.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
+  }
 }

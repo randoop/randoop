@@ -371,16 +371,26 @@ public class InstantiatedType extends ParameterizedType {
       if (!this.getGenericClassType().equals(otherInstType.getGenericClassType())) {
         return false;
       }
+      // The substitution that the enclosing type and the type arguments so far induce.  They must
+      // induce consistent substitutions:  Map<String, Integer> is not an instantiation of Map<X, X>,
+      // and Outer<String>.GenericInner<Integer> is not an instantiation of
+      // Outer<X>.GenericInner<X>.
+      Substitution substitution = new Substitution();
       // For a member class, such as Outer<String>.Inner<Integer>, the enclosing type must also be
       // an instantiation.
-      if (this.isMemberClass()
-          && otherInstType.isMemberClass()
-          && !this.enclosingType.isInstantiationOf(otherInstType.enclosingType)) {
-        return false;
+      if (this.isMemberClass() && otherInstType.isMemberClass()) {
+        ClassOrInterfaceType otherEnclosingType = otherInstType.enclosingType;
+        if (!this.enclosingType.isInstantiationOf(otherEnclosingType)) {
+          return false;
+        }
+        if (otherEnclosingType.isGeneric()) {
+          Substitution enclosingSubstitution =
+              this.enclosingType.getInstantiatingSubstitution(otherEnclosingType);
+          if (enclosingSubstitution != null) {
+            substitution = enclosingSubstitution;
+          }
+        }
       }
-      // The substitution that the type arguments so far induce.  The type arguments must induce
-      // consistent substitutions:  Map<String, Integer> is not an instantiation of Map<X, X>.
-      Substitution substitution = new Substitution();
       for (int i = 0; i < this.argumentList.size(); i++) {
         TypeArgument thisTypeArg = this.argumentList.get(i);
         TypeArgument otherTypeArg = otherInstType.argumentList.get(i);
@@ -392,7 +402,12 @@ public class InstantiatedType extends ParameterizedType {
           if (subst == null || !substitution.isConsistentWith(subst)) {
             return false;
           }
-          substitution = substitution.extend(subst);
+          try {
+            substitution = substitution.extend(subst);
+          } catch (IllegalArgumentException e) {
+            // The bindings map a type variable to distinct types (see getInstantiatingSubstitution).
+            return false;
+          }
         }
       }
       return true;

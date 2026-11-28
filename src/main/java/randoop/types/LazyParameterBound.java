@@ -174,11 +174,12 @@ class LazyParameterBound extends ParameterBound {
           GenericClassType.forClass((Class<?>) ((ParameterizedType) type).getRawType());
       InstantiatedType instantiatedType = new InstantiatedType(classType, argumentList);
       // A generic member class, as in Outer<T>.GenericInner<T>, keeps the substituted owner type
-      // as its enclosing type, as ClassOrInterfaceType.forType does.
-      ParameterizedType convertedOwnerType =
-          ClassOrInterfaceType.convertedOwnerType((ParameterizedType) type);
-      if (convertedOwnerType != null) {
-        TypeArgument ownerArgument = substitute(convertedOwnerType, substitution);
+      // as its enclosing type, as ClassOrInterfaceType.forType does.  That includes an owner type
+      // in declaration form, as in Outer<T>.GenericInner<String>.
+      ParameterizedType enclosingOwnerType =
+          ClassOrInterfaceType.enclosingOwnerType((ParameterizedType) type);
+      if (enclosingOwnerType != null) {
+        TypeArgument ownerArgument = substitute(enclosingOwnerType, substitution);
         if (ownerArgument == null) {
           return null;
         }

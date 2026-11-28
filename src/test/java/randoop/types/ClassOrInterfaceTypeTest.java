@@ -204,6 +204,17 @@ public class ClassOrInterfaceTypeTest {
       }
     }
 
+    /**
+     * An inner class whose superclass is a non-generic member class of another instantiation of
+     * {@link Outer}.
+     */
+    class OtherOuterNonGenericSubInner extends Outer<Integer>.Inner {
+      /** Creates an OtherOuterNonGenericSubInner. */
+      OtherOuterNonGenericSubInner() {
+        new Outer<Integer>().super();
+      }
+    }
+
     /** An inner class whose superclass is a generic inner class of the same class. */
     abstract class StringInner extends GenericInner<String> {}
   }
@@ -304,6 +315,14 @@ public class ClassOrInterfaceTypeTest {
      * @param inner an inner object
      */
     static <X> void sameVariable(Outer<X>.GenericInner<X> inner) {}
+
+    /**
+     * A method whose parameter type is a non-generic member class of a generic class.
+     *
+     * @param <U> the type argument of the enclosing type
+     * @param inner an inner object
+     */
+    static <U> void anyOuterInner(Outer<U>.Inner inner) {}
   }
 
   /**
@@ -438,6 +457,9 @@ public class ClassOrInterfaceTypeTest {
 
   /** A field of type {@code Outer<String>.OtherOuterSubInner}. */
   public Outer<String>.OtherOuterSubInner otherOuterSubInner;
+
+  /** A field of type {@code Outer<String>.OtherOuterNonGenericSubInner}. */
+  public Outer<String>.OtherOuterNonGenericSubInner otherOuterNonGenericSubInner;
 
   /**
    * Returns the type of the given parameter of {@link TypeVariableHolder#n}.
@@ -701,6 +723,24 @@ public class ClassOrInterfaceTypeTest {
   }
 
   @Test
+  public void nonGenericMemberSubclassOfOtherInstantiationTest()
+      throws NoSuchFieldException, NoSuchMethodException {
+    // Outer<String>.OtherOuterNonGenericSubInner extends Outer<Integer>.Inner, so matching it
+    // against Outer<U>.Inner binds U to Integer, not String.
+    ClassOrInterfaceType subInner =
+        ClassOrInterfaceType.forType(
+            ClassOrInterfaceTypeTest.class
+                .getField("otherOuterNonGenericSubInner")
+                .getGenericType());
+    ClassOrInterfaceType anyOuterInner = memberParameterType("anyOuterInner", Outer.Inner.class);
+    Substitution substitution = subInner.getInstantiatingSubstitution(anyOuterInner);
+    assertNotNull(substitution);
+    List<TypeVariable> parameters = anyOuterInner.getTypeParameters();
+    assertEquals(1, parameters.size());
+    assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(parameters.get(0)));
+  }
+
+  @Test
   public void nonGenericMemberSupertypesTest() throws NoSuchFieldException {
     // The supertypes of Outer<String>.NonGenericSupertypeInner substitute String for T.
     ClassOrInterfaceType inner =
@@ -864,6 +904,20 @@ public class ClassOrInterfaceTypeTest {
             .getInstantiatingSubstitution(sameVariable));
     assertNotNull(
         genericInnerType(integerType, integerType).getInstantiatingSubstitution(sameVariable));
+  }
+
+  /**
+   * {@code Outer<String>.GenericInner<Integer>} is not an instantiation of {@code
+   * Outer<X>.GenericInner<X>}, because the bindings of {@code X} conflict.
+   */
+  @Test
+  public void conflictingInstantiationTest() throws NoSuchMethodException {
+    ClassOrInterfaceType sameVariable =
+        memberParameterType("sameVariable", Outer.GenericInner.class);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    assertFalse(
+        genericInnerType(JavaTypes.STRING_TYPE, integerType).isInstantiationOf(sameVariable));
+    assertTrue(genericInnerType(integerType, integerType).isInstantiationOf(sameVariable));
   }
 
   /** Tests that a member class has a wildcard if its enclosing type does. */
