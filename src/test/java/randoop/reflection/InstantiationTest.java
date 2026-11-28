@@ -397,6 +397,40 @@ public class InstantiationTest {
   }
 
   /**
+   * Tests the instantiation of type variables that occur in the bound of a type variable that is
+   * instantiated by matching a parameterized parameter type, when that bound mentions two of them
+   * and the only suitable types are type arguments of the matched type, which are not input types.
+   */
+  @Test
+  public void testMatchedVariableBoundArgumentInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    InstantiatedType mapType =
+        JDKTypes.HASH_MAP_TYPE.instantiate(
+            JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    InstantiatedType listOfMaps = JDKTypes.ARRAY_LIST_TYPE.instantiate(mapType);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    // The input types include ArrayList<HashMap<String, Integer>>, but not String or Integer.
+    addTypes(listOfMaps, inputTypes);
+    assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
+    assertFalse(inputTypes.contains(JavaTypes.INT_TYPE.toBoxedPrimitive()));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    // <K, V, M extends Map<K, V>> Map<K, V> someMap(Collection<M>)
+    TypedClassOperation someMap =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("someMap", Collection.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(someMap);
+      assertNotNull("instantiation failed for " + someMap, instance);
+      assertEquals(
+          JDKTypes.MAP_TYPE.instantiate(
+              JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive()),
+          instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
    * Tests the instantiation of a type variable that occurs only in the bound of a type variable
    * that is instantiated by matching a parameterized parameter type, when the only suitable type is
    * a type argument of a supertype of the matched type, and is not an input type.
