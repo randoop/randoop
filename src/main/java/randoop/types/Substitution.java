@@ -228,15 +228,37 @@ public class Substitution {
    */
   public Substitution extend(Substitution other) {
     Substitution result = new Substitution(this);
+    // True if both substitutions map a type variable, one to itself and the other to a copy of it
+    // with other bounds (or vice versa).  Merging keeps one of the entries, so it can lose the
+    // evidence that the other entry gives about which type variables are unknowns.
+    boolean selfMappingsDiffer = false;
     for (Map.Entry<TypeVariable, ReferenceType> entry : other.map.entrySet()) {
-      result.map.merge(entry.getKey(), entry.getValue(), requireSameEntry);
+      TypeVariable key = entry.getKey();
+      if (!selfMappingsDiffer
+          && map.containsKey(key)
+          && mapsToItself(key) != isSelfMapping(entry)) {
+        selfMappingsDiffer = true;
+      }
+      result.map.merge(key, entry.getValue(), requireSameEntry);
     }
     for (Map.Entry<Type, ReferenceType> entry : other.rawMap.entrySet()) {
       result.rawMap.merge(entry.getKey(), entry.getValue(), requireSameEntry);
     }
-    result.fixedVariables = union(fixedVariables, other.fixedVariables);
-    result.retainedInstantiatedDeclarations =
-        union(retainedInstantiatedDeclarations, other.retainedInstantiatedDeclarations);
+    if (selfMappingsDiffer) {
+      // Keep the replacement variables and instantiated declarations of both substitutions, so
+      // that the result does not depend on the order of the operands.  They include those of
+      // fixedVariables and retainedInstantiatedDeclarations.
+      result.fixedVariables =
+          Collections.unmodifiableSet(
+              union(getReplacementVariables(), other.getReplacementVariables()));
+      result.retainedInstantiatedDeclarations =
+          Collections.unmodifiableSet(
+              union(getInstantiatedDeclarations(), other.getInstantiatedDeclarations()));
+    } else {
+      result.fixedVariables = union(fixedVariables, other.fixedVariables);
+      result.retainedInstantiatedDeclarations =
+          union(retainedInstantiatedDeclarations, other.retainedInstantiatedDeclarations);
+    }
     return result;
   }
 

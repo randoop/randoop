@@ -34,6 +34,16 @@ public class GenericMemberClassOfParameterizedTypeTest {
      * @param <U> the type parameter
      */
     class Middle<U extends T> {}
+
+    /**
+     * Returns null. Its return type is {@code Outer<T>.Inner<Integer>}, whose owner type is in
+     * declaration form.
+     *
+     * @return null
+     */
+    Inner<Integer> declarationOwnerInner() {
+      return null;
+    }
   }
 
   /** Methods whose return types are used in the tests. */
@@ -48,6 +58,10 @@ public class GenericMemberClassOfParameterizedTypeTest {
     abstract Outer<String>.Middle<?> wildcardArgumentMiddle();
 
     abstract Outer<Number>.Middle<Integer> concreteMiddle();
+
+    abstract Outer<? extends Number>.Inner<Integer> extendsNumberOwnerInner();
+
+    abstract Outer<?>.Inner<Integer> unboundedOwnerInner();
   }
 
   /**
@@ -64,6 +78,24 @@ public class GenericMemberClassOfParameterizedTypeTest {
     ClassOrInterfaceType.forClass(Outer.Middle.class);
     return (InstantiatedType)
         Type.forType(TypeHolder.class.getDeclaredMethod(methodName).getGenericReturnType());
+  }
+
+  /**
+   * An owner type in declaration form, as {@code Outer<T>} in {@code Outer<T>.Inner<Integer>}, has
+   * its own type parameters as type arguments, which are compared with the type arguments of the
+   * other owner type.
+   */
+  @Test
+  public void testSubtypeOfMemberOfDeclarationFormOwner() throws NoSuchMethodException {
+    ClassOrInterfaceType.forClass(Outer.Inner.class);
+    InstantiatedType declarationOwner =
+        (InstantiatedType)
+            Type.forType(
+                Outer.class.getDeclaredMethod("declarationOwnerInner").getGenericReturnType());
+    // The bound of `T` is `Object`, so `? extends Number` does not contain `T`.
+    assertFalse(declarationOwner.isSubtypeOfOrEqualTo(returnType("extendsNumberOwnerInner")));
+    assertTrue(declarationOwner.isSubtypeOfOrEqualTo(returnType("unboundedOwnerInner")));
+    assertTrue(declarationOwner.isSubtypeOfOrEqualTo(declarationOwner));
   }
 
   @Test

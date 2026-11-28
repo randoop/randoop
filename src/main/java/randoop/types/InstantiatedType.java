@@ -640,14 +640,15 @@ public class InstantiatedType extends ParameterizedType {
     while (enclosing.isMemberClass() && otherEnclosing.isMemberClass()) {
       enclosing = enclosing.enclosingType;
       otherEnclosing = otherEnclosing.enclosingType;
+      // An owner type in declaration form, as Outer<T> in Outer<T>.Inner<Integer>, has type
+      // arguments too:  its own type parameters, which stand for themselves.  If either owner type
+      // is in declaration form and the other is not, their type arguments are compared.  If both
+      // are, they are the same, and the loop proceeds to their enclosing types.
       if (enclosing instanceof InstantiatedType && otherEnclosing instanceof GenericClassType) {
-        // An owner type in declaration form, as Outer<T> in Outer<T>.Inner<Integer>, has type
-        // arguments too:  its own type parameters, which stand for themselves.
-        GenericClassType genericEnclosing = (GenericClassType) otherEnclosing;
-        InstantiatedType declarationForm =
-            new InstantiatedType(genericEnclosing, genericEnclosing.getTypeArguments());
-        declarationForm.enclosingType = genericEnclosing.enclosingType;
-        otherEnclosing = declarationForm;
+        otherEnclosing = declarationForm((GenericClassType) otherEnclosing);
+      } else if (enclosing instanceof GenericClassType
+          && otherEnclosing instanceof InstantiatedType) {
+        enclosing = declarationForm((GenericClassType) enclosing);
       }
       if (enclosing instanceof InstantiatedType && otherEnclosing instanceof InstantiatedType) {
         return ((InstantiatedType) enclosing)
@@ -655,6 +656,19 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
     return true;
+  }
+
+  /**
+   * Returns the given generic class as an instantiated type whose type arguments are its own type
+   * parameters, as {@code Outer<T>} for an owner type in declaration form.
+   *
+   * @param genericClass a generic class
+   * @return {@code genericClass} instantiated by its own type parameters
+   */
+  private static InstantiatedType declarationForm(GenericClassType genericClass) {
+    InstantiatedType result = new InstantiatedType(genericClass, genericClass.getTypeArguments());
+    result.enclosingType = genericClass.enclosingType;
+    return result;
   }
 
   @Override
