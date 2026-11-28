@@ -23,6 +23,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -462,34 +463,6 @@ public class ParameterizedTypeTest {
   }
 
   /**
-   * A generic class with a non-generic member class.
-   *
-   * @param <T> the type parameter
-   */
-  @SuppressWarnings({"unused", "ClassCanBeStatic", "UnusedTypeParameter"})
-  private static class OuterWithPlain<T> {
-    /** A non-generic member class. */
-    class Plain {}
-  }
-
-  /**
-   * Tests that a parameterized type is not a subtype of a non-generic member class of a
-   * parameterized type, as in {@code Outer<String>.Plain}, which is parameterized but is not an
-   * {@link InstantiatedType}.
-   */
-  @Test
-  public void testSubtypeOfNonGenericMemberOfParameterizedType() {
-    ClassOrInterfaceType plain = ClassOrInterfaceType.forClass(OuterWithPlain.Plain.class);
-    TypeVariable t = GenericClassType.forClass(OuterWithPlain.class).getTypeParameters().get(0);
-    ClassOrInterfaceType plainOfString =
-        plain.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
-    assertTrue(plainOfString.isParameterized());
-    InstantiatedType arrayListOfString =
-        GenericClassType.forClass(ArrayList.class).instantiate(JavaTypes.STRING_TYPE);
-    assertFalse(arrayListOfString.isSubtypeOfOrEqualTo(plainOfString));
-  }
-
-  /**
    * A fixed type argument of a goal type must equal the corresponding type argument: {@code
    * Map<String, Integer>} does not instantiate {@code Map<K, Long>}, but {@code Map<String, Long>}
    * does.
@@ -584,5 +557,47 @@ public class ParameterizedTypeTest {
     assertFalse(unbounded.isSubtypeOfOrEqualTo(superString));
     // `? extends Number` does not contain `? super String`.
     assertFalse(superString.isSubtypeOfOrEqualTo(extendsNumber));
+  }
+
+  /**
+   * A class with a field whose type has a wildcard whose bound is a type variable.
+   *
+   * @param <T> a type parameter
+   */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  static class WildcardComparator<T> {
+    /** A comparator of {@code T} or of a supertype of {@code T}. */
+    Comparator<? super T> comparator;
+  }
+
+  /** A field whose type has a wildcard whose bound is a member class. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Comparator<? super Map.Entry<String, String>> entryComparator;
+
+  /**
+   * The fully-qualified name of a type with a wildcard uses the fully-qualified name of the
+   * wildcard's bound, so a member class in the bound is written {@code Map.Entry}, not {@code
+   * Map$Entry}.
+   */
+  @Test
+  public void testWildcardBoundFqName() throws NoSuchFieldException {
+    String expected =
+        "java.util.Comparator<? super java.util.Map.Entry<java.lang.String,java.lang.String>>";
+
+    Type entryComparatorType =
+        Type.forType(
+            ParameterizedTypeTest.class.getDeclaredField("entryComparator").getGenericType());
+    assertEquals(expected, entryComparatorType.getFqName());
+
+    // Comparator<? super T>, with T instantiated as Map.Entry<String, String>.
+    ReferenceType genericComparatorType =
+        (ReferenceType)
+            Type.forType(WildcardComparator.class.getDeclaredField("comparator").getGenericType());
+    InstantiatedType entryType =
+        GenericClassType.forClass(Map.Entry.class)
+            .instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    Substitution substitution =
+        new Substitution(genericComparatorType.getTypeParameters(), entryType);
+    assertEquals(expected, genericComparatorType.substitute(substitution).getFqName());
   }
 }

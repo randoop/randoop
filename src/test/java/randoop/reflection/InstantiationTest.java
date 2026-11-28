@@ -361,7 +361,8 @@ public class InstantiationTest {
       // bounds of the wildcards, so check the substitution.
       Randomness.setSeed(seed);
       Substitution substitution =
-          instantiator.selectOperationSubstitution(copy.applyCaptureConversion(), new Substitution());
+          instantiator.selectOperationSubstitution(
+              copy.applyCaptureConversion(), new Substitution());
       assertNotNull("no substitution for " + copy, substitution);
       assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(t));
     }

@@ -166,10 +166,10 @@ public abstract class ParameterBound {
    * Such a type variable is a member of {@code variableSet}, or a type variable whose bound has
    * such a type variable. Either would make an eager bound recursive.
    *
-   * <p>The owner type of a member class is examined (see {@link #getParameterizedOwnerType}), because
-   * the conversion of a reflection type to a {@link ReferenceType} can preserve it, as in {@code
-   * Outer<T>} for {@code Outer<T>.Inner}. Converting such an owner type eagerly can recursively
-   * convert a type variable that is being converted, so an eager bound such as {@code
+   * <p>The owner type of a member class is examined (see {@link #getParameterizedOwnerType}),
+   * because the conversion of a reflection type to a {@link ReferenceType} can preserve it, as in
+   * {@code Outer<T>} for {@code Outer<T>.Inner}. Converting such an owner type eagerly can
+   * recursively convert a type variable that is being converted, so an eager bound such as {@code
    * List<Outer<T>.Inner>}, {@code Comparable<Outer<T>.Inner>}, or {@code Outer<T>.Inner<String>},
    * in the bound of {@code T}, would be recursive.
    *

@@ -426,9 +426,12 @@ public class TypeInstantiator {
     // Comparable<Integer> cannot instantiate T.
     ReferenceType pattern = type.substitute(substitution);
     List<TypeVariable> typeParameters = type.getTypeParameters();
-    // Try the matches in random order.
-    while (!matches.isEmpty()) {
-      ReferenceType selectedType = Randomness.randomSetMember(matches.keySet());
+    // Try the matches in random order.  Choosing from an indexed list, rather than from the key
+    // set, avoids walking the set to a random position for each rejected match.
+    List<ReferenceType> candidates = new ArrayList<>(matches.keySet());
+    while (!candidates.isEmpty()) {
+      int index = Randomness.nextRandomInt(candidates.size());
+      ReferenceType selectedType = candidates.get(index);
       Substitution selected =
           withOriginalKeys(selectedType.getInstantiatingSubstitution(pattern), typeParameters);
       // A match can conflict with the substitution, for example if it binds a capture variable
@@ -442,6 +445,10 @@ public class TypeInstantiator {
         }
       }
       matches.remove(selectedType);
+      // Remove the rejected match by moving the last candidate into its position.
+      int lastIndex = candidates.size() - 1;
+      candidates.set(index, candidates.get(lastIndex));
+      candidates.remove(lastIndex);
     }
     return null;
   }
@@ -1062,7 +1069,8 @@ public class TypeInstantiator {
       // Arrays are covariant:  for example, Object[] is a supertype of String[].
       Type componentType = ((ArrayType) type).getComponentType();
       if (componentType.isReferenceType()) {
-        for (ReferenceType componentSupertype : nonGenericSupertypes((ReferenceType) componentType)) {
+        for (ReferenceType componentSupertype :
+            nonGenericSupertypes((ReferenceType) componentType)) {
           result.add(ArrayType.ofComponentType(componentSupertype));
         }
       }
