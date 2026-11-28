@@ -104,6 +104,7 @@ public class TypeInstantiator {
       // if operation creates objects of its declaring type, may create new instantiation
       if (operation.isConstructorCall()
           || (operation.isStatic()
+              && outputType instanceof InstantiatedType
               && ((InstantiatedType) outputType).getGenericClassType().equals(declaringType))) {
         if (declaringType.isSubtypeOfOrEqualTo(JDKTypes.SORTED_SET_TYPE)) {
           substitution = instantiateSortedSetType(operation);

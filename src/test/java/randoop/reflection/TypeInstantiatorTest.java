@@ -283,6 +283,63 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /**
+   * A generic class with static generic methods whose return types are not parameterized.
+   *
+   * @param <T> the type parameter
+   */
+  public static class Holder<T> {
+    /**
+     * A static generic method whose return type is a primitive type.
+     *
+     * @param <S> the element type
+     * @param list a list
+     * @return the size of {@code list}
+     */
+    public static <S> int size(List<S> list) {
+      return list.size();
+    }
+
+    /**
+     * A static generic method whose return type is a type variable.
+     *
+     * @param <S> the element type
+     * @param list a list
+     * @return the first element of {@code list}
+     */
+    public static <S> S first(List<S> list) {
+      return list.get(0);
+    }
+  }
+
+  /**
+   * Tests instantiating a static generic method of a generic class whose return type is not a
+   * parameterized type. {@code Holder.size(List<S>)} and {@code Holder.first(List<S>)} are
+   * instantiated with {@code S} as {@code String}.
+   */
+  @Test
+  public void testStaticMethodOfGenericClass()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    InstantiatedType stringList =
+        GenericClassType.forClass(List.class).instantiate(JavaTypes.STRING_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(stringList, inputTypes);
+    addTypes(
+        GenericClassType.forClass(Holder.class).instantiate(JavaTypes.STRING_TYPE), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+
+    for (String methodName : new String[] {"size", "first"}) {
+      TypedClassOperation method =
+          TypedOperation.forMethod(Holder.class.getMethod(methodName, List.class));
+      for (int i = 0; i < ATTEMPTS; i++) {
+        TypedClassOperation operation = instantiator.instantiate(method);
+        assertNotNull("no instantiation of " + method, operation);
+        assertEquals(stringList, operation.getInputTypes().get(0));
+      }
+    }
+  }
+
   /** A field whose type has a wildcard; used to obtain a capture variable. */
   @SuppressWarnings("unused")
   private static List<? extends Integer> integers;
