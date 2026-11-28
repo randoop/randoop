@@ -90,10 +90,9 @@ public class InstantiatedTypeTest {
   private Outer<?>.ArrayParentInner<String> wildcardOwnerArrayParentInner;
 
   /**
-   * The superclass of {@code Outer<?>.ArrayParentInner<String>}, which substitutes the wildcard
-   * for {@code T} in {@code ArrayParent<T[]>}, can be computed before capture conversion. The
-   * superclass of {@code Outer<String>.ArrayParentInner<Integer>} is {@code
-   * ArrayParent<String[]>}.
+   * The superclass of {@code Outer<?>.ArrayParentInner<String>}, which substitutes the wildcard for
+   * {@code T} in {@code ArrayParent<T[]>}, can be computed before capture conversion. The
+   * superclass of {@code Outer<String>.ArrayParentInner<Integer>} is {@code ArrayParent<String[]>}.
    */
   @Test
   public void superclassOfWildcardOwnerWithArrayTest() throws NoSuchFieldException {

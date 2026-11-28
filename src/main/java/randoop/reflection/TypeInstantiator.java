@@ -240,8 +240,8 @@ public class TypeInstantiator {
    * #instantiate(TypedClassOperation)} instantiates it. But it is instantiated here if it occurs in
    * the bounds of a type variable that does not occur in {@code operation} after {@code
    * substitution} is applied, because {@link #instantiate(TypedClassOperation)} would not check
-   * those bounds. For example, in {@code <T, S extends T> List<S> make(List<T>)}, once {@code S}
-   * is instantiated, {@code T} is instantiated here so that {@code S extends T} is checked.
+   * those bounds. For example, in {@code <T, S extends T> List<S> make(List<T>)}, once {@code S} is
+   * instantiated, {@code T} is instantiated here so that {@code S extends T} is checked.
    *
    * @param operation a generic operation
    * @param substitution a substitution for some of the type variables of {@code operation}
@@ -818,8 +818,8 @@ public class TypeInstantiator {
    * but not {@code K}, then the value for {@code K} contains the capture variable.
    *
    * @param substitution a substitution
-   * @param onlyX if true, omit each type variable whose bounds mention more than one
-   *     uninstantiated type variable
+   * @param onlyX if true, omit each type variable whose bounds mention more than one uninstantiated
+   *     type variable
    * @return a map from each uninstantiated type variable to the instantiated type variables whose
    *     bounds mention it (and, if {@code onlyX} is true, no other uninstantiated type variable)
    */

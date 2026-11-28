@@ -99,8 +99,8 @@ public class RelatedBoundsCase {
   }
 
   /**
-   * Returns null. If the output type is matched against a goal type, then {@code M} is
-   * instantiated by that match, and {@code K} and {@code V} occur only in the bound of {@code M}.
+   * Returns null. If the output type is matched against a goal type, then {@code M} is instantiated
+   * by that match, and {@code K} and {@code V} occur only in the bound of {@code M}.
    *
    * @param <K> the key type of the maps
    * @param <V> the value type of the maps

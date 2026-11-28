@@ -1133,8 +1133,8 @@ public class InstantiationTest {
 
   /**
    * Comparing type variables whose bounds are lazy, because they are member types of parameterized
-   * types, does not throw: a type variable with the same bound instantiates another, and one with
-   * a bound whose enclosing type differs does not.
+   * types, does not throw: a type variable with the same bound instantiates another, and one with a
+   * bound whose enclosing type differs does not.
    */
   @Test
   public void testFixedOwnerBoundInstantiation() throws Exception {
