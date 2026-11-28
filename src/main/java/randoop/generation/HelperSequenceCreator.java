@@ -129,8 +129,7 @@ final class HelperSequenceCreator {
 
   /**
    * Returns true if the given type is the null type or contains it as an array component, a type
-   * argument (of the type or of an enclosing type), or a wildcard bound. Java has no syntax for
-   * such a type.
+   * argument, or a wildcard bound. Java has no syntax for such a type.
    *
    * @param type the type to test
    * @return true if {@code type} is or contains the null type
@@ -143,14 +142,7 @@ final class HelperSequenceCreator {
       return containsNullType(((ArrayType) type).getComponentType());
     }
     if (type.isClassOrInterfaceType()) {
-      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
-      // The type arguments of a member class do not include those of its enclosing type, as for
-      // Outer<String>.Inner<Integer>, so check the enclosing type too.
-      ClassOrInterfaceType enclosingType = classType.getEnclosingType();
-      if (enclosingType != null && classType.isMemberClass() && containsNullType(enclosingType)) {
-        return true;
-      }
-      for (TypeArgument argument : classType.getTypeArguments()) {
+      for (TypeArgument argument : ((ClassOrInterfaceType) type).getTypeArguments()) {
         if (argument instanceof ReferenceArgument) {
           if (containsNullType(((ReferenceArgument) argument).getReferenceType())) {
             return true;

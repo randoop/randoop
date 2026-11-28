@@ -7,10 +7,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import java.util.AbstractList;
-import java.util.Collections;
 import java.util.List;
-import java.util.function.Supplier;
 import org.junit.Test;
 
 public class InstantiatedTypeTest {
@@ -60,32 +57,6 @@ public class InstantiatedTypeTest {
       /** A non-generic member class of a generic member class. */
       class Leaf {}
     }
-
-    /**
-     * A generic member class whose supertypes use the type parameter of the enclosing class.
-     *
-     * @param <X> the type parameter
-     */
-    abstract class Child<X> extends AbstractList<T> implements Supplier<T> {}
-  }
-
-  /**
-   * Tests that the supertypes of a generic member class of a parameterized type substitute the type
-   * arguments of the enclosing type, so that the superclass of {@code Outer<String>.Child<Integer>}
-   * is {@code AbstractList<String>}, not {@code AbstractList<T>}.
-   */
-  @Test
-  public void supertypesUseEnclosingTypeArgumentsTest() {
-    GenericClassType child = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Child.class);
-    InstantiatedType childOfString =
-        child.instantiate(JavaTypes.STRING_TYPE, ReferenceType.forClass(Integer.class));
-    assertEquals(
-        GenericClassType.forClass(AbstractList.class).instantiate(JavaTypes.STRING_TYPE),
-        childOfString.getSuperclass());
-    assertEquals(
-        Collections.singletonList(
-            GenericClassType.forClass(Supplier.class).instantiate(JavaTypes.STRING_TYPE)),
-        childOfString.getInterfaces());
   }
 
   @Test

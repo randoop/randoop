@@ -151,27 +151,13 @@ class LazyParameterBound extends ParameterBound {
     }
 
     if (isNonGenericMemberClass(type)) {
-      // A non-generic member class of a generic class, as in Outer<X>.Inner, has no type
-      // arguments of its own, and GenericClassType.forClass rejects its raw type.  Apply the
-      // substitution to the owner type:  with X := String, the result's enclosing type is
-      // Outer<String>, so the result is not equal to Outer<Integer>.Inner.  The result is
-      // unchanged if the owner type has no type variable.
-      ParameterizedType memberType = (ParameterizedType) type;
-      java.lang.reflect.Type ownerType = memberType.getOwnerType();
-      if (!(ownerType instanceof ParameterizedType)) {
-        return TypeArgument.forType(type);
-      }
-      TypeArgument ownerArgument = substitute(ownerType, substitution);
-      if (!(ownerArgument instanceof ReferenceArgument)) {
-        return null;
-      }
-      ReferenceType owner = ((ReferenceArgument) ownerArgument).getReferenceType();
-      if (!(owner instanceof ClassOrInterfaceType)) {
-        return null;
-      }
-      return TypeArgument.forType(
-          ClassOrInterfaceType.forMemberClass(
-              (Class<?>) memberType.getRawType(), (ClassOrInterfaceType) owner));
+      // A non-generic member class of a generic class, as in Outer<String>.Inner, has no type
+      // arguments of its own, and GenericClassType.forClass rejects its raw type.  Convert it as
+      // isUpperBound and isLowerBound do:  the result's enclosing type is the owner type, such as
+      // Outer<String>, so the result is not equal to Outer<Integer>.Inner.  The substitution
+      // applies to the owner type, as in Outer<K>.Inner.  The result is unchanged if the owner type
+      // has no type variable.
+      return TypeArgument.forType(ReferenceType.forType(type).substitute(substitution));
     }
 
     if (type instanceof ParameterizedType) {
@@ -428,9 +414,9 @@ class LazyParameterBound extends ParameterBound {
    */
   @Override
   public boolean isLowerBound(Type argType, Substitution substitution) {
-    if (isMemberClassWithoutTypeVariable()) {
-      // The bound, as in Outer<String>.Inner, has no type variable, so no substitution changes it.
-      // Its enclosing type is the owner type, such as Outer<String>.
+    if (isNonGenericMemberClass(boundType) && getTypeParameterList().isEmpty()) {
+      // The bound has no type variable, so no substitution changes it.  Its enclosing type is the
+      // owner type, such as Outer<String>.
       return ReferenceType.forType(boundType).isSubtypeOfOrEqualTo(argType);
     }
     ParameterBound b = substituteWithUnknowns(substitution);
@@ -442,34 +428,9 @@ class LazyParameterBound extends ParameterBound {
     return false;
   }
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>Supported only if this bound is a non-generic member class of a generic class that has no
-   * type variable, as in {@code Outer<String>.Inner}; see {@link
-   * #isMemberClassWithoutTypeVariable()}. If the argument is also a {@code LazyParameterBound}, then
-   * it must be such a member class as well; it is converted in the same way, so that its owner type
-   * is compared.
-   *
-   * @throws LazyBoundException if this bound, or an argument that is a {@code LazyParameterBound},
-   *     is not such a member class
-   */
   @Override
   public boolean isSubtypeOfOrEqualTo(ParameterBound boundType) {
-    ReferenceBound converted = memberClassReferenceBound();
-    if (converted == null) {
-      throw new LazyBoundException();
-    }
-    if (boundType instanceof LazyParameterBound) {
-      // Without conversion, the argument would reach EagerReferenceBound.isSubtypeOfOrEqualTo,
-      // which handles only a ReferenceBound.
-      ReferenceBound convertedOther = ((LazyParameterBound) boundType).memberClassReferenceBound();
-      if (convertedOther == null) {
-        throw new LazyBoundException();
-      }
-      return converted.isSubtypeOfOrEqualTo(convertedOther);
-    }
-    return converted.isSubtypeOfOrEqualTo(boundType);
+    throw new LazyBoundException();
     // assert false : "LazyParameterBound.isSubtypeOfOrEqualTo is not implemented";
     // return false;
   }
@@ -484,47 +445,14 @@ class LazyParameterBound extends ParameterBound {
    */
   @Override
   public boolean isUpperBound(Type argType, Substitution substitution) {
-    if (isMemberClassWithoutTypeVariable()) {
-      // The bound, as in Outer<String>.Inner, has no type variable, so no substitution changes it.
-      // Its enclosing type is the owner type, such as Outer<String>.  If the owner type has a type
-      // variable, as in Outer<K>.Inner, then the substitution is applied to it below.
+    if (isNonGenericMemberClass(boundType) && getTypeParameterList().isEmpty()) {
+      // The bound has no type variable, so no substitution changes it.  Its enclosing type is the
+      // owner type, such as Outer<String>.  If the owner type has a type variable, as in
+      // Outer<K>.Inner, then the substitution is applied to it below.
       return argType.isSubtypeOfOrEqualTo(ReferenceType.forType(boundType));
     }
     ParameterBound b = substituteWithUnknowns(substitution);
     return b != null && b.isUpperBound(argType, substitution);
-  }
-
-  /**
-   * Returns true if this bound is a non-generic member class of a generic class that has no type
-   * variable, as in {@code Outer<String>.Inner}. No substitution changes such a bound. By contrast,
-   * the owner type of {@code Outer<X>.Inner} has a type variable.
-   *
-   * @return true if this bound is a non-generic member class of a generic class, with no type
-   *     variable
-   */
-  /*package*/ boolean isMemberClassWithoutTypeVariable() {
-    return isNonGenericMemberClass(boundType) && getTypeParameterList().isEmpty();
-  }
-
-  /**
-   * Returns the {@link ReferenceBound} for this bound, if this bound is a non-generic member class
-   * of a generic class that has no type variable, as in {@code Outer<String>.Inner}. No
-   * substitution changes such a bound, so it can be compared as a reference bound, whose type keeps
-   * the owner type, such as {@code Outer<String>}.
-   *
-   * @return the reference bound for this bound, or null if this bound is not a non-generic member
-   *     class without a type variable
-   */
-  private @Nullable ReferenceBound memberClassReferenceBound() {
-    if (!isMemberClassWithoutTypeVariable()) {
-      return null;
-    }
-    ReferenceBound converted = toReferenceBound();
-    // A bound with no type variable converts to an eager bound, so comparing it does not recurse
-    // back to this bound.
-    assert !(converted instanceof LazyReferenceBound)
-        : "member class bound " + this + " converted to lazy bound " + converted;
-    return converted;
   }
 
   /**
@@ -533,10 +461,11 @@ class LazyParameterBound extends ParameterBound {
    * stands for an unknown type in the result.
    *
    * <p>Returns null if the result is still this bound, which happens if this bound is a non-generic
-   * member class of a generic class with no type variable, as in {@code Outer<String>.Inner}, which
-   * no substitution changes. Otherwise, the result is still this bound only for a kind of type that
-   * {@link #substitute(Substitution)} does not handle; then this method also fails an assertion.
-   * Comparing the unchanged bound would recurse forever.
+   * member class of a generic class whose owner type has no type variable, as in {@code
+   * Outer<String>.Inner}, which {@link #substitute(Substitution)} leaves unchanged. Otherwise, the
+   * result is still this bound only for a kind of type that {@link #substitute(Substitution)} does
+   * not handle; then this method also fails an assertion. Comparing the unchanged bound would
+   * recurse forever.
    *
    * @param substitution a type substitution
    * @return this bound with the substitution applied, or null
@@ -552,23 +481,9 @@ class LazyParameterBound extends ParameterBound {
     return b;
   }
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>Supported only if this bound is a non-generic member class of a generic class that has no
-   * type variable, as in {@code Outer<String>.Inner}; see {@link
-   * #isMemberClassWithoutTypeVariable()}. The owner type is compared, so this bound is not an upper
-   * bound of {@code Outer<Integer>.Inner}.
-   *
-   * @throws LazyBoundException if this bound is not such a member class
-   */
   /*package*/
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
-    ReferenceBound converted = memberClassReferenceBound();
-    if (converted != null) {
-      return converted.isUpperBound(bound, substitution);
-    }
     throw new LazyBoundException();
     // assert false : " not quite sure what to do with lazy type bound";
     // return false;

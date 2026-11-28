@@ -407,34 +407,6 @@ public class ParameterizedTypeTest {
   }
 
   /**
-   * A generic class with a non-generic member class.
-   *
-   * @param <T> the type parameter
-   */
-  @SuppressWarnings({"unused", "ClassCanBeStatic", "UnusedTypeParameter"})
-  private static class OuterWithPlain<T> {
-    /** A non-generic member class. */
-    class Plain {}
-  }
-
-  /**
-   * Tests that a parameterized type is not a subtype of a non-generic member class of a
-   * parameterized type, as in {@code Outer<String>.Plain}, which is parameterized but is not an
-   * {@link InstantiatedType}.
-   */
-  @Test
-  public void testSubtypeOfNonGenericMemberOfParameterizedType() {
-    ClassOrInterfaceType plain = ClassOrInterfaceType.forClass(OuterWithPlain.Plain.class);
-    TypeVariable t = GenericClassType.forClass(OuterWithPlain.class).getTypeParameters().get(0);
-    ClassOrInterfaceType plainOfString =
-        plain.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
-    assertTrue(plainOfString.isParameterized());
-    InstantiatedType arrayListOfString =
-        GenericClassType.forClass(ArrayList.class).instantiate(JavaTypes.STRING_TYPE);
-    assertFalse(arrayListOfString.isSubtypeOfOrEqualTo(plainOfString));
-  }
-
-  /**
    * A class with a field whose type has the same type variable as both type arguments.
    *
    * @param <T> a type parameter
