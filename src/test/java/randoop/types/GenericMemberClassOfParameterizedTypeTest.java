@@ -2,6 +2,7 @@ package randoop.types;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -116,5 +117,95 @@ public class GenericMemberClassOfParameterizedTypeTest {
     assertEquals(
         ClassOrInterfaceType.forClass(Number.class),
         substitution.get(TypeVariable.forType(Outer.class.getTypeParameters()[0])));
+  }
+
+  /**
+   * A generic class with a generic member class and a non-generic member class that extends it.
+   *
+   * @param <T> the type parameter
+   */
+  static class DerivedOuter<T> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> the type parameter
+     */
+    class Base<U> {}
+
+    /** A non-generic member class that extends a generic member class. */
+    class Derived extends Base<String> {}
+  }
+
+  /** Methods whose return types are used in {@link #testInstantiatedMemberGoalOfWildcardOwner}. */
+  @SuppressWarnings("unused")
+  abstract static class DerivedHolder {
+    abstract DerivedOuter<?>.Derived wildcardDerived();
+
+    abstract <X, U> DerivedOuter<X>.Base<U> genericBase();
+  }
+
+  /**
+   * Matching a member class of a wildcard-parameterized type against an instantiated member class
+   * goal binds the type parameter of the enclosing goal type and the goal's own type argument from
+   * the same capture of the wildcard.
+   */
+  @Test
+  public void testInstantiatedMemberGoalOfWildcardOwner() throws NoSuchMethodException {
+    ClassOrInterfaceType derived =
+        ClassOrInterfaceType.forType(
+            DerivedHolder.class.getDeclaredMethod("wildcardDerived").getGenericReturnType());
+    java.lang.reflect.Method genericBaseMethod =
+        DerivedHolder.class.getDeclaredMethod("genericBase");
+    ClassOrInterfaceType goal =
+        ClassOrInterfaceType.forType(genericBaseMethod.getGenericReturnType());
+    assertTrue(goal instanceof InstantiatedType);
+    assertTrue(derived instanceof NonParameterizedType);
+    Substitution substitution = derived.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    TypeVariable x = TypeVariable.forType(genericBaseMethod.getTypeParameters()[0]);
+    TypeVariable u = TypeVariable.forType(genericBaseMethod.getTypeParameters()[1]);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(u));
+    assertNotNull(substitution.get(x));
+  }
+
+  /**
+   * A generic class with a generic member class, which no other test looks up, so that the
+   * declaration of the member class is first created by the conversion of a reflection type.
+   *
+   * @param <T> the type parameter
+   */
+  static class UncachedOuter<T> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> the type parameter
+     */
+    class Inner<U> {}
+  }
+
+  /** Methods whose return types are used in {@link #testDeclarationOfReflectedMemberType}. */
+  @SuppressWarnings("unused")
+  abstract static class UncachedHolder {
+    abstract UncachedOuter<String>.Inner<Integer> stringInner();
+  }
+
+  /**
+   * The declaration of a generic member class has the type parameters of its enclosing class even
+   * if it is first created for a reflected type such as {@code Outer<String>.Inner<Integer>}.
+   */
+  @Test
+  public void testDeclarationOfReflectedMemberType() throws NoSuchMethodException {
+    InstantiatedType reflected =
+        (InstantiatedType)
+            Type.forType(
+                UncachedHolder.class.getDeclaredMethod("stringInner").getGenericReturnType());
+    GenericClassType declaration = reflected.getGenericClassType();
+    assertEquals(2, declaration.getTypeParameters().size());
+    InstantiatedType instantiated =
+        declaration.instantiate(
+            JavaTypes.STRING_TYPE, ClassOrInterfaceType.forClass(Integer.class));
+    assertTrue(instantiated.isMemberClass());
+    // The reflected owner type is on the reflected type only.
+    assertTrue(declaration.isGenericForm());
   }
 }

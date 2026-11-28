@@ -50,6 +50,14 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     if (cached == null) {
       cached = new GenericClassType(typeClass);
       cache.put(typeClass, cached);
+      // Record the enclosing type of the declaration, as ClassOrInterfaceType.forClass does, so
+      // that the cached declaration of a member class such as Outer<T>.Inner<U> has the type
+      // parameters of Outer, whichever method first creates it.  This is done after the cache
+      // entry is published, because computing the enclosing type can look up this class again.
+      Class<?> enclosingClass = typeClass.getEnclosingClass();
+      if (enclosingClass != null) {
+        cached.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
+      }
     }
     return cached;
   }

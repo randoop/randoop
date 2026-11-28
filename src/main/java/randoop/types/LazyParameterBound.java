@@ -172,9 +172,13 @@ class LazyParameterBound extends ParameterBound {
       // arguments.  The result is unchanged if the owner type has no type variable.
       ParameterizedType parameterizedType = (ParameterizedType) type;
       ParameterizedType owner = getParameterizedOwnerType(parameterizedType);
-      if (owner == null || ClassOrInterfaceType.isDeclarationForm(owner)) {
+      if (owner == null) {
         return TypeArgument.forType(ClassOrInterfaceType.forType(type).substitute(substitution));
       }
+      // An owner in declaration form, such as Outer<A, B> for a field of type Inner declared in
+      // Outer, is converted here too, rather than by GenericClassType#substitute, which leaves a
+      // type variable that the substitution does not map, such as B, unchanged even if the
+      // substitution changes its bound, as for `B extends A` and [A := String].
       TypeArgument ownerArgument = substitute(owner, substitution);
       if (!(ownerArgument instanceof ReferenceArgument)) {
         return null;
@@ -182,6 +186,12 @@ class LazyParameterBound extends ParameterBound {
       ReferenceType ownerType = ((ReferenceArgument) ownerArgument).getReferenceType();
       if (!(ownerType instanceof ClassOrInterfaceType)) {
         return null;
+      }
+      // If the substitution changes nothing in a declaration-form owner, including the bounds of
+      // its type variables, keep the representation that ClassOrInterfaceType.forType uses for it.
+      if (ClassOrInterfaceType.isDeclarationForm(owner)
+          && TypeVariable.areIdentical(ownerType, ClassOrInterfaceType.forType(owner))) {
+        return TypeArgument.forType(ClassOrInterfaceType.forType(type));
       }
       // Do not use NonParameterizedType.forClass, which returns a shared cached object.
       NonParameterizedType memberType =
@@ -524,9 +534,19 @@ class LazyParameterBound extends ParameterBound {
       // The bound has no type variable, so no substitution changes it.  As in isLowerBound,
       // Subtyping compares the whole chain of enclosing types.  If the owner type has a type
       // variable, as in Outer<K>.Inner, then the substitution is applied to it below.
-      return argType.isReferenceType()
-          && Subtyping.isSubtypeOrEqual(
-              (ReferenceType) argType, ReferenceType.forType(boundType), new Substitution());
+      if (!argType.isReferenceType()) {
+        return false;
+      }
+      ReferenceType candidate = (ReferenceType) argType;
+      if (candidate instanceof GenericClassType) {
+        // The supertypes of a GenericClassType are erased, so they lose the type arguments of the
+        // owner type:  for Child<U> that extends Outer<String>.Inner, the superclass of the
+        // GenericClassType is Outer<T>.Inner.  The equivalent InstantiatedType has the declared
+        // supertypes, as EagerReferenceBound#isUpperBound also uses.
+        candidate = ((GenericClassType) candidate).substitute(new Substitution());
+      }
+      return Subtyping.isSubtypeOrEqual(
+          candidate, ReferenceType.forType(boundType), new Substitution());
     }
     ParameterBound b = substituteWithUnknowns(substitution);
     // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without

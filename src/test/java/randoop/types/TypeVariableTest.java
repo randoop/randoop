@@ -293,6 +293,32 @@ public class TypeVariableTest {
     assertFalse(t.canBeInstantiatedBy(integer, new Substitution(s, x)));
   }
 
+  /**
+   * A type parameter whose bound is a sibling type parameter that has a bound of its own.
+   *
+   * @param <T> a type parameter bounded by {@code Number}
+   * @param <U> a type parameter bounded by {@code T}
+   */
+  static class NumberSiblingBound<T extends Number, U extends T> {}
+
+  @Test
+  public void testVariableBoundFixedByIdentity() {
+    TypeVariable t = typeParameter(NumberSiblingBound.class, 0);
+    TypeVariable u = typeParameter(NumberSiblingBound.class, 1);
+    ReferenceType integer = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    // T is unknown, so it can be Integer.
+    assertTrue(u.canBeInstantiatedBy(integer, new Substitution()));
+    assertTrue(u.canBeInstantiatedBy(integer, new Substitution(t, t)));
+    // withIdentityFor maps T to itself, but T stands for itself, as for an instantiated type that
+    // contains T.  Integer is not known to be a subtype of T.
+    Substitution fixed =
+        new Substitution(t, ClassOrInterfaceType.forClass(Number.class))
+            .withIdentityFor(Collections.singletonList(t));
+    assertTrue(fixed.mapsToItself(t));
+    assertFalse(fixed.isUnknown(t));
+    assertFalse(u.canBeInstantiatedBy(integer, fixed));
+  }
+
   @Test
   public void testLazyReferenceBoundUsesSubstitutionForUnknownVariable() {
     TypeVariable k = typeParameter(PartiallySubstitutedRecursiveBound.class, 0);

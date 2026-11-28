@@ -458,4 +458,102 @@ public class LazyParameterBoundTest {
     assertTrue(Subtyping.isSubtypeOrEqual(reflected, substituted, new Substitution()));
     assertTrue(Subtyping.isSubtypeOrEqual(substituted, reflected, new Substitution()));
   }
+
+  /**
+   * A generic class with a type parameter whose bound is another type parameter, and an inner class
+   * that declares no type parameters.
+   *
+   * @param <A> a type parameter
+   * @param <B> a type parameter bounded by {@code A}
+   */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  static class DependentOuter<A, B extends A> {
+    /** An inner class that declares no type parameters. */
+    class Inner {}
+
+    /** A field whose type is {@code DependentOuter<A, B>.Inner}, with a declaration-form owner. */
+    Inner inner;
+  }
+
+  /**
+   * Substituting into a non-generic member class whose owner is in declaration form substitutes
+   * into the bounds of a type parameter of the owner that the substitution does not map.
+   */
+  @Test
+  public void testDeclarationFormOwnerSubstitutesDependentBound() throws NoSuchFieldException {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(DependentOuter.class).getTypeParameters();
+    TypeVariable a = parameters.get(0);
+    LazyParameterBound bound =
+        new LazyParameterBound(DependentOuter.class.getDeclaredField("inner").getGenericType());
+    ParameterBound substituted = bound.substitute(new Substitution(a, JavaTypes.STRING_TYPE));
+    ClassOrInterfaceType inner =
+        (ClassOrInterfaceType) ((ReferenceBound) substituted).getBoundType();
+    ClassOrInterfaceType owner = inner.enclosingType;
+    assertTrue(owner instanceof InstantiatedType);
+    List<TypeArgument> ownerArguments = owner.getTypeArguments();
+    assertEquals(
+        JavaTypes.STRING_TYPE, ((ReferenceArgument) ownerArguments.get(0)).getReferenceType());
+    // B remains a type variable, but its bound is String rather than A.
+    TypeVariable b = (TypeVariable) ((ReferenceArgument) ownerArguments.get(1)).getReferenceType();
+    ParameterBound bBound = b.getUpperTypeBound();
+    assertTrue(bBound instanceof ReferenceBound);
+    assertEquals(JavaTypes.STRING_TYPE, ((ReferenceBound) bBound).getBoundType());
+
+    // A substitution that changes nothing in the owner leaves the declaration form.
+    ParameterBound unchanged = bound.substitute(new Substitution(a, a));
+    assertTrue(
+        TypeVariable.areIdentical(
+            ReferenceType.forType(DependentOuter.class.getDeclaredField("inner").getGenericType()),
+            ((ReferenceBound) unchanged).getBoundType()));
+  }
+
+  /** A generic class with an inner class that declares no type parameters. */
+  static class InnerOwner<T> {
+    /** An inner class that declares no type parameters. */
+    class Inner {}
+  }
+
+  /**
+   * A generic class whose superclass is a member class of a parameterized type.
+   *
+   * @param <U> a type parameter
+   */
+  static class Child<U> extends InnerOwner<String>.Inner {
+    /**
+     * Creates a Child.
+     *
+     * @param owner the enclosing instance of the superclass
+     */
+    Child(InnerOwner<String> owner) {
+      owner.super();
+    }
+  }
+
+  /** Fields whose types are used in {@link #testGenericClassCandidateForMemberClassBound}. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  static class InnerOwnerFields {
+    /** An inner class of {@code InnerOwner<String>}. */
+    InnerOwner<String>.Inner stringInner;
+
+    /** An inner class of {@code InnerOwner<Integer>}. */
+    InnerOwner<Integer>.Inner integerInner;
+  }
+
+  /**
+   * A generic class declaration is within a bound that is a member class of a parameterized type,
+   * if the declared superclass of the class is that member class.
+   */
+  @Test
+  public void testGenericClassCandidateForMemberClassBound() throws NoSuchFieldException {
+    GenericClassType child = GenericClassType.forClass(Child.class);
+    LazyParameterBound stringBound =
+        new LazyParameterBound(
+            InnerOwnerFields.class.getDeclaredField("stringInner").getGenericType());
+    LazyParameterBound integerBound =
+        new LazyParameterBound(
+            InnerOwnerFields.class.getDeclaredField("integerInner").getGenericType());
+    assertTrue(stringBound.isUpperBound(child, new Substitution()));
+    assertFalse(integerBound.isUpperBound(child, new Substitution()));
+  }
 }

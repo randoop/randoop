@@ -24,6 +24,7 @@ import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
+import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
@@ -1168,6 +1169,48 @@ public class TypeInstantiatorTest {
       operation = instantiator.instantiate(commonUpperBound, stringToString);
       assertNotNull(operation);
       assertEquals(stringToString, operation.getOutputType());
+    }
+  }
+
+  /**
+   * A method whose return type mentions only type variables that are bounded by another type
+   * variable, which occurs nowhere else and whose bound only arrays and a few interfaces satisfy.
+   *
+   * @param <U> a type variable that occurs only in bounds
+   * @param <T> the key type
+   * @param <S> the value type
+   * @return a map
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <U extends Cloneable & Serializable, T extends U, S extends U>
+      Map<T, S> commonArrayUpperBound() {
+    return Collections.emptyMap();
+  }
+
+  /**
+   * Tests that the common supertypes considered for a type variable that is an upper bound include
+   * the covariant supertypes of array types. For the goal type {@code Map<String[], Integer[]>},
+   * {@code <U extends Cloneable & Serializable, T extends U, S extends U> Map<T, S>
+   * commonArrayUpperBound()} is instantiated with {@code Object[]} for {@code U}, the only
+   * candidate that is a supertype of both array types and within the bound of {@code U}.
+   */
+  @Test
+  public void testGoalTypeImpliesCommonArrayUpperBound()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation commonArrayUpperBound =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("commonArrayUpperBound"));
+    GenericClassType mapType = GenericClassType.forClass(Map.class);
+    InstantiatedType goalType =
+        mapType.instantiate(
+            ArrayType.ofComponentType(JavaTypes.STRING_TYPE),
+            ArrayType.ofComponentType(INTEGER_TYPE));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(commonArrayUpperBound, goalType);
+      assertNotNull(operation);
+      assertEquals(goalType, operation.getOutputType());
     }
   }
 

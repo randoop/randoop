@@ -2012,4 +2012,17 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(ArrayType.ofComponentType(wildcardInner).hasWildcard());
     assertFalse(ArrayType.ofComponentType(stringInner).hasWildcard());
   }
+
+  /** A class or interface type does not instantiate a generic array type. */
+  @Test
+  public void testNoInstantiatingSubstitutionForArrayGoal() {
+    TypeVariable t = GenericClassType.forClass(List.class).getTypeParameters().get(0);
+    ArrayType arrayOfT = ArrayType.ofComponentType(t);
+    assertNull(JavaTypes.STRING_TYPE.getInstantiatingSubstitution(arrayOfT));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    TypeArgument stringArgument =
+        listType.instantiate(JavaTypes.STRING_TYPE).getTypeArguments().get(0);
+    TypeArgument arrayArgument = listType.instantiate(arrayOfT).getTypeArguments().get(0);
+    assertNull(stringArgument.getInstantiatingSubstitution(arrayArgument));
+  }
 }

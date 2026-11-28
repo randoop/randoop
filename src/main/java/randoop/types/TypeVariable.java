@@ -394,7 +394,10 @@ public abstract class TypeVariable extends ParameterType {
   /**
    * Returns true if the given type is within the given bound of this variable, where the bound is a
    * type variable. If the substitution instantiates that type variable, the instantiated bound is
-   * compared with the given type. Otherwise, that type variable stands for an unknown type: for an
+   * compared with the given type. If the substitution maps that type variable to itself and it
+   * stands for itself (see {@link Substitution#isUnknown(ReferenceType)}), the given type must be a
+   * subtype of it, for an upper bound, or a supertype of it, for a lower bound. Otherwise, that
+   * type variable stands for an unknown type: for an
    * upper bound, the given type is within it if that type variable can be a supertype of the given
    * type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if that type variable can
    * be a subtype of the given type, as determined by {@link #canBeSubtypeOf}.
@@ -437,6 +440,16 @@ public abstract class TypeVariable extends ParameterType {
       return isUpperBound
           ? substituted.isUpperBound(otherType, once)
           : substituted.isLowerBound(otherType, once);
+    }
+    if (substitution.mapsToItself(variable) && !substitution.isUnknown(variable)) {
+      // The substitution maps the type variable of the bound to itself, and it stands for itself,
+      // as when Substitution#withIdentityFor fixed it or it is a type parameter of a declaration
+      // that is not being instantiated.  No type can be chosen for it:  for <T extends Number, U
+      // extends T> and T fixed, Integer is not known to be a subtype of T, though it would be if
+      // T were Integer.
+      return isUpperBound
+          ? Subtyping.isSubtypeOrEqual(otherType, variable, substitution)
+          : Subtyping.isSubtypeOrEqual(variable, otherType, substitution);
     }
     return isUpperBound
         ? variable.canBeSupertypeOf(otherType, substitution)
