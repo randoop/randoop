@@ -120,8 +120,18 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
 
-    Substitution substitution = getSubstitution(convertedTypeList);
+    // Convert the enclosing type first, and build the substitution from the converted enclosing
+    // type.  Then a bound of a type parameter of this type's class that uses a type parameter of an
+    // enclosing class, as U does in Outer<T>.Inner<U extends T>, refers to the capture variable of
+    // the enclosing type rather than to its wildcard.
+    ClassOrInterfaceType convertedEnclosingType =
+        isMemberClass() ? enclosingType.applyCaptureConversion() : null;
+    Substitution enclosingSubstitution =
+        convertedEnclosingType != null
+            ? convertedEnclosingType.getTypeArgumentSubstitution()
+            : new Substitution();
     List<TypeVariable> declaredParameters = genericType.directTypeParameters();
+    Substitution substitution = enclosingSubstitution.extend(declaredParameters, convertedTypeList);
     for (int i = 0; i < convertedTypeList.size(); i++) {
       if (convertedTypeList.get(i).isCaptureVariable()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
@@ -132,8 +142,11 @@ public class InstantiatedType extends ParameterizedType {
     List<TypeArgument> convertedArgumentList =
         CollectionsPlume.mapList(TypeArgument::forType, convertedTypeList);
 
-    return (InstantiatedType)
-        applyCaptureConversion(new InstantiatedType(genericType, convertedArgumentList));
+    InstantiatedType result = new InstantiatedType(genericType, convertedArgumentList);
+    if (convertedEnclosingType != null) {
+      result.enclosingType = convertedEnclosingType;
+    }
+    return result;
   }
 
   /**
