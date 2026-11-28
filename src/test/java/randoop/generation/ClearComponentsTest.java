@@ -29,7 +29,11 @@ import randoop.reflection.OmitMethodsPredicate;
 import randoop.reflection.OperationExtractor;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
+import randoop.test.Check;
 import randoop.test.DummyCheckGenerator;
+import randoop.test.ErrorRevealingChecks;
+import randoop.test.TestCheckGenerator;
+import randoop.test.TestChecks;
 import randoop.types.ClassOrInterfaceType;
 import randoop.util.Randomness;
 
@@ -47,6 +51,21 @@ public class ClearComponentsTest {
      */
     public static int add(int x, int y) {
       return x + y;
+    }
+  }
+
+  /** A class under test whose constructor creates a non-primitive value. */
+  public static class Box {
+    /** The boxed value. */
+    public final int value;
+
+    /**
+     * Creates a Box.
+     *
+     * @param value the boxed value
+     */
+    public Box(int value) {
+      this.value = value;
     }
   }
 
@@ -185,6 +204,162 @@ public class ClearComponentsTest {
     } else {
       throw new IllegalArgumentException("Not a weighted selector: " + selector);
     }
+  }
+
+  /**
+   * After a clear, sequences created before the clear can be created again to rebuild the component
+   * set, but are not output as tests again.
+   */
+  @Test
+  public void sequencesAreCreatedAgainButNotOutputAfterClear() throws Exception {
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
+    gen.setTestPredicate(eSeq -> true);
+    gen.limits.attempted_limit = 100;
+
+    gen.createAndClassifySequences();
+    Set<Sequence> outputBeforeClear = new HashSet<>();
+    for (ExecutableSequence eSeq : gen.outRegressionSeqs) {
+      outputBeforeClear.add(eSeq.sequence);
+    }
+    for (ExecutableSequence eSeq : gen.outErrorSeqs) {
+      outputBeforeClear.add(eSeq.sequence);
+    }
+    assertFalse(outputBeforeClear.isEmpty());
+    Set<Sequence> poolBeforeClear = new HashSet<>(componentMgr.getAllGeneratedSequences());
+
+    gen.clearComponents();
+
+    for (int i = 0; i < 1000; i++) {
+      ExecutableSequence eSeq = gen.step();
+      if (eSeq != null) {
+        assertFalse(outputBeforeClear.contains(eSeq.sequence));
+      }
+    }
+    Set<Sequence> recreated = new HashSet<>(componentMgr.getAllGeneratedSequences());
+    recreated.removeAll(seeds);
+    recreated.retainAll(poolBeforeClear);
+    recreated.retainAll(outputBeforeClear);
+    assertFalse(recreated.isEmpty());
+  }
+
+  /**
+   * After a clear, a sequence that was output as a regression test before the clear is output again
+   * if it now reveals a failure, but only once.
+   */
+  @Test
+  public void regressionSequenceIsOutputAsErrorOnceAfterClear() throws Exception {
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
+    gen.setTestPredicate(eSeq -> true);
+    gen.limits.attempted_limit = 100;
+
+    gen.createAndClassifySequences();
+    assertTrue(gen.outErrorSeqs.isEmpty());
+    Set<Sequence> regressionBeforeClear = new HashSet<>();
+    for (ExecutableSequence eSeq : gen.outRegressionSeqs) {
+      regressionBeforeClear.add(eSeq.sequence);
+    }
+    assertFalse(regressionBeforeClear.isEmpty());
+    int numRegression = gen.outRegressionSeqs.size();
+
+    // From now on, every sequence reveals a failure.
+    gen.setTestCheckGenerator(new FailingCheckGenerator());
+    gen.clearComponents();
+    gen.limits.attempted_limit = 1100;
+    gen.createAndClassifySequences();
+    assertEquals(numRegression, gen.outRegressionSeqs.size());
+    Set<Sequence> errorAfterClear = new HashSet<>();
+    for (ExecutableSequence eSeq : gen.outErrorSeqs) {
+      errorAfterClear.add(eSeq.sequence);
+    }
+    Set<Sequence> regressionThenError = new HashSet<>(errorAfterClear);
+    regressionThenError.retainAll(regressionBeforeClear);
+    assertFalse(regressionThenError.isEmpty());
+
+    gen.clearComponents();
+    for (int i = 0; i < 1000; i++) {
+      ExecutableSequence eSeq = gen.step();
+      if (eSeq != null) {
+        assertFalse(errorAfterClear.contains(eSeq.sequence));
+      }
+    }
+  }
+
+  /** A check generator whose checks indicate that every sequence reveals a failure. */
+  private static class FailingCheckGenerator extends TestCheckGenerator {
+    @Override
+    public TestChecks<?> generateTestChecks(ExecutableSequence eseq) {
+      return new ErrorRevealingChecks(
+          new Check() {
+            @Override
+            public String toCodeStringPreStatement() {
+              return "";
+            }
+
+            @Override
+            public String toCodeStringPostStatement() {
+              return "org.junit.Assert.fail();";
+            }
+          });
+    }
+  }
+
+  /** After a clear, a sequence that was created but not output before the clear can be output. */
+  @Test
+  public void sequencesNotOutputCanBeOutputAfterClear() throws Exception {
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
+
+    // step() does not classify the sequences that it returns, so no sequence is output.
+    Set<Sequence> createdBeforeClear = new HashSet<>();
+    for (int i = 0; i < 100; i++) {
+      ExecutableSequence eSeq = gen.step();
+      if (eSeq != null) {
+        createdBeforeClear.add(eSeq.sequence);
+      }
+    }
+
+    gen.clearComponents();
+
+    Set<Sequence> createdAgain = new HashSet<>();
+    for (int i = 0; i < 1000; i++) {
+      ExecutableSequence eSeq = gen.step();
+      if (eSeq != null && createdBeforeClear.contains(eSeq.sequence)) {
+        createdAgain.add(eSeq.sequence);
+      }
+    }
+    assertFalse(createdAgain.isEmpty());
+  }
+
+  /** A parameterless operation is used again after a clear. */
+  @Test
+  public void parameterlessOperationIsUsedAgainAfterClear() throws Exception {
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    ForwardGenerator gen = createGenerator(Adder.class, componentMgr);
+    // The parameterless operation is the constructor of Adder.
+    Sequence newAdder = null;
+    for (int i = 0; i < 100 && newAdder == null; i++) {
+      gen.step();
+      for (Sequence s : componentMgr.getAllGeneratedSequences()) {
+        if (s.getLastVariable().getType().getRuntimeClass() == Adder.class) {
+          newAdder = s;
+        }
+      }
+    }
+    assertNotNull(newAdder);
+
+    gen.clearComponents();
+    assertFalse(componentMgr.getAllGeneratedSequences().contains(newAdder));
+
+    for (int i = 0; i < 100 && !componentMgr.getAllGeneratedSequences().contains(newAdder); i++) {
+      gen.step();
+    }
+    assertTrue(componentMgr.getAllGeneratedSequences().contains(newAdder));
   }
 
   /**
