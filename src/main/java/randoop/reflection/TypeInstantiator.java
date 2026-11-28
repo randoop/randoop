@@ -255,8 +255,8 @@ public class TypeInstantiator {
    *
    * <p>A type variable in those bounds that still occurs in {@code operation} after {@code
    * substitution} is applied is not instantiated here; {@link
-   * #instantiateInContext(TypedClassOperation, Substitution)} instantiates it, and checks the bounds
-   * of the type variables that {@code substitution} instantiates again.
+   * #instantiateInContext(TypedClassOperation, Substitution)} instantiates it, and checks the
+   * bounds of the type variables that {@code substitution} instantiates again.
    *
    * @param operation a generic operation
    * @param substitution a substitution for some of the type variables of {@code operation}

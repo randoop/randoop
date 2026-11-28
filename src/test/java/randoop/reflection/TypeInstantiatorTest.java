@@ -175,12 +175,15 @@ public class TypeInstantiatorTest {
     }
     assertTrue("no instantiation of " + kOnlyInBound, instantiated > 0);
 
-    // Without String among the input types, no type for K satisfies the bound of V.
+    // Even without String among the input types, String is a candidate for K, because it is a type
+    // argument of Map<String, Node>, a supertype of Node.
     Set<Type> inputTypesWithoutKey = new LinkedHashSet<>();
     addTypes(listType.instantiate(nodeType), inputTypesWithoutKey);
     TypeInstantiator instantiatorWithoutKey = new TypeInstantiator(inputTypesWithoutKey);
     for (int i = 0; i < ATTEMPTS; i++) {
-      assertNull(instantiatorWithoutKey.instantiate(kOnlyInBound));
+      TypedClassOperation operation = instantiatorWithoutKey.instantiate(kOnlyInBound);
+      assertNotNull("no instantiation of " + kOnlyInBound, operation);
+      assertEquals(nodeType, typeArgument(operation.getInputTypes().get(0), 0));
     }
   }
 
@@ -357,8 +360,8 @@ public class TypeInstantiatorTest {
   /**
    * Tests that goal-directed instantiation rejects a type for a type variable when no single type
    * for a type variable that occurs only in its bound satisfies the bound. In {@code <S extends
-   * Left<T> & Right<T>, T> List<S> makeBoth()}, each member of the bound of {@code S} is satisfied by
-   * {@code MixedLeftRight} for some {@code T}, but no single {@code T} satisfies both.
+   * Left<T> & Right<T>, T> List<S> makeBoth()}, each member of the bound of {@code S} is satisfied
+   * by {@code MixedLeftRight} for some {@code T}, but no single {@code T} satisfies both.
    */
   @Test
   public void testGoalIntersectionBoundMentionsUninstantiatedVariable()

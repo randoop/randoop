@@ -149,8 +149,8 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * A member class whose owner type's type argument is contained by that of another owner type is
-   * a subtype of the member class of the other owner type.
+   * A member class whose owner type's type argument is contained by that of another owner type is a
+   * subtype of the member class of the other owner type.
    */
   @Test
   public void testOwnerTypeArgumentContainment() throws NoSuchMethodException {
