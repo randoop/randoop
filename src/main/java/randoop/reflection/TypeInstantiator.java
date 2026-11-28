@@ -772,9 +772,10 @@ public class TypeInstantiator {
    *   <li>The type is one of the {@link #candidateTypes(TypeVariable)} of {@code X}; or it is one
    *       of the {@link #inferredTypes(Substitution)} that potentially satisfies the bounds of
    *       {@code X} (such a type need not be an input type: it can be a type argument of one); or
-   *       it is the non-generic type that {@code substitution} gives to a type variable constrained
-   *       by {@code X}, or a supertype of that type or a type argument of such a supertype; see
-   *       {@link #relatedTypes(ReferenceType)}.
+   *       it is the non-generic type that {@code substitution} gives to an instantiated type
+   *       variable whose bounds mention {@code X}, possibly along with other uninstantiated type
+   *       variables, or a supertype of that type or a type argument of such a supertype; see {@link
+   *       #relatedTypes(ReferenceType)} and {@link #boundingVariables(Substitution)}.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -791,6 +792,7 @@ public class TypeInstantiator {
    */
   private @Nullable Map<TypeVariable, List<ReferenceType>> consistentCandidatesByVariable(
       List<TypeVariable> parameters, Substitution substitution) {
+    Map<TypeVariable, List<TypeVariable>> boundingVariables = boundingVariables(substitution);
     Map<TypeVariable, List<TypeVariable>> constrainedVariables = constrainedVariables(substitution);
     List<ReferenceType> inferredTypes = inferredTypes(substitution);
     Map<TypeVariable, List<ReferenceType>> result = new LinkedHashMap<>();
@@ -803,24 +805,31 @@ public class TypeInstantiator {
       // consume(List<? super T>)`, if the substitution maps the capture of `? super T` to MyEnum,
       // then MyEnum is a candidate for E, even if MyEnum is not an input type.
       candidates.addAll(candidateTypes(parameter, inferredTypes));
-      if (!constrained.isEmpty()) {
-        // The types of the constrained type variables are also candidates, even if they are not
-        // input types.  For example, an input type can be List<Foo> though Foo is not an input
-        // type.  If a capture of `? extends T` is instantiated to Foo, then Foo is a candidate for
-        // T.  The bounds of `parameter` itself are checked when the substitution is completed.
-        // The supertypes of such a type, and their type arguments, are also candidates.  For
-        // example, for `<K, V extends Map<K, V>> void consume(List<V>)`, if V is instantiated to
-        // Node, which extends HashMap<Key, Node>, then Key is a candidate for K.
-        for (TypeVariable variable : constrained) {
-          ReferenceType type = substitution.get(variable);
-          if (type != null && !type.isGeneric()) {
-            for (ReferenceType related : relatedTypes(type)) {
-              if (!candidates.contains(related)) {
-                candidates.add(related);
-              }
+      // The types of the instantiated type variables whose bounds mention `parameter` are also
+      // candidates, even if they are not input types.  For example, an input type can be List<Foo>
+      // though Foo is not an input type.  If a capture of `? extends T` is instantiated to Foo,
+      // then Foo is a candidate for T.  The bounds of `parameter` itself are checked when the
+      // substitution is completed.  The supertypes of such a type, and their type arguments, are
+      // also candidates.  For example, for `<K, V extends Map<K, V>> void consume(List<V>)`, if V
+      // is instantiated to Node, which extends HashMap<Key, Node>, then Key is a candidate for K.
+      // This holds also for a bound that mentions several uninstantiated type variables:  for
+      // `<K, V, M extends Map<K, V>> void consume(Collection<M>)`, if M is instantiated to
+      // HashMap<String, Integer>, then String is a candidate for K and Integer for V.
+      for (TypeVariable variable :
+          boundingVariables.getOrDefault(parameter, Collections.emptyList())) {
+        ReferenceType type = substitution.get(variable);
+        if (type != null && !type.isGeneric()) {
+          for (ReferenceType related : relatedTypes(type)) {
+            if (!candidates.contains(related)) {
+              candidates.add(related);
             }
           }
         }
+      }
+      // The bounds of a type variable that mention `parameter` and no other uninstantiated type
+      // variable can be checked now.  Bounds that mention several are checked once all of them are
+      // instantiated, by selectSubstitutionSatisfyingBounds.
+      if (!constrained.isEmpty()) {
         candidates.removeIf(
             candidate ->
                 !satisfiesBounds(
@@ -913,18 +922,60 @@ public class TypeInstantiator {
    */
   private static Map<TypeVariable, List<TypeVariable>> constrainedVariables(
       Substitution substitution) {
-    Set<TypeVariable> instantiated = new LinkedHashSet<>(substitution.keySet());
     Map<TypeVariable, List<TypeVariable>> result = new HashMap<>();
+    for (Map.Entry<TypeVariable, Set<TypeVariable>> entry :
+        uninstantiatedBoundVariables(substitution).entrySet()) {
+      Set<TypeVariable> boundVariables = entry.getValue();
+      if (boundVariables.size() == 1) {
+        TypeVariable boundVariable = boundVariables.iterator().next();
+        result.computeIfAbsent(boundVariable, k -> new ArrayList<>()).add(entry.getKey());
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns a map from each uninstantiated type variable {@code X} to the type variables that the
+   * given substitution instantiates and whose bounds mention {@code X}, possibly along with other
+   * uninstantiated type variables. For example, for {@code <K, V, M extends Map<K, V>>}, if {@code
+   * substitution} instantiates {@code M} but not {@code K} or {@code V}, then the values for both
+   * {@code K} and {@code V} contain {@code M}. Each value of {@link
+   * #constrainedVariables(Substitution)} is a subset of the corresponding value of this map.
+   *
+   * @param substitution a substitution
+   * @return a map from each uninstantiated type variable to the instantiated type variables whose
+   *     bounds mention it
+   */
+  private static Map<TypeVariable, List<TypeVariable>> boundingVariables(
+      Substitution substitution) {
+    Map<TypeVariable, List<TypeVariable>> result = new HashMap<>();
+    for (Map.Entry<TypeVariable, Set<TypeVariable>> entry :
+        uninstantiatedBoundVariables(substitution).entrySet()) {
+      for (TypeVariable boundVariable : entry.getValue()) {
+        result.computeIfAbsent(boundVariable, k -> new ArrayList<>()).add(entry.getKey());
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns a map from each type variable that the given substitution instantiates to the
+   * uninstantiated type variables in its bounds.
+   *
+   * @param substitution a substitution
+   * @return a map, whose keys are in the order of {@code substitution.keySet()}, from each
+   *     instantiated type variable to the uninstantiated type variables in its bounds
+   */
+  private static Map<TypeVariable, Set<TypeVariable>> uninstantiatedBoundVariables(
+      Substitution substitution) {
+    Set<TypeVariable> instantiated = new LinkedHashSet<>(substitution.keySet());
+    Map<TypeVariable, Set<TypeVariable>> result = new LinkedHashMap<>();
     for (TypeVariable variable : instantiated) {
-      // The uninstantiated type variables in the bounds of `variable`.
       Set<TypeVariable> boundVariables =
           new LinkedHashSet<>(variable.getLowerTypeBound().getTypeParameters());
       boundVariables.addAll(variable.getUpperTypeBound().getTypeParameters());
       boundVariables.removeAll(instantiated);
-      if (boundVariables.size() == 1) {
-        TypeVariable boundVariable = boundVariables.iterator().next();
-        result.computeIfAbsent(boundVariable, k -> new ArrayList<>()).add(variable);
-      }
+      result.put(variable, boundVariables);
     }
     return result;
   }

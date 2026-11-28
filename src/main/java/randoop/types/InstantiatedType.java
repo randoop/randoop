@@ -394,45 +394,7 @@ public class InstantiatedType extends ParameterizedType {
     // Recall that ParameterizedType's two subtypes are InstantiatedType and GenericClassType.
 
     if (otherType instanceof InstantiatedType) {
-      InstantiatedType otherInstType = (InstantiatedType) otherType;
-      if (!this.getGenericClassType().equals(otherInstType.getGenericClassType())) {
-        return false;
-      }
-      // The substitution that the enclosing type and the type arguments so far induce.  They must
-      // induce consistent substitutions:  Map<String, Integer> is not an instantiation of
-      // Map<X, X>, and Outer<String>.Inner<Integer> is not an instantiation of Outer<X>.Inner<X>.
-      Substitution substitution = new Substitution();
-      // For a member class, such as Outer<String>.Inner<Integer>, the enclosing type must also be
-      // an instantiation.
-      if (this.isMemberClass() && otherInstType.isMemberClass()) {
-        if (!this.enclosingType.isInstantiationOf(otherInstType.enclosingType)) {
-          return false;
-        }
-        if (otherInstType.enclosingType.isGeneric()) {
-          Substitution enclosingSubstitution =
-              this.enclosingType.getInstantiatingSubstitution(otherInstType.enclosingType);
-          // The substitution can be null though the enclosing type is an instantiation, as for an
-          // enclosing type with a wildcard argument.  Then only the type arguments are checked.
-          if (enclosingSubstitution != null) {
-            substitution = enclosingSubstitution;
-          }
-        }
-      }
-      for (int i = 0; i < this.argumentList.size(); i++) {
-        TypeArgument thisTypeArg = this.argumentList.get(i);
-        TypeArgument otherTypeArg = otherInstType.argumentList.get(i);
-        if (!thisTypeArg.isInstantiationOfTypeArgument(otherTypeArg)) {
-          return false;
-        }
-        if (otherTypeArg.isGeneric()) {
-          Substitution subst = thisTypeArg.getInstantiatingSubstitution(otherTypeArg);
-          if (subst == null || !substitution.isConsistentWith(subst)) {
-            return false;
-          }
-          substitution = substitution.extend(subst);
-        }
-      }
-      return true;
+      return instantiationBindings((InstantiatedType) otherType) != null;
     } else if (otherType instanceof GenericClassType) {
       GenericClassType otherGenClass = (GenericClassType) otherType;
       if (!this.getGenericClassType().equals(otherGenClass)) {
@@ -449,6 +411,70 @@ public class InstantiatedType extends ParameterizedType {
       }
       return false;
     }
+  }
+
+  /**
+   * Returns the bindings of the type variables of the given type that make this type an
+   * instantiation of it, as {@link #isInstantiationOf(ReferenceType)} defines it, or null if this
+   * type is not an instantiation of it. The bindings from the enclosing type and from the type
+   * arguments must be consistent: {@code Map<String, Integer>} is not an instantiation of {@code
+   * Map<X, X>}, and {@code Outer<String, Integer>.Inner<Integer>} is not an instantiation of {@code
+   * Outer<X, ?>.Inner<X>}. A type argument {@code ?} binds no type variable.
+   *
+   * @param otherInstType the other {@link InstantiatedType}
+   * @return the bindings, or null if this type is not an instantiation of {@code otherInstType}
+   */
+  private @Nullable Substitution instantiationBindings(InstantiatedType otherInstType) {
+    if (!this.getGenericClassType().equals(otherInstType.getGenericClassType())) {
+      return null;
+    }
+    // The substitution that the enclosing type and the type arguments so far induce.
+    Substitution substitution = new Substitution();
+    // For a member class, such as Outer<String>.Inner<Integer>, the enclosing type must also be
+    // an instantiation.
+    if (this.isMemberClass() && otherInstType.isMemberClass()) {
+      ClassOrInterfaceType thisEnclosing = this.enclosingType;
+      ClassOrInterfaceType otherEnclosing = otherInstType.enclosingType;
+      if (thisEnclosing instanceof InstantiatedType && otherEnclosing instanceof InstantiatedType) {
+        // Unlike getInstantiatingSubstitution, this keeps the bindings of the other type arguments
+        // of an enclosing type that has a wildcard argument, as Outer<X, ?> does.
+        Substitution enclosingSubstitution =
+            ((InstantiatedType) thisEnclosing)
+                .instantiationBindings((InstantiatedType) otherEnclosing);
+        if (enclosingSubstitution == null) {
+          return null;
+        }
+        substitution = enclosingSubstitution;
+      } else {
+        if (!thisEnclosing.isInstantiationOf(otherEnclosing)) {
+          return null;
+        }
+        if (otherEnclosing.isGeneric()) {
+          Substitution enclosingSubstitution =
+              thisEnclosing.getInstantiatingSubstitution(otherEnclosing);
+          // The substitution can be null though the enclosing type is an instantiation, as for an
+          // enclosing type with a wildcard argument.  Then only the type arguments are checked.
+          if (enclosingSubstitution != null) {
+            substitution = enclosingSubstitution;
+          }
+        }
+      }
+    }
+    for (int i = 0; i < this.argumentList.size(); i++) {
+      TypeArgument thisTypeArg = this.argumentList.get(i);
+      TypeArgument otherTypeArg = otherInstType.argumentList.get(i);
+      if (!thisTypeArg.isInstantiationOfTypeArgument(otherTypeArg)) {
+        return null;
+      }
+      if (otherTypeArg.isGeneric()) {
+        Substitution subst = thisTypeArg.getInstantiatingSubstitution(otherTypeArg);
+        if (subst == null || !substitution.isConsistentWith(subst)) {
+          return null;
+        }
+        substitution = substitution.extend(subst);
+      }
+    }
+    return substitution;
   }
 
   @Override
@@ -498,6 +524,13 @@ public class InstantiatedType extends ParameterizedType {
             return null;
           }
         }
+        return substitution;
+      }
+      // The goal type is a member class that this type's class inherits, as for Child<Long>
+      // extends Outer<String>.Parent<Long> and the goal Outer<X>.Parent<Y>.  The superclass matched
+      // the goal type against this type's view of the goal type's class, Outer<String>.Parent<Long>.
+      // A raw view binds only the type variables of the enclosing type, so require all of them.
+      if (substitution.keySet().containsAll(goalType.getTypeParameters())) {
         return substitution;
       }
       return null;

@@ -143,10 +143,11 @@ public class LazyParameterBoundTest {
   @Test
   public void testDeclarationFormOwnerOfNonGenericMemberKeepsSubstitutedCopy() {
     TypeVariable a = GenericClassType.forClass(DeclarationOwner.class).getTypeParameters().get(0);
-    TypeVariable t =
-        TypeVariable.forType(DeclarationOwner.PlainHolder.class.getTypeParameters()[0]);
-    ParameterBound bound = t.getUpperTypeBound();
-    assertTrue(bound instanceof LazyParameterBound);
+    // The upper bound of T mentions only A, which is not recursive, so it is eager.  Construct a
+    // lazy bound directly.
+    ParameterBound bound =
+        new LazyParameterBound(
+            DeclarationOwner.PlainHolder.class.getTypeParameters()[0].getBounds()[0]);
     TypeVariable aCopy =
         a.createCopyWithBounds(
             a.getLowerTypeBound(), new EagerReferenceBound(ReferenceType.forClass(Number.class)));

@@ -544,7 +544,6 @@ public class ParameterBoundTest {
 
     // The owner type, Outer<T>, is kept and substituted:  with T := String, the bound is
     // Outer<String>.Inner<String>[], which is independent of the field that the bound came from.
-    TypeVariable t = GenericClassType.forClass(Outer.class).getTypeParameters().get(0);
     Substitution tIsString = new Substitution(t, JavaTypes.STRING_TYPE);
     Type stringOwnerArray = Type.forType(fieldType(ParameterBoundTest.class, "stringOwnerArray"));
     Type integerOwnerArray = Type.forType(fieldType(ParameterBoundTest.class, "integerOwnerArray"));
