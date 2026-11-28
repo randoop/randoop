@@ -154,9 +154,9 @@ public class InstantiatedType extends ParameterizedType {
   /**
    * Returns the substitution that maps the type parameters of this type's generic class, and those
    * of the generic classes that enclose it, to this type's type arguments and those of its
-   * enclosing types. For example, for {@code Outer<String>.Inner<Integer>}, maps the type
-   * parameter of {@code Outer} to {@code String} and that of {@code Inner} to {@code Integer}.
-   * Applying it to a supertype from the class declaration gives the supertype of this type.
+   * enclosing types. For example, for {@code Outer<String>.Inner<Integer>}, maps the type parameter
+   * of {@code Outer} to {@code String} and that of {@code Inner} to {@code Integer}. Applying it to
+   * a supertype from the class declaration gives the supertype of this type.
    *
    * @return the substitution for the supertypes of this type
    */

@@ -71,8 +71,8 @@ public class InstantiatedTypeTest {
 
   /**
    * Tests that the supertypes of a generic member class of a parameterized type substitute the type
-   * arguments of the enclosing type, so that the superclass of {@code
-   * Outer<String>.Child<Integer>} is {@code AbstractList<String>}, not {@code AbstractList<T>}.
+   * arguments of the enclosing type, so that the superclass of {@code Outer<String>.Child<Integer>}
+   * is {@code AbstractList<String>}, not {@code AbstractList<T>}.
    */
   @Test
   public void supertypesUseEnclosingTypeArgumentsTest() {

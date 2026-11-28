@@ -122,8 +122,7 @@ public class MemberClassOfParameterizedTypeTest {
    * enclosing type does not become the component type of an array.
    */
   @Test
-  public void testArrayInSupertypeOfMemberClassOfParameterizedType()
-      throws NoSuchMethodException {
+  public void testArrayInSupertypeOfMemberClassOfParameterizedType() throws NoSuchMethodException {
     ClassOrInterfaceType stringArraySupplier =
         (ClassOrInterfaceType) returnType("stringArraySupplierType");
     InstantiatedType supplierOfStringArray =
