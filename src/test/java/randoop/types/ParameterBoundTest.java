@@ -845,8 +845,8 @@ public class ParameterBoundTest {
   @Test
   public void testReferenceBoundComparedWithNonGenericMemberClassBound() {
     java.lang.reflect.Type innerType = fieldType(ParameterBoundTest.class, "stringOwnerInner");
-    ParameterBound lazyBound = ParameterBound.forType(Collections.emptySet(), innerType);
-    assertTrue(lazyBound instanceof LazyParameterBound);
+    // The type contains no type variable, so ParameterBound.forType would create an eager bound.
+    ParameterBound lazyBound = new LazyParameterBound(innerType);
     ReferenceBound sameBound = new EagerReferenceBound(ReferenceType.forType(innerType));
     Substitution empty = new Substitution();
     assertTrue(sameBound.isLowerBound(lazyBound, empty));

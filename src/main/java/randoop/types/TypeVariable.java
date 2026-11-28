@@ -418,8 +418,10 @@ public abstract class TypeVariable extends ParameterType {
       ParameterBound bound, boolean isLower, Substitution substitution, ReferenceType otherType) {
     // If the substitution replaces the bound's type variable by a different type variable, as for
     // `<S, T extends S>` with S := X, then X is fixed:  it is not chosen to suit otherType.  For
-    // example, with `X extends Number`, Integer is not known to be a subtype of X.  A replacement
-    // that stands for an unknown type can still be chosen, so it is handled below.
+    // example, with `X extends Number`, Integer is not known to be a subtype of X.  The same holds
+    // for a distinct copy of the bound's type variable with other bounds, which
+    // getSubstitutedType returns only if the substitution maps the type variable to that copy.  A
+    // replacement that stands for an unknown type can still be chosen, so it is handled below.
     TypeVariable boundVariable = null;
     if (bound instanceof ReferenceBound) {
       boundVariable = (TypeVariable) ((ReferenceBound) bound).getBoundType();
@@ -430,7 +432,6 @@ public abstract class TypeVariable extends ParameterType {
         boundVariable == null ? null : boundVariable.getSubstitutedType(substitution);
     if (replacement != null
         && replacement.isVariable()
-        && !replacement.equals(boundVariable)
         && !substitution.isUnknown(replacement)) {
       return isLower
           ? Subtyping.isSubtypeOrEqual(replacement, otherType, substitution)

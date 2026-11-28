@@ -176,7 +176,11 @@ public class TypeInstantiator {
    * Box<MarkerImpl> of(MarkerImpl)}. Likewise, if {@code goalType} is a member class that declares
    * no type parameters, of a parameterized type, such as {@code Outer<String>.Inner}, and the
    * output type of {@code operation} is the same class with generic enclosing types, such as {@code
-   * Outer<X>.Inner}, then the output type of the result is {@code goalType}. This method chooses
+   * Outer<X>.Inner}, then the output type of the result is {@code goalType}. If no substitution
+   * makes the output type equal to a {@code goalType} that has a wildcard, such as {@code Outer<?
+   * extends Number>.Inner}, this method instantiates {@code operation} as {@link
+   * #instantiate(TypedClassOperation)} does and checks that the result is assignable. This method
+   * chooses
    * type arguments for the remaining type parameters, such as those that occur only in the
    * parameter types of {@code operation}, as {@link #instantiate(TypedClassOperation)} does.
    *
@@ -228,7 +232,15 @@ public class TypeInstantiator {
           matchingMemberSubstitution(
               (ClassOrInterfaceType) outputType, (NonParameterizedType) goalType);
     }
-    if (matchGoal) {
+    if (matchGoal
+        && substitution == null
+        && goalType instanceof ClassOrInterfaceType
+        && ((ClassOrInterfaceType) goalType).hasWildcard()) {
+      // No substitution makes the output type equal to a goal type with a wildcard, such as
+      // Outer<? extends Number>.Inner for Outer<X>.Inner, but an instantiation, such as by
+      // X := Integer, can make it assignable.  The check below tests assignability.
+      result = instantiate(operation);
+    } else if (matchGoal) {
       if (substitution == null || !satisfiesBounds(substitution)) {
         return null;
       }

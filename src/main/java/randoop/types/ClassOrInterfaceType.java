@@ -449,6 +449,14 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
           // No supertype of this type has the goal type's class.
           return null;
         }
+        if (!this.runtimeClassIs(goalClassType.getRuntimeClass())
+            && thisView instanceof InstantiatedType
+            && goalType instanceof InstantiatedType) {
+          // Match the type arguments of the view, as well as its enclosing type:  for `Child
+          // extends Outer<String>.Base<Integer>`, Outer<X>.Base<Long> is not instantiated.  The
+          // view has the goal type's class, so this call does not reach this branch again.
+          return thisView.getInstantiatingSubstitution(goalType);
+        }
         if (enclosingGoalType.isGeneric() && thisView.isMemberClass()) {
           substitution = thisView.enclosingType.getInstantiatingSubstitution(enclosingGoalType);
           if (substitution == null) {

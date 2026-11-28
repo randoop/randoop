@@ -206,7 +206,11 @@ final class Subtyping {
       // A member class that declares no type parameters, of a parameterized type, such as
       // Outer<String>.Inner.  isSubtypeOfOrEqualTo would cast it to InstantiatedType, which it is
       // not, so compare the enclosing types here.
-      ClassOrInterfaceType capturedType = captureWildcardArguments((ClassOrInterfaceType) type);
+      // As in findMatchingSupertype, search the supertypes of the identity instantiation of a
+      // GenericClassType, whose own supertypes are those of its raw class:  for `Child<U> extends
+      // Outer<Integer>.Inner`, they would contain Outer<T>.Inner rather than Outer<Integer>.Inner.
+      ClassOrInterfaceType capturedType =
+          captureWildcardArguments(identityInstantiation((ClassOrInterfaceType) type));
       ClassOrInterfaceType supertype =
           findSupertypeOfClass(capturedType, otherType.getRuntimeClass());
       if (supertype == null) {

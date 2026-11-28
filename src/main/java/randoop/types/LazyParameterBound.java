@@ -221,6 +221,11 @@ class LazyParameterBound extends ParameterBound {
           instantiatedType.enclosingType =
               ClassOrInterfaceType.forClass((Class<?>) ((ParameterizedType) owner).getRawType());
         }
+      } else if (owner instanceof Class<?>
+          && !java.lang.reflect.Modifier.isStatic(rawType.getModifiers())) {
+        // The owner of a member class of a non-generic class, as in Plain.Inner<T>, is a Class.
+        // Use it, as ParameterizedType.forType does.
+        instantiatedType.enclosingType = ClassOrInterfaceType.forClass((Class<?>) owner);
       }
       return TypeArgument.forType(instantiatedType);
     }
