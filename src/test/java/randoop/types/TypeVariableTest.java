@@ -538,6 +538,32 @@ public class TypeVariableTest {
         v.canBeInstantiatedBy(JavaTypes.OBJECT_TYPE, new Substitution(k, JavaTypes.STRING_TYPE)));
   }
 
+  /**
+   * A bound that the substitution replaces by a type parameter of another declaration is fixed:
+   * no type is chosen for that type parameter.
+   */
+  @Test
+  public void testVariableBoundReplacedByOtherTypeParameter() {
+    TypeVariable k = typeParameter(UnboundedVariableBound.class, 0);
+    TypeVariable v = typeParameter(UnboundedVariableBound.class, 1);
+    // The type parameter E of List, which is unbounded.
+    TypeVariable other = typeParameter(List.class, 0);
+    Substitution substitution = new Substitution(Arrays.asList(k, v), other, JavaTypes.STRING_TYPE);
+    // String is not known to be a subtype of E.
+    assertFalse(v.getUpperTypeBound().isUpperBound(JavaTypes.STRING_TYPE, substitution));
+    assertFalse(new EagerReferenceBound(k).isUpperBound(JavaTypes.STRING_TYPE, substitution));
+    assertFalse(
+        GenericClassType.forClass(UnboundedVariableBound.class)
+            .areWithinBounds(Arrays.<ReferenceType>asList(other, JavaTypes.STRING_TYPE)));
+    assertTrue(
+        GenericClassType.forClass(UnboundedVariableBound.class)
+            .areWithinBounds(Arrays.<ReferenceType>asList(other, other)));
+    assertTrue(
+        GenericClassType.forClass(UnboundedVariableBound.class)
+            .areWithinBounds(
+                Arrays.<ReferenceType>asList(JavaTypes.OBJECT_TYPE, JavaTypes.STRING_TYPE)));
+  }
+
   /** Mapping a capture variable to itself keeps a copy of it and the copy's bounds. */
   @Test
   public void testIdentitySubstitutionKeepsCaptureVariableCopy() {

@@ -156,6 +156,23 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   @Test
+  public void testEagerBoundRejectsRawSubclassOfMemberClass() throws NoSuchMethodException {
+    ReferenceType sub = returnType("subType");
+    ReferenceType wildcardInner = returnType("wildcardInnerType");
+    ReferenceType rawSub = NonParameterizedType.forClass(Sub.class);
+    Substitution empty = new Substitution();
+
+    EagerReferenceBound wildcardInnerBound = new EagerReferenceBound(wildcardInner);
+    assertTrue(wildcardInnerBound.isUpperBound(sub, empty));
+    // Raw Sub is assignable to Outer<?>.Inner only by unchecked conversion, not by subtyping.
+    assertFalse(wildcardInnerBound.isUpperBound(rawSub, empty));
+
+    EagerReferenceBound rawSubBound = new EagerReferenceBound(rawSub);
+    assertFalse(rawSubBound.isLowerBound(wildcardInner, empty));
+    assertTrue(new EagerReferenceBound(sub).isLowerBound(wildcardInner, empty));
+  }
+
+  @Test
   public void testSubstitutedMemberClassOfParameterizedType() throws NoSuchMethodException {
     ClassOrInterfaceType inner = memberOfOuterOfString(Outer.Inner.class);
     assertTrue(inner.isParameterized());

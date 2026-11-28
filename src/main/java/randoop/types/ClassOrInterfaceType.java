@@ -700,7 +700,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (!this.isRawtype()
         && otherRefType instanceof NonParameterizedType
         && otherRefType.isMemberClass()
-        && !this.runtimeClassIs(otherRefType.getRuntimeClass())) {
+        && !this.runtimeClassIs(otherRefType.getRuntimeClass())
+        && otherRefType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
       ClassOrInterfaceType supertype = getSupertypeOfClass(otherRefType.getRuntimeClass());
       if (supertype != null && supertype.isSubtypeOfOrEqualTo(otherRefType)) {
         return true;
@@ -827,6 +828,22 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   public List<TypeArgument> getTypeArguments() {
     return new ArrayList<>(0);
+  }
+
+  /**
+   * Returns the type arguments of this type, followed by those of its enclosing types, if this type
+   * is a member class. For example, for {@code Outer<String>.Inner<Integer>}, the result is {@code
+   * [Integer, String]}, and for {@code Outer<String>.Inner}, where {@code Inner} declares no type
+   * parameters, the result is {@code [String]}.
+   *
+   * @return the type arguments of this type and of the types that enclose it as a member class
+   */
+  public List<TypeArgument> getTypeArgumentsWithEnclosing() {
+    List<TypeArgument> result = new ArrayList<>(getTypeArguments());
+    if (this.isMemberClass()) {
+      result.addAll(enclosingType.getTypeArgumentsWithEnclosing());
+    }
+    return result;
   }
 
   @Override

@@ -172,9 +172,14 @@ class LazyParameterBound extends ParameterBound {
       // arguments.
       ParameterizedType parameterizedType = (ParameterizedType) type;
       ParameterizedType owner = getPreservedOwnerType(parameterizedType);
-      if (owner == null || ClassOrInterfaceType.isDeclarationForm(owner)) {
+      if (owner == null) {
         return TypeArgument.forType(ClassOrInterfaceType.forType(type).substitute(substitution));
       }
+      // An owner in declaration form, such as Outer<K, T> where K and T are the type parameters of
+      // Outer, is converted reflectively too, as for a generic member class below.  The reflective
+      // conversion applies the substitution to the bounds of a type variable that it does not
+      // map, so that for Outer<K, T extends Comparable<K>> and K := String, T has the bound
+      // Comparable<String>.  GenericClassType.substitute would keep the original T.
       TypeArgument ownerArgument = substitute(owner, substitution);
       if (!(ownerArgument instanceof ReferenceArgument)) {
         return null;
@@ -182,6 +187,12 @@ class LazyParameterBound extends ParameterBound {
       ReferenceType ownerType = ((ReferenceArgument) ownerArgument).getReferenceType();
       if (!(ownerType instanceof ClassOrInterfaceType)) {
         return null;
+      }
+      if (ClassOrInterfaceType.isDeclarationForm(owner)
+          && TypeVariable.areIdentical(ownerType, ClassOrInterfaceType.forType(owner))) {
+        // The substitution leaves a declaration-form owner unchanged.  Represent the type as
+        // ClassOrInterfaceType.forType does, by the declaration of the enclosing class.
+        return TypeArgument.forType(ClassOrInterfaceType.forType(type).substitute(substitution));
       }
       // Do not use NonParameterizedType.forClass, which returns a shared cached object.
       NonParameterizedType memberType =
@@ -573,11 +584,28 @@ class LazyParameterBound extends ParameterBound {
    *
    * <p>A type variable in this bound that the substitution does not replace stands for an unknown
    * type, as in {@link #isUpperBound(Type, Substitution)}.
+   *
+   * <p>The substitution is applied to this bound once. For example, with {@code T := U} and {@code
+   * U := String}, the bound {@code T[]} becomes {@code U[]}, which is not a lower bound of {@code
+   * String[]}.
    */
   @Override
   boolean isLowerBound(ParameterBound bound, Substitution substitution) {
     ParameterBound b = substituteWithUnknowns(substitution);
-    return b != null && b.isLowerBound(bound, substitution);
+    if (b == null) {
+      return false;
+    }
+    // The comparison applies the substitution to b, which already has it applied.  A type variable
+    // in b that the substitution maps to another type came from a type that the substitution maps
+    // a type variable of this bound to, as U in T := U.  Map it to itself, so that the comparison
+    // does not replace it.
+    Substitution once = substitution;
+    for (TypeVariable variable : b.getTypeParameters()) {
+      if (substitution.get(variable) != null && !substitution.mapsToItself(variable)) {
+        once = once.withMapping(variable, variable);
+      }
+    }
+    return b.isLowerBound(bound, once);
   }
 
   /**

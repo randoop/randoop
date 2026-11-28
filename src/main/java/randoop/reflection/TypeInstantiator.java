@@ -714,9 +714,10 @@ public class TypeInstantiator {
 
   /**
    * Returns the given type, followed by its supertypes and the non-generic reference type arguments
-   * of its supertypes, if it is a class or interface type. For example, for a class {@code Node}
-   * that extends {@code HashMap<Key, Node>}, the result contains {@code Node}, {@code HashMap<Key,
-   * Node>}, {@code Map<Key, Node>}, and {@code Key}, among others.
+   * of its supertypes and of their enclosing types, if it is a class or interface type. For
+   * example, for a class {@code Node} that extends {@code HashMap<Key, Node>}, the result contains
+   * {@code Node}, {@code HashMap<Key, Node>}, {@code Map<Key, Node>}, and {@code Key}, among
+   * others; and for {@code Outer<Key>.Inner}, the result contains {@code Key}.
    *
    * @param type a non-generic reference type
    * @return the type, its supertypes, and the type arguments of its supertypes, without duplicates
@@ -731,7 +732,8 @@ public class TypeInstantiator {
           continue;
         }
         result.add(supertype);
-        for (TypeArgument argument : supertype.getTypeArguments()) {
+        // The type arguments of an enclosing type, such as Key in Outer<Key>.Inner, are included.
+        for (TypeArgument argument : supertype.getTypeArgumentsWithEnclosing()) {
           if (argument instanceof ReferenceArgument) {
             ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
             if (!argumentType.isGeneric()) {

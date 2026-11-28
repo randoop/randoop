@@ -148,8 +148,15 @@ class EagerReferenceBound extends ReferenceBound {
     }
     if (thisBoundType.isVariable()) {
       // This bound is a type variable, which the substitution does not instantiate with a
-      // non-variable type, so the variable can still be chosen, within its own upper bound.
+      // non-variable type.  Unless the substitution fixes it, as below, the variable can still be
+      // chosen, within its own upper bound.
       TypeVariable thisBoundVariable = (TypeVariable) thisBoundType;
+      if (argType.isReferenceType() && subst.isReplacementVariable(thisBoundVariable)) {
+        // The substitution replaces a type variable by `thisBoundVariable`, as when it maps K to a
+        // type parameter T of another declaration.  No type is chosen for T:  argType must be a
+        // subtype of T as it is.  This is as in TypeVariable.variableBoundAllows.
+        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundVariable, subst);
+      }
       if (argType.isReferenceType() && !argType.isVariable()) {
         // `thisBoundVariable` can be argType itself or one of its supertypes, as in
         // LazyReferenceBound.isUpperBound.  Checking argType against the upper bound of

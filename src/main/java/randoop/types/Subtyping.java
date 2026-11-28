@@ -121,6 +121,13 @@ final class Subtyping {
       // A member class that declares no type parameters, of a parameterized type, such as
       // Outer<String>.Inner.  isSubtypeOfOrEqualTo would cast it to InstantiatedType, which it is
       // not, so compare the enclosing types here.
+      if (type.isRawtype()) {
+        // The supertypes of a raw type are erased (JLS section 4.8), so raw Sub, where Sub<U>
+        // extends Outer<String>.Inner, is assignable to Outer<String>.Inner or Outer<?>.Inner only
+        // by unchecked conversion.  As in ClassOrInterfaceType.isSubtypeOfOrEqualTo, reject it.
+        // (A member class that declares no type parameters, like otherType, is never raw.)
+        return false;
+      }
       ClassOrInterfaceType supertype =
           findSupertypeOfClass(
               captureSource((ClassOrInterfaceType) type), otherType.getRuntimeClass());

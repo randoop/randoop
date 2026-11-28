@@ -80,6 +80,12 @@ class LazyReferenceBound extends ReferenceBound {
   public boolean isUpperBound(Type argType, Substitution substitution) {
     TypeVariable unknown = getUnknownTypeVariable(argType, substitution);
     if (unknown != null) {
+      if (substitution.isReplacementVariable(unknown)) {
+        // The substitution replaces a type variable by this one, as when it maps K to a type
+        // parameter T of another declaration.  No type is chosen for T:  argType must be a subtype
+        // of T as it is.  This is as in TypeVariable.variableBoundAllows.
+        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, unknown, substitution);
+      }
       // The unknown type variable can be argType itself, one of its supertypes, or its lower
       // bound.  Its bounds are checked with the mappings of the substitution, because they can
       // mention type variables that it instantiates.
