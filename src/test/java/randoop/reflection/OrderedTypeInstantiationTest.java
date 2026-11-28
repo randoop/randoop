@@ -236,6 +236,56 @@ public class OrderedTypeInstantiationTest {
     public FixedValueCopySet(MySortedMap<String, K> source) {}
   }
 
+  /** An ordered set whose constructor takes a comparator of its exact element type. */
+  public static class ComparatorOrderSet<E> extends TreeSet<E> {
+    private static final long serialVersionUID = 20261128L;
+
+    public ComparatorOrderSet(java.util.Comparator<E> order) {
+      super(order);
+    }
+  }
+
+  /** An ordered set of runnables, whose constructor takes a contravariant comparator. */
+  public static class RunnableTreeSet<T extends Runnable> extends TreeSet<T> {
+    private static final long serialVersionUID = 20261128L;
+
+    public RunnableTreeSet(java.util.Comparator<? super T> order) {
+      super(order);
+    }
+  }
+
+  /** A {@code java.util.Comparator} for all objects. */
+  public static class ObjectComparator implements java.util.Comparator<Object> {
+    @Override
+    public int compare(Object o1, Object o2) {
+      return Integer.compare(o1.hashCode(), o2.hashCode());
+    }
+  }
+
+  /**
+   * A naturally ordered set whose ordered type parameter is bounded by its other type parameter,
+   * which is bounded by {@code Number}.
+   */
+  public static class ChainedBoundNaturalTreeSet<K extends V, V extends Number> extends TreeSet<K> {
+    private static final long serialVersionUID = 20261128L;
+
+    public ChainedBoundNaturalTreeSet() {}
+  }
+
+  /**
+   * Returns the given classes and their supertypes.
+   *
+   * @param classes classes
+   * @return the types of {@code classes} and their supertypes
+   */
+  private static Set<Type> typesFor(Class<?>... classes) {
+    Set<Type> result = new LinkedHashSet<>();
+    for (Class<?> c : classes) {
+      result.addAll(ClassOrInterfaceType.forClass(c).getSupertypesInclusive());
+    }
+    return result;
+  }
+
   /** How many times to instantiate each constructor, since instantiation is random. */
   private static final int TRIALS = 50;
 
@@ -527,6 +577,80 @@ public class OrderedTypeInstantiationTest {
     assertTrue("no instantiation of " + constructor, !instantiations.isEmpty());
     for (List<Type> typeArguments : instantiations) {
       assertEquals(JavaTypes.STRING_TYPE, typeArguments.get(0));
+    }
+  }
+
+  /**
+   * If no input type can be passed for the comparator of the natural choice, the instantiation uses
+   * the type that an input comparator orders.
+   */
+  @Test
+  public void testNaturalChoiceWithoutComparatorUsesOrdering() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(
+            ComparatorOrderSet.class.getConstructor(java.util.Comparator.class));
+    List<List<Type>> instantiations =
+        instantiatedTypeArguments(constructor, typesFor(String.class, MyThreadOrder.class));
+    assertEquals(TRIALS, instantiations.size());
+    for (List<Type> typeArguments : instantiations) {
+      assertEquals(ReferenceType.forClass(Thread.class), typeArguments.get(0));
+    }
+  }
+
+  /**
+   * Completing an ordering choice considers the bounds that relate the other type parameters to the
+   * ordered one: for {@code <K extends V, V extends Number>} and {@code K=AtomicInteger}, {@code V}
+   * is a supertype of {@code AtomicInteger}.
+   */
+  @Test
+  public void testOrderingCompletionRespectsDependentBounds() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(
+            ChainedBoundTreeSet.class.getConstructor(java.util.Comparator.class));
+    List<List<Type>> instantiations =
+        instantiatedTypeArguments(
+            constructor,
+            typesFor(AtomicIntegerComparator.class, java.util.concurrent.atomic.DoubleAdder.class));
+    assertEquals(TRIALS, instantiations.size());
+    for (List<Type> typeArguments : instantiations) {
+      assertEquals(ReferenceType.forClass(AtomicInteger.class), typeArguments.get(0));
+      assertTrue(
+          typeArguments.toString(),
+          typeArguments.get(0).isSubtypeOfOrEqualTo(typeArguments.get(1)));
+    }
+  }
+
+  /**
+   * A contravariant comparator, such as a {@code Comparator<Object>} for a formal parameter {@code
+   * Comparator<? super T>}, can order a subtype of its type argument that satisfies the bound of
+   * {@code T}.
+   */
+  @Test
+  public void testContravariantComparatorOrdersSubtype() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(
+            RunnableTreeSet.class.getConstructor(java.util.Comparator.class));
+    List<List<Type>> instantiations =
+        instantiatedTypeArguments(
+            constructor, typesFor(String.class, Thread.class, ObjectComparator.class));
+    assertEquals(TRIALS, instantiations.size());
+    ReferenceType runnableType = ReferenceType.forClass(Runnable.class);
+    for (List<Type> typeArguments : instantiations) {
+      // Thread or Runnable, not Object.
+      assertTrue(typeArguments.toString(), typeArguments.get(0).isSubtypeOfOrEqualTo(runnableType));
+    }
+  }
+
+  /** If a comparable choice cannot be completed, the instantiation tries other comparable types. */
+  @Test
+  public void testRetryComparableCandidates() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(ChainedBoundNaturalTreeSet.class.getConstructor());
+    List<List<Type>> instantiations =
+        instantiatedTypeArguments(constructor, typesFor(String.class, Integer.class));
+    assertEquals(TRIALS, instantiations.size());
+    for (List<Type> typeArguments : instantiations) {
+      assertEquals(ReferenceType.forClass(Integer.class), typeArguments.get(0));
     }
   }
 

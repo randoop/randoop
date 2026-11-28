@@ -197,6 +197,10 @@ public class ClassOrInterfaceTypeTest {
 
     abstract Outer<String> stringOuter();
 
+    abstract Outer<Integer> integerOuter();
+
+    abstract Outer<? extends Number> numberWildcardOuter();
+
     abstract Outer<String>.GenericInner<String> genericInner();
   }
 
@@ -660,5 +664,29 @@ public class ClassOrInterfaceTypeTest {
     assertFalse(listType.instantiate(stringInner).hasWildcard());
     assertTrue(ArrayType.ofComponentType(wildcardInner).hasWildcard());
     assertFalse(ArrayType.ofComponentType(stringInner).hasWildcard());
+  }
+
+  /**
+   * Tests that a member class with no type parameters of its own is a subtype of the same member
+   * class of an enclosing type whose type arguments contain those of its enclosing type.
+   */
+  @Test
+  public void memberOfContainingEnclosingTypeSubtypeTest() throws NoSuchMethodException {
+    // Type.forType does not record the type arguments of an enclosing type, so set them directly.
+    NonParameterizedType integerInner = new NonParameterizedType(Outer.Inner.class);
+    integerInner.enclosingType = wildcardHolderReturnType("integerOuter");
+    NonParameterizedType numberWildcardInner = new NonParameterizedType(Outer.Inner.class);
+    numberWildcardInner.enclosingType = wildcardHolderReturnType("numberWildcardOuter");
+    NonParameterizedType stringInner = new NonParameterizedType(Outer.Inner.class);
+    stringInner.enclosingType = wildcardHolderReturnType("stringOuter");
+
+    // Outer<Integer>.Inner is a subtype of Outer<? extends Number>.Inner.
+    assertTrue(integerInner.isSubtypeOfOrEqualTo(numberWildcardInner));
+    // Outer<String>.Inner is not, and the fixed owners Integer and String are unrelated.
+    assertFalse(stringInner.isSubtypeOfOrEqualTo(numberWildcardInner));
+    assertFalse(integerInner.isSubtypeOfOrEqualTo(stringInner));
+    assertFalse(stringInner.isSubtypeOfOrEqualTo(integerInner));
+    // Outer<? extends Number>.Inner is not a subtype of Outer<Integer>.Inner.
+    assertFalse(numberWildcardInner.isSubtypeOfOrEqualTo(integerInner));
   }
 }
