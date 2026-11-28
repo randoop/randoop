@@ -133,10 +133,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   }
 
   /**
-   * Returns the Randoop type for a direct supertype of this type's class. For a member class, such
-   * as {@code Outer<Integer>.Inner}, the supertype is instantiated by the type arguments of the
-   * enclosing types. If there are no such type arguments, as for {@code Outer<T>.Inner} in generic
-   * form, the result is the type that {@link ClassOrInterfaceType#forType} returns.
+   * Returns the Randoop type for the given direct supertype of this type's class. For a member
+   * class, such as {@code Outer<Integer>.Inner}, the supertype is instantiated by the type
+   * arguments of the enclosing types. If there are no such type arguments, as for {@code
+   * Outer<T>.Inner} in generic form, the result is the type that {@link
+   * ClassOrInterfaceType#forType} returns.
    *
    * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
    *     or {@code getGenericInterfaces()}
@@ -279,15 +280,30 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * JLS subtyping rule. Raw {@code List} is not a subtype of any other parameterized type, such as
    * {@code List<T>} for a type variable {@code T}; it is assignable to such a parameterized type
    * only by unchecked conversion.
+   *
+   * <p>A member class is a subtype of a member class of the same class whose enclosing type is a
+   * supertype of this type's enclosing type. For example, {@code Outer<String>.Inner} is a subtype
+   * of {@code Outer<? extends CharSequence>.Inner}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }
-    return otherType instanceof ClassOrInterfaceType
-        && otherType.runtimeClassIs(runtimeType)
-        && ((ClassOrInterfaceType) otherType).isGenericForm();
+    if (!(otherType instanceof ClassOrInterfaceType) || !otherType.runtimeClassIs(runtimeType)) {
+      return false;
+    }
+    ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
+    if (otherClassType.isGenericForm()) {
+      return true;
+    }
+    // As in InstantiatedType.isSubtypeOfOrEqualTo, the enclosing types are of the same class, so
+    // subtyping between them is containment of their type arguments.  An InstantiatedType of this
+    // class, such as Outer<String>.GenericInner<Integer>, is not a supertype of a rawtype.
+    return otherType instanceof NonParameterizedType
+        && this.isMemberClass()
+        && otherClassType.isMemberClass()
+        && this.enclosingType.isSubtypeOfOrEqualTo(otherClassType.enclosingType);
   }
 
   /**
