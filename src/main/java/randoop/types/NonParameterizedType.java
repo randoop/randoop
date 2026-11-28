@@ -278,15 +278,68 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * JLS subtyping rule. Raw {@code List} is not a subtype of any other parameterized type, such as
    * {@code List<T>} for a type variable {@code T}; it is assignable to such a parameterized type
    * only by unchecked conversion.
+   *
+   * <p>Also returns true if {@code otherType} is a non-generic member class of a parameterized type
+   * that has a wildcard, such as {@code Outer<?>.Inner}, and this type or one of its supertypes is
+   * the same member class, with enclosing types whose type arguments are contained by those of the
+   * enclosing types of {@code otherType}, such as {@code Outer<String>.Inner}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }
-    return otherType instanceof ClassOrInterfaceType
-        && otherType.runtimeClassIs(runtimeType)
-        && ((ClassOrInterfaceType) otherType).isGenericForm();
+    if (!(otherType instanceof ClassOrInterfaceType)) {
+      return false;
+    }
+    ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
+    if (otherType.runtimeClassIs(runtimeType) && otherClassType.isGenericForm()) {
+      return true;
+    }
+    // Without a wildcard, type argument containment is equality, which the test above performs.
+    if (otherClassType instanceof NonParameterizedType
+        && otherClassType.isMemberClass()
+        && otherClassType.hasWildcard()) {
+      for (ClassOrInterfaceType supertype : getSupertypesInclusive()) {
+        if (supertype.runtimeClassIs(otherClassType.getRuntimeClass())) {
+          return enclosingTypesContained(supertype, otherClassType);
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns true if the type arguments of each enclosing type of {@code otherType} contain those of
+   * the corresponding enclosing type of {@code type}, as for {@code Outer<String>.Inner} and {@code
+   * Outer<?>.Inner}. The two types must be the same class.
+   *
+   * @param type a member class type
+   * @param otherType a member class type of the same class as {@code type}
+   * @return true if the enclosing types of {@code otherType} contain those of {@code type}
+   */
+  private static boolean enclosingTypesContained(
+      ClassOrInterfaceType type, ClassOrInterfaceType otherType) {
+    while (otherType.isMemberClass()) {
+      if (!type.isMemberClass()) {
+        return false;
+      }
+      ClassOrInterfaceType enclosing = type.enclosingType;
+      ClassOrInterfaceType otherEnclosing = otherType.enclosingType;
+      if (otherEnclosing instanceof InstantiatedType) {
+        if (!(enclosing instanceof InstantiatedType)) {
+          return false;
+        }
+        // The enclosing types are the same class, so this compares their type arguments by
+        // containment.  It does not compare their own enclosing types; the next iteration does.
+        if (!enclosing.isSubtypeOfOrEqualTo(otherEnclosing)) {
+          return false;
+        }
+      }
+      type = enclosing;
+      otherType = otherEnclosing;
+    }
+    return true;
   }
 
   /**

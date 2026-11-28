@@ -190,9 +190,10 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     // thisBoundType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
-    // TODO: This test does not check whether one enclosing type's type arguments contain the
-    // other's, so it does not report that `Outer<Integer>.Inner` is within the upper bound
+    // If `argType` is a non-generic class, the subtype test compares the enclosing types' type
+    // arguments by containment, so `Outer<Integer>.Inner` is within the upper bound
     // `Outer<? extends Number>.Inner`.
+    // TODO: The subtype test does not do so if `argType` is a generic subclass of the member class.
     if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
       return true;
     }

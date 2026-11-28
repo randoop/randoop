@@ -556,6 +556,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
+   * Returns the type that encloses this type, such as {@code Outer<String>} for {@code
+   * Outer<String>.Inner}. Returns null if this type is not nested.
+   *
+   * @return the enclosing type of this type, or null if this type is not nested
+   */
+  @Pure
+  public @Nullable ClassOrInterfaceType getEnclosingType() {
+    return enclosingType;
+  }
+
+  /**
    * Returns true if this class is a member of another class. (See <a
    * href="https://docs.oracle.com/javase/specs/jls/se17/html/jls-8.html#jls-8.5">JLS section
    * 8.5</a>).

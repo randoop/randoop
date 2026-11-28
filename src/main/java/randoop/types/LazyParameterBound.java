@@ -442,8 +442,21 @@ class LazyParameterBound extends ParameterBound {
     return false;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Supported only if this bound is a non-generic member class of a generic class that has no
+   * type variable, as in {@code Outer<String>.Inner}; see {@link
+   * #isMemberClassWithoutTypeVariable()}.
+   *
+   * @throws LazyBoundException if this bound is not such a member class
+   */
   @Override
   public boolean isSubtypeOfOrEqualTo(ParameterBound boundType) {
+    ReferenceBound converted = memberClassReferenceBound();
+    if (converted != null) {
+      return converted.isSubtypeOfOrEqualTo(boundType);
+    }
     throw new LazyBoundException();
     // assert false : "LazyParameterBound.isSubtypeOfOrEqualTo is not implemented";
     // return false;
@@ -482,6 +495,27 @@ class LazyParameterBound extends ParameterBound {
   }
 
   /**
+   * Returns the {@link ReferenceBound} for this bound, if this bound is a non-generic member class
+   * of a generic class that has no type variable, as in {@code Outer<String>.Inner}. No
+   * substitution changes such a bound, so it can be compared as a reference bound, whose type keeps
+   * the owner type, such as {@code Outer<String>}.
+   *
+   * @return the reference bound for this bound, or null if this bound is not a non-generic member
+   *     class without a type variable
+   */
+  private @Nullable ReferenceBound memberClassReferenceBound() {
+    if (!isMemberClassWithoutTypeVariable()) {
+      return null;
+    }
+    ReferenceBound converted = toReferenceBound();
+    // A bound with no type variable converts to an eager bound, so comparing it does not recurse
+    // back to this bound.
+    assert !(converted instanceof LazyReferenceBound)
+        : "member class bound " + this + " converted to lazy bound " + converted;
+    return converted;
+  }
+
+  /**
    * Returns this bound with the given substitution applied, after the substitution is extended to
    * map to itself each type variable in this bound that it does not map. Each such type variable
    * stands for an unknown type in the result.
@@ -506,9 +540,23 @@ class LazyParameterBound extends ParameterBound {
     return b;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Supported only if this bound is a non-generic member class of a generic class that has no
+   * type variable, as in {@code Outer<String>.Inner}; see {@link
+   * #isMemberClassWithoutTypeVariable()}. The owner type is compared, so this bound is not an upper
+   * bound of {@code Outer<Integer>.Inner}.
+   *
+   * @throws LazyBoundException if this bound is not such a member class
+   */
   /*package*/
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
+    ReferenceBound converted = memberClassReferenceBound();
+    if (converted != null) {
+      return converted.isUpperBound(bound, substitution);
+    }
     throw new LazyBoundException();
     // assert false : " not quite sure what to do with lazy type bound";
     // return false;

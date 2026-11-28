@@ -87,10 +87,10 @@ public abstract class ParameterBound {
    * type, which an eager bound cannot compare with a parameterized type. {@link LazyParameterBound}
    * compares such a class with an argument type by subtyping, after applying the substitution to
    * any type variable in its owner type, as in {@code Outer<K>.Inner}. A generic array type of such
-   * a class, as in {@code Outer<String>.Inner[]}, is eager: the conversion gives its element type
-   * the owner type from the class declaration, as in {@code Outer<T>.Inner}, as it does for any
-   * argument type, so the bound and argument types are compared consistently. Otherwise, the result
-   * is a {@link LazyParameterBound}.
+   * a class, as in {@code Outer<String>.Inner[]}, is eager: the conversion of its component type
+   * retains the written owner type, {@code Outer<String>}, as the conversion of any argument type
+   * does, so the bound and argument types are compared consistently. Otherwise, the result is a
+   * {@link LazyParameterBound}.
    *
    * @param variableSet the set of type variables bound by this type
    * @param type the type for type bound

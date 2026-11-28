@@ -117,9 +117,21 @@ public final class ArrayType extends ReferenceType {
     return Objects.hash(componentType, runtimeClass);
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>If the substitution maps the component type to a wildcard, then returns this type unchanged,
+   * because an array has no wildcard component type. Such a substitution arises for the supertypes
+   * of a member class of a type with a wildcard type argument: for {@code Outer<? extends
+   * Number>.Inner}, where {@code Outer<T>.Inner} implements {@code Supplier<T[]>}, the substitution
+   * maps {@code T} to {@code ? extends Number}.
+   */
   @Override
   public ArrayType substitute(Substitution substitution) {
     Type type = componentType.substitute(substitution);
+    if (type instanceof WildcardType) {
+      return this;
+    }
     if (!sameType(type, componentType)) {
       return ofComponentType(type);
     } else {
