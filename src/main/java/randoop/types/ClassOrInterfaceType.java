@@ -111,10 +111,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
-   * Returns the type for a non-generic member class of a generic class, with the given owner type.
-   * The owner type gives the type arguments of the enclosing class, as {@code Outer<String>} does
-   * for {@code Outer<String>.Inner}, so that {@code Outer<String>.Inner} and {@code
-   * Outer<Integer>.Inner} are different types.
+   * Returns the type for the given non-generic member class of a generic class, with the given
+   * owner type. The owner type gives the type arguments of the enclosing class, as {@code
+   * Outer<String>} does for {@code Outer<String>.Inner}, so that {@code Outer<String>.Inner} and
+   * {@code Outer<Integer>.Inner} are different types.
    *
    * <p>The owner type is preserved if it is parameterized and is not the generic form of its class.
    * It can mention a type variable, as in {@code Outer<K>.Inner}, which a substitution

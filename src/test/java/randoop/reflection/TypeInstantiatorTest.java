@@ -1,6 +1,7 @@
 package randoop.reflection;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -10,11 +11,13 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedClassOperation;
@@ -569,6 +572,96 @@ public class TypeInstantiatorTest {
     assertEquals(
         Collections.emptyList(),
         instantiator.allExtendingSubstitutions(typeParameters, new Substitution()));
+  }
+
+  /**
+   * A method whose type parameter {@code K} occurs in its return type and in the bound of the type
+   * parameter of its parameter type.
+   *
+   * @param <K> the element type of {@code S}
+   * @param <S> the element type of the argument
+   * @param iterables a list of iterables
+   * @return an element of an iterable
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <K, S extends Iterable<K>> @Nullable K firstOf(List<S> iterables) {
+    return null;
+  }
+
+  /**
+   * Returns the operation for {@link #firstOf}.
+   *
+   * @return the operation for {@link #firstOf}
+   * @throws NoSuchMethodException if {@link #firstOf} does not exist
+   * @throws RandoopSpecificationError if the specification of {@link #firstOf} is invalid
+   */
+  private static TypedClassOperation firstOfOperation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    return TypedOperation.forMethod(
+        TypeInstantiatorTest.class.getDeclaredMethod("firstOf", List.class));
+  }
+
+  /**
+   * Tests that a type argument of the type of a constrained type variable is a candidate, even if
+   * it is not an input type. In {@code <K, S extends Iterable<K>> K firstOf(List<S>)}, if {@code S}
+   * is {@code Iterable<String>}, then {@code K} must be {@code String}.
+   */
+  @Test
+  public void testCandidateFromTypeArgumentOfConstrainedType()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation firstOf = firstOfOperation();
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(
+        GenericClassType.forClass(List.class)
+            .instantiate(
+                GenericClassType.forClass(Iterable.class).instantiate(JavaTypes.STRING_TYPE)),
+        inputTypes);
+    assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(firstOf);
+      assertNotNull("no instantiation of " + firstOf, operation);
+      assertEquals(JavaTypes.STRING_TYPE, operation.getOutputType());
+    }
+  }
+
+  /** An iterable whose element type is a private class. */
+  public static class Registry implements Iterable<Registry.Hidden> {
+    /** A class that code outside {@link TypeInstantiatorTest} cannot name. */
+    private static class Hidden {}
+
+    @Override
+    public Iterator<Hidden> iterator() {
+      return Collections.emptyIterator();
+    }
+  }
+
+  /**
+   * Tests that a type argument of the type of a constrained type variable is not a candidate if a
+   * generated test might not be able to name it. In {@code <K, S extends Iterable<K>> K
+   * firstOf(List<S>)}, if {@code S} is {@code Registry}, then {@code K} must be the private class
+   * {@code Registry.Hidden}, so the operation is not instantiated unless {@code Registry.Hidden} is
+   * an input type.
+   */
+  @Test
+  public void testCandidateFromTypeArgumentMustBeAccessible()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation firstOf = firstOfOperation();
+    ClassOrInterfaceType registryType = ClassOrInterfaceType.forClass(Registry.class);
+    ClassOrInterfaceType hiddenType = ClassOrInterfaceType.forClass(Registry.Hidden.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(GenericClassType.forClass(List.class).instantiate(registryType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertNull(instantiator.instantiate(firstOf));
+    }
+
+    addTypes(hiddenType, inputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(firstOf);
+      assertNotNull("no instantiation of " + firstOf, operation);
+      assertEquals(hiddenType, operation.getOutputType());
+    }
   }
 
   /**
