@@ -598,13 +598,14 @@ public abstract class TypeVariable extends ParameterType {
   }
 
   /**
-   * Returns true if the given equal types are identical: the type variables at corresponding
-   * positions in them are identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
+   * Returns true if the given types are equal and the type variables at corresponding positions in
+   * them are identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
    *
-   * <p>This compares the types position by position, rather than comparing their lists of type
-   * parameters, because such a list contains only one of the copies of a type variable that occur
-   * in a type. For example, the lists for {@code Pair<U, U>} and {@code Pair<U, U2>}, where {@code
-   * U2} is a copy of {@code U} with other bounds, are both {@code [U]}.
+   * <p>This compares the types position by position, including the enclosing types of member
+   * classes, rather than comparing their lists of type parameters, because such a list contains
+   * only one of the copies of a type variable that occur in a type. For example, the lists for
+   * {@code Pair<U, U>} and {@code Pair<U, U2>}, where {@code U2} is a copy of {@code U} with other
+   * bounds, are both {@code [U]}.
    *
    * @param type1 a type
    * @param type2 a type
@@ -625,30 +626,34 @@ public abstract class TypeVariable extends ParameterType {
       return areIdentical(
           ((ArrayType) type1).getComponentType(), ((ArrayType) type2).getComponentType());
     }
-    if (type1 instanceof InstantiatedType && type2 instanceof InstantiatedType) {
-      InstantiatedType instantiated1 = (InstantiatedType) type1;
-      InstantiatedType instantiated2 = (InstantiatedType) type2;
-      @Nullable ClassOrInterfaceType enclosing1 = instantiated1.enclosingType;
-      @Nullable ClassOrInterfaceType enclosing2 = instantiated2.enclosingType;
+    if (type1 instanceof ClassOrInterfaceType && type2 instanceof ClassOrInterfaceType) {
+      // A member class, such as Outer<U>.Inner, can have type variables in its enclosing type.
+      @Nullable ClassOrInterfaceType enclosing1 = ((ClassOrInterfaceType) type1).enclosingType;
+      @Nullable ClassOrInterfaceType enclosing2 = ((ClassOrInterfaceType) type2).enclosingType;
       if (enclosing1 != null && enclosing2 != null && !areIdentical(enclosing1, enclosing2)) {
         return false;
       }
-      List<TypeArgument> arguments1 = instantiated1.getTypeArguments();
-      List<TypeArgument> arguments2 = instantiated2.getTypeArguments();
-      if (arguments1.size() != arguments2.size()) {
-        return false;
-      }
-      for (int i = 0; i < arguments1.size(); i++) {
-        if (!areIdentical(arguments1.get(i), arguments2.get(i))) {
+      if (type1 instanceof InstantiatedType && type2 instanceof InstantiatedType) {
+        List<TypeArgument> arguments1 = ((InstantiatedType) type1).getTypeArguments();
+        List<TypeArgument> arguments2 = ((InstantiatedType) type2).getTypeArguments();
+        if (arguments1.size() != arguments2.size()) {
           return false;
         }
+        for (int i = 0; i < arguments1.size(); i++) {
+          if (!areIdentical(arguments1.get(i), arguments2.get(i))) {
+            return false;
+          }
+        }
+        return true;
+      }
+      if (type1 instanceof GenericClassType && type2 instanceof GenericClassType) {
+        return areIdentical(
+            ((GenericClassType) type1).directTypeParameters(),
+            ((GenericClassType) type2).directTypeParameters());
       }
       return true;
     }
-    if (type1 instanceof ReferenceType && type2 instanceof ReferenceType) {
-      return areIdentical(
-          ((ReferenceType) type1).getTypeParameters(), ((ReferenceType) type2).getTypeParameters());
-    }
+    // Every other kind of type, such as the null type or a primitive type, has no type variables.
     return true;
   }
 
