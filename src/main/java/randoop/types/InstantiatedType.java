@@ -495,7 +495,12 @@ public class InstantiatedType extends ParameterizedType {
       }
       // The goal type is a member class that this type instantiates through a supertype, as
       // Child<C> extends Outer<Integer>.Parent<String> instantiates Outer<X>.Parent<Y>.  The
-      // superclass method matched the goal type against that supertype.
+      // superclass method matched the goal type against that supertype.  If that supertype is
+      // raw, as for Child<C> extends Outer.Parent, then the superclass method matched only its
+      // enclosing type, which binds none of the type arguments of the goal type.
+      if (!hasInstantiatedSupertypeOf(otherInstType.getRuntimeClass())) {
+        return null;
+      }
       return substitution;
     }
     // TODO: Why is this test so late, after expensive computation?
@@ -503,6 +508,23 @@ public class InstantiatedType extends ParameterizedType {
       return substitution;
     }
     return null;
+  }
+
+  /**
+   * Returns true if the strict supertype of this type whose class is the given class is an {@link
+   * InstantiatedType}, rather than a raw type.
+   *
+   * @param runtimeClass a class
+   * @return true if the strict supertype of this type with class {@code runtimeClass} is an {@link
+   *     InstantiatedType}
+   */
+  private boolean hasInstantiatedSupertypeOf(Class<?> runtimeClass) {
+    for (ClassOrInterfaceType supertype : getSupertypesStrict()) {
+      if (supertype.runtimeClassIs(runtimeClass)) {
+        return supertype instanceof InstantiatedType;
+      }
+    }
+    return false;
   }
 
   @Override

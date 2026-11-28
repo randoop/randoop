@@ -278,7 +278,7 @@ public class ClassOrInterfaceTypeTest {
    *
    * @param <H> the type parameter
    */
-  interface Holder<H> {}
+  interface HolderInterface<H> {}
 
   /**
    * A generic class with an inner class.
@@ -407,10 +407,10 @@ public class ClassOrInterfaceTypeTest {
      *
      * @param <S> the type parameter
      */
-    class GenericSub<S> extends GenericInner<S> implements Holder<T> {}
+    abstract class GenericSub<S> extends GenericInner<S> implements HolderInterface<T> {}
 
     /** An inner class whose interface is instantiated by the type parameter of {@link Outer}. */
-    class HolderInner implements Holder<T> {}
+    class HolderInner implements HolderInterface<T> {}
   }
 
   /** Declares a method whose parameter type is a generic member class of a parameterized type. */
@@ -1437,12 +1437,12 @@ public class ClassOrInterfaceTypeTest {
    * wherever they use the type parameter of {@link Outer}, including in their enclosing types.
    */
   @Test
-  public void memberClassSupertypesTest() {
+  public void substitutedMemberClassSupertypesTest() {
     ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
     ReferenceType longType = JavaTypes.LONG_TYPE.toBoxedPrimitive();
     ClassOrInterfaceType integerStringInner = genericInnerType(integerType, JavaTypes.STRING_TYPE);
     InstantiatedType holderOfInteger =
-        GenericClassType.forClass(Holder.class).instantiate(integerType);
+        GenericClassType.forClass(HolderInterface.class).instantiate(integerType);
 
     // Outer<Integer>.GenericSub<String>, an InstantiatedType
     ClassOrInterfaceType genericSub =

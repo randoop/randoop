@@ -145,10 +145,21 @@ class IntersectionTypeBound extends ParameterBound {
    * {@inheritDoc}
    *
    * <p>Returns true if some member bound of this object is a lower bound on the type of {@code
-   * bound}, as {@link #isLowerBound(Type, Substitution)} does for a type.
+   * bound}, as {@link #isLowerBound(Type, Substitution)} does for a type. If {@code bound} is
+   * itself an intersection, returns true if each of its members has some member bound of this
+   * object as a lower bound, possibly a different one for each: for example, {@code Number &
+   * Runnable} is a lower bound of {@code Serializable & Runnable}.
    */
   @Override
   /*package*/ boolean isLowerBound(ParameterBound bound, Substitution substitution) {
+    if (bound instanceof IntersectionTypeBound) {
+      for (ParameterBound target : ((IntersectionTypeBound) bound).getBounds()) {
+        if (!isLowerBound(target, substitution)) {
+          return false;
+        }
+      }
+      return true;
+    }
     for (ParameterBound b : boundList) {
       if (b.isLowerBound(bound, substitution)) {
         return true;

@@ -696,7 +696,12 @@ public abstract class TypeVariable extends ParameterType {
    * InstantiatedType#equals(Object)}, an enclosing type of an {@link InstantiatedType} that is the
    * generic form of its class, as {@code NonGenericOuter} for {@code
    * NonGenericOuter.Inner<Integer>}, is equivalent to no enclosing type: some constructions of a
-   * type omit such an enclosing type.
+   * type omit such an enclosing type. Unlike in {@link InstantiatedType#equals(Object)}, the
+   * enclosing type must also be structurally identical to the declaration of its class, as
+   * determined by {@link #isIdenticalToDeclaration}. An enclosing type can be equal to the generic
+   * form of its class but contain a copy of a type parameter with other bounds, as {@code Outer<K,
+   * T extends List<String>>} for {@code Outer<K, T extends List<K>>}; such an enclosing type
+   * distinguishes the type.
    *
    * @param type a class or interface type
    * @return the enclosing type of {@code type} that distinguishes it, or null
@@ -706,10 +711,36 @@ public abstract class TypeVariable extends ParameterType {
     if (!type.isMemberClass()) {
       return null;
     }
-    if (type instanceof InstantiatedType && type.enclosingType.isGenericForm()) {
+    if (type instanceof InstantiatedType
+        && type.enclosingType.isGenericForm()
+        && isIdenticalToDeclaration(type.enclosingType)) {
       return null;
     }
     return type.enclosingType;
+  }
+
+  /**
+   * Returns true if the type arguments of the given type, and of its enclosing types, are identical
+   * to those of the declaration of its class, as determined by {@link
+   * #areIdentical(TypeArgument, TypeArgument)}.
+   *
+   * @param type a class or interface type that is the generic form of its class
+   * @return true if the type arguments of {@code type} and its enclosing types are identical to the
+   *     type parameters of their classes
+   */
+  private static boolean isIdenticalToDeclaration(ClassOrInterfaceType type) {
+    List<TypeArgument> arguments = type.getTypeArguments();
+    List<TypeArgument> declaredArguments =
+        ClassOrInterfaceType.forClass(type.getRuntimeClass()).getTypeArguments();
+    if (arguments.size() != declaredArguments.size()) {
+      return false;
+    }
+    for (int i = 0; i < arguments.size(); i++) {
+      if (!areIdentical(arguments.get(i), declaredArguments.get(i))) {
+        return false;
+      }
+    }
+    return !type.isMemberClass() || isIdenticalToDeclaration(type.enclosingType);
   }
 
   /**

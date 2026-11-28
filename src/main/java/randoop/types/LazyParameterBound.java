@@ -173,7 +173,21 @@ class LazyParameterBound extends ParameterBound {
       ParameterizedType parameterizedType = (ParameterizedType) type;
       ParameterizedType owner = getPreservedOwnerType(parameterizedType);
       if (owner == null || ClassOrInterfaceType.isDeclarationForm(owner)) {
-        return TypeArgument.forType(ClassOrInterfaceType.forType(type).substitute(substitution));
+        ClassOrInterfaceType declaration = ClassOrInterfaceType.forType(type);
+        ClassOrInterfaceType substituted = declaration.substitute(substitution);
+        // Substituting into the enclosing type, such as the declaration of Outer<A>, changes its
+        // representation, even if the substitution maps each type variable in it to itself.  If
+        // the substitution leaves it unchanged, then keep the declaration, as
+        // ClassOrInterfaceType.forType does for the same type, so that the two representations of
+        // the type are identical.  The comparison is sensitive to the bounds of type variables:
+        // the substitution can map a type variable to a copy with other bounds, which must be kept.
+        List<TypeVariable> parameters = declaration.getTypeParameters();
+        ClassOrInterfaceType unchanged =
+            declaration.substitute(new Substitution(parameters, new ArrayList<>(parameters)));
+        if (TypeVariable.areIdentical(substituted, unchanged)) {
+          return TypeArgument.forType(declaration);
+        }
+        return TypeArgument.forType(substituted);
       }
       TypeArgument ownerArgument = substitute(owner, substitution);
       if (!(ownerArgument instanceof ReferenceArgument)) {
@@ -582,7 +596,31 @@ class LazyParameterBound extends ParameterBound {
   @Override
   boolean isLowerBound(ParameterBound bound, Substitution substitution) {
     ParameterBound b = substituteWithUnknowns(substitution);
-    return b != null && b.isLowerBound(bound, substitution);
+    // The comparison applies its substitution to b, which already has the substitution applied.
+    // Compare with a substitution that leaves b unchanged, so that a type variable that the
+    // substitution put in b, such as U in U[] for T[] and [T := U, U := String], is not replaced
+    // again.  It keeps the other mappings, which determine the unknowns.
+    return b != null && b.isLowerBound(bound, withIdentityFor(b, substitution));
+  }
+
+  /**
+   * Returns the given substitution, changed to map to itself each type variable in the given bound
+   * that it maps to a different type. Applying the result to {@code bound} does not change it.
+   *
+   * @param bound a bound to which {@code substitution} has been applied
+   * @param substitution a type substitution
+   * @return a substitution like {@code substitution}, but that maps each type variable in {@code
+   *     bound} to itself
+   */
+  private static Substitution withIdentityFor(ParameterBound bound, Substitution substitution) {
+    Substitution result = substitution;
+    for (TypeVariable variable : bound.getTypeParameters()) {
+      ReferenceType mapped = result.get(variable);
+      if (mapped != null && !mapped.equals(variable)) {
+        result = result.replace(variable, variable);
+      }
+    }
+    return result;
   }
 
   /**

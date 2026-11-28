@@ -119,12 +119,48 @@ public abstract class ReferenceBound extends ParameterBound {
    * bound, even if that type contains type variables, as in {@code T[]}. So, with {@code T :=
    * String}, the bound {@code String[]} is not a lower bound of {@code T[]}, but {@code T[]} is a
    * lower bound of {@code String[]}.
+   *
+   * <p>Each type variable in the type of this bound stands for itself, so the type of this bound
+   * stands for every instantiation of them: {@code List<String>} is not a lower bound of {@code
+   * List<T>}, but {@code List<T>} and {@code ArrayList<T>} are. If the type of this bound is a
+   * capture variable, then {@code lowerBound} is compared with it as with a type, which accounts
+   * for the lower bound of the capture variable, as for a capture of {@code ? super String}.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
-    // The substitution applies to lowerBound but not to this bound.  An eager bound can contain
-    // type variables, as in T[], where T is not recursive; they stand for themselves.
-    return lowerBound.isLowerBound(boundType, substitution);
+    if (!boundType.isGeneric() || boundType instanceof CaptureTypeVariable) {
+      // The substitution applies to lowerBound but not to this bound.
+      return lowerBound.isLowerBound(boundType, substitution);
+    }
+    if (lowerBound.isNullType(substitution)) {
+      return true;
+    }
+    if (lowerBound instanceof IntersectionTypeBound) {
+      // An intersection is a subtype of a type if any of its members is.
+      for (ParameterBound member : ((IntersectionTypeBound) lowerBound).getBounds()) {
+        if (hasLowerBound(member, substitution)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    // Compare enclosing types too, which InstantiatedType.equals ignores:  Outer<Integer>.Inner<X>
+    // is not Outer<Number>.Inner<X>.
+    if (lowerBound instanceof ReferenceBound
+        && Subtyping.isIdentical(
+            ((ReferenceBound) lowerBound).getBoundType().substitute(substitution), boundType)) {
+      return true;
+    }
+    ReferenceType lowerType = asReferenceType(lowerBound.substitute(substitution));
+    if (lowerType == null) {
+      return false;
+    }
+    // A substitution with no unknowns makes each type variable stand for itself, so that
+    // ArrayList<T> is a subtype of List<T> but List<String> is not, and isInstantiationOf does not
+    // bind the type variables of this bound.  The null type is a subtype of every reference type,
+    // including a type variable, so array covariance makes, for example, `NullType[]` a subtype of
+    // `T[]`.
+    return Subtyping.isSubtypeOrEqual(lowerType, boundType, new Substitution());
   }
 
   @Override
