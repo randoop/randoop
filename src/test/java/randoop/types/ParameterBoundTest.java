@@ -337,6 +337,44 @@ public class ParameterBoundTest {
   }
 
   /**
+   * A class whose type parameters are unbounded or bounded by a non-generic member class of a
+   * generic class.
+   *
+   * @param <S> an unbounded type parameter
+   * @param <U> a type parameter bounded by {@code GenericOuter<String>.NonGenericInner}
+   */
+  @SuppressWarnings("unused")
+  private static class MemberBoundVariables<S, U extends GenericOuter<String>.NonGenericInner> {}
+
+  /**
+   * A class whose type parameter is bounded by a non-generic member class of a generic class.
+   *
+   * @param <V> a type parameter bounded by {@code GenericOuter<Integer>.NonGenericInner}
+   */
+  @SuppressWarnings("unused")
+  private static class IntegerOwnerBound<V extends GenericOuter<Integer>.NonGenericInner> {}
+
+  /**
+   * Tests that a type variable bounded by a non-generic member class of a generic class, as in
+   * {@code T extends GenericOuter<String>.NonGenericInner}, is compared with another type variable
+   * by comparing their bounds, including the owner types of the bounds.
+   */
+  @Test
+  public void testNonGenericMemberClassBoundComparedWithBound() {
+    TypeVariable t =
+        GenericClassType.forClass(NonGenericMemberClassBound.class).getTypeParameters().get(0);
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(MemberBoundVariables.class).getTypeParameters();
+    TypeVariable s = parameters.get(0);
+    TypeVariable u = parameters.get(1);
+    TypeVariable v = GenericClassType.forClass(IntegerOwnerBound.class).getTypeParameters().get(0);
+
+    assertFalse(s.isInstantiationOf(t));
+    assertTrue(u.isInstantiationOf(t));
+    assertFalse(v.isInstantiationOf(t));
+  }
+
+  /**
    * A field whose type is a generic array type of a non-generic member class of a generic class.
    */
   @SuppressWarnings("unused")
@@ -598,5 +636,29 @@ public class ParameterBoundTest {
     assertFalse(t.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
     assertTrue(
         t.canBeInstantiatedBy(ClassOrInterfaceType.forClass(SelfMemberClassBoundMember.class)));
+  }
+
+  /**
+   * A class whose type parameter is bounded by a generic member class of the class, whose owner
+   * type is in declaration form.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings({"unused", "ClassCanBeStatic"})
+  private static class DeclarationFormOwnerBound<
+      T extends DeclarationFormOwnerBound<T>.GenericMember<String>> {
+    /**
+     * An inner class that has a type parameter of its own.
+     *
+     * @param <U> the type parameter
+     */
+    class GenericMember<U> {}
+  }
+
+  @Test
+  public void testDeclarationFormOwnerBound() {
+    TypeVariable t =
+        GenericClassType.forClass(DeclarationFormOwnerBound.class).getTypeParameters().get(0);
+    assertFalse(t.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
   }
 }
