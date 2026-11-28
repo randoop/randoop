@@ -200,10 +200,13 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
             }
 
             // Put out any side-effect-free methods that exist for this type.
+            // Skip arrays (e.g., an array stored in an Object-typed variable):  arrays inherit
+            // all their methods from Object, whose results (such as hashCode) depend on object
+            // identity and so differ across executions.
             Variable var0 = eseq.sequence.getVariable(i);
             Set<TypedClassOperation> sideEffectFreeMethods =
                 sideEffectFreeMethodsByType.getValues(var0.getType());
-            if (sideEffectFreeMethods != null) {
+            if (sideEffectFreeMethods != null && !runtimeValue.getClass().isArray()) {
               for (TypedClassOperation m : sideEffectFreeMethods) {
 
                 AccessibleObject executable = m.getOperation().getReflectionObject();
