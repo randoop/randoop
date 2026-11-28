@@ -312,12 +312,11 @@ public class ClearComponentsTest {
   }
 
   /**
-   * When memory is low, {@link ForwardGenerator#step} does not clear a component set and history
-   * that are unchanged since the last clear, but does clear if the history has grown even though
-   * the component set has not.
+   * When memory is low, {@link ForwardGenerator#step} clears if the input selector has stored data
+   * since the last clear, or if the history has grown, even though the component set has not.
    */
   @Test
-  public void stepAvoidsRedundantMemoryClears() throws Exception {
+  public void stepClearsAtMemoryThresholdWhenSelectorOrHistoryGrows() throws Exception {
     GenInputsAbstract.input_selection = GenInputsAbstract.InputSelectionMode.ORIENTEERING;
     GenInputsAbstract.clear_memory = 0;
     Set<Sequence> seeds = SeedSequences.defaultSeeds();
@@ -328,23 +327,27 @@ public class ClearComponentsTest {
     gen.clearComponents();
     // With no operations, a step creates no sequence.
     gen.operations.clear();
-    // A clear would discard the selector's details of a sequence that is not retained.
+    int numComponents = componentMgr.numGeneratedSequences();
+
+    // The selector grows, but the component set and history do not.
+    // A clear discards the selector's details of a sequence that is not retained.
     Sequence notRetained = Sequence.createSequenceForPrimitive(4242);
     assertFalse(seeds.contains(notRetained));
     selector.selectInputSequence(SIList.from(Collections.singletonList(notRetained)));
     assertTrue(selector.hasDetails(notRetained));
-    int numComponents = componentMgr.numGeneratedSequences();
+    assertTrue(selector.hasDataSinceClear());
 
     assertNull(gen.step());
     assertEquals(numComponents, componentMgr.numGeneratedSequences());
     assertTrue(gen.getAllSequences().isEmpty());
-    assertTrue(selector.hasDetails(notRetained));
+    assertFalse(selector.hasDetails(notRetained));
+    assertFalse(selector.hasDataSinceClear());
 
-    // The history grows, but the component set does not.
+    // The history grows, but the component set and selector do not.
     gen.getAllSequences().add(notRetained);
+    assertFalse(selector.hasDataSinceClear());
     assertNull(gen.step());
     assertTrue(gen.getAllSequences().isEmpty());
-    assertFalse(selector.hasDetails(notRetained));
   }
 
   /** A parameterless operation is used again after a clear. */
