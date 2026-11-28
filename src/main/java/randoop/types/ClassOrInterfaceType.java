@@ -137,9 +137,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
     ClassOrInterfaceType enclosing = forType(ownerType);
     if (enclosing.isGenericForm()) {
-      // The owner type is the generic form of its class, as in Outer<T>.Inner within Outer.
-      // Use forClass, whose enclosing type is the GenericClassType, so that the result is
-      // equal to forClass(memberClass).
+      // The owner type is the generic form of its class, as for Inner written within Outer<T>.
+      // `enclosing` is an InstantiatedType, but the enclosing type of forClass(memberClass) is a
+      // GenericClassType.  A result whose enclosing type is `enclosing` would not be equal to
+      // forClass(memberClass), though both represent the same type.
       return forClass(memberClass);
     }
     // Do not side-effect the cached result of forClass.

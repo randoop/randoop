@@ -98,11 +98,10 @@ public class TypeInstantiator {
    * it instantiates. Those type variables do not occur in the operation, but their bounds can
    * mention type variables of the operation.
    *
-   * <p>If the declaring type of {@code operation} is generic, this method extends {@code context}
-   * by the substitution that it chooses for the type parameters of the declaring type. Thus, the
-   * bounds of the type variables that {@code context} instantiates are checked against those
-   * choices, and {@link #addTransitiveBoundTypeVariables(Set, Substitution)} does not add those type
-   * parameters again.
+   * <p>If the declaring type of {@code operation} is generic, the bounds of the type variables that
+   * {@code context} instantiates are checked against the type arguments that this method chooses
+   * for the type parameters of the declaring type, and {@link #addTransitiveBoundTypeVariables(Set,
+   * Substitution)} does not add those type parameters again.
    *
    * @param operation the generic operation to instantiate
    * @param context a substitution for type variables that do not occur in {@code operation}, whose
@@ -737,8 +736,8 @@ public class TypeInstantiator {
   }
 
   /**
-   * Adds the given type to the given list of candidate types, if it is not generic and not already
-   * in the list.
+   * Adds {@code type} to {@code candidates}, if {@code type} is not generic and not already in the
+   * list.
    *
    * @param type a type
    * @param candidates a list of candidate types; side-effected

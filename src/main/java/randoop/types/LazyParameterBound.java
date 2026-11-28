@@ -438,12 +438,15 @@ class LazyParameterBound extends ParameterBound {
 
   /**
    * Returns this bound with the given substitution applied, after the substitution is extended to
-   * map each type variable in this bound that it does not map to that type variable, with the
-   * substitution applied to its bounds. Each such type variable stands for an unknown type in the
-   * result. Its bounds reflect the substitution, so that a comparison with the result checks it
-   * under the mappings of the type variables in its bounds. For example, for {@code <X, U extends
-   * X, V extends Map<V, U>>} and a substitution that maps {@code X} to {@code String}, the bound of
-   * {@code U} in the result is {@code String}.
+   * map each unmapped type variable. An unmapped type variable is one that is in this bound but
+   * that the substitution does not map. The extended substitution maps each unmapped type variable
+   * to itself, but with the substitution applied to its bounds.
+   *
+   * <p>Each unmapped type variable stands for an unknown type in the result. Its bounds reflect the
+   * substitution, so that a comparison with the result checks it under the mappings of the type
+   * variables in its bounds. For example, for {@code <X, U extends X, V extends Map<V, U>>} and a
+   * substitution that maps {@code X} to {@code String}, the bound of {@code U} in the result is
+   * {@code String}.
    *
    * <p>Returns null if the result is still this bound. That would happen if this bound were a
    * non-generic member class of a generic class whose owner type has no type variable, as in {@code
@@ -461,8 +464,10 @@ class LazyParameterBound extends ParameterBound {
     Substitution completeSubstitution = substitution;
     for (TypeVariable variable : getTypeParameterList()) {
       if (completeSubstitution.get(variable) == null) {
-        // The substitution does not map `variable`, so applying it yields `variable` or a copy of
-        // `variable` whose bounds have the substitution applied.
+        // Map `variable` to itself, with the substitution applied to its bounds.  Because the
+        // substitution does not map `variable`, `variable.substitute(substitution)` is that type:
+        // `variable` if the substitution does not change its bounds, and otherwise a copy of
+        // `variable` with the changed bounds.
         completeSubstitution =
             completeSubstitution.withMapping(variable, variable.substitute(substitution));
       }
