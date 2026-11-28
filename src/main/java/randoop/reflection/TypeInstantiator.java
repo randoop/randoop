@@ -909,6 +909,18 @@ public class TypeInstantiator {
   }
 
   /**
+   * Returns the type variables that occur in the bounds of the given type variable.
+   *
+   * @param variable a type variable
+   * @return the type variables that occur in the bounds of {@code variable}
+   */
+  private static List<TypeVariable> boundVariables(TypeVariable variable) {
+    List<TypeVariable> result = new ArrayList<>(variable.getLowerTypeBound().getTypeParameters());
+    result.addAll(variable.getUpperTypeBound().getTypeParameters());
+    return result;
+  }
+
+  /**
    * Selects an instantiating substitution for the given list of type variables.
    *
    * @param typeParameters the type variables to be instantiated
@@ -941,6 +953,8 @@ public class TypeInstantiator {
   /**
    * Returns all substitutions that extend a substitution for the given type parameters.
    *
+   * <p>This is package-private for testing.
+   *
    * @param typeParameters the type parameters to be instantiated
    * @param substitution the substitution to be extended
    * @return the list of possible substitutions, empty if none is found
@@ -954,35 +968,38 @@ public class TypeInstantiator {
     // parameters with generic bounds may be dependent on other parameters
     List<TypeVariable> genericParameters = new ArrayList<>(typeParameters.size());
 
-    // parameters with nongeneric bounds can be selected independently, but may be used by
+    // parameters with nongeneric bounds that occur in the bounds of generic parameters
     List<TypeVariable> nongenericParameters = new ArrayList<>(typeParameters.size());
 
-    // wildcard capture variables without generic bounds can be selected independently, and
-    // may not be used in the bounds of another parameter.
-    List<TypeVariable> captureParameters = new ArrayList<>(typeParameters.size());
+    // parameters with nongeneric bounds that occur in no bound of another parameter, such as
+    // wildcard capture variables without generic bounds; they can be selected independently
+    List<TypeVariable> independentParameters = new ArrayList<>(typeParameters.size());
 
     for (TypeVariable variable : typeParameters) {
       if (variable.hasGenericBound()) {
         genericParameters.add(variable);
-      } else {
-        if (variable.isCaptureVariable()) {
-          captureParameters.add(variable);
-        } else {
+      }
+    }
+    for (TypeVariable variable : typeParameters) {
+      if (!genericParameters.contains(variable)) {
+        if (occursInBounds(variable, genericParameters)) {
           nongenericParameters.add(variable);
+        } else {
+          independentParameters.add(variable);
         }
       }
     }
 
     // If any of the type variables has a generic bound, assumes there are dependencies and
-    // enumerates all possible substitutions and tests them. Otherwise, independently selects an
-    // instantiating type for each variable.
+    // enumerates all possible substitutions for the generic parameters and the parameters in their
+    // bounds, and tests them.  Independently selects an instantiating type for each other variable.
 
     // The substitutions that this method returns.
     List<Substitution> result = new ArrayList<>();
     if (!genericParameters.isEmpty()) {
       // if there are type parameters with generic bounds
       if (!nongenericParameters.isEmpty()) {
-        // if there are type parameters with non-generic bounds, these may be variables in
+        // if there are type parameters with non-generic bounds that are variables in
         // generic-bounded parameters
 
         Map<TypeVariable, List<ReferenceType>> nongenericCandidates =
@@ -1018,29 +1035,18 @@ public class TypeInstantiator {
       if (result.isEmpty()) {
         return result;
       }
-    } else if (!nongenericParameters.isEmpty()) {
-      // if there are no type parameters with generic bounds, can select others independently
-      Substitution extended = selectSubstitutionIndependently(nongenericParameters, substitution);
-      if (extended == null) {
-        return Collections.emptyList();
-      }
-      result.add(extended);
+    } else {
+      result.add(substitution);
     }
 
-    // Can always select captured wildcards independently.  Extend each substitution in `result`.
-    if (!captureParameters.isEmpty()) {
-      if (result.isEmpty()) {
-        result.add(substitution);
+    // Select the independent parameters once, and extend each substitution in `result`.
+    if (!independentParameters.isEmpty()) {
+      Substitution independent =
+          selectSubstitutionIndependently(independentParameters, new Substitution());
+      if (independent == null) {
+        return Collections.emptyList();
       }
-      for (int i = 0; i < result.size(); i++) {
-        Substitution extended = selectSubstitutionIndependently(captureParameters, result.get(i));
-        if (extended == null) {
-          // The candidate types of a capture variable do not depend on the substitution, so
-          // extending any other element of `result` would fail too.
-          return Collections.emptyList();
-        }
-        result.set(i, extended);
-      }
+      result.replaceAll(s -> s.extend(independent));
     }
 
     return result;
@@ -1071,6 +1077,23 @@ public class TypeInstantiator {
       selectedTypes.add(Randomness.randomMember(candidates));
     }
     return substitution.extend(parameters, selectedTypes);
+  }
+
+  /**
+   * Returns true if the given type variable occurs in the bounds of any of the given type
+   * variables.
+   *
+   * @param variable a type variable
+   * @param variables type variables
+   * @return true if {@code variable} occurs in the bounds of a variable in {@code variables}
+   */
+  private static boolean occursInBounds(TypeVariable variable, List<TypeVariable> variables) {
+    for (TypeVariable v : variables) {
+      if (boundVariables(v).contains(variable)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

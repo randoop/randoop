@@ -1,15 +1,18 @@
 package randoop.reflection;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -182,6 +185,131 @@ public class TypeInstantiatorTest {
     for (int i = 0; i < ATTEMPTS; i++) {
       assertNull(instantiatorWithoutKey.instantiate(kOnlyInBound));
     }
+  }
+
+  /** Declares fields whose types, and their supertypes, are the input types for the tests. */
+  @SuppressWarnings("UnusedVariable") // the fields' types are used, via reflection
+  private static class InputTypes {
+    /** A collection of comparables. */
+    Collection<Comparable<String>> comparableCollection;
+
+    /** A string. */
+    String string;
+
+    /** A list of strings. */
+    List<String> strings;
+
+    /** A list of integers. */
+    List<Integer> integers;
+
+    /** A list of objects. */
+    List<Object> objects;
+
+    /** A list of nodes. */
+    List<Node> nodes;
+  }
+
+  /**
+   * Returns the types of the fields of {@link InputTypes}, and all their supertypes.
+   *
+   * @return the types of the fields of {@link InputTypes}, and all their supertypes
+   */
+  private static Set<Type> inputTypes() {
+    Set<Type> result = new LinkedHashSet<>();
+    result.add(JavaTypes.OBJECT_TYPE);
+    for (java.lang.reflect.Field f : InputTypes.class.getDeclaredFields()) {
+      if (!f.isSynthetic()) {
+        Type type = Type.forType(f.getGenericType());
+        result.add(type);
+        if (type instanceof ClassOrInterfaceType) {
+          result.addAll(((ClassOrInterfaceType) type).getSupertypesInclusive());
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
+   * A class in which only {@code T} and {@code U} are related by a bound.
+   *
+   * @param <T> a type parameter whose bound mentions {@code U}
+   * @param <U> a type parameter that occurs in the bound of {@code T}
+   * @param <A> an unrelated type
+   * @param <B> an unrelated type
+   * @param <C> an unrelated type
+   * @param <D> an unrelated type
+   */
+  @SuppressWarnings("UnusedTypeParameter") // the type parameters are used via reflection
+  static class UnrelatedClassVariables<T extends Comparable<U>, U, A, B, C, D> {
+    /** Creates an object. */
+    public UnrelatedClassVariables() {}
+  }
+
+  /**
+   * Returns {@code Comparable<type>}.
+   *
+   * @param type a type
+   * @return {@code Comparable<type>}
+   */
+  private static ReferenceType comparableOf(ReferenceType type) {
+    return JavaTypes.COMPARABLE_TYPE.substitute(
+        new Substitution(JavaTypes.COMPARABLE_TYPE.getTypeParameters(), type));
+  }
+
+  /**
+   * In {@code UnrelatedClassVariables<T extends Comparable<U>, U, A, B, C, D>}, only {@code T} and
+   * {@code U} are related by a bound. When the instantiator creates a new instantiation of the
+   * class, it enumerates the instantiations of {@code T} and {@code U} together, and selects the
+   * instantiations of the other variables once, independently, rather than enumerating every
+   * combination of instantiations of all the variables.
+   */
+  @Test(timeout = 10000)
+  public void testUnrelatedVariablesAreSelectedIndependently() throws Exception {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(UnrelatedClassVariables.class).getTypeParameters();
+    TypeVariable t = parameters.get(0);
+    TypeVariable u = parameters.get(1);
+    List<TypeVariable> independent = parameters.subList(2, parameters.size());
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes());
+
+    // Only T and U enter the joint enumeration:  every substitution has the same types for the
+    // independent variables, and a distinct pair of types for T and U.
+    List<Substitution> substitutions =
+        instantiator.allExtendingSubstitutions(parameters, new Substitution());
+    assertFalse("no substitution found", substitutions.isEmpty());
+    Substitution first = substitutions.get(0);
+    Set<List<ReferenceType>> relatedTypes = new HashSet<>();
+    for (Substitution substitution : substitutions) {
+      for (TypeVariable variable : independent) {
+        assertNotNull(substitution.get(variable));
+        assertEquals(first.get(variable), substitution.get(variable));
+      }
+      ReferenceType tType = substitution.get(t);
+      ReferenceType uType = substitution.get(u);
+      assertNotNull(tType);
+      assertNotNull(uType);
+      assertTrue(
+          "bad substitution: " + substitution, tType.isSubtypeOfOrEqualTo(comparableOf(uType)));
+      assertTrue(
+          "duplicate types for T and U: " + substitution,
+          relatedTypes.add(Arrays.asList(tType, uType)));
+    }
+
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(UnrelatedClassVariables.class.getDeclaredConstructor());
+    int instantiations = 0;
+    for (int i = 0; i < 100; i++) {
+      TypedClassOperation instantiated = instantiator.instantiate(constructor);
+      if (instantiated == null) {
+        continue;
+      }
+      instantiations++;
+      ReferenceType tType = typeArgument(instantiated.getOutputType(), 0);
+      ReferenceType uType = typeArgument(instantiated.getOutputType(), 1);
+      assertTrue(
+          "bad instantiation: " + instantiated, tType.isSubtypeOfOrEqualTo(comparableOf(uType)));
+    }
+    assertTrue("no instantiation found", instantiations > 0);
   }
 
   /**
