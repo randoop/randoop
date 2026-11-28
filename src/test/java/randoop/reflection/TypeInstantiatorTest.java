@@ -175,6 +175,117 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * A generic class with a non-generic member class.
+   *
+   * @param <T> the type parameter
+   */
+  public static class Outer<T> {
+    /** A non-generic member class of a generic class. */
+    public class A {}
+
+    /**
+     * A method whose parameter type is a member class of the declaring type.
+     *
+     * @param a an {@code A}
+     */
+    public void take(A a) {}
+  }
+
+  /**
+   * A method whose parameter type is a member class of a type with a wildcard.
+   *
+   * @param a an {@code A}
+   */
+  public static void takeWildcard(Outer<?>.A a) {}
+
+  /**
+   * A generic method whose parameter type is a member class of a generic type.
+   *
+   * @param <S> the type argument of the enclosing type of the parameter type
+   * @param a an {@code A}
+   */
+  public static <S> void takeGeneric(Outer<S>.A a) {}
+
+  /** A field of type {@code Outer<String>.A}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static Outer<String>.A stringA;
+
+  /** A field of type {@code Outer<?>.A}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static Outer<?>.A wildcardA;
+
+  /**
+   * Tests instantiating a method whose parameter type is a member class of the declaring type.
+   * {@code Outer<T>.take(A)} is instantiated as {@code Outer<String>.take(Outer<String>.A)}.
+   */
+  @Test
+  public void testMemberClassOfDeclaringType()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    ClassOrInterfaceType stringAType = fieldType("stringA");
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(GenericClassType.forClass(Outer.class).instantiate(JavaTypes.STRING_TYPE), inputTypes);
+    addTypes(stringAType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation take =
+        TypedOperation.forMethod(Outer.class.getMethod("take", Outer.A.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(take);
+      assertNotNull("no instantiation of " + take, operation);
+      assertEquals(stringAType, operation.getInputTypes().get(1));
+    }
+  }
+
+  /**
+   * Tests instantiating a method whose parameter type is a member class of a type with a wildcard.
+   * The input type {@code Outer<?>.A} matches the parameter type of {@code
+   * takeWildcard(Outer<?>.A)}.
+   */
+  @Test
+  public void testMemberClassOfWildcardType()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    ClassOrInterfaceType wildcardAType = fieldType("wildcardA");
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(wildcardAType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation takeWildcard =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getMethod("takeWildcard", Outer.A.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(takeWildcard);
+      assertNotNull("no instantiation of " + takeWildcard, operation);
+      assertEquals(wildcardAType, operation.getInputTypes().get(0));
+    }
+  }
+
+  /**
+   * Tests instantiating a generic method whose parameter type is a member class of a generic type.
+   * The input type {@code Outer<String>.A} instantiates {@code <S> takeGeneric(Outer<S>.A)} as
+   * {@code takeGeneric(Outer<String>.A)}.
+   */
+  @Test
+  public void testMemberClassOfGenericType()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    ClassOrInterfaceType stringAType = fieldType("stringA");
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(stringAType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation takeGeneric =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getMethod("takeGeneric", Outer.A.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(takeGeneric);
+      assertNotNull("no instantiation of " + takeGeneric, operation);
+      assertEquals(stringAType, operation.getInputTypes().get(0));
+    }
+  }
+
+  /**
    * Tests that an input type with a wildcard matches a parameter type with the same wildcard. The
    * parameter type of {@code new TreeMap<String, Integer>(Comparator<? super K>)} is {@code
    * Comparator<? super String>}, and so is the only comparator input type.

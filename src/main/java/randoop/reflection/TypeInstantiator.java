@@ -623,7 +623,7 @@ public class TypeInstantiator {
           if (paramType.isClassOrInterfaceType()) {
             // TODO: This seems redundant with isInstantiationOf.  Should they be combined?
             Map<ReferenceType, Substitution> matches =
-                matchingInputTypes((ParameterizedType) paramType);
+                matchingInputTypes((ClassOrInterfaceType) paramType);
             if (origParamType.hasCaptureVariable()) {
               // The parameter type before capture conversion, with the substitution so far applied
               // to it.  Applying the substitution keeps the inference from a wildcard input type
