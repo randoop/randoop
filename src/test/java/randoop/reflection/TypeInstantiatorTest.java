@@ -1119,6 +1119,21 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * Tests that {@link TypeInstantiator#allExtendingSubstitutions} returns a list that contains only
+   * the given substitution, not the empty list, when there are no type parameters to instantiate.
+   */
+  @Test
+  public void testNoTypeParameters() {
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes());
+    Substitution substitution =
+        new Substitution(
+            GenericClassType.forClass(ArrayList.class).getTypeParameters(), JavaTypes.STRING_TYPE);
+    assertEquals(
+        Collections.singletonList(substitution),
+        instantiator.allExtendingSubstitutions(Collections.emptyList(), substitution));
+  }
+
+  /**
    * Returns the given type argument of the given parameterized type.
    *
    * @param type a parameterized type, such as {@code List<String>}
