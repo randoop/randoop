@@ -348,8 +348,9 @@ public abstract class TypeVariable extends ParameterType {
    * Substitution)} checks, and the upper bound of this variable, which is a subtype of every
    * supertype of it. It considers the upper bound only if the upper bound does not contain this
    * variable, as in {@code T extends Comparable<T>}, because the upper bound is then not a type
-   * that this variable can be. So the result can be false even if some other subtype of {@code
-   * otherType} can instantiate this variable.
+   * that this variable can be. Likewise, it considers the upper bound only if the lower bound of
+   * this variable is a subtype of it. So the result can be false even if some other subtype of
+   * {@code otherType} can instantiate this variable.
    *
    * <p>For example, for {@code U extends Integer}, the result is true for {@code Number}, because
    * {@code U} can be {@code Integer}.
@@ -364,7 +365,31 @@ public abstract class TypeVariable extends ParameterType {
     }
     ParameterBound upperBound = getUpperTypeBound();
     return !upperBound.getTypeParameters().contains(this)
-        && upperBound.isLowerBound(otherType, context);
+        && upperBound.isLowerBound(otherType, context)
+        && upperBoundIsAboveLowerBound(context);
+  }
+
+  /**
+   * Returns true unless the lower bound of this variable is a type, not a type variable, that is
+   * not a subtype of the upper bound of this variable, when the other type variables are
+   * instantiated as by the given substitution. If the lower bound is not a subtype of the upper
+   * bound, then the upper bound cannot instantiate this variable. For example, a capture variable
+   * with lower bound {@code String} and upper bound {@code K} cannot be instantiated by {@code K}
+   * if {@code K} is {@code Integer}.
+   *
+   * @param context a substitution for other type variables
+   * @return false if the lower bound of this variable is a type that is not within its upper bound
+   */
+  private boolean upperBoundIsAboveLowerBound(Substitution context) {
+    ParameterBound lowerBound = getLowerTypeBound();
+    if (!(lowerBound instanceof ReferenceBound)) {
+      return true;
+    }
+    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType().substitute(context);
+    if (lowerType.isVariable() || lowerType instanceof NullReferenceType) {
+      return true;
+    }
+    return getUpperTypeBound().isUpperBound(lowerType, context);
   }
 
   /**
@@ -450,7 +475,8 @@ public abstract class TypeVariable extends ParameterType {
    * the relationship between the type parameters. A supertype that mentions only the type variables
    * of the type, such as {@code List<E>} for {@code ArrayList<E>}, is a supertype of the type. For
    * a class or interface type with a wildcard argument, the supertypes are those of its capture
-   * conversion, so the supertypes that mention a capture variable are omitted.
+   * conversion, so the supertypes that mention a capture variable are omitted; but the widening
+   * {@code C<?, ..., ?>} of such a supertype {@code C<CAP>} is included.
    *
    * @param type a reference type
    * @return strict supertypes of {@code type}
@@ -460,6 +486,11 @@ public abstract class TypeVariable extends ParameterType {
     if (type instanceof ClassOrInterfaceType) {
       List<TypeVariable> typeParameters = type.getTypeParameters();
       ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      // The type to widen to C<?, ..., ?>.  For a GenericClassType, it is the equivalent
+      // InstantiatedType, since addWildcardWidening widens only an InstantiatedType.  For a type
+      // with a wildcard argument, it is the type itself, whose enclosing type has no capture
+      // variable.
+      ClassOrInterfaceType typeToWiden = classType;
       if (classType instanceof GenericClassType) {
         // The supertypes of a GenericClassType are those of its raw class, as in Parent<P> for
         // `Child<X> extends Parent<String>`.  The supertypes of the equivalent InstantiatedType,
@@ -470,6 +501,7 @@ public abstract class TypeVariable extends ParameterType {
             new InstantiatedType(genericType, genericType.getTypeArguments());
         instantiated.enclosingType = genericType.enclosingType;
         classType = instantiated;
+        typeToWiden = instantiated;
       } else if (classType.hasWildcardArgument()) {
         // Computing the supertypes of a type with a wildcard argument would substitute the
         // wildcard for a type parameter, which fails if the type parameter is the component type of
@@ -477,12 +509,14 @@ public abstract class TypeVariable extends ParameterType {
         // capture conversion that mention a capture variable are omitted by the test below.
         classType = classType.applyCaptureConversion();
       }
-      addWildcardWidening(type, result);
+      addWildcardWidening(typeToWiden, typeParameters, result);
       for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
         if (typeParameters.containsAll(supertype.getTypeParameters())) {
           result.add(supertype);
-          addWildcardWidening(supertype, result);
         }
+        // A supertype that mentions a capture variable, such as Parent<CAP> for Child<?>, is
+        // omitted, but its widening Parent<?> is a supertype.
+        addWildcardWidening(supertype, typeParameters, result);
       }
     } else if (type instanceof ArrayType) {
       result.add(JavaTypes.OBJECT_TYPE);
@@ -514,10 +548,15 @@ public abstract class TypeVariable extends ParameterType {
    * example, for {@code C<X> implements Comparable<C<?>>}, {@code C<?>} is a supertype of {@code
    * C<String>} that is comparable to itself, though {@code C<String>} is not.
    *
+   * <p>Does not add the widened type if it mentions a type variable that is not in {@code
+   * allowedVariables}, as its enclosing type can.
+   *
    * @param type a reference type
+   * @param allowedVariables the type variables that the widened type may mention
    * @param result the set to which to add the widened type; side-effected
    */
-  private static void addWildcardWidening(ReferenceType type, Set<ReferenceType> result) {
+  private static void addWildcardWidening(
+      ReferenceType type, List<TypeVariable> allowedVariables, Set<ReferenceType> result) {
     if (!(type instanceof InstantiatedType)) {
       return;
     }
@@ -540,7 +579,9 @@ public abstract class TypeVariable extends ParameterType {
     if (instantiatedType.isMemberClass()) {
       widened.enclosingType = instantiatedType.enclosingType;
     }
-    result.add(widened);
+    if (allowedVariables.containsAll(widened.getTypeParameters())) {
+      result.add(widened);
+    }
   }
 
   /**

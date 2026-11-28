@@ -208,6 +208,30 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     return isMemberClass() ? enclosingType.substitute(substitution) : enclosingType;
   }
 
+  /**
+   * Returns the substitution that maps the type parameters of the classes that enclose this type,
+   * if this type is a member class, to the corresponding type arguments of its enclosing type. For
+   * example, for {@code Outer<String>.Inner<Integer>}, the result maps the type parameter of {@code
+   * Outer} to {@code String}. A type parameter whose type argument is a wildcard is mapped to the
+   * wildcard type, as {@link InstantiatedType#getSuperclass()} does.
+   *
+   * @return the substitution for the type parameters of the classes that enclose this type
+   */
+  /*package*/ Substitution getEnclosingTypeSubstitution() {
+    return isMemberClass() ? enclosingType.getTypeParameterSubstitution() : new Substitution();
+  }
+
+  /**
+   * Returns the substitution that maps the type parameters of this class and of the classes that
+   * enclose it to the corresponding type arguments of this type. A type parameter whose type
+   * argument is itself, as in a generic class type, may be omitted.
+   *
+   * @return the substitution for the type parameters of this class and its enclosing classes
+   */
+  /*package*/ Substitution getTypeParameterSubstitution() {
+    return getEnclosingTypeSubstitution();
+  }
+
   @Override
   public abstract ClassOrInterfaceType applyCaptureConversion();
 
@@ -695,11 +719,34 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
 
     for (ClassOrInterfaceType current = this; current != null; current = current.getSuperclass()) {
-      if (current.equals(otherClass)) {
+      if (current.equals(otherClass) || isMemberWithContainedOwner(current, otherClass)) {
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * Returns true if the given types are the same non-generic member class, and the enclosing type
+   * of the first is a subtype of the enclosing type of the second. For example, {@code
+   * Outer<String>.Inner} is a subtype of {@code Outer<? extends CharSequence>.Inner}, because the
+   * type argument of {@code Outer<? extends CharSequence>} contains that of {@code Outer<String>}.
+   *
+   * <p>A generic member class, as in {@code Outer<String>.Inner<Integer>}, is not handled.
+   *
+   * @param type a class type
+   * @param otherType a class type
+   * @return true if {@code type} and {@code otherType} are the same non-generic member class, and
+   *     the enclosing type of {@code type} is a subtype of that of {@code otherType}
+   */
+  private static boolean isMemberWithContainedOwner(
+      ClassOrInterfaceType type, ClassOrInterfaceType otherType) {
+    return type instanceof NonParameterizedType
+        && otherType instanceof NonParameterizedType
+        && type.isMemberClass()
+        && otherType.isMemberClass()
+        && otherType.runtimeClassIs(type.getRuntimeClass())
+        && type.enclosingType.isSubtypeOfOrEqualTo(otherType.enclosingType);
   }
 
   /**

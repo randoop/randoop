@@ -50,6 +50,8 @@ public class MemberClassOfParameterizedTypeTest {
 
     abstract Outer<Integer>.Inner integerInnerType();
 
+    abstract Outer<? extends CharSequence>.Inner charSequenceInnerType();
+
     abstract Outer<String>.Other otherType();
 
     abstract Sub<Integer> subType();
@@ -144,6 +146,20 @@ public class MemberClassOfParameterizedTypeTest {
     assertFalse(integerInner.isSubtypeOfOrEqualTo(inner));
     assertFalse(returnType("subType").isSubtypeOfOrEqualTo(integerInner));
     assertTrue(returnType("subType").isSubtypeOfOrEqualTo(inner));
+  }
+
+  /**
+   * A member class whose owner type's type argument is contained by that of another owner type is
+   * a subtype of the member class of the other owner type.
+   */
+  @Test
+  public void testOwnerTypeArgumentContainment() throws NoSuchMethodException {
+    ReferenceType charSequenceInner = returnType("charSequenceInnerType");
+    assertTrue(returnType("innerType").isSubtypeOfOrEqualTo(charSequenceInner));
+    assertTrue(returnType("subType").isSubtypeOfOrEqualTo(charSequenceInner));
+    assertFalse(returnType("integerInnerType").isSubtypeOfOrEqualTo(charSequenceInner));
+    assertFalse(charSequenceInner.isSubtypeOfOrEqualTo(returnType("innerType")));
+    assertFalse(returnType("otherType").isSubtypeOfOrEqualTo(charSequenceInner));
   }
 
   @Test

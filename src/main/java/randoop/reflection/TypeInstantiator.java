@@ -45,7 +45,8 @@ public class TypeInstantiator {
 
   /**
    * The maximum number of random choices of input types for an operation's parameterized parameter
-   * types that {@link #selectOperationSubstitution(TypedClassOperation)} tries before it gives up.
+   * types that {@link #selectOperationSubstitution(TypedClassOperation, Substitution)} tries before
+   * it gives up.
    */
   private static final int MAX_INSTANTIATION_ATTEMPTS = 10;
 
@@ -88,6 +89,22 @@ public class TypeInstantiator {
    * @return an instantiated version of the operation, or null
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
+    return instantiateInContext(operation, new Substitution());
+  }
+
+  /**
+   * Instantiate the given operation by choosing type arguments for its type parameters, so that the
+   * given substitution, extended by those choices, satisfies the bounds of the type variables that
+   * it instantiates. Those type variables do not occur in the operation, but their bounds can
+   * mention type variables of the operation.
+   *
+   * @param operation the generic operation to instantiate
+   * @param context a substitution for type variables that do not occur in {@code operation}, whose
+   *     bounds must be satisfied once the type parameters of {@code operation} are instantiated
+   * @return an instantiated version of the operation, or null
+   */
+  private @Nullable TypedClassOperation instantiateInContext(
+      TypedClassOperation operation, Substitution context) {
     assert operation.isGeneric() || operation.hasWildcardTypes()
         : "operation " + operation + " must be generic or have wildcards";
 
@@ -134,7 +151,7 @@ public class TypeInstantiator {
           "Result of capture conversion = %s%n", StringsPlume.toStringAndClass(operation));
     }
     if (operation != null) {
-      operation = instantiateOperationTypes(operation);
+      operation = instantiateOperationTypes(operation, context);
     }
 
     // if operation == null failed to build instantiation
@@ -211,9 +228,11 @@ public class TypeInstantiator {
         return null;
       }
       TypedClassOperation substituted = operation.substitute(substitution);
+      // The bounds of the type variables that `substitution` instantiates can mention type
+      // variables that remain in `substituted`, so check them again once those are instantiated.
       result =
           substituted.isGeneric() || substituted.hasWildcardTypes()
-              ? instantiate(substituted)
+              ? instantiateInContext(substituted, substitution)
               : substituted;
     } else if (goalType.isAssignableFrom(outputType)) {
       result = instantiate(operation);
@@ -235,8 +254,9 @@ public class TypeInstantiator {
    * which no single type for {@code T} satisfies the bound.
    *
    * <p>A type variable in those bounds that still occurs in {@code operation} after {@code
-   * substitution} is applied is not instantiated here; {@link #instantiate(TypedClassOperation)}
-   * instantiates it.
+   * substitution} is applied is not instantiated here; {@link
+   * #instantiateInContext(TypedClassOperation, Substitution)} instantiates it, and checks the bounds
+   * of the type variables that {@code substitution} instantiates again.
    *
    * @param operation a generic operation
    * @param substitution a substitution for some of the type variables of {@code operation}
@@ -437,10 +457,14 @@ public class TypeInstantiator {
    * the types instantiated.
    *
    * @param operation an operation
+   * @param context a substitution for type variables that do not occur in {@code operation}, whose
+   *     bounds must be satisfied; see {@link #selectOperationSubstitution(TypedClassOperation,
+   *     Substitution)}
    * @return the operation with generic types instantiated, or null if no instantiation was found
    */
-  private @Nullable TypedClassOperation instantiateOperationTypes(TypedClassOperation operation) {
-    Substitution substitution = selectOperationSubstitution(operation);
+  private @Nullable TypedClassOperation instantiateOperationTypes(
+      TypedClassOperation operation, Substitution context) {
+    Substitution substitution = selectOperationSubstitution(operation, context);
     if (substitution == null) {
       return null;
     }
@@ -459,8 +483,8 @@ public class TypeInstantiator {
    * #satisfiesBounds(Substitution)}.
    *
    * <p>This method makes one or more attempts to build such a substitution. Each attempt makes new
-   * random choices and either returns a substitution or fails. An attempt starts with an empty
-   * substitution and does the following:
+   * random choices and either returns a substitution or fails. An attempt starts with {@code
+   * context}, which is often empty, and does the following:
    *
    * <ol>
    *   <li>Instantiate the type variables in the parameterized parameter types. For each parameter
@@ -503,18 +527,25 @@ public class TypeInstantiator {
    * this makes another attempt, up to {@link #MAX_INSTANTIATION_ATTEMPTS} attempts in all.
    * Otherwise, another attempt would start from the same substitution, so this returns null.
    *
+   * <p>Because the bounds checks apply to every type variable that the substitution instantiates,
+   * they also check the bounds of the type variables that {@code context} instantiates, with the
+   * type variables of {@code operation} instantiated.
+   *
    * @param operation an operation
-   * @return a substitution that instantiates the generic types of {@code operation} and satisfies
-   *     the bounds of its type variables, or null if none was found
+   * @param context a substitution for type variables that do not occur in {@code operation}, whose
+   *     bounds must be satisfied
+   * @return a substitution that extends {@code context}, instantiates the generic types of {@code
+   *     operation}, and satisfies the bounds of its type variables, or null if none was found
    */
-  private @Nullable Substitution selectOperationSubstitution(TypedClassOperation operation) {
+  private @Nullable Substitution selectOperationSubstitution(
+      TypedClassOperation operation, Substitution context) {
     // Why the most recent attempt failed; used for diagnostics.  It is computed only if logging is
     // on, because failure is common and computing it calls toString() on types and substitutions.
     String failure = "";
     for (int attempt = 0; attempt < MAX_INSTANTIATION_ATTEMPTS; attempt++) {
       // answer question: what type instantiation would allow a call to this operation?
       Set<TypeVariable> typeParameters = new LinkedHashSet<>();
-      Substitution substitution = new Substitution();
+      Substitution substitution = context;
       // True if an input type was chosen among several for some parameter type.
       boolean choseAmongSeveral = false;
       // True if each parameterized parameter type matched an input type.  If false, this attempt
@@ -638,7 +669,7 @@ public class TypeInstantiator {
    * <ul>
    *   <li>The type is one of the {@link #candidateTypes(TypeVariable)} of {@code X}, or it is the
    *       non-generic type that {@code substitution} gives to a type variable constrained by {@code
-   *       X}.
+   *       X}, or it is a non-generic type argument, possibly nested, of a supertype of that type.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -666,10 +697,19 @@ public class TypeInstantiator {
         // input types.  For example, an input type can be List<Foo> though Foo is not an input
         // type.  If a capture of `? extends T` is instantiated to Foo, then Foo is a candidate for
         // T.  The bounds of `parameter` itself are checked when the substitution is completed.
+        // So are the type arguments in their supertypes:  for `<K, S extends Iterable<K>>`, if S
+        // is instantiated to a class that implements Iterable<String>, then String is a candidate
+        // for K.
         for (TypeVariable variable : constrained) {
           ReferenceType type = substitution.get(variable);
-          if (type != null && !type.isGeneric() && !candidates.contains(type)) {
-            candidates.add(type);
+          if (type != null && !type.isGeneric()) {
+            addCandidate(type, candidates);
+            if (type instanceof ClassOrInterfaceType) {
+              for (ClassOrInterfaceType supertype :
+                  ((ClassOrInterfaceType) type).getSupertypesStrict()) {
+                addTypeArgumentCandidates(supertype, candidates);
+              }
+            }
           }
         }
         candidates.removeIf(
@@ -684,6 +724,41 @@ public class TypeInstantiator {
       result.put(parameter, candidates);
     }
     return result;
+  }
+
+  /**
+   * Adds the given type to the given list of candidate types, if it is not generic and not already
+   * in the list.
+   *
+   * @param type a type
+   * @param candidates a list of candidate types; side-effected
+   */
+  private static void addCandidate(ReferenceType type, List<ReferenceType> candidates) {
+    if (!type.isGeneric() && !candidates.contains(type)) {
+      candidates.add(type);
+    }
+  }
+
+  /**
+   * Adds the type arguments of the given type that are reference types, and the type arguments
+   * within them, to the given list of candidate types, as by {@link #addCandidate}. For example,
+   * for {@code Map<String, List<Integer>>}, adds {@code String}, {@code List<Integer>}, and {@code
+   * Integer}.
+   *
+   * @param type a class or interface type
+   * @param candidates a list of candidate types; side-effected
+   */
+  private static void addTypeArgumentCandidates(
+      ClassOrInterfaceType type, List<ReferenceType> candidates) {
+    for (TypeArgument argument : type.getTypeArguments()) {
+      if (argument instanceof ReferenceArgument) {
+        ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
+        addCandidate(argumentType, candidates);
+        if (argumentType instanceof ClassOrInterfaceType) {
+          addTypeArgumentCandidates((ClassOrInterfaceType) argumentType, candidates);
+        }
+      }
+    }
   }
 
   /**

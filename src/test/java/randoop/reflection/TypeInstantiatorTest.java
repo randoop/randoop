@@ -321,6 +321,161 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /**
+   * An interface whose type argument must match that of {@link Right} in {@link #makeBoth()}.
+   *
+   * @param <T> the type parameter
+   */
+  private interface Left<T> {}
+
+  /**
+   * An interface whose type argument must match that of {@link Left} in {@link #makeBoth()}.
+   *
+   * @param <T> the type parameter
+   */
+  private interface Right<T> {}
+
+  /** A class that implements {@link Left} and {@link Right} with the same type argument. */
+  private static class SameLeftRight implements Left<String>, Right<String> {}
+
+  /** A class that implements {@link Left} and {@link Right} with different type arguments. */
+  private static class MixedLeftRight implements Left<String>, Right<Integer> {}
+
+  /**
+   * A method whose type parameter {@code T} occurs only in the intersection bound of the type
+   * parameter of its return type.
+   *
+   * @param <S> the element type
+   * @param <T> the type argument of both interfaces in the bound of {@code S}
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <S extends Left<T> & Right<T>, T> List<S> makeBoth() {
+    return new ArrayList<>();
+  }
+
+  /**
+   * Tests that goal-directed instantiation rejects a type for a type variable when no single type
+   * for a type variable that occurs only in its bound satisfies the bound. In {@code <S extends
+   * Left<T> & Right<T>, T> List<S> makeBoth()}, each member of the bound of {@code S} is satisfied by
+   * {@code MixedLeftRight} for some {@code T}, but no single {@code T} satisfies both.
+   */
+  @Test
+  public void testGoalIntersectionBoundMentionsUninstantiatedVariable()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(INTEGER_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation makeBoth =
+        TypedOperation.forMethod(TypeInstantiatorTest.class.getDeclaredMethod("makeBoth"));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType mixedList =
+        listType.instantiate(ClassOrInterfaceType.forClass(MixedLeftRight.class));
+    InstantiatedType sameList =
+        listType.instantiate(ClassOrInterfaceType.forClass(SameLeftRight.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertNull(instantiator.instantiate(makeBoth, mixedList));
+      TypedClassOperation operation = instantiator.instantiate(makeBoth, sameList);
+      assertNotNull("no instantiation of " + makeBoth + " for " + sameList, operation);
+      assertEquals(sameList, operation.getOutputType());
+    }
+  }
+
+  /** A list of strings, which is an {@code Iterable<String>}. */
+  private static class Strings extends ArrayList<String> {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261128;
+  }
+
+  /**
+   * A method whose type parameter {@code K} occurs in its parameter type and in the bound of the
+   * type parameter of its return type.
+   *
+   * @param <K> the element type of {@code S}
+   * @param <S> the element type of the result
+   * @param xs a list
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <K, S extends Iterable<K>> List<S> fromList(List<K> xs) {
+    return new ArrayList<>();
+  }
+
+  /**
+   * Tests that goal-directed instantiation checks the bound of a type variable that the goal type
+   * instantiates against the type chosen for a type variable of a parameter type. In {@code <K, S
+   * extends Iterable<K>> List<S> fromList(List<K>)}, if the goal type is {@code List<Strings>},
+   * then {@code K} must be {@code String}.
+   */
+  @Test
+  public void testGoalBoundMentionsParameterTypeVariable()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation fromList =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("fromList", List.class));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType stringsList =
+        listType.instantiate(ClassOrInterfaceType.forClass(Strings.class));
+
+    // The only list input type is List<Integer>, so K cannot be String.
+    Set<Type> integerInputTypes = new LinkedHashSet<>();
+    addTypes(listType.instantiate(INTEGER_TYPE), integerInputTypes);
+    TypeInstantiator integerInstantiator = new TypeInstantiator(integerInputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertNull(integerInstantiator.instantiate(fromList, stringsList));
+    }
+
+    Set<Type> stringInputTypes = new LinkedHashSet<>();
+    addTypes(listType.instantiate(JavaTypes.STRING_TYPE), stringInputTypes);
+    TypeInstantiator stringInstantiator = new TypeInstantiator(stringInputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = stringInstantiator.instantiate(fromList, stringsList);
+      assertNotNull("no instantiation of " + fromList + " for " + stringsList, operation);
+      assertEquals(stringsList, operation.getOutputType());
+      assertEquals(JavaTypes.STRING_TYPE, typeArgument(operation.getInputTypes().get(0), 0));
+    }
+  }
+
+  /**
+   * A method whose type parameter {@code K} occurs only in the bound of the type parameter of its
+   * return type.
+   *
+   * @param <K> the element type of {@code S}
+   * @param <S> the element type of the result
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <K, S extends Iterable<K>> List<S> makeIterables() {
+    return new ArrayList<>();
+  }
+
+  /**
+   * Tests that goal-directed instantiation infers a type for a type variable that occurs only in a
+   * bound from the goal type, even if that type is not an input type. In {@code <K, S extends
+   * Iterable<K>> List<S> makeIterables()}, the goal type {@code List<Strings>} determines that
+   * {@code K} is {@code String}.
+   */
+  @Test
+  public void testGoalDeterminesBoundOnlyVariable()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.OBJECT_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation makeIterables =
+        TypedOperation.forMethod(TypeInstantiatorTest.class.getDeclaredMethod("makeIterables"));
+    InstantiatedType stringsList =
+        GenericClassType.forClass(List.class)
+            .instantiate(ClassOrInterfaceType.forClass(Strings.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(makeIterables, stringsList);
+      assertNotNull("no instantiation of " + makeIterables + " for " + stringsList, operation);
+      assertEquals(stringsList, operation.getOutputType());
+    }
+  }
+
   /** A field whose type has a wildcard; used to obtain a capture variable. */
   @SuppressWarnings("unused")
   private static List<? extends Integer> integers;
