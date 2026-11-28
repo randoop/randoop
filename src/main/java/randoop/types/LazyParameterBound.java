@@ -447,17 +447,29 @@ class LazyParameterBound extends ParameterBound {
    *
    * <p>Supported only if this bound is a non-generic member class of a generic class that has no
    * type variable, as in {@code Outer<String>.Inner}; see {@link
-   * #isMemberClassWithoutTypeVariable()}.
+   * #isMemberClassWithoutTypeVariable()}. If the argument is also a {@code LazyParameterBound}, then
+   * it must be such a member class as well; it is converted in the same way, so that its owner type
+   * is compared.
    *
-   * @throws LazyBoundException if this bound is not such a member class
+   * @throws LazyBoundException if this bound, or an argument that is a {@code LazyParameterBound},
+   *     is not such a member class
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(ParameterBound boundType) {
     ReferenceBound converted = memberClassReferenceBound();
-    if (converted != null) {
-      return converted.isSubtypeOfOrEqualTo(boundType);
+    if (converted == null) {
+      throw new LazyBoundException();
     }
-    throw new LazyBoundException();
+    if (boundType instanceof LazyParameterBound) {
+      // Without conversion, the argument would reach EagerReferenceBound.isSubtypeOfOrEqualTo,
+      // which handles only a ReferenceBound.
+      ReferenceBound convertedOther = ((LazyParameterBound) boundType).memberClassReferenceBound();
+      if (convertedOther == null) {
+        throw new LazyBoundException();
+      }
+      return converted.isSubtypeOfOrEqualTo(convertedOther);
+    }
+    return converted.isSubtypeOfOrEqualTo(boundType);
     // assert false : "LazyParameterBound.isSubtypeOfOrEqualTo is not implemented";
     // return false;
   }

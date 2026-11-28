@@ -519,6 +519,37 @@ public class ParameterBoundTest {
   }
 
   /**
+   * Tests that a lazy bound for a non-generic member class of a generic class is compared with
+   * another such lazy bound by isSubtypeOfOrEqualTo, which compares their owner types.
+   */
+  @Test
+  public void testNonGenericMemberClassBoundSubtypeOfLazyBound() {
+    java.lang.reflect.Type innerType = fieldType(ParameterBoundTest.class, "stringOwnerInner");
+    ParameterBound lazyBound = ParameterBound.forType(Collections.emptySet(), innerType);
+    ParameterBound sameLazyBound = ParameterBound.forType(Collections.emptySet(), innerType);
+    ParameterBound otherOwnerLazyBound =
+        ParameterBound.forType(
+            Collections.emptySet(), fieldType(ParameterBoundTest.class, "integerOwnerInner"));
+    assertTrue(lazyBound instanceof LazyParameterBound);
+    assertTrue(otherOwnerLazyBound instanceof LazyParameterBound);
+
+    assertTrue(lazyBound.isSubtypeOfOrEqualTo(sameLazyBound));
+    assertFalse(lazyBound.isSubtypeOfOrEqualTo(otherOwnerLazyBound));
+    assertFalse(otherOwnerLazyBound.isSubtypeOfOrEqualTo(lazyBound));
+
+    // A lazy operand that is not such a member class cannot be compared.
+    ParameterBound recursiveBound =
+        GenericClassType.forClass(OwnerRecursiveBound.class)
+            .getTypeParameters()
+            .get(0)
+            .getUpperTypeBound();
+    assertTrue(recursiveBound instanceof LazyParameterBound);
+    assertThrows(
+        LazyParameterBound.LazyBoundException.class,
+        () -> lazyBound.isSubtypeOfOrEqualTo(recursiveBound));
+  }
+
+  /**
    * A field whose type is a generic array type of a non-generic member class of a generic class.
    */
   @SuppressWarnings("unused")
