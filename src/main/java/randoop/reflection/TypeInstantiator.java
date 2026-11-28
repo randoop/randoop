@@ -98,6 +98,12 @@ public class TypeInstantiator {
    * it instantiates. Those type variables do not occur in the operation, but their bounds can
    * mention type variables of the operation.
    *
+   * <p>If the declaring type of {@code operation} is generic, this method extends {@code context}
+   * by the substitution that it chooses for the type parameters of the declaring type. Thus, the
+   * bounds of the type variables that {@code context} instantiates are checked against those
+   * choices, and {@link #addTransitiveBoundTypeVariables(Set, Substitution)} does not add those type
+   * parameters again.
+   *
    * @param operation the generic operation to instantiate
    * @param context a substitution for type variables that do not occur in {@code operation}, whose
    *     bounds must be satisfied once the type parameters of {@code operation} are instantiated
@@ -139,6 +145,10 @@ public class TypeInstantiator {
       }
       // instantiate type parameters of declaring type
       operation = operation.substitute(substitution);
+      // The type parameters of the declaring type no longer occur in the operation, but the bounds
+      // of type variables in `context` can mention them.  Record their types, so that those bounds
+      // are checked against them and they are not instantiated again.
+      context = context.extend(substitution);
     }
     // type parameters of declaring type are instantiated
 

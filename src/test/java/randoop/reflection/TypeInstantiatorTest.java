@@ -479,6 +479,60 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /**
+   * A generic class with a method whose type parameter's bound mentions the class's type parameter.
+   *
+   * @param <K> the element type of the iterables that {@link #make} makes
+   */
+  private static class Maker<K> {
+    /**
+     * Makes a list of iterables.
+     *
+     * @param <S> the element type of the result
+     * @return a list
+     */
+    @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+    <S extends Iterable<K>> List<S> make() {
+      return new ArrayList<>();
+    }
+  }
+
+  /**
+   * Tests that goal-directed instantiation checks the bound of a type variable that the goal type
+   * instantiates against the type chosen for a type parameter of the operation's declaring class.
+   * In {@code Maker<K>.<S extends Iterable<K>> List<S> make()}, if the goal type is {@code
+   * List<Strings>}, then the receiver must be a {@code Maker<String>}.
+   */
+  @Test
+  public void testGoalBoundMentionsDeclaringClassTypeVariable()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation make = TypedOperation.forMethod(Maker.class.getDeclaredMethod("make"));
+    GenericClassType makerType = GenericClassType.forClass(Maker.class);
+    InstantiatedType stringsList =
+        GenericClassType.forClass(List.class)
+            .instantiate(ClassOrInterfaceType.forClass(Strings.class));
+
+    // The only Maker input type is Maker<Integer>, so K cannot be String.
+    Set<Type> integerInputTypes = new LinkedHashSet<>();
+    addTypes(INTEGER_TYPE, integerInputTypes);
+    addTypes(makerType.instantiate(INTEGER_TYPE), integerInputTypes);
+    TypeInstantiator integerInstantiator = new TypeInstantiator(integerInputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertNull(integerInstantiator.instantiate(make, stringsList));
+    }
+
+    Set<Type> stringInputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, stringInputTypes);
+    addTypes(makerType.instantiate(JavaTypes.STRING_TYPE), stringInputTypes);
+    TypeInstantiator stringInstantiator = new TypeInstantiator(stringInputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = stringInstantiator.instantiate(make, stringsList);
+      assertNotNull("no instantiation of " + make + " for " + stringsList, operation);
+      assertEquals(stringsList, operation.getOutputType());
+      assertEquals(JavaTypes.STRING_TYPE, typeArgument(operation.getInputTypes().get(0), 0));
+    }
+  }
+
   /** A field whose type has a wildcard; used to obtain a capture variable. */
   @SuppressWarnings("unused")
   private static List<? extends Integer> integers;
