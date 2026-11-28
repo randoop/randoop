@@ -1353,11 +1353,15 @@ public class TypeVariableTest {
    */
   @SuppressWarnings("UnusedVariable") // the fields are read reflectively
   static class NestedLazyWildcardBounds<T extends Comparable<T>> {
-    /** A list whose elements are lists with a wildcard element type. */
-    List<List<? extends Comparable<T>>> source;
+    /**
+     * A list whose elements are lists with a wildcard element type. The inner wildcard bound
+     * differs from that of {@link #target}, so that comparing them converts the lazy bounds rather
+     * than succeeding because the bounds are equal.
+     */
+    List<List<? extends ArrayList<T>>> source;
 
     /** A list with a wildcard element type whose bound has a wildcard. */
-    List<? extends List<? extends Comparable<T>>> target;
+    List<? extends List<? extends List<T>>> target;
   }
 
   /**
@@ -1848,6 +1852,7 @@ public class TypeVariableTest {
    *
    * @param <P> a type parameter
    */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
   static class ComparableParent<P> implements Comparable<ComparableParent<P>> {
     @Override
     public int compareTo(ComparableParent<P> other) {

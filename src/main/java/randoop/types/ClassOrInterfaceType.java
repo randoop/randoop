@@ -101,22 +101,19 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // differ from the enclosing class's type parameters.  For example, in
       // `<E> void m(Outer<E>.Inner inner)`, the owner type is `Outer<E>` where `E` is the method's
       // type parameter, not the type parameter declared by `Outer`.
-      ClassOrInterfaceType ownerClassType = null;
+      // Whether the owner type is the generic form of its class is determined from the reflection
+      // type, because converting it and calling isGenericForm() would create the type parameters
+      // of its class.  That recurses without end if this type occurs in the bound of one of them,
+      // as in `class Outer<T extends Comparable<Outer<?>.Inner>>`.
       java.lang.reflect.Type ownerType = ParameterBound.getConvertedOwnerType(t);
-      if (ownerType != null) {
-        ownerClassType = forType(ownerType);
-        if (ownerClassType.isGenericForm()) {
-          ownerClassType = null;
-        }
-      }
-      if (ownerClassType == null) {
+      if (ownerType == null || ParameterBound.isGenericForm(ownerType)) {
         // The result is the generic form of the member class.  Use forClass, whose enclosing type
         // is the GenericClassType, so that the result is equal to forClass(rawType).
         return forClass(rawType);
       }
       // Do not use NonParameterizedType.forClass, which returns a shared cached object.
       NonParameterizedType result = new NonParameterizedType(rawType);
-      result.enclosingType = ownerClassType;
+      result.enclosingType = forType(ownerType);
       return result;
     }
 
@@ -426,10 +423,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
               return null;
             }
           } else if (enclosingGoalType.isParameterized()
-              && !thisEnclosingType.isSubtypeOfOrEqualTo(enclosingGoalType)) {
+              && !thisEnclosingType.equals(enclosingGoalType)) {
             // The type arguments of the enclosing goal type are fixed, as in
             // Outer<String>.Inner<U>, and this type's enclosing type does not match them, as in
-            // Outer<Integer>.Inner<String>.
+            // Outer<Integer>.Inner<String>.  No substitution changes the enclosing goal type, so
+            // the enclosing types must be equal:  Outer<Integer>.Inner<String> does not instantiate
+            // Outer<? extends Number>.Inner<U>, even though Outer<Integer> is a subtype of
+            // Outer<? extends Number>.
             return null;
           }
         }

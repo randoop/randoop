@@ -173,19 +173,18 @@ class LazyParameterBound extends ParameterBound {
       GenericClassType classType =
           GenericClassType.forClass((Class<?>) parameterizedType.getRawType());
       InstantiatedType instantiatedType = new InstantiatedType(classType, argumentList);
-      // As in ClassOrInterfaceType.forType, keep the owner type as written, as in Owner<String> for
-      // Owner<String>.Member<V>, with the substitution applied.
+      // As in ParameterizedType.forType, keep the owner type as written, as in Owner<String> for
+      // Owner<String>.Member<V>, with the substitution applied.  Keep it even if it is the generic
+      // form of its class, as in Owner<T>.Member<V>:  its type variables are type parameters of
+      // this type, and the substitution can change their bounds.
       java.lang.reflect.Type ownerType = getConvertedOwnerType(parameterizedType);
       if (ownerType != null) {
         TypeArgument ownerArgument = substitute(ownerType, substitution);
         if (!(ownerArgument instanceof ReferenceArgument)) {
           return null;
         }
-        ClassOrInterfaceType ownerClassType =
+        instantiatedType.enclosingType =
             (ClassOrInterfaceType) ((ReferenceArgument) ownerArgument).getReferenceType();
-        if (!ownerClassType.isGenericForm()) {
-          instantiatedType.enclosingType = ownerClassType;
-        }
       }
       return TypeArgument.forType(instantiatedType);
     }
@@ -454,12 +453,18 @@ class LazyParameterBound extends ParameterBound {
     return b;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Converts this bound to the equivalent {@link ReferenceBound}, in which each type variable
+   * remains a type variable, and compares that with {@code bound}. Returns false if this bound
+   * cannot be converted.
+   */
   /*package*/
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
-    throw new LazyBoundException();
-    // assert false : " not quite sure what to do with lazy type bound";
-    // return false;
+    ReferenceBound converted = toReferenceBound();
+    return converted != null && converted.isUpperBound(bound, substitution);
   }
 
   @Override

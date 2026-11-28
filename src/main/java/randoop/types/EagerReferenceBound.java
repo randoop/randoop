@@ -122,9 +122,6 @@ class EagerReferenceBound extends ReferenceBound {
       return boundSuperType.isInstantiationOf(argClassType);
     }
     // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
-    // TODO: This test does not check whether one enclosing type's type arguments contain the
-    // other's, so it does not report that `Outer<Integer>.Inner` is a lower bound for
-    // `Outer<? extends Number>.Inner`.
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
 
@@ -190,9 +187,24 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     // thisBoundType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
-    // TODO: This test does not check whether one enclosing type's type arguments contain the
-    // other's, so it does not report that `Outer<Integer>.Inner` is within the upper bound
-    // `Outer<? extends Number>.Inner`.
-    return argType.isSubtypeOfOrEqualTo(thisBoundType);
+    if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
+      return true;
+    }
+    // The owner type of such a member class can contain type variables that the substitution does
+    // not instantiate, as in Outer<K>.Inner.  As for an InstantiatedType above, such a type
+    // variable stands for an unknown type, so argType is within this bound if a supertype of it
+    // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.
+    if (thisBoundType instanceof NonParameterizedType
+        && thisBoundType.isGeneric()
+        && argType instanceof ClassOrInterfaceType) {
+      for (ClassOrInterfaceType supertype :
+          ((ClassOrInterfaceType) argType).getSupertypesInclusive()) {
+        if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
+            && supertype.isInstantiationOf(thisBoundType)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 }

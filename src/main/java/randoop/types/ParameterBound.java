@@ -1,6 +1,7 @@
 package randoop.types;
 
 import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -149,6 +150,39 @@ public abstract class ParameterBound {
       return ownerType;
     }
     return null;
+  }
+
+  /**
+   * Returns true if the given reflection type, which is a class or a parameterized type, is the
+   * generic form of its class, as determined by {@link ClassOrInterfaceType#isGenericForm()} for
+   * its conversion: its type arguments, and those of its converted owner type, are the type
+   * parameters that the class declares. Examples are {@code Outer<T>} within {@code Outer} and
+   * {@code Outer<T>.Inner}.
+   *
+   * <p>Unlike converting the type and calling {@link ClassOrInterfaceType#isGenericForm()}, this
+   * does not create the type parameters of the class. So, it can be called while the bounds of
+   * those type parameters are being created, as for {@code class Outer<T extends
+   * Comparable<Outer<?>.Inner>>}, without unbounded recursion.
+   *
+   * @param type a class or a reflection parameterized type
+   * @return true if {@code type} is the generic form of its class
+   */
+  /*package*/ static boolean isGenericForm(java.lang.reflect.Type type) {
+    if (type instanceof Class<?>) {
+      // A raw type is not a generic form.
+      return ((Class<?>) type).getTypeParameters().length == 0;
+    }
+    if (!(type instanceof java.lang.reflect.ParameterizedType)) {
+      return false;
+    }
+    java.lang.reflect.ParameterizedType parameterizedType =
+        (java.lang.reflect.ParameterizedType) type;
+    Class<?> rawType = (Class<?>) parameterizedType.getRawType();
+    if (!Arrays.equals(parameterizedType.getActualTypeArguments(), rawType.getTypeParameters())) {
+      return false;
+    }
+    java.lang.reflect.Type ownerType = getConvertedOwnerType(parameterizedType);
+    return ownerType == null || isGenericForm(ownerType);
   }
 
   /**

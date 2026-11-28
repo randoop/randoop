@@ -121,7 +121,9 @@ public class Substitution {
    * Two substitutions are consistent if their type variables are disjoint or, if they both map the
    * same type variable, they map it to the same type. Types that are equal but contain copies of a
    * type variable with different bounds are not the same; see {@link
-   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}. This is the test for whether this
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}. Nor are a mapping of a type variable
+   * to itself and a mapping of a copy of it, with other bounds, to it: the former leaves the copy
+   * unchanged, and the latter replaces it. This is the test for whether this
    * substitution can be extended by the other substitution using {@link #extend(Substitution)}.
    *
    * @param substitution the other substitution to check for consistency with this substitution
@@ -130,7 +132,9 @@ public class Substitution {
   public boolean isConsistentWith(Substitution substitution) {
     for (Map.Entry<TypeVariable, ReferenceType> entry : substitution.map.entrySet()) {
       ReferenceType value = this.get(entry.getKey());
-      if (value != null && !TypeVariable.areIdentical(value, entry.getValue())) {
+      if (value != null
+          && (!TypeVariable.areIdentical(value, entry.getValue())
+              || selfMappingDiffers(entry.getKey(), entry.getValue()))) {
         return false;
       }
     }
@@ -188,7 +192,14 @@ public class Substitution {
   public Substitution extend(Substitution other) {
     Substitution result = new Substitution(this);
     for (Map.Entry<TypeVariable, ReferenceType> entry : other.map.entrySet()) {
-      result.map.merge(entry.getKey(), entry.getValue(), requireSameEntry);
+      TypeVariable key = entry.getKey();
+      if (this.get(key) != null && selfMappingDiffers(key, entry.getValue())) {
+        throw new IllegalArgumentException(
+            String.format(
+                "Substitutions map %s differently: one maps it to itself, the other to %s",
+                key, entry.getValue()));
+      }
+      result.map.merge(key, entry.getValue(), requireSameEntry);
     }
     for (Map.Entry<Type, ReferenceType> entry : other.rawMap.entrySet()) {
       result.rawMap.merge(entry.getKey(), entry.getValue(), requireSameEntry);
@@ -211,6 +222,21 @@ public class Substitution {
       }
     }
     return false;
+  }
+
+  /**
+   * Returns true if exactly one of this substitution's entry for the given type variable and the
+   * given entry maps the type variable to itself, as determined by {@link #mapsToItself}. For
+   * example, for a copy {@code Xcopy} of {@code X} with other bounds, {@code X -> X} leaves {@code
+   * Xcopy} unchanged, but {@code Xcopy -> X} replaces {@code Xcopy} by {@code X}, even though the
+   * two entries have the same value.
+   *
+   * @param key a type variable that this substitution maps
+   * @param value the type that another substitution maps {@code key} to
+   * @return true if exactly one of the entries maps {@code key} to itself
+   */
+  private boolean selfMappingDiffers(TypeVariable key, ReferenceType value) {
+    return mapsToItself(key) != randoop.types.Type.sameType(key, value);
   }
 
   /**

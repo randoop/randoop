@@ -353,11 +353,14 @@ public abstract class TypeVariable extends ParameterType {
    * Returns true if some instantiation of this type variable can be a supertype of the given type,
    * when the other type variables are instantiated as by the given substitution. The instantiations
    * that this considers are the lower bound of this variable, which is a supertype of every subtype
-   * of it, if it is within the upper bound of this variable; {@code otherType} itself; and each of
-   * its supertypes as computed by {@link #getStrictSupertypes}. For example, for {@code <T extends
-   * Comparable<T>, V extends T>}, {@code java.sql.Date} can instantiate {@code V}, because {@code
-   * java.util.Date} can instantiate {@code T}. Each instantiation other than the lower bound is
-   * checked as by {@link #canBeInstantiatedBy(ReferenceType, Substitution)}.
+   * of it, if it is within the upper bound of this variable; {@code otherType} itself; each type in
+   * the upper bound of this variable, with the substitution applied, that is a supertype of {@code
+   * otherType} and has no type variables, such as {@code Tag<?>} for {@code Tag<Integer>}; and each
+   * of the supertypes of {@code otherType} as computed by {@link #getStrictSupertypes}. For
+   * example, for {@code <T extends Comparable<T>, V extends T>}, {@code java.sql.Date} can
+   * instantiate {@code V}, because {@code java.util.Date} can instantiate {@code T}. Each
+   * instantiation other than the lower bound is checked as by {@link
+   * #canBeInstantiatedBy(ReferenceType, Substitution)}.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
@@ -367,6 +370,17 @@ public abstract class TypeVariable extends ParameterType {
     if ((getLowerTypeBound().isUpperBound(otherType, context) && lowerBoundCanInstantiate(context))
         || canBeInstantiatedBy(otherType, context)) {
       return true;
+    }
+    // A type in the upper bound of this variable can be a supertype of otherType that is not a
+    // declared supertype, as Tag<?> is of Tag<Integer>.
+    for (ReferenceType boundType : getUpperBoundTypes(getUpperTypeBound())) {
+      ReferenceType witness = boundType.substitute(context);
+      if (!witness.isVariable()
+          && !witness.isGeneric(/* ignoreWildcards= */ true)
+          && otherType.isSubtypeOfOrEqualTo(witness)
+          && canBeInstantiatedBy(witness, context)) {
+        return true;
+      }
     }
     List<TypeVariable> otherTypeParameters = otherType.getTypeParameters();
     for (ReferenceType supertype : getStrictSupertypes(otherType)) {
@@ -396,6 +410,14 @@ public abstract class TypeVariable extends ParameterType {
    */
   private boolean lowerBoundCanInstantiate(Substitution context) {
     ParameterBound lowerBound = getLowerTypeBound();
+    if (lowerBound instanceof LazyParameterBound) {
+      // For example, the lower bound of a capture variable can be a non-generic member class of a
+      // generic class, as in Outer<String>.Inner.
+      ReferenceBound converted = ((LazyParameterBound) lowerBound).toReferenceBound();
+      if (converted != null) {
+        lowerBound = converted;
+      }
+    }
     if (!(lowerBound instanceof ReferenceBound)) {
       return true;
     }

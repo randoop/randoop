@@ -268,15 +268,28 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * JLS subtyping rule. Raw {@code List} is not a subtype of any other parameterized type, such as
    * {@code List<T>} for a type variable {@code T}; it is assignable to such a parameterized type
    * only by unchecked conversion.
+   *
+   * <p>A member class of a parameterized type is a subtype of the same member class of another
+   * parameterized type if its enclosing type is a subtype of the other's. For example, {@code
+   * Outer<Integer>.Inner} is a subtype of {@code Outer<? extends Number>.Inner}, but not of {@code
+   * Outer<String>.Inner}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }
-    return otherType instanceof ClassOrInterfaceType
-        && otherType.runtimeClassIs(runtimeType)
-        && ((ClassOrInterfaceType) otherType).isGenericForm();
+    if (!(otherType instanceof ClassOrInterfaceType) || !otherType.runtimeClassIs(runtimeType)) {
+      return false;
+    }
+    ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
+    if (otherClassType.isGenericForm()) {
+      return true;
+    }
+    // Both types are the same class, so their enclosing types are of the same class too.
+    return this.isMemberClass()
+        && otherClassType.isMemberClass()
+        && this.enclosingType.isSubtypeOfOrEqualTo(otherClassType.enclosingType);
   }
 
   /**

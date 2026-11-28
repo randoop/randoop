@@ -36,6 +36,21 @@ public class InstantiatedTypeTest {
      */
     class Other<V> {}
 
+    /**
+     * A generic member class whose superclass has an array of the enclosing class's type parameter
+     * as its type argument.
+     *
+     * @param <U> the type parameter
+     */
+    class ArrayParentInner<U> extends ArrayParent<T[]> {}
+
+    /**
+     * A generic member class whose type parameter is bounded by the enclosing class's.
+     *
+     * @param <U> the type parameter
+     */
+    class BoundedInner<U extends T> {}
+
     /** A non-generic member class. */
     class A {}
 
@@ -61,6 +76,59 @@ public class InstantiatedTypeTest {
       /** A non-generic member class of a generic member class. */
       class Leaf {}
     }
+  }
+
+  /**
+   * A generic class that is the superclass of {@link Outer.ArrayParentInner}.
+   *
+   * @param <P> the type parameter
+   */
+  static class ArrayParent<P> {}
+
+  /** A field whose type is a member type, with an owner that has a wildcard. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<?>.ArrayParentInner<String> wildcardOwnerArrayParentInner;
+
+  /**
+   * The superclass of {@code Outer<?>.ArrayParentInner<String>}, which substitutes the wildcard
+   * for {@code T} in {@code ArrayParent<T[]>}, can be computed before capture conversion. The
+   * superclass of {@code Outer<String>.ArrayParentInner<Integer>} is {@code
+   * ArrayParent<String[]>}.
+   */
+  @Test
+  public void superclassOfWildcardOwnerWithArrayTest() throws NoSuchFieldException {
+    ClassOrInterfaceType wildcardOwner = ownFieldType("wildcardOwnerArrayParentInner");
+    assertTrue(wildcardOwner.getSuperclass().runtimeClassIs(ArrayParent.class));
+
+    GenericClassType inner =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.ArrayParentInner.class);
+    InstantiatedType concrete =
+        inner.instantiate(JavaTypes.STRING_TYPE, ReferenceType.forClass(Integer.class));
+    GenericClassType arrayParent =
+        (GenericClassType) ClassOrInterfaceType.forClass(ArrayParent.class);
+    assertEquals(
+        arrayParent.instantiate(ArrayType.ofComponentType(JavaTypes.STRING_TYPE)),
+        concrete.getSuperclass());
+  }
+
+  /** A field whose type is a member type with a wildcard whose bound comes from the owner. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<Number>.BoundedInner<?> numberOwnerBoundedInner;
+
+  /**
+   * Capture conversion of {@code Outer<Number>.BoundedInner<?>}, where {@code BoundedInner<U
+   * extends T>}, gives the capture variable the upper bound {@code Number}.
+   */
+  @Test
+  public void captureConversionUsesOwnerBindingsTest() throws NoSuchFieldException {
+    ClassOrInterfaceType converted =
+        ownFieldType("numberOwnerBoundedInner").applyCaptureConversion();
+    TypeVariable capture =
+        (TypeVariable) ((ReferenceArgument) converted.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(capture.isCaptureVariable());
+    assertEquals(
+        ReferenceType.forClass(Number.class),
+        ((ReferenceBound) capture.getUpperTypeBound()).getBoundType());
   }
 
   @Test
@@ -148,17 +216,17 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a member class of a generic member class of {@code Outer<String>}. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<String>.GenericMiddle<Integer>.Leaf stringOuterLeaf;
 
   /** A field of the same type as {@link #stringOuterLeaf}. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<String>.GenericMiddle<Integer>.Leaf stringOuterLeaf2;
 
   /**
    * A field whose type differs from that of {@link #stringOuterLeaf} only in the outermost type.
    */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<Long>.GenericMiddle<Integer>.Leaf longOuterLeaf;
 
   /**
@@ -181,6 +249,31 @@ public class InstantiatedTypeTest {
     assertEquals(stringLeaf, stringLeaf2);
     assertEquals(stringLeaf.hashCode(), stringLeaf2.hashCode());
     assertNotEquals(stringLeaf, longLeaf);
+  }
+
+  /**
+   * A generic class whose type parameter's bound mentions a member class of this class, with a
+   * wildcard owner type.
+   *
+   * @param <T> the type parameter
+   */
+  static class SelfReferentialOwner<T extends Comparable<SelfReferentialOwner<?>.Inner>> {
+    /** A non-generic member class. */
+    class Inner {}
+  }
+
+  /**
+   * Creating the type parameter of {@link SelfReferentialOwner} converts its bound, which contains
+   * {@code SelfReferentialOwner<?>.Inner}. That conversion does not create the type parameter
+   * again, which would recurse without end.
+   */
+  @Test
+  public void ownerTypeInBoundOfOwnTypeParameterTest() {
+    GenericClassType owner =
+        (GenericClassType) ClassOrInterfaceType.forClass(SelfReferentialOwner.class);
+    List<TypeVariable> parameters = owner.getTypeParameters();
+    assertEquals(1, parameters.size());
+    assertFalse(parameters.get(0).getUpperTypeBound().isObject());
   }
 
   @Test

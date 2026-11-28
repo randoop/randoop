@@ -236,8 +236,12 @@ public class TypeInstantiator {
    * which no single type for {@code T} satisfies the bound.
    *
    * <p>A type variable in those bounds that still occurs in {@code operation} after {@code
-   * substitution} is applied is not instantiated here; {@link #instantiate(TypedClassOperation)}
-   * instantiates it.
+   * substitution} is applied is usually not instantiated here; {@link
+   * #instantiate(TypedClassOperation)} instantiates it. But it is instantiated here if it occurs in
+   * the bounds of a type variable that does not occur in {@code operation} after {@code
+   * substitution} is applied, because {@link #instantiate(TypedClassOperation)} would not check
+   * those bounds. For example, in {@code <T, S extends T> List<S> make(List<T>)}, once {@code S}
+   * is instantiated, {@code T} is instantiated here so that {@code S extends T} is checked.
    *
    * @param operation a generic operation
    * @param substitution a substitution for some of the type variables of {@code operation}
@@ -248,7 +252,26 @@ public class TypeInstantiator {
       TypedClassOperation operation, Substitution substitution) {
     Set<TypeVariable> boundVariables = new LinkedHashSet<>();
     addTransitiveBoundTypeVariables(boundVariables, substitution);
-    boundVariables.removeAll(operation.substitute(substitution).getTypeParameters());
+    List<TypeVariable> remaining = operation.substitute(substitution).getTypeParameters();
+    boundVariables.removeAll(remaining);
+    // The type variables whose bounds instantiate(TypedClassOperation) would not check:  those that
+    // do not occur in the operation once `substitution` is applied.  A remaining type variable in
+    // their bounds is instantiated here, and so are those in its bounds, transitively.
+    Deque<TypeVariable> worklist = new ArrayDeque<>(substitution.keySet());
+    worklist.addAll(boundVariables);
+    while (!worklist.isEmpty()) {
+      TypeVariable variable = worklist.remove();
+      List<TypeVariable> variablesInBounds =
+          new ArrayList<>(variable.getLowerTypeBound().getTypeParameters());
+      variablesInBounds.addAll(variable.getUpperTypeBound().getTypeParameters());
+      for (TypeVariable variableInBound : variablesInBounds) {
+        if (remaining.contains(variableInBound)
+            && substitution.get(variableInBound) == null
+            && boundVariables.add(variableInBound)) {
+          worklist.add(variableInBound);
+        }
+      }
+    }
     if (boundVariables.isEmpty()) {
       return satisfiesBounds(substitution) ? substitution : null;
     }
@@ -647,16 +670,17 @@ public class TypeInstantiator {
    * <p>Let {@code X} be one of the given type variables. A type variable that {@code substitution}
    * instantiates is <i>constrained by</i> {@code X} if its bounds mention {@code X} and no other
    * type variable that {@code substitution} does not instantiate; see {@link
-   * #constrainedVariables(Substitution)}. The map's value for {@code X} contains each type that
-   * satisfies both of these conditions:
+   * #variablesWithBoundsMentioning(Substitution, boolean)}. The map's value for {@code X} contains
+   * each type that satisfies both of these conditions:
    *
    * <ul>
    *   <li>The type is one of the {@link #candidateTypes(TypeVariable)} of {@code X}; or it is one
    *       of the {@link #inferredTypes(Substitution)} that potentially satisfies the bounds of
    *       {@code X} (such a type need not be an input type: it can be a type argument of one); or
-   *       it is the non-generic type that {@code substitution} gives to a type variable constrained
-   *       by {@code X}, or a supertype of that type or a type argument of such a supertype; see
-   *       {@link #relatedTypes(ReferenceType)}.
+   *       it is the non-generic type that {@code substitution} gives to a type variable whose
+   *       bounds mention {@code X}, possibly among other uninstantiated type variables, or a
+   *       supertype of that type or a type argument of such a supertype; see {@link
+   *       #relatedTypes(ReferenceType)}.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -673,7 +697,10 @@ public class TypeInstantiator {
    */
   private @Nullable Map<TypeVariable, List<ReferenceType>> consistentCandidatesByVariable(
       List<TypeVariable> parameters, Substitution substitution) {
-    Map<TypeVariable, List<TypeVariable>> constrainedVariables = constrainedVariables(substitution);
+    Map<TypeVariable, List<TypeVariable>> constrainedVariables =
+        variablesWithBoundsMentioning(substitution, true);
+    Map<TypeVariable, List<TypeVariable>> mentioningVariables =
+        variablesWithBoundsMentioning(substitution, false);
     List<ReferenceType> inferredTypes = inferredTypes(substitution);
     Map<TypeVariable, List<ReferenceType>> result = new LinkedHashMap<>();
     for (TypeVariable parameter : parameters) {
@@ -685,24 +712,31 @@ public class TypeInstantiator {
       // consume(List<? super T>)`, if the substitution maps the capture of `? super T` to MyEnum,
       // then MyEnum is a candidate for E, even if MyEnum is not an input type.
       candidates.addAll(candidateTypes(parameter, inferredTypes));
-      if (!constrained.isEmpty()) {
-        // The types of the constrained type variables are also candidates, even if they are not
-        // input types.  For example, an input type can be List<Foo> though Foo is not an input
-        // type.  If a capture of `? extends T` is instantiated to Foo, then Foo is a candidate for
-        // T.  The bounds of `parameter` itself are checked when the substitution is completed.
-        // The supertypes of such a type, and their type arguments, are also candidates.  For
-        // example, for `<K, V extends Map<K, V>> void consume(List<V>)`, if V is instantiated to
-        // Node, which extends HashMap<Key, Node>, then Key is a candidate for K.
-        for (TypeVariable variable : constrained) {
-          ReferenceType type = substitution.get(variable);
-          if (type != null && !type.isGeneric()) {
-            for (ReferenceType related : relatedTypes(type)) {
-              if (!candidates.contains(related)) {
-                candidates.add(related);
-              }
+      // The types of the instantiated type variables whose bounds mention `parameter` are also
+      // candidates, even if they are not input types.  For example, an input type can be List<Foo>
+      // though Foo is not an input type.  If a capture of `? extends T` is instantiated to Foo,
+      // then Foo is a candidate for T.  The bounds of `parameter` itself are checked when the
+      // substitution is completed.  The supertypes of such a type, and their type arguments, are
+      // also candidates.  For example, for `<K, V extends Map<K, V>> void consume(List<V>)`, if V
+      // is instantiated to Node, which extends HashMap<Key, Node>, then Key is a candidate for K.
+      // This holds even if the bound mentions other uninstantiated type variables:  for
+      // `<K, V, M extends Map<K, V>>`, if M is instantiated to Map<String, Integer>, then String
+      // and Integer are candidates for both K and V.
+      for (TypeVariable variable :
+          mentioningVariables.getOrDefault(parameter, Collections.emptyList())) {
+        ReferenceType type = substitution.get(variable);
+        if (type != null && !type.isGeneric()) {
+          for (ReferenceType related : relatedTypes(type)) {
+            if (!candidates.contains(related)) {
+              candidates.add(related);
             }
           }
         }
+      }
+      if (!constrained.isEmpty()) {
+        // The bounds of the constrained type variables mention no other uninstantiated type
+        // variable, so they can be checked now.  Other bounds are checked when the substitution is
+        // completed.
         candidates.removeIf(
             candidate ->
                 !satisfiesBounds(
@@ -777,17 +811,20 @@ public class TypeInstantiator {
 
   /**
    * Returns a map from each uninstantiated type variable {@code X} to the type variables that the
-   * given substitution instantiates and whose bounds mention {@code X} and no other uninstantiated
-   * type variable. Once {@code X} is instantiated, the bounds of those type variables can be
+   * given substitution instantiates and whose bounds mention {@code X}. If {@code onlyX} is true,
+   * the map's values contain only the type variables whose bounds mention no other uninstantiated
+   * type variable; once {@code X} is instantiated, the bounds of those type variables can be
    * checked. For example, if {@code substitution} instantiates the capture of {@code ? extends K}
    * but not {@code K}, then the value for {@code K} contains the capture variable.
    *
    * @param substitution a substitution
+   * @param onlyX if true, omit each type variable whose bounds mention more than one
+   *     uninstantiated type variable
    * @return a map from each uninstantiated type variable to the instantiated type variables whose
-   *     bounds mention it and no other uninstantiated type variable
+   *     bounds mention it (and, if {@code onlyX} is true, no other uninstantiated type variable)
    */
-  private static Map<TypeVariable, List<TypeVariable>> constrainedVariables(
-      Substitution substitution) {
+  private static Map<TypeVariable, List<TypeVariable>> variablesWithBoundsMentioning(
+      Substitution substitution, boolean onlyX) {
     Set<TypeVariable> instantiated = new LinkedHashSet<>(substitution.keySet());
     Map<TypeVariable, List<TypeVariable>> result = new HashMap<>();
     for (TypeVariable variable : instantiated) {
@@ -796,9 +833,10 @@ public class TypeInstantiator {
           new LinkedHashSet<>(variable.getLowerTypeBound().getTypeParameters());
       boundVariables.addAll(variable.getUpperTypeBound().getTypeParameters());
       boundVariables.removeAll(instantiated);
-      if (boundVariables.size() == 1) {
-        TypeVariable boundVariable = boundVariables.iterator().next();
-        result.computeIfAbsent(boundVariable, k -> new ArrayList<>()).add(variable);
+      if (!onlyX || boundVariables.size() == 1) {
+        for (TypeVariable boundVariable : boundVariables) {
+          result.computeIfAbsent(boundVariable, k -> new ArrayList<>()).add(variable);
+        }
       }
     }
     return result;
