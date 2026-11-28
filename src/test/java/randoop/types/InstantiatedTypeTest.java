@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
 
@@ -248,5 +249,66 @@ public class InstantiatedTypeTest {
     InstantiatedType innerOfObjectOuterGeneric =
         inner.substitute(new Substitution(outerParameter, JavaTypes.OBJECT_TYPE));
     assertNull(innerOfStringOuter.getInstantiatingSubstitution(innerOfObjectOuterGeneric));
+  }
+
+  /**
+   * A list whose elements are arrays of its type parameter.
+   *
+   * @param <X> the component type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class ArrayElements<X> extends ArrayList<X[]> {}
+
+  /**
+   * A list whose elements are lists of its type parameter.
+   *
+   * @param <X> the element type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class ListElements<X> extends ArrayList<List<X>> {}
+
+  /** A field whose type has a wildcard argument and a superclass with an array of it. */
+  @SuppressWarnings("unused")
+  private static ArrayElements<?> wildcardArrayElements;
+
+  /** A field whose type has a wildcard argument and a superclass with a list of it. */
+  @SuppressWarnings("unused")
+  private static ListElements<?> wildcardListElements;
+
+  /** A field whose type is {@code ArrayList<?>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<?> wildcardArrayList;
+
+  /** A field whose type is {@code ArrayList<List<?>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<List<?>> wildcardListArrayList;
+
+  /**
+   * Tests the superclass of {@code ArrayElements<?>}, where {@code ArrayElements<X> extends
+   * ArrayList<X[]>}. Substituting the wildcard for {@code X} would yield {@code ArrayList<?[]>},
+   * which is not a type.
+   */
+  @Test
+  public void superclassWithArrayOfWildcardTest() throws NoSuchFieldException {
+    ClassOrInterfaceType type = fieldType("wildcardArrayElements");
+    ClassOrInterfaceType wildcardArrayList = fieldType("wildcardArrayList");
+    assertEquals(wildcardArrayList, type.getSuperclass());
+    assertTrue(type.isSubtypeOfOrEqualTo(wildcardArrayList));
+    assertTrue(type.isSubtypeOfOrEqualTo(JavaTypes.SERIALIZABLE_TYPE));
+  }
+
+  /**
+   * Tests the superclass of {@code ListElements<?>}, where {@code ListElements<X> extends
+   * ArrayList<List<X>>}. The superclass of {@code ListElements<CAP>}, the capture conversion of
+   * {@code ListElements<?>}, is {@code ArrayList<List<CAP>>}, which is a subtype of {@code
+   * ArrayList<?>} but not of {@code ArrayList<List<?>>}.
+   */
+  @Test
+  public void superclassWithListOfWildcardTest() throws NoSuchFieldException {
+    ClassOrInterfaceType type = fieldType("wildcardListElements");
+    ClassOrInterfaceType wildcardArrayList = fieldType("wildcardArrayList");
+    assertEquals(wildcardArrayList, type.getSuperclass());
+    assertTrue(type.isSubtypeOfOrEqualTo(wildcardArrayList));
+    assertFalse(type.isSubtypeOfOrEqualTo(fieldType("wildcardListArrayList")));
   }
 }

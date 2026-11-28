@@ -1,9 +1,13 @@
 package randoop.types;
 
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
@@ -126,7 +130,7 @@ public class GenericClassType extends ParameterizedType {
   /*package*/ List<ClassOrInterfaceType> getInterfaces(Substitution substitution) {
     return CollectionsPlume.mapList(
         (java.lang.reflect.Type type) ->
-            ClassOrInterfaceType.forType(type).substitute(substitution),
+            substituteIntoSupertype(ClassOrInterfaceType.forType(type), substitution),
         rawType.getGenericInterfaces());
   }
 
@@ -171,7 +175,80 @@ public class GenericClassType extends ParameterizedType {
     if (superclass == null) {
       return JavaTypes.OBJECT_TYPE;
     }
-    return ClassOrInterfaceType.forType(superclass).substitute(substitution);
+    return substituteIntoSupertype(ClassOrInterfaceType.forType(superclass), substitution);
+  }
+
+  /**
+   * Returns the given supertype of a generic class, with the given substitution applied. The
+   * substitution can map a type parameter of the class to a wildcard, as for the supertypes of
+   * {@code C<?>}. A type argument of the supertype that is such a type parameter becomes the
+   * wildcard: for {@code C<X> extends ArrayList<X>}, the superclass of {@code C<?>} is {@code
+   * ArrayList<?>}. A type argument that mentions such a type parameter but is not one becomes
+   * {@code ?}: for {@code C<X> extends ArrayList<X[]>} or {@code C<X> extends ArrayList<List<X>>},
+   * the superclass of {@code C<?>} is {@code ArrayList<?>}.
+   *
+   * <p>Substituting the wildcard into such a type argument would yield {@code ArrayList<?[]>},
+   * which is not a type, or {@code ArrayList<List<?>>}, which is not a supertype of {@code C<?>}.
+   * The supertypes of {@code C<?>} are those of its capture conversion {@code C<CAP>}, such as
+   * {@code ArrayList<List<CAP>>}, which is a subtype of {@code ArrayList<?>} but not of {@code
+   * ArrayList<List<?>>}.
+   *
+   * @param supertype a supertype of a generic class, as declared, such as {@code ArrayList<X[]>}
+   * @param substitution a substitution for the type parameters of the class, which can map them to
+   *     wildcards
+   * @return {@code supertype} with {@code substitution} applied
+   */
+  private static ClassOrInterfaceType substituteIntoSupertype(
+      ClassOrInterfaceType supertype, Substitution substitution) {
+    Set<TypeVariable> wildcardVariables = new HashSet<>();
+    for (TypeVariable variable : substitution.keySet()) {
+      if (substitution.get(variable) instanceof WildcardType) {
+        wildcardVariables.add(variable);
+      }
+    }
+    return widenWildcardMentions(supertype, wildcardVariables).substitute(substitution);
+  }
+
+  /**
+   * Returns the given type, with {@code ?} for each type argument, of the type or of an enclosing
+   * type, that mentions one of the given type variables but is not one of them. For example, for
+   * {@code ArrayList<X[]>} and {@code X}, returns {@code ArrayList<?>}; for {@code Map<X, List<X>>}
+   * and {@code X}, returns {@code Map<X, ?>}.
+   *
+   * @param type a class or interface type
+   * @param variables type variables that a substitution maps to wildcards
+   * @return {@code type}, with {@code ?} for each type argument that mentions but is not one of
+   *     {@code variables}
+   */
+  private static ClassOrInterfaceType widenWildcardMentions(
+      ClassOrInterfaceType type, Set<TypeVariable> variables) {
+    if (Collections.disjoint(type.getTypeParameters(), variables)) {
+      return type;
+    }
+    ClassOrInterfaceType result;
+    if (type instanceof InstantiatedType) {
+      InstantiatedType instantiatedType = (InstantiatedType) type;
+      List<TypeArgument> arguments = new ArrayList<>();
+      for (TypeArgument argument : instantiatedType.getTypeArguments()) {
+        if (!argument.isVariable()
+            && !Collections.disjoint(argument.getTypeParameters(), variables)) {
+          arguments.add(
+              new WildcardArgument(
+                  new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
+        } else {
+          arguments.add(argument);
+        }
+      }
+      result = new InstantiatedType(instantiatedType.getGenericClassType(), arguments);
+    } else if (type instanceof NonParameterizedType) {
+      result = new NonParameterizedType(type.getRuntimeClass());
+    } else {
+      return type;
+    }
+    if (type.enclosingType != null) {
+      result.enclosingType = widenWildcardMentions(type.enclosingType, variables);
+    }
+    return result;
   }
 
   // TODO: When would one want to call this?  Should we move getTypeArguments from

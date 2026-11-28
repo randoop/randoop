@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedClassOperation;
@@ -331,6 +332,56 @@ public class TypeInstantiatorTest {
   private static ReferenceType typeArgument(Type type, int index) {
     return ((ReferenceArgument) ((InstantiatedType) type).getTypeArguments().get(index))
         .getReferenceType();
+  }
+
+  /**
+   * A list whose element type is an array of its type parameter.
+   *
+   * @param <X> the component type of the elements
+   */
+  private static class ArrayList2<X> extends ArrayList<X[]> {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261128;
+  }
+
+  /** A field whose type's type argument has a wildcard argument. */
+  @SuppressWarnings("unused")
+  private static List<ArrayList2<?>> wildcardArrayLists;
+
+  /**
+   * A method whose type parameter occurs only in the bound of a wildcard.
+   *
+   * @param <T> the element type
+   * @param list a list
+   * @return an element of the list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T> @Nullable T pick(List<? extends T> list) {
+    return null;
+  }
+
+  /**
+   * Tests instantiating a type variable whose constrained type variable is instantiated to a type
+   * with a wildcard argument, whose supertype has an array of its type parameter. In {@code <T> T
+   * pick(List<? extends T>)}, if the capture of {@code ? extends T} is {@code ArrayList2<?>}, then
+   * the supertype {@code ArrayList<X[]>} of {@code ArrayList2<?>} must not be computed by
+   * substituting the wildcard for {@code X}.
+   */
+  @Test
+  public void testConstrainedTypeWithWildcardArgument()
+      throws NoSuchFieldException, NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation pick =
+        TypedOperation.forMethod(TypeInstantiatorTest.class.getDeclaredMethod("pick", List.class));
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(
+        (ClassOrInterfaceType)
+            Type.forType(
+                TypeInstantiatorTest.class.getDeclaredField("wildcardArrayLists").getGenericType()),
+        inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertNotNull("no instantiation of " + pick, instantiator.instantiate(pick));
+    }
   }
 
   /**
