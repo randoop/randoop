@@ -603,13 +603,13 @@ class LazyParameterBound extends ParameterBound {
 
   /**
    * Returns a substitution that is like the given one, but that maps to itself each type variable
-   * that occurs in {@code bound} and that the given substitution maps to a type other than a copy
-   * of the type variable. The given substitution has already been applied to {@code bound}, so each
-   * such type variable came from a type that the substitution maps another type variable to;
-   * applying the result to {@code bound} does not substitute for it again. For example, for {@code
-   * [T := U, U := Integer]}, the bound {@code T[]} becomes {@code U[]}, and {@code U} in it stands
-   * for itself, not for {@code Integer}. The other mappings remain available for comparisons, such
-   * as for the bounds of type variables.
+   * that occurs in {@code bound} and that the given substitution does not map to itself, as
+   * determined by {@link Substitution#mapsToItself(TypeVariable)}. The given substitution has
+   * already been applied to {@code bound}, so each such type variable came from a type that the
+   * substitution maps another type variable to; applying the result to {@code bound} does not
+   * substitute for it again. For example, for {@code [T := U, U := Integer]}, the bound {@code T[]}
+   * becomes {@code U[]}, and {@code U} in it stands for itself, not for {@code Integer}. The other
+   * mappings remain available for comparisons, such as for the bounds of type variables.
    *
    * <p>Does not examine the bounds of the type variables in {@code bound}.
    *
@@ -627,9 +627,11 @@ class LazyParameterBound extends ParameterBound {
     Substitution result = substitution;
     for (TypeVariable variable : bound.getTypeParameters()) {
       ReferenceType replacement = result.get(variable);
-      // A mapping to a copy of the type variable, with other bounds, does not change the copy
-      // again, so it is kept.
-      if (replacement != null && !replacement.equals(variable)) {
+      // Only a mapping of the type variable to itself is kept.  A mapping to a copy of the type
+      // variable with other bounds, which is equal to it, would replace the type variable in the
+      // bound, which can be another copy, by that copy:  for `T := U1` and `U := U2`, the bound
+      // `T[]` is `U1[]`, which must not become `U2[]`.
+      if (replacement != null && !result.mapsToItself(variable)) {
         result = result.withMapping(variable, variable);
       }
     }

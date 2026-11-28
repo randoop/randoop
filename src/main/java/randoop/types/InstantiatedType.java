@@ -422,8 +422,20 @@ public class InstantiatedType extends ParameterizedType {
             this.enclosingType.getInstantiatingSubstitution(otherInstType.enclosingType);
         // If no substitution is found, then the enclosing type is an instantiation by the test
         // above, though its bindings are not known; the type arguments are checked as before.
+        // That is sound only if the type arguments do not mention a type variable of the enclosing
+        // type:  Outer<? extends Number>.Inner<String> is not an instantiation of
+        // Outer<T>.Inner<T>, though String is an instantiation of T.
         if (enclosingSubstitution != null) {
           substitution = enclosingSubstitution;
+        } else {
+          List<TypeVariable> enclosingVariables = otherInstType.enclosingType.getTypeParameters();
+          for (TypeArgument otherTypeArg : otherInstType.argumentList) {
+            for (TypeVariable variable : otherTypeArg.getTypeParameters()) {
+              if (enclosingVariables.contains(variable)) {
+                return false;
+              }
+            }
+          }
         }
       }
       for (int i = 0; i < this.argumentList.size(); i++) {

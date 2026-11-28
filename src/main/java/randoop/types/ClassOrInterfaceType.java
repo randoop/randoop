@@ -588,7 +588,20 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // `class Child<U> extends Owner.Base<U[]>`, the superclass of Child<?> would be an array of a
     // wildcard.  The wildcards of an enclosing type are already captured by getSuperclass() and
     // getInterfaces(); see getSupertypeSubstitution().
-    ClassOrInterfaceType start = hasOwnWildcardArgument() ? applyCaptureConversion() : this;
+    ClassOrInterfaceType start;
+    if (this instanceof GenericClassType) {
+      // The supertypes of a GenericClassType are erased, as for raw Derived, so the search starts
+      // from its identity instantiation, whose supertypes are as declared:  for `Derived<D> extends
+      // Owner<String>.Base`, the supertype is Owner<String>.Base rather than Owner<T>.Base.
+      GenericClassType genericType = (GenericClassType) this;
+      InstantiatedType identity = new InstantiatedType(genericType, genericType.getTypeArguments());
+      identity.enclosingType = genericType.enclosingType;
+      start = identity;
+    } else if (hasOwnWildcardArgument()) {
+      start = applyCaptureConversion();
+    } else {
+      start = this;
+    }
     // Unlike getSupertypesStrict, this does not compute the supertypes of the result.
     Set<ClassOrInterfaceType> visited = new LinkedHashSet<>();
     Queue<ClassOrInterfaceType> worklist = new ArrayDeque<>(start.getImmediateSupertypes());

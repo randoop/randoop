@@ -395,6 +395,27 @@ public class Substitution {
   }
 
   /**
+   * Returns true if the given type mentions a type variable that occurs in a type that this
+   * substitution maps a different type variable to. Such a type variable stands for itself, even if
+   * this substitution instantiates no type parameter: for {@code CAP := U}, {@code U} is fixed.
+   *
+   * @param type a type
+   * @return true if {@code type} mentions a type variable that occurs in a replacement
+   */
+  boolean mentionsReplacementVariable(ReferenceType type) {
+    Set<TypeVariable> replacementVariables = getReplacementVariables();
+    if (replacementVariables.isEmpty()) {
+      return false;
+    }
+    for (TypeVariable variable : type.getTypeParameters()) {
+      if (replacementVariables.contains(variable)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Returns true if this substitution maps some type parameter to a different type. A type
    * parameter is a type variable declared by a class or method, such as {@code T} in {@code
    * List<T>}, as opposed to a capture variable.

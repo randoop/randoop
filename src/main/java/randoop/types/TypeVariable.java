@@ -551,11 +551,12 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * Returns a substitution that is like the given one, but that maps to itself each of the given
-   * type variables, other than this variable, that the given substitution maps to a type other than
-   * a copy of the type variable. Each such type variable occurs in a bound to which the given
-   * substitution has already been applied, so it came from a type that the substitution maps
-   * another type variable to; applying the result to the bound does not substitute for it again.
-   * This variable keeps its mapping, which is the type that might instantiate it.
+   * type variables, other than this variable, that the given substitution does not map to itself,
+   * as determined by {@link Substitution#mapsToItself(TypeVariable)}. Each such type variable
+   * occurs in a bound to which the given substitution has already been applied, so it came from a
+   * type that the substitution maps another type variable to; applying the result to the bound does
+   * not substitute for it again. This variable keeps its mapping, which is the type that might
+   * instantiate it.
    *
    * @param variables type variables that occur in a bound to which {@code substitution} has been
    *     applied
@@ -569,9 +570,9 @@ public abstract class TypeVariable extends ParameterType {
         continue;
       }
       ReferenceType replacement = result.get(variable);
-      // As in LazyParameterBound.withoutReplacingTypeVariablesOf, a mapping to a copy of the type
-      // variable, with other bounds, is kept.
-      if (replacement != null && !replacement.equals(variable)) {
+      // As in LazyParameterBound.withoutReplacingTypeVariablesOf, only a mapping of the type
+      // variable to itself is kept; a mapping to a copy of it with other bounds would replace it.
+      if (replacement != null && !result.mapsToItself(variable)) {
         result = result.withMapping(variable, variable);
       }
     }

@@ -254,6 +254,9 @@ public class TypeInstantiator {
       }
     } else if (goalType instanceof NonParameterizedType
         && goalType.isParameterized()
+        // No substitution makes Outer<X>.Inner equal to a goal with a wildcard owner type argument,
+        // such as Outer<?>.Inner.  Such a goal is handled below by assignability.
+        && !((NonParameterizedType) goalType).hasWildcardArgument()
         && outputType instanceof ClassOrInterfaceType
         && outputType.isGeneric()
         && outputType.runtimeClassIs(goalType.getRuntimeClass())) {
@@ -1061,6 +1064,17 @@ public class TypeInstantiator {
       return null;
     }
     ReferenceType boundType = ((ReferenceBound) bound).getBoundType();
+    if (boundType instanceof NonParameterizedType && boundType.isGeneric()) {
+      // A member class that declares no type parameters, of a generic type, such as
+      // Outer<U>.Inner.  Its type arguments are those of its enclosing types, so the enclosing type
+      // of the supertype of `type` that is of the bound's class determines `parameter`.
+      Substitution matching = type.getInstantiatingSubstitution(boundType);
+      if (matching == null) {
+        return null;
+      }
+      ReferenceType witness = matching.get(parameter);
+      return witness == null || witness.isGeneric() ? null : witness;
+    }
     if (!(boundType instanceof InstantiatedType) || !boundType.isGeneric()) {
       return null;
     }
@@ -1114,6 +1128,15 @@ public class TypeInstantiator {
         }
       }
     } else if (type.isArray()) {
+      // Arrays are covariant:  the arrays of the supertypes of a reference component type, such as
+      // Object[] for String[], are supertypes too.
+      Type componentType = ((ArrayType) type).getComponentType();
+      if (componentType.isReferenceType()) {
+        for (ReferenceType componentSupertype :
+            nonGenericSupertypes((ReferenceType) componentType)) {
+          result.add(ArrayType.ofComponentType(componentSupertype));
+        }
+      }
       result.add(JavaTypes.CLONEABLE_TYPE);
       result.add(JavaTypes.SERIALIZABLE_TYPE);
     }

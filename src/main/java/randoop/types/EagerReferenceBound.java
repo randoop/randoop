@@ -209,8 +209,11 @@ class EagerReferenceBound extends ReferenceBound {
       // substitution does not map X, and the substitution instantiates no type parameter, then, as
       // for a type variable bound above, that type variable stands for an unknown type.  An
       // argument type, such as `Outer<String>.Inner`, is within the bound if it, or one of its
-      // supertypes, instantiates the bound.
+      // supertypes, instantiates the bound.  A type variable that the substitution put in the owner
+      // type, as U for `Outer<CAP>.Inner` with `CAP := U`, stands for itself, so the fallback does
+      // not apply.
       if (!subst.instantiatesTypeParameters()
+          && !subst.mentionsReplacementVariable(thisBoundType)
           && thisBoundType.isGeneric()
           && argType instanceof ClassOrInterfaceType) {
         for (ClassOrInterfaceType supertype :
@@ -238,8 +241,12 @@ class EagerReferenceBound extends ReferenceBound {
         // As for a type variable bound above, a type parameter in the bound that is fixed, such as
         // a type parameter of an enclosing class, stands for itself:  for `<T extends List<E>>`
         // declared in `Outer<E>`, List<String> is not known to be a List<E>.  The comparison below
-        // would accept String as an instantiation of E.
-        if (subst.instantiatesTypeParameters()) {
+        // would accept String as an instantiation of E.  Likewise, a type variable that the
+        // substitution put in the bound stands for itself, even if the substitution maps only
+        // capture variables:  for `List<CAP>` with `CAP := List<E>`, List<String> is not known to
+        // be a List<E>.
+        if (subst.instantiatesTypeParameters()
+            || subst.mentionsReplacementVariable(thisBoundType)) {
           Substitution completeSubstitution =
               subst.extendWithIdentity(thisBoundType.getTypeParameters());
           if (hasFixedTypeParameter(thisBoundType, completeSubstitution)) {

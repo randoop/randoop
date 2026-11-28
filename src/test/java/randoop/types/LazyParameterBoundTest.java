@@ -314,13 +314,17 @@ public class LazyParameterBoundTest {
   }
 
   /**
-   * A type parameter whose bound is an array of a type parameter that is bounded by another.
+   * A class with a field whose type is an array of a type parameter that is bounded by another.
+   * (Java does not permit an array type as the bound of a type parameter.)
    *
    * @param <F> the bound of {@code T}
-   * @param <T> the component type of the bound of {@code A}
-   * @param <A> the type parameter whose bound is {@code T[]}
+   * @param <T> the component type of the field
    */
-  static class ArrayOfBoundedVariable<F, T extends F, A extends T[]> {}
+  static class ArrayOfBoundedVariable<F, T extends F> {
+    /** A field of type {@code T[]}. */
+    @SuppressWarnings("UnusedVariable") // the field is read reflectively
+    T[] array;
+  }
 
   /**
    * A class whose type parameter is bounded by {@code CharSequence}.
@@ -334,11 +338,13 @@ public class LazyParameterBoundTest {
    * not the substituted bound of the type variable that it replaces.
    */
   @Test
-  public void testLowerBoundKeepsBoundOfReplacementVariable() {
+  public void testLowerBoundKeepsBoundOfReplacementVariable() throws NoSuchFieldException {
     java.lang.reflect.TypeVariable<?>[] parameters =
         ArrayOfBoundedVariable.class.getTypeParameters();
     // T[]
-    LazyParameterBound bound = new LazyParameterBound(parameters[2].getBounds()[0]);
+    LazyParameterBound bound =
+        new LazyParameterBound(
+            ArrayOfBoundedVariable.class.getDeclaredField("array").getGenericType());
     TypeVariable f = TypeVariable.forType(parameters[0]);
     TypeVariable t = TypeVariable.forType(parameters[1]);
     TypeVariable e = TypeVariable.forType(CharSequenceBounded.class.getTypeParameters()[0]);
