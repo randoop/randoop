@@ -493,7 +493,10 @@ public class InstantiatedType extends ParameterizedType {
         }
         return substitution;
       }
-      return null;
+      // The goal type is a member class that this type instantiates through a supertype, as
+      // Child<C> extends Outer<Integer>.Parent<String> instantiates Outer<X>.Parent<Y>.  The
+      // superclass method matched the goal type against that supertype.
+      return substitution;
     }
     // TODO: Why is this test so late, after expensive computation?
     if (goalType instanceof GenericClassType) {

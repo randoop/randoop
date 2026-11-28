@@ -241,6 +241,12 @@ class LazyParameterBound extends ParameterBound {
         } else {
           instantiatedType.enclosingType = (ClassOrInterfaceType) ownerType;
         }
+      } else if (reflectiveOwner instanceof Class
+          && !java.lang.reflect.Modifier.isStatic(
+              ((Class<?>) parameterizedType.getRawType()).getModifiers())) {
+        // The owner of a member class of a non-generic class, as in Plain.Inner<T>, is a Class.
+        // Use its declaration as the enclosing type, as ParameterizedType.forType does.
+        instantiatedType.enclosingType = ClassOrInterfaceType.forClass((Class<?>) reflectiveOwner);
       }
       return TypeArgument.forType(instantiatedType);
     }
@@ -457,8 +463,10 @@ class LazyParameterBound extends ParameterBound {
   public boolean isLowerBound(Type argType, Substitution substitution) {
     if (isNonGenericMemberClass(boundType) && getTypeParameterList().isEmpty()) {
       // The bound has no type variable, so no substitution changes it.  Its enclosing type is the
-      // owner type, such as Outer<String>.
-      return ReferenceType.forType(boundType).isSubtypeOfOrEqualTo(argType);
+      // owner type, such as Outer<String>.  Compare it as an eager bound does, which compares the
+      // enclosing types by containment.
+      return new EagerReferenceBound(ReferenceType.forType(boundType))
+          .isLowerBound(argType, substitution);
     }
     ParameterBound b = substituteWithUnknowns(substitution);
     return b != null && b.isLowerBound(argType, substitution);
@@ -489,8 +497,10 @@ class LazyParameterBound extends ParameterBound {
     if (isNonGenericMemberClass(boundType) && getTypeParameterList().isEmpty()) {
       // The bound has no type variable, so no substitution changes it.  Its enclosing type is the
       // owner type, such as Outer<String>.  If the owner type has a type variable, as in
-      // Outer<K>.Inner, then the substitution is applied to it below.
-      return argType.isSubtypeOfOrEqualTo(ReferenceType.forType(boundType));
+      // Outer<K>.Inner, then the substitution is applied to it below.  Compare it as an eager
+      // bound does, which compares the enclosing types by containment.
+      return new EagerReferenceBound(ReferenceType.forType(boundType))
+          .isUpperBound(argType, substitution);
     }
     ParameterBound b = substituteWithUnknowns(substitution);
     return b != null && b.isUpperBound(argType, substitution);
