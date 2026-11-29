@@ -335,7 +335,8 @@ public class InstantiatedType extends ParameterizedType {
         return true;
       }
     }
-    return false;
+    // The enclosing type can have a capture variable, as in the capture of Outer<?>.Inner<Integer>.
+    return super.hasCaptureVariable();
   }
 
   @Override
@@ -487,56 +488,50 @@ public class InstantiatedType extends ParameterizedType {
     if (substitution == null) {
       return null;
     }
-    if (goalType instanceof InstantiatedType) {
-      InstantiatedType otherInstType = (InstantiatedType) goalType;
-      if (this.getGenericClassType().equals(otherInstType.getGenericClassType())) {
-        for (int i = 0; i < this.argumentList.size(); i++) {
-          TypeArgument thisTArg = this.argumentList.get(i);
-          TypeArgument otherTArg = otherInstType.argumentList.get(i);
-          if (!otherTArg.isGeneric()) {
-            // A type argument with no type variables binds none, so it must match exactly.
-            if (!thisTArg.equals(otherTArg)) {
-              return null;
-            }
-            continue;
-          }
-          Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
-          // The substitutions conflict if they map a type variable to different types, as for
-          // Pair<String, Integer> and Pair<K, K>, or as for an enclosing type and a type argument
-          // that map a type variable differently, as for Outer<String>.Inner<Integer> and
-          // Outer<U>.Inner<U>.  Then no substitution instantiates the goal.
-          if (subst == null || !substitution.isConsistentWith(subst)) {
-            return null;
-          }
-          try {
-            substitution = substitution.extend(subst);
-          } catch (IllegalArgumentException e) {
-            // The bindings map a type variable to distinct types, as for
-            // Outer<String>.GenericInner<Integer> and Outer<X>.GenericInner<X>.
-            return null;
-          }
-        }
-        return substitution;
-      }
-      // This type's class is a proper subclass of the class of a member class goal type, as for
-      // Derived<Integer> and Outer<String>.Base<X>, where Derived<D> extends Outer<String>.Base<D>.
-      // ClassOrInterfaceType.getInstantiatingSubstitution has matched the supertype of this type
-      // that is of the goal type's class, including its own type arguments, so its result is
-      // complete.  It is null if that class is not a superclass of this type's class.
-      if (otherInstType.isMemberClass()) {
-        return substitution;
-      }
-      return null;
-    }
-    // TODO: Why is this test so late, after expensive computation?
-    // A generic NonParameterizedType goal is a member class of a generic class, such as
-    // Outer<X>.Base.  The superclass method has matched the enclosing type of the supertype of this
-    // type that is of the goal's class, as for Outer<String>.Child<Integer> where Child<U> extends
-    // Base, and returned null if it does not match.
-    if (goalType instanceof GenericClassType || goalType instanceof NonParameterizedType) {
+    // For any other goal type, super.getInstantiatingSubstitution has matched the goal type against
+    // this type or a supertype of this type, and returned null if it does not match.  For example:
+    //  * A GenericClassType goal.
+    //  * A member class goal type of a superclass of this type's class, as for Derived<Integer> and
+    //    Outer<String>.Base<X>, where Derived<D> extends Outer<String>.Base<D>.  The superclass
+    //    method has matched the supertype of this type that is of the goal type's class, including
+    //    its own type arguments, so its result is complete.
+    //  * A generic NonParameterizedType goal, which is a member class of a generic class, such as
+    //    Outer<X>.Base.  The superclass method has matched the enclosing type of the supertype of
+    //    this type that is of the goal's class, as for Outer<String>.Child<Integer> where Child<U>
+    //    extends Base.
+    if (!(goalType instanceof InstantiatedType)
+        || !this.getGenericClassType()
+            .equals(((InstantiatedType) goalType).getGenericClassType())) {
       return substitution;
     }
-    return null;
+    InstantiatedType otherInstType = (InstantiatedType) goalType;
+    for (int i = 0; i < this.argumentList.size(); i++) {
+      TypeArgument thisTArg = this.argumentList.get(i);
+      TypeArgument otherTArg = otherInstType.argumentList.get(i);
+      if (!otherTArg.isGeneric()) {
+        // A type argument with no type variables binds none, so it must match exactly.
+        if (!thisTArg.equals(otherTArg)) {
+          return null;
+        }
+        continue;
+      }
+      Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
+      // The substitutions conflict if they map a type variable to different types, as for
+      // Pair<String, Integer> and Pair<K, K>, or as for an enclosing type and a type argument that
+      // map a type variable differently, as for Outer<String>.Inner<Integer> and
+      // Outer<U>.Inner<U>.  Then no substitution instantiates the goal.
+      if (subst == null || !substitution.isConsistentWith(subst)) {
+        return null;
+      }
+      try {
+        substitution = substitution.extend(subst);
+      } catch (IllegalArgumentException e) {
+        // The bindings map a type variable to distinct types, as for
+        // Outer<String>.GenericInner<Integer> and Outer<X>.GenericInner<X>.
+        return null;
+      }
+    }
+    return substitution;
   }
 
   @Override

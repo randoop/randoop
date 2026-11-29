@@ -124,21 +124,38 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   }
 
   /**
-   * Returns the list of direct interfaces for this class.
+   * Returns the list of direct interfaces for this class. For a member class, such as {@code
+   * Outer<Integer>.Inner}, the interfaces are instantiated by the type arguments of the enclosing
+   * types.
    *
    * @return the list of direct interfaces for this class or interface type
    */
   private List<ClassOrInterfaceType> getGenericInterfaces() {
+    return CollectionsPlume.mapList(this::forSupertype, runtimeType.getGenericInterfaces());
+  }
+
+  /**
+   * Returns the Randoop type for the given direct supertype of this type's class. For a member
+   * class, such as {@code Outer<Integer>.Inner}, the supertype is instantiated by the type
+   * arguments of the enclosing types; see {@link #getSupertypeSubstitution()}. If there are no such
+   * type arguments, as for {@code Outer<T>.Inner} in generic form, the result is the type that
+   * {@link ClassOrInterfaceType#forType} returns.
+   *
+   * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
+   *     or {@code getGenericInterfaces()}
+   * @return the Randoop type for {@code supertype}
+   */
+  private ClassOrInterfaceType forSupertype(java.lang.reflect.Type supertype) {
+    ClassOrInterfaceType result = forType(supertype);
     if (!isMemberClass()) {
-      return CollectionsPlume.mapList(
-          ClassOrInterfaceType::forType, runtimeType.getGenericInterfaces());
+      return result;
     }
     // For a member class such as Outer<String>.Inner, substitute the type arguments of the
     // enclosing types.
     Substitution substitution = getSupertypeSubstitution();
-    return CollectionsPlume.mapList(
-        (java.lang.reflect.Type type) -> forType(type).substitute(substitution),
-        runtimeType.getGenericInterfaces());
+    // Substituting even an empty substitution can change the representation of a generic-form
+    // enclosing type, making the result unequal to the canonical type.
+    return substitution.isEmpty() ? result : result.substitute(substitution);
   }
 
   @Override
@@ -172,7 +189,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   }
 
   @Override
-  public ClassOrInterfaceType getSuperclass() {
+  public @Nullable ClassOrInterfaceType getSuperclass() {
     if (this.isRawtype()) {
       Class<?> superclass = this.runtimeType.getSuperclass();
       if (superclass == null) {
@@ -187,11 +204,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
       // For a member class such as Outer<String>.Sub, whose superclass is Outer<T>.Base,
       // substitute the type arguments of the enclosing types.
-      if (supertype == null) {
-        return null;
-      }
-      ClassOrInterfaceType result = forType(supertype);
-      return isMemberClass() ? result.substitute(getSupertypeSubstitution()) : result;
+      return supertype == null ? null : forSupertype(supertype);
     }
   }
 
