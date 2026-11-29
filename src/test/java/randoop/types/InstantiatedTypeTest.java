@@ -8,6 +8,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import org.junit.Test;
 
@@ -341,5 +342,38 @@ public class InstantiatedTypeTest {
     ClassOrInterfaceType stringListArrayList = fieldType("stringListArrayList");
     assertEquals(stringListArrayList, type.getSuperclass());
     assertTrue(type.isSubtypeOfOrEqualTo(stringListArrayList));
+  }
+
+  /**
+   * A map whose keys have its type parameter's type and whose values are a static nested class.
+   *
+   * @param <X> the key type
+   */
+  @SuppressWarnings("serial")
+  private static class StaticNestedValues<X> extends HashMap<X, StaticNestedValues.Value> {
+    /** A static nested class of a generic class. */
+    private static class Value {}
+  }
+
+  /** A field whose type has a wildcard argument and a superclass with a static nested class. */
+  @SuppressWarnings("unused")
+  private static StaticNestedValues<?> wildcardStaticNestedValues;
+
+  /** A field whose type is {@code HashMap<?, StaticNestedValues.Value>}. */
+  @SuppressWarnings("unused")
+  private static HashMap<?, StaticNestedValues.Value> wildcardStaticNestedHashMap;
+
+  /**
+   * Tests the superclass of {@code StaticNestedValues<?>}, where {@code StaticNestedValues<X>
+   * extends HashMap<X, StaticNestedValues.Value>}. The type argument {@code
+   * StaticNestedValues.Value} does not mention {@code X}, because {@code Value} is a static nested
+   * class, so the superclass is {@code HashMap<?, StaticNestedValues.Value>}.
+   */
+  @Test
+  public void superclassWithStaticNestedClassTest() throws NoSuchFieldException {
+    ClassOrInterfaceType type = fieldType("wildcardStaticNestedValues");
+    ClassOrInterfaceType wildcardStaticNestedHashMap = fieldType("wildcardStaticNestedHashMap");
+    assertEquals(wildcardStaticNestedHashMap, type.getSuperclass());
+    assertTrue(type.isSubtypeOfOrEqualTo(wildcardStaticNestedHashMap));
   }
 }

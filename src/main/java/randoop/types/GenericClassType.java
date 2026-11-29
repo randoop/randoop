@@ -215,6 +215,12 @@ public class GenericClassType extends ParameterizedType {
    * {@code ArrayList<X[]>} and {@code X}, returns {@code ArrayList<?>}; for {@code Map<X, List<X>>}
    * and {@code X}, returns {@code Map<X, ?>}.
    *
+   * <p>The unbounded {@code ?} over-approximates the argument: Java's upward projection keeps a
+   * bound. For example, for {@code C<X> extends ArrayList<? extends X>}, the superclass of {@code
+   * C<? extends Number>} is computed as {@code ArrayList<?>}, not {@code ArrayList<? extends
+   * Number>}, so {@code C<? extends Number>} is not considered a subtype of {@code ArrayList<?
+   * extends Number>}.
+   *
    * @param type a class or interface type
    * @param variables type variables that a substitution maps to wildcards
    * @return {@code type}, with {@code ?} for each type argument that mentions but is not one of
@@ -323,7 +329,7 @@ public class GenericClassType extends ParameterizedType {
           }
         }
       }
-      return classType.enclosingType != null && mentionsAny(classType.enclosingType, variables);
+      return classType.isMemberClass() && mentionsAny(classType.enclosingType, variables);
     }
     return !Collections.disjoint(type.getTypeParameters(), variables);
   }
