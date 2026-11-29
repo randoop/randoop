@@ -788,11 +788,11 @@ public class TypeInstantiator {
       int searchIndex,
       TypeVariable typeParameter) {
     if (!(inputType instanceof InstantiatedType)) {
-      return Collections.emptyList();
+      return new ArrayList<>();
     }
     TypeArgument inputArgument = ((InstantiatedType) inputType).getTypeArguments().get(searchIndex);
     if (!(inputArgument instanceof ReferenceArgument)) {
-      return Collections.emptyList();
+      return new ArrayList<>();
     }
     ReferenceType argumentType = ((ReferenceArgument) inputArgument).getReferenceType();
     List<ReferenceType> result = new ArrayList<>();
