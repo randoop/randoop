@@ -29,7 +29,11 @@ import randoop.reflection.OmitMethodsPredicate;
 import randoop.reflection.OperationExtractor;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
+import randoop.test.Check;
 import randoop.test.DummyCheckGenerator;
+import randoop.test.ErrorRevealingChecks;
+import randoop.test.TestCheckGenerator;
+import randoop.test.TestChecks;
 import randoop.types.ClassOrInterfaceType;
 import randoop.util.Randomness;
 
@@ -497,6 +501,69 @@ public class ClearComponentsTest {
     assertTrue(afterStep.containsAll(seeds));
     for (Sequence s : added) {
       assertFalse(afterStep.contains(s));
+    }
+  }
+
+  /**
+   * After a clear, a sequence that was output as a regression test before the clear is output again
+   * if it now reveals a failure, but only once.
+   */
+  @Test
+  public void regressionSequenceIsOutputAsErrorOnceAfterClear() throws Exception {
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
+    gen.setTestPredicate(eSeq -> true);
+    gen.limits.attempted_limit = 100;
+
+    gen.createAndClassifySequences();
+    assertTrue(gen.outErrorSeqs.isEmpty());
+    Set<Sequence> regressionBeforeClear = new HashSet<>();
+    for (ExecutableSequence eSeq : gen.outRegressionSeqs) {
+      regressionBeforeClear.add(eSeq.sequence);
+    }
+    assertFalse(regressionBeforeClear.isEmpty());
+    int numRegression = gen.outRegressionSeqs.size();
+
+    // From now on, every sequence reveals a failure.
+    gen.setTestCheckGenerator(new FailingCheckGenerator());
+    gen.clearComponents();
+    gen.limits.attempted_limit = 1100;
+    gen.createAndClassifySequences();
+    assertEquals(numRegression, gen.outRegressionSeqs.size());
+    Set<Sequence> errorAfterClear = new HashSet<>();
+    for (ExecutableSequence eSeq : gen.outErrorSeqs) {
+      errorAfterClear.add(eSeq.sequence);
+    }
+    Set<Sequence> regressionThenError = new HashSet<>(errorAfterClear);
+    regressionThenError.retainAll(regressionBeforeClear);
+    assertFalse(regressionThenError.isEmpty());
+
+    gen.clearComponents();
+    for (int i = 0; i < 1000; i++) {
+      ExecutableSequence eSeq = gen.step();
+      if (eSeq != null) {
+        assertFalse(errorAfterClear.contains(eSeq.sequence));
+      }
+    }
+  }
+
+  /** A check generator whose checks indicate that every sequence reveals a failure. */
+  private static class FailingCheckGenerator extends TestCheckGenerator {
+    @Override
+    public TestChecks<?> generateTestChecks(ExecutableSequence eseq) {
+      return new ErrorRevealingChecks(
+          new Check() {
+            @Override
+            public String toCodeStringPreStatement() {
+              return "";
+            }
+
+            @Override
+            public String toCodeStringPostStatement() {
+              return "org.junit.Assert.fail();";
+            }
+          });
     }
   }
 

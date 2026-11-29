@@ -657,16 +657,19 @@ public class ForwardGenerator extends AbstractGenerator {
   }
 
   /**
-   * If debugging is enabled, adds the string corresponding to the given sequence to the end of the
-   * list {@link #allsequencesAsCode}. That list is intended to mirror the set {@link
-   * #sequencesSinceClear}, but stores strings instead of Sequences.
+   * If {@link GenInputsAbstract#debug_checks} is set, moves the given sequence to the end of {@link
+   * #allsequencesAsCode} and {@link #allsequencesAsList}, adding it if absent. Those lists are
+   * intended to mirror the set {@link #sequencesSinceClear}.
    *
-   * @param newSequence the sequence to add
+   * @param newSequence the sequence that was added to {@code sequencesSinceClear}
    */
   private void randoopConsistencyTest2(Sequence newSequence) {
     // Testing code.
     if (GenInputsAbstract.debug_checks) {
-      this.allsequencesAsCode.add(newSequence.toCodeString());
+      String code = newSequence.toCodeString();
+      this.allsequencesAsCode.remove(code);
+      this.allsequencesAsList.remove(newSequence);
+      this.allsequencesAsCode.add(code);
       this.allsequencesAsList.add(newSequence);
     }
   }
