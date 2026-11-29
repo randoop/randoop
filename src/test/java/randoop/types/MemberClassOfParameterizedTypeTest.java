@@ -1,8 +1,11 @@
 package randoop.types;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import org.junit.Test;
 
@@ -24,6 +27,9 @@ public class MemberClassOfParameterizedTypeTest {
 
     /** Another non-generic member class of a generic class. */
     class Other {}
+
+    /** A non-generic member class of a generic class, whose superclass is a member class. */
+    class InnerSub extends Inner {}
   }
 
   /**
@@ -42,10 +48,26 @@ public class MemberClassOfParameterizedTypeTest {
     }
   }
 
+  /** A non-generic subclass of a member class of a parameterized type. */
+  static class NonGenericSub extends Outer<String>.Inner {
+    /**
+     * Creates a NonGenericSub.
+     *
+     * @param outer an enclosing instance for the superclass
+     */
+    NonGenericSub(Outer<String> outer) {
+      outer.super();
+    }
+  }
+
   /** Methods whose return types are used in the tests. */
   @SuppressWarnings("unused")
   abstract static class TypeHolder {
     abstract Outer<String>.Inner innerType();
+
+    abstract Outer<Integer>.Inner integerInnerType();
+
+    abstract Outer<? extends CharSequence>.Inner wildcardInnerType();
 
     abstract Outer<String>.Other otherType();
 
@@ -140,5 +162,60 @@ public class MemberClassOfParameterizedTypeTest {
     assertFalse(new EagerReferenceBound(integerList).isLowerBound(inner, empty));
     assertFalse(new EagerReferenceBound(inner).isUpperBound(integerList, empty));
     assertFalse(integerList.isSubtypeOfOrEqualTo(inner));
+  }
+
+  @Test
+  public void testSuperclassOfGenericFormMemberClass() {
+    ClassOrInterfaceType innerSub = ClassOrInterfaceType.forClass(Outer.InnerSub.class);
+    ClassOrInterfaceType inner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+
+    assertEquals(inner, innerSub.getSuperclass());
+    assertTrue(innerSub.isSubtypeOfOrEqualTo(inner));
+  }
+
+  /**
+   * {@code Outer<String>.Inner} is a subtype of {@code Outer<? extends CharSequence>.Inner}, as
+   * {@code Outer<String>} is a subtype of {@code Outer<? extends CharSequence>}.
+   */
+  @Test
+  public void testMemberClassOfParameterizedTypeSubtypeOfWildcard() throws NoSuchMethodException {
+    ReferenceType inner = returnType("innerType");
+    ReferenceType wildcardInner = returnType("wildcardInnerType");
+    assertTrue(inner.isSubtypeOfOrEqualTo(wildcardInner));
+    assertFalse(wildcardInner.isSubtypeOfOrEqualTo(inner));
+    assertFalse(returnType("integerInnerType").isSubtypeOfOrEqualTo(wildcardInner));
+
+    Substitution empty = new Substitution();
+    assertTrue(new EagerReferenceBound(wildcardInner).isUpperBound(inner, empty));
+    assertTrue(new EagerReferenceBound(inner).isLowerBound(wildcardInner, empty));
+  }
+
+  /**
+   * A subclass of {@code Outer<String>.Inner} has a substitution that instantiates the generic form
+   * {@code Outer<T>.Inner}, and it is a subtype of each type that {@code Outer<String>.Inner} is a
+   * subtype of.
+   */
+  @Test
+  public void testSubclassOfMemberClassOfParameterizedType() throws NoSuchMethodException {
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable outerParameter = genericInner.getTypeParameters().get(0);
+    ReferenceType wildcardInner = returnType("wildcardInnerType");
+    ReferenceType integerInner = returnType("integerInnerType");
+    List<ClassOrInterfaceType> subclasses =
+        Arrays.asList(
+            // a class that is not a member class
+            ClassOrInterfaceType.forClass(NonGenericSub.class),
+            // Sub<Integer>, an InstantiatedType
+            (ClassOrInterfaceType) returnType("subType"),
+            // Outer<String>.InnerSub, a member class of the same class as the goal type
+            memberOfOuterOfString(Outer.InnerSub.class));
+    for (ClassOrInterfaceType subclass : subclasses) {
+      Substitution substitution = subclass.getInstantiatingSubstitution(genericInner);
+      assertNotNull(subclass.toString(), substitution);
+      assertEquals(subclass.toString(), JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+      assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(genericInner));
+      assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(wildcardInner));
+      assertFalse(subclass.toString(), subclass.isSubtypeOfOrEqualTo(integerInner));
+    }
   }
 }
