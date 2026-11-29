@@ -178,7 +178,9 @@ class WildcardType extends ParameterType {
    *   <li>{@code ? super T} contains {@code ? super S} if {@code T} is a subtype of {@code S}
    * </ul>
    *
-   * A {@code ? super T} wildcard contains no upper-bounded wildcard, including {@code ?}.
+   * A {@code ? super T} wildcard contains no upper-bounded wildcard, such as {@code ?} or {@code ?
+   * extends Object}. For example, {@code Comparator<?>} is not a subtype of {@code Comparator<?
+   * super String>}.
    *
    * <p>A {@link LazyParameterBound}, which cannot be compared directly, is first converted to the
    * equivalent {@link ReferenceBound}.
@@ -207,6 +209,32 @@ class WildcardType extends ParameterType {
     } else {
       return thisBound.isSubtypeOfOrEqualTo(otherBound);
     }
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>This wildcard instantiates a wildcard of the same kind, upper or lower bounded, if the bound
+   * type of this wildcard instantiates the bound type of the other. For example, {@code ? super
+   * String} instantiates {@code ? super T} by the substitution that maps {@code T} to {@code
+   * String}.
+   */
+  @Override
+  public @Nullable Substitution getInstantiatingSubstitution(ReferenceType goalType) {
+    if (goalType instanceof WildcardType) {
+      WildcardType goalWildcard = (WildcardType) goalType;
+      if (this.hasUpperBound == goalWildcard.hasUpperBound
+          && this.getTypeBound() instanceof ReferenceBound
+          && goalWildcard.getTypeBound() instanceof ReferenceBound) {
+        ReferenceType boundType = ((ReferenceBound) this.getTypeBound()).getBoundType();
+        ReferenceType goalBoundType = ((ReferenceBound) goalWildcard.getTypeBound()).getBoundType();
+        if (!goalBoundType.isGeneric()) {
+          return boundType.equals(goalBoundType) ? new Substitution() : null;
+        }
+        return boundType.getInstantiatingSubstitution(goalBoundType);
+      }
+    }
+    return super.getInstantiatingSubstitution(goalType);
   }
 
   @Override
