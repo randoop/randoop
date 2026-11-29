@@ -208,12 +208,19 @@ public class InstantiationTest {
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
     getOperations(model, classOperations, inputTypes);
 
+    // WildcardBoundBuilder<ConcreteWildcardBoundBuilder>
+    InstantiatedType expectedType =
+        GenericClassType.forClass(WildcardBoundBuilder.class)
+            .instantiate(ClassOrInterfaceType.forClass(ConcreteWildcardBoundBuilder.class));
     boolean foundCreate = false;
     for (TypedOperation operation : classOperations) {
       if (operation.getName().endsWith(".create")
           && ((TypedClassOperation) operation).getDeclaringType().getRuntimeClass()
               == WildcardBoundBuilder.class) {
         foundCreate = true;
+        // The receiver and return types are specialized, not erased.
+        assertEquals(expectedType, operation.getInputTypes().get(0));
+        assertEquals(expectedType, operation.getOutputType());
       }
     }
     assertTrue("should instantiate WildcardBoundBuilder.create", foundCreate);
@@ -345,6 +352,10 @@ public class InstantiationTest {
     TypedClassOperation instance = instantiator.instantiate(max);
     assertNotNull("instantiation failed for " + max, instance);
     assertEquals(JavaTypes.STRING_TYPE, instance.getOutputType());
+    // The capture variable for the wildcard is instantiated, too.
+    assertEquals(
+        GenericClassType.forClass(Collection.class).instantiate(JavaTypes.STRING_TYPE),
+        instance.getInputTypes().get(0));
   }
 
   /**
@@ -557,7 +568,11 @@ public class InstantiationTest {
    * @param <E> the type parameter of the enclosing type
    * @param inner an inner object
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <E> void innerParameter(Outer<E>.Inner inner) {}
 
   /**
@@ -628,7 +643,11 @@ public class InstantiationTest {
    * @param inner an inner object
    * @param values a list
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <E> void pair(Outer<E>.Inner inner, List<E> values) {}
 
   /**
@@ -667,7 +686,11 @@ public class InstantiationTest {
    * @param <T> the type parameter
    * @param outer an outer object
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <T extends Outer<String>> void boundedByOuter(T outer) {}
 
   /**
@@ -691,7 +714,7 @@ public class InstantiationTest {
   /**
    * Returns {@code MemberTypeOuter<typeArgument>.Inner}.
    *
-   * @param typeArgument the type argument of the enclosing type
+   * @param typeArgument a type argument for the enclosing type
    * @return the member type {@code MemberTypeOuter<typeArgument>.Inner}
    */
   private static ClassOrInterfaceType memberInnerType(ReferenceType typeArgument) {
@@ -841,7 +864,11 @@ public class InstantiationTest {
    * @param <T> the type parameter
    * @param base a base object
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <T> void consumeBase(OwnerA.Base<T> base) {}
 
   /**
@@ -869,7 +896,7 @@ public class InstantiationTest {
   /**
    * Returns {@code Outer<typeArgument>.Inner}.
    *
-   * @param typeArgument the type argument of the enclosing type
+   * @param typeArgument a type argument for the enclosing type
    * @return the member type {@code Outer<typeArgument>.Inner}
    */
   private static ClassOrInterfaceType outerInnerType(ReferenceType typeArgument) {
@@ -883,7 +910,11 @@ public class InstantiationTest {
    *
    * @param inner an inner object
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static void wildcardOwner(Outer<?>.Inner inner) {}
 
   /**
@@ -925,7 +956,11 @@ public class InstantiationTest {
    * @param <T> the type parameter
    * @param t a value
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <T extends Marker<T>> void marked(T t) {}
 
   /**
