@@ -268,35 +268,13 @@ class LazyParameterBound extends ParameterBound {
       java.lang.reflect.Type[] lowerBounds = wildcardType.getLowerBounds();
       if (lowerBounds.length > 0) {
         assert lowerBounds.length == 1 : "a wildcard is defined by the JLS to only have one bound";
-        java.lang.reflect.Type lowerBound = lowerBounds[0];
-        ParameterBound bound;
-        if (lowerBound instanceof java.lang.reflect.TypeVariable) {
-          // Null if the substitution maps the variable to itself, as completeSubstitution does.
-          ReferenceType boundType = replacement(lowerBound, substitution);
-          if (boundType != null) {
-            bound = forType(boundType);
-          } else if (substitution.get(lowerBound) != null) {
-            // The substitution maps the variable to itself, so the variable stands for itself, but
-            // the substitution can change its bounds, as for `U extends Map<K, List<U>>` when it
-            // also maps K.
-            bound = forType(TypeVariable.forType(lowerBound).substitute(substitution));
-          } else {
-            // As for a type variable that is a type argument, the substitution can change the
-            // bounds of the type variable, as for `V extends U` when it maps U, as the upper-bound
-            // case below also does.
-            bound = new LazyParameterBound(lowerBound).substitute(substitution);
-          }
-        } else {
-          bound = forType(new HashSet<>(0), lowerBound).substitute(substitution);
-        }
-
+        ParameterBound bound = substituteWildcardBound(lowerBounds[0], substitution);
         return new WildcardArgument(new WildcardType(bound, false));
       }
       // a wildcard always has an upper bound
-      assert wildcardType.getUpperBounds().length == 1
-          : "a wildcard is defined by the JLS to only have one bound";
-      ParameterBound bound = forTypes(new HashSet<>(0), wildcardType.getUpperBounds());
-      bound = bound.substitute(substitution);
+      java.lang.reflect.Type[] upperBounds = wildcardType.getUpperBounds();
+      assert upperBounds.length == 1 : "a wildcard is defined by the JLS to only have one bound";
+      ParameterBound bound = substituteWildcardBound(upperBounds[0], substitution);
       return new WildcardArgument(new WildcardType(bound, true));
     }
 
@@ -400,6 +378,42 @@ class LazyParameterBound extends ParameterBound {
     java.lang.reflect.Type reflectOwner = type.getOwnerType();
     return reflectOwner instanceof ParameterizedType
         && TypeVariable.areIdentical(owner, ClassOrInterfaceType.forType(reflectOwner));
+  }
+
+  /**
+   * Applies a substitution to the bound of a wildcard that occurs in a type argument of a
+   * parameterized type bound, as in {@code Comparable<? extends T>}.
+   *
+   * <p>A bound that is a type variable becomes its {@link #replacement(java.lang.reflect.Type,
+   * Substitution) replacement}, if any. In particular, a type variable that {@code substitution}
+   * maps to itself without changing its bounds remains the same object, rather than becoming a new
+   * copy: comparisons such as {@link TypeVariable#isIdenticalTo(TypeVariable)} recur through bounds
+   * such as {@code T extends Comparable<? extends T>} and terminate only if they reach the same
+   * objects again.
+   *
+   * @param boundType the reflection type of a wildcard's upper or lower bound
+   * @param substitution a type substitution
+   * @return the bound with {@code substitution} applied
+   */
+  private static ParameterBound substituteWildcardBound(
+      java.lang.reflect.Type boundType, Substitution substitution) {
+    if (boundType instanceof java.lang.reflect.TypeVariable) {
+      // Null if the substitution maps the variable to itself, as completeSubstitution does.
+      ReferenceType type = replacement(boundType, substitution);
+      if (type != null) {
+        return forType(type);
+      }
+      if (substitution.get(boundType) != null) {
+        // The substitution maps the variable to itself, so the variable stands for itself, but the
+        // substitution can change its bounds, as for `U extends Map<K, List<U>>` when it also maps
+        // K.
+        return forType(TypeVariable.forType(boundType).substitute(substitution));
+      }
+      // As for a type variable that is a type argument, the substitution can change the bounds of
+      // the type variable, as for `V extends U` when it maps U.
+      return new LazyParameterBound(boundType).substitute(substitution);
+    }
+    return forType(new HashSet<>(0), boundType).substitute(substitution);
   }
 
   /**
