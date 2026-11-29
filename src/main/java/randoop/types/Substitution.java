@@ -325,8 +325,8 @@ public class Substitution {
    * substitution instantiates, such as a sibling of a type parameter that is being instantiated.
    * Every other type variable, such as a type parameter of an enclosing class, stands for itself.
    *
-   * <p>Here, as in {@link #getReplacementVariables()} and {@link #getInstantiatedDeclarations()},
-   * a type variable maps to itself if it maps to an equal type variable, which can be a copy of it
+   * <p>Here, as in {@link #getReplacementVariables()} and {@link #getInstantiatedDeclarations()}, a
+   * type variable maps to itself if it maps to an equal type variable, which can be a copy of it
    * with other bounds. Such a copy, as substituting into the bounds of the type variable produces,
    * does not choose a type for the type variable, so it still stands for an unknown type. This
    * differs from {@link #mapsToItself}, which distinguishes a copy from the type variable itself.

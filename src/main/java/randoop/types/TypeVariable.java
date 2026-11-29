@@ -742,8 +742,8 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * Returns true if the type arguments of the given type, and of its enclosing types, are identical
-   * to those of the declaration of its class, as determined by {@link
-   * #areIdentical(TypeArgument, TypeArgument)}.
+   * to those of the declaration of its class, as determined by {@link #areIdentical(TypeArgument,
+   * TypeArgument)}.
    *
    * @param type a class or interface type that is the generic form of its class
    * @return true if the type arguments of {@code type} and its enclosing types are identical to the

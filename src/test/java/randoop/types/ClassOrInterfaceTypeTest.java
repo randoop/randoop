@@ -1497,8 +1497,8 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * The supertypes of a member class whose enclosing type has a wildcard argument, such as {@code
-   * Outer<? extends Number>.ListHolderInner}, are not instantiated by the wildcard, but by a capture
-   * variable of the capture conversion of the enclosing type.
+   * Outer<? extends Number>.ListHolderInner}, are not instantiated by the wildcard, but by a
+   * capture variable of the capture conversion of the enclosing type.
    */
   @Test
   public void memberOfWildcardTypeSupertypesNotInstantiatedTest() throws NoSuchMethodException {
