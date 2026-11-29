@@ -346,14 +346,14 @@ public class ClassOrInterfaceTypeTest {
      *
      * @param <U> the type parameter
      */
-    abstract class GenericInner<U> extends Holder<U> implements Comparable<U> {}
+    abstract class GenericInner<U> extends HolderClass<U> implements Comparable<U> {}
 
     /**
      * A generic inner class whose supertypes mention the type parameter of the enclosing class.
      *
      * @param <U> the type parameter
      */
-    abstract class EnclosingSupertypeInner<U> extends Holder<T> implements Comparable<U> {}
+    abstract class EnclosingSupertypeInner<U> extends HolderClass<T> implements Comparable<U> {}
 
     /**
      * A generic inner class whose type parameter has a bound.
@@ -371,10 +371,10 @@ public class ClassOrInterfaceTypeTest {
     class ComparableInner<U extends Comparable<T>> {}
 
     /** An inner class whose supertypes mention the type parameter of the enclosing class. */
-    abstract class NonGenericSupertypeInner extends Holder<T> implements Comparable<T> {}
+    abstract class NonGenericSupertypeInner extends HolderClass<T> implements Comparable<T> {}
 
     /** An inner class whose supertypes mention an array of the type parameter of the class. */
-    abstract class ArraySupertypeInner extends Holder<T[]> implements Comparable<T[]> {}
+    abstract class ArraySupertypeInner extends HolderClass<T[]> implements Comparable<T[]> {}
 
     /**
      * An inner class whose superclass is a member class of another instantiation of {@link Outer}.
@@ -899,7 +899,7 @@ public class ClassOrInterfaceTypeTest {
    *
    * @param <V> the type parameter
    */
-  static class Holder<V> {}
+  static class HolderClass<V> {}
 
   /** A field of type {@code Outer<String>.GenericInner<Integer>}. */
   public Outer<String>.GenericInner<Integer> genericInnerOfInteger;
@@ -1126,7 +1126,8 @@ public class ClassOrInterfaceTypeTest {
 
     InstantiatedType genericInnerOfInteger = fieldType("genericInnerOfInteger");
     assertEquals(
-        ((GenericClassType) ClassOrInterfaceType.forClass(Holder.class)).instantiate(integerType),
+        ((GenericClassType) ClassOrInterfaceType.forClass(HolderClass.class))
+            .instantiate(integerType),
         genericInnerOfInteger.getSuperclass());
     assertEquals(
         Collections.singletonList(JavaTypes.COMPARABLE_TYPE.instantiate(integerType)),
@@ -1147,7 +1148,8 @@ public class ClassOrInterfaceTypeTest {
   public void genericMemberOfGenericClassEnclosingTypeArgumentTest() {
     ReferenceType integerType = ReferenceType.forClass(Integer.class);
     ReferenceType stringType = JavaTypes.STRING_TYPE;
-    GenericClassType holderType = (GenericClassType) ClassOrInterfaceType.forClass(Holder.class);
+    GenericClassType holderType =
+        (GenericClassType) ClassOrInterfaceType.forClass(HolderClass.class);
 
     // The substitution maps the type parameter of the enclosing class, as well as the type
     // parameter that the member class declares.
@@ -1208,7 +1210,8 @@ public class ClassOrInterfaceTypeTest {
         ClassOrInterfaceType.forType(
             ClassOrInterfaceTypeTest.class.getField("nonGenericSupertypeInner").getGenericType());
     assertTrue(inner instanceof NonParameterizedType);
-    GenericClassType holderType = (GenericClassType) ClassOrInterfaceType.forClass(Holder.class);
+    GenericClassType holderType =
+        (GenericClassType) ClassOrInterfaceType.forClass(HolderClass.class);
     assertEquals(holderType.instantiate(JavaTypes.STRING_TYPE), inner.getSuperclass());
     assertEquals(
         Collections.singletonList(JavaTypes.COMPARABLE_TYPE.instantiate(JavaTypes.STRING_TYPE)),
@@ -1268,7 +1271,8 @@ public class ClassOrInterfaceTypeTest {
   /**
    * The supertypes of a member class whose enclosing type has a wildcard argument are those of the
    * capture conversion of the enclosing type: the superclass of {@code Outer<? extends
-   * Number>.ArraySupertypeInner} is {@code Holder<CAP[]>}, where {@code CAP} is a capture variable.
+   * Number>.ArraySupertypeInner} is {@code HolderClass<CAP[]>}, where {@code CAP} is a capture
+   * variable.
    */
   @Test
   public void memberOfWildcardTypeSupertypesTest() throws NoSuchFieldException {
@@ -1278,7 +1282,7 @@ public class ClassOrInterfaceTypeTest {
                 .getField("arraySupertypeInnerOfWildcardOuter")
                 .getGenericType());
     ClassOrInterfaceType superclass = inner.getSuperclass();
-    assertTrue(superclass.runtimeClassIs(Holder.class));
+    assertTrue(superclass.runtimeClassIs(HolderClass.class));
     ReferenceType argument =
         ((ReferenceArgument) ((InstantiatedType) superclass).getTypeArguments().get(0))
             .getReferenceType();
@@ -1528,6 +1532,56 @@ public class ClassOrInterfaceTypeTest {
             instanceof CaptureTypeVariable);
     assertFalse(
         listHolderInner.isSubtypeOfOrEqualTo(wildcardHolderReturnType("holderOfWildcardList")));
+  }
+
+  /**
+   * A subclass of {@code Outer<V>.Inner}.
+   *
+   * @param <V> the type parameter
+   */
+  static class InnerSubclass<V> extends Outer<V>.Inner {
+    /**
+     * Creates an InnerSubclass.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    InnerSubclass(Outer<V> outer) {
+      outer.super();
+    }
+  }
+
+  /** A subclass of {@code Outer<String>.Inner}. */
+  static class StringInnerSubclassOfInner extends Outer<String>.Inner {
+    /**
+     * Creates a StringInnerSubclassOfInner.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    StringInnerSubclassOfInner(Outer<String> outer) {
+      outer.super();
+    }
+  }
+
+  /** A field of type {@code InnerSubclass<String>}. */
+  public InnerSubclass<String> innerSubclassOfString;
+
+  /**
+   * A subclass of {@code Outer<String>.Inner} is a subtype of {@code Outer<?>.Inner}, but not of
+   * {@code Outer<Long>.Inner}.
+   */
+  @Test
+  public void subclassOfNonGenericMemberSubtypeTest() {
+    ClassOrInterfaceType innerOfString = classFieldType("innerOfString");
+    ClassOrInterfaceType innerOfWildcard = classFieldType("innerOfWildcard");
+    ClassOrInterfaceType innerOfLong = classFieldType("innerOfLong");
+    ClassOrInterfaceType genericSubclass = classFieldType("innerSubclassOfString");
+    ClassOrInterfaceType nonGenericSubclass =
+        ClassOrInterfaceType.forClass(StringInnerSubclassOfInner.class);
+    for (ClassOrInterfaceType subclass : Arrays.asList(genericSubclass, nonGenericSubclass)) {
+      assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfString));
+      assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfWildcard));
+      assertFalse(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfLong));
+    }
   }
 
   /** Tests that a member class has a wildcard if its enclosing type does. */
