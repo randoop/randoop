@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -290,7 +291,7 @@ public class TypeInstantiatorTest {
    */
   public static class Holder<T> {
     /**
-     * A static generic method whose return type is a primitive type.
+     * Returns the size of the given list. The return type is a primitive type.
      *
      * @param <S> the element type
      * @param list a list
@@ -301,7 +302,7 @@ public class TypeInstantiatorTest {
     }
 
     /**
-     * A static generic method whose return type is a type variable.
+     * Returns the first element of the given list. The return type is a type variable.
      *
      * @param <S> the element type
      * @param list a list
@@ -329,13 +330,17 @@ public class TypeInstantiatorTest {
         GenericClassType.forClass(Holder.class).instantiate(JavaTypes.STRING_TYPE), inputTypes);
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
 
-    for (String methodName : new String[] {"size", "first"}) {
+    Map<String, Type> outputTypes = new LinkedHashMap<>();
+    outputTypes.put("size", JavaTypes.INT_TYPE);
+    outputTypes.put("first", JavaTypes.STRING_TYPE);
+    for (Map.Entry<String, Type> entry : outputTypes.entrySet()) {
       TypedClassOperation method =
-          TypedOperation.forMethod(Holder.class.getMethod(methodName, List.class));
+          TypedOperation.forMethod(Holder.class.getMethod(entry.getKey(), List.class));
       for (int i = 0; i < ATTEMPTS; i++) {
         TypedClassOperation operation = instantiator.instantiate(method);
         assertNotNull("no instantiation of " + method, operation);
         assertEquals(stringList, operation.getInputTypes().get(0));
+        assertEquals(entry.getValue(), operation.getOutputType());
       }
     }
   }
