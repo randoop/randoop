@@ -628,8 +628,8 @@ public abstract class TypeVariable extends ParameterType {
     }
     if (type1 instanceof ClassOrInterfaceType && type2 instanceof ClassOrInterfaceType) {
       // A member class, such as Outer<U>.Inner, can have type variables in its enclosing type.
-      @Nullable ClassOrInterfaceType enclosing1 = ((ClassOrInterfaceType) type1).enclosingType;
-      @Nullable ClassOrInterfaceType enclosing2 = ((ClassOrInterfaceType) type2).enclosingType;
+      ClassOrInterfaceType enclosing1 = ((ClassOrInterfaceType) type1).enclosingType;
+      ClassOrInterfaceType enclosing2 = ((ClassOrInterfaceType) type2).enclosingType;
       if (enclosing1 != null && enclosing2 != null && !areIdentical(enclosing1, enclosing2)) {
         return false;
       }
