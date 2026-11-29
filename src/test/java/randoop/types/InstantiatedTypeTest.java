@@ -326,9 +326,9 @@ public class InstantiatedTypeTest {
     // Outer<String>.Inner<Integer> and Outer<Integer>.Inner<Integer>
     InstantiatedType innerOfStringOuter = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
     InstantiatedType innerOfIntegerOuter = inner.instantiate(integerType, integerType);
-    ClassOrInterfaceType stringOuterWildcardInner = fieldType("stringOuterWildcardInner");
-    ClassOrInterfaceType integerOuterWildcardInner = fieldType("integerOuterWildcardInner");
-    ClassOrInterfaceType wildcardOuterWildcardInner = fieldType("wildcardOuterWildcardInner");
+    ClassOrInterfaceType stringOuterWildcardInner = ownFieldType("stringOuterWildcardInner");
+    ClassOrInterfaceType integerOuterWildcardInner = ownFieldType("integerOuterWildcardInner");
+    ClassOrInterfaceType wildcardOuterWildcardInner = ownFieldType("wildcardOuterWildcardInner");
 
     assertTrue(innerOfStringOuter.isSubtypeOfOrEqualTo(innerOfStringOuter));
     assertFalse(innerOfIntegerOuter.isSubtypeOfOrEqualTo(innerOfStringOuter));
