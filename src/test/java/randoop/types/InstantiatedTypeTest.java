@@ -280,21 +280,30 @@ public class InstantiatedTypeTest {
   @SuppressWarnings("unused")
   private static ArrayList<?> wildcardArrayList;
 
+  /** A field whose type is {@code ArrayList<? extends Object[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Object[]> objectArrayArrayList;
+
   /** A field whose type is {@code ArrayList<List<?>>}. */
   @SuppressWarnings("unused")
   private static ArrayList<List<?>> wildcardListArrayList;
 
+  /** A field whose type is {@code ArrayList<? extends List<?>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends List<?>> boundedWildcardListArrayList;
+
   /**
    * Tests the superclass of {@code ArrayElements<?>}, where {@code ArrayElements<X> extends
    * ArrayList<X[]>}. Substituting the wildcard for {@code X} would yield {@code ArrayList<?[]>},
-   * which is not a type.
+   * which is not a type. The superclass is {@code ArrayList<? extends Object[]>}.
    */
   @Test
   public void superclassWithArrayOfWildcardTest() throws NoSuchFieldException {
     ClassOrInterfaceType type = fieldType("wildcardArrayElements");
-    ClassOrInterfaceType wildcardArrayList = fieldType("wildcardArrayList");
-    assertEquals(wildcardArrayList, type.getSuperclass());
-    assertTrue(type.isSubtypeOfOrEqualTo(wildcardArrayList));
+    ClassOrInterfaceType objectArrayArrayList = fieldType("objectArrayArrayList");
+    assertEquals(objectArrayArrayList, type.getSuperclass());
+    assertTrue(type.isSubtypeOfOrEqualTo(objectArrayArrayList));
+    assertTrue(type.isSubtypeOfOrEqualTo(fieldType("wildcardArrayList")));
     assertTrue(type.isSubtypeOfOrEqualTo(JavaTypes.SERIALIZABLE_TYPE));
   }
 
@@ -302,15 +311,114 @@ public class InstantiatedTypeTest {
    * Tests the superclass of {@code ListElements<?>}, where {@code ListElements<X> extends
    * ArrayList<List<X>>}. The superclass of {@code ListElements<CAP>}, the capture conversion of
    * {@code ListElements<?>}, is {@code ArrayList<List<CAP>>}, which is a subtype of {@code
-   * ArrayList<?>} but not of {@code ArrayList<List<?>>}.
+   * ArrayList<? extends List<?>>} but not of {@code ArrayList<List<?>>}.
    */
   @Test
   public void superclassWithListOfWildcardTest() throws NoSuchFieldException {
     ClassOrInterfaceType type = fieldType("wildcardListElements");
-    ClassOrInterfaceType wildcardArrayList = fieldType("wildcardArrayList");
-    assertEquals(wildcardArrayList, type.getSuperclass());
-    assertTrue(type.isSubtypeOfOrEqualTo(wildcardArrayList));
+    ClassOrInterfaceType boundedWildcardListArrayList = fieldType("boundedWildcardListArrayList");
+    assertEquals(boundedWildcardListArrayList, type.getSuperclass());
+    assertTrue(type.isSubtypeOfOrEqualTo(boundedWildcardListArrayList));
+    assertTrue(type.isSubtypeOfOrEqualTo(fieldType("wildcardArrayList")));
     assertFalse(type.isSubtypeOfOrEqualTo(fieldType("wildcardListArrayList")));
+  }
+
+  /**
+   * A list whose elements are arrays of its type parameter, which has a bound.
+   *
+   * @param <X> the component type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class NumberArrayElements<X extends Number> extends ArrayList<X[]> {}
+
+  /** A field whose type has a wildcard argument for a type parameter with a bound. */
+  @SuppressWarnings("unused")
+  private static NumberArrayElements<?> wildcardNumberArrayElements;
+
+  /** A field whose type has a bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ArrayElements<? extends Integer> integerWildcardArrayElements;
+
+  /** A field whose type is {@code ArrayList<? extends Number[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Number[]> numberArrayArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends Integer[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Integer[]> integerArrayArrayList;
+
+  /**
+   * Tests that the superclass of a wildcard-parameterized type keeps the bound of the type
+   * parameter or of the wildcard, for an array of the type parameter. The superclass of {@code
+   * NumberArrayElements<?>}, where {@code NumberArrayElements<X extends Number> extends
+   * ArrayList<X[]>}, is {@code ArrayList<? extends Number[]>}, and the superclass of {@code
+   * ArrayElements<? extends Integer>} is {@code ArrayList<? extends Integer[]>}.
+   */
+  @Test
+  public void superclassWithArrayOfBoundedWildcardTest() throws NoSuchFieldException {
+    ClassOrInterfaceType numberType = fieldType("wildcardNumberArrayElements");
+    ClassOrInterfaceType numberArrayArrayList = fieldType("numberArrayArrayList");
+    assertEquals(numberArrayArrayList, numberType.getSuperclass());
+    assertTrue(numberType.isSubtypeOfOrEqualTo(numberArrayArrayList));
+
+    ClassOrInterfaceType integerType = fieldType("integerWildcardArrayElements");
+    ClassOrInterfaceType integerArrayArrayList = fieldType("integerArrayArrayList");
+    assertEquals(integerArrayArrayList, integerType.getSuperclass());
+    assertTrue(integerType.isSubtypeOfOrEqualTo(integerArrayArrayList));
+    assertTrue(integerType.isSubtypeOfOrEqualTo(numberArrayArrayList));
+  }
+
+  /**
+   * A list whose elements are lists whose elements are bounded by its type parameter.
+   *
+   * @param <X> the bound of the element type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class UpperBoundedListElements<X> extends ArrayList<List<? extends X>> {}
+
+  /**
+   * A list whose elements are lists whose elements are bounded below by its type parameter.
+   *
+   * @param <X> the lower bound of the element type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class LowerBoundedListElements<X> extends ArrayList<List<? super X>> {}
+
+  /** A field whose type has an upper-bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static UpperBoundedListElements<? extends Number> numberUpperBoundedListElements;
+
+  /** A field whose type has a lower-bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static LowerBoundedListElements<? super Integer> integerLowerBoundedListElements;
+
+  /** A field whose type is {@code ArrayList<? extends List<? extends Number>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends List<? extends Number>> numberListArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends List<? super Integer>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends List<? super Integer>> superIntegerListArrayList;
+
+  /**
+   * Tests that the superclass of a wildcard-parameterized type keeps the bound of a wildcard in its
+   * superclass's type argument. The superclass of {@code UpperBoundedListElements<? extends
+   * Number>}, where {@code UpperBoundedListElements<X> extends ArrayList<List<? extends X>>}, is
+   * {@code ArrayList<? extends List<? extends Number>>}. The superclass of {@code
+   * LowerBoundedListElements<? super Integer>}, where {@code LowerBoundedListElements<X> extends
+   * ArrayList<List<? super X>>}, is {@code ArrayList<? extends List<? super Integer>>}.
+   */
+  @Test
+  public void superclassWithBoundedWildcardOfWildcardTest() throws NoSuchFieldException {
+    ClassOrInterfaceType upperType = fieldType("numberUpperBoundedListElements");
+    ClassOrInterfaceType numberListArrayList = fieldType("numberListArrayList");
+    assertEquals(numberListArrayList, upperType.getSuperclass());
+    assertTrue(upperType.isSubtypeOfOrEqualTo(numberListArrayList));
+
+    ClassOrInterfaceType lowerType = fieldType("integerLowerBoundedListElements");
+    ClassOrInterfaceType superIntegerListArrayList = fieldType("superIntegerListArrayList");
+    assertEquals(superIntegerListArrayList, lowerType.getSuperclass());
+    assertTrue(lowerType.isSubtypeOfOrEqualTo(superIntegerListArrayList));
   }
 
   /**

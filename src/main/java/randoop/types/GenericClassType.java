@@ -179,23 +179,24 @@ public class GenericClassType extends ParameterizedType {
   }
 
   /**
-   * Returns the given supertype of a generic class, with the given substitution applied. The
-   * substitution can map a type parameter of the class to a wildcard, as for the supertypes of
-   * {@code C<?>}. A type argument of the supertype that is such a type parameter becomes the
-   * wildcard: for {@code C<X> extends ArrayList<X>}, the superclass of {@code C<?>} is {@code
-   * ArrayList<?>}. A type argument that mentions such a type parameter but is not one becomes
-   * {@code ?}: for {@code C<X> extends ArrayList<X[]>} or {@code C<X> extends ArrayList<List<X>>},
-   * the superclass of {@code C<?>} is {@code ArrayList<?>}.
+   * Returns the given declared supertype, with the given substitution applied. The substitution can
+   * map a type parameter of the declaring class to a wildcard, as for the supertypes of {@code
+   * C<?>}. A type argument of the supertype that is such a type parameter becomes the wildcard: for
+   * {@code C<X> extends ArrayList<X>}, the superclass of {@code C<?>} is {@code ArrayList<?>}. A
+   * type argument that mentions such a type parameter but is not one becomes a wildcard bounded by
+   * an upward projection of the argument: for {@code C<X> extends ArrayList<List<X>>}, the
+   * superclass of {@code C<?>} is {@code ArrayList<? extends List<?>>}, and for {@code C<X> extends
+   * ArrayList<X[]>}, it is {@code ArrayList<? extends Object[]>}.
    *
    * <p>Substituting the wildcard into such a type argument would yield {@code ArrayList<?[]>},
    * which is not a type, or {@code ArrayList<List<?>>}, which is not a supertype of {@code C<?>}.
    * The supertypes of {@code C<?>} are those of its capture conversion {@code C<CAP>}, such as
-   * {@code ArrayList<List<CAP>>}, which is a subtype of {@code ArrayList<?>} but not of {@code
-   * ArrayList<List<?>>}.
+   * {@code ArrayList<List<CAP>>}, which is a subtype of {@code ArrayList<? extends List<?>>} but
+   * not of {@code ArrayList<List<?>>}.
    *
    * @param supertype a supertype of a generic class, as declared, such as {@code ArrayList<X[]>}
-   * @param substitution a substitution for the type parameters of the class, which can map them to
-   *     wildcards
+   * @param substitution a substitution for the type parameters of the class that declares {@code
+   *     supertype}, which can map them to wildcards
    * @return {@code supertype} with {@code substitution} applied
    */
   private static ClassOrInterfaceType substituteIntoSupertype(
@@ -206,54 +207,174 @@ public class GenericClassType extends ParameterizedType {
         wildcardVariables.add(variable);
       }
     }
-    return widenWildcardMentions(supertype, wildcardVariables).substitute(substitution);
+    if (wildcardVariables.isEmpty()) {
+      return supertype.substitute(substitution);
+    }
+    return projectUpward(supertype, substitution, wildcardVariables);
   }
 
   /**
-   * Returns the given type, with {@code ?} for each type argument, of the type or of an enclosing
-   * type, that mentions one of the given type variables but is not one of them. For example, for
-   * {@code ArrayList<X[]>} and {@code X}, returns {@code ArrayList<?>}; for {@code Map<X, List<X>>}
-   * and {@code X}, returns {@code Map<X, ?>}.
+   * Returns a supertype of the given type with the given substitution applied, where the
+   * substitution maps each of the given type variables to a wildcard. The result is the type with
+   * the substitution applied, except that each type argument, of the type or of an enclosing type,
+   * that mentions one of the variables but is not one of them becomes a wildcard, as for {@link
+   * #projectArgument}. For example, for {@code Map<X, List<X>>} and {@code [X := ?]}, returns
+   * {@code Map<?, ? extends List<?>>}.
    *
-   * <p>The unbounded {@code ?} over-approximates the argument: Java's upward projection keeps a
-   * bound. For example, for {@code C<X> extends ArrayList<? extends X>}, the superclass of {@code
-   * C<? extends Number>} is computed as {@code ArrayList<?>}, not {@code ArrayList<? extends
-   * Number>}, so {@code C<? extends Number>} is not considered a subtype of {@code ArrayList<?
-   * extends Number>}.
+   * <p>This approximates the upward projection of JLS section 4.10.5, applied to the type with the
+   * substitution's wildcards captured. The approximation can be less precise; see {@link
+   * #projectUpward(ReferenceType, Substitution, Set)}.
    *
    * @param type a class or interface type
-   * @param variables type variables that a substitution maps to wildcards
-   * @return {@code type}, with {@code ?} for each type argument that mentions but is not one of
-   *     {@code variables}
+   * @param substitution a substitution that maps each of {@code variables} to a wildcard
+   * @param variables type variables
+   * @return a supertype of {@code type} with {@code substitution} applied
    */
-  private static ClassOrInterfaceType widenWildcardMentions(
-      ClassOrInterfaceType type, Set<TypeVariable> variables) {
-    if (Collections.disjoint(type.getTypeParameters(), variables)) {
-      return type;
+  private static ClassOrInterfaceType projectUpward(
+      ClassOrInterfaceType type, Substitution substitution, Set<TypeVariable> variables) {
+    if (!mentionsAny(type, variables)) {
+      return type.substitute(substitution);
     }
     ClassOrInterfaceType result;
     if (type instanceof InstantiatedType) {
       InstantiatedType instantiatedType = (InstantiatedType) type;
       List<TypeArgument> arguments = new ArrayList<>();
       for (TypeArgument argument : instantiatedType.getTypeArguments()) {
-        if (!argument.isVariable() && mentionsAny(argument, variables)) {
-          arguments.add(
-              new WildcardArgument(
-                  new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
-        } else {
-          arguments.add(argument);
-        }
+        arguments.add(projectArgument(argument, substitution, variables));
       }
       result = new InstantiatedType(instantiatedType.getGenericClassType(), arguments);
     } else if (type instanceof NonParameterizedType) {
       result = new NonParameterizedType(type.getRuntimeClass());
     } else {
-      return type;
+      return type.substitute(substitution);
     }
-    if (type.enclosingType != null) {
-      result.enclosingType = widenWildcardMentions(type.enclosingType, variables);
+    if (type.isMemberClass()) {
+      result.enclosingType = projectUpward(type.enclosingType, substitution, variables);
     }
     return result;
+  }
+
+  /**
+   * Returns a type argument that contains the given type argument with the given substitution
+   * applied, where the substitution maps each of the given type variables to a wildcard. A type
+   * argument that does not mention any of the variables, or that is one of them, is the argument
+   * with the substitution applied. Otherwise, the result is a wildcard:
+   *
+   * <ul>
+   *   <li>For a non-wildcard argument {@code A}, {@code ? extends A'}, where {@code A'} is the
+   *       upward projection of {@code A}. For example, for {@code List<X>} and {@code [X := ?]},
+   *       returns {@code ? extends List<?>}.
+   *   <li>For {@code ? extends A}, {@code ? extends A'}.
+   *   <li>For {@code ? super A}, {@code ? super A''}, where {@code A''} is the downward projection
+   *       of {@code A}, or {@code ?} if there is none.
+   * </ul>
+   *
+   * @param argument a type argument
+   * @param substitution a substitution that maps each of {@code variables} to a wildcard
+   * @param variables type variables
+   * @return a type argument that contains {@code argument} with {@code substitution} applied
+   */
+  private static TypeArgument projectArgument(
+      TypeArgument argument, Substitution substitution, Set<TypeVariable> variables) {
+    if (!mentionsAny(argument, variables) || argument.isVariable()) {
+      return argument.substitute(substitution);
+    }
+    if (argument instanceof ReferenceArgument) {
+      ReferenceType type = ((ReferenceArgument) argument).getReferenceType();
+      return wildcardArgument(projectUpward(type, substitution, variables), true);
+    }
+    if (argument instanceof WildcardArgument) {
+      WildcardType wildcard = ((WildcardArgument) argument).getWildcardType();
+      ReferenceType bound = ReferenceBound.asReferenceType(wildcard.getTypeBound());
+      if (bound != null) {
+        if (wildcard.hasUpperBound()) {
+          return wildcardArgument(projectUpward(bound, substitution, variables), true);
+        }
+        ReferenceType lowerBound = projectDownward(bound, substitution, variables);
+        if (lowerBound != null) {
+          return wildcardArgument(lowerBound, false);
+        }
+      }
+    }
+    return wildcardArgument(JavaTypes.OBJECT_TYPE, true);
+  }
+
+  /**
+   * Returns the wildcard type argument with the given bound.
+   *
+   * @param bound the bound of the wildcard
+   * @param isUpperBound true if {@code bound} is an upper bound, false if it is a lower bound
+   * @return {@code ? extends bound} if {@code isUpperBound} is true, otherwise {@code ? super
+   *     bound}
+   */
+  private static WildcardArgument wildcardArgument(ReferenceType bound, boolean isUpperBound) {
+    return new WildcardArgument(new WildcardType(new EagerReferenceBound(bound), isUpperBound));
+  }
+
+  /**
+   * Returns a supertype of the given type with the given substitution applied, where the
+   * substitution maps each of the given type variables to a wildcard. This approximates the upward
+   * projection of JLS section 4.10.5. One of the variables becomes the upper bound of its capture
+   * variable: the bound of the wildcard if it is {@code ? extends B} for some {@code B} other than
+   * {@code Object}; otherwise the declared upper bound of the variable if that bound mentions no
+   * type variable; otherwise {@code Object}. For example, for {@code X[]} and {@code [X := ?
+   * extends Number]}, returns {@code Number[]}.
+   *
+   * @param type a reference type
+   * @param substitution a substitution that maps each of {@code variables} to a wildcard
+   * @param variables type variables
+   * @return a supertype of {@code type} with {@code substitution} applied
+   */
+  private static ReferenceType projectUpward(
+      ReferenceType type, Substitution substitution, Set<TypeVariable> variables) {
+    if (!mentionsAny(type, variables)) {
+      return type.substitute(substitution);
+    } else if (type instanceof TypeVariable) {
+      WildcardType wildcard = (WildcardType) substitution.get((TypeVariable) type);
+      if (wildcard.hasUpperBound()) {
+        ReferenceType bound = ReferenceBound.asReferenceType(wildcard.getTypeBound());
+        if (bound != null && !bound.isObject()) {
+          return bound;
+        }
+      }
+      ReferenceType declaredBound =
+          ReferenceBound.asReferenceType(((TypeVariable) type).getUpperTypeBound());
+      if (declaredBound != null && declaredBound.getTypeParameters().isEmpty()) {
+        return declaredBound;
+      }
+      return JavaTypes.OBJECT_TYPE;
+    } else if (type instanceof ArrayType) {
+      ReferenceType componentType = (ReferenceType) ((ArrayType) type).getComponentType();
+      return ArrayType.ofComponentType(projectUpward(componentType, substitution, variables));
+    } else if (type instanceof ClassOrInterfaceType) {
+      return projectUpward((ClassOrInterfaceType) type, substitution, variables);
+    }
+    return JavaTypes.OBJECT_TYPE;
+  }
+
+  /**
+   * Returns a subtype of the given type with the given substitution applied, where the substitution
+   * maps each of the given type variables to a wildcard, or null if there is none. This
+   * approximates the downward projection of JLS section 4.10.5: one of the variables becomes the
+   * lower bound of its capture variable, which is {@code L} for the wildcard {@code ? super L}. For
+   * example, for {@code X} and {@code [X := ? super Integer]}, returns {@code Integer}.
+   *
+   * @param type a reference type
+   * @param substitution a substitution that maps each of {@code variables} to a wildcard
+   * @param variables type variables
+   * @return a subtype of {@code type} with {@code substitution} applied, or null
+   */
+  private static @Nullable ReferenceType projectDownward(
+      ReferenceType type, Substitution substitution, Set<TypeVariable> variables) {
+    if (!mentionsAny(type, variables)) {
+      return type.substitute(substitution);
+    } else if (type instanceof TypeVariable) {
+      WildcardType wildcard = (WildcardType) substitution.get((TypeVariable) type);
+      return wildcard.hasUpperBound()
+          ? null
+          : ReferenceBound.asReferenceType(wildcard.getTypeBound());
+    }
+    return null;
   }
 
   /**
