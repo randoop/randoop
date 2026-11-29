@@ -443,7 +443,6 @@ public class InstantiatedType extends ParameterizedType {
     assert goalType.isGeneric();
     Substitution substitution = super.getInstantiatingSubstitution(goalType);
     if (substitution == null) {
-      // The enclosing type of this member class does not instantiate that of the goal type.
       return null;
     }
     if (goalType instanceof InstantiatedType) {
@@ -483,7 +482,13 @@ public class InstantiatedType extends ParameterizedType {
         }
         return substitution;
       }
-      return null;
+      // The superclass method matched the goal type with a supertype of this type of another
+      // generic class, as for Child<Long> that extends Outer<Integer>.Parent<String> and the goal
+      // type Outer<X>.Parent<Y>.  A raw supertype, which getMatchingSupertype does not return,
+      // does not instantiate the goal type.
+      return getMatchingSupertype(otherInstType.getGenericClassType()) != null
+          ? substitution
+          : null;
     }
     // TODO: Why is this test so late, after expensive computation?
     if (goalType instanceof GenericClassType) {

@@ -397,10 +397,10 @@ public abstract class TypeVariable extends ParameterType {
    * compared with the given type. If the substitution maps that type variable to itself and it
    * stands for itself (see {@link Substitution#isUnknown(ReferenceType)}), the given type must be a
    * subtype of it, for an upper bound, or a supertype of it, for a lower bound. Otherwise, that
-   * type variable stands for an unknown type: for an
-   * upper bound, the given type is within it if that type variable can be a supertype of the given
-   * type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if that type variable can
-   * be a subtype of the given type, as determined by {@link #canBeSubtypeOf}.
+   * type variable stands for an unknown type: for an upper bound, the given type is within it if
+   * that type variable can be a supertype of the given type, as determined by {@link
+   * #canBeSupertypeOf}; for a lower bound, if that type variable can be a subtype of the given
+   * type, as determined by {@link #canBeSubtypeOf}.
    *
    * @param bound a bound of this variable that is a type variable
    * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is
@@ -536,11 +536,13 @@ public abstract class TypeVariable extends ParameterType {
    * @return false if the lower bound of this variable is a type that cannot instantiate it
    */
   private boolean lowerBoundCanInstantiate(Substitution context) {
-    ParameterBound lowerBound = getLowerTypeBound();
+    // Substituting materializes a lazy lower bound that has a type, such as the non-generic member
+    // class `Outer<String>.Inner`, so that it is checked too.
+    ParameterBound lowerBound = getLowerTypeBound().substitute(context);
     if (!(lowerBound instanceof ReferenceBound)) {
       return true;
     }
-    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType().substitute(context);
+    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType();
     if (lowerType.isVariable() || lowerType instanceof NullReferenceType) {
       return true;
     }

@@ -383,6 +383,43 @@ public class ParameterBoundTest {
     assertTrue(stringArrayBound.isLowerBound(stringArrayBound, substitution));
   }
 
+  /**
+   * The type variables in the bound compared with a possible lower bound stand for themselves, even
+   * if that bound is a parameterized type: {@code List<String>} is not a lower bound of {@code
+   * List<E>}.
+   */
+  @Test
+  public void testParameterizedLowerBoundDoesNotBindTarget() {
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    TypeVariable e = listType.getTypeParameters().get(0);
+    ParameterBound eListBound = new EagerReferenceBound(listType.instantiate(e));
+    ParameterBound stringListBound =
+        new EagerReferenceBound(listType.instantiate(JavaTypes.STRING_TYPE));
+    Substitution empty = new Substitution();
+    assertFalse(stringListBound.isLowerBound(eListBound, empty));
+    assertTrue(eListBound.isLowerBound(eListBound, empty));
+    assertTrue(stringListBound.isLowerBound(stringListBound, empty));
+  }
+
+  /**
+   * A type variable that a substitution fixes, because it occurs in the type that the substitution
+   * maps another type variable to, stands for itself in an upper bound: with {@code [E := K]},
+   * {@code List<Integer>} is not within the bound {@code List<K>}.
+   */
+  @Test
+  public void testFixedVariableInUpperBoundIsNotBound() {
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    TypeVariable e = listType.getTypeParameters().get(0);
+    TypeVariable k = GenericClassType.forClass(java.util.Map.class).getTypeParameters().get(0);
+    ParameterBound kListBound = new EagerReferenceBound(listType.instantiate(k));
+    Substitution substitution = new Substitution(e, k);
+    assertTrue(substitution.isFixed(k));
+    assertFalse(
+        kListBound.isUpperBound(
+            listType.instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive()), substitution));
+    assertTrue(kListBound.isUpperBound(listType.instantiate(k), substitution));
+  }
+
   /** A {@link LazyReferenceBound} is a type with free type variables, not one instantiation. */
   @Test
   public void testLazyReferenceBoundHasOnlyNullLowerBound() {

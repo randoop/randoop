@@ -421,9 +421,12 @@ public class TypeInstantiator {
     // Comparable<Integer> cannot instantiate T.
     ReferenceType pattern = type.substitute(substitution);
     List<TypeVariable> typeParameters = type.getTypeParameters();
-    // Try the matches in random order.
-    while (!matches.isEmpty()) {
-      ReferenceType selectedType = Randomness.randomSetMember(matches.keySet());
+    // Try the matches in random order.  Choosing from an indexed list, rather than from the key
+    // set, avoids walking the set to a random position for each rejected match.
+    List<ReferenceType> candidates = new ArrayList<>(matches.keySet());
+    while (!candidates.isEmpty()) {
+      int index = Randomness.nextRandomInt(candidates.size());
+      ReferenceType selectedType = candidates.get(index);
       Substitution selected =
           withOriginalKeys(selectedType.getInstantiatingSubstitution(pattern), typeParameters);
       // A match can conflict with the substitution, for example if it binds a capture variable
@@ -437,6 +440,10 @@ public class TypeInstantiator {
         }
       }
       matches.remove(selectedType);
+      // Remove the rejected match by moving the last candidate into its position.
+      int lastIndex = candidates.size() - 1;
+      candidates.set(index, candidates.get(lastIndex));
+      candidates.remove(lastIndex);
     }
     return null;
   }
@@ -602,7 +609,7 @@ public class TypeInstantiator {
    * @return a substitution that extends {@code fixed}, instantiates the generic types of {@code
    *     operation}, and satisfies the bounds of its type variables, or null if none was found
    */
-  private @Nullable Substitution selectOperationSubstitution(
+  /*package-private for testing*/ @Nullable Substitution selectOperationSubstitution(
       TypedClassOperation operation, Substitution fixed) {
     // Why the most recent attempt failed; used for diagnostics.  It is computed only if logging is
     // on, because failure is common and computing it calls toString() on types and substitutions.
@@ -1036,32 +1043,46 @@ public class TypeInstantiator {
       return null;
     }
     ReferenceType boundType = ((ReferenceBound) bound).getBoundType();
-    if (!boundType.isGeneric()) {
+    if (!(boundType instanceof ClassOrInterfaceType)
+        || boundType instanceof GenericClassType
+        || !boundType.isGeneric()) {
       return null;
     }
-    Substitution matching;
+    ClassOrInterfaceType supertype;
     if (boundType instanceof InstantiatedType) {
-      InstantiatedType pattern = (InstantiatedType) boundType;
-      InstantiatedType supertype = type.getMatchingSupertype(pattern.getGenericClassType());
-      if (supertype == null) {
-        return null;
-      }
-      matching = supertype.getInstantiatingSubstitution(pattern);
-    } else if (boundType instanceof ClassOrInterfaceType
-        && !(boundType instanceof ParameterizedType)
-        && ((ClassOrInterfaceType) boundType).isMemberClass()) {
-      // A member class that declares no type parameters, such as Outer<U>.Inner, has no type
-      // arguments of its own.  getInstantiatingSubstitution matches the enclosing type of the
-      // supertype of `type` that is of that class, such as Outer<String> for Outer<String>.Inner.
-      matching = type.getInstantiatingSubstitution(boundType);
+      supertype = type.getMatchingSupertype(((InstantiatedType) boundType).getGenericClassType());
     } else {
+      // A member class that declares no type parameters, as in `Outer<U>.Inner`, is generic only
+      // through its enclosing type.  The supertype of `type` of the same class determines `U`.
+      supertype = supertypeOfClass(type, boundType.getRuntimeClass());
+    }
+    if (supertype == null) {
       return null;
     }
+    Substitution matching = supertype.getInstantiatingSubstitution(boundType);
     if (matching == null) {
       return null;
     }
     ReferenceType witness = matching.get(parameter);
     return witness == null || witness.isGeneric() ? null : witness;
+  }
+
+  /**
+   * Returns the given type, or its strict supertype, whose runtime class is the given class.
+   *
+   * @param type a class or interface type
+   * @param c a class
+   * @return {@code type} or a supertype of it whose runtime class is {@code c}, or null if there is
+   *     none
+   */
+  private static @Nullable ClassOrInterfaceType supertypeOfClass(
+      ClassOrInterfaceType type, Class<?> c) {
+    for (ClassOrInterfaceType supertype : type.getSupertypesInclusive()) {
+      if (supertype.runtimeClassIs(c)) {
+        return supertype;
+      }
+    }
+    return null;
   }
 
   /**
@@ -1495,6 +1516,8 @@ public class TypeInstantiator {
         if (nongenericCandidates == null) {
           return Collections.emptyList();
         }
+        // The candidate types of a type variable do not depend on the substitution, so compute
+        // them once rather than once per tuple.
         Map<TypeVariable, List<ReferenceType>> genericCandidates =
             candidatesByVariable(genericParameters);
         if (genericCandidates == null) {
@@ -1505,15 +1528,8 @@ public class TypeInstantiator {
             iteratorToIterable(new CombinationIterator<>(nongenericCandidates.values()))) {
           // choose instantiating substitution for non-generic bounded parameters
           Substitution initialSubstitution = substitution.extend(nongenericVariables, tuple);
-          // the generic-bounded parameters that the selected substitution leaves uninstantiated
-          Map<TypeVariable, List<ReferenceType>> uninstantiatedCandidates = new LinkedHashMap<>();
-          for (Map.Entry<TypeVariable, List<ReferenceType>> entry : genericCandidates.entrySet()) {
-            if (entry.getKey().substitute(initialSubstitution).isVariable()) {
-              uninstantiatedCandidates.put(entry.getKey(), entry.getValue());
-            }
-          }
           // choose instantiation for parameters with generic bounds
-          result.addAll(allSubstitutions(uninstantiatedCandidates, initialSubstitution));
+          result.addAll(allSubstitutions(genericCandidates, initialSubstitution));
         }
       } else {
         // if no parameters with non-generic bounds, choose instantiation for parameters

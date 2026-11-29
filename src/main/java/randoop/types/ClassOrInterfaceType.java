@@ -761,6 +761,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
+   * Returns the enclosing type of this type, if this type is a member class (an inner class, which
+   * is not static). The type arguments of the enclosing type are part of this type, as in {@code
+   * Outer<String>.Inner}.
+   *
+   * @return the enclosing type of this member class, or null if this type is not a member class
+   */
+  public @Nullable ClassOrInterfaceType getEnclosingMemberType() {
+    return isMemberClass() ? enclosingType : null;
+  }
+
+  /**
    * Returns true if this type is the generic form of its class: the type that the class declaration
    * denotes, in which the type arguments of the class and of its enclosing types are their own type
    * parameters. Examples are {@code List<E>}, {@code Outer<T>.Inner}, and {@code String}. Raw

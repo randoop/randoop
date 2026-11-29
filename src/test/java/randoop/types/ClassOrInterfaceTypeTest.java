@@ -610,6 +610,10 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(Subtyping.isSubtypeOrEqual(declarationForm, declarationForm, empty));
     assertFalse(Subtyping.isSubtypeOrEqual(stringInteger, declarationForm, empty));
     assertFalse(Subtyping.isSubtypeOrEqual(declarationForm, stringInteger, empty));
+    // The owner type argument T is not the type parameter of the member class itself, so the
+    // declaration form is not the generic form of the member class, and T stands for itself.
+    assertFalse(stringInteger.isSubtypeOfOrEqualTo(declarationForm));
+    assertTrue(declarationForm.isSubtypeOfOrEqualTo(declarationForm));
   }
 
   /**

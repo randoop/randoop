@@ -69,4 +69,28 @@ public class SubstitutionTest {
     assertFalse(once.isUnknown(s));
     assertTrue(once.isUnknown(t));
   }
+
+  /**
+   * {@link Substitution#extend(Substitution)} keeps the evidence of both substitutions about which
+   * type variables are unknowns, even if one maps a type variable to itself and the other maps it
+   * to a copy of it with other bounds. The result does not depend on the order of the operands.
+   */
+  @Test
+  public void extendKeepsInstantiatedDeclarationTest() {
+    List<TypeVariable> parameters = GenericClassType.forClass(Siblings.class).getTypeParameters();
+    TypeVariable s = parameters.get(0);
+    TypeVariable t = parameters.get(1);
+    TypeVariable sCopy =
+        s.createCopyWithBounds(
+            s.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.STRING_TYPE));
+    // [S' := S', T := T], where S' is a copy of S with a tighter bound.
+    Substitution left = new Substitution(Arrays.asList(sCopy, t), sCopy, t);
+    // [S := S'], which instantiates S, so its sibling T is an unknown.
+    Substitution right = new Substitution(s, sCopy);
+    assertFalse(left.isUnknown(t));
+    assertTrue(left.extend(right).isUnknown(t));
+    assertTrue(right.extend(left).isUnknown(t));
+    assertFalse(left.extend(right).isUnknown(sCopy));
+    assertFalse(right.extend(left).isUnknown(sCopy));
+  }
 }
