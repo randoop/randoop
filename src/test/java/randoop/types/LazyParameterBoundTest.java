@@ -134,8 +134,9 @@ public class LazyParameterBoundTest {
   @Test
   public void testDeclarationFormOwnerKeepsSubstitutedCopy() {
     TypeVariable a = GenericClassType.forClass(DeclarationOwner.class).getTypeParameters().get(0);
+    // The type parameters of Holder include A, the type parameter of its enclosing class.
     TypeVariable t =
-        GenericClassType.forClass(DeclarationOwner.Holder.class).getTypeParameters().get(0);
+        GenericClassType.forClass(DeclarationOwner.Holder.class).getDeclaredTypeParameters().get(0);
     ParameterBound bound = t.getUpperTypeBound();
     assertTrue(bound instanceof LazyParameterBound);
     TypeVariable aCopy =
