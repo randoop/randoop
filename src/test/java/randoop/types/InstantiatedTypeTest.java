@@ -311,4 +311,35 @@ public class InstantiatedTypeTest {
     assertTrue(type.isSubtypeOfOrEqualTo(wildcardArrayList));
     assertFalse(type.isSubtypeOfOrEqualTo(fieldType("wildcardListArrayList")));
   }
+
+  /**
+   * A list whose elements are lists of its second type parameter, whose bound is its first.
+   *
+   * @param <X> the bound of {@code Y}
+   * @param <Y> the element type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class BoundedListElements<X, Y extends X> extends ArrayList<List<Y>> {}
+
+  /** A field whose first type argument is a wildcard, which only the bound of Y mentions. */
+  @SuppressWarnings("unused")
+  private static BoundedListElements<? super String, String> wildcardBoundListElements;
+
+  /** A field whose type is {@code ArrayList<List<String>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<List<String>> stringListArrayList;
+
+  /**
+   * Tests the superclass of {@code BoundedListElements<? super String, String>}, where {@code
+   * BoundedListElements<X, Y extends X> extends ArrayList<List<Y>>}. The type argument {@code
+   * List<Y>} does not mention {@code X}, though the bound of {@code Y} does, so the superclass is
+   * {@code ArrayList<List<String>>}.
+   */
+  @Test
+  public void superclassWithVariableBoundedByWildcardTest() throws NoSuchFieldException {
+    ClassOrInterfaceType type = fieldType("wildcardBoundListElements");
+    ClassOrInterfaceType stringListArrayList = fieldType("stringListArrayList");
+    assertEquals(stringListArrayList, type.getSuperclass());
+    assertTrue(type.isSubtypeOfOrEqualTo(stringListArrayList));
+  }
 }

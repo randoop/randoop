@@ -230,8 +230,7 @@ public class GenericClassType extends ParameterizedType {
       InstantiatedType instantiatedType = (InstantiatedType) type;
       List<TypeArgument> arguments = new ArrayList<>();
       for (TypeArgument argument : instantiatedType.getTypeArguments()) {
-        if (!argument.isVariable()
-            && !Collections.disjoint(argument.getTypeParameters(), variables)) {
+        if (!argument.isVariable() && mentionsAny(argument, variables)) {
           arguments.add(
               new WildcardArgument(
                   new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
@@ -249,6 +248,84 @@ public class GenericClassType extends ParameterizedType {
       result.enclosingType = widenWildcardMentions(type.enclosingType, variables);
     }
     return result;
+  }
+
+  /**
+   * Returns true if one of the given type variables occurs in the given type argument. Unlike
+   * {@link TypeArgument#getTypeParameters()}, this does not consider the variables in the bounds of
+   * a type variable that occurs in the argument. For example, for {@code C<X, Y extends X>}, the
+   * argument {@code List<Y>} mentions {@code Y} but not {@code X}: substituting for {@code Y}
+   * replaces the {@code X} in its bound.
+   *
+   * @param argument a type argument
+   * @param variables type variables
+   * @return true if one of {@code variables} occurs in {@code argument}
+   */
+  private static boolean mentionsAny(TypeArgument argument, Set<TypeVariable> variables) {
+    if (argument instanceof ReferenceArgument) {
+      return mentionsAny(((ReferenceArgument) argument).getReferenceType(), variables);
+    } else if (argument instanceof WildcardArgument) {
+      return mentionsAny(((WildcardArgument) argument).getTypeBound(), variables);
+    }
+    return !Collections.disjoint(argument.getTypeParameters(), variables);
+  }
+
+  /**
+   * Returns true if one of the given type variables occurs in the given bound, as for {@link
+   * #mentionsAny(TypeArgument, Set)}.
+   *
+   * @param bound a type bound
+   * @param variables type variables
+   * @return true if one of {@code variables} occurs in {@code bound}
+   */
+  private static boolean mentionsAny(ParameterBound bound, Set<TypeVariable> variables) {
+    if (bound instanceof ReferenceBound) {
+      return mentionsAny(((ReferenceBound) bound).getBoundType(), variables);
+    } else if (bound instanceof IntersectionTypeBound) {
+      for (ParameterBound member : ((IntersectionTypeBound) bound).getBounds()) {
+        if (mentionsAny(member, variables)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    // A LazyParameterBound collects the variables that occur in its type, not those in their bounds.
+    return !Collections.disjoint(bound.getTypeParameters(), variables);
+  }
+
+  /**
+   * Returns true if one of the given type variables occurs in the given type, as for {@link
+   * #mentionsAny(TypeArgument, Set)}.
+   *
+   * @param type a reference type
+   * @param variables type variables
+   * @return true if one of {@code variables} occurs in {@code type}
+   */
+  private static boolean mentionsAny(ReferenceType type, Set<TypeVariable> variables) {
+    if (type instanceof TypeVariable) {
+      return variables.contains(type);
+    } else if (type instanceof ArrayType) {
+      Type componentType = ((ArrayType) type).getComponentType();
+      return componentType instanceof ReferenceType
+          && mentionsAny((ReferenceType) componentType, variables);
+    } else if (type instanceof ClassOrInterfaceType) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      if (classType instanceof InstantiatedType) {
+        for (TypeArgument argument : ((InstantiatedType) classType).getTypeArguments()) {
+          if (mentionsAny(argument, variables)) {
+            return true;
+          }
+        }
+      } else if (classType instanceof GenericClassType) {
+        for (TypeVariable variable : ((GenericClassType) classType).directTypeParameters()) {
+          if (variables.contains(variable)) {
+            return true;
+          }
+        }
+      }
+      return classType.enclosingType != null && mentionsAny(classType.enclosingType, variables);
+    }
+    return !Collections.disjoint(type.getTypeParameters(), variables);
   }
 
   // TODO: When would one want to call this?  Should we move getTypeArguments from
