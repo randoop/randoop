@@ -50,8 +50,8 @@ public abstract class InputSequenceSelector {
    * was last called (or since this was created). If so, calling {@link #componentsCleared} may free
    * memory.
    *
-   * <p>The default implementation returns false. A subclass that stores information about
-   * sequences should override it.
+   * <p>The default implementation returns false. A subclass that stores information about sequences
+   * should override it.
    *
    * @return true if this has stored information about sequences since the last clear
    */
