@@ -935,8 +935,8 @@ public class TypeVariableTest {
   }
 
   /**
-   * A class with a generic method whose type parameter's bound refers to the class's type
-   * parameter.
+   * A class with a generic method and a generic inner class, whose type parameters' bounds refer to
+   * the class's type parameter.
    *
    * @param <E> the class's type parameter
    */
