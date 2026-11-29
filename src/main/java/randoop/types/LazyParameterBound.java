@@ -225,7 +225,7 @@ class LazyParameterBound extends ParameterBound {
           ClassOrInterfaceType.getPreservedOwnerType(parameterizedType);
       // An owner in declaration form, such as Outer<A> where A is the type parameter of Outer, is
       // not preserved by ParameterizedType.forType.  But the substitution can change it, as when it
-      // maps A to String, and then the substituted owner must be kept.
+      // maps A to String or changes the bounds of A, and then the substituted owner must be kept.
       java.lang.reflect.Type reflectiveOwner = parameterizedType.getOwnerType();
       boolean isDeclarationFormOwner =
           preservedOwner == null

@@ -411,6 +411,12 @@ public class ClassOrInterfaceTypeTest {
 
     /** An inner class whose interface is instantiated by the type parameter of {@link Outer}. */
     class HolderInner implements HolderInterface<T> {}
+
+    /** An inner class whose interface is instantiated by an array of the type parameter. */
+    class ArrayHolderInner implements HolderInterface<T[]> {}
+
+    /** An inner class whose interface is instantiated by a list of the type parameter. */
+    class ListHolderInner implements HolderInterface<List<T>> {}
   }
 
   /** Declares a method whose parameter type is a generic member class of a parameterized type. */
@@ -537,6 +543,12 @@ public class ClassOrInterfaceTypeTest {
     abstract Outer<String> stringOuter();
 
     abstract Outer<String>.GenericInner<String> genericInner();
+
+    abstract Outer<? extends Number>.ArrayHolderInner wildcardArrayHolderInner();
+
+    abstract Outer<? extends Number>.ListHolderInner wildcardListHolderInner();
+
+    abstract HolderInterface<List<? extends Number>> holderOfWildcardList();
   }
 
   /**
@@ -773,12 +785,20 @@ public class ClassOrInterfaceTypeTest {
      * @param inner an inner object
      */
     static <X> void sameVariable(Outer<X>.GenericInner<X> inner) {}
+
+    /**
+     * A method whose parameter type has an enclosing type with a wildcard argument.
+     *
+     * @param <U> the type argument of the parameter type
+     * @param inner an inner object
+     */
+    static <U> void wildcardOwner(Outer<? extends CharSequence>.GenericInner<U> inner) {}
   }
 
   /**
    * Returns the type of the parameter of the given method of {@link MemberTypeHolder}.
    *
-   * @param name the name of a method of {@link MemberTypeHolder}
+   * @param name a method name of {@link MemberTypeHolder}, such as {@code "fixedOwner"}
    * @param parameterClass the class of the method's parameter
    * @return the type of the parameter
    */
@@ -863,6 +883,15 @@ public class ClassOrInterfaceTypeTest {
     List<TypeVariable> setOwnerParameters = setOwner.getTypeParameters();
     assertEquals(integerType, substitution.get(setOwnerParameters.get(0)));
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(setOwnerParameters.get(1)));
+
+    // Outer<String>.GenericInner<Integer> is a subtype of, but not an instantiation of,
+    // Outer<? extends CharSequence>.GenericInner<U>.  getInstantiatingSubstitution agrees with
+    // isInstantiationOf.
+    ClassOrInterfaceType wildcardOwner =
+        memberParameterType("wildcardOwner", Outer.GenericInner.class);
+    ClassOrInterfaceType stringInteger = genericInnerType(JavaTypes.STRING_TYPE, integerType);
+    assertFalse(stringInteger.isInstantiationOf(wildcardOwner));
+    assertNull(stringInteger.getInstantiatingSubstitution(wildcardOwner));
   }
 
   /**
@@ -1464,6 +1493,41 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType holderInner = outerMemberType(Outer.HolderInner.class, integerType);
     assertEquals(Collections.singletonList(holderOfInteger), holderInner.getInterfaces());
     assertTrue(holderInner.isSubtypeOfOrEqualTo(holderOfInteger));
+  }
+
+  /**
+   * The supertypes of a member class whose enclosing type has a wildcard argument, such as {@code
+   * Outer<? extends Number>.ListHolderInner}, are not instantiated by the wildcard, but by a capture
+   * variable of the capture conversion of the enclosing type.
+   */
+  @Test
+  public void memberOfWildcardTypeSupertypesNotInstantiatedTest() throws NoSuchMethodException {
+    // Substituting the wildcard for T in HolderInterface<T[]> would fail.
+    ClassOrInterfaceType arrayHolderInner = wildcardHolderReturnType("wildcardArrayHolderInner");
+    List<ClassOrInterfaceType> arrayInterfaces = arrayHolderInner.getInterfaces();
+    assertEquals(1, arrayInterfaces.size());
+    assertTrue(arrayInterfaces.get(0).runtimeClassIs(HolderInterface.class));
+    assertCaptureOfNumberArray(
+        ((ReferenceArgument) ((InstantiatedType) arrayInterfaces.get(0)).getTypeArguments().get(0))
+            .getReferenceType());
+    assertTrue(arrayHolderInner.getSupertypesInclusive().contains(arrayHolderInner));
+
+    // Substituting the wildcard for T in HolderInterface<List<T>> would yield
+    // HolderInterface<List<? extends Number>>, which is not a supertype.
+    ClassOrInterfaceType listHolderInner = wildcardHolderReturnType("wildcardListHolderInner");
+    List<ClassOrInterfaceType> listInterfaces = listHolderInner.getInterfaces();
+    assertEquals(1, listInterfaces.size());
+    assertTrue(listInterfaces.get(0).runtimeClassIs(HolderInterface.class));
+    ReferenceType listArgument =
+        ((ReferenceArgument) ((InstantiatedType) listInterfaces.get(0)).getTypeArguments().get(0))
+            .getReferenceType();
+    assertTrue(listArgument.runtimeClassIs(List.class));
+    assertTrue(
+        ((ReferenceArgument) ((InstantiatedType) listArgument).getTypeArguments().get(0))
+                .getReferenceType()
+            instanceof CaptureTypeVariable);
+    assertFalse(
+        listHolderInner.isSubtypeOfOrEqualTo(wildcardHolderReturnType("holderOfWildcardList")));
   }
 
   /** Tests that a member class has a wildcard if its enclosing type does. */

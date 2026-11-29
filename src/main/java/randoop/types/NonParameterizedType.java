@@ -281,7 +281,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    *
    * <p>A member class that declares no type parameters is a subtype of the same member class whose
    * enclosing type is a supertype of its enclosing type. For example, {@code Outer<String>.Inner}
-   * is a subtype of {@code Outer<?>.Inner}, but not of {@code Outer<Long>.Inner}.
+   * is a subtype of {@code Outer<?>.Inner} and of {@code Outer<? extends CharSequence>.Inner}, and
+   * {@code Outer<Integer>.Inner} is a subtype of {@code Outer<? extends Number>.Inner}, but not of
+   * {@code Outer<Long>.Inner} or {@code Outer<String>.Inner}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
@@ -299,7 +301,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       return true;
     }
     // A member class that declares no type parameters, such as Outer<String>.Inner, is a subtype
-    // of the same member class of a supertype of its enclosing type, such as Outer<?>.Inner.
+    // of the same member class of a supertype of its enclosing type, such as Outer<?>.Inner.  As in
+    // InstantiatedType.isSubtypeOfOrEqualTo, the enclosing types are of the same class, so
+    // subtyping between them is containment of their type arguments.  An InstantiatedType of this
+    // class, such as Outer<String>.GenericInner<Integer>, is not a supertype of a rawtype.
     return !this.isRawtype()
         && otherClassType instanceof NonParameterizedType
         && this.isMemberClass()
