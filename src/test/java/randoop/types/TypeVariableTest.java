@@ -471,6 +471,28 @@ public class TypeVariableTest {
     assertFalse(copy.canBeInstantiatedBy(JavaTypes.OBJECT_TYPE));
     // The copy's bound refers to the copy itself, not to an unknown.
     assertFalse(copy.canBeInstantiatedBy(ClassOrInterfaceType.forClass(ComparableToOther.class)));
+    // Comparing the lazy bound with the copy's resolved bound terminates.
+    assertTrue(t.isIdenticalTo(copy));
+    assertTrue(copy.isIdenticalTo(t));
+  }
+
+  /** Comparing type variables with recursive bounds to copies of themselves terminates. */
+  @Test
+  public void testIdenticalToCopyOfRecursiveBound() {
+    Class<?>[] classes = {
+      WildcardSelfBound.class,
+      ExtendsWildcardSelfBound.class,
+      NestedSelfBound.class,
+      MutualBound.class,
+      MutualComparableBound.class,
+      AbstractAssert.class
+    };
+    for (Class<?> c : classes) {
+      TypeVariable t = typeParameter(c, 0);
+      TypeVariable copy = (TypeVariable) t.substitute(new Substitution(t, t));
+      assertTrue(c.getName(), t.isIdenticalTo(copy));
+      assertTrue(c.getName(), copy.isIdenticalTo(t));
+    }
   }
 
   @Test
