@@ -289,7 +289,7 @@ public class GenericClassType extends ParameterizedType {
       }
       return false;
     }
-    // A LazyParameterBound collects the variables that occur in its type, not those in their bounds.
+    // A LazyParameterBound collects the variables that occur in its type, not in their bounds.
     return !Collections.disjoint(bound.getTypeParameters(), variables);
   }
 
