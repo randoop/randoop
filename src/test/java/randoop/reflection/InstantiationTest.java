@@ -208,12 +208,19 @@ public class InstantiationTest {
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
     getOperations(model, classOperations, inputTypes);
 
+    // WildcardBoundBuilder<ConcreteWildcardBoundBuilder>
+    InstantiatedType expectedType =
+        GenericClassType.forClass(WildcardBoundBuilder.class)
+            .instantiate(ClassOrInterfaceType.forClass(ConcreteWildcardBoundBuilder.class));
     boolean foundCreate = false;
     for (TypedOperation operation : classOperations) {
       if (operation.getName().endsWith(".create")
           && ((TypedClassOperation) operation).getDeclaringType().getRuntimeClass()
               == WildcardBoundBuilder.class) {
         foundCreate = true;
+        // The receiver and return types are specialized, not erased.
+        assertEquals(expectedType, operation.getInputTypes().get(0));
+        assertEquals(expectedType, operation.getOutputType());
       }
     }
     assertTrue("should instantiate WildcardBoundBuilder.create", foundCreate);
@@ -345,6 +352,10 @@ public class InstantiationTest {
     TypedClassOperation instance = instantiator.instantiate(max);
     assertNotNull("instantiation failed for " + max, instance);
     assertEquals(JavaTypes.STRING_TYPE, instance.getOutputType());
+    // The capture variable for the wildcard is instantiated, too.
+    assertEquals(
+        GenericClassType.forClass(Collection.class).instantiate(JavaTypes.STRING_TYPE),
+        instance.getInputTypes().get(0));
   }
 
   /**
@@ -367,6 +378,47 @@ public class InstantiationTest {
       Randomness.setSeed(seed);
       // Map<String, Integer> is the only Map in the input types, and it is not a Map<X, X>.
       assertNull(instantiator.instantiate(sameKeyAndValue));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests that an operation is instantiated when one input type instantiates a parameter type
+   * consistently, even if many input types map a type variable of the parameter type to two
+   * different types.
+   */
+  @Test
+  public void testConsistentAmongConflictingInstantiations()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    List<ReferenceType> typeArguments = new ArrayList<>();
+    typeArguments.add(JavaTypes.STRING_TYPE);
+    typeArguments.add(JavaTypes.OBJECT_TYPE);
+    typeArguments.add(JavaTypes.INT_TYPE.toBoxedPrimitive());
+    typeArguments.add(JavaTypes.LONG_TYPE.toBoxedPrimitive());
+    typeArguments.add(JavaTypes.DOUBLE_TYPE.toBoxedPrimitive());
+    typeArguments.add(JavaTypes.BOOLEAN_TYPE.toBoxedPrimitive());
+    GenericClassType mapType = GenericClassType.forClass(java.util.Map.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    // Each Map<K, V> with K != V is not a Map<X, X>.
+    for (ReferenceType keyType : typeArguments) {
+      for (ReferenceType valueType : typeArguments) {
+        if (!keyType.equals(valueType)) {
+          addTypes(mapType.instantiate(keyType, valueType), inputTypes);
+        }
+      }
+    }
+    InstantiatedType stringToString =
+        mapType.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    addTypes(stringToString, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation sameKeyAndValue =
+        TypedOperation.forMethod(
+            RelatedBoundsCase.class.getMethod("sameKeyAndValue", java.util.Map.class));
+    for (int seed = 0; seed < 10; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(sameKeyAndValue);
+      assertNotNull("seed " + seed, instance);
+      assertEquals(stringToString, instance.getInputTypes().get(0));
     }
     Randomness.setSeed(0);
   }
@@ -516,7 +568,11 @@ public class InstantiationTest {
    * @param <E> the type parameter of the enclosing type
    * @param inner an inner object
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <E> void innerParameter(Outer<E>.Inner inner) {}
 
   /**
@@ -587,7 +643,11 @@ public class InstantiationTest {
    * @param inner an inner object
    * @param values a list
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <E> void pair(Outer<E>.Inner inner, List<E> values) {}
 
   /**
@@ -626,7 +686,11 @@ public class InstantiationTest {
    * @param <T> the type parameter
    * @param outer an outer object
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <T extends Outer<String>> void boundedByOuter(T outer) {}
 
   /**
@@ -650,7 +714,7 @@ public class InstantiationTest {
   /**
    * Returns {@code MemberTypeOuter<typeArgument>.Inner}.
    *
-   * @param typeArgument the type argument of the enclosing type
+   * @param typeArgument a type argument for the enclosing type
    * @return the member type {@code MemberTypeOuter<typeArgument>.Inner}
    */
   private static ClassOrInterfaceType memberInnerType(ReferenceType typeArgument) {
@@ -819,9 +883,44 @@ public class InstantiationTest {
   }
 
   /**
+   * A method whose parameter type is a generic member class of a class that is not generic.
+   *
+   * @param <T> the type parameter
+   * @param base a base object
+   */
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
+  private static <T> void consumeBase(OwnerA.Base<T> base) {}
+
+  /**
+   * When the input types include {@code OwnerB.Sub} and its supertype {@code OwnerA.Base<String>},
+   * {@code <T> void consumeBase(OwnerA.Base<T>)} is always instantiated with {@code
+   * OwnerA.Base<String>}: the subclass is not selected as a match for the parameter type.
+   */
+  @Test
+  public void testSubclassOfGenericMemberParameter() throws Exception {
+    Method m = InstantiationTest.class.getDeclaredMethod("consumeBase", OwnerA.Base.class);
+    TypedClassOperation operation = TypedOperation.forMethod(m);
+    ClassOrInterfaceType sub = ClassOrInterfaceType.forClass(OwnerB.Sub.class);
+    Set<Type> inputTypes = new LinkedHashSet<>(sub.getSupertypesInclusive());
+    ClassOrInterfaceType baseOfString = sub.getSuperclass();
+    assertTrue(inputTypes.contains(baseOfString));
+    for (int seed = 0; seed < 10; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instantiated = new TypeInstantiator(inputTypes).instantiate(operation);
+      assertNotNull("no instantiation found", instantiated);
+      assertEquals(baseOfString, instantiated.getInputTypes().get(0));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
    * Returns {@code Outer<typeArgument>.Inner}.
    *
-   * @param typeArgument the type argument of the enclosing type
+   * @param typeArgument a type argument for the enclosing type
    * @return the member type {@code Outer<typeArgument>.Inner}
    */
   private static ClassOrInterfaceType outerInnerType(ReferenceType typeArgument) {
@@ -835,7 +934,11 @@ public class InstantiationTest {
    *
    * @param inner an inner object
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static void wildcardOwner(Outer<?>.Inner inner) {}
 
   /**
@@ -877,7 +980,11 @@ public class InstantiationTest {
    * @param <T> the type parameter
    * @param t a value
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <T extends Marker<T>> void marked(T t) {}
 
   /**
