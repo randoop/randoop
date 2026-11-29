@@ -132,7 +132,10 @@ class LazyParameterBound extends ParameterBound {
    * randoop.types.ParameterizedType}.
    *
    * <p>A type variable that {@code substitution} does not map to a type remains a type variable in
-   * the result, with {@code substitution} applied to its bounds.
+   * the result, with {@code substitution} applied to its bounds. So does a type variable that
+   * {@code substitution} maps to itself, if {@code substitution} changes its bounds; otherwise, the
+   * result is the type that {@code substitution} maps the type variable to. See {@link
+   * #replacement}.
    *
    * @param type the reflection type
    * @param substitution the type substitution
@@ -250,7 +253,9 @@ class LazyParameterBound extends ParameterBound {
    * bounds, as for a substitution that maps every type variable to itself, the result is the type
    * that the substitution maps the variable to, not a new copy of the variable: comparisons such as
    * {@link TypeVariable#isIdenticalTo(TypeVariable)} recur through bounds such as {@code E extends
-   * Enum<E>} and terminate only if they reach the same objects again.
+   * Enum<E>} and terminate only if they reach the same objects again. That type carries its own
+   * bounds, which can differ from the declared bounds of {@code variable} if the substitution maps
+   * a copy of the variable to itself.
    *
    * @param variable a reflection type variable
    * @param substitution a type substitution
@@ -295,7 +300,8 @@ class LazyParameterBound extends ParameterBound {
    * @param includeSelfMappings true if a type variable that {@code substitution} maps to itself
    *     counts as instantiated; if false, the bounds of such a type variable are examined instead
    * @return true if {@code substitution} instantiates a type variable that occurs in {@code type}
-   *     or in the bounds of the type variables in it
+   *     or in the bounds of the type variables in it (a type variable that {@code substitution}
+   *     maps to itself counts only if {@code includeSelfMappings} is true)
    */
   private static boolean instantiatesAny(
       java.lang.reflect.Type type,
