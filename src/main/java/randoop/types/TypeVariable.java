@@ -394,10 +394,13 @@ public abstract class TypeVariable extends ParameterType {
   /**
    * Returns true if the given type is within the given bound of this variable, where the bound is a
    * type variable. If the substitution instantiates that type variable, the instantiated bound is
-   * compared with the given type. Otherwise, that type variable stands for an unknown type: for an
-   * upper bound, the given type is within it if that type variable can be a supertype of the given
-   * type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if that type variable can
-   * be a subtype of the given type, as determined by {@link #canBeSubtypeOf}.
+   * compared with the given type. If the substitution maps that type variable to itself and it
+   * stands for itself (see {@link Substitution#isUnknown(ReferenceType)}), the given type must be a
+   * subtype of it, for an upper bound, or a supertype of it, for a lower bound. Otherwise, that
+   * type variable stands for an unknown type: for an upper bound, the given type is within it if
+   * that type variable can be a supertype of the given type, as determined by {@link
+   * #canBeSupertypeOf}; for a lower bound, if that type variable can be a subtype of the given
+   * type, as determined by {@link #canBeSubtypeOf}.
    *
    * @param bound a bound of this variable that is a type variable
    * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is
@@ -437,6 +440,16 @@ public abstract class TypeVariable extends ParameterType {
       return isUpperBound
           ? substituted.isUpperBound(otherType, once)
           : substituted.isLowerBound(otherType, once);
+    }
+    if (substitution.mapsToItself(variable) && !substitution.isUnknown(variable)) {
+      // The substitution maps the type variable of the bound to itself, and it stands for itself,
+      // as when Substitution#withIdentityFor fixed it or it is a type parameter of a declaration
+      // that is not being instantiated.  No type can be chosen for it:  for <T extends Number, U
+      // extends T> and T fixed, Integer is not known to be a subtype of T, though it would be if
+      // T were Integer.
+      return isUpperBound
+          ? Subtyping.isSubtypeOrEqual(otherType, variable, substitution)
+          : Subtyping.isSubtypeOrEqual(variable, otherType, substitution);
     }
     return isUpperBound
         ? variable.canBeSupertypeOf(otherType, substitution)
@@ -482,19 +495,19 @@ public abstract class TypeVariable extends ParameterType {
    * Returns true if some instantiation of this type variable can be a supertype of the given type,
    * when the other type variables are instantiated as by the given substitution. The instantiations
    * that this considers are the lower bound of this variable, which is a supertype of every subtype
-   * of it, {@code otherType} itself, and, if this variable is a type parameter, each strict
-   * supertype of {@code otherType}, as determined by {@link #strictSupertypes(ReferenceType)}. For
-   * example, for {@code <T extends Comparable<T>, V extends T>}, {@code java.sql.Date} can
-   * instantiate {@code V}, because {@code java.util.Date} can instantiate {@code T}. Each
-   * instantiation other than the lower bound is checked as by {@link
-   * #canBeInstantiatedBy(ReferenceType, Substitution)}.
+   * of it, if it is within the upper bound of this variable; {@code otherType} itself; and, if this
+   * variable is a type parameter, each strict supertype of {@code otherType}, as determined by
+   * {@link #strictSupertypes(ReferenceType)}. For example, for {@code <T extends Comparable<T>, V
+   * extends T>}, {@code java.sql.Date} can instantiate {@code V}, because {@code java.util.Date}
+   * can instantiate {@code T}. Each instantiation other than the lower bound is checked as by
+   * {@link #canBeInstantiatedBy(ReferenceType, Substitution)}.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
    * @return true if some instantiation of this variable can be a supertype of {@code otherType}
    */
   boolean canBeSupertypeOf(ReferenceType otherType, Substitution context) {
-    if (getLowerTypeBound().isUpperBound(otherType, context)
+    if ((getLowerTypeBound().isUpperBound(otherType, context) && lowerBoundCanInstantiate(context))
         || canBeInstantiatedBy(otherType, context)) {
       return true;
     }
@@ -513,13 +526,39 @@ public abstract class TypeVariable extends ParameterType {
   }
 
   /**
+   * Returns true unless the lower bound of this variable is a type, not a type variable, that
+   * cannot instantiate this variable when the other type variables are instantiated as by the given
+   * substitution. For example, a capture variable with lower bound {@code String} and upper bound
+   * {@code K} cannot be instantiated by {@code String} if {@code K} is {@code Integer}, so no type
+   * can instantiate it.
+   *
+   * @param context a substitution for other type variables
+   * @return false if the lower bound of this variable is a type that cannot instantiate it
+   */
+  private boolean lowerBoundCanInstantiate(Substitution context) {
+    // Substituting materializes a lazy lower bound that has a type, such as the non-generic member
+    // class `Outer<String>.Inner`, so that it is checked too.
+    ParameterBound lowerBound = getLowerTypeBound().substitute(context);
+    if (!(lowerBound instanceof ReferenceBound)) {
+      return true;
+    }
+    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType();
+    if (lowerType.isVariable() || lowerType instanceof NullReferenceType) {
+      return true;
+    }
+    return canBeInstantiatedBy(lowerType, context);
+  }
+
+  /**
    * Returns strict supertypes of the given type, for {@link #canBeSupertypeOf(ReferenceType,
    * Substitution)}.
    *
    * <ul>
-   *   <li>For a class or interface type, the result is its strict supertypes that mention only its
-   *       type variables. For every class or interface type other than {@code Object}, the result
-   *       also includes {@code Object}.
+   *   <li>For a class or interface type, the result is the strict supertypes of its capture
+   *       conversion that mention only the type variables of that capture conversion. The
+   *       supertypes of a generic class type are as declared, as in {@code Parent<String>} for
+   *       {@code Child<X> extends Parent<String>}. For every class or interface type other than
+   *       {@code Object}, the result also includes {@code Object}.
    *   <li>For an array type, the result is {@code Object}, {@code Cloneable}, {@code Serializable};
    *       if the component type is a reference type other than {@code Object}, {@code Object[]};
    *       and the arrays whose component types are the strict supertypes of the array's component
@@ -537,13 +576,33 @@ public abstract class TypeVariable extends ParameterType {
   private static List<ReferenceType> strictSupertypes(ReferenceType type) {
     List<ReferenceType> result = new ArrayList<>();
     if (type instanceof ClassOrInterfaceType) {
-      List<TypeVariable> typeParameters = type.getTypeParameters();
-      for (ClassOrInterfaceType supertype : ((ClassOrInterfaceType) type).getSupertypesStrict()) {
-        // A supertype that mentions a type variable that `type` does not is not a supertype of
-        // `type`.  It arises when `type` is a GenericClassType, whose supertypes are those of its
-        // raw class and do not preserve the relationship between their type parameters.  A
-        // supertype that mentions only the type variables of `type`, such as List<E> for
-        // ArrayList<E>, is a supertype of `type`.
+      // The supertypes of a type with a wildcard argument are those of its capture conversion:
+      // for Nested<T> extends ArrayList<List<T>>, a supertype of Nested<?> is List<List<CAP>>, not
+      // List<List<?>>.
+      ClassOrInterfaceType captured = ((ClassOrInterfaceType) type).applyCaptureConversion();
+      List<TypeVariable> typeParameters = captured.getTypeParameters();
+      Set<ClassOrInterfaceType> supertypes;
+      if (captured instanceof GenericClassType) {
+        // The supertypes of a GenericClassType are those of its raw class, as in Parent<P> for
+        // `Child<X> extends Parent<String>`.  The supertypes of the equivalent InstantiatedType,
+        // whose type arguments are the class's own type parameters, are as declared, as in
+        // Parent<String>.
+        GenericClassType genericType = (GenericClassType) captured;
+        InstantiatedType instantiated =
+            new InstantiatedType(genericType, genericType.getTypeArguments());
+        instantiated.enclosingType = genericType.enclosingType;
+        supertypes = instantiated.getSupertypesStrict();
+      } else {
+        supertypes = captured.getSupertypesStrict();
+      }
+      for (ClassOrInterfaceType supertype : supertypes) {
+        // A supertype that mentions a type variable that `captured` does not is not a supertype of
+        // it.  The supertypes of a GenericClassType are computed above as declared, so they mention
+        // only its type variables, but this check guards against any supertype that does not
+        // preserve the relationship between the type parameters.  A supertype that mentions only
+        // the type variables of `captured`, such as List<E> for ArrayList<E>, Parent<String> for
+        // `Child<X> extends Parent<String>`, or List<List<CAP>> for the capture of Nested<?>, is a
+        // supertype of it.
         if (typeParameters.containsAll(supertype.getTypeParameters())) {
           result.add(supertype);
         }
@@ -661,6 +720,11 @@ public abstract class TypeVariable extends ParameterType {
    * other, as for {@code List<? extends Outer<String>.Inner>} before and after a substitution; such
    * bounds are not equal, but they are identical.
    *
+   * <p>The generic form of a class can be a {@link GenericClassType} or an equivalent {@link
+   * InstantiatedType}, and a generic-form enclosing type can be present or omitted; see {@link
+   * ClassOrInterfaceType#isGenericForm()}. Such equivalent representations are identical if the
+   * type variables in them are.
+   *
    * @param type1 a type
    * @param type2 a type
    * @return true if the types are equal and the type variables in them are identical
@@ -684,15 +748,33 @@ public abstract class TypeVariable extends ParameterType {
     if (type1 instanceof ClassOrInterfaceType && type2 instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType classType1 = (ClassOrInterfaceType) type1;
       ClassOrInterfaceType classType2 = (ClassOrInterfaceType) type2;
-      if (type1.getClass() != type2.getClass()
-          || !classType1.getRuntimeClass().equals(classType2.getRuntimeClass())
-          || classType1.isMemberClass() != classType2.isMemberClass()) {
+      // The generic form of a class can be a GenericClassType or an InstantiatedType whose type
+      // arguments are the type parameters, as for the owner Outer<T> of Outer<T>.Inner<String>
+      // from reflection and from substitution.  Their type arguments, compared below, are the same.
+      boolean sameRepresentation =
+          type1.getClass() == type2.getClass()
+              || (type1 instanceof ParameterizedType
+                  && type2 instanceof ParameterizedType
+                  && classType1.isGenericForm()
+                  && classType2.isGenericForm());
+      if (!sameRepresentation
+          || !classType1.getRuntimeClass().equals(classType2.getRuntimeClass())) {
         return false;
       }
-      if (classType1.isMemberClass()
-          && classType2.isMemberClass()
-          && !areIdentical(classType1.enclosingType, classType2.enclosingType)) {
-        return false;
+      if (classType1.isMemberClass() && classType2.isMemberClass()) {
+        if (!areIdentical(classType1.enclosingType, classType2.enclosingType)) {
+          return false;
+        }
+      } else if (classType1.isMemberClass()) {
+        // Some construction paths omit a generic-form enclosing type; see
+        // ClassOrInterfaceType#constrainingEnclosingType.
+        if (!isDeclaredGenericForm(classType1.enclosingType)) {
+          return false;
+        }
+      } else if (classType2.isMemberClass()) {
+        if (!isDeclaredGenericForm(classType2.enclosingType)) {
+          return false;
+        }
       }
       List<TypeArgument> arguments1 = classType1.getTypeArguments();
       List<TypeArgument> arguments2 = classType2.getTypeArguments();
@@ -715,6 +797,18 @@ public abstract class TypeVariable extends ParameterType {
     }
     return type1.equals(type2)
         && areIdentical(type1.getTypeParameters(), type2.getTypeParameters());
+  }
+
+  /**
+   * Returns true if the given type is the generic form of its class, with the type parameters as
+   * declared, not copies of them with other bounds. Such an enclosing type is equivalent to none.
+   *
+   * @param type a class or interface type
+   * @return true if {@code type} is identical to the generic form of its class
+   */
+  private static boolean isDeclaredGenericForm(ClassOrInterfaceType type) {
+    return type.isGenericForm()
+        && areIdentical(type, ClassOrInterfaceType.forClass(type.getRuntimeClass()));
   }
 
   /**

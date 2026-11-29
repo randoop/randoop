@@ -120,6 +120,8 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
 
+    // Pair the type arguments with the type parameters that this class declares, not including
+    // those of an enclosing class.
     Substitution substitution =
         new Substitution(genericType.getDeclaredTypeParameters(), convertedTypeList);
     // A bound of a type parameter can mention a type parameter of an enclosing class.
@@ -377,16 +379,27 @@ public class InstantiatedType extends ParameterizedType {
       if (!this.getGenericClassType().equals(otherInstType.getGenericClassType())) {
         return false;
       }
+      // The substitution that the enclosing type and the type arguments so far induce.  They must
+      // induce consistent substitutions:  Map<String, Integer> is not an instantiation of
+      // Map<X, X>, and Outer<String>.Inner<Integer> is not an instantiation of Outer<X>.Inner<X>.
+      Substitution substitution = new Substitution();
       // For a member class, such as Outer<String>.Inner<Integer>, the enclosing type must also be
       // an instantiation.
-      if (this.isMemberClass()
-          && otherInstType.isMemberClass()
-          && !this.enclosingType.isInstantiationOf(otherInstType.enclosingType)) {
-        return false;
+      if (this.isMemberClass() && otherInstType.isMemberClass()) {
+        ClassOrInterfaceType thisEnclosingType = this.enclosingType;
+        ClassOrInterfaceType otherEnclosingType = otherInstType.enclosingType;
+        if (!thisEnclosingType.isInstantiationOf(otherEnclosingType)) {
+          return false;
+        }
+        if (otherEnclosingType.isGeneric()) {
+          Substitution enclosingSubstitution =
+              thisEnclosingType.getInstantiatingSubstitution(otherEnclosingType);
+          if (enclosingSubstitution == null) {
+            return false;
+          }
+          substitution = enclosingSubstitution;
+        }
       }
-      // The substitution that the type arguments so far induce.  The type arguments must induce
-      // consistent substitutions:  Map<String, Integer> is not an instantiation of Map<X, X>.
-      Substitution substitution = new Substitution();
       for (int i = 0; i < this.argumentList.size(); i++) {
         TypeArgument thisTypeArg = this.argumentList.get(i);
         TypeArgument otherTypeArg = otherInstType.argumentList.get(i);
@@ -430,7 +443,6 @@ public class InstantiatedType extends ParameterizedType {
     assert goalType.isGeneric();
     Substitution substitution = super.getInstantiatingSubstitution(goalType);
     if (substitution == null) {
-      // The enclosing type of this member class does not instantiate that of the goal type.
       return null;
     }
     if (goalType instanceof InstantiatedType) {
@@ -470,7 +482,13 @@ public class InstantiatedType extends ParameterizedType {
         }
         return substitution;
       }
-      return null;
+      // The superclass method matched the goal type with a supertype of this type of another
+      // generic class, as for Child<Long> that extends Outer<Integer>.Parent<String> and the goal
+      // type Outer<X>.Parent<Y>.  A raw supertype, which getMatchingSupertype does not return,
+      // does not instantiate the goal type.
+      return getMatchingSupertype(otherInstType.getGenericClassType()) != null
+          ? substitution
+          : null;
     }
     // TODO: Why is this test so late, after expensive computation?
     if (goalType instanceof GenericClassType) {

@@ -542,6 +542,50 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(instantiated.hashCode(), reflected.hashCode());
   }
 
+  /**
+   * A generic class whose type parameter has a parameterized bound.
+   *
+   * @param <X> the type parameter
+   */
+  static class ComparableOuter<X extends Comparable<String>> {
+    /**
+     * A generic inner class.
+     *
+     * @param <Y> the type parameter
+     */
+    class Inner<Y> {}
+  }
+
+  /**
+   * Declares type parameters to use as type arguments.
+   *
+   * @param <U> a type parameter that is within the bound of {@link ComparableOuter}
+   * @param <W> a type parameter that is not within the bound of {@link ComparableOuter}
+   */
+  abstract static class ComparableVariables<
+      U extends Comparable<String>, W extends Comparable<Integer>> {}
+
+  /** A type variable is within a parameterized bound of an enclosing class if its bound is. */
+  @Test
+  public void instantiateMemberClassWithTypeVariableArgumentTest() {
+    GenericClassType inner =
+        (GenericClassType) ClassOrInterfaceType.forClass(ComparableOuter.Inner.class);
+    List<TypeVariable> variables =
+        GenericClassType.forClass(ComparableVariables.class).getTypeParameters();
+    TypeVariable u = variables.get(0);
+    TypeVariable w = variables.get(1);
+    // ComparableOuter<U>.Inner<String> is valid.
+    inner.instantiate(u, JavaTypes.STRING_TYPE);
+    inner.instantiate(Arrays.asList(u, JavaTypes.STRING_TYPE));
+    assertTrue(inner.areWithinBounds(Arrays.asList(u, JavaTypes.STRING_TYPE)));
+    // ComparableOuter<W>.Inner<String> is not.
+    assertThrows(IllegalArgumentException.class, () -> inner.instantiate(w, JavaTypes.STRING_TYPE));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> inner.instantiate(Arrays.asList(w, JavaTypes.STRING_TYPE)));
+    assertFalse(inner.areWithinBounds(Arrays.asList(w, JavaTypes.STRING_TYPE)));
+  }
+
   /** The supertypes of a type with a wildcard argument are those of its capture conversion. */
   @Test
   public void captureBeforeSupertypeTest() {
@@ -567,6 +611,10 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(Subtyping.isSubtypeOrEqual(declarationForm, declarationForm, empty));
     assertFalse(Subtyping.isSubtypeOrEqual(stringInteger, declarationForm, empty));
     assertFalse(Subtyping.isSubtypeOrEqual(declarationForm, stringInteger, empty));
+    // The owner type argument T is not the type parameter of the member class itself, so the
+    // declaration form is not the generic form of the member class, and T stands for itself.
+    assertFalse(stringInteger.isSubtypeOfOrEqualTo(declarationForm));
+    assertTrue(declarationForm.isSubtypeOfOrEqualTo(declarationForm));
   }
 
   /**
@@ -1651,6 +1699,23 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(substituted, fromField);
     assertEquals(fromField.hashCode(), substituted.hashCode());
     assertFalse(fromField.equals(genericInnerType(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE)));
+    // The two representations are identical too, so substitutions that map a type variable to
+    // them are consistent.
+    assertTrue(TypeVariable.areIdentical(fromField, substituted));
+    assertTrue(TypeVariable.areIdentical(substituted, fromField));
+    TypeVariable key = TypeVariable.forType(List.class.getTypeParameters()[0]);
+    assertTrue(
+        new Substitution(key, fromField).isConsistentWith(new Substitution(key, substituted)));
+    // A copy of T with other bounds is not identical to T.
+    TypeVariable t = parameters.get(0);
+    TypeVariable copy =
+        t.createCopyWithBounds(
+            t.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.STRING_TYPE));
+    ClassOrInterfaceType substitutedCopy =
+        genericForm.substitute(
+            new Substitution(parameters, Arrays.asList(copy, JavaTypes.STRING_TYPE)));
+    assertEquals(fromField, substitutedCopy);
+    assertFalse(TypeVariable.areIdentical(fromField, substitutedCopy));
   }
 
   /**
@@ -2054,6 +2119,8 @@ public class ClassOrInterfaceTypeTest {
     GenericClassType numberInner =
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.NumberInner.class);
     ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    // Outer<String>.NumberInner<Integer> is valid; Outer<Integer>.NumberInner<String> is not,
+    // because of the bound of NumberInner's type parameter.
     ClassOrInterfaceType expected = classFieldType("stringNumberInnerOfInteger");
     assertEquals(expected, numberInner.instantiate(JavaTypes.STRING_TYPE, integerType));
     assertEquals(
@@ -2064,6 +2131,20 @@ public class ClassOrInterfaceTypeTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> numberInner.instantiate(Arrays.asList(integerType, JavaTypes.STRING_TYPE)));
+
+    // NumberOuter<T extends Number>.Inner<U>:  U is unbounded, so NumberOuter<String>.Inner<String>
+    // is rejected only because of the bound of the enclosing class's type parameter.
+    GenericClassType inner =
+        (GenericClassType)
+            ClassOrInterfaceType.forClass(GenericClassTypeTest.NumberOuter.Inner.class);
+    inner.instantiate(integerType, JavaTypes.STRING_TYPE);
+    inner.instantiate(Arrays.asList(integerType, JavaTypes.STRING_TYPE));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> inner.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> inner.instantiate(Arrays.asList(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE)));
   }
 
   /** Tests that a member class has a wildcard if its enclosing type does. */
@@ -2100,5 +2181,18 @@ public class ClassOrInterfaceTypeTest {
     assertFalse(listType.instantiate(stringInner).hasWildcard());
     assertTrue(ArrayType.ofComponentType(wildcardInner).hasWildcard());
     assertFalse(ArrayType.ofComponentType(stringInner).hasWildcard());
+  }
+
+  /** A class or interface type does not instantiate a generic array type. */
+  @Test
+  public void testNoInstantiatingSubstitutionForArrayGoal() {
+    TypeVariable t = GenericClassType.forClass(List.class).getTypeParameters().get(0);
+    ArrayType arrayOfT = ArrayType.ofComponentType(t);
+    assertNull(JavaTypes.STRING_TYPE.getInstantiatingSubstitution(arrayOfT));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    TypeArgument stringArgument =
+        listType.instantiate(JavaTypes.STRING_TYPE).getTypeArguments().get(0);
+    TypeArgument arrayArgument = listType.instantiate(arrayOfT).getTypeArguments().get(0);
+    assertNull(stringArgument.getInstantiatingSubstitution(arrayArgument));
   }
 }
