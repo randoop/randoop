@@ -75,12 +75,8 @@ class LazyParameterBound extends ParameterBound {
       if (referenceType != null) {
         return ReferenceBound.forTypeLazyIfGeneric(referenceType);
       }
-      if (!instantiatesAny(boundType, substitution)) {
-        return this;
-      }
-      // The substitution does not map the type variable, but it changes its bounds.
-      return ReferenceBound.forTypeLazyIfGeneric(
-          TypeVariable.forType(boundType).substitute(substitution));
+      ParameterBound result = substituteIntoBounds(boundType, substitution);
+      return result != null ? result : this;
     }
 
     // A parameterized type includes a non-generic member class of a generic class, in whose owner
@@ -225,8 +221,10 @@ class LazyParameterBound extends ParameterBound {
           if (boundType != null) {
             bound = forType(boundType);
           } else {
-            // The substitution does not map the type variable, but it can change its bounds.
-            bound = new LazyParameterBound(lowerBound).substitute(substitution);
+            bound = substituteIntoBounds(lowerBound, substitution);
+            if (bound == null) {
+              bound = new LazyParameterBound(lowerBound);
+            }
           }
         } else {
           bound = forType(new HashSet<>(0), lowerBound).substitute(substitution);
@@ -235,10 +233,16 @@ class LazyParameterBound extends ParameterBound {
         return new WildcardArgument(new WildcardType(bound, false));
       }
       // a wildcard always has an upper bound
-      assert wildcardType.getUpperBounds().length == 1
-          : "a wildcard is defined by the JLS to only have one bound";
-      ParameterBound bound = forTypes(new HashSet<>(0), wildcardType.getUpperBounds());
-      bound = bound.substitute(substitution);
+      java.lang.reflect.Type[] upperBounds = wildcardType.getUpperBounds();
+      assert upperBounds.length == 1 : "a wildcard is defined by the JLS to only have one bound";
+      ReferenceType boundType =
+          upperBounds[0] instanceof java.lang.reflect.TypeVariable
+              ? replacement(upperBounds[0], substitution)
+              : null;
+      ParameterBound bound =
+          boundType != null
+              ? forType(boundType)
+              : forTypes(new HashSet<>(0), upperBounds).substitute(substitution);
       return new WildcardArgument(new WildcardType(bound, true));
     }
 
@@ -276,6 +280,25 @@ class LazyParameterBound extends ParameterBound {
       return type.substitute(substitution);
     }
     return type;
+  }
+
+  /**
+   * Returns the bound that results from applying the given substitution to the bounds of the given
+   * type variable, which the substitution does not map. The type variable remains a type variable
+   * in the result.
+   *
+   * @param variable a reflection type variable that {@code substitution} does not map
+   * @param substitution a type substitution
+   * @return the bound that results from applying {@code substitution} to the bounds of {@code
+   *     variable}, or null if {@code substitution} instantiates no type variable in those bounds
+   */
+  private static @Nullable ParameterBound substituteIntoBounds(
+      java.lang.reflect.Type variable, Substitution substitution) {
+    if (!instantiatesAny(variable, substitution)) {
+      return null;
+    }
+    return ReferenceBound.forTypeLazyIfGeneric(
+        TypeVariable.forType(variable).substitute(substitution));
   }
 
   /**
