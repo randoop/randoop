@@ -1144,7 +1144,8 @@ public class ClassOrInterfaceTypeTest {
     List<ClassOrInterfaceType> subclasses =
         Arrays.asList(
             ClassOrInterfaceType.forClass(StringOuterInnerSubclass.class),
-            ((GenericClassType) ClassOrInterfaceType.forClass(GenericStringOuterInnerSubclass.class))
+            ((GenericClassType)
+                    ClassOrInterfaceType.forClass(GenericStringOuterInnerSubclass.class))
                 .instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive()));
     for (ClassOrInterfaceType subclass : subclasses) {
       Substitution substitution = subclass.getInstantiatingSubstitution(goal);
