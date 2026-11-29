@@ -710,13 +710,16 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // superclass of the same class, so it does not recurse infinitely.
     boolean nonGenericMember =
         otherClass instanceof NonParameterizedType && otherClass.isMemberClass();
-    for (ClassOrInterfaceType current = this; current != null; current = current.getSuperclass()) {
+    if (this.equals(otherClass)) {
+      return true;
+    }
+    for (ClassOrInterfaceType current = this.getSuperclass();
+        current != null;
+        current = current.getSuperclass()) {
       if (current.equals(otherClass)) {
         return true;
       }
-      if (nonGenericMember
-          && current != this
-          && current.runtimeClassIs(otherClass.getRuntimeClass())) {
+      if (nonGenericMember && current.runtimeClassIs(otherClass.getRuntimeClass())) {
         return current.isSubtypeOfOrEqualTo(otherClass);
       }
     }
