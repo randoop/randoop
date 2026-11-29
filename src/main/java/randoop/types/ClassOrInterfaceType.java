@@ -523,10 +523,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         } else if (enclosingGoalType.isParameterized()
             && thisView != null
             && thisView.isMemberClass()
-            && !thisView.enclosingType.isSubtypeOfOrEqualTo(enclosingGoalType)) {
+            && !thisView.enclosingType.equals(enclosingGoalType)) {
           // No substitution instantiates a non-generic enclosing type:  the type arguments of the
-          // enclosing goal type are fixed, as in Outer<String>.Inner<X>, and the enclosing type of
-          // this type's view does not match them, as in Outer<Integer>.Inner<String>.  The
+          // enclosing goal type are fixed, as in Outer<String>.Inner<X>, so the enclosing type of
+          // this type's view must match them exactly, as isInstantiationOf requires.  For example,
+          // Outer<Integer>.Inner<String> does not instantiate Outer<String>.Inner<U>.  The
           // enclosing types of the enclosing types are compared too:
           // Outer<String>.Middle<Integer> is not Outer<Number>.Middle<Integer>.
           return null;
@@ -562,7 +563,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    *
    * @return the superclass of this type, or null
    */
-  public abstract ClassOrInterfaceType getSuperclass();
+  public abstract @Nullable ClassOrInterfaceType getSuperclass();
 
   /**
    * Returns the immediate supertypes of this type.
@@ -865,9 +866,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         return true;
       }
       // A strict superclass of the same class as otherClass can be a subtype of otherClass without
-      // being equal to it, as Outer<String>.Inner is a subtype of Outer<?>.Inner.  The recursive
-      // call does not recurse further, because the strict superclasses of current are of other
-      // classes.
+      // being equal to it, as Outer<String>.Inner is a subtype of Outer<T>.Inner and of
+      // Outer<?>.Inner.  The recursive call does not recurse further, because the strict
+      // superclasses of current are of other classes.  (This test is not applied to this type
+      // itself, because isSubtypeOfOrEqualTo calls this method.)
       if (current.runtimeClassIs(otherClass.getRuntimeClass())) {
         return current.isSubtypeOfOrEqualTo(otherClass);
       }
@@ -953,6 +955,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     return isMemberClass() && enclosingType.hasWildcardArgument();
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>A member class has a capture variable if its enclosing type does, as the capture conversion
+   * of {@code Outer<?>.Inner} does.
+   */
   @Override
   public boolean hasCaptureVariable() {
     return isMemberClass() && enclosingType.hasCaptureVariable();

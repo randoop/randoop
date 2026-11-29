@@ -34,6 +34,12 @@ public class Substitution {
   private Map<Type, ReferenceType> rawMap;
 
   /**
+   * The keys of {@link #map} that it maps to themselves: that is, to the object that is the key,
+   * not to a copy of it with other bounds. Used by {@link #mapsToItself}.
+   */
+  private Set<TypeVariable> selfMappedKeys;
+
+  /**
    * The type variables that occur in a type that this substitution maps a different type variable
    * to, and those in {@link #fixedVariables}; null if not yet computed. Use {@link
    * #getReplacementVariables()} instead of reading this field.
@@ -70,6 +76,7 @@ public class Substitution {
   public Substitution() {
     map = new LinkedHashMap<>();
     rawMap = new LinkedHashMap<>();
+    selfMappedKeys = new HashSet<>();
   }
 
   /**
@@ -80,6 +87,7 @@ public class Substitution {
   public Substitution(Substitution substitution) {
     map = new LinkedHashMap<>(substitution.map);
     rawMap = new LinkedHashMap<>(substitution.rawMap);
+    selfMappedKeys = new HashSet<>(substitution.selfMappedKeys);
     fixedVariables = substitution.fixedVariables;
     retainedInstantiatedDeclarations = substitution.retainedInstantiatedDeclarations;
   }
@@ -239,6 +247,10 @@ public class Substitution {
           && mapsToItself(key) != isSelfMapping(entry)) {
         selfMappingsDiffer = true;
       }
+      // The merge keeps an existing entry of this substitution, including its key.
+      if (!result.map.containsKey(key) && other.selfMappedKeys.contains(key)) {
+        result.selfMappedKeys.add(key);
+      }
       result.map.merge(key, entry.getValue(), requireSameEntry);
     }
     for (Map.Entry<Type, ReferenceType> entry : other.rawMap.entrySet()) {
@@ -291,12 +303,7 @@ public class Substitution {
    * @return true if this substitution maps {@code variable} to itself
    */
   boolean mapsToItself(TypeVariable variable) {
-    for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
-      if (entry.getKey().equals(variable)) {
-        return isSelfMapping(entry);
-      }
-    }
-    return false;
+    return selfMappedKeys.contains(variable);
   }
 
   /**
@@ -603,7 +610,7 @@ public class Substitution {
    * @param typeParameter the type variable
    * @param type the concrete type
    */
-  @RequiresNonNull({"map", "rawMap"})
+  @RequiresNonNull({"map", "rawMap", "selfMappedKeys"})
   private void put(
       @UnknownInitialization Substitution this, TypeVariable typeParameter, ReferenceType type) {
     // Copies of a type variable are equal, so `map.put` alone would keep an existing key that is a
@@ -611,6 +618,10 @@ public class Substitution {
     // entry pair `typeParameter` with `type`, as given.
     map.remove(typeParameter);
     map.put(typeParameter, type);
+    selfMappedKeys.remove(typeParameter);
+    if (randoop.types.Type.sameType(typeParameter, type)) {
+      selfMappedKeys.add(typeParameter);
+    }
     replacementVariables = null;
     instantiatedDeclarations = null;
     if (typeParameter instanceof ExplicitTypeVariable) {
