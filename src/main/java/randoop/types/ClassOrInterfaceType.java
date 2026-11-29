@@ -422,14 +422,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
           }
           return supertype == null ? null : supertype.getInstantiatingSubstitution(goalType);
         }
-      } else if (this.isMemberClass()) {
+      } else if (this.isMemberClass() && goalClassType.isMemberClass()) {
+        // The goal type is a member class, as tested above; testing it again here lets the Nullness
+        // Checker verify that its enclosing type is non-null.
+        ClassOrInterfaceType enclosing = enclosingType;
         ClassOrInterfaceType enclosingGoalType = goalClassType.enclosingType;
         if (enclosingGoalType.isGeneric()) {
-          substitution = enclosingType.getInstantiatingSubstitution(enclosingGoalType);
+          substitution = enclosing.getInstantiatingSubstitution(enclosingGoalType);
           if (substitution == null) {
             return null;
           }
-        } else if (!enclosingType.equals(enclosingGoalType)) {
+        } else if (!enclosing.equals(enclosingGoalType)) {
           // An enclosing type with no type variables binds none, so it must match exactly, as
           // isInstantiationOf requires.  For example, Outer<Integer>.Inner<String> does not
           // instantiate Outer<String>.Inner<U>, nor Outer<? extends Number>.Inner<U>, even though
