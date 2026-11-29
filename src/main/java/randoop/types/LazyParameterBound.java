@@ -215,7 +215,8 @@ class LazyParameterBound extends ParameterBound {
       InstantiatedType instantiatedType = new InstantiatedType(classType, argumentList);
       // As ClassOrInterfaceType.forType does, preserve the owner type of a generic member class, as
       // in `Outer<String>.Middle<Integer>`.  An owner type in declaration form, as in
-      // `Outer<X>.Middle<Integer>`, is preserved too, because the substitution may instantiate it.
+      // `Outer<X>.Middle<Integer>`, is preserved too:  its type variables are type parameters of
+      // this type, and the substitution may instantiate them or change their bounds.
       ParameterizedType ownerType = getPreservedOwnerType(parameterizedType);
       if (ownerType != null) {
         TypeArgument ownerArgument = substitute(ownerType, substitution);

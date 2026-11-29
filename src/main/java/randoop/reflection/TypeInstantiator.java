@@ -236,8 +236,12 @@ public class TypeInstantiator {
    * which no single type for {@code T} satisfies the bound.
    *
    * <p>A type variable in those bounds that still occurs in {@code operation} after {@code
-   * substitution} is applied is not instantiated here; {@link #instantiate(TypedClassOperation)}
-   * instantiates it.
+   * substitution} is applied is usually not instantiated here; {@link
+   * #instantiate(TypedClassOperation)} instantiates it. But it is instantiated here if it occurs in
+   * the bounds of a type variable that does not occur in {@code operation} after {@code
+   * substitution} is applied, because {@link #instantiate(TypedClassOperation)} would not check
+   * those bounds. For example, in {@code <T, S extends T> List<S> make(List<T>)}, once {@code S} is
+   * instantiated, {@code T} is instantiated here so that {@code S extends T} is checked.
    *
    * @param operation a generic operation
    * @param substitution a substitution for some of the type variables of {@code operation}
@@ -248,7 +252,26 @@ public class TypeInstantiator {
       TypedClassOperation operation, Substitution substitution) {
     Set<TypeVariable> boundVariables = new LinkedHashSet<>();
     addTransitiveBoundTypeVariables(boundVariables, substitution);
-    boundVariables.removeAll(operation.substitute(substitution).getTypeParameters());
+    List<TypeVariable> remaining = operation.substitute(substitution).getTypeParameters();
+    boundVariables.removeAll(remaining);
+    // The type variables whose bounds instantiate(TypedClassOperation) would not check:  those that
+    // do not occur in the operation once `substitution` is applied.  A remaining type variable in
+    // their bounds is instantiated here, and so are those in its bounds, transitively.
+    Deque<TypeVariable> worklist = new ArrayDeque<>(substitution.keySet());
+    worklist.addAll(boundVariables);
+    while (!worklist.isEmpty()) {
+      TypeVariable variable = worklist.remove();
+      List<TypeVariable> variablesInBounds =
+          new ArrayList<>(variable.getLowerTypeBound().getTypeParameters());
+      variablesInBounds.addAll(variable.getUpperTypeBound().getTypeParameters());
+      for (TypeVariable variableInBound : variablesInBounds) {
+        if (remaining.contains(variableInBound)
+            && substitution.get(variableInBound) == null
+            && boundVariables.add(variableInBound)) {
+          worklist.add(variableInBound);
+        }
+      }
+    }
     if (boundVariables.isEmpty()) {
       return satisfiesBounds(substitution) ? substitution : null;
     }
@@ -655,8 +678,9 @@ public class TypeInstantiator {
    *       of the {@link #inferredTypes(Substitution)} that potentially satisfies the bounds of
    *       {@code X} (such a type need not be an input type: it can be a type argument of one); or
    *       it is the non-generic type that {@code substitution} gives to a type variable whose
-   *       bounds mention {@code X}, or a supertype of that type or a type argument of such a
-   *       supertype; see {@link #relatedTypes(ReferenceType)}.
+   *       bounds mention {@code X}, possibly among other uninstantiated type variables, or a
+   *       supertype of that type or a type argument of such a supertype; see {@link
+   *       #relatedTypes(ReferenceType)}.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>

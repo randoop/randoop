@@ -142,21 +142,24 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * ArrayList<E> {} }}, the superclass of {@code Outer<String>.Inner} is {@code ArrayList<String>}.
    *
    * <p>Returns null if this is not a member class, if its enclosing type is in generic form (so the
-   * declared supertypes are already correct), or if no enclosing type is parameterized.
+   * declared supertypes are already correct), if a type argument of an enclosing type is a
+   * wildcard, as in {@code Outer<? extends Number>.Inner}, or if no enclosing type is
+   * parameterized. Substituting even an empty substitution can change the representation of a
+   * generic-form enclosing type, making the result unequal to the canonical type.
    *
    * @return the substitution for the type parameters of the enclosing types, or null if none is
    *     needed
    */
   private @Nullable Substitution getEnclosingSubstitution() {
-    if (!isMemberClass() || enclosingType.isGenericForm()) {
+    // A substitution that maps a type parameter to a wildcard would put the wildcard where it
+    // does not belong, as in Holder<List<? extends Number>> for a class that implements
+    // Holder<List<T>>, or would fail, as for one that implements Holder<T[]>.  The supertypes of a
+    // type with a wildcard argument are those of its capture conversion (JLS 4.10.2).
+    if (!isMemberClass() || enclosingType.isGenericForm() || enclosingType.hasWildcardArgument()) {
       return null;
     }
     Substitution result = new Substitution();
-    // A type parameter is mapped to a type, not to a wildcard: the supertypes of a type with
-    // wildcard arguments are those of its capture conversion.  Capture conversion converts the
-    // enclosing types of the enclosing type too, and returns a type without wildcard arguments
-    // unchanged.
-    @Nullable ClassOrInterfaceType enclosing = enclosingType.applyCaptureConversion();
+    @Nullable ClassOrInterfaceType enclosing = enclosingType;
     while (enclosing != null) {
       if (enclosing instanceof InstantiatedType) {
         List<TypeVariable> parameters =
@@ -315,15 +318,31 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * JLS subtyping rule. Raw {@code List} is not a subtype of any other parameterized type, such as
    * {@code List<T>} for a type variable {@code T}; it is assignable to such a parameterized type
    * only by unchecked conversion.
+   *
+   * <p>A member class is a subtype of a member class of the same class whose enclosing type is a
+   * supertype of this type's enclosing type. For example, {@code Outer<String>.Inner} is a subtype
+   * of {@code Outer<? extends CharSequence>.Inner}, and {@code Outer<Integer>.Inner} is a subtype
+   * of {@code Outer<? extends Number>.Inner}, but not of {@code Outer<String>.Inner}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }
-    return otherType instanceof ClassOrInterfaceType
-        && otherType.runtimeClassIs(runtimeType)
-        && ((ClassOrInterfaceType) otherType).isGenericForm();
+    if (!(otherType instanceof ClassOrInterfaceType) || !otherType.runtimeClassIs(runtimeType)) {
+      return false;
+    }
+    ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
+    if (otherClassType.isGenericForm()) {
+      return true;
+    }
+    // As in InstantiatedType.isSubtypeOfOrEqualTo, the enclosing types are of the same class, so
+    // subtyping between them is containment of their type arguments.  An InstantiatedType of this
+    // class, such as Outer<String>.GenericInner<Integer>, is not a supertype of a rawtype.
+    return otherType instanceof NonParameterizedType
+        && this.isMemberClass()
+        && otherClassType.isMemberClass()
+        && this.enclosingType.isSubtypeOfOrEqualTo(otherClassType.enclosingType);
   }
 
   /**
