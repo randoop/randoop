@@ -404,7 +404,8 @@ class LazyParameterBound extends ParameterBound {
 
   /**
    * Returns true if {@code substitution} instantiates some type variable that occurs in {@code
-   * type}, or in the bounds of a type variable that occurs in {@code type}, transitively.
+   * type}, or in the bounds of a type variable that occurs in {@code type}, transitively. A type
+   * variable that {@code substitution} maps to itself counts as instantiated.
    *
    * @param type a reflection type
    * @param substitution a type substitution
