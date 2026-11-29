@@ -316,7 +316,8 @@ public class TypeInstantiatorTest {
   /**
    * Tests instantiating a static generic method of a generic class whose return type is not a
    * parameterized type. {@code Holder.size(List<S>)} and {@code Holder.first(List<S>)} are
-   * instantiated with {@code S} as {@code String}.
+   * instantiated with {@code S} as {@code String}, even though no input type instantiates {@code
+   * Holder}.
    */
   @Test
   public void testStaticMethodOfGenericClass()
@@ -326,8 +327,6 @@ public class TypeInstantiatorTest {
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
     addTypes(stringList, inputTypes);
-    addTypes(
-        GenericClassType.forClass(Holder.class).instantiate(JavaTypes.STRING_TYPE), inputTypes);
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
 
     Map<String, Type> outputTypes = new LinkedHashMap<>();
