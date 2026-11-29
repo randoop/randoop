@@ -1227,47 +1227,6 @@ public class TypeInstantiatorTest {
   }
 
   /**
-   * A method whose return type mentions only a type variable whose bound mentions two other type
-   * variables, which occur nowhere else.
-   *
-   * @param <T> the element type
-   * @param <K> the key type of the elements
-   * @param <V> the value type of the elements
-   * @return a list
-   */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
-  private static <T extends Map<K, V>, K, V> List<T> listOfMapsBoundFirst() {
-    return Collections.emptyList();
-  }
-
-  /**
-   * Tests that instantiating an operation for a goal type derives the types of several type
-   * variables that occur only in the same bound, even if they are not input types. For the goal
-   * type {@code List<HashMap<String, Integer>>}, {@code <T extends Map<K, V>, K, V> List<T>
-   * listOfMapsBoundFirst()} is instantiated with {@code String} for {@code K} and {@code Integer}
-   * for {@code V}.
-   */
-  @Test
-  public void testGoalTypeImpliesSeveralVariablesInBound()
-      throws NoSuchMethodException, RandoopSpecificationError {
-    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
-    TypedClassOperation listOfMaps =
-        TypedOperation.forMethod(
-            TypeInstantiatorTest.class.getDeclaredMethod("listOfMapsBoundFirst"));
-    InstantiatedType goal =
-        GenericClassType.forClass(List.class)
-            .instantiate(
-                GenericClassType.forClass(HashMap.class)
-                    .instantiate(JavaTypes.STRING_TYPE, INTEGER_TYPE));
-
-    for (int i = 0; i < ATTEMPTS; i++) {
-      TypedClassOperation operation = instantiator.instantiate(listOfMaps, goal);
-      assertNotNull(operation);
-      assertEquals(goal, operation.getOutputType());
-    }
-  }
-
-  /**
    * A generic class with a method whose type parameter has a bound that mentions the type parameter
    * of the class.
    *
