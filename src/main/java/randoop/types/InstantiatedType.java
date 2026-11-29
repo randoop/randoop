@@ -287,7 +287,8 @@ public class InstantiatedType extends ParameterizedType {
         return true;
       }
     }
-    return false;
+    // The enclosing type can have a capture variable, as in the capture of Outer<?>.Inner<Integer>.
+    return super.hasCaptureVariable();
   }
 
   @Override
@@ -503,11 +504,26 @@ public class InstantiatedType extends ParameterizedType {
     if (otherType instanceof InstantiatedType) {
 
       // second clause: rawtype same and parameters S_i of otherType contains T_i of this
-      // TODO: For a generic member class, as in `Outer<String>.Inner<String>`, also compare the
-      // enclosing types.  This requires ParameterizedType.forType to keep the owner type, and the
-      // supertypes of an InstantiatedType to substitute for the enclosing type's type parameters.
+      // TODO: For a generic member class, the first clause below does not compare the enclosing
+      // types.  This requires ParameterizedType.forType to keep the owner type, and the supertypes
+      // of an InstantiatedType to substitute for the enclosing type's type parameters.
       if (otherType.runtimeClassIs(this.getRuntimeClass())) {
         InstantiatedType otherInstantiatedType = (InstantiatedType) otherType;
+        // As for the rawtype (see NonParameterizedType.isSubtypeOfOrEqualTo), a parameterized type
+        // is also a subtype of the generic form of its class.
+        if (otherInstantiatedType.isGenericForm()) {
+          return true;
+        }
+        // For an inner class, as in `Outer<String>.Inner<?>`, the enclosing type of otherType must
+        // contain that of this, so `Outer<Integer>.Inner<?>` is not a subtype of it.
+        ClassOrInterfaceType thisEnclosingType = this.enclosingType;
+        ClassOrInterfaceType otherEnclosingType = otherInstantiatedType.enclosingType;
+        if (!this.isStatic()
+            && thisEnclosingType != null
+            && otherEnclosingType != null
+            && !thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType)) {
+          return false;
+        }
         List<TypeArgument> otherTypeArguments = otherInstantiatedType.getTypeArguments();
         List<TypeArgument> thisTypeArguments = this.getTypeArguments();
         assert otherTypeArguments.size() == thisTypeArguments.size();
@@ -516,9 +532,7 @@ public class InstantiatedType extends ParameterizedType {
             && otherTypeArguments.get(i).contains(thisTypeArguments.get(i))) {
           i++;
         }
-        // As for the rawtype (see NonParameterizedType.isSubtypeOfOrEqualTo), a parameterized type
-        // is also a subtype of the generic form of its class.
-        return i == thisTypeArguments.size() || otherInstantiatedType.isGenericForm();
+        return i == thisTypeArguments.size();
       }
 
       // first clause, combined with the second:  the supertype with the same rawtype as otherType

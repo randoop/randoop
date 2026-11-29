@@ -699,9 +699,15 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     return isMemberClass() && enclosingType.hasWildcardArgument();
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>A member class has a capture variable if its enclosing type does, as the capture conversion
+   * of {@code Outer<?>.Inner} does.
+   */
   @Override
   public boolean hasCaptureVariable() {
-    return false;
+    return isMemberClass() && enclosingType.hasCaptureVariable();
   }
 
   /**
