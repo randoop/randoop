@@ -37,6 +37,7 @@ import randoop.types.ReferenceType;
 import randoop.types.Substitution;
 import randoop.types.Type;
 import randoop.types.TypeArgument;
+import randoop.types.TypeTuple;
 import randoop.types.TypeVariable;
 import randoop.types.WildcardArgument;
 import randoop.util.Log;
