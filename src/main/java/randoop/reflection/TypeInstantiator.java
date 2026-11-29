@@ -99,18 +99,18 @@ public class TypeInstantiator {
     if (declaringType.isGeneric()) {
       Substitution substitution;
 
-      Type outputType = operation.getOutputType();
-
-      // if operation creates objects of its declaring type, may create new instantiation
-      if (operation.isConstructorCall()
-          || (operation.isStatic()
-              && outputType instanceof InstantiatedType
-              && ((InstantiatedType) outputType).getGenericClassType().equals(declaringType))) {
+      if (operation.isConstructorCall()) {
+        // A constructor creates objects of its declaring type, so it may create a new
+        // instantiation.
         if (declaringType.isSubtypeOfOrEqualTo(JDKTypes.SORTED_SET_TYPE)) {
           substitution = instantiateSortedSetType(operation);
         } else {
           substitution = instantiateClass(declaringType);
         }
+      } else if (operation.isStatic()) {
+        // A static method does not use the type parameters of its class, such as T in Box<T>, so
+        // any instantiation of the class will do, even one that the pool cannot produce.
+        substitution = instantiateClass(declaringType);
       } else { // otherwise, select from existing one
         substitution = selectSubstitution(declaringType);
       }

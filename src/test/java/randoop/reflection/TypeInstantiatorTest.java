@@ -316,7 +316,8 @@ public class TypeInstantiatorTest {
   /**
    * Tests instantiating a static generic method of a generic class whose return type is not a
    * parameterized type. {@code Holder.size(List<S>)} and {@code Holder.first(List<S>)} are
-   * instantiated with {@code S} as {@code String}.
+   * instantiated with {@code S} as {@code String}, whether or not the pool can produce a {@code
+   * Holder<...>}.
    */
   @Test
   public void testStaticMethodOfGenericClass()
@@ -326,8 +327,22 @@ public class TypeInstantiatorTest {
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
     addTypes(stringList, inputTypes);
+    checkStaticMethodsOfHolder(inputTypes, stringList);
     addTypes(
         GenericClassType.forClass(Holder.class).instantiate(JavaTypes.STRING_TYPE), inputTypes);
+    checkStaticMethodsOfHolder(inputTypes, stringList);
+  }
+
+  /**
+   * Checks that the static methods of {@link Holder} are instantiated from the given input types.
+   *
+   * @param inputTypes a set of input types that contains {@code String} and {@code stringList}
+   * @param stringList the type {@code List<String>}
+   * @throws NoSuchMethodException if a method of {@link Holder} is not found
+   * @throws RandoopSpecificationError if a method of {@link Holder} has an invalid specification
+   */
+  private static void checkStaticMethodsOfHolder(Set<Type> inputTypes, InstantiatedType stringList)
+      throws NoSuchMethodException, RandoopSpecificationError {
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
 
     Map<String, Type> outputTypes = new LinkedHashMap<>();
