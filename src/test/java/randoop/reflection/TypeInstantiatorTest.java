@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -1301,6 +1302,82 @@ public class TypeInstantiatorTest {
       TypedClassOperation operation = instantiator.instantiate(make, sameList);
       assertNotNull("no instantiation of " + make + " for " + sameList, operation);
       assertEquals(sameList, operation.getOutputType());
+    }
+  }
+
+  /**
+   * A generic class with static generic methods whose return types are not parameterized.
+   *
+   * @param <T> the type parameter
+   */
+  public static class Holder<T> {
+    /**
+     * Returns the size of the given list. The return type is a primitive type.
+     *
+     * @param <S> the element type
+     * @param list a list
+     * @return the size of {@code list}
+     */
+    public static <S> int size(List<S> list) {
+      return list.size();
+    }
+
+    /**
+     * Returns the first element of the given list. The return type is a type variable.
+     *
+     * @param <S> the element type
+     * @param list a list
+     * @return the first element of {@code list}
+     */
+    public static <S> S first(List<S> list) {
+      return list.get(0);
+    }
+  }
+
+  /**
+   * Tests instantiating a static generic method of a generic class whose return type is not a
+   * parameterized type. {@code Holder.size(List<S>)} and {@code Holder.first(List<S>)} are
+   * instantiated with {@code S} as {@code String}, whether or not the pool can produce a {@code
+   * Holder<...>}.
+   */
+  @Test
+  public void testStaticMethodOfGenericClass()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    InstantiatedType stringList =
+        GenericClassType.forClass(List.class).instantiate(JavaTypes.STRING_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(stringList, inputTypes);
+    checkStaticMethodsOfHolder(inputTypes, stringList);
+    addTypes(
+        GenericClassType.forClass(Holder.class).instantiate(JavaTypes.STRING_TYPE), inputTypes);
+    checkStaticMethodsOfHolder(inputTypes, stringList);
+  }
+
+  /**
+   * Checks that the static methods of {@link Holder} are instantiated from the given input types.
+   *
+   * @param inputTypes a set of input types that contains {@code String} and {@code stringList}
+   * @param stringList the type {@code List<String>}
+   * @throws NoSuchMethodException if a method of {@link Holder} is not found
+   * @throws RandoopSpecificationError if a method of {@link Holder} has an invalid specification
+   */
+  private static void checkStaticMethodsOfHolder(Set<Type> inputTypes, InstantiatedType stringList)
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+
+    Map<String, Type> outputTypes = new LinkedHashMap<>();
+    outputTypes.put("size", JavaTypes.INT_TYPE);
+    outputTypes.put("first", JavaTypes.STRING_TYPE);
+    for (Map.Entry<String, Type> entry : outputTypes.entrySet()) {
+      TypedClassOperation method =
+          TypedOperation.forMethod(Holder.class.getMethod(entry.getKey(), List.class));
+      for (int i = 0; i < ATTEMPTS; i++) {
+        TypedClassOperation operation = instantiator.instantiate(method);
+        assertNotNull("no instantiation of " + method, operation);
+        assertEquals(stringList, operation.getInputTypes().get(0));
+        assertEquals(entry.getValue(), operation.getOutputType());
+      }
     }
   }
 
