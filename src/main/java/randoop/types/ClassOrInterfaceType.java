@@ -214,10 +214,14 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // does not belong, as in Holder<List<? extends Number>> for a class that implements
     // Holder<List<T>>, or would fail, as for one that implements Holder<T[]>.  The supertypes of a
     // type with a wildcard argument are those of its capture conversion (JLS 4.10.2).
-    if (!isMemberClass() || enclosingType.hasWildcardArgument()) {
+    if (!isMemberClass()) {
       return new Substitution();
     }
-    return enclosingType.getTypeArgumentSubstitution();
+    ClassOrInterfaceType enclosing = enclosingType;
+    if (enclosing.hasWildcardArgument()) {
+      return new Substitution();
+    }
+    return enclosing.getTypeArgumentSubstitution();
   }
 
   /**
