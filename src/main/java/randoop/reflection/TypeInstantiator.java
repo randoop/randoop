@@ -1326,8 +1326,7 @@ public class TypeInstantiator {
     // substitutions for the generic parameters if some independent parameter has no candidates.
 
     // The given substitution, extended by the selection for the independent parameters.
-    @Nullable Substitution base =
-        selectSubstitutionIndependently(independentParameters, substitution);
+    Substitution base = selectSubstitutionIndependently(independentParameters, substitution);
     if (base == null) {
       return Collections.emptyList();
     }
