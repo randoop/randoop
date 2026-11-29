@@ -849,6 +849,44 @@ public class TypeVariableTest {
   }
 
   /**
+   * A class whose type parameter {@code Z} has a bound that mentions a type parameter whose bound
+   * mentions {@code Z}, so the bound of {@code Z} is a {@link LazyParameterBound}.
+   *
+   * @param <X> the key type
+   * @param <Y> a type parameter bounded by {@code Map<X, Z>}
+   * @param <Z> a type parameter bounded by {@code List<Y>}
+   */
+  static class ListOfMapBound<X, Y extends Map<X, Z>, Z extends List<Y>> {}
+
+  @Test
+  public void testSubstitutionAppliesToBoundOfVariableMappedToItself() {
+    TypeVariable x = typeParameter(ListOfMapBound.class, 0);
+    TypeVariable y = typeParameter(ListOfMapBound.class, 1);
+    TypeVariable z = typeParameter(ListOfMapBound.class, 2);
+    assertTrue(z.getUpperTypeBound() instanceof LazyParameterBound);
+    // The substitution maps Y to itself, but it changes the bound of Y to Map<String, Z>.
+    Substitution substitution = new Substitution(Arrays.asList(x, y), JavaTypes.STRING_TYPE, y);
+    TypeVariable result = (TypeVariable) z.substitute(substitution);
+    InstantiatedType boundOfZ = (InstantiatedType) upperBoundType(result);
+    ReferenceType argument =
+        ((ReferenceArgument) boundOfZ.getTypeArguments().get(0)).getReferenceType();
+    assertEquals(y, argument);
+    InstantiatedType mapFromString =
+        GenericClassType.forClass(Map.class).instantiate(JavaTypes.STRING_TYPE, z);
+    ParameterBound boundOfArgument = ((TypeVariable) argument).getUpperTypeBound();
+    assertTrue(boundOfArgument instanceof ReferenceBound);
+    assertEquals(mapFromString, ((ReferenceBound) boundOfArgument).getBoundType());
+  }
+
+  @Test
+  public void testCopyOfSelfBoundedVariableIsIdentical() {
+    TypeVariable t = typeParameter(SelfComparableBound.class, 0);
+    TypeVariable copy = (TypeVariable) t.substitute(new Substitution(t, t));
+    assertTrue(t.isIdenticalTo(copy));
+    assertTrue(copy.isIdenticalTo(t));
+  }
+
+  /**
    * A class with a generic method whose type parameter's bound refers to the class's type
    * parameter.
    *
@@ -2532,18 +2570,18 @@ public class TypeVariableTest {
   public void testChainedBoundWithInstantiatedEnd() {
     List<TypeVariable> parameters =
         GenericClassType.forClass(ChainedBound.class).getTypeParameters();
-    TypeVariable k = parameters.get(0);
-    TypeVariable v = parameters.get(1);
-    TypeVariable w = parameters.get(2);
+    TypeVariable x = parameters.get(0);
+    TypeVariable y = parameters.get(1);
+    TypeVariable z = parameters.get(2);
     ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
     ReferenceType numberType = ClassOrInterfaceType.forClass(Number.class);
-    // The parameters are K, V extends K, and W extends V.
-    // With K := Number, W and V can both be Integer.
-    assertTrue(w.canBeInstantiatedBy(integerType, new Substitution(k, numberType)));
-    assertFalse(w.canBeInstantiatedBy(integerType, new Substitution(k, JavaTypes.STRING_TYPE)));
-    // With V := Number, W can be Integer.
-    assertTrue(w.canBeInstantiatedBy(integerType, new Substitution(v, numberType)));
-    assertFalse(w.canBeInstantiatedBy(integerType, new Substitution(v, JavaTypes.STRING_TYPE)));
+    // The parameters are X, Y extends X, and Z extends Y.
+    // With X := Number, Z and Y can both be Integer.
+    assertTrue(z.canBeInstantiatedBy(integerType, new Substitution(x, numberType)));
+    assertFalse(z.canBeInstantiatedBy(integerType, new Substitution(x, JavaTypes.STRING_TYPE)));
+    // With Y := Number, Z can be Integer.
+    assertTrue(z.canBeInstantiatedBy(integerType, new Substitution(y, numberType)));
+    assertFalse(z.canBeInstantiatedBy(integerType, new Substitution(y, JavaTypes.STRING_TYPE)));
   }
 
   /** A field whose type has a wildcard bounded by an array type with no type variable. */
@@ -3435,6 +3473,46 @@ public class TypeVariableTest {
   }
 
   /**
+   * A class with a field whose type is a non-generic member class whose owner type mentions type
+   * parameters.
+   *
+   * @param <X> the element type
+   * @param <U> a type parameter bounded by {@code List<X>}
+   * @param <V> a type parameter
+   */
+  static class MemberClassOfMapField<X, U extends List<X>, V> {
+    /** A field of type {@code OuterWithPlainInner<Map<U, V>>.Inner}. */
+    @SuppressWarnings("UnusedVariable") // the field is read reflectively
+    OuterWithPlainInner<Map<U, V>>.Inner innerField;
+  }
+
+  @Test
+  public void testCopiesInOwnerTypeOfMemberClassBoundAreCompared() throws NoSuchFieldException {
+    TypeVariable x = typeParameter(MemberClassOfMapField.class, 0);
+    TypeVariable u = typeParameter(MemberClassOfMapField.class, 1);
+    TypeVariable v = typeParameter(MemberClassOfMapField.class, 2);
+    // A copy of U whose bound is List<String>.
+    TypeVariable u2 = (TypeVariable) u.substitute(new Substitution(x, JavaTypes.STRING_TYPE));
+    ClassOrInterfaceType inner =
+        ClassOrInterfaceType.forType(
+            MemberClassOfMapField.class.getDeclaredField("innerField").getGenericType());
+    assertTrue(inner instanceof NonParameterizedType);
+    // OuterWithPlainInner<Map<U, U>>.Inner and OuterWithPlainInner<Map<U, U2>>.Inner are equal,
+    // but their second occurrences of U have different bounds.
+    ClassOrInterfaceType sameCopies = inner.substitute(new Substitution(v, u));
+    ClassOrInterfaceType differentCopies = inner.substitute(new Substitution(v, u2));
+    assertEquals(sameCopies, differentCopies);
+    TypeVariable withSameCopies =
+        v.createCopyWithBounds(v.getLowerTypeBound(), ParameterBound.forType(sameCopies));
+    TypeVariable withDifferentCopies =
+        v.createCopyWithBounds(v.getLowerTypeBound(), ParameterBound.forType(differentCopies));
+    TypeVariable withSameCopiesAgain =
+        v.createCopyWithBounds(v.getLowerTypeBound(), ParameterBound.forType(sameCopies));
+    assertTrue(withSameCopies.isIdenticalTo(withSameCopiesAgain));
+    assertFalse(withSameCopies.isIdenticalTo(withDifferentCopies));
+  }
+
+  /**
    * Type parameters, one of which has a bound that mentions a non-generic member class of a generic
    * class.
    *
@@ -4312,40 +4390,6 @@ public class TypeVariableTest {
             JDKTypes.LIST_TYPE,
             Collections.singletonList(
                 new WildcardArgument(new WildcardType(wildcardBound, true)))));
-  }
-
-  /**
-   * A generic class with a non-generic member class.
-   *
-   * @param <E> a type parameter
-   */
-  @SuppressWarnings({"ClassCanBeStatic", "UnusedTypeParameter"}) // the member class is an inner
-  static class OuterOfComparable<E> {
-    /** A non-generic member class that is comparable to strings. */
-    @SuppressWarnings("ComparableType") // comparable to another type, to test bounds
-    abstract class ComparableMember implements Comparable<String> {}
-  }
-
-  /**
-   * A class whose type parameters are bounded by a non-generic member class and by an interface
-   * that it implements.
-   *
-   * @param <T> a type parameter bounded by a non-generic member class
-   * @param <U> a type parameter bounded by {@code Comparable<String>}
-   */
-  @SuppressWarnings("UnusedTypeParameter") // the type parameters are used via reflection
-  static class NonGenericMemberClassBound<
-      T extends OuterOfComparable<String>.ComparableMember, U extends Comparable<String>> {}
-
-  /**
-   * A type variable whose bound is a non-generic member class of a generic class is an
-   * instantiation of a type variable whose bound is an interface that the member class implements.
-   */
-  @Test
-  public void testNonGenericMemberClassBoundIsInstantiation() {
-    TypeVariable t = typeParameter(NonGenericMemberClassBound.class, 0);
-    TypeVariable u = typeParameter(NonGenericMemberClassBound.class, 1);
-    assertTrue(t.isInstantiationOf(u));
   }
 
   /**

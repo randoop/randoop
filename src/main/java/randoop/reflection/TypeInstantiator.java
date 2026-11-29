@@ -1468,13 +1468,22 @@ public class TypeInstantiator {
   }
 
   /**
-   * Returns all substitutions that extend a substitution for the given type parameters.
+   * Returns substitutions that extend the given substitution by instantiating the given type
+   * parameters.
+   *
+   * <p>The result enumerates every combination of candidate types that satisfies the bounds of the
+   * generic parameters (those whose bounds contain type variables) and of the parameters that occur
+   * in their bounds. Each other parameter is independent: this method randomly selects one of its
+   * candidate types, and every returned substitution maps the parameter to that type. So the result
+   * varies from call to call. If {@code typeParameters} is empty, the result is a list that
+   * contains only a copy of {@code substitution}.
    *
    * <p>This is package-private for testing.
    *
    * @param typeParameters the type parameters to be instantiated
    * @param substitution the substitution to be extended
-   * @return the list of possible substitutions, empty if none is found
+   * @return the substitutions that extend {@code substitution}, or the empty list if some type
+   *     parameter has no instantiating types
    */
   @SuppressWarnings("MixedMutabilityReturnType")
   /*package*/ List<Substitution> allExtendingSubstitutions(
@@ -1488,8 +1497,9 @@ public class TypeInstantiator {
     // parameters with nongeneric bounds that occur in the bounds of generic parameters
     List<TypeVariable> nongenericParameters = new ArrayList<>(typeParameters.size());
 
-    // parameters with nongeneric bounds that occur in no bound of another parameter, such as
-    // wildcard capture variables without generic bounds; they can be selected independently
+    // parameters with nongeneric bounds that occur in no bound of a generic parameter; they can be
+    // selected independently.  (A nongeneric bound contains no type variables, so these occur in
+    // no bound of any parameter.)
     List<TypeVariable> independentParameters = new ArrayList<>(typeParameters.size());
 
     for (TypeVariable variable : typeParameters) {
@@ -1507,9 +1517,20 @@ public class TypeInstantiator {
       }
     }
 
+    // Independently selects an instantiating type for each independent parameter, once.  Every
+    // returned substitution extends this selection.  Selecting them first avoids enumerating the
+    // substitutions for the generic parameters if some independent parameter has no candidates.
+
+    // The given substitution, extended by the selection for the independent parameters.
+    @Nullable Substitution base =
+        selectSubstitutionIndependently(independentParameters, substitution);
+    if (base == null) {
+      return Collections.emptyList();
+    }
+
     // If any of the type variables has a generic bound, assumes there are dependencies and
     // enumerates all possible substitutions for the generic parameters and the parameters in their
-    // bounds, and tests them.  Independently selects an instantiating type for each other variable.
+    // bounds, and tests them.
 
     // The substitutions that this method returns.
     List<Substitution> result = new ArrayList<>();
@@ -1535,7 +1556,7 @@ public class TypeInstantiator {
         for (List<ReferenceType> tuple :
             iteratorToIterable(new CombinationIterator<>(nongenericCandidates.values()))) {
           // choose instantiating substitution for non-generic bounded parameters
-          Substitution initialSubstitution = substitution.extend(nongenericVariables, tuple);
+          Substitution initialSubstitution = base.extend(nongenericVariables, tuple);
           // choose instantiation for parameters with generic bounds
           result.addAll(allSubstitutions(genericCandidates, initialSubstitution));
         }
@@ -1547,23 +1568,10 @@ public class TypeInstantiator {
         if (genericCandidates == null) {
           return Collections.emptyList();
         }
-        result = allSubstitutions(genericCandidates, substitution);
-      }
-      if (result.isEmpty()) {
-        return result;
+        result = allSubstitutions(genericCandidates, base);
       }
     } else {
-      result.add(substitution);
-    }
-
-    // Select the independent parameters once, and extend each substitution in `result`.
-    if (!independentParameters.isEmpty()) {
-      Substitution independent =
-          selectSubstitutionIndependently(independentParameters, new Substitution());
-      if (independent == null) {
-        return Collections.emptyList();
-      }
-      result.replaceAll(s -> s.extend(independent));
+      result.add(base);
     }
 
     return result;
