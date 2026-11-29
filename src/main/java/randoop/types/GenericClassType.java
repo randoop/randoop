@@ -330,7 +330,7 @@ public class GenericClassType extends ParameterizedType {
     if (!mentionsAny(type, variables)) {
       return type.substitute(substitution);
     } else if (type instanceof TypeVariable) {
-      WildcardType wildcard = (WildcardType) substitution.get((TypeVariable) type);
+      WildcardType wildcard = wildcardFor((TypeVariable) type, substitution);
       if (wildcard.hasUpperBound()) {
         ReferenceType bound = ReferenceBound.asReferenceType(wildcard.getTypeBound());
         if (bound != null && !bound.isObject()) {
@@ -353,6 +353,24 @@ public class GenericClassType extends ParameterizedType {
   }
 
   /**
+   * Returns the wildcard to which the given substitution maps the given type variable.
+   *
+   * @param variable a type variable that {@code substitution} maps to a wildcard
+   * @param substitution a substitution
+   * @return the wildcard to which {@code substitution} maps {@code variable}
+   * @throws IllegalArgumentException if {@code substitution} does not map {@code variable} to a
+   *     wildcard
+   */
+  private static WildcardType wildcardFor(TypeVariable variable, Substitution substitution) {
+    ReferenceType wildcard = substitution.get(variable);
+    if (!(wildcard instanceof WildcardType)) {
+      throw new IllegalArgumentException(
+          "substitution " + substitution + " maps " + variable + " to non-wildcard " + wildcard);
+    }
+    return (WildcardType) wildcard;
+  }
+
+  /**
    * Returns a subtype of the given type with the given substitution applied, where the substitution
    * maps each of the given type variables to a wildcard, or null if there is none. This
    * approximates the downward projection of JLS section 4.10.5: one of the variables becomes the
@@ -369,7 +387,7 @@ public class GenericClassType extends ParameterizedType {
     if (!mentionsAny(type, variables)) {
       return type.substitute(substitution);
     } else if (type instanceof TypeVariable) {
-      WildcardType wildcard = (WildcardType) substitution.get((TypeVariable) type);
+      WildcardType wildcard = wildcardFor((TypeVariable) type, substitution);
       return wildcard.hasUpperBound()
           ? null
           : ReferenceBound.asReferenceType(wildcard.getTypeBound());
