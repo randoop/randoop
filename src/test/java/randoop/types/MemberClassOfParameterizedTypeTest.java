@@ -48,7 +48,7 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /** A subclass of the raw type {@link Sub}, whose supertypes are erased. */
-  @SuppressWarnings("rawtypes")
+  @SuppressWarnings({"rawtypes", "unchecked"}) // tests a subclass of a raw type
   static class ViaRaw extends Sub {
     /**
      * Creates a ViaRaw.
