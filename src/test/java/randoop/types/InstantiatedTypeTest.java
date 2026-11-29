@@ -7,6 +7,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import org.junit.Test;
 
@@ -210,6 +212,42 @@ public class InstantiatedTypeTest {
     assertTrue(innerOfStringOuter.isInstantiationOf(innerOfGenericOuter));
   }
 
+  /** A field whose type is a member class, with a wildcard, of {@code Outer<String>}. */
+  @SuppressWarnings("UnusedVariable")
+  private Outer<String>.Inner<?> stringOuterWildcardInner;
+
+  /** A field whose type is a member class, with a wildcard, of {@code Outer<Integer>}. */
+  @SuppressWarnings("UnusedVariable")
+  private Outer<Integer>.Inner<?> integerOuterWildcardInner;
+
+  /** A field whose type is a member class, with a wildcard, of {@code Outer<?>}. */
+  @SuppressWarnings("UnusedVariable")
+  private Outer<?>.Inner<?> wildcardOuterWildcardInner;
+
+  @Test
+  public void isSubtypeOfOrEqualToComparesEnclosingTypeTest() throws NoSuchFieldException {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+
+    // Outer<String>.Inner<Integer> and Outer<Integer>.Inner<Integer>
+    InstantiatedType innerOfStringOuter = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
+    InstantiatedType innerOfIntegerOuter = inner.instantiate(integerType, integerType);
+    ClassOrInterfaceType stringOuterWildcardInner = fieldType("stringOuterWildcardInner");
+    ClassOrInterfaceType integerOuterWildcardInner = fieldType("integerOuterWildcardInner");
+    ClassOrInterfaceType wildcardOuterWildcardInner = fieldType("wildcardOuterWildcardInner");
+
+    assertTrue(innerOfStringOuter.isSubtypeOfOrEqualTo(innerOfStringOuter));
+    assertFalse(innerOfIntegerOuter.isSubtypeOfOrEqualTo(innerOfStringOuter));
+    assertTrue(innerOfStringOuter.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertFalse(innerOfIntegerOuter.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertTrue(stringOuterWildcardInner.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertFalse(integerOuterWildcardInner.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertTrue(integerOuterWildcardInner.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner));
+    assertTrue(innerOfIntegerOuter.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner));
+    // Every instantiation is a subtype of the generic form.
+    assertTrue(innerOfIntegerOuter.isSubtypeOfOrEqualTo(inner));
+  }
+
   /** A field whose type is a reflected member type. */
   @SuppressWarnings("UnusedVariable")
   private Outer<String>.Inner<Integer> reflectedInner;
@@ -248,5 +286,51 @@ public class InstantiatedTypeTest {
     InstantiatedType innerOfObjectOuterGeneric =
         inner.substitute(new Substitution(outerParameter, JavaTypes.OBJECT_TYPE));
     assertNull(innerOfStringOuter.getInstantiatingSubstitution(innerOfObjectOuterGeneric));
+  }
+
+  /** A field of type {@code Comparator<? super String>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static Comparator<? super String> superStringComparator;
+
+  /** A field of type {@code Comparator<? extends String>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static Comparator<? extends String> extendsStringComparator;
+
+  /**
+   * Tests that {@code isInstantiationOf} and {@code getInstantiatingSubstitution} agree for a type
+   * argument that is a wildcard whose bound is a type variable: {@code Comparator<? super String>}
+   * instantiates {@code Comparator<? super T>}, but {@code Comparator<? extends String>} does not.
+   */
+  @Test
+  public void wildcardInstantiatesWildcardWithTypeVariableBoundTest()
+      throws NoSuchFieldException, NoSuchMethodException {
+    InstantiatedType superString =
+        (InstantiatedType)
+            ClassOrInterfaceType.forType(
+                InstantiatedTypeTest.class
+                    .getDeclaredField("superStringComparator")
+                    .getGenericType());
+    InstantiatedType extendsString =
+        (InstantiatedType)
+            ClassOrInterfaceType.forType(
+                InstantiatedTypeTest.class
+                    .getDeclaredField("extendsStringComparator")
+                    .getGenericType());
+    // Comparator<? super T>, the second parameter type of <T> void Arrays.sort(T[], Comparator<?
+    // super T>).
+    InstantiatedType superT =
+        (InstantiatedType)
+            ClassOrInterfaceType.forType(
+                Arrays.class.getMethod("sort", Object[].class, Comparator.class)
+                    .getGenericParameterTypes()[1]);
+    TypeVariable t = superT.getTypeParameters().get(0);
+
+    assertTrue(superString.isInstantiationOf(superT));
+    Substitution substitution = superString.getInstantiatingSubstitution(superT);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(t));
+
+    assertFalse(extendsString.isInstantiationOf(superT));
+    assertNull(extendsString.getInstantiatingSubstitution(superT));
   }
 }
