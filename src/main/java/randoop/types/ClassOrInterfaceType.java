@@ -744,9 +744,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       ClassOrInterfaceType type, ClassOrInterfaceType otherType) {
     return type instanceof NonParameterizedType
         && otherType instanceof NonParameterizedType
+        && otherType.runtimeClassIs(type.getRuntimeClass())
         && type.isMemberClass()
         && otherType.isMemberClass()
-        && otherType.runtimeClassIs(type.getRuntimeClass())
         && type.enclosingType.isSubtypeOfOrEqualTo(otherType.enclosingType);
   }
 
