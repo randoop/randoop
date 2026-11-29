@@ -773,6 +773,56 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * A subclass of {@code Outer<V>.Inner}.
+   *
+   * @param <V> the type parameter
+   */
+  static class InnerSubclass<V> extends Outer<V>.Inner {
+    /**
+     * Creates an InnerSubclass.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    InnerSubclass(Outer<V> outer) {
+      outer.super();
+    }
+  }
+
+  /** A subclass of {@code Outer<String>.Inner}. */
+  static class StringInnerSubclassOfInner extends Outer<String>.Inner {
+    /**
+     * Creates a StringInnerSubclassOfInner.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    StringInnerSubclassOfInner(Outer<String> outer) {
+      outer.super();
+    }
+  }
+
+  /** A field of type {@code InnerSubclass<String>}. */
+  public InnerSubclass<String> innerSubclassOfString;
+
+  /**
+   * A subclass of {@code Outer<String>.Inner} is a subtype of {@code Outer<?>.Inner}, but not of
+   * {@code Outer<Long>.Inner}.
+   */
+  @Test
+  public void subclassOfNonGenericMemberSubtypeTest() {
+    ClassOrInterfaceType innerOfString = classFieldType("innerOfString");
+    ClassOrInterfaceType innerOfWildcard = classFieldType("innerOfWildcard");
+    ClassOrInterfaceType innerOfLong = classFieldType("innerOfLong");
+    ClassOrInterfaceType genericSubclass = classFieldType("innerSubclassOfString");
+    ClassOrInterfaceType nonGenericSubclass =
+        ClassOrInterfaceType.forClass(StringInnerSubclassOfInner.class);
+    for (ClassOrInterfaceType subclass : Arrays.asList(genericSubclass, nonGenericSubclass)) {
+      assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfString));
+      assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfWildcard));
+      assertFalse(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfLong));
+    }
+  }
+
+  /**
    * A parameterized type is not a subtype of an unrelated member class that is parameterized only
    * through its enclosing type, and the check does not throw.
    */

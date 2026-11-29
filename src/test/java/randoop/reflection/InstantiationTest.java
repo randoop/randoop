@@ -795,6 +795,37 @@ public class InstantiationTest {
   }
 
   /**
+   * A method whose parameter type is a generic member class of a class that is not generic.
+   *
+   * @param <T> the type parameter
+   * @param base a base object
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T> void consumeBase(OwnerA.Base<T> base) {}
+
+  /**
+   * When the input types include {@code OwnerB.Sub} and its supertype {@code OwnerA.Base<String>},
+   * {@code <T> void consumeBase(OwnerA.Base<T>)} is always instantiated with {@code
+   * OwnerA.Base<String>}: the subclass is not selected as a match for the parameter type.
+   */
+  @Test
+  public void testSubclassOfGenericMemberParameter() throws Exception {
+    Method m = InstantiationTest.class.getDeclaredMethod("consumeBase", OwnerA.Base.class);
+    TypedClassOperation operation = TypedOperation.forMethod(m);
+    ClassOrInterfaceType sub = ClassOrInterfaceType.forClass(OwnerB.Sub.class);
+    Set<Type> inputTypes = new LinkedHashSet<>(sub.getSupertypesInclusive());
+    ClassOrInterfaceType baseOfString = sub.getSuperclass();
+    assertTrue(inputTypes.contains(baseOfString));
+    for (int seed = 0; seed < 10; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instantiated = new TypeInstantiator(inputTypes).instantiate(operation);
+      assertNotNull("no instantiation found", instantiated);
+      assertEquals(baseOfString, instantiated.getInputTypes().get(0));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
    * Returns {@code Outer<typeArgument>.Inner}.
    *
    * @param typeArgument the type argument of the enclosing type

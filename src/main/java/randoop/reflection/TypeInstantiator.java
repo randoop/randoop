@@ -383,9 +383,13 @@ public class TypeInstantiator {
       // An instantiation of a member class of a generic class, such as Outer<String>.Inner, need
       // not be parameterized.  For a member class, isInstantiationOf compares only the enclosing
       // types, so it is true for an unrelated member class such as Outer<String>.Other.  The
-      // runtime class check excludes such types but admits subclasses of the pattern's class.
+      // runtime class check excludes such types.  It also excludes subclasses of the pattern's
+      // class:  for a subclass such as Sub that extends Owner.Base<String>,
+      // getInstantiatingSubstitution does not resolve a pattern such as Owner.Base<T>, so it would
+      // leave T uninstantiated.  The input types are closed under supertypes, so they also contain
+      // the matching supertype.
       if (inputType.isClassOrInterfaceType()
-          && patternType.getRuntimeClass().isAssignableFrom(inputType.getRuntimeClass())
+          && inputType.runtimeClassIs(patternType.getRuntimeClass())
           && ((ReferenceType) inputType).isInstantiationOf(patternType)) {
         matches.add((ReferenceType) inputType);
       }

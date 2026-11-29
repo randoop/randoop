@@ -695,9 +695,21 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return true;
     }
 
+    // A member class that declares no type parameters, such as Outer<?>.Inner, is a supertype of
+    // the same member class of a subtype of its enclosing type, such as Outer<String>.Inner.  So,
+    // for such a class, compare the superclass of the same class by subtyping, not by equality.
+    // That superclass's subtype check does not call this method on the superclass with a strict
+    // superclass of the same class, so it does not recurse infinitely.
+    boolean nonGenericMember =
+        otherClass instanceof NonParameterizedType && otherClass.isMemberClass();
     for (ClassOrInterfaceType current = this; current != null; current = current.getSuperclass()) {
       if (current.equals(otherClass)) {
         return true;
+      }
+      if (nonGenericMember
+          && current != this
+          && current.runtimeClassIs(otherClass.getRuntimeClass())) {
+        return current.isSubtypeOfOrEqualTo(otherClass);
       }
     }
     return false;
