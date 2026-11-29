@@ -484,4 +484,50 @@ public class InstantiatedTypeTest {
     assertEquals(wildcardStaticNestedHashMap, type.getSuperclass());
     assertTrue(type.isSubtypeOfOrEqualTo(wildcardStaticNestedHashMap));
   }
+
+  /**
+   * A class that is comparable to the rawtype of itself.
+   *
+   * @param <T> a type parameter that the supertype does not use
+   */
+  @SuppressWarnings("rawtypes")
+  private static class RawComparable<T> implements Comparable<RawComparable> {
+    @Override
+    public int compareTo(RawComparable other) {
+      return 0;
+    }
+  }
+
+  /** A field whose type is a parameterization of {@link RawComparable}. */
+  @SuppressWarnings("unused")
+  private static RawComparable<String> stringRawComparable;
+
+  /** A field whose type is a parameterization of {@link RawComparable} by a wildcard. */
+  @SuppressWarnings("unused")
+  private static RawComparable<?> wildcardRawComparable;
+
+  /** A field whose type is {@code Comparable<RawComparable>}, whose type argument is raw. */
+  @SuppressWarnings({"unused", "rawtypes"})
+  private static Comparable<RawComparable> rawComparableComparable;
+
+  /**
+   * Tests that a raw type argument of a supertype is unaffected by the type arguments of the
+   * subtype, including a wildcard. The interface of {@code RawComparable<String>}, where {@code
+   * RawComparable<T> implements Comparable<RawComparable>}, is {@code Comparable<RawComparable>},
+   * not {@code Comparable<RawComparable<String>>}.
+   */
+  @Test
+  public void rawTypeArgumentOfSupertypeTest() throws NoSuchFieldException {
+    ClassOrInterfaceType rawComparableComparable = fieldType("rawComparableComparable");
+    TypeArgument argument = ((InstantiatedType) rawComparableComparable).getTypeArguments().get(0);
+    assertTrue(((ReferenceArgument) argument).getReferenceType().isRawtype());
+
+    for (String fieldName : new String[] {"stringRawComparable", "wildcardRawComparable"}) {
+      ClassOrInterfaceType type = fieldType(fieldName);
+      List<ClassOrInterfaceType> interfaces = type.getInterfaces();
+      assertEquals(fieldName, 1, interfaces.size());
+      assertEquals(fieldName, rawComparableComparable, interfaces.get(0));
+      assertTrue(fieldName, type.isSubtypeOfOrEqualTo(rawComparableComparable));
+    }
+  }
 }
