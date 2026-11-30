@@ -347,6 +347,13 @@ public class ClassOrInterfaceTypeTest {
       /** An inner class of an inner class, whose superclass mentions {@code T}. */
       @SuppressWarnings("serial")
       class DeepList extends ArrayList<T> {}
+
+      /**
+       * A generic inner class of an inner class that declares no type parameters.
+       *
+       * @param <V> the type parameter
+       */
+      class DeepGenericInner<V> {}
     }
 
     /**
@@ -407,6 +414,13 @@ public class ClassOrInterfaceTypeTest {
 
       /** An inner class whose enclosing types are generic. */
       class Inner {}
+
+      /**
+       * A generic inner class of a generic inner class.
+       *
+       * @param <V> the type parameter
+       */
+      class DeepGenericInner<V> {}
     }
 
     /** An inner class that is extended by an inner class with a different enclosing type. */
@@ -467,6 +481,18 @@ public class ClassOrInterfaceTypeTest {
 
     /** A field of type {@code Outer<T>.GenericInner<T>}. */
     public GenericInner<T> ownGenericInnerOfOwnParameter;
+
+    /** A field of type {@code Outer<T>.Middle.DeepGenericInner<String>}. */
+    public Middle.DeepGenericInner<String> middleDeepGenericInnerOfString;
+
+    /** A field of type {@code Outer<T>.Middle.DeepGenericInner<T>}. */
+    public Middle.DeepGenericInner<T> middleDeepGenericInnerOfOwnParameter;
+
+    /** A field of type {@code Outer<T>.GenericMiddle<String>.DeepGenericInner<String>}. */
+    public GenericMiddle<String>.DeepGenericInner<String> genericMiddleDeepGenericInnerOfString;
+
+    /** A field of type {@code Outer<T>.GenericMiddle<String>.DeepGenericInner<T>}. */
+    public GenericMiddle<String>.DeepGenericInner<T> genericMiddleDeepGenericInnerOfOwnParameter;
 
     /**
      * A generic inner class whose superclass mentions {@code T}.
@@ -655,6 +681,38 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(goal.isMemberClass());
     assertTrue(goal.isGeneric());
     assertNull(declarationForm.getInstantiatingSubstitution(goal));
+  }
+
+  /**
+   * A generic form that encloses the goal type through an intermediate enclosing type also fixes
+   * its type variables: {@code Outer<T>.Middle.DeepGenericInner<String>} does not instantiate
+   * {@code Outer<T>.Middle.DeepGenericInner<T>}, nor does {@code
+   * Outer<T>.GenericMiddle<String>.DeepGenericInner<String>} instantiate {@code
+   * Outer<T>.GenericMiddle<String>.DeepGenericInner<T>}.
+   */
+  @Test
+  public void deepDeclarationFormOwnerFixesTypeVariableTest() throws NoSuchFieldException {
+    ClassOrInterfaceType middleOfString =
+        ClassOrInterfaceType.forType(
+            Outer.class.getDeclaredField("middleDeepGenericInnerOfString").getGenericType());
+    ClassOrInterfaceType middleGoal =
+        ClassOrInterfaceType.forType(
+            Outer.class.getDeclaredField("middleDeepGenericInnerOfOwnParameter").getGenericType());
+    assertTrue(middleGoal.isGeneric());
+    assertNotNull(middleOfString.getInstantiatingSubstitution(middleOfString));
+    assertNull(middleOfString.getInstantiatingSubstitution(middleGoal));
+
+    ClassOrInterfaceType genericMiddleOfString =
+        ClassOrInterfaceType.forType(
+            Outer.class.getDeclaredField("genericMiddleDeepGenericInnerOfString").getGenericType());
+    ClassOrInterfaceType genericMiddleGoal =
+        ClassOrInterfaceType.forType(
+            Outer.class
+                .getDeclaredField("genericMiddleDeepGenericInnerOfOwnParameter")
+                .getGenericType());
+    assertTrue(genericMiddleGoal.isGeneric());
+    assertNotNull(genericMiddleOfString.getInstantiatingSubstitution(genericMiddleOfString));
+    assertNull(genericMiddleOfString.getInstantiatingSubstitution(genericMiddleGoal));
   }
 
   /** Methods whose return types {@link #memberOfWildcardTypeHasWildcardTest} uses. */
