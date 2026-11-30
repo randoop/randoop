@@ -111,7 +111,13 @@ public abstract class ReferenceBound extends ParameterBound {
     if (bound instanceof LazyParameterBound) {
       // The substitution has already been applied to the type, so do not apply it again by
       // calling isUpperBound(ParameterBound, Substitution).
-      ParameterBound converted = ((LazyParameterBound) bound).substituteWithUnknowns(substitution);
+      LazyParameterBound lazyBound = (LazyParameterBound) bound;
+      // A bound that cannot be converted, such as a wildcard, is not one that
+      // substituteWithUnknowns handles.
+      if (lazyBound.toReferenceBound() == null) {
+        return false;
+      }
+      ParameterBound converted = lazyBound.substituteWithUnknowns(substitution);
       return converted instanceof ReferenceBound
           && isUpperBound(((ReferenceBound) converted).getBoundType(), substitution);
     }

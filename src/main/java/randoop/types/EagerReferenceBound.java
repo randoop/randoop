@@ -148,7 +148,8 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`.  The
-    // subtype test compares the enclosing types by subtyping.
+    // subtype test compares enclosing types, so it reports that `Outer<Integer>.Inner` is a lower
+    // bound for `Outer<? extends Number>.Inner`.
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
 
@@ -214,7 +215,32 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     // thisBoundType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
-    // The subtype test compares the enclosing types by subtyping.
-    return argType.isSubtypeOfOrEqualTo(thisBoundType);
+    // The subtype test compares enclosing types, so it reports that `Outer<Integer>.Inner` is
+    // within the upper bound `Outer<? extends Number>.Inner`.
+    if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
+      return true;
+    }
+    // The owner type of such a member class can contain type variables that the substitution does
+    // not instantiate, as in Outer<K>.Inner.  As for an InstantiatedType above, such a type
+    // variable stands for an unknown type, so argType is within this bound if a supertype of it
+    // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.
+    if (thisBoundType instanceof NonParameterizedType
+        && thisBoundType.isGeneric()
+        && argType instanceof ClassOrInterfaceType) {
+      ClassOrInterfaceType argClassType = (ClassOrInterfaceType) argType;
+      if (argClassType instanceof GenericClassType) {
+        // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form are
+        // the ones that its class declares, as Outer<String>.Inner for `class Sub<U> extends
+        // Outer<String>.Inner`.
+        argClassType = ((GenericClassType) argClassType).toInstantiatedType();
+      }
+      for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
+        if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
+            && supertype.isInstantiationOf(thisBoundType)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 }
