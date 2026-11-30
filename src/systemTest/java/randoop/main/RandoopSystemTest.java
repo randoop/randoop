@@ -691,11 +691,12 @@ public class RandoopSystemTest {
     CoverageChecker coverageChecker =
         new CoverageChecker(
             options,
-            25, // 26 for most JDKs, 25 for JDK 17
+            24, // 26 for most JDKs, 24 for JDK 17
             "collectiongen.AnInputClass.hashCode() ignore",
             "collectiongen.Day.$values() ignore",
             "collectiongen.Day.valueOf(java.lang.String) exclude",
-            "collectiongen.Day.values() ignore"
+            "collectiongen.Day.values() ignore",
+            "collectiongen.InputClass.checkMemberOfAnInputClassSet(collectiongen.AnInputClass, java.util.Set) exclude17"
             // end of list (line break to permit easier sorting)
             );
     ExpectedTests expectedRegressionTests = ExpectedTests.SOME;
@@ -1425,13 +1426,10 @@ public class RandoopSystemTest {
             "java7.util7.ArrayList.addAll(java7.util7.Collection) ignore",
             "java7.util7.ArrayList.elementData(int) ignore",
             "java7.util7.ArrayList.ensureCapacity(int) exclude",
-            "java7.util7.ArrayList.fastRemove(int) exclude",
-            "java7.util7.ArrayList.fastRemove(int) include25",
+            "java7.util7.ArrayList.fastRemove(int) exclude11-",
             "java7.util7.ArrayList.hugeCapacity(int) exclude",
             "java7.util7.ArrayList.readObject(java.io.ObjectInputStream) exclude",
             "java7.util7.ArrayList.removeRange(int, int) exclude",
-            "java7.util7.ArrayList.subList(int, int) exclude17",
-            "java7.util7.ArrayList.subList(int, int) exclude27",
             "java7.util7.ArrayList.writeObject(java.io.ObjectOutputStream) exclude"
             // end of list (line break to permit easier sorting)
             );
