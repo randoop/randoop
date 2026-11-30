@@ -546,6 +546,31 @@ public class TypeVariableTest {
   }
 
   /**
+   * Arrays of the two representations of the generic form of a class, a {@link GenericClassType}
+   * and an {@link InstantiatedType}, are identical, as the representations themselves are.
+   */
+  @Test
+  public void testArraysOfGenericFormRepresentationsAreIdentical() {
+    GenericClassType list = JDKTypes.LIST_TYPE;
+    InstantiatedType listOfE = list.toInstantiatedType();
+    assertTrue(TypeVariable.areIdentical(list, listOfE));
+    assertTrue(
+        TypeVariable.areIdentical(
+            ArrayType.ofComponentType(list), ArrayType.ofComponentType(listOfE)));
+    assertFalse(
+        TypeVariable.areIdentical(
+            ArrayType.ofComponentType(list), ArrayType.ofComponentType(JDKTypes.SET_TYPE)));
+    assertTrue(
+        TypeVariable.areIdentical(
+            ArrayType.ofComponentType(JavaTypes.INT_TYPE),
+            ArrayType.ofComponentType(JavaTypes.INT_TYPE)));
+    assertFalse(
+        TypeVariable.areIdentical(
+            ArrayType.ofComponentType(JavaTypes.INT_TYPE),
+            ArrayType.ofComponentType(JavaTypes.LONG_TYPE)));
+  }
+
+  /**
    * The capture variable of {@code ? super Number} is not a supertype of an array type. It stands
    * for a particular type, which might be {@code Object} but is known only to be a supertype of
    * {@code Number}.

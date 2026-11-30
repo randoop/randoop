@@ -563,6 +563,37 @@ public class ClassOrInterfaceTypeTest {
     assertNull(stringInteger.getInstantiatingSubstitution(wildcardOwner));
   }
 
+  /**
+   * A member class of a parameterized type matches a goal type that is a superclass of it, but not
+   * within an invariant type argument: {@code List<Outer<String>.GenericSub<Integer>>} does not
+   * instantiate {@code List<Outer<String>.GenericInner<U>>}.
+   */
+  @Test
+  public void memberClassSubclassInTypeArgumentTest() throws NoSuchMethodException {
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    ClassOrInterfaceType fixedOwner = memberParameterType("fixedOwner", Outer.GenericInner.class);
+    TypeVariable u = fixedOwner.getTypeParameters().get(0);
+    ClassOrInterfaceType stringIntegerSub =
+        outerMemberType(Outer.GenericSub.class, JavaTypes.STRING_TYPE, integerType);
+
+    // Outer<String>.GenericSub<Integer> matches its superclass Outer<String>.GenericInner<U>.
+    Substitution substitution = stringIntegerSub.getInstantiatingSubstitution(fixedOwner);
+    assertNotNull(substitution);
+    assertEquals(integerType, substitution.get(u));
+
+    InstantiatedType listOfFixedOwner = JDKTypes.LIST_TYPE.instantiate(fixedOwner);
+    assertNull(
+        JDKTypes.LIST_TYPE
+            .instantiate(stringIntegerSub)
+            .getInstantiatingSubstitution(listOfFixedOwner));
+    substitution =
+        JDKTypes.LIST_TYPE
+            .instantiate(genericInnerType(JavaTypes.STRING_TYPE, integerType))
+            .getInstantiatingSubstitution(listOfFixedOwner);
+    assertNotNull(substitution);
+    assertEquals(integerType, substitution.get(u));
+  }
+
   /** Methods whose return types {@link #memberOfWildcardTypeHasWildcardTest} uses. */
   @SuppressWarnings("unused")
   abstract static class WildcardHolder {

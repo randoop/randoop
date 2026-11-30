@@ -719,18 +719,22 @@ public abstract class TypeVariable extends ParameterType {
     if (type1 instanceof ClassOrInterfaceType && type2 instanceof ClassOrInterfaceType) {
       return areIdentical((ClassOrInterfaceType) type1, (ClassOrInterfaceType) type2);
     }
+    if (type1 instanceof ArrayType && type2 instanceof ArrayType) {
+      // Compare the component types before testing equality, because ArrayType.equals compares
+      // them with equals, which distinguishes representations of the generic form of a class that
+      // areIdentical(ClassOrInterfaceType, ClassOrInterfaceType) treats as the same.
+      Type component1 = ((ArrayType) type1).getComponentType();
+      Type component2 = ((ArrayType) type2).getComponentType();
+      if (component1.isReferenceType() && component2.isReferenceType()) {
+        return areIdentical((ReferenceType) component1, (ReferenceType) component2);
+      }
+      return component1.equals(component2);
+    }
     if (!type1.equals(type2)) {
       return false;
     }
     if (type1 instanceof TypeVariable && type2 instanceof TypeVariable) {
       return ((TypeVariable) type1).isIdenticalTo((TypeVariable) type2);
-    }
-    if (type1 instanceof ArrayType && type2 instanceof ArrayType) {
-      Type component1 = ((ArrayType) type1).getComponentType();
-      Type component2 = ((ArrayType) type2).getComponentType();
-      return !component1.isReferenceType()
-          || !component2.isReferenceType()
-          || areIdentical((ReferenceType) component1, (ReferenceType) component2);
     }
     if (type1 instanceof ParameterType && type2 instanceof ParameterType) {
       // For example, a wildcard type.

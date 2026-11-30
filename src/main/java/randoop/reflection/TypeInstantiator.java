@@ -897,9 +897,9 @@ public class TypeInstantiator {
       // within the bounds of `parameter`.  For example, for `<E extends Enum<E>, T extends E> void
       // consume(List<? super T>)`, if the substitution maps the capture of `? super T` to MyEnum,
       // then MyEnum is a candidate for E, even if MyEnum is not an input type.  But if the
-      // generated
-      // test names the type of `parameter`, then a type that the test might not be able to name,
-      // such as a private class, is not a candidate.  (An inferred type is not an input type.)
+      // generated test names the type of `parameter`, then a type that the test might not be able
+      // to name, such as a private class, is not a candidate.  (An inferred type is not an input
+      // type.)
       List<ReferenceType> inferredCandidates = candidateTypes(parameter, inferredTypes);
       if (namedVariables.contains(parameter)) {
         inferredCandidates.removeIf(type -> !isPublicType(type));
@@ -972,15 +972,16 @@ public class TypeInstantiator {
 
   /**
    * Returns the given type, followed by its non-generic supertypes and the type arguments, possibly
-   * nested, of it and its supertypes, if it is a class or interface type. A type argument is
-   * included only if it is not generic and is an input type or a public type; see {@link
-   * #addTypeArgumentCandidates}. For example, for a class {@code Node} that extends {@code
-   * HashMap<Key, Node>}, the result contains {@code Node}, {@code HashMap<Key, Node>}, {@code
-   * Map<Key, Node>}, and {@code Key} (if it is an input type or a public type), among others.
+   * nested, of it and its supertypes and of their enclosing types, if it is a class or interface
+   * type. A type argument is included only if it is not generic and is an input type or a public
+   * type; see {@link #addTypeArgumentCandidates}. For example, for a class {@code Node} that
+   * extends {@code HashMap<Key, Node>}, the result contains {@code Node}, {@code HashMap<Key,
+   * Node>}, {@code Map<Key, Node>}, and {@code Key} (if it is an input type or a public type),
+   * among others. For {@code Outer<String>.Inner}, the result contains {@code String}.
    *
    * @param type a non-generic reference type
-   * @return the type, its supertypes, and the type arguments of it and its supertypes, without
-   *     duplicates
+   * @return the type, its supertypes, and the type arguments of it, its supertypes, and their
+   *     enclosing types, without duplicates
    */
   private Set<ReferenceType> relatedTypes(ReferenceType type) {
     Set<ReferenceType> result = new LinkedHashSet<>();
@@ -999,6 +1000,13 @@ public class TypeInstantiator {
           result.add(supertype);
         }
         addTypeArgumentCandidates(supertype, result);
+        // The type arguments of the enclosing types of a member class, such as String in
+        // Outer<String>.Inner, are also candidates.
+        for (ClassOrInterfaceType enclosing = supertype.getEnclosingType();
+            enclosing != null;
+            enclosing = enclosing.getEnclosingType()) {
+          addTypeArgumentCandidates(enclosing, result);
+        }
       }
     }
     return result;

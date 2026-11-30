@@ -201,8 +201,14 @@ class EagerReferenceBound extends ReferenceBound {
     if (thisBoundType instanceof NonParameterizedType
         && thisBoundType.isGeneric()
         && argType instanceof ClassOrInterfaceType) {
-      for (ClassOrInterfaceType supertype :
-          ((ClassOrInterfaceType) argType).getSupertypesInclusive()) {
+      ClassOrInterfaceType argClassType = (ClassOrInterfaceType) argType;
+      if (argClassType instanceof GenericClassType) {
+        // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form are
+        // the ones that its class declares, as Outer<String>.Inner for `class Sub<U> extends
+        // Outer<String>.Inner`.
+        argClassType = ((GenericClassType) argClassType).toInstantiatedType();
+      }
+      for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
         if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
             && supertype.isInstantiationOf(thisBoundType)) {
           return true;
