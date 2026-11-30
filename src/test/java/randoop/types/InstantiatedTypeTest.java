@@ -98,7 +98,7 @@ public class InstantiatedTypeTest {
    * @return the type of the field
    * @throws NoSuchFieldException if there is no such field
    */
-  private static InstantiatedType fieldType(String fieldName) throws NoSuchFieldException {
+  private static InstantiatedType memberFieldType(String fieldName) throws NoSuchFieldException {
     // Create the generic class type first, which gives the cached generic class type an enclosing
     // type and so makes its getTypeParameters() include the type parameter of Outer.
     ClassOrInterfaceType.forClass(Outer.Member.class);
@@ -110,7 +110,7 @@ public class InstantiatedTypeTest {
   @Test
   public void reflectedMemberTypeSupertypesTest() throws NoSuchFieldException {
     ReferenceType integerType = ReferenceType.forClass(Integer.class);
-    InstantiatedType member = fieldType("reflectedMember");
+    InstantiatedType member = memberFieldType("reflectedMember");
 
     GenericClassType base = (GenericClassType) ClassOrInterfaceType.forClass(Base.class);
     assertEquals(base.instantiate(JavaTypes.STRING_TYPE), member.getSuperclass());
@@ -128,7 +128,7 @@ public class InstantiatedTypeTest {
 
   @Test
   public void reflectedMemberTypeCaptureConversionTest() throws NoSuchFieldException {
-    InstantiatedType member = fieldType("reflectedWildcardMember");
+    InstantiatedType member = memberFieldType("reflectedWildcardMember");
     InstantiatedType captured = member.applyCaptureConversion();
     assertTrue(captured.hasCaptureVariable());
     assertEquals(member.getRuntimeClass(), captured.getRuntimeClass());
