@@ -247,26 +247,35 @@ public class TypeInstantiator {
         Substitution classSubstitution = ((InstantiatedType) goalType).getTypeSubstitution();
         substitution = classSubstitution == null ? null : substitution.extend(classSubstitution);
       }
-      // This check is partial when the bound of a type variable that the substitution maps
-      // mentions a type variable that it does not map, such as U in `<T extends Comparable<U>, U>`.
-      // Instantiating the substituted operation checks such a bound again, once it chooses U.
-      if (substitution == null || !satisfiesBounds(substitution)) {
-        return null;
-      }
-      TypedClassOperation substituted = operation.substitute(substitution);
-      if (substituted.isGeneric() || substituted.hasWildcardTypes()) {
-        // The bounds of the type variables that `substitution` instantiates can mention type
-        // variables that remain in `substituted`, so check them again once those are instantiated.
-        result = instantiateWithin(substituted, substitution);
-      } else if (selectOperationSubstitution(substituted, substituted, substitution) != null) {
-        // The signature is concrete, but a type variable can remain in the bounds of the type
-        // variables that the substitution maps, such as U in
-        // `<T extends Comparable<U>, S extends Comparable<U>, U> Map<T, S> make()`.  Choosing a
-        // single type for each such type variable checks that the bounds are consistent with one
-        // another.  The choice does not change the signature.
-        result = substituted;
+      if (substitution == null) {
+        // The output type does not instantiate the goal type, but it can still be assignable to
+        // it:  for <T> Outer<String>.Inner make(T) and the goal type Outer<?>.Inner, no
+        // substitution makes Outer<String>.Inner equal to Outer<?>.Inner.
+        result = goalType.isAssignableFrom(outputType) ? instantiate(operation) : null;
       } else {
-        return null;
+        // This check is partial when the bound of a type variable that the substitution maps
+        // mentions a type variable that it does not map, such as U in `<T extends Comparable<U>,
+        // U>`.  Instantiating the substituted operation checks such a bound again, once it chooses
+        // U.
+        if (!satisfiesBounds(substitution)) {
+          return null;
+        }
+        TypedClassOperation substituted = operation.substitute(substitution);
+        if (substituted.isGeneric() || substituted.hasWildcardTypes()) {
+          // The bounds of the type variables that `substitution` instantiates can mention type
+          // variables that remain in `substituted`, so check them again once those are
+          // instantiated.
+          result = instantiateWithin(substituted, substitution);
+        } else if (selectOperationSubstitution(substituted, substituted, substitution) != null) {
+          // The signature is concrete, but a type variable can remain in the bounds of the type
+          // variables that the substitution maps, such as U in
+          // `<T extends Comparable<U>, S extends Comparable<U>, U> Map<T, S> make()`.  Choosing a
+          // single type for each such type variable checks that the bounds are consistent with
+          // one another.  The choice does not change the signature.
+          result = substituted;
+        } else {
+          return null;
+        }
       }
     } else if (goalType.isAssignableFrom(outputType)) {
       result = instantiate(operation);
