@@ -159,7 +159,15 @@ class LazyParameterBound extends ParameterBound {
       // Outer<String>, so the result is not equal to Outer<Integer>.Inner.  The substitution
       // applies to the owner type, as in Outer<K>.Inner.  The result is unchanged if the owner type
       // has no type variable.
-      return TypeArgument.forType(ReferenceType.forType(type).substitute(substitution));
+      ClassOrInterfaceType memberType = ClassOrInterfaceType.forType(type).substitute(substitution);
+      if (memberType.isGenericForm()) {
+        // The substitution leaves an owner type in declaration form, as in Outer<T>.Inner, but
+        // changes its representation.  Use the representation that ClassOrInterfaceType.forType
+        // gives the generic form, so that the result equals the type converted from reflection.
+        memberType =
+            ClassOrInterfaceType.forClass((Class<?>) ((ParameterizedType) type).getRawType());
+      }
+      return TypeArgument.forType(memberType);
     }
 
     if (type instanceof ParameterizedType) {
