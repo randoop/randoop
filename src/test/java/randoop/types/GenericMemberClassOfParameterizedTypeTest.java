@@ -98,6 +98,11 @@ public class GenericMemberClassOfParameterizedTypeTest {
     assertTrue(declarationOwner.isSubtypeOfOrEqualTo(declarationOwner));
   }
 
+  /**
+   * The superclass of {@code Outer<? extends Number>.Inner<String>} is computed from the capture
+   * conversion of the enclosing type: it is {@code ArrayList<CAP[]>}, where {@code CAP} is the
+   * capture of {@code ? extends Number}, not a wildcard and not {@link Outer}'s type parameter.
+   */
   @Test
   public void testSuperclassOfMemberOfWildcardOwner() throws NoSuchMethodException {
     InstantiatedType inner = returnType("wildcardOwnerInner");

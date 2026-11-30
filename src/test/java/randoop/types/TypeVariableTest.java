@@ -3065,17 +3065,19 @@ public class TypeVariableTest {
   SecondBoundedByFirst<? super Number, ?> superNumberUnboundedField;
 
   /**
-   * An array type is not a subtype of a capture variable that a supertype of the array can
-   * instantiate. The capture variable stands for a particular type, which is known only to be a
-   * supertype of {@code Number}.
+   * An array type is not within a bound that is a capture variable merely because a supertype of
+   * the array, such as {@code Object}, can instantiate the capture variable. A capture variable
+   * stands for a particular unknown type, which here is known only to be a supertype of {@code
+   * Number}, so its strict supertypes are not searched.
    */
   @Test
-  public void testArraySupertypeIsWithinVariableBound() throws NoSuchFieldException {
+  public void testArraySupertypeIsNotWithinVariableBound() throws NoSuchFieldException {
     ReferenceType stringArray = ArrayType.ofComponentType(JavaTypes.STRING_TYPE);
     TypeVariable captureOfSuperNumber =
         typeArgument(capturedFieldType("superNumberUnboundedField"), 0);
     assertFalse(captureOfSuperNumber.canBeInstantiatedBy(stringArray));
-    // Object can instantiate the capture variable, but String[] is not known to be a subtype of it.
+    // Object can instantiate the capture variable, and it is a supertype of String[], but the
+    // capture variable could be Number, and String[] is not known to be a subtype of it.
     assertFalse(captureOfSuperNumber.canBeSupertypeOf(stringArray, new Substitution()));
     // The upper bound of the second capture variable is the first one.
     TypeVariable second = typeArgument(capturedFieldType("superNumberUnboundedField"), 1);
@@ -3374,8 +3376,8 @@ public class TypeVariableTest {
     assertFalse(capture.canBeInstantiatedBy(uArray));
     assertFalse(capture.canBeInstantiatedBy(ArrayType.forClass(Object[].class)));
     assertTrue(capture.canBeInstantiatedBy(ArrayType.forClass(Number[].class)));
-    // The capture of `? super Integer[]` could be Number[], but U[] is not known to be a subtype
-    // of it.
+    // U[] <: Number[], which is within both bounds of the capture variable, but the capture
+    // variable could be Integer[], and U[] is not known to be a subtype of it.
     assertFalse(capture.canBeSupertypeOf(uArray, new Substitution()));
   }
 
