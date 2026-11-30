@@ -60,17 +60,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       throw new IllegalArgumentException("type must be a class or interface, got " + classType);
     }
 
-    ClassOrInterfaceType type;
+    // Each of these sets the enclosing type of a nested class before the type is cached.
     if (classType.getTypeParameters().length > 0) {
-      type = ParameterizedType.forClass(classType);
+      return ParameterizedType.forClass(classType);
     } else {
-      type = NonParameterizedType.forClass(classType);
+      return NonParameterizedType.forClass(classType);
     }
-    Class<?> enclosingClass = classType.getEnclosingClass();
-    if (enclosingClass != null) {
-      type.enclosingType = forClass(enclosingClass);
-    }
-    return type;
   }
 
   /**
@@ -90,7 +85,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // If the type arguments of the owner type, and of its own owner types, are the type
       // parameters of the declarations of the enclosing classes, then the enclosing type from the
       // declaration of the member class is correct, and getPreservedOwnerType returns null.
-      // Otherwise, the owner type is preserved.
+      // Otherwise, the owner type is preserved.  Whether the owner type is in declaration form is
+      // determined from the reflection type, because converting it and calling isGenericForm()
+      // would create the type parameters of its class.  That recurses without end if this type
+      // occurs in the bound of one of them, as in `class Outer<T extends
+      // Comparable<Outer<?>.Inner>>`.
       java.lang.reflect.ParameterizedType ownerType = getPreservedOwnerType(t);
       // A member class with no type parameters of its own, such as Outer<E>.Inner, shows up as a
       // ParameterizedType whose owner type supplies the type arguments.

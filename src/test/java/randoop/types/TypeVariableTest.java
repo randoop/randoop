@@ -417,6 +417,19 @@ public class TypeVariableTest {
   }
 
   @Test
+  public void testCaptureOfSuperVariableInstantiatesAnotherCapture() throws NoSuchFieldException {
+    java.lang.reflect.Type fieldType =
+        SuperWildcardField.class.getDeclaredField("superU").getGenericType();
+    TypeVariable capture =
+        typeArgument(((InstantiatedType) Type.forType(fieldType)).applyCaptureConversion(), 0);
+    TypeVariable otherCapture =
+        typeArgument(((InstantiatedType) Type.forType(fieldType)).applyCaptureConversion(), 0);
+    // The lower bound of each capture variable is U, which is a lower bound of U.
+    assertTrue(capture.getLowerTypeBound() instanceof ReferenceBound);
+    assertTrue(otherCapture.isInstantiationOf(capture));
+  }
+
+  @Test
   public void testSubstitutionOfCaptureVariableCopy() {
     TypeVariable capture = captureVariable("selfComparableWildcard");
     TypeVariable copy =
@@ -2448,11 +2461,15 @@ public class TypeVariableTest {
    */
   @SuppressWarnings("UnusedVariable") // the fields are read reflectively
   static class NestedLazyWildcardBounds<T extends Comparable<T>> {
-    /** A list whose elements are lists with a wildcard element type. */
-    List<List<? extends Comparable<T>>> source;
+    /**
+     * A list whose elements are lists with a wildcard element type. The inner wildcard bound
+     * differs from that of {@link #target}, so that comparing them converts the lazy bounds rather
+     * than succeeding because the bounds are equal.
+     */
+    List<List<? extends ArrayList<T>>> source;
 
     /** A list with a wildcard element type whose bound has a wildcard. */
-    List<? extends List<? extends Comparable<T>>> target;
+    List<? extends List<? extends List<T>>> target;
   }
 
   /**

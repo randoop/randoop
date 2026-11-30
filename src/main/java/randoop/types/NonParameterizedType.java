@@ -314,11 +314,13 @@ public class NonParameterizedType extends ClassOrInterfaceType {
 
   /**
    * Returns true if some proper supertype of this type has the same class as {@code memberType}, a
-   * member class that declares no type parameters, and is a subtype of {@code memberType} by {@link
-   * #isSubtypeOfOrEqualTo(Type)}. For example, for {@code class Child extends Outer<String>.Inner},
-   * returns true for {@code Outer<?>.Inner} but false for {@code Outer<Long>.Inner}. The superclass
-   * check in {@link ClassOrInterfaceType#isSubclassOf} compares types for equality, so it does not
-   * find such a supertype.
+   * member class, and is a subtype of {@code memberType} by {@link #isSubtypeOfOrEqualTo(Type)}.
+   * For example, for {@code class Child extends Outer<String>.Inner}, returns true for {@code
+   * Outer<?>.Inner} but false for {@code Outer<Long>.Inner}; likewise, for {@code class Child
+   * extends Outer<String>.Inner<Integer>}, returns true for {@code Outer<?>.Inner<Integer>} but
+   * false for {@code Outer<Long>.Inner<Integer>}. The superclass check in {@link
+   * ClassOrInterfaceType#isSubclassOf} compares types for equality, so it does not find such a
+   * supertype.
    *
    * @param memberType a class or interface type, whose class differs from this type's class
    * @return true if a supertype of this type with the class of {@code memberType} is a subtype of
@@ -326,7 +328,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    */
   private boolean hasMemberClassSupertype(ClassOrInterfaceType memberType) {
     if (this.isRawtype()
-        || !(memberType instanceof NonParameterizedType)
+        || !(memberType instanceof NonParameterizedType || memberType instanceof InstantiatedType)
         || !memberType.isMemberClass()) {
       return false;
     }
