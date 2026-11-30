@@ -138,9 +138,28 @@ class EagerReferenceBound extends ReferenceBound {
       return bindsOnlyToThemselves(boundSuperType, argClassType, rigid);
     }
     if (isMemberOfParameterizedType(argType)) {
-      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not.  The type
+      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
+      // `Outer<Integer>.Inner` is a lower bound for `Outer<? extends Number>.Inner`.  The type
       // variables in argType, which the substitution does not apply to, stand for themselves.
-      return Subtyping.isSubtypeOrEqual(thisBoundType, (ReferenceType) argType, new Substitution());
+      return Subtyping.isSubtypeOrEqual(
+          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, new Substitution());
+    }
+    if (thisBoundType.isArray() && argType.isArray()) {
+      // A component type of this bound can be an unknown, as T in the bound T[] when the
+      // substitution instantiates a sibling of T.  isSubtypeOfOrEqualTo treats it as itself, but
+      // the unknown can be any subtype of its upper bound:  for T extends Number, the bound T[] is
+      // a lower bound of Integer[].
+      Type boundComponent = thisBoundType;
+      Type argComponent = argType;
+      while (boundComponent.isArray() && argComponent.isArray()) {
+        boundComponent = ((ArrayType) boundComponent).getComponentType();
+        argComponent = ((ArrayType) argComponent).getComponentType();
+      }
+      if (boundComponent instanceof TypeVariable
+          && argComponent.isReferenceType()
+          && subst.isUnknown((TypeVariable) boundComponent)) {
+        return ((TypeVariable) boundComponent).canBeSubtypeOf((ReferenceType) argComponent, subst);
+      }
     }
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
@@ -273,14 +292,7 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     if (isMemberOfParameterizedType(thisBoundType) && argType.isReferenceType()) {
-      ReferenceType argReferenceType = (ReferenceType) argType;
-      if (argReferenceType instanceof GenericClassType) {
-        // The supertypes of a GenericClassType are those of its erased class, which lose the type
-        // arguments of the enclosing types in the declared supertypes:  for
-        // `Child<U> extends Outer<String>.Inner`, the superclass would be `Outer<T>.Inner`.  The
-        // instantiation of the class by its own type parameters has the declared supertypes.
-        argReferenceType = ((GenericClassType) argReferenceType).substitute(new Substitution());
-      }
+      ReferenceType argReferenceType = withDeclaredSupertypes((ReferenceType) argType);
       if (!thisBoundType.getTypeParameters().isEmpty()
           && argReferenceType instanceof ClassOrInterfaceType) {
         // A type variable that remains in this bound stands for an unknown, as in the
@@ -314,7 +326,8 @@ class EagerReferenceBound extends ReferenceBound {
         }
         return true;
       }
-      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not.
+      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
+      // `Outer<Integer>.Inner` is within the upper bound `Outer<? extends Number>.Inner`.
       return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, subst);
     }
     if (thisBoundType.isArray() && argType.isArray()) {
@@ -371,6 +384,24 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     return true;
+  }
+
+  /**
+   * Returns a type equal to the given type whose supertypes are its declared supertypes. The
+   * supertypes of a {@link GenericClassType} are those of its erased class, which lose the type
+   * arguments of the enclosing types in the declared supertypes: for {@code Child<U> extends
+   * Outer<String>.Inner}, the superclass would be {@code Outer<T>.Inner}. The instantiation of the
+   * class by its own type parameters has the declared supertypes.
+   *
+   * @param type a type
+   * @return the instantiation of {@code type} by its own type parameters, if {@code type} is a
+   *     {@link GenericClassType}; otherwise {@code type}
+   */
+  private static ReferenceType withDeclaredSupertypes(ReferenceType type) {
+    if (type instanceof GenericClassType) {
+      return ((GenericClassType) type).substitute(new Substitution());
+    }
+    return type;
   }
 
   /**

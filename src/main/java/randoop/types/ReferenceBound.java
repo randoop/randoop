@@ -118,20 +118,25 @@ public abstract class ReferenceBound extends ParameterBound {
    * <p>As specified, the substitution is applied to {@code lowerBound} but not to the type of this
    * bound, even if that type contains type variables, as in {@code T[]}. So, with {@code T :=
    * String}, the bound {@code String[]} is not a lower bound of {@code T[]}, but {@code T[]} is a
-   * lower bound of {@code String[]}. If the type of this bound contains type variables but is not
-   * itself a type variable, it is compared as by {@link #hasLowerBoundWithFixedVariables}: for
-   * example, {@code List<String>} is not a lower bound of {@code List<T>}.
+   * lower bound of {@code String[]}.
+   *
+   * <p>Each type variable in the type of this bound stands for itself, so the type of this bound
+   * stands for every instantiation of them: {@code List<String>} is not a lower bound of {@code
+   * List<T>}, but {@code List<T>} and {@code ArrayList<T>} are. If the type of this bound is a
+   * capture variable, then {@code lowerBound} is compared with it as with a type, which accounts
+   * for the lower bound of the capture variable, as for a capture of {@code ? super String}.
+   * Otherwise, if the type of this bound contains type variables, it is compared as by {@link
+   * #hasLowerBoundWithFixedVariables}.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
-    // The substitution applies to lowerBound but not to this bound.  An eager bound can contain
-    // type variables, as in T[], where T is not recursive; they stand for themselves.
-    // lowerBound.isLowerBound(Type, Substitution) would treat them as instantiable, accepting
-    // List<String> for List<T>.
-    if (boundType.isGeneric() && !boundType.isVariable()) {
-      return hasLowerBoundWithFixedVariables(lowerBound, substitution);
+    if (!boundType.isGeneric() || boundType instanceof CaptureTypeVariable) {
+      // The substitution applies to lowerBound but not to this bound.
+      return lowerBound.isLowerBound(boundType, substitution);
     }
-    return lowerBound.isLowerBound(boundType, substitution);
+    // lowerBound.isLowerBound(Type, Substitution) would treat the type variables of this bound as
+    // instantiable, accepting List<String> for List<T>.
+    return hasLowerBoundWithFixedVariables(lowerBound, substitution);
   }
 
   /**
@@ -205,5 +210,23 @@ public abstract class ReferenceBound extends ParameterBound {
       type = ((GenericClassType) type).substitute(new Substitution());
     }
     return Subtyping.isSubtypeOrEqual(type, upperBound, substitution);
+  }
+
+  /**
+   * Returns the type of the given bound, if it is a {@link ReferenceBound} or a {@link
+   * LazyParameterBound} that can be converted to a {@link ReferenceBound}. Otherwise, returns null.
+   *
+   * @param bound a bound
+   * @return the type of {@code bound}, or null
+   */
+  /*package*/ static @Nullable ReferenceType asReferenceType(ParameterBound bound) {
+    if (bound instanceof LazyParameterBound) {
+      ReferenceBound converted = ((LazyParameterBound) bound).toReferenceBound();
+      return converted == null ? null : converted.getBoundType();
+    }
+    if (bound instanceof ReferenceBound) {
+      return ((ReferenceBound) bound).getBoundType();
+    }
+    return null;
   }
 }

@@ -131,9 +131,11 @@ public class InstantiatedType extends ParameterizedType {
       substitution = convertedEnclosingType.getReferenceArgumentSubstitution().extend(substitution);
     }
     for (int i = 0; i < convertedTypeList.size(); i++) {
-      // Convert only the capture variables created above.  A type argument that is not a wildcard
-      // can itself be a capture variable, created by an earlier capture conversion; converting it
-      // again would add another member to its upper bound.
+      // Set the bounds only of the capture variables that this conversion created.  A type argument
+      // that is not a wildcard can be a capture variable from an earlier conversion, as when the
+      // enclosing type has a wildcard argument; its bounds are already set, and it may be shared,
+      // so it must not be changed.  Converting it again would add another member to its upper
+      // bound.
       if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
         captureVariable.convert(genericType.getDeclaredTypeParameters().get(i), substitution);
@@ -213,7 +215,9 @@ public class InstantiatedType extends ParameterizedType {
    * being represented as a generic class {@code A<F1,...,Fk>} with a substitution {@code [ Fi :=
    * Ti]} for all of the type parameters {@code Fi}. So, when we compute a superclass, we first find
    * the supertype of the generic class {@code B<F1,...,Fk>}, and then apply the substitution {@code
-   * [ Fi := Ti]} using the method {@link GenericClassType#getSuperclass(Substitution)}.
+   * [ Fi := Ti]} using the method {@link GenericClassType#getSuperclass(Substitution)}. For a
+   * member class, the substitution also maps the type parameters of the enclosing classes to the
+   * type arguments of the enclosing types of this type.
    *
    * @return the superclass type for this parameterized type
    */
@@ -310,7 +314,8 @@ public class InstantiatedType extends ParameterizedType {
         return true;
       }
     }
-    return false;
+    // The enclosing type can have a capture variable, as in the capture of Outer<?>.Inner<Integer>.
+    return super.hasCaptureVariable();
   }
 
   @Override
@@ -330,7 +335,29 @@ public class InstantiatedType extends ParameterizedType {
 
   @Override
   public boolean isGenericForm() {
-    return argumentList.equals(genericType.getTypeArguments()) && super.isGenericForm();
+    // Compare to the reflective type parameters of the class, rather than to
+    // genericType.getTypeArguments(), which computes the bounds of the type parameters.  This
+    // method can be called while those bounds are being computed, as for `Outer<?>.Inner` in
+    // `class Outer<T extends Comparable<Outer<?>.Inner>>`, and computing them would recurse
+    // infinitely.
+    java.lang.reflect.TypeVariable<?>[] typeParameters = getRuntimeClass().getTypeParameters();
+    if (argumentList.size() != typeParameters.length) {
+      return false;
+    }
+    for (int i = 0; i < typeParameters.length; i++) {
+      TypeArgument argument = argumentList.get(i);
+      if (!(argument instanceof ReferenceArgument)) {
+        return false;
+      }
+      ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
+      if (!(argumentType instanceof ExplicitTypeVariable)
+          || !((ExplicitTypeVariable) argumentType)
+              .getReflectionTypeVariable()
+              .equals(typeParameters[i])) {
+        return false;
+      }
+    }
+    return super.isGenericForm();
   }
 
   @Override
@@ -441,60 +468,74 @@ public class InstantiatedType extends ParameterizedType {
     }
 
     assert goalType.isGeneric();
+    if (goalType instanceof InstantiatedType
+        && !this.getGenericClassType()
+            .equals(((InstantiatedType) goalType).getGenericClassType())) {
+      // The goal type is of another generic class, as for Child<Long> that extends
+      // Outer<Integer>.Parent<String> and the goal type Outer<X>.Parent<Y>, or for
+      // HashMap<String, String> and Map<T, Integer>.  Match the goal type against the supertype of
+      // this type of the goal type's generic class, whose type arguments bind those of the goal
+      // type.  A raw supertype, which getMatchingSupertype does not return, does not instantiate
+      // the goal type.  The supertypes of a type with wildcard arguments are those of its capture
+      // conversion:  for Child<?>, where Child<U> extends Outer<String>.Parent<U[]>, the supertype
+      // is Outer<String>.Parent<CAP[]>, not Outer<String>.Parent<?[]>, which is not a type.
+      InstantiatedType source = this.hasWildcardArgument() ? this.applyCaptureConversion() : this;
+      InstantiatedType supertype =
+          source.getMatchingSupertype(((InstantiatedType) goalType).getGenericClassType());
+      return supertype == null ? null : supertype.getInstantiatingSubstitution(goalType);
+    }
     Substitution substitution = super.getInstantiatingSubstitution(goalType);
     if (substitution == null) {
       return null;
     }
-    if (goalType instanceof InstantiatedType) {
-      InstantiatedType otherInstType = (InstantiatedType) goalType;
-      if (this.getGenericClassType().equals(otherInstType.getGenericClassType())) {
-        for (int i = 0; i < this.argumentList.size(); i++) {
-          TypeArgument thisTArg = this.argumentList.get(i);
-          TypeArgument otherTArg = otherInstType.argumentList.get(i);
-          if (!otherTArg.isGeneric()) {
-            // A type argument with no type variables binds none, so it must match exactly.
-            if (!thisTArg.equals(otherTArg)) {
-              return null;
-            }
-            continue;
-          }
-          Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
-          // The substitution from the enclosing type, or for another argument, can map a type
-          // variable to a different type, as for Map<String, Integer> and Map<T, T>, or for
-          // Outer<String>.Inner<Integer> and Outer<E>.Inner<E>.  Then this type does not
-          // instantiate goalType.
-          if (subst == null || !substitution.isConsistentWith(subst)) {
-            return null;
-          }
-          try {
-            substitution = substitution.extend(subst);
-          } catch (IllegalArgumentException e) {
-            // The bindings map a type variable to distinct types, as for
-            // Outer<String>.GenericInner<Integer> and Outer<X>.GenericInner<X>.
-            return null;
-          }
-        }
-        // A type argument may not bind a type variable that a generic-form enclosing type fixes,
-        // as for Outer<T>.GenericInner<String> and Outer<T>.GenericInner<T>:  the substitution
-        // would change the enclosing type of goalType to Outer<String>.
-        if (mapsToOtherType(getFixedEnclosingTypeParameters(goalType), substitution)) {
-          return null;
-        }
-        return substitution;
-      }
-      // The superclass method matched the goal type with a supertype of this type of another
-      // generic class, as for Child<Long> that extends Outer<Integer>.Parent<String> and the goal
-      // type Outer<X>.Parent<Y>.  A raw supertype, which getMatchingSupertype does not return,
-      // does not instantiate the goal type.
-      return getMatchingSupertype(otherInstType.getGenericClassType()) != null
-          ? substitution
-          : null;
-    }
-    // TODO: Why is this test so late, after expensive computation?
-    if (goalType instanceof GenericClassType) {
+    // For any other goal type, such as a GenericClassType or a member class of a superclass of this
+    // type's class, super.getInstantiatingSubstitution has matched the goal type against this type
+    // or a supertype of this type.
+    if (!(goalType instanceof InstantiatedType)) {
       return substitution;
     }
-    return null;
+    InstantiatedType otherInstType = (InstantiatedType) goalType;
+    for (int i = 0; i < this.argumentList.size(); i++) {
+      TypeArgument thisTArg = this.argumentList.get(i);
+      TypeArgument otherTArg = otherInstType.argumentList.get(i);
+      if (!otherTArg.isGeneric()) {
+        // A type argument with no type variables binds none, so it must match exactly.
+        if (!thisTArg.equals(otherTArg)) {
+          return null;
+        }
+        continue;
+      }
+      // A type argument is invariant, so it must instantiate the goal's type argument, as in
+      // isInstantiationOf.  getInstantiatingSubstitution also matches a strict subtype, as it
+      // matches Outer<String>.GenericSub<Integer> against Outer<String>.GenericInner<U>, but
+      // List<Outer<String>.GenericSub<Integer>> does not instantiate
+      // List<Outer<String>.GenericInner<U>>.
+      if (!thisTArg.isInstantiationOfTypeArgument(otherTArg)) {
+        return null;
+      }
+      Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
+      // The substitution from the enclosing type, or for another argument, can map a type variable
+      // to a different type, as for Map<String, Integer> and Map<T, T>, or for
+      // Outer<String>.Inner<Integer> and Outer<E>.Inner<E>.  Then this type does not instantiate
+      // goalType.
+      if (subst == null || !substitution.isConsistentWith(subst)) {
+        return null;
+      }
+      try {
+        substitution = substitution.extend(subst);
+      } catch (IllegalArgumentException e) {
+        // The bindings map a type variable to distinct types, as for
+        // Outer<String>.GenericInner<Integer> and Outer<X>.GenericInner<X>.
+        return null;
+      }
+    }
+    // A type argument may not bind a type variable that a generic-form enclosing type fixes, as for
+    // Outer<T>.GenericInner<String> and Outer<T>.GenericInner<T>:  the substitution would change
+    // the enclosing type of goalType to Outer<String>.
+    if (mapsToOtherType(getFixedEnclosingTypeParameters(goalType), substitution)) {
+      return null;
+    }
+    return substitution;
   }
 
   @Override
@@ -576,6 +617,9 @@ public class InstantiatedType extends ParameterizedType {
       return this.applyCaptureConversion().isSubtypeOfOrEqualTo(otherType);
     }
 
+    // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`.  The
+    // superclass test compares enclosing types, so it reports that a generic subclass of
+    // `Outer<Integer>.Inner` is a subtype of `Outer<? extends Number>.Inner`.
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }

@@ -464,14 +464,24 @@ public abstract class TypeVariable extends ParameterType {
   /**
    * Returns true if some instantiation of this type variable can be a subtype of the given type,
    * when the other type variables are instantiated as by the given substitution. That is the case
-   * if {@code otherType} can instantiate this variable, if the upper bound of this variable (or, if
-   * it is an intersection, some member of it) is a subtype of {@code otherType}, since every
-   * instantiation of this variable is a subtype of its upper bound, or if the lower bound of this
-   * variable is a subtype of {@code otherType} and can instantiate this variable. For example, for
-   * {@code U extends Integer}, {@code U} can be a subtype of {@code Number}, though {@code Number}
-   * cannot instantiate {@code U}; and for {@code B extends Number & Runnable}, {@code B} can be a
-   * subtype of {@code Runnable}. Like {@link Subtyping}, this does not check that some type is
-   * within an intersection bound.
+   * if {@code otherType} can instantiate this variable; if the upper bound of this variable is a
+   * subtype of {@code otherType}, since every instantiation of this variable is a subtype of its
+   * upper bound; or if the lower bound of this variable is a subtype of {@code otherType} and can
+   * instantiate this variable.
+   *
+   * <p>The upper bound is a subtype of {@code otherType} if it (or, if it is an intersection, some
+   * member of it), with the substitution applied, is; or if it is a lower bound of {@code
+   * otherType}, with the type variables in it that the substitution does not instantiate standing
+   * for unknown types. Neither is considered if the upper bound contains this variable, as in
+   * {@code T extends Comparable<T>}, because the upper bound is then not a type that this variable
+   * can be; nor if the lower bound of this variable is not a subtype of the upper bound. So the
+   * result can be false even if some other subtype of {@code otherType} can instantiate this
+   * variable.
+   *
+   * <p>For example, for {@code U extends Integer}, {@code U} can be a subtype of {@code Number},
+   * though {@code Number} cannot instantiate {@code U}, because {@code U} can be {@code Integer};
+   * and for {@code B extends Number & Runnable}, {@code B} can be a subtype of {@code Runnable}.
+   * Like {@link Subtyping}, this does not check that some type is within an intersection bound.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
@@ -481,7 +491,11 @@ public abstract class TypeVariable extends ParameterType {
     if (canBeInstantiatedBy(otherType, context)) {
       return true;
     }
-    if (isSubtypeOfOrEqualTo(getUpperTypeBound().substitute(context), otherType)) {
+    ParameterBound upperBound = getUpperTypeBound();
+    if (!upperBound.getTypeParameters().contains(this)
+        && (isSubtypeOfOrEqualTo(upperBound.substitute(context), otherType)
+            || upperBound.isLowerBound(otherType, context))
+        && upperBoundIsAboveLowerBound(context)) {
       return true;
     }
     ParameterBound lowerBound = getLowerTypeBound().substitute(context);
@@ -497,35 +511,155 @@ public abstract class TypeVariable extends ParameterType {
   }
 
   /**
+   * Returns true unless the lower bound of this variable is a type, not a type variable, that is
+   * not a subtype of the upper bound of this variable, when the other type variables are
+   * instantiated as by the given substitution. If the lower bound is not a subtype of the upper
+   * bound, then the upper bound cannot instantiate this variable. For example, a capture variable
+   * with lower bound {@code String} and upper bound {@code K} cannot be instantiated by {@code K}
+   * if {@code K} is {@code Integer}.
+   *
+   * @param context a substitution for other type variables
+   * @return false if the lower bound of this variable is a type that is not within its upper bound
+   */
+  private boolean upperBoundIsAboveLowerBound(Substitution context) {
+    ParameterBound lowerBound = getLowerTypeBound();
+    if (!(lowerBound instanceof ReferenceBound)) {
+      return true;
+    }
+    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType().substitute(context);
+    if (lowerType.isVariable() || lowerType instanceof NullReferenceType) {
+      return true;
+    }
+    return getUpperTypeBound().isUpperBound(lowerType, context);
+  }
+
+  /**
    * Returns true if some instantiation of this type variable can be a supertype of the given type,
    * when the other type variables are instantiated as by the given substitution. The instantiations
    * that this considers are the lower bound of this variable, which is a supertype of every subtype
-   * of it, if it is within the upper bound of this variable; {@code otherType} itself; and, if this
-   * variable is a type parameter, each strict supertype of {@code otherType}, as determined by
-   * {@link #strictSupertypes(ReferenceType)}. For example, for {@code <T extends Comparable<T>, V
-   * extends T>}, {@code java.sql.Date} can instantiate {@code V}, because {@code java.util.Date}
-   * can instantiate {@code T}. Each instantiation other than the lower bound is checked as by
-   * {@link #canBeInstantiatedBy(ReferenceType, Substitution)}.
+   * of it, if it is within the upper bound of this variable; and, if this variable is a type
+   * parameter, {@code otherType} itself, each type in the upper bound of this variable, with the
+   * substitution applied, that is a supertype of {@code otherType} and has no type variables, such
+   * as {@code Tag<?>} for {@code Tag<Integer>}, each of the strict supertypes of {@code otherType}
+   * that {@link #strictSupertypes(ReferenceType)} returns, such as {@code Object}, and the
+   * supertypes of {@code otherType} that its supertypes imply for this variable, as determined by
+   * {@link #upperBoundWitnesses(ReferenceType)}. A capture variable stands for a particular type,
+   * which is known only to be a supertype of its lower bound. For example, for {@code <T extends
+   * Comparable<T>, V extends T>}, {@code java.sql.Date} can instantiate {@code V}, because {@code
+   * java.util.Date} can instantiate {@code T}; and for {@code <K extends Comparable<K>, V extends
+   * K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<?>>}, then a class that implements
+   * {@code Carrier<String>} can instantiate {@code V}, because {@code Carrier<?>} can instantiate
+   * {@code K}. Each instantiation other than the lower bound is checked as by {@link
+   * #canBeInstantiatedBy(ReferenceType, Substitution)}.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
    * @return true if some instantiation of this variable can be a supertype of {@code otherType}
    */
   boolean canBeSupertypeOf(ReferenceType otherType, Substitution context) {
-    if ((getLowerTypeBound().isUpperBound(otherType, context) && lowerBoundCanInstantiate(context))
-        || canBeInstantiatedBy(otherType, context)) {
+    if (getLowerTypeBound().isUpperBound(otherType, context) && lowerBoundCanInstantiate(context)) {
       return true;
     }
-    // A capture variable stands for a particular type, so it is not searched for among the strict
-    // supertypes of otherType.  For example, the capture of `? super Number` can be Object, a
-    // supertype of String, but String is not known to be a subtype of it.
+    // A capture variable stands for a particular type, so only its lower bound is a witness.  For
+    // example, the capture of `? super Number` can be Object, which is a supertype of String and
+    // can instantiate the capture variable, but neither String nor Object is known to be a subtype
+    // of it.
     if (!(this instanceof ExplicitTypeVariable)) {
       return false;
+    }
+    if (canBeInstantiatedBy(otherType, context)) {
+      return true;
+    }
+    // A type in the upper bound of this variable can be a supertype of otherType that is not a
+    // declared supertype, as Tag<?> is of Tag<Integer>.
+    for (ReferenceType boundType : getUpperBoundTypes(getUpperTypeBound())) {
+      ReferenceType witness = boundType.substitute(context);
+      if (!witness.isVariable()
+          && !witness.isGeneric(/* ignoreWildcards= */ true)
+          && otherType.isSubtypeOfOrEqualTo(witness)
+          && canBeInstantiatedBy(witness, context)) {
+        return true;
+      }
     }
     for (ReferenceType supertype : strictSupertypes(otherType)) {
       if (canBeInstantiatedBy(supertype, context)) {
         return true;
       }
+    }
+    for (ReferenceType witness : upperBoundWitnesses(otherType)) {
+      if (canBeInstantiatedBy(witness, context)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns the supertypes of the given type that its supertypes imply for this variable. For each
+   * member of the upper bound of this variable that is a parameterized type, such as {@code
+   * Comparable<K>} for {@code K extends Comparable<K>}, the result contains each type argument of
+   * the supertype of {@code otherType} with the same generic class, such as {@code Carrier<?>} in
+   * {@code Comparable<Carrier<?>>}, whose corresponding type argument in the member is this
+   * variable, if that type argument is a supertype of {@code otherType}.
+   *
+   * @param otherType a type, not a variable
+   * @return the type arguments of the supertypes of {@code otherType} that correspond to this
+   *     variable in its upper bound and that are supertypes of {@code otherType}
+   */
+  private List<ReferenceType> upperBoundWitnesses(ReferenceType otherType) {
+    List<ReferenceType> result = new ArrayList<>();
+    if (!(otherType instanceof ClassOrInterfaceType)) {
+      return result;
+    }
+    for (ReferenceType boundType : getUpperBoundTypes(getUpperTypeBound())) {
+      if (!(boundType instanceof InstantiatedType)) {
+        continue;
+      }
+      InstantiatedType pattern = (InstantiatedType) boundType;
+      InstantiatedType supertype =
+          ((ClassOrInterfaceType) otherType).getMatchingSupertype(pattern.getGenericClassType());
+      if (supertype == null) {
+        continue;
+      }
+      List<TypeArgument> patternArguments = pattern.getTypeArguments();
+      List<TypeArgument> arguments = supertype.getTypeArguments();
+      for (int i = 0; i < patternArguments.size(); i++) {
+        TypeArgument patternArgument = patternArguments.get(i);
+        TypeArgument argument = arguments.get(i);
+        if (patternArgument instanceof ReferenceArgument
+            && equals(((ReferenceArgument) patternArgument).getReferenceType())
+            && argument instanceof ReferenceArgument) {
+          ReferenceType witness = ((ReferenceArgument) argument).getReferenceType();
+          if (!result.contains(witness)
+              && isSupertypeOrEqual(witness, (ClassOrInterfaceType) otherType)) {
+            result.add(witness);
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns true if the first type is a supertype of, or equal to, the second type. The type
+   * arguments of a parameterized supertype are compared by containment, so {@code Carrier<?>} is a
+   * supertype of a class that implements {@code Carrier<String>}.
+   *
+   * @param supertype a possible supertype of {@code type}
+   * @param type a class or interface type
+   * @return true if {@code supertype} is a supertype of, or equal to, {@code type}
+   */
+  private static boolean isSupertypeOrEqual(ReferenceType supertype, ClassOrInterfaceType type) {
+    if (type.isSubtypeOfOrEqualTo(supertype)) {
+      return true;
+    }
+    // For a type that is not an InstantiatedType, ClassOrInterfaceType.isSubtypeOfOrEqualTo
+    // compares a parameterized supertype by equality, not by containment of its type arguments.
+    // InstantiatedType.isSubtypeOfOrEqualTo compares by containment.
+    if (supertype instanceof InstantiatedType) {
+      InstantiatedType matching =
+          type.getMatchingSupertype(((InstantiatedType) supertype).getGenericClassType());
+      return matching != null && matching.isSubtypeOfOrEqualTo(supertype);
     }
     return false;
   }
@@ -555,66 +689,72 @@ public abstract class TypeVariable extends ParameterType {
   }
 
   /**
-   * Returns strict supertypes of the given type, for {@link #canBeSupertypeOf(ReferenceType,
-   * Substitution)}.
+   * Returns strict supertypes of the given type, including {@code Object}, for {@link
+   * #canBeSupertypeOf(ReferenceType, Substitution)}:
    *
    * <ul>
-   *   <li>For a class or interface type, the result is the strict supertypes of its capture
-   *       conversion that mention only the type variables of that capture conversion. The
-   *       supertypes of a generic class type are as declared, as in {@code Parent<String>} for
-   *       {@code Child<X> extends Parent<String>}. For every class or interface type other than
-   *       {@code Object}, the result also includes {@code Object}.
-   *   <li>For an array type, the result is {@code Object}, {@code Cloneable}, {@code Serializable};
-   *       if the component type is a reference type other than {@code Object}, {@code Object[]};
-   *       and the arrays whose component types are the strict supertypes of the array's component
-   *       type, as determined by this method. For example, the result for {@code String[]} includes
-   *       {@code Object[]} and {@code CharSequence[]}, and the result for {@code U[]}, for {@code U
+   *   <li>For a class or interface type, its strict supertypes, as computed by {@link
+   *       ClassOrInterfaceType#getSupertypesStrict()}, and {@code Object}, which that method omits
+   *       for an interface. For the type and each of those supertypes that is a parameterized type
+   *       {@code C<T1, ..., Tn>}, also {@code C<?, ..., ?>}. Other wildcard-widened types, such as
+   *       {@code C<? extends T1>}, are omitted.
+   *   <li>For an array type {@code C[]}, {@code Object}, {@code Cloneable}, {@code Serializable};
+   *       if {@code C} is a reference type other than {@code Object}, {@code Object[]}; and, if
+   *       {@code C} is a reference type, {@code S[]} for each strict supertype {@code S} of {@code
+   *       C} that this method returns. For example, the result for {@code String[]} includes {@code
+   *       Object[]} and {@code CharSequence[]}, and the result for {@code U[]}, for {@code U
    *       extends Number}, includes {@code Number[]} and {@code Object[]}.
-   *   <li>For a type variable, the result is the types in its upper bound and their strict
-   *       supertypes, as determined by this method.
-   *   <li>For any other type, the result is empty.
+   *   <li>For a type variable, the types in its upper bound and their strict supertypes, and {@code
+   *       Object}.
+   *   <li>For any other type, {@code Object}.
    * </ul>
    *
-   * @param type a type
+   * <p>A supertype of a class or interface type that mentions a type variable that the class or
+   * interface type does not is omitted. The supertypes of a GenericClassType are computed as
+   * declared, as {@code Parent<String>} for {@code Child<X> extends Parent<String>}, so they
+   * mention only its type variables, but this guards against any supertype that does not preserve
+   * the relationship between the type parameters. A supertype that mentions only the type variables
+   * of the type, such as {@code List<E>} for {@code ArrayList<E>}, is a supertype of the type. For
+   * a class or interface type with a wildcard argument, the supertypes are those of its capture
+   * conversion, so the supertypes that mention a capture variable are omitted; but the widening
+   * {@code C<?, ..., ?>} of such a supertype {@code C<CAP>} is included.
+   *
+   * @param type a reference type
    * @return strict supertypes of {@code type}
    */
-  private static List<ReferenceType> strictSupertypes(ReferenceType type) {
-    List<ReferenceType> result = new ArrayList<>();
+  private static Set<ReferenceType> strictSupertypes(ReferenceType type) {
+    Set<ReferenceType> result = new LinkedHashSet<>();
     if (type instanceof ClassOrInterfaceType) {
-      // The supertypes of a type with a wildcard argument are those of its capture conversion:
-      // for Nested<T> extends ArrayList<List<T>>, a supertype of Nested<?> is List<List<CAP>>, not
-      // List<List<?>>.
-      ClassOrInterfaceType captured = ((ClassOrInterfaceType) type).applyCaptureConversion();
-      List<TypeVariable> typeParameters = captured.getTypeParameters();
-      Set<ClassOrInterfaceType> supertypes;
-      if (captured instanceof GenericClassType) {
+      List<TypeVariable> typeParameters = type.getTypeParameters();
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      // The type to widen to C<?, ..., ?>.  For a GenericClassType, it is the equivalent
+      // InstantiatedType, since addWildcardWidening widens only an InstantiatedType.  For a type
+      // with a wildcard argument, it is the type itself, whose enclosing type has no capture
+      // variable.
+      ClassOrInterfaceType typeToWiden = classType;
+      if (classType instanceof GenericClassType) {
         // The supertypes of a GenericClassType are those of its raw class, as in Parent<P> for
         // `Child<X> extends Parent<String>`.  The supertypes of the equivalent InstantiatedType,
         // whose type arguments are the class's own type parameters, are as declared, as in
         // Parent<String>.
-        GenericClassType genericType = (GenericClassType) captured;
-        InstantiatedType instantiated =
-            new InstantiatedType(genericType, genericType.getTypeArguments());
-        instantiated.enclosingType = genericType.enclosingType;
-        supertypes = instantiated.getSupertypesStrict();
-      } else {
-        supertypes = captured.getSupertypesStrict();
+        InstantiatedType instantiated = ((GenericClassType) classType).toInstantiatedType();
+        classType = instantiated;
+        typeToWiden = instantiated;
+      } else if (classType.hasWildcardArgument()) {
+        // Computing the supertypes of a type with a wildcard argument would substitute the
+        // wildcard for a type parameter, which fails if the type parameter is the component type of
+        // an array type in a supertype, as for `C<T> extends Base<T[]>`.  The supertypes of the
+        // capture conversion that mention a capture variable are omitted by the test below.
+        classType = classType.applyCaptureConversion();
       }
-      for (ClassOrInterfaceType supertype : supertypes) {
-        // A supertype that mentions a type variable that `captured` does not is not a supertype of
-        // it.  The supertypes of a GenericClassType are computed above as declared, so they mention
-        // only its type variables, but this check guards against any supertype that does not
-        // preserve the relationship between the type parameters.  A supertype that mentions only
-        // the type variables of `captured`, such as List<E> for ArrayList<E>, Parent<String> for
-        // `Child<X> extends Parent<String>`, or List<List<CAP>> for the capture of Nested<?>, is a
-        // supertype of it.
+      addWildcardWidening(typeToWiden, typeParameters, result);
+      for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
         if (typeParameters.containsAll(supertype.getTypeParameters())) {
           result.add(supertype);
         }
-      }
-      // An interface has no superclass, so its supertypes as computed above do not include Object.
-      if (!type.isObject() && !result.contains(JavaTypes.OBJECT_TYPE)) {
-        result.add(JavaTypes.OBJECT_TYPE);
+        // A supertype that mentions a capture variable, such as Parent<CAP> for Child<?>, is
+        // omitted, but its widening Parent<?> is a supertype.
+        addWildcardWidening(supertype, typeParameters, result);
       }
     } else if (type instanceof ArrayType) {
       result.add(JavaTypes.OBJECT_TYPE);
@@ -625,27 +765,81 @@ public abstract class TypeVariable extends ParameterType {
         // Object[] is a supertype even if the component type is a type variable or an interface.
         ArrayType objectArray = ArrayType.ofComponentType(JavaTypes.OBJECT_TYPE);
         result.add(objectArray);
+        // Arrays are covariant:  S[] is a subtype of T[] if S is a subtype of T.
         for (ReferenceType componentSupertype : strictSupertypes((ReferenceType) componentType)) {
-          ArrayType arraySupertype = ArrayType.ofComponentType(componentSupertype);
-          if (!arraySupertype.equals(objectArray)) {
-            result.add(arraySupertype);
-          }
+          result.add(ArrayType.ofComponentType(componentSupertype));
         }
       }
     } else if (type instanceof TypeVariable) {
       ParameterBound upperBound = ((TypeVariable) type).getUpperTypeBound();
       for (ReferenceType boundType : getUpperBoundTypes(upperBound)) {
-        if (!result.contains(boundType)) {
-          result.add(boundType);
-        }
-        for (ReferenceType boundSupertype : strictSupertypes(boundType)) {
-          if (!result.contains(boundSupertype)) {
-            result.add(boundSupertype);
-          }
-        }
+        result.add(boundType);
+        result.addAll(strictSupertypes(boundType));
       }
     }
+    result.add(JavaTypes.OBJECT_TYPE);
+    result.remove(type);
     return result;
+  }
+
+  /**
+   * If the given type is a parameterized type {@code C<T1, ..., Tn>} whose type arguments are not
+   * all {@code ?}, adds {@code C<?, ..., ?>}, which is a supertype of it, to the given set. For
+   * example, for {@code C<X> implements Comparable<C<?>>}, {@code C<?>} is a supertype of {@code
+   * C<String>} that is comparable to itself, though {@code C<String>} is not.
+   *
+   * <p>Does not add the widened type if it mentions a type variable that is not in {@code
+   * allowedVariables}, as its enclosing type can.
+   *
+   * @param type a reference type
+   * @param allowedVariables the type variables that the widened type may mention
+   * @param result the set to which to add the widened type; side-effected
+   */
+  private static void addWildcardWidening(
+      ReferenceType type, List<TypeVariable> allowedVariables, Set<ReferenceType> result) {
+    if (!(type instanceof InstantiatedType)) {
+      return;
+    }
+    InstantiatedType instantiatedType = (InstantiatedType) type;
+    List<TypeArgument> wildcards = new ArrayList<>();
+    boolean changed = false;
+    for (TypeArgument argument : instantiatedType.getTypeArguments()) {
+      if (!isUnboundedWildcard(argument)) {
+        changed = true;
+      }
+      wildcards.add(
+          new WildcardArgument(
+              new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
+    }
+    if (!changed) {
+      return;
+    }
+    InstantiatedType widened =
+        new InstantiatedType(instantiatedType.getGenericClassType(), wildcards);
+    if (instantiatedType.isMemberClass()) {
+      widened.enclosingType = instantiatedType.enclosingType;
+    }
+    if (allowedVariables.containsAll(widened.getTypeParameters())) {
+      result.add(widened);
+    }
+  }
+
+  /**
+   * Returns true if the given type argument is the unbounded wildcard {@code ?}.
+   *
+   * @param argument a type argument
+   * @return true if {@code argument} is {@code ?}
+   */
+  private static boolean isUnboundedWildcard(TypeArgument argument) {
+    if (!(argument instanceof WildcardArgument)) {
+      return false;
+    }
+    WildcardArgument wildcard = (WildcardArgument) argument;
+    if (!wildcard.hasUpperBound()) {
+      return false;
+    }
+    ReferenceType boundType = ReferenceBound.asReferenceType(wildcard.getTypeBound());
+    return boundType != null && boundType.isObject();
   }
 
   /**
@@ -751,47 +945,7 @@ public abstract class TypeVariable extends ParameterType {
       return component1.equals(component2);
     }
     if (type1 instanceof ClassOrInterfaceType && type2 instanceof ClassOrInterfaceType) {
-      ClassOrInterfaceType classType1 = (ClassOrInterfaceType) type1;
-      ClassOrInterfaceType classType2 = (ClassOrInterfaceType) type2;
-      // The generic form of a class can be a GenericClassType or an InstantiatedType whose type
-      // arguments are the type parameters, as for the owner Outer<T> of Outer<T>.Inner<String>
-      // from reflection and from substitution.  Their type arguments, compared below, are the same.
-      boolean sameRepresentation =
-          type1.getClass() == type2.getClass()
-              || (type1 instanceof ParameterizedType
-                  && type2 instanceof ParameterizedType
-                  && classType1.isGenericForm()
-                  && classType2.isGenericForm());
-      if (!sameRepresentation
-          || !classType1.getRuntimeClass().equals(classType2.getRuntimeClass())) {
-        return false;
-      }
-      if (classType1.isMemberClass() && classType2.isMemberClass()) {
-        if (!areIdentical(classType1.enclosingType, classType2.enclosingType)) {
-          return false;
-        }
-      } else if (classType1.isMemberClass()) {
-        // Some construction paths omit a generic-form enclosing type; see
-        // ClassOrInterfaceType#constrainingEnclosingType.
-        if (!isDeclaredGenericForm(classType1.enclosingType)) {
-          return false;
-        }
-      } else if (classType2.isMemberClass()) {
-        if (!isDeclaredGenericForm(classType2.enclosingType)) {
-          return false;
-        }
-      }
-      List<TypeArgument> arguments1 = classType1.getTypeArguments();
-      List<TypeArgument> arguments2 = classType2.getTypeArguments();
-      if (arguments1.size() != arguments2.size()) {
-        return false;
-      }
-      for (int i = 0; i < arguments1.size(); i++) {
-        if (!areIdentical(arguments1.get(i), arguments2.get(i))) {
-          return false;
-        }
-      }
-      return true;
+      return areIdentical((ClassOrInterfaceType) type1, (ClassOrInterfaceType) type2);
     }
     if (type1 instanceof WildcardType && type2 instanceof WildcardType) {
       WildcardType wildcard1 = (WildcardType) type1;
@@ -805,15 +959,109 @@ public abstract class TypeVariable extends ParameterType {
   }
 
   /**
-   * Returns true if the given type is the generic form of its class, with the type parameters as
-   * declared, not copies of them with other bounds. Such an enclosing type is equivalent to none.
+   * Returns the enclosing type of the given type that {@link #areIdentical(ReferenceType,
+   * ReferenceType)} compares, or null if there is none. As in {@link
+   * InstantiatedType#equals(Object)}, an enclosing type of an {@link InstantiatedType} that is the
+   * generic form of its class, as {@code NonGenericOuter} for {@code
+   * NonGenericOuter.Inner<Integer>}, is equivalent to no enclosing type: some constructions of a
+   * type omit such an enclosing type.
    *
    * @param type a class or interface type
-   * @return true if {@code type} is identical to the generic form of its class
+   * @return the enclosing type of {@code type} that distinguishes it, or null
    */
-  private static boolean isDeclaredGenericForm(ClassOrInterfaceType type) {
-    return type.isGenericForm()
-        && areIdentical(type, ClassOrInterfaceType.forClass(type.getRuntimeClass()));
+  private static @Nullable ClassOrInterfaceType getComparedEnclosingType(
+      ClassOrInterfaceType type) {
+    if (!type.isMemberClass()) {
+      return null;
+    }
+    // isGenericForm compares the type arguments with equals, which ignores their bounds, so an
+    // enclosing type whose type arguments are copies of the type parameters with other bounds is
+    // kept and compared.
+    if (type instanceof InstantiatedType
+        && type.enclosingType.isGenericForm()
+        && hasDeclaredTypeArguments(type.enclosingType)) {
+      return null;
+    }
+    return type.enclosingType;
+  }
+
+  /**
+   * Returns true if each type argument of the given type, and of its enclosing types, is the type
+   * parameter of its declaration with the declared bounds, as determined by {@link
+   * #isIdenticalTo(TypeVariable)}.
+   *
+   * @param type a class or interface type
+   * @return true if the type arguments of {@code type} and its enclosing types are the declared
+   *     type parameters
+   */
+  private static boolean hasDeclaredTypeArguments(ClassOrInterfaceType type) {
+    for (ClassOrInterfaceType t = type; t != null; t = t.getEnclosingMemberType()) {
+      for (TypeArgument argument : t.getTypeArguments()) {
+        if (!(argument instanceof ReferenceArgument)) {
+          return false;
+        }
+        ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
+        if (!(argumentType instanceof ExplicitTypeVariable)) {
+          return false;
+        }
+        ExplicitTypeVariable variable = (ExplicitTypeVariable) argumentType;
+        if (!variable.isIdenticalTo(forType(variable.getReflectionTypeVariable()))) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns true if the given class or interface types are equal and the type variables in them are
+   * identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
+   *
+   * <p>The generic form of a class can be represented by a {@link GenericClassType} or by an {@link
+   * InstantiatedType} whose type arguments are the class's own type parameters. For example, in
+   * {@code Outer<T>.Middle.Inner<String>}, the enclosing type {@code Outer<T>} of {@code Middle} is
+   * a {@link GenericClassType} if the type comes from reflection, but an {@link InstantiatedType}
+   * if it comes from {@link GenericClassType#instantiate}. {@link NonParameterizedType#equals}
+   * distinguishes these representations in the enclosing type of {@code Middle}, so this method
+   * compares a {@link GenericClassType} as an {@link InstantiatedType}, and compares the enclosing
+   * types of member classes with this method rather than with {@code equals}. It still compares the
+   * bounds of the type variables, so that copies of a type variable with other bounds are not
+   * identical.
+   *
+   * @param type1 a class or interface type
+   * @param type2 a class or interface type
+   * @return true if the types are equal and the type variables in them are identical
+   */
+  private static boolean areIdentical(ClassOrInterfaceType type1, ClassOrInterfaceType type2) {
+    ClassOrInterfaceType classType1 =
+        type1 instanceof GenericClassType ? ((GenericClassType) type1).toInstantiatedType() : type1;
+    ClassOrInterfaceType classType2 =
+        type2 instanceof GenericClassType ? ((GenericClassType) type2).toInstantiatedType() : type2;
+    // For example, raw Outer and Outer<T> are not identical.
+    if (classType1.getClass() != classType2.getClass()
+        || !classType1.getRuntimeClass().equals(classType2.getRuntimeClass())) {
+      return false;
+    }
+    ClassOrInterfaceType enclosing1 = getComparedEnclosingType(classType1);
+    ClassOrInterfaceType enclosing2 = getComparedEnclosingType(classType2);
+    if (enclosing1 == null || enclosing2 == null) {
+      if (enclosing1 != null || enclosing2 != null) {
+        return false;
+      }
+    } else if (!areIdentical(enclosing1, enclosing2)) {
+      return false;
+    }
+    List<TypeArgument> arguments1 = classType1.getTypeArguments();
+    List<TypeArgument> arguments2 = classType2.getTypeArguments();
+    if (arguments1.size() != arguments2.size()) {
+      return false;
+    }
+    for (int i = 0; i < arguments1.size(); i++) {
+      if (!areIdentical(arguments1.get(i), arguments2.get(i))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -867,7 +1115,9 @@ public abstract class TypeVariable extends ParameterType {
     // As in areIdentical(ReferenceType, ReferenceType), compare the bounds structurally, rather
     // than comparing their getTypeParameters(), which contain only one of several copies of a type
     // variable.  Do not first compare the bounds with equals():  a wildcard bound nested in the
-    // bound type can be a LazyParameterBound in one and the equivalent ReferenceBound in the other.
+    // bound type can be a LazyParameterBound in one and the equivalent ReferenceBound in the other,
+    // and equals() distinguishes representations of a generic-form enclosing type that
+    // areIdentical(ClassOrInterfaceType, ClassOrInterfaceType) treats as the same.
     if (bound1 instanceof ReferenceBound && bound2 instanceof ReferenceBound) {
       return areIdentical(
           ((ReferenceBound) bound1).getBoundType(), ((ReferenceBound) bound2).getBoundType());
