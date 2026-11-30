@@ -483,12 +483,8 @@ public class InstantiatedType extends ParameterizedType {
     if (!this.getGenericClassType().equals(otherInstType.getGenericClassType())) {
       // The goal type is a member class that this type instantiates through a supertype, as
       // Child<C> extends Outer<Integer>.Parent<String> instantiates Outer<X>.Parent<Y>.  The
-      // superclass method matched the goal type against that supertype.  If that supertype is
-      // raw, as for Child<C> extends Outer.Parent, then the superclass method matched only its
-      // enclosing type, which binds none of the type arguments of the goal type.
-      if (!hasInstantiatedSupertypeOf(otherInstType.getRuntimeClass())) {
-        return null;
-      }
+      // superclass method matched the goal type against that supertype, and it returns null if
+      // that supertype is raw, as for Child<C> extends Outer.Parent.
       return substitution;
     }
     for (int i = 0; i < this.argumentList.size(); i++) {
@@ -500,6 +496,14 @@ public class InstantiatedType extends ParameterizedType {
           return null;
         }
         continue;
+      }
+      // A type argument is invariant, so it must instantiate the goal's type argument, as in
+      // isInstantiationOf.  getInstantiatingSubstitution also matches a strict subtype, as it
+      // matches Outer<String>.GenericSub<Integer> against Outer<String>.GenericInner<U>, but
+      // List<Outer<String>.GenericSub<Integer>> does not instantiate
+      // List<Outer<String>.GenericInner<U>>.
+      if (!thisTArg.isInstantiationOfTypeArgument(otherTArg)) {
+        return null;
       }
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
       // The substitutions conflict if they map a type variable to different types, as for
@@ -518,23 +522,6 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
     return substitution;
-  }
-
-  /**
-   * Returns true if the strict supertype of this type whose class is the given class is an {@link
-   * InstantiatedType}, rather than a raw type.
-   *
-   * @param runtimeClass a class
-   * @return true if the strict supertype of this type with class {@code runtimeClass} is an {@link
-   *     InstantiatedType}
-   */
-  private boolean hasInstantiatedSupertypeOf(Class<?> runtimeClass) {
-    for (ClassOrInterfaceType supertype : getSupertypesStrict()) {
-      if (supertype.runtimeClassIs(runtimeClass)) {
-        return supertype instanceof InstantiatedType;
-      }
-    }
-    return false;
   }
 
   @Override
@@ -607,9 +594,20 @@ public class InstantiatedType extends ParameterizedType {
         // For a member class, the type arguments of the enclosing types must be contained too:
         // Outer<Integer>.Inner<String> is not a subtype of Outer<String>.Inner<String>, and
         // Outer<String>.Inner<Integer> is not a subtype of Outer<Long>.Inner<? extends Number>.
-        return !this.isMemberClass()
-            || !otherInstantiatedType.isMemberClass()
-            || this.enclosingType.isSubtypeOfOrEqualTo(otherInstantiatedType.enclosingType);
+        if (!this.isMemberClass() || !otherInstantiatedType.isMemberClass()) {
+          return true;
+        }
+        ClassOrInterfaceType thisEnclosingType = this.enclosingType;
+        // An enclosing type in declaration form, such as Outer<T> in Outer<T>.Inner<String>, is a
+        // GenericClassType if it comes from reflection, and GenericClassType.isSubtypeOfOrEqualTo
+        // treats it as a raw type, which is a subtype of Outer<? extends Number>.  Compare its type
+        // arguments instead, as for the InstantiatedType Outer<T> that substitution gives.  The
+        // enclosing types are of the same class, so subtyping between them is containment of their
+        // type arguments.
+        if (thisEnclosingType instanceof GenericClassType) {
+          thisEnclosingType = ((GenericClassType) thisEnclosingType).toInstantiatedType();
+        }
+        return thisEnclosingType.isSubtypeOfOrEqualTo(otherInstantiatedType.enclosingType);
       }
 
       // first clause, combined with the second:  the supertype with the same rawtype as otherType
@@ -618,8 +616,10 @@ public class InstantiatedType extends ParameterizedType {
       InstantiatedType superType =
           this.getMatchingSupertype(otherInstantiatedType.getGenericClassType());
       if (superType != null) {
-        // getMatchingSupertype returns an instantiation of otherType's generic class, so the
-        // recursive call uses the second clause above and does not recurse further.
+        // The supertype has the class of `otherType`, so this applies type argument containment,
+        // as for Collection<Integer> and Collection<? extends Number>.  getMatchingSupertype
+        // returns an instantiation of otherType's generic class, so the recursive call uses the
+        // second clause above and does not recurse further.
         assert otherType.runtimeClassIs(superType.getRuntimeClass())
             : "superType " + superType + " does not match " + otherType;
         if (superType.isSubtypeOfOrEqualTo(otherType)) {
@@ -628,7 +628,9 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
 
-    // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
+    // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`.  The
+    // superclass test compares enclosing types, so it reports that a generic subclass of
+    // `Outer<Integer>.Inner` is a subtype of `Outer<? extends Number>.Inner`.
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }
