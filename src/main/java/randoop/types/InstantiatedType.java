@@ -197,20 +197,20 @@ public class InstantiatedType extends ParameterizedType {
    * <p>The type parameters of {@link #genericType} are not used, because they include those of its
    * enclosing types if it is a member class, but {@link #argumentList} does not.
    *
-   * <p>A type parameter of an enclosing class is not mapped to a wildcard: the supertypes of a type
-   * with wildcard arguments are those of its capture conversion (JLS 4.10.2). So, as in {@link
-   * NonParameterizedType}, the type parameters of the enclosing classes are not mapped if a type
-   * argument of an enclosing type is a wildcard, as in {@code Outer<? extends Number>.Inner<T>}.
+   * <p>A type parameter of an enclosing class is mapped to a type, not to a wildcard: the
+   * supertypes of a type with wildcard arguments are those of its capture conversion (JLS 4.10.2).
+   * So, as in {@link NonParameterizedType}, the enclosing type is capture converted first. Capture
+   * conversion returns a type without wildcard arguments unchanged.
    *
    * @return the substitution to apply to the declared supertypes of the generic class of this type
    */
   private Substitution getSupertypeSubstitution() {
     Substitution substitution =
         new Substitution(declaredTypeParameters(getRuntimeClass()), getReferenceArguments());
-    if (!isMemberClass() || enclosingType.hasWildcardArgument()) {
+    if (!isMemberClass()) {
       return substitution;
     }
-    return extendWithEnclosingTypes(substitution, enclosingType);
+    return extendWithEnclosingTypes(substitution, enclosingType.applyCaptureConversion());
   }
 
   /**

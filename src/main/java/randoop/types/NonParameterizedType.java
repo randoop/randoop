@@ -142,24 +142,25 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * ArrayList<E> {} }}, the superclass of {@code Outer<String>.Inner} is {@code ArrayList<String>}.
    *
    * <p>Returns null if this is not a member class, if its enclosing type is in generic form (so the
-   * declared supertypes are already correct), if a type argument of an enclosing type is a
-   * wildcard, as in {@code Outer<? extends Number>.Inner}, or if no enclosing type is
-   * parameterized. Substituting even an empty substitution can change the representation of a
-   * generic-form enclosing type, making the result unequal to the canonical type.
+   * declared supertypes are already correct), or if no enclosing type is parameterized.
+   * Substituting even an empty substitution can change the representation of a generic-form
+   * enclosing type, making the result unequal to the canonical type.
    *
    * @return the substitution for the type parameters of the enclosing types, or null if none is
    *     needed
    */
   private @Nullable Substitution getEnclosingSubstitution() {
-    // A substitution that maps a type parameter to a wildcard would put the wildcard where it
-    // does not belong, as in Holder<List<? extends Number>> for a class that implements
-    // Holder<List<T>>, or would fail, as for one that implements Holder<T[]>.  The supertypes of a
-    // type with a wildcard argument are those of its capture conversion (JLS 4.10.2).
-    if (!isMemberClass() || enclosingType.isGenericForm() || enclosingType.hasWildcardArgument()) {
+    if (!isMemberClass() || enclosingType.isGenericForm()) {
       return null;
     }
     Substitution result = new Substitution();
-    @Nullable ClassOrInterfaceType enclosing = enclosingType;
+    // A type parameter is mapped to a type, not to a wildcard.  A substitution that maps a type
+    // parameter to a wildcard would put the wildcard where it does not belong, as in
+    // Holder<List<? extends Number>> for a class that implements Holder<List<T>>, or would fail, as
+    // for one that implements Holder<T[]>.  The supertypes of a type with wildcard arguments are
+    // those of its capture conversion (JLS 4.10.2).  Capture conversion converts the enclosing
+    // types of the enclosing type too, and returns a type without wildcard arguments unchanged.
+    @Nullable ClassOrInterfaceType enclosing = enclosingType.applyCaptureConversion();
     while (enclosing != null) {
       if (enclosing instanceof InstantiatedType) {
         List<TypeVariable> parameters =
