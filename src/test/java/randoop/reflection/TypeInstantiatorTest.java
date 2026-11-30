@@ -289,6 +289,38 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * A generic method whose return type is a member class of a parameterized type.
+   *
+   * @param <S> a type parameter that occurs only in the parameter type
+   * @param s an object
+   * @return null
+   */
+  public static <S> @Nullable Outer<String>.A makeStringA(S s) {
+    return null;
+  }
+
+  /**
+   * Tests instantiating a generic method whose return type, {@code Outer<String>.A}, is assignable
+   * to the goal type {@code Outer<?>.A}, though no substitution makes it equal to the goal type.
+   */
+  @Test
+  public void testMemberClassOutputTypeAssignableToWildcardGoal()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    ClassOrInterfaceType wildcardAType = fieldType("wildcardA");
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation makeStringA =
+        TypedOperation.forMethod(TypeInstantiatorTest.class.getMethod("makeStringA", Object.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(makeStringA, wildcardAType);
+      assertNotNull("no instantiation of " + makeStringA, operation);
+      assertEquals(fieldType("stringA"), operation.getOutputType());
+    }
+  }
+
+  /**
    * Tests that an input type with a wildcard matches a parameter type with the same wildcard. The
    * parameter type of {@code new TreeMap<String, Integer>(Comparator<? super K>)} is {@code
    * Comparator<? super String>}, and so is the only comparator input type.

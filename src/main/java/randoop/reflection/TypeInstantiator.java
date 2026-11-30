@@ -241,19 +241,24 @@ public class TypeInstantiator {
         substitution = classSubstitution == null ? null : substitution.extend(classSubstitution);
       }
       if (substitution == null) {
-        return null;
+        // The output type does not instantiate the goal type, but it can still be assignable to
+        // it:  for <T> Outer<String>.Inner make(T) and the goal type Outer<?>.Inner, no
+        // substitution makes Outer<String>.Inner equal to Outer<?>.Inner.
+        result = goalType.isAssignableFrom(outputType) ? instantiate(operation) : null;
+      } else {
+        substitution = instantiateBoundOnlyVariables(operation, substitution);
+        if (substitution == null) {
+          return null;
+        }
+        TypedClassOperation substituted = operation.substitute(substitution);
+        // The bounds of the type variables that `substitution` instantiates can mention type
+        // variables that remain in `substituted`, so check them again once those are
+        // instantiated.
+        result =
+            substituted.isGeneric() || substituted.hasWildcardTypes()
+                ? instantiateInContext(substituted, substitution)
+                : substituted;
       }
-      substitution = instantiateBoundOnlyVariables(operation, substitution);
-      if (substitution == null) {
-        return null;
-      }
-      TypedClassOperation substituted = operation.substitute(substitution);
-      // The bounds of the type variables that `substitution` instantiates can mention type
-      // variables that remain in `substituted`, so check them again once those are instantiated.
-      result =
-          substituted.isGeneric() || substituted.hasWildcardTypes()
-              ? instantiateInContext(substituted, substitution)
-              : substituted;
     } else if (goalType.isAssignableFrom(outputType)) {
       result = instantiate(operation);
     } else {
