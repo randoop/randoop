@@ -208,7 +208,8 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
             return false;
           }
           Substitution subst = superType.getTypeSubstitution();
-          if (!substitution.isConsistentWith(subst)) {
+          // The substitution is null if the type, or an enclosing type, has a wildcard argument.
+          if (subst == null || !substitution.isConsistentWith(subst)) {
             return false;
           }
           substitution = substitution.extend(subst);
