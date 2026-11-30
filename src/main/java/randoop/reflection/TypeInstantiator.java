@@ -974,11 +974,12 @@ public class TypeInstantiator {
   /**
    * Returns the given type, followed by its non-generic supertypes and the type arguments, possibly
    * nested, of it and its supertypes and of their enclosing types, if it is a class or interface
-   * type. A type argument is included only if it is not generic and is an input type or a public
-   * type; see {@link #addTypeArgumentCandidates}. For example, for a class {@code Node} that
-   * extends {@code HashMap<Key, Node>}, the result contains {@code Node}, {@code HashMap<Key,
-   * Node>}, {@code Map<Key, Node>}, and {@code Key} (if it is an input type or a public type),
-   * among others. For {@code Outer<String>.Inner}, the result contains {@code String}.
+   * type. A supertype or type argument is included only if it is not generic and is an input type
+   * or a public type (see {@link #isPublicType}), so that a generated test can name it. For
+   * example, for a public class {@code Node} that extends {@code HashMap<Key, Node>}, where {@code
+   * Key} is a public class, the result contains {@code Node}, {@code HashMap<Key, Node>}, {@code
+   * Map<Key, Node>}, and {@code Key}, among others. For {@code Outer<String>.Inner}, the result
+   * contains {@code String}.
    *
    * @param type a non-generic reference type
    * @return the type, its supertypes, and the type arguments of it, its supertypes, and their
@@ -997,7 +998,9 @@ public class TypeInstantiator {
         classType = classType.applyCaptureConversion();
       }
       for (ClassOrInterfaceType supertype : classType.getSupertypesInclusive()) {
-        if (!supertype.isGeneric()) {
+        // As for a type argument, omit a supertype that a generated test might not be able to
+        // name, such as a package-private superclass of a public class.
+        if (!supertype.isGeneric() && (inputTypes.contains(supertype) || isPublicType(supertype))) {
           result.add(supertype);
         }
         addTypeArgumentCandidates(supertype, result);
