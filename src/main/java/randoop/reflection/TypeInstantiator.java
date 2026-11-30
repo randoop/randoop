@@ -3,6 +3,7 @@ package randoop.reflection;
 import static org.plumelib.util.CollectionsPlume.iteratorToIterable;
 
 import java.lang.reflect.AccessibleObject;
+import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -38,6 +39,7 @@ import randoop.types.Type;
 import randoop.types.TypeArgument;
 import randoop.types.TypeTuple;
 import randoop.types.TypeVariable;
+import randoop.types.WildcardArgument;
 import randoop.util.Log;
 import randoop.util.Randomness;
 
@@ -1010,12 +1012,13 @@ public class TypeInstantiator {
    *       of the {@link #inferredTypes(Substitution)} that potentially satisfies the bounds of
    *       {@code X} (such a type need not be an input type: it can be a type argument of one); or
    *       it is the non-generic type that {@code substitution} gives to a type variable constrained
-   *       by {@code X}, or a supertype of that type or a type argument of such a supertype; see
+   *       by {@code X}, or a supertype of that type, or a non-generic type argument, possibly
+   *       nested, of that type or of a supertype of it that is an input type or a public type; see
    *       {@link #relatedTypes(ReferenceType)}; or it is a non-generic supertype of that type if
    *       {@code X} is the upper bound of that type variable; or it is a type for {@code X} that
    *       the type of an instantiated type variable whose bounds mention {@code X} implies, even if
-   *       those bounds also mention other uninstantiated type variables; see {@link
-   *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}.
+   *       those bounds also mention other uninstantiated type variables, and that is an input type
+   *       or a public type; see {@link #boundWitnesses(TypeVariable, TypeVariable, Substitution)}.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -1051,12 +1054,14 @@ public class TypeInstantiator {
       // then MyEnum is a candidate for E, even if MyEnum is not an input type.
       candidates.addAll(candidateTypes(parameter, inferredTypes));
       // A type argument of a supertype of the type of an instantiated type variable whose bounds
-      // mention `parameter` is a candidate, even if it is not an input type.  This holds even if
-      // those bounds mention other uninstantiated type variables, as for `T extends Map<K, V>`.
+      // mention `parameter` is a candidate, even if it is not an input type, if a generated test
+      // can name it; see addTypeArgumentCandidates.  This holds even if those bounds mention other
+      // uninstantiated type variables, as for `T extends Map<K, V>`.
       for (TypeVariable variable :
           mentioningVariables.getOrDefault(parameter, Collections.emptyList())) {
         for (ReferenceType witness : boundWitnesses(parameter, variable, substitution)) {
-          if (!candidates.contains(witness)) {
+          if ((inputTypes.contains(witness) || isPublicType(witness))
+              && !candidates.contains(witness)) {
             candidates.add(witness);
           }
         }
@@ -1066,16 +1071,17 @@ public class TypeInstantiator {
         // input types.  For example, an input type can be List<Foo> though Foo is not an input
         // type.  If a capture of `? extends T` is instantiated to Foo, then Foo is a candidate for
         // T.  The bounds of `parameter` itself are checked when the substitution is completed.
-        // The supertypes of such a type, and their type arguments, are also candidates.  For
-        // example, for `<K, V extends Map<K, V>> void consume(List<V>)`, if V is instantiated to
-        // Node, which extends HashMap<Key, Node>, then Key is a candidate for K.
+        // The supertypes of such a type, and the type arguments, possibly nested, in it and its
+        // supertypes, are also candidates; see relatedTypes.  For example, for `<K, V extends
+        // Map<K, V>> void consume(List<V>)`, if V is instantiated to Node, which extends
+        // HashMap<Key, Node>, then Key is a candidate for K; and for `<K, S extends Iterable<K>>`,
+        // if S is instantiated to Iterable<String> or to a class that implements
+        // Iterable<String>, then String is a candidate for K.
         for (TypeVariable variable : constrained) {
           ReferenceType type = substitution.get(variable);
           if (type != null && !type.isGeneric()) {
             for (ReferenceType related : relatedTypes(type)) {
-              if (!candidates.contains(related)) {
-                candidates.add(related);
-              }
+              addCandidate(related, candidates);
             }
           }
           // If `parameter` is the upper bound of the constrained type variable, as for `T extends
@@ -1167,32 +1173,36 @@ public class TypeInstantiator {
   }
 
   /**
-   * Returns the given type, followed by its supertypes and the non-generic reference type arguments
-   * of its supertypes, if it is a class or interface type. For example, for a class {@code Node}
-   * that extends {@code HashMap<Key, Node>}, the result contains {@code Node}, {@code HashMap<Key,
-   * Node>}, {@code Map<Key, Node>}, and {@code Key}, among others.
+   * Returns the given type, followed by its non-generic supertypes and the non-generic reference
+   * type arguments, possibly nested, of the type and its supertypes, if it is a class or interface
+   * type. A type argument is included only if a generated test can name it; see {@link
+   * #addTypeArgumentCandidates}. For example, for a class {@code Node} that extends {@code
+   * HashMap<Key, Node>}, the result contains {@code Node}, {@code HashMap<Key, Node>}, {@code
+   * Map<Key, Node>}, and {@code Key} if {@code Key} is an input type or a public type, among
+   * others.
    *
    * @param type a non-generic reference type
    * @return the type, its supertypes, and the type arguments of its supertypes, without duplicates
    */
-  private static Set<ReferenceType> relatedTypes(ReferenceType type) {
+  private Set<ReferenceType> relatedTypes(ReferenceType type) {
     Set<ReferenceType> result = new LinkedHashSet<>();
     result.add(type);
     if (type instanceof ClassOrInterfaceType) {
-      for (ClassOrInterfaceType supertype :
-          ((ClassOrInterfaceType) type).getSupertypesInclusive()) {
-        if (supertype.isGeneric()) {
-          continue;
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      for (ClassOrInterfaceType supertype : classType.getSupertypesInclusive()) {
+        if (!supertype.isGeneric()) {
+          result.add(supertype);
         }
-        result.add(supertype);
-        for (TypeArgument argument : supertype.getTypeArguments()) {
-          if (argument instanceof ReferenceArgument) {
-            ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
-            if (!argumentType.isGeneric()) {
-              result.add(argumentType);
-            }
-          }
-        }
+      }
+      if (classType.hasWildcardArgument()) {
+        // Take the type arguments from the supertypes of the capture conversion.  Substituting the
+        // wildcard for a type parameter in a supertype, as for `C<T> extends Base<T[]>`, would not
+        // give a type argument that is a type.  A type argument that is a capture variable is
+        // generic, so it is not a candidate.
+        classType = classType.applyCaptureConversion();
+      }
+      for (ClassOrInterfaceType supertype : classType.getSupertypesInclusive()) {
+        addTypeArgumentCandidates(supertype, result);
       }
     }
     return result;
@@ -1309,7 +1319,9 @@ public class TypeInstantiator {
 
   /**
    * Returns the non-generic strict supertypes of the given type. The result includes {@code Object}
-   * for every type other than {@code Object}.
+   * for every type other than {@code Object}. For an array type whose component type is a reference
+   * type, the result also includes the arrays of the component type's non-generic strict
+   * supertypes, as in {@code CharSequence[]} and {@code Object[]} for {@code String[]}.
    *
    * @param type a non-generic reference type
    * @return the non-generic strict supertypes of {@code type}
@@ -1339,6 +1351,91 @@ public class TypeInstantiator {
       result.add(JavaTypes.OBJECT_TYPE);
     }
     return result;
+  }
+
+  /**
+   * Adds {@code type} to {@code candidates}, if {@code type} is not generic and not already in the
+   * collection.
+   *
+   * @param type a type
+   * @param candidates a collection of candidate types; side-effected
+   */
+  private static void addCandidate(ReferenceType type, Collection<ReferenceType> candidates) {
+    if (!type.isGeneric() && !candidates.contains(type)) {
+      candidates.add(type);
+    }
+  }
+
+  /**
+   * Adds the type arguments of the given type that are reference types, and the type arguments
+   * within them, to the given collection of candidate types, as by {@link #addCandidate}. For
+   * example, for {@code Map<String, List<Integer>>}, adds {@code String}, {@code List<Integer>},
+   * and {@code Integer}. Omits a type argument that a generated test might not be able to name: one
+   * that is neither an input type nor a public type, as determined by {@link #isPublicType}.
+   *
+   * @param type a class or interface type
+   * @param candidates a collection of candidate types; side-effected
+   */
+  private void addTypeArgumentCandidates(
+      ClassOrInterfaceType type, Collection<ReferenceType> candidates) {
+    for (TypeArgument argument : type.getTypeArguments()) {
+      if (argument instanceof ReferenceArgument) {
+        ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
+        if (inputTypes.contains(argumentType) || isPublicType(argumentType)) {
+          addCandidate(argumentType, candidates);
+        }
+        if (argumentType instanceof ClassOrInterfaceType) {
+          addTypeArgumentCandidates((ClassOrInterfaceType) argumentType, candidates);
+        }
+      }
+    }
+  }
+
+  /**
+   * Returns true if the given type is a class, interface, or array type that mentions only public
+   * classes, each of which is enclosed only by public classes. For example, the result is true for
+   * {@code List<String>} and false for {@code List<Outer.Hidden>}, where {@code Hidden} is a
+   * private member class of a public class {@code Outer}. Code in any package can name a type for
+   * which the result is true.
+   *
+   * <p>The result is false for a member class of a generic class, as in {@code Outer<Foo>.Inner},
+   * whose enclosing type can mention a class that this method does not examine.
+   *
+   * @param type a reference type
+   * @return true if {@code type} mentions only public classes
+   */
+  private static boolean isPublicType(ReferenceType type) {
+    if (type instanceof ArrayType) {
+      Type componentType = ((ArrayType) type).getComponentType();
+      return componentType.isPrimitive() || isPublicType((ReferenceType) componentType);
+    }
+    if (!(type instanceof ClassOrInterfaceType)) {
+      return false;
+    }
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    Class<?> runtimeClass = classType.getRuntimeClass();
+    for (Class<?> c = runtimeClass; c != null; c = c.getEnclosingClass()) {
+      if (!Modifier.isPublic(c.getModifiers())
+          || (c != runtimeClass && c.getTypeParameters().length > 0)) {
+        return false;
+      }
+    }
+    for (TypeArgument argument : classType.getTypeArguments()) {
+      ReferenceType argumentType;
+      if (argument instanceof ReferenceArgument) {
+        argumentType = ((ReferenceArgument) argument).getReferenceType();
+      } else if (argument instanceof WildcardArgument
+          && ((WildcardArgument) argument).getTypeBound() instanceof ReferenceBound) {
+        argumentType =
+            ((ReferenceBound) ((WildcardArgument) argument).getTypeBound()).getBoundType();
+      } else {
+        return false;
+      }
+      if (!isPublicType(argumentType)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

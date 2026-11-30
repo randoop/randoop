@@ -321,6 +321,38 @@ class LazyParameterBound extends ParameterBound {
   }
 
   /**
+   * Applies a substitution to the bound of a wildcard that occurs in a type argument of a
+   * parameterized type bound, as in {@code Comparable<? extends T>}.
+   *
+   * <p>A bound that is a type variable that {@code substitution} maps becomes the type that {@link
+   * #replacement} returns for it. In particular, a type variable that {@code substitution} maps to
+   * itself remains the same object, rather than becoming a new copy, unless {@code substitution}
+   * changes its bounds: comparisons such as {@link TypeVariable#isIdenticalTo(TypeVariable)} recur
+   * through bounds such as {@code T extends Comparable<? extends T>} and terminate only if they
+   * reach the same objects again.
+   *
+   * @param boundType the reflection type of a wildcard's upper or lower bound
+   * @param substitution a type substitution
+   * @return the bound with {@code substitution} applied
+   */
+  private static ParameterBound substituteWildcardBound(
+      java.lang.reflect.Type boundType, Substitution substitution) {
+    if (boundType instanceof java.lang.reflect.TypeVariable) {
+      // Null if the substitution does not map the variable.  If the substitution maps the variable
+      // to itself, the replacement has the substitution applied to its bounds, as for `U extends
+      // Map<K, List<U>>` when the substitution also maps K.
+      ReferenceType replacement = replacement(boundType, substitution);
+      if (replacement != null) {
+        return forType(replacement);
+      }
+      // As for a type variable that is a type argument, the substitution can still change the
+      // bounds of the type variable, as for `V extends U` when it maps U.
+      return new LazyParameterBound(boundType).substitute(substitution);
+    }
+    return forType(new HashSet<>(0), boundType).substitute(substitution);
+  }
+
+  /**
    * Returns the result of applying the given substitution to the given type variable, or null if
    * the substitution does not map the type variable.
    *
@@ -358,39 +390,6 @@ class LazyParameterBound extends ParameterBound {
       return type.substitute(substitution);
     }
     return type;
-  }
-
-  /**
-   * Applies a substitution to the bound of a wildcard that occurs in a type argument of a
-   * parameterized type bound, as in {@code Comparable<? extends T>}.
-   *
-   * <p>A bound that is a type variable becomes its {@link #replacement(java.lang.reflect.Type,
-   * Substitution) replacement}, if any. In particular, a type variable that {@code substitution}
-   * maps to itself without changing its bounds remains the same object, rather than becoming a new
-   * copy: comparisons such as {@link TypeVariable#isIdenticalTo(TypeVariable)} recur through bounds
-   * such as {@code T extends Comparable<? extends T>} and terminate only if they reach the same
-   * objects again.
-   *
-   * @param boundType the reflection type of a wildcard's upper or lower bound
-   * @param substitution a type substitution
-   * @return the bound with {@code substitution} applied
-   */
-  private static ParameterBound substituteWildcardBound(
-      java.lang.reflect.Type boundType, Substitution substitution) {
-    if (boundType instanceof java.lang.reflect.TypeVariable) {
-      // Null if the substitution does not map the variable.  If the substitution maps the variable
-      // to itself, the replacement has the substitution applied to its bounds, as for `U extends
-      // Map<K, List<U>>` when the substitution also maps K.
-      ReferenceType type = replacement(boundType, substitution);
-      if (type != null) {
-        return forType(type);
-      }
-      // As for a type variable that is a type argument, the substitution can change the bounds of
-      // the type variable, as for `V extends U` when it maps U.
-      ParameterBound bound = substituteIntoBounds(boundType, substitution);
-      return bound != null ? bound : new LazyParameterBound(boundType);
-    }
-    return forType(new HashSet<>(0), boundType).substitute(substitution);
   }
 
   /**
@@ -735,8 +734,16 @@ class LazyParameterBound extends ParameterBound {
 
   /**
    * Returns this bound with the given substitution applied, after the substitution is extended to
-   * map to itself each type variable in this bound that it does not map. Each such type variable
-   * stands for an unknown type in the result.
+   * map each unmapped type variable. An unmapped type variable is one that is in this bound but
+   * that the substitution does not map. The extended substitution maps each unmapped type variable
+   * to itself, and applying it applies the substitution to the bounds of such a type variable (see
+   * {@link #replacement}).
+   *
+   * <p>Each unmapped type variable stands for an unknown type in the result. Its bounds reflect the
+   * substitution, so that a comparison with the result checks it under the mappings of the type
+   * variables in its bounds. For example, for {@code <X, U extends X, V extends Map<V, U>>} and a
+   * substitution that maps {@code X} to {@code String}, the bound of {@code U} in the result is
+   * {@code String}.
    *
    * <p>Returns null if the result is still this bound, which happens only for a kind of type that
    * {@link #substitute(Substitution)} does not handle; then this method also fails an assertion.
@@ -746,6 +753,11 @@ class LazyParameterBound extends ParameterBound {
    * @return this bound with the substitution applied, or null
    */
   @Nullable ParameterBound substituteWithUnknowns(Substitution substitution) {
+    // The extended substitution maps each unmapped type variable to itself, rather than to a copy
+    // with the substituted bounds:  a mapping to a copy with other bounds would make the type
+    // variable stand for itself rather than for an unknown type (see Substitution#isUnknown).
+    // replacement() applies the substitution to the bounds of a type variable that is mapped to
+    // itself.
     Substitution completeSubstitution = completeSubstitution(substitution);
     ParameterBound b = this.substitute(completeSubstitution);
     boolean unchanged = b.equals(this);
