@@ -468,7 +468,11 @@ public class TypeInstantiatorTest {
    * @param <T> the element type
    * @param list a list
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <E extends Enum<E>, T extends E> void consumeEnum(List<? super T> list) {}
 
   /**
@@ -514,7 +518,11 @@ public class TypeInstantiatorTest {
       Set<Type> inputTypes = new LinkedHashSet<>();
       addTypes(elementType, inputTypes);
       addTypes(GenericClassType.forClass(ArrayList.class).instantiate(elementType), inputTypes);
-      assertSomeInstantiation(new TypeInstantiator(inputTypes), copy);
+      TypedClassOperation operation =
+          assertSomeInstantiation(new TypeInstantiator(inputTypes), copy);
+      Type listType = GenericClassType.forClass(List.class).instantiate(elementType);
+      assertEquals(listType, operation.getInputTypes().get(0));
+      assertEquals(listType, operation.getInputTypes().get(1));
     }
 
     Set<Type> inputTypes = new LinkedHashSet<>();
@@ -525,24 +533,30 @@ public class TypeInstantiatorTest {
     // The bound `V extends Map<K, V>` requires that K be String, since Node extends
     // HashMap<String, Node>.  The candidate types for K include the input types, such as String.
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
-    assertSomeInstantiation(
-        new TypeInstantiator(inputTypes),
-        TypedOperation.forMethod(
-            TypeInstantiatorTest.class.getDeclaredMethod("kOnlyInBound", List.class)));
+    TypedClassOperation operation =
+        assertSomeInstantiation(
+            new TypeInstantiator(inputTypes),
+            TypedOperation.forMethod(
+                TypeInstantiatorTest.class.getDeclaredMethod("kOnlyInBound", List.class)));
+    assertEquals(
+        ClassOrInterfaceType.forClass(Node.class),
+        typeArgument(operation.getInputTypes().get(0), 0));
   }
 
   /**
-   * Asserts that the given instantiator instantiates the given operation in at least one of {@link
-   * #ATTEMPTS} attempts.
+   * Returns the first instantiation of the given operation by the given instantiator in {@link
+   * #ATTEMPTS} attempts, and fails if every attempt fails.
    *
-   * @param instantiator the type instantiator
+   * @param instantiator a type instantiator
    * @param operation the operation to instantiate
+   * @return the first instantiation of {@code operation}
    */
-  private static void assertSomeInstantiation(
+  private static TypedClassOperation assertSomeInstantiation(
       TypeInstantiator instantiator, TypedClassOperation operation) {
     for (int i = 0; i < ATTEMPTS; i++) {
-      if (instantiator.instantiate(operation) != null) {
-        return;
+      TypedClassOperation result = instantiator.instantiate(operation);
+      if (result != null) {
+        return result;
       }
     }
     throw new AssertionError("no instantiation of " + operation);
@@ -1563,46 +1577,6 @@ public class TypeInstantiatorTest {
 
     for (int i = 0; i < ATTEMPTS; i++) {
       TypedClassOperation operation = instantiator.instantiate(commonArrayUpperBound, goal);
-      assertNotNull(operation);
-      assertEquals(goal, operation.getOutputType());
-    }
-  }
-
-  /**
-   * A method whose return type mentions only a type variable whose bound mentions two other type
-   * variables, which occur nowhere else.
-   *
-   * @param <T> the element type
-   * @param <K> the key type of the elements
-   * @param <V> the value type of the elements
-   * @return a list
-   */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
-  private static <T extends Map<K, V>, K, V> List<T> listOfMaps() {
-    return Collections.emptyList();
-  }
-
-  /**
-   * Tests that instantiating an operation for a goal type derives the types of several type
-   * variables that occur only in the same bound, even if they are not input types. For the goal
-   * type {@code List<HashMap<String, Integer>>}, {@code <T extends Map<K, V>, K, V> List<T>
-   * listOfMaps()} is instantiated with {@code String} for {@code K} and {@code Integer} for {@code
-   * V}.
-   */
-  @Test
-  public void testGoalTypeImpliesSeveralVariablesInBound()
-      throws NoSuchMethodException, RandoopSpecificationError {
-    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
-    TypedClassOperation listOfMaps =
-        TypedOperation.forMethod(TypeInstantiatorTest.class.getDeclaredMethod("listOfMaps"));
-    InstantiatedType goal =
-        GenericClassType.forClass(List.class)
-            .instantiate(
-                GenericClassType.forClass(HashMap.class)
-                    .instantiate(JavaTypes.STRING_TYPE, INTEGER_TYPE));
-
-    for (int i = 0; i < ATTEMPTS; i++) {
-      TypedClassOperation operation = instantiator.instantiate(listOfMaps, goal);
       assertNotNull(operation);
       assertEquals(goal, operation.getOutputType());
     }

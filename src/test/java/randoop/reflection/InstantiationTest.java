@@ -863,11 +863,20 @@ public class InstantiationTest {
     addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(stringInner), inputTypes);
     assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypeVariable s = TypeVariable.forType(m.getTypeParameters()[0]);
     for (int seed = 0; seed < 20; seed++) {
       Randomness.setSeed(seed);
       TypedClassOperation instance = instantiator.instantiate(operation);
       assertNotNull("instantiation failed for " + operation, instance);
       assertEquals(JDKTypes.LIST_TYPE.instantiate(stringInner), instance.getInputTypes().get(0));
+      // The parameter types do not show whether S is instantiated, because S occurs only in the
+      // bound of M, so check the substitution.
+      Randomness.setSeed(seed);
+      Substitution substitution =
+          instantiator.selectOperationSubstitution(
+              operation.applyCaptureConversion(), operation, new Substitution());
+      assertNotNull("no substitution for " + operation, substitution);
+      assertEquals(JavaTypes.STRING_TYPE, substitution.get(s));
     }
     Randomness.setSeed(0);
   }

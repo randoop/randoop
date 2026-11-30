@@ -4085,4 +4085,58 @@ public class TypeVariableTest {
     assertFalse(
         capture.canBeSubtypeOf(ClassOrInterfaceType.forClass(java.io.Serializable.class), context));
   }
+
+  /**
+   * A class whose type parameter has a parameterized upper bound.
+   *
+   * @param <B> a list of strings
+   */
+  private static class UpperListOfString<B extends List<String>> {
+    /** A list of unknown element type. */
+    List<?> wildcardList;
+  }
+
+  /**
+   * Tests that a variable whose upper bound is {@code List<String>} cannot be a subtype of {@code
+   * List<E>}, where {@code E} is the type parameter of {@code List}, which is fixed rather than
+   * unknown, but can be a subtype of {@code List<?>}.
+   */
+  @Test
+  public void testUpperBoundNotSubtypeOfFixedArgument() throws NoSuchFieldException {
+    TypeVariable b = typeParameter(UpperListOfString.class, 0);
+    InstantiatedType listOfE = GenericClassType.forClass(List.class).toInstantiatedType();
+    assertFalse(b.canBeSubtypeOf(listOfE, new Substitution()));
+    ReferenceType wildcardList =
+        ReferenceType.forType(
+            UpperListOfString.class.getDeclaredField("wildcardList").getGenericType());
+    assertTrue(b.canBeSubtypeOf(wildcardList, new Substitution()));
+  }
+
+  /**
+   * A generic interface that is comparable to {@code NumberCarrier<? extends Number>}.
+   *
+   * @param <X> a type parameter
+   */
+  interface NumberCarrier<X> extends Comparable<NumberCarrier<? extends Number>> {}
+
+  /**
+   * A generic interface whose supertype is {@code NumberCarrier<Integer>}.
+   *
+   * @param <Y> a type parameter
+   */
+  interface IntegerCarrier<Y> extends NumberCarrier<Integer> {}
+
+  /**
+   * Tests that {@code IntegerCarrier<Y>} can instantiate {@code V} in {@code <K extends
+   * Comparable<K>, V extends K>}, because {@code NumberCarrier<? extends Number>} can instantiate
+   * {@code K}, whether {@code IntegerCarrier<Y>} is represented as a {@link GenericClassType} or as
+   * an {@link InstantiatedType}.
+   */
+  @Test
+  public void testGenericClassWitnessUsesDeclaredSupertypes() {
+    TypeVariable v = typeParameter(BoundedBySelfComparable.class, 1);
+    GenericClassType integerCarrier = GenericClassType.forClass(IntegerCarrier.class);
+    assertTrue(v.canBeInstantiatedBy(integerCarrier.toInstantiatedType()));
+    assertTrue(v.canBeInstantiatedBy(integerCarrier));
+  }
 }
