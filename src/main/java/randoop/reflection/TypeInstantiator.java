@@ -2094,8 +2094,15 @@ public class TypeInstantiator {
     if (!(type instanceof ClassOrInterfaceType)) {
       return false;
     }
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    if (classType.hasWildcardArgument()) {
+      // Computing a supertype of a type with a wildcard argument would substitute the wildcard for
+      // a type parameter, which fails if the type parameter is the component type of an array type
+      // in the supertype, as for `C<T> implements Comparable<T[]>`.
+      classType = classType.applyCaptureConversion();
+    }
     InstantiatedType comparableSupertype =
-        ((ClassOrInterfaceType) type).getMatchingSupertype(JavaTypes.COMPARABLE_TYPE);
+        classType.getMatchingSupertype(JavaTypes.COMPARABLE_TYPE);
     if (comparableSupertype == null) {
       return false;
     }
