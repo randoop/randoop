@@ -30,6 +30,36 @@ public class MemberClassOfParameterizedTypeTest {
 
     /** A non-generic member class of a generic class, whose superclass is a member class. */
     class InnerSub extends Inner {}
+
+    /** A non-generic member class of a generic class, which has a generic member class. */
+    class Middle {
+      /**
+       * A generic member class of a non-generic member class of a generic class.
+       *
+       * @param <I> the type parameter
+       */
+      class GenericInner<I> {}
+    }
+
+    /**
+     * Never returns normally. Its return type is {@code Outer<T>.Middle.GenericInner<String>},
+     * where {@code T} is the type parameter of {@code Outer}.
+     *
+     * @return never returns
+     */
+    Middle.GenericInner<String> genericInnerOfString() {
+      throw new UnsupportedOperationException();
+    }
+  }
+
+  /**
+   * A generic class whose type parameter has a bound, with a non-generic member class.
+   *
+   * @param <N> the type parameter
+   */
+  static class NumberOuter<N extends Number> {
+    /** A non-generic member class of a generic class. */
+    class Inner {}
   }
 
   /**
@@ -68,6 +98,10 @@ public class MemberClassOfParameterizedTypeTest {
     abstract Outer<Integer>.Inner integerInnerType();
 
     abstract Outer<? extends CharSequence>.Inner wildcardInnerType();
+
+    abstract Outer<? extends Number>.Inner numberWildcardInnerType();
+
+    abstract NumberOuter<? extends Number>.Inner numberOuterWildcardInnerType();
 
     abstract Outer<String>.Other otherType();
 
@@ -217,5 +251,50 @@ public class MemberClassOfParameterizedTypeTest {
       assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(wildcardInner));
       assertFalse(subclass.toString(), subclass.isSubtypeOfOrEqualTo(integerInner));
     }
+
+    // The GenericClassType Sub<U>, whose declared superclass Outer<String>.Inner binds T.
+    Substitution substitution =
+        ClassOrInterfaceType.forClass(Sub.class).getInstantiatingSubstitution(genericInner);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+  }
+
+  /**
+   * The generic form {@code Outer<T>.Inner} is a subtype of {@code Outer<? extends B>.Inner} only
+   * if the bound of {@code T} is a subtype of {@code B}.
+   */
+  @Test
+  public void testGenericFormMemberClassSubtypeOfBoundedWildcard() throws NoSuchMethodException {
+    ReferenceType numberWildcardInner = returnType("numberWildcardInnerType");
+    assertFalse(
+        ClassOrInterfaceType.forClass(Outer.Inner.class).isSubtypeOfOrEqualTo(numberWildcardInner));
+    assertTrue(returnType("integerInnerType").isSubtypeOfOrEqualTo(numberWildcardInner));
+    assertTrue(
+        ClassOrInterfaceType.forClass(NumberOuter.Inner.class)
+            .isSubtypeOfOrEqualTo(returnType("numberOuterWildcardInnerType")));
+  }
+
+  /**
+   * {@code Outer<T>.Middle.GenericInner<String>} from reflection, in which the enclosing type of
+   * {@code Middle} is a {@link GenericClassType}, is identical to the same type constructed by
+   * {@link GenericClassType#instantiate}, in which it is an {@link InstantiatedType}.
+   */
+  @Test
+  public void testIdenticalRepresentationsOfGenericFormEnclosingType()
+      throws NoSuchMethodException {
+    ReferenceType reflected =
+        (ReferenceType)
+            Type.forType(
+                Outer.class.getDeclaredMethod("genericInnerOfString").getGenericReturnType());
+    GenericClassType genericInner =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.Middle.GenericInner.class);
+    TypeVariable outerParameter = genericInner.getTypeParameters().get(0);
+    InstantiatedType instantiated = genericInner.instantiate(outerParameter, JavaTypes.STRING_TYPE);
+    assertEquals(reflected, instantiated);
+    assertTrue(TypeVariable.areIdentical(reflected, instantiated));
+    TypeVariable variable = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
+    assertTrue(
+        new Substitution(variable, reflected)
+            .isConsistentWith(new Substitution(variable, instantiated)));
   }
 }
