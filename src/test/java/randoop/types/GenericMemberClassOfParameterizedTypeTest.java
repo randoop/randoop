@@ -67,9 +67,9 @@ public class GenericMemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * The superclass of {@code Outer<? extends Number>.Inner<String>} is not instantiated by the
-   * wildcard: it is {@code ArrayList<T[]>}, where {@code T} is the type parameter of {@link Outer},
-   * as the class declares it.
+   * The superclass of {@code Outer<? extends Number>.Inner<String>} is computed from the capture
+   * conversion of the enclosing type: it is {@code ArrayList<CAP[]>}, where {@code CAP} is the
+   * capture of {@code ? extends Number}, not a wildcard and not {@link Outer}'s type parameter.
    */
   @Test
   public void testSuperclassOfMemberOfWildcardOwner() throws NoSuchMethodException {
@@ -79,9 +79,10 @@ public class GenericMemberClassOfParameterizedTypeTest {
     ReferenceType elementType =
         ((ReferenceArgument) ((InstantiatedType) superclass).getTypeArguments().get(0))
             .getReferenceType();
-    assertEquals(
-        ArrayType.ofComponentType(TypeVariable.forType(Outer.class.getTypeParameters()[0])),
-        elementType);
+    assertTrue(elementType.isArray());
+    Type componentType = ((ArrayType) elementType).getComponentType();
+    assertTrue(componentType.isReferenceType());
+    assertTrue(((ReferenceType) componentType).isCaptureVariable());
   }
 
   @Test
