@@ -465,8 +465,8 @@ public abstract class TypeVariable extends ParameterType {
    *       if {@code C} is a reference type other than {@code Object}, {@code Object[]}; and, if
    *       {@code C} is a reference type, {@code S[]} for each strict supertype {@code S} of {@code
    *       C} that this method returns. For example, the result for {@code String[]} includes {@code
-   *       Object[]} and {@code CharSequence[]}, and the result for {@code U[]}, for {@code U extends
-   *       Number}, includes {@code Number[]} and {@code Object[]}.
+   *       Object[]} and {@code CharSequence[]}, and the result for {@code U[]}, for {@code U
+   *       extends Number}, includes {@code Number[]} and {@code Object[]}.
    *   <li>For a type variable, the types in its upper bound and their strict supertypes, and {@code
    *       Object}.
    *   <li>For any other type, {@code Object}.
