@@ -371,7 +371,7 @@ public abstract class TypeVariable extends ParameterType {
    */
   private boolean canBeInstantiatedByUnchecked(ReferenceType otherType, Substitution substitution) {
     if (getLowerTypeBound().isVariable()) {
-      if (!variableBoundAllows(getLowerTypeBound(), true, substitution, otherType)) {
+      if (!variableBoundAllows(getLowerTypeBound(), false, substitution, otherType)) {
         return false;
       }
     } else {
@@ -380,7 +380,7 @@ public abstract class TypeVariable extends ParameterType {
       }
     }
     if (getUpperTypeBound().isVariable()) {
-      if (!variableBoundAllows(getUpperTypeBound(), false, substitution, otherType)) {
+      if (!variableBoundAllows(getUpperTypeBound(), true, substitution, otherType)) {
         return false;
       }
     } else {
@@ -392,22 +392,25 @@ public abstract class TypeVariable extends ParameterType {
   }
 
   /**
-   * Returns true if {@code otherType} is within the given bound of this variable, which is a type
-   * variable. If the substitution instantiates that type variable with a type that is not a
-   * variable, compares {@code otherType} with that type. Otherwise, that type variable stands for
-   * an unknown type. For a lower bound, the result is true if it can be a subtype of {@code
-   * otherType}, as determined by {@link #canBeSubtypeOf}; for an upper bound, the result is true if
-   * it can be a supertype of {@code otherType}, as determined by {@link #canBeSupertypeOf}.
+   * Returns true if the given type is within the given bound of this variable, where the bound is a
+   * type variable. If the substitution instantiates that type variable, the instantiated bound is
+   * compared with the given type. Otherwise, that type variable stands for an unknown type: for an
+   * upper bound, the given type is within it if that type variable can be a supertype of the given
+   * type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if that type variable can
+   * be a subtype of the given type, as determined by {@link #canBeSubtypeOf}.
    *
    * @param bound a bound of this variable that is a type variable
-   * @param isLower true if {@code bound} is the lower bound of this variable, false if it is the
-   *     upper bound
+   * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is
+   *     the lower bound
    * @param substitution the substitution of {@code otherType} for this variable
    * @param otherType the possibly instantiating type, not a variable
    * @return true if {@code otherType} is within {@code bound}
    */
   private boolean variableBoundAllows(
-      ParameterBound bound, boolean isLower, Substitution substitution, ReferenceType otherType) {
+      ParameterBound bound,
+      boolean isUpperBound,
+      Substitution substitution,
+      ReferenceType otherType) {
     ParameterBound substituted = bound.substitute(substitution);
     TypeVariable variable;
     if (substituted instanceof ReferenceBound
@@ -416,17 +419,15 @@ public abstract class TypeVariable extends ParameterType {
     } else if (substituted instanceof LazyParameterBound) {
       // The substitution does not instantiate the type variable.
       variable = substituted.getTypeParameters().get(0);
-    } else if (substituted instanceof ReferenceBound) {
-      // The substitution instantiates the type variable with a type that is not a variable.
-      return isLower
-          ? substituted.isLowerBound(otherType, substitution)
-          : substituted.isUpperBound(otherType, substitution);
     } else {
-      return false;
+      // The substitution instantiates the type variable, so the bound is a known type.
+      return isUpperBound
+          ? substituted.isUpperBound(otherType, substitution)
+          : substituted.isLowerBound(otherType, substitution);
     }
-    return isLower
-        ? variable.canBeSubtypeOf(otherType, substitution)
-        : variable.canBeSupertypeOf(otherType, substitution);
+    return isUpperBound
+        ? variable.canBeSupertypeOf(otherType, substitution)
+        : variable.canBeSubtypeOf(otherType, substitution);
   }
 
   /**
@@ -488,7 +489,7 @@ public abstract class TypeVariable extends ParameterType {
    * parameter, {@code otherType} itself, each type in the upper bound of this variable, with the
    * substitution applied, that is a supertype of {@code otherType} and has no type variables, such
    * as {@code Tag<?>} for {@code Tag<Integer>}, and each of the strict supertypes of {@code
-   * otherType} that {@link #getStrictSupertypes(ReferenceType)} returns, such as {@code Object}. A
+   * otherType} that {@link #strictSupertypes(ReferenceType)} returns, such as {@code Object}. A
    * capture variable stands for a particular type, which is known only to be a supertype of its
    * lower bound. For example, for {@code <T extends Comparable<T>, V extends T>}, {@code
    * java.sql.Date} can instantiate {@code V}, because {@code java.util.Date} can instantiate {@code
@@ -524,16 +525,8 @@ public abstract class TypeVariable extends ParameterType {
         return true;
       }
     }
-    List<TypeVariable> otherTypeParameters = otherType.getTypeParameters();
-    for (ReferenceType supertype : getStrictSupertypes(otherType)) {
-      // getStrictSupertypes omits a supertype of a class or interface type that mentions a type
-      // variable that the class or interface type does not.  This check also omits such a
-      // supertype that arises from the upper bound of a type variable, as for the component type of
-      // an array type.  A supertype that mentions only the type variables of otherType, such as
-      // List<E> for ArrayList<E> or Parent<String> for `Child<X> extends Parent<String>`, is a
-      // supertype of otherType.
-      if (otherTypeParameters.containsAll(supertype.getTypeParameters())
-          && canBeInstantiatedBy(supertype, context)) {
+    for (ReferenceType supertype : strictSupertypes(otherType)) {
+      if (canBeInstantiatedBy(supertype, context)) {
         return true;
       }
     }
@@ -571,7 +564,8 @@ public abstract class TypeVariable extends ParameterType {
   }
 
   /**
-   * Returns strict supertypes of the given type, including {@code Object}:
+   * Returns strict supertypes of the given type, including {@code Object}, for {@link
+   * #canBeSupertypeOf(ReferenceType, Substitution)}:
    *
    * <ul>
    *   <li>For a class or interface type, its strict supertypes, as computed by {@link
@@ -579,12 +573,14 @@ public abstract class TypeVariable extends ParameterType {
    *       for an interface. For the type and each of those supertypes that is a parameterized type
    *       {@code C<T1, ..., Tn>}, also {@code C<?, ..., ?>}. Other wildcard-widened types, such as
    *       {@code C<? extends T1>}, are omitted.
-   *   <li>For an array type {@code C[]}, {@code Object}, {@code Cloneable}, {@code Serializable},
-   *       and, if {@code C} is a reference type, {@code S[]} for each strict supertype {@code S} of
-   *       {@code C} that this method returns.
+   *   <li>For an array type {@code C[]}, {@code Object}, {@code Cloneable}, {@code Serializable};
+   *       if {@code C} is a reference type other than {@code Object}, {@code Object[]}; and, if
+   *       {@code C} is a reference type, {@code S[]} for each strict supertype {@code S} of {@code
+   *       C} that this method returns. For example, the result for {@code String[]} includes {@code
+   *       Object[]} and {@code CharSequence[]}, and the result for {@code U[]}, for {@code U
+   *       extends Number}, includes {@code Number[]} and {@code Object[]}.
    *   <li>For a type variable, the types in its upper bound and their strict supertypes, and {@code
-   *       Object}; this lets an array type such as {@code U[]}, for {@code U extends Number}, have
-   *       supertypes such as {@code Number[]} and {@code Object[]}.
+   *       Object}.
    *   <li>For any other type, {@code Object}.
    * </ul>
    *
@@ -601,7 +597,7 @@ public abstract class TypeVariable extends ParameterType {
    * @param type a reference type
    * @return strict supertypes of {@code type}
    */
-  private static Set<ReferenceType> getStrictSupertypes(ReferenceType type) {
+  private static Set<ReferenceType> strictSupertypes(ReferenceType type) {
     Set<ReferenceType> result = new LinkedHashSet<>();
     if (type instanceof ClassOrInterfaceType) {
       List<TypeVariable> typeParameters = type.getTypeParameters();
@@ -640,10 +636,12 @@ public abstract class TypeVariable extends ParameterType {
       result.add(JavaTypes.CLONEABLE_TYPE);
       result.add(JavaTypes.SERIALIZABLE_TYPE);
       Type componentType = ((ArrayType) type).getComponentType();
-      if (componentType instanceof ReferenceType) {
+      if (componentType.isReferenceType() && !componentType.isObject()) {
+        // Object[] is a supertype even if the component type is a type variable or an interface.
+        ArrayType objectArray = ArrayType.ofComponentType(JavaTypes.OBJECT_TYPE);
+        result.add(objectArray);
         // Arrays are covariant:  S[] is a subtype of T[] if S is a subtype of T.
-        for (ReferenceType componentSupertype :
-            getStrictSupertypes((ReferenceType) componentType)) {
+        for (ReferenceType componentSupertype : strictSupertypes((ReferenceType) componentType)) {
           result.add(ArrayType.ofComponentType(componentSupertype));
         }
       }
@@ -651,7 +649,7 @@ public abstract class TypeVariable extends ParameterType {
       ParameterBound upperBound = ((TypeVariable) type).getUpperTypeBound();
       for (ReferenceType boundType : getUpperBoundTypes(upperBound)) {
         result.add(boundType);
-        result.addAll(getStrictSupertypes(boundType));
+        result.addAll(strictSupertypes(boundType));
       }
     }
     result.add(JavaTypes.OBJECT_TYPE);
@@ -748,7 +746,8 @@ public abstract class TypeVariable extends ParameterType {
    * Returns true if this type variable and the given one are the same type variable with identical
    * bounds. Unlike {@link #equals(Object)}, which treats copies of a type variable as equal even if
    * their bounds differ, this compares the bounds, including the bounds of the type variables in
-   * them.
+   * them. This applies to capture variables too, whose bounds can refer to the capture variable
+   * itself; a comparison that recurs to the same pair of type variables is assumed to succeed.
    *
    * @param other a type variable
    * @return true if {@code other} is this type variable with identical bounds

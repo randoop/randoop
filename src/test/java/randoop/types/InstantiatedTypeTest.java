@@ -172,7 +172,7 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a reflected member type, with an owner that has a wildcard. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private Outer<?>.Inner<Integer> reflectedWildcardOwner;
 
   @Test
@@ -191,7 +191,7 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a reflected member type of a different member class. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private Outer<String>.Other<Integer> reflectedOther;
 
   @Test
@@ -223,7 +223,7 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a reflected member type, with an owner that has no type parameters. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private Outer<String>.Middle.Deep<Integer> reflectedDeep;
 
   @Test
@@ -240,17 +240,17 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a member class of a generic member class of {@code Outer<String>}. */
-  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private Outer<String>.GenericMiddle<Integer>.Leaf stringOuterLeaf;
 
   /** A field of the same type as {@link #stringOuterLeaf}. */
-  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private Outer<String>.GenericMiddle<Integer>.Leaf stringOuterLeaf2;
 
   /**
    * A field whose type differs from that of {@link #stringOuterLeaf} only in the outermost type.
    */
-  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private Outer<Long>.GenericMiddle<Integer>.Leaf longOuterLeaf;
 
   /**
@@ -486,7 +486,7 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a reflected member type. */
-  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private Outer<String>.Inner<Integer> reflectedInner;
 
   @Test
