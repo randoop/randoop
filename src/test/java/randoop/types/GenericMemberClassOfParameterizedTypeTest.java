@@ -76,6 +76,7 @@ public class GenericMemberClassOfParameterizedTypeTest {
     InstantiatedType inner = returnType("wildcardOwnerInner");
     ClassOrInterfaceType superclass = inner.getSuperclass();
     assertTrue(superclass.runtimeClassIs(ArrayList.class));
+    // The element type is an array of the capture of `? extends Number`, not of a wildcard.
     ReferenceType elementType =
         ((ReferenceArgument) ((InstantiatedType) superclass).getTypeArguments().get(0))
             .getReferenceType();
