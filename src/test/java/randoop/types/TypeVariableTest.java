@@ -2977,7 +2977,15 @@ public class TypeVariableTest {
   @Test
   public void testColdLoadOfBoundThatMentionsDeclaringClass() {
     TypeVariable t = TypeVariable.forType(MemberOfSelfBound.class.getTypeParameters()[0]);
-    ReferenceType boundType = ((ReferenceBound) t.getUpperTypeBound()).getBoundType();
+    // The bound is a non-generic member class of a generic class, so it is lazy; see
+    // ParameterBound.forType.
+    ParameterBound upperBound = t.getUpperTypeBound();
+    ReferenceBound referenceBound =
+        upperBound instanceof LazyParameterBound
+            ? ((LazyParameterBound) upperBound).toReferenceBound()
+            : (ReferenceBound) upperBound;
+    assertNotNull(referenceBound);
+    ReferenceType boundType = referenceBound.getBoundType();
     assertEquals(MemberOfSelfBound.Inner.class, boundType.getRuntimeClass());
     assertSame(t, GenericClassType.forClass(MemberOfSelfBound.class).getTypeParameters().get(0));
 
@@ -4609,4 +4617,67 @@ public class TypeVariableTest {
     // subtype test does not substitute.
     assertTrue(comparableList.applyCaptureConversion().isSubtypeOfOrEqualTo(comparableList));
   }
+
+  @Test
+  public void testCaptureOfSuperVariableInstantiatesAnotherCapture() throws NoSuchFieldException {
+    java.lang.reflect.Type fieldType =
+        SuperWildcardField.class.getDeclaredField("superU").getGenericType();
+    TypeVariable capture =
+        typeArgument(((InstantiatedType) Type.forType(fieldType)).applyCaptureConversion(), 0);
+    TypeVariable otherCapture =
+        typeArgument(((InstantiatedType) Type.forType(fieldType)).applyCaptureConversion(), 0);
+    // The lower bound of each capture variable is U, which is a lower bound of U.
+    assertTrue(capture.getLowerTypeBound() instanceof ReferenceBound);
+    assertTrue(otherCapture.isInstantiationOf(capture));
+  }
+
+  /**
+   * The capture variable of {@code ? super Number} is not a supertype of an array type. It stands
+   * for a particular type, which might be {@code Object} but is known only to be a supertype of
+   * {@code Number}.
+   */
+  @Test
+  public void testCaptureVariableIsNotSupertypeOfArray() {
+    CaptureTypeVariable superNumber =
+        new CaptureTypeVariable(
+            new WildcardArgument(
+                new WildcardType(
+                    new EagerReferenceBound(ClassOrInterfaceType.forClass(Number.class)), false)));
+    ArrayType stringArray = ArrayType.ofComponentType(JavaTypes.STRING_TYPE);
+    assertFalse(superNumber.canBeSupertypeOf(stringArray, new Substitution()));
+    assertFalse(superNumber.canBeSupertypeOf(JavaTypes.STRING_TYPE, new Substitution()));
+    assertTrue(
+        superNumber.canBeSupertypeOf(JavaTypes.INT_TYPE.toBoxedPrimitive(), new Substitution()));
+
+    // An upper bound of Number leaves no supertype of String[] to instantiate the capture variable.
+    CaptureTypeVariable extendsNumber =
+        new CaptureTypeVariable(
+            new WildcardArgument(
+                new WildcardType(
+                    new EagerReferenceBound(ClassOrInterfaceType.forClass(Number.class)), true)));
+    assertFalse(extendsNumber.canBeSupertypeOf(stringArray, new Substitution()));
+  }
+
+  /**
+   * A capture variable stands for a particular type, so an array type is not within a bound that is
+   * a capture variable merely because a supertype of the array type, such as {@code Object}, could
+   * instantiate the capture variable. The search among strict supertypes applies only to explicit
+   * type variables; see {@link #testVariableBoundIsSupertype}.
+   */
+  @Test
+  public void testArraySupertypeDoesNotInstantiateCaptureBound() throws NoSuchFieldException {
+    ReferenceType integerArray = ArrayType.forClass(Integer[].class);
+    InstantiatedType capturedType = capturedFieldType("superStringArrayField");
+    TypeVariable first = typeArgument(capturedType, 0);
+    TypeVariable second = typeArgument(capturedType, 1);
+    assertFalse(first.canBeInstantiatedBy(integerArray));
+    // The capture of `? super String[]` might be String[], so Integer[] is not known to be a
+    // subtype of it, even though Integer[] <: Object.
+    assertFalse(first.canBeSupertypeOf(integerArray, new Substitution()));
+    assertFalse(second.canBeInstantiatedBy(integerArray));
+  }
+
+  /** A field whose type has a wildcard bounded below by an array type and above by another. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  SecondBoundedByFirst<Object[], ? super String[]> objectArraySuperStringArrayField;
 }

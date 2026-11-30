@@ -146,6 +146,21 @@ public class GenericClassType extends ParameterizedType {
     return this;
   }
 
+  /**
+   * Returns this type, the generic form of its class, represented as an {@link InstantiatedType}:
+   * its type arguments are the type parameters that this class declares, and its enclosing type is
+   * that of this type. Unlike this type, whose {@link #getSuperclass()} and {@link
+   * #getInterfaces()} are erased, the result has the supertypes that the class declares: for {@code
+   * class Child<X> extends Parent<String>}, the superclass of the result is {@code Parent<String>}.
+   *
+   * @return this type, represented as an {@link InstantiatedType}
+   */
+  /*package*/ InstantiatedType toInstantiatedType() {
+    InstantiatedType result = new InstantiatedType(this, getTypeArguments());
+    result.enclosingType = enclosingType;
+    return result;
+  }
+
   @Override
   public Class<?> getRuntimeClass() {
     return rawType;
