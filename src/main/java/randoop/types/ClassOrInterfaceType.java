@@ -416,7 +416,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (goalType instanceof GenericClassType) {
       matchingType = getMatchingSupertype((GenericClassType) goalType);
       if (matchingType == null && goalType.runtimeClassIs(this.getRuntimeClass())) {
-        // This type is a rawtype of the goal type's class.
+        // This type is the goal type's class itself, in generic form or as a rawtype.
         matchingType = this;
       }
     } else if (goalType instanceof NonParameterizedType) {
@@ -490,10 +490,18 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (!c.isAssignableFrom(this.getRuntimeClass())) {
       return null;
     }
-    for (ClassOrInterfaceType t = this; t != null; t = t.getSuperclass()) {
+    ClassOrInterfaceType t = this;
+    while (t != null) {
       if (t.runtimeClassIs(c)) {
         return t;
       }
+      // GenericClassType.getSuperclass() returns the generic form of the superclass, which loses
+      // the type arguments of a superclass such as Outer<Integer>.Inner for a generic class that
+      // extends it.
+      t =
+          t instanceof GenericClassType
+              ? ((GenericClassType) t).getSuperclass(new Substitution())
+              : t.getSuperclass();
     }
     return null;
   }

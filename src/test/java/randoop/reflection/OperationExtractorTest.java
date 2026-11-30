@@ -209,8 +209,10 @@ public class OperationExtractorTest {
   }
 
   /**
-   * A class that is not generic and extends a member class of an instantiation of a generic class
-   * inherits operations that are instantiated by the type arguments of that enclosing type.
+   * A class, generic or not, that extends a member class of an instantiation of a generic class
+   * matches the member class through that superclass, whose enclosing type supplies the type
+   * arguments. A class that is not generic inherits operations that are instantiated by those type
+   * arguments.
    */
   @Test
   public void memberSubclassTest() throws RandoopSpecificationError {
@@ -227,13 +229,18 @@ public class OperationExtractorTest {
     assertEquals(
         integerType, methodOutputTypes(MemberSubclassOuter.InnerSubclass.class).get("getT"));
 
-    // GenericInnerSubclass<X> extends MemberSubclassOuter<Integer>.Inner; an instantiation of it
-    // matches the goal type through its superclass.
-    ClassOrInterfaceType genericInnerSubclassOfString =
-        ((GenericClassType)
-                ClassOrInterfaceType.forClass(MemberSubclassOuter.GenericInnerSubclass.class))
-            .instantiate(JavaTypes.STRING_TYPE);
-    substitution = genericInnerSubclassOfString.getInstantiatingSubstitution(genericInner);
+    // GenericInnerSubclass<X> extends MemberSubclassOuter<Integer>.Inner; both its generic form and
+    // an instantiation of it match the goal type through its superclass.
+    GenericClassType genericInnerSubclass =
+        (GenericClassType)
+            ClassOrInterfaceType.forClass(MemberSubclassOuter.GenericInnerSubclass.class);
+    substitution = genericInnerSubclass.getInstantiatingSubstitution(genericInner);
+    assertNotNull(substitution);
+    assertEquals(integerType, substitution.get(genericInner.getTypeParameters().get(0)));
+    substitution =
+        genericInnerSubclass
+            .instantiate(JavaTypes.STRING_TYPE)
+            .getInstantiatingSubstitution(genericInner);
     assertNotNull(substitution);
     assertEquals(integerType, substitution.get(genericInner.getTypeParameters().get(0)));
 
