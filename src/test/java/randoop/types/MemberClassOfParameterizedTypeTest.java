@@ -83,6 +83,13 @@ public class MemberClassOfParameterizedTypeTest {
     }
   }
 
+  /**
+   * A class whose type parameter is bounded by {@code CharSequence}.
+   *
+   * @param <K> the type parameter
+   */
+  static class CharSequenceHolder<K extends CharSequence> {}
+
   /** A non-generic subclass of a member class of a parameterized type. */
   static class NonGenericSub extends Outer<String>.Inner {
     /**
@@ -446,5 +453,20 @@ public class MemberClassOfParameterizedTypeTest {
     assertTrue(fromInterfaces.hasCaptureVariable());
     assertEquals(fromInterfaces, fromMatching);
     assertEquals(fromMatching, comparableInner.getMatchingSupertype(comparable));
+  }
+
+  /**
+   * The generic form {@code Sub<U>} is within the bound {@code Outer<K>.Inner}, where {@code K
+   * extends CharSequence}, because the superclass that {@code Sub} declares, {@code
+   * Outer<String>.Inner}, instantiates it.
+   */
+  @Test
+  public void testGenericFormWithinBoundOfMemberClass() {
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable k = TypeVariable.forType(CharSequenceHolder.class.getTypeParameters()[0]);
+    ClassOrInterfaceType boundedOwnerInner =
+        genericInner.substitute(new Substitution(genericInner.getTypeParameters(), k));
+    ParameterBound bound = new EagerReferenceBound(boundedOwnerInner);
+    assertTrue(bound.isUpperBound(ClassOrInterfaceType.forClass(Sub.class), new Substitution()));
   }
 }

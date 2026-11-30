@@ -854,10 +854,7 @@ public abstract class TypeVariable extends ParameterType {
         // `Child<X> extends Parent<String>`.  The supertypes of the equivalent InstantiatedType,
         // whose type arguments are the class's own type parameters, are as declared, as in
         // Parent<String>.
-        GenericClassType genericType = (GenericClassType) classType;
-        InstantiatedType instantiated =
-            new InstantiatedType(genericType, genericType.getTypeArguments());
-        instantiated.enclosingType = genericType.enclosingType;
+        InstantiatedType instantiated = ((GenericClassType) classType).toInstantiatedType();
         classType = instantiated;
         typeToWiden = instantiated;
       } else if (classType.hasWildcardArgument()) {

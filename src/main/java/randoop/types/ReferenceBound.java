@@ -118,19 +118,44 @@ public abstract class ReferenceBound extends ParameterBound {
    * <p>The substitution is applied only to {@code lowerBound}. A type variable in this bound, which
    * an eager bound can also contain, as in {@code T[]} or {@code List<T>}, stands for itself. So,
    * with {@code T := String}, the bound {@code String[]} is not a lower bound of {@code T[]}, but
-   * {@code T[]} is a lower bound of {@code String[]}. Likewise, with the empty substitution, {@code
-   * List<String>} is not a lower bound of {@code List<T>}, though {@link
-   * EagerReferenceBound#isLowerBound(Type, Substitution)} would accept it, because {@code
-   * List<String>} is an instantiation of {@code List<T>}. The null type is a lower bound of every
+   * {@code T[]} is a lower bound of {@code String[]}. The null type is a lower bound of every
    * bound, and an intersection is a lower bound if any of its members is. Only a {@link
    * LazyReferenceBound} whose type is a type variable is compared by {@link
    * ParameterBound#isLowerBound(Type, Substitution)}, which lets that type variable be chosen.
+   *
+   * <p>Each type variable in the type of this bound stands for itself, so the type of this bound
+   * stands for every instantiation of them: {@code List<String>} is not a lower bound of {@code
+   * List<T>}, though {@link EagerReferenceBound#isLowerBound(Type, Substitution)} would accept it,
+   * because {@code List<String>} is an instantiation of {@code List<T>}; but {@code List<T>} and
+   * {@code ArrayList<T>} are. If the type of this bound is a capture variable, then {@code
+   * lowerBound} is compared with it as with a type, which accounts for the lower bound of the
+   * capture variable, as for a capture of {@code ? super String}.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
+    if (boundType.isGeneric() && !(boundType instanceof CaptureTypeVariable)) {
+      if (lowerBound.isNullType(substitution)) {
+        return true;
+      }
+      // Compare enclosing types too:  Outer<Integer>.Inner<X> is not Outer<Number>.Inner<X>.
+      if (lowerBound instanceof ReferenceBound
+          && Subtyping.isIdentical(
+              ((ReferenceBound) lowerBound).getBoundType().substitute(substitution), boundType)) {
+        return true;
+      }
+    }
+    ParameterBound substituted = lowerBound.substitute(substitution);
+    // A type is a subtype of itself, as is a copy of it with identical bounds.
+    if (substituted instanceof ReferenceBound
+        && TypeVariable.areIdentical(((ReferenceBound) substituted).getBoundType(), boundType)) {
+      return true;
+    }
     // The substitution applies to lowerBound but not to this bound.  An eager bound can contain
-    // type variables, as in T[], where T is not recursive; they stand for themselves.
-    // For target T with T := Number, Integer is not known to be a subtype of T.
+    // type variables, as in T[], where T is not recursive; they stand for themselves.  So
+    // ArrayList<T> is a subtype of List<T> but List<String> is not.  The null type is a subtype of
+    // every reference type, including a type variable, so array covariance makes, for example,
+    // `NullType[]` a subtype of `T[]`.  For target T with T := Number, Integer is not known to be a
+    // subtype of T.
     if (lowerBound instanceof IntersectionTypeBound) {
       // An intersection type is a subtype of each supertype of one of its members.  Each member is
       // compared by this method, so that this bound stays fixed:  `List<String> & Serializable` is
@@ -149,7 +174,7 @@ public abstract class ReferenceBound extends ParameterBound {
         && ((LazyReferenceBound) lowerBound).getBoundType().isVariable()) {
       return lowerBound.isLowerBound(boundType, substitution);
     }
-    return isSubtypeOfFixed(lowerBound.substitute(substitution), boundType);
+    return isSubtypeOfFixed(substituted, boundType);
   }
 
   /**

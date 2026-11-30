@@ -749,6 +749,8 @@ public class TypeVariableTest {
     assertFalse(superNumber.canBeSupertypeOf(JavaTypes.STRING_TYPE, new Substitution()));
     assertTrue(
         superNumber.canBeSupertypeOf(JavaTypes.INT_TYPE.toBoxedPrimitive(), new Substitution()));
+    // The capture variable might be Object, which can instantiate it, but it might be Number.
+    assertFalse(superNumber.canBeSupertypeOf(JavaTypes.OBJECT_TYPE, new Substitution()));
 
     // An upper bound of Number leaves no supertype of String[] to instantiate the capture variable.
     CaptureTypeVariable extendsNumber =
@@ -1117,6 +1119,28 @@ public class TypeVariableTest {
     Substitution substitution =
         new Substitution(Arrays.asList(capture, x), copy, JavaTypes.STRING_TYPE);
     assertSame(copy, capture.substitute(substitution));
+  }
+
+  /**
+   * Converting a capture variable that a substitution maps a type parameter to can add a type
+   * variable to the bounds of the capture variable. That type variable then occurs in a
+   * replacement, so it does not stand for an unknown type, even if the substitution was queried
+   * before the conversion.
+   */
+  @Test
+  public void testIsUnknownAfterCaptureVariableConversion() {
+    TypeVariable x = typeParameter(ListBound.class, 0);
+    TypeVariable y = typeParameter(ListBound.class, 1);
+    CaptureTypeVariable capture =
+        new CaptureTypeVariable(
+            new WildcardArgument(
+                new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
+    Substitution substitution = new Substitution(Arrays.asList(x, y), x, capture);
+    assertTrue(substitution.isUnknown(x));
+    // The conversion makes List<X> the upper bound of the capture variable.
+    capture.convert(y, substitution);
+    assertFalse(new Substitution(substitution).isUnknown(x));
+    assertFalse(substitution.isUnknown(x));
   }
 
   /**
@@ -2201,7 +2225,9 @@ public class TypeVariableTest {
     InstantiatedType capturedType = capturedFieldType("selfComparableField");
     TypeVariable capture = typeArgument(capturedType, 0);
     // The bound of the capture variable is Comparable<capture>, which refers to the capture
-    // variable.  The subtype test terminates, and the capture variable is a subtype of its bound.
+    // variable.  Substituting Comparable<capture> for capture in the bound would nest it more
+    // deeply with each substitution.  The subtype test terminates, and the capture variable is a
+    // subtype of its bound.
     ReferenceType bound = ((ReferenceBound) capture.getUpperTypeBound()).getBoundType();
     assertTrue(
         capture + " should be a subtype of its bound " + bound,
@@ -4536,43 +4562,47 @@ public class TypeVariableTest {
       Y extends List<? extends NonGenericInnerOuter<Integer>.Inner>> {}
 
   /**
-   * Copies of a type variable are identical if their bounds differ only in the representation of a
-   * nested wildcard bound: a {@link LazyParameterBound} in one, and the equivalent {@link
-   * ReferenceBound} in the other.
+   * Copies of a type variable are identical if their bounds differ only in representation: a {@link
+   * LazyParameterBound} in one, and the equivalent {@link ReferenceBound} in the other. The bound
+   * {@code List<? extends NonGenericInnerOuter<String>.Inner>} has no type variable, so it is a
+   * {@link ReferenceBound}, but a {@link LazyParameterBound} can represent the same type.
    */
   @Test
-  public void testIdenticalCopiesWithMaterializedWildcardBound() {
+  public void testIdenticalCopiesWithLazyAndReferenceBounds() {
     TypeVariable x = typeParameter(WildcardMemberBound.class, 0);
-    TypeVariable y = typeParameter(WildcardMemberBound.class, 1);
-    // The bound of X is List<? extends NonGenericInnerOuter<String>.Inner>.  Whether
-    // ParameterBound.forType represents its wildcard bound lazily or eagerly, both representations
-    // are built here explicitly.
+    assertTrue(x.getUpperTypeBound() instanceof ReferenceBound);
+    java.lang.reflect.TypeVariable<?>[] parameters = WildcardMemberBound.class.getTypeParameters();
+    ParameterBound lazyBound = new LazyParameterBound(parameters[0].getBounds()[0]);
+    TypeVariable copy = x.createCopyWithBounds(x.getLowerTypeBound(), lazyBound);
+    assertTrue(x.isIdenticalTo(copy));
+    assertTrue(copy.isIdenticalTo(x));
+
+    // Likewise, the wildcard bound NonGenericInnerOuter<String>.Inner, nested in the bound of X,
+    // can be represented lazily or eagerly.
     java.lang.reflect.Type inner =
         ((java.lang.reflect.WildcardType)
-                ((java.lang.reflect.ParameterizedType)
-                        WildcardMemberBound.class.getTypeParameters()[0].getBounds()[0])
+                ((java.lang.reflect.ParameterizedType) parameters[0].getBounds()[0])
                     .getActualTypeArguments()[0])
             .getUpperBounds()[0];
-    TypeVariable lazyCopy =
+    TypeVariable lazyWildcardCopy =
         x.createCopyWithBounds(
             x.getLowerTypeBound(), listOfExtendsBound(new LazyParameterBound(inner)));
-    TypeVariable copy =
+    TypeVariable eagerWildcardCopy =
         x.createCopyWithBounds(
             x.getLowerTypeBound(),
             listOfExtendsBound(new EagerReferenceBound(ReferenceType.forType(inner))));
-    assertTrue(lazyCopy.isIdenticalTo(copy));
-    assertTrue(copy.isIdenticalTo(lazyCopy));
-    assertTrue(x.isIdenticalTo(copy));
-    assertTrue(copy.isIdenticalTo(x));
-    assertTrue(x.isIdenticalTo(lazyCopy));
+    assertTrue(lazyWildcardCopy.isIdenticalTo(eagerWildcardCopy));
+    assertTrue(eagerWildcardCopy.isIdenticalTo(lazyWildcardCopy));
+    assertTrue(x.isIdenticalTo(eagerWildcardCopy));
+    assertTrue(x.isIdenticalTo(lazyWildcardCopy));
 
     // A copy whose bound has a different enclosing type, NonGenericInnerOuter<Integer>, is not
     // identical.
-    ParameterBound otherBound = y.getUpperTypeBound().substitute(new Substitution(y, y));
+    ParameterBound otherBound = new LazyParameterBound(parameters[1].getBounds()[0]);
     TypeVariable otherCopy = x.createCopyWithBounds(x.getLowerTypeBound(), otherBound);
     assertFalse(x.isIdenticalTo(otherCopy));
     assertFalse(copy.isIdenticalTo(otherCopy));
-    assertFalse(lazyCopy.isIdenticalTo(otherCopy));
+    assertFalse(lazyWildcardCopy.isIdenticalTo(otherCopy));
   }
 
   /**
@@ -4780,8 +4810,10 @@ public class TypeVariableTest {
   public void testInterfaceWithinCaptureVariableBound() throws NoSuchFieldException {
     ReferenceType runnable = ClassOrInterfaceType.forClass(Runnable.class);
     TypeVariable second = typeArgument(capturedFieldType("superStringField"), 1);
-    // The first type argument might be String, so Runnable is not known to be a subtype of it.
+    // The first type argument might be Object, but it is known only to be a supertype of String.
     assertFalse(second.canBeInstantiatedBy(runnable));
+    assertFalse(second.canBeInstantiatedBy(JavaTypes.OBJECT_TYPE));
+    assertTrue(second.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
     // The first type argument cannot be Object, because its bound is Number.
     TypeVariable numberSecond = typeArgument(capturedFieldType("superIntegerField"), 1);
     assertFalse(numberSecond.canBeInstantiatedBy(runnable));
@@ -4884,9 +4916,14 @@ public class TypeVariableTest {
         typeArgument(((InstantiatedType) Type.forType(fieldType)).applyCaptureConversion(), 0);
     TypeVariable otherCapture =
         typeArgument(((InstantiatedType) Type.forType(fieldType)).applyCaptureConversion(), 0);
-    // The lower bound of each capture variable is U, which is a lower bound of U.
+    // The lower bound of each capture variable is U, which is a lower bound of U.  U is not
+    // recursive, so the bound is eager; ReferenceBound.hasLowerBound treats eager and lazy bounds
+    // alike.
     assertTrue(capture.getLowerTypeBound() instanceof ReferenceBound);
     assertTrue(otherCapture.isInstantiationOf(capture));
+    // A lazy bound U also has U as a lower bound.
+    ParameterBound lazyU = new LazyReferenceBound(typeParameter(SuperWildcardField.class, 0));
+    assertTrue(lazyU.isLowerBound(lazyU, new Substitution()));
   }
 
   /**
