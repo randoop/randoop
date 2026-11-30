@@ -79,8 +79,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * ParameterizedType#forType(java.lang.reflect.Type)}; but for a non-generic member class of a
    * generic class, as in {@code Outer<String>.Inner}, creates a {@link NonParameterizedType} whose
    * enclosing type is the owner type unless the owner type is in declaration form (see {@link
-   * #isDeclarationForm}).
-   * Otherwise, if type is a {@code Class} object, creates a {@link NonParameterizedType}.
+   * #isDeclarationForm}). Otherwise, if type is a {@code Class} object, creates a {@link
+   * NonParameterizedType}.
    *
    * @param type the type reference
    * @return the {@code ClassOrInterfaceType} object for the given type
@@ -141,13 +141,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
   /**
    * Returns the type for the given non-generic member class of a generic class, with the owner type
-   * of the given parameterized type. The owner type gives the type arguments of the enclosing class,
-   * as {@code Outer<String>} does for {@code Outer<String>.Inner}, so that {@code
+   * of the given parameterized type. The owner type gives the type arguments of the enclosing
+   * class, as {@code Outer<String>} does for {@code Outer<String>.Inner}, so that {@code
    * Outer<String>.Inner} and {@code Outer<Integer>.Inner} are different types.
    *
    * <p>The owner type is preserved if it is parameterized and is not in declaration form (see
-   * {@link #isDeclarationForm}). It can mention a type variable, as in {@code Outer<K>.Inner}, which
-   * a substitution instantiates; so code that converts bounds, such as {@link
+   * {@link #isDeclarationForm}). It can mention a type variable, as in {@code Outer<K>.Inner},
+   * which a substitution instantiates; so code that converts bounds, such as {@link
    * ParameterBound#forType}, examines owner types. If the owner type is in declaration form, as for
    * {@code Inner} written within {@code Outer<T>}, then the result is the type that {@link
    * #forClass(Class)} returns, whose enclosing type is the generic class. If the class is not an
