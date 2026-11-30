@@ -985,8 +985,8 @@ public class TypeInstantiator {
   /**
    * Adds the type arguments of the given type that are reference types, and the type arguments
    * within them, to the given collection of candidate types, as by {@link #addCandidate}. For
-   * example, for {@code Map<String, List<Integer>>}, adds {@code String}, {@code List<Integer>}, and
-   * {@code Integer}. Omits a type argument that a generated test might not be able to name: one
+   * example, for {@code Map<String, List<Integer>>}, adds {@code String}, {@code List<Integer>},
+   * and {@code Integer}. Omits a type argument that a generated test might not be able to name: one
    * that is neither an input type nor a public type, as determined by {@link #isPublicType}.
    *
    * @param type a class or interface type
