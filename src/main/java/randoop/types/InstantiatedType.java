@@ -120,14 +120,18 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
 
-    Substitution substitution =
-        new Substitution(genericType.getDeclaredTypeParameters(), convertedTypeList);
-    // A bound of a type parameter can mention a type parameter of an enclosing class.
-    ClassOrInterfaceType convertedEnclosingType = null;
+    // Pair the type arguments with the type parameters that this class declares, not including
+    // those of an enclosing class.  The type parameters of the enclosing classes, which can occur
+    // in the bounds of those of this class, are mapped to the type arguments of the enclosing type
+    // with capture conversion applied.
+    ClassOrInterfaceType capturedEnclosingType = null;
+    Substitution enclosingSubstitution = new Substitution();
     if (isMemberClass()) {
-      convertedEnclosingType = enclosingType.applyCaptureConversion();
-      substitution = convertedEnclosingType.getReferenceArgumentSubstitution().extend(substitution);
+      capturedEnclosingType = enclosingType.applyCaptureConversion();
+      enclosingSubstitution = capturedEnclosingType.getReferenceArgumentSubstitution();
     }
+    Substitution substitution =
+        enclosingSubstitution.extend(genericType.getDeclaredTypeParameters(), convertedTypeList);
     for (int i = 0; i < convertedTypeList.size(); i++) {
       // Set the bounds only of the capture variables that this conversion created.  A type argument
       // that is not a wildcard can be a capture variable from an earlier conversion, as when the
@@ -142,7 +146,9 @@ public class InstantiatedType extends ParameterizedType {
         CollectionsPlume.mapList(TypeArgument::forType, convertedTypeList);
 
     InstantiatedType result = new InstantiatedType(genericType, convertedArgumentList);
-    result.enclosingType = convertedEnclosingType;
+    if (isMemberClass()) {
+      result.enclosingType = capturedEnclosingType;
+    }
     return result;
   }
 
@@ -593,7 +599,9 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
 
-    // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
+    // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`.  The
+    // superclass test compares enclosing types, so it reports that a generic subclass of
+    // `Outer<Integer>.Inner` is a subtype of `Outer<? extends Number>.Inner`.
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }

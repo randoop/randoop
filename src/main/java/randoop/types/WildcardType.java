@@ -180,9 +180,9 @@ class WildcardType extends ParameterType {
    *   <li>{@code ? super T} contains {@code ? super S} if {@code T} is a subtype of {@code S}
    * </ul>
    *
-   * A {@code ? super T} wildcard contains no upper-bounded wildcard, such as {@code ?} or {@code ?
-   * extends Object}. For example, {@code Comparator<?>} is not a subtype of {@code Comparator<?
-   * super String>}.
+   * A wildcard {@code ? super T} does not contain any wildcard with an upper bound, such as {@code
+   * ?} or {@code ? extends Object}. For example, {@code Comparator<?>} is not a subtype of {@code
+   * Comparator<? super String>}.
    *
    * <p>A {@link LazyParameterBound} is converted to the equivalent {@link ReferenceBound} before
    * the bounds are compared. If a bound cannot be converted to a single reference type, this method
