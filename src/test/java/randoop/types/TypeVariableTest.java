@@ -411,7 +411,7 @@ public class TypeVariableTest {
     TypeVariable otherCapture =
         typeArgument(((InstantiatedType) Type.forType(fieldType)).applyCaptureConversion(), 0);
     // The lower bound of each capture variable is U, which is a lower bound of U.
-    assertTrue(capture.getLowerTypeBound() instanceof LazyReferenceBound);
+    assertTrue(capture.getLowerTypeBound() instanceof ReferenceBound);
     assertTrue(otherCapture.isInstantiationOf(capture));
   }
 
