@@ -911,21 +911,23 @@ public class TypeInstantiator {
    * instantiates is <i>constrained by</i> {@code X} if its bounds mention {@code X} and no other
    * type variable that {@code substitution} does not instantiate; see {@link
    * #constrainedVariables(Substitution)}. The map's value for {@code X} contains each type that
-   * satisfies both of these conditions:
+   * satisfies all of these conditions:
    *
    * <ul>
    *   <li>The type is one of the {@link #candidateTypes(TypeVariable)} of {@code X}; or it is one
    *       of the {@link #inferredTypes(Substitution)} that potentially satisfies the bounds of
-   *       {@code X} (such a type need not be an input type: it can be a type argument of one), and
-   *       that is a public type if {@code X} is in {@code namedVariables}; or it is the non-generic
-   *       type that {@code substitution} gives to a type variable whose bounds mention {@code X}
-   *       (whether or not they mention other uninstantiated type variables), or a supertype of that
-   *       type, or a non-generic type argument, possibly nested, of that type or of a supertype of
-   *       it that is an input type or a public type; see {@link #relatedTypes(ReferenceType)}; or,
-   *       if {@code X} is the upper bound of that type variable, a non-generic supertype of that
-   *       type; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for {@code X}
-   *       that the type of such a variable implies and that is an input type or a public type; see
-   *       {@link #boundWitnesses(TypeVariable, TypeVariable, Substitution)}.
+   *       {@code X} (such a type need not be an input type: it can be a type argument of one); or
+   *       it is the non-generic type that {@code substitution} gives to a type variable whose
+   *       bounds mention {@code X} (whether or not they mention other uninstantiated type
+   *       variables), or a supertype of that type, or a non-generic type argument, possibly nested,
+   *       of that type or of a supertype of it that is an input type or a public type; see {@link
+   *       #relatedTypes(ReferenceType)}; or, if {@code X} is the upper bound of that type variable,
+   *       a non-generic supertype of that type; see {@link #nonGenericSupertypes(ReferenceType)};
+   *       or it is a type for {@code X} that the type of such a variable implies and that is an
+   *       input type or a public type; see {@link #boundWitnesses(TypeVariable, TypeVariable,
+   *       Substitution)}.
+   *   <li>If {@code X} is in {@code namedVariables}, the type is an input type or a public type, so
+   *       that a generated test can name it.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -959,15 +961,8 @@ public class TypeInstantiator {
       // A type that the substitution gives to another type variable is also a candidate, if it is
       // within the bounds of `parameter`.  For example, for `<E extends Enum<E>, T extends E> void
       // consume(List<? super T>)`, if the substitution maps the capture of `? super T` to MyEnum,
-      // then MyEnum is a candidate for E, even if MyEnum is not an input type.  But if the
-      // generated test names the type of `parameter`, then a type that the test might not be able
-      // to name, such as a private class, is not a candidate.  (An inferred type is not an input
-      // type.)
-      List<ReferenceType> inferredCandidates = candidateTypes(parameter, inferredTypes);
-      if (namedVariables.contains(parameter)) {
-        inferredCandidates.removeIf(type -> !isPublicType(type));
-      }
-      candidates.addAll(inferredCandidates);
+      // then MyEnum is a candidate for E, even if MyEnum is not an input type.
+      candidates.addAll(candidateTypes(parameter, inferredTypes));
       // The types of the type variables whose bounds mention `parameter` are also candidates,
       // even if they are not input types.  For example, an input type can be List<Foo> though Foo
       // is not an input type.  If a capture of `? extends T` is instantiated to Foo, then Foo is a
@@ -1012,6 +1007,12 @@ public class TypeInstantiator {
             candidates.add(witness);
           }
         }
+      }
+      // If the generated test names the type of `parameter`, then a type that the test might not
+      // be able to name, such as a private class that is neither an input type nor public, is not
+      // a candidate, whichever of the sources above supplied it.
+      if (namedVariables.contains(parameter)) {
+        candidates.removeIf(type -> !inputTypes.contains(type) && !isPublicType(type));
       }
       // Only the bounds of the constrained type variables can be checked with `parameter` alone
       // instantiated.  The others are checked when the substitution is completed.

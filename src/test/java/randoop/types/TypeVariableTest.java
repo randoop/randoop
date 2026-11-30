@@ -4094,6 +4094,9 @@ public class TypeVariableTest {
   private static class UpperListOfString<B extends List<String>> {
     /** A list of unknown element type. */
     List<?> wildcardList;
+
+    /** A list whose element type is a supertype of {@code List<String>}. */
+    List<? super List<String>> superListOfString;
   }
 
   /**
@@ -4110,6 +4113,33 @@ public class TypeVariableTest {
         ReferenceType.forType(
             UpperListOfString.class.getDeclaredField("wildcardList").getGenericType());
     assertTrue(b.canBeSubtypeOf(wildcardList, new Substitution()));
+  }
+
+  /**
+   * Tests that a capture variable whose lower bound is {@code List<String>} cannot be a subtype of
+   * {@code List<E>}, where {@code E} is the type parameter of {@code List}, which is fixed rather
+   * than unknown, but can be a subtype of {@code List<String>} and of {@code List<?>}.
+   */
+  @Test
+  public void testLowerBoundNotSubtypeOfFixedArgument() throws NoSuchFieldException {
+    InstantiatedType superListOfString =
+        (InstantiatedType)
+            ReferenceType.forType(
+                UpperListOfString.class.getDeclaredField("superListOfString").getGenericType());
+    TypeVariable capture =
+        (TypeVariable)
+            ((ReferenceArgument)
+                    superListOfString.applyCaptureConversion().getTypeArguments().get(0))
+                .getReferenceType();
+    InstantiatedType listOfE = GenericClassType.forClass(List.class).toInstantiatedType();
+    assertFalse(capture.canBeSubtypeOf(listOfE, new Substitution()));
+    assertTrue(
+        capture.canBeSubtypeOf(
+            JDKTypes.LIST_TYPE.instantiate(JavaTypes.STRING_TYPE), new Substitution()));
+    ReferenceType wildcardList =
+        ReferenceType.forType(
+            UpperListOfString.class.getDeclaredField("wildcardList").getGenericType());
+    assertTrue(capture.canBeSubtypeOf(wildcardList, new Substitution()));
   }
 
   /**

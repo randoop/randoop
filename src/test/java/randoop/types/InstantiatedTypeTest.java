@@ -404,6 +404,12 @@ public class InstantiatedTypeTest {
     assertEquals(fromReflection, fromInstantiation);
     assertEquals(fromInstantiation, fromReflection);
     assertEquals(fromReflection.hashCode(), fromInstantiation.hashCode());
+    // As type arguments, which are invariant, the two representations are the same type.
+    InstantiatedType listOfReflection =
+        JDKTypes.LIST_TYPE.instantiate((ReferenceType) fromReflection);
+    InstantiatedType listOfInstantiation = JDKTypes.LIST_TYPE.instantiate(fromInstantiation);
+    assertTrue(listOfReflection.isSubtypeOfOrEqualTo(listOfInstantiation));
+    assertTrue(listOfInstantiation.isSubtypeOfOrEqualTo(listOfReflection));
   }
 
   /** A field whose type is a member type, with an owner that has a bounded wildcard. */

@@ -478,9 +478,11 @@ public abstract class TypeVariable extends ParameterType {
     }
     ReferenceType lowerBoundType = ((ReferenceBound) lowerBound).getBoundType();
     // A generic type, such as Comparable<T>, or the null type cannot instantiate this variable.
+    // The bound comparison keeps the type variables of otherType fixed, so List<String> is not a
+    // subtype of List<E>.
     return !lowerBoundType.isGeneric()
         && !lowerBoundType.equals(JavaTypes.NULL_TYPE)
-        && lowerBoundType.isSubtypeOfOrEqualTo(otherType)
+        && new EagerReferenceBound(lowerBoundType).isLowerBound(otherType, context)
         && canBeInstantiatedBy(lowerBoundType, context);
   }
 
