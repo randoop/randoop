@@ -2584,4 +2584,46 @@ public class ClassOrInterfaceTypeTest {
     assertNotNull(wildcardSubstitution);
     assertEquals(JavaTypes.STRING_TYPE, wildcardSubstitution.get(parameters.get(0)));
   }
+
+  /**
+   * A generic class whose subclasses supply its type argument.
+   *
+   * @param <P> a type parameter
+   */
+  static class DeclaredParent<P> {}
+
+  /**
+   * A generic class whose superclass is {@code DeclaredParent<String>}.
+   *
+   * @param <X> a type parameter that the superclass does not mention
+   */
+  static class StringChildOfDeclaredParent<X> extends DeclaredParent<String> {}
+
+  /**
+   * A generic class whose superclass is {@code DeclaredParent<X>}.
+   *
+   * @param <X> a type parameter that is the type argument of the superclass
+   */
+  static class SameChildOfDeclaredParent<X> extends DeclaredParent<X> {}
+
+  /**
+   * The generic form of a class matches the generic form of its superclass through the superclass
+   * that the class declares: {@code Child<X>}, which extends {@code DeclaredParent<String>}, binds
+   * the type parameter of {@code DeclaredParent} to {@code String}.
+   */
+  @Test
+  public void genericClassInstantiatesGenericSuperclassTest() {
+    GenericClassType parent = GenericClassType.forClass(DeclaredParent.class);
+    TypeVariable p = parent.getTypeParameters().get(0);
+    Substitution stringSubstitution =
+        GenericClassType.forClass(StringChildOfDeclaredParent.class)
+            .getInstantiatingSubstitution(parent);
+    assertNotNull(stringSubstitution);
+    assertEquals(JavaTypes.STRING_TYPE, stringSubstitution.get(p));
+
+    GenericClassType sameChild = GenericClassType.forClass(SameChildOfDeclaredParent.class);
+    Substitution sameSubstitution = sameChild.getInstantiatingSubstitution(parent);
+    assertNotNull(sameSubstitution);
+    assertEquals(sameChild.getTypeParameters().get(0), sameSubstitution.get(p));
+  }
 }

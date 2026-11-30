@@ -396,8 +396,9 @@ public abstract class TypeVariable extends ParameterType {
    * type variable. If the substitution instantiates that type variable, the instantiated bound is
    * compared with the given type. If the substitution maps that type variable to another type
    * variable, including a copy of it with other bounds, the given type must be a subtype of that
-   * other type variable, for an upper bound, or a supertype of it, for a lower bound. If the
-   * substitution maps that type variable to itself and it stands for itself (see {@link
+   * other type variable, for an upper bound, or a supertype of it, for a lower bound. If that type
+   * variable stands for itself, because the substitution fixes it (see {@link
+   * Substitution#isFixed(TypeVariable)}) or maps it to itself without it being unknown (see {@link
    * Substitution#isUnknown(ReferenceType)}), the given type must be a subtype of it, for an upper
    * bound, or a supertype of it, for a lower bound. Otherwise, that type variable stands for an
    * unknown type: for an upper bound, the given type is within it if that type variable can be a
@@ -446,12 +447,14 @@ public abstract class TypeVariable extends ParameterType {
           ? substituted.isUpperBound(otherType, once)
           : substituted.isLowerBound(otherType, once);
     }
-    if (substitution.mapsToItself(variable) && !substitution.isUnknown(variable)) {
-      // The substitution maps the type variable of the bound to itself, and it stands for itself,
-      // as when Substitution#withIdentityFor fixed it or it is a type parameter of a declaration
-      // that is not being instantiated.  No type can be chosen for it:  for <T extends Number, U
-      // extends T> and T fixed, Integer is not known to be a subtype of T, though it would be if
-      // T were Integer.
+    if (substitution.isFixed(variable)
+        || (substitution.mapsToItself(variable) && !substitution.isUnknown(variable))) {
+      // The type variable of the bound stands for itself:  it occurs in the type that the
+      // substitution maps a different type variable to, as T does for [X := T], or the
+      // substitution maps it to itself and Substitution#withIdentityFor fixed it or it is a type
+      // parameter of a declaration that is not being instantiated.  No type can be chosen for it:
+      // for <T extends Number, U extends T> and T fixed, Integer is not known to be a subtype of T,
+      // though it would be if T were Integer.
       return isUpperBound
           ? Subtyping.isSubtypeOrEqual(otherType, variable, substitution)
           : Subtyping.isSubtypeOrEqual(variable, otherType, substitution);

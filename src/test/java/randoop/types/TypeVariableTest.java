@@ -332,6 +332,20 @@ public class TypeVariableTest {
   }
 
   @Test
+  public void testVariableBoundFixedByReplacement() {
+    TypeVariable t = typeParameter(NumberSiblingBound.class, 0);
+    TypeVariable u = typeParameter(NumberSiblingBound.class, 1);
+    TypeVariable x = typeParameter(List.class, 0);
+    ReferenceType integer = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    // T has no entry, but it occurs in the replacement of X, so it stands for itself.  Integer is
+    // not known to be a subtype of T.
+    Substitution fixed = new Substitution(x, t);
+    assertTrue(fixed.isFixed(t));
+    assertFalse(fixed.mapsToItself(t));
+    assertFalse(u.canBeInstantiatedBy(integer, fixed));
+  }
+
+  @Test
   public void testLazyReferenceBoundUsesSubstitutionForUnknownVariable() {
     TypeVariable k = typeParameter(PartiallySubstitutedRecursiveBound.class, 0);
     TypeVariable v = typeParameter(PartiallySubstitutedRecursiveBound.class, 1);

@@ -1333,7 +1333,7 @@ public class TypeInstantiatorTest {
    * Growing<String>}, which implies {@code Growing<Growing<String>>} for {@code B}, which implies a
    * larger type for {@code C}, which implies a larger type for {@code A}, and so on.
    */
-  @Test
+  @Test(timeout = 10000)
   public void testGrowingBoundWitnessesTerminate()
       throws NoSuchMethodException, RandoopSpecificationError {
     Set<Type> inputTypes = new LinkedHashSet<>();
@@ -1419,6 +1419,67 @@ public class TypeInstantiatorTest {
           instantiator.instantiate(comparableToCommonUpperBound, goalType);
       assertNotNull(operation);
       assertEquals(goalType, operation.getOutputType());
+    }
+  }
+
+  /** A class that a generated test cannot name. */
+  private static class HiddenBase {}
+
+  /** A public class whose superclass a generated test cannot name. */
+  public static class VisibleLeaf extends HiddenBase {}
+
+  /** A public class that is comparable to {@link VisibleLeaf}. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  public static class LeafRanked implements Comparable<VisibleLeaf> {
+    @Override
+    public int compareTo(VisibleLeaf other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose output type is an upper bound of a type variable that the bound of the input
+   * type mentions.
+   *
+   * @param <V> the output type
+   * @param <A> the type that the input is comparable to
+   * @param <T> the input type
+   * @param ranked an input
+   * @return null
+   */
+  @SuppressWarnings({
+    "UnusedMethod", // used via reflection
+    "PMD.UnusedPrivateMethod", // used via reflection
+    "PMD.UnusedFormalParameter" // only the signature is used
+  })
+  private static <V, A extends V, T extends Comparable<A>> @Nullable V widenRanked(T ranked) {
+    return null;
+  }
+
+  /**
+   * Tests that a type that a generated test cannot name is not a candidate for a type variable that
+   * is the upper bound of another type variable. For {@code <V, A extends V, T extends
+   * Comparable<A>> V widenRanked(T)} and the input type {@code LeafRanked}, {@code A} can be {@code
+   * VisibleLeaf}, so {@code V} can be {@code VisibleLeaf} or {@code Object}, but not the private
+   * superclass {@code HiddenBase} of {@code VisibleLeaf}.
+   */
+  @Test
+  public void testUpperBoundCandidatesAreNameable()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(ClassOrInterfaceType.forClass(LeafRanked.class), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation widenRanked =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("widenRanked", Comparable.class));
+    ClassOrInterfaceType hiddenBase = ClassOrInterfaceType.forClass(HiddenBase.class);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(widenRanked);
+      assertNotNull(operation);
+      assertFalse(operation.getOutputType().equals(hiddenBase));
     }
   }
 

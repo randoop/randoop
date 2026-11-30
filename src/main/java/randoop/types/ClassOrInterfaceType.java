@@ -521,9 +521,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
                         && !this.runtimeClassIs(goalType.getRuntimeClass()))));
     InstantiatedType supertype = null;
     if (matchesSupertype) {
-      // The supertypes of a GenericClassType are erased; see declaredForm.
-      ClassOrInterfaceType source = goalType instanceof GenericClassType ? this : declaredForm();
-      supertype = source.getMatchingSupertype(((ParameterizedType) goalType).getGenericClassType());
+      // The supertypes of a GenericClassType are erased, so search those that its class declares;
+      // see declaredForm.  For `class Child<X> extends Parent<String>`, the supertype of Child<X>
+      // is Parent<String>, not the generic class Parent.
+      supertype =
+          declaredForm().getMatchingSupertype(((ParameterizedType) goalType).getGenericClassType());
       // No supertype instantiates the goal type, as for a class that extends the raw type of the
       // goal type's class, or for a raw type such as Owner.Base, so no substitution binds the goal
       // type's type parameters.

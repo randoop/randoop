@@ -1095,7 +1095,6 @@ public class TypeInstantiator {
             List<ReferenceType> boundCandidates = candidatesByVariable.get(boundVariable);
             assert boundCandidates != null : "@AssumeAssertion(nullness): retained in the keys";
             List<ReferenceType> witnesses = boundWitnesses(boundVariable, variable, provisional);
-            witnesses.removeIf(witness -> !inputTypes.contains(witness) && !isPublicType(witness));
             // As in consistentCandidatesByVariable, a type variable that is the upper bound of
             // `variable`, as V is for `A extends V`, can be the candidate or a supertype of it.
             // For `<V, A extends V, B extends V>`, if A is Integer and B is Double, then Number
@@ -1104,6 +1103,9 @@ public class TypeInstantiator {
               witnesses.add(candidate);
               witnesses.addAll(nonGenericSupertypes(candidate));
             }
+            // A supertype, such as a private superclass of a public candidate, need not be
+            // nameable either.
+            witnesses.removeIf(witness -> !inputTypes.contains(witness) && !isPublicType(witness));
             for (ReferenceType witness : witnesses) {
               if (!boundCandidates.contains(witness)) {
                 boundCandidates.add(witness);
