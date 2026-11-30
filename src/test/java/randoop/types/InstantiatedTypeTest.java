@@ -94,14 +94,21 @@ public class InstantiatedTypeTest {
   private Outer<?>.ArrayParentInner<String> wildcardOwnerArrayParentInner;
 
   /**
-   * The superclass of {@code Outer<?>.ArrayParentInner<String>}, which substitutes the wildcard for
-   * {@code T} in {@code ArrayParent<T[]>}, can be computed before capture conversion. The
-   * superclass of {@code Outer<String>.ArrayParentInner<Integer>} is {@code ArrayParent<String[]>}.
+   * The superclass of {@code Outer<?>.ArrayParentInner<String>} can be computed, although the
+   * wildcard cannot be substituted for {@code T} in {@code ArrayParent<T[]>}: the component type of
+   * the type argument of the superclass is a type variable, not the wildcard. The superclass of
+   * {@code Outer<String>.ArrayParentInner<Integer>} is {@code ArrayParent<String[]>}.
    */
   @Test
   public void superclassOfWildcardOwnerWithArrayTest() throws NoSuchFieldException {
     ClassOrInterfaceType wildcardOwner = ownFieldType("wildcardOwnerArrayParentInner");
-    assertTrue(wildcardOwner.getSuperclass().runtimeClassIs(ArrayParent.class));
+    ClassOrInterfaceType wildcardSuperclass = wildcardOwner.getSuperclass();
+    assertTrue(wildcardSuperclass.runtimeClassIs(ArrayParent.class));
+    ReferenceType superclassArgument =
+        ((ReferenceArgument) wildcardSuperclass.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(superclassArgument.isArray());
+    Type componentType = ((ArrayType) superclassArgument).getComponentType();
+    assertTrue(componentType.isReferenceType() && ((ReferenceType) componentType).isVariable());
 
     GenericClassType inner =
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.ArrayParentInner.class);
