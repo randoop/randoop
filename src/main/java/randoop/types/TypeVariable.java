@@ -767,7 +767,7 @@ public abstract class TypeVariable extends ParameterType {
     ClassOrInterfaceType enclosing1 = getComparedEnclosingType(classType1);
     ClassOrInterfaceType enclosing2 = getComparedEnclosingType(classType2);
     if (enclosing1 == null || enclosing2 == null) {
-      if (enclosing1 != enclosing2) {
+      if (enclosing1 != null || enclosing2 != null) {
         return false;
       }
     } else if (!areIdentical(enclosing1, enclosing2)) {
