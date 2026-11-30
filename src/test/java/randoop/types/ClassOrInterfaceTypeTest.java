@@ -205,6 +205,22 @@ public class ClassOrInterfaceTypeTest {
     }
   }
 
+  /**
+   * A generic subclass of {@code Outer<String>.GenericInner<Integer>}.
+   *
+   * @param <X> the type parameter
+   */
+  static class GenericInnerSubclass<X> extends Outer<String>.GenericInner<Integer> {
+    /**
+     * Creates a GenericInnerSubclass.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    GenericInnerSubclass(Outer<String> outer) {
+      outer.super();
+    }
+  }
+
   /** A class that is not generic, with generic inner classes. */
   static class NonGenericOuter {
     /**
@@ -366,7 +382,7 @@ public class ClassOrInterfaceTypeTest {
     assertNull(stringInteger.getInstantiatingSubstitution(wildcardOwner));
   }
 
-  /** Methods whose return types {@link #memberOfWildcardTypeHasWildcardTest} uses. */
+  /** Methods whose return types the tests use. */
   @SuppressWarnings("unused")
   abstract static class WildcardHolder {
     abstract Outer<?> wildcardOuter();
@@ -380,6 +396,10 @@ public class ClassOrInterfaceTypeTest {
     abstract Outer<? extends Number>.ListHolderInner wildcardListHolderInner();
 
     abstract Holder<List<? extends Number>> holderOfWildcardList();
+
+    abstract Outer<String>.GenericInner<?> stringOuterWildcardGenericInner();
+
+    abstract Outer<Long>.GenericInner<?> longOuterWildcardGenericInner();
   }
 
   /**
@@ -650,6 +670,21 @@ public class ClassOrInterfaceTypeTest {
         listHolderInner.getInterfaces());
     assertFalse(
         listHolderInner.isSubtypeOfOrEqualTo(wildcardHolderReturnType("holderOfWildcardList")));
+  }
+
+  /**
+   * Tests that a generic class is a subtype of a member class with a wildcard only if the enclosing
+   * types match. {@code GenericInnerSubclass<X>} extends {@code
+   * Outer<String>.GenericInner<Integer>}, so it is a subtype of {@code
+   * Outer<String>.GenericInner<?>} but not of {@code Outer<Long>.GenericInner<?>}.
+   */
+  @Test
+  public void genericSubclassOfMemberClassWithWildcardTest() throws NoSuchMethodException {
+    ClassOrInterfaceType sub = ClassOrInterfaceType.forClass(GenericInnerSubclass.class);
+    assertTrue(
+        sub.isSubtypeOfOrEqualTo(wildcardHolderReturnType("stringOuterWildcardGenericInner")));
+    assertFalse(
+        sub.isSubtypeOfOrEqualTo(wildcardHolderReturnType("longOuterWildcardGenericInner")));
   }
 
   /** Tests that a member class has a wildcard if its enclosing type does. */
