@@ -2205,27 +2205,6 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * Asserts that the only type argument of the given type is an array whose component type is a
-   * capture variable with upper bound {@code Number}.
-   *
-   * @param type a parameterized type with one type argument
-   */
-  private static void assertCapturedNumberArrayArgument(ClassOrInterfaceType type) {
-    List<TypeArgument> arguments = ((InstantiatedType) type).getTypeArguments();
-    assertEquals(1, arguments.size());
-    ReferenceType argument = ((ReferenceArgument) arguments.get(0)).getReferenceType();
-    assertTrue(argument instanceof ArrayType);
-    Type component = ((ArrayType) argument).getComponentType();
-    assertTrue(component instanceof CaptureTypeVariable);
-    ParameterBound upperBound = ((CaptureTypeVariable) component).getUpperTypeBound();
-    Substitution empty = new Substitution();
-    assertTrue(upperBound.isUpperBound(ReferenceType.forClass(Integer.class), empty));
-    assertTrue(upperBound.isUpperBound(ReferenceType.forClass(Number.class), empty));
-    assertFalse(upperBound.isUpperBound(JavaTypes.STRING_TYPE, empty));
-    assertFalse(upperBound.isUpperBound(JavaTypes.OBJECT_TYPE, empty));
-  }
-
-  /**
    * A generic class.
    *
    * @param <T> the type parameter
@@ -2490,5 +2469,63 @@ public class ClassOrInterfaceTypeTest {
     // SelfReferringInterface<? super SelfReferringClass>
     ReferenceType target = ((ReferenceArgument) iface.getTypeArguments().get(0)).getReferenceType();
     assertTrue(Subtyping.isSubtypeOrEqual(type, target));
+  }
+
+  /**
+   * A generic class with a member class that declares no type parameters.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings("ClassCanBeStatic")
+  static class PlainOuter<T> {
+    /** A member class that declares no type parameters. */
+    class Plain {}
+  }
+
+  /**
+   * A generic class whose superclass is a member class of a parameterized type.
+   *
+   * @param <X> the type parameter
+   */
+  static class PlainChild<X> extends PlainOuter<String>.Plain {
+    /**
+     * Creates a {@code PlainChild}.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    PlainChild(PlainOuter<String> outer) {
+      outer.super();
+    }
+  }
+
+  /** Methods whose return types are used in the tests. */
+  @SuppressWarnings("unused")
+  private abstract static class PlainOuterHolder {
+    abstract PlainOuter<? extends CharSequence>.Plain charSequencePlain();
+
+    abstract PlainOuter<? extends Number>.Plain numberPlain();
+  }
+
+  /**
+   * A generic class type, such as {@code PlainChild<X>}, is a subtype of a member class of a
+   * wildcard-parameterized type exactly when its InstantiatedType form is: its declared superclass
+   * {@code PlainOuter<String>.Plain} is a subtype of {@code PlainOuter<? extends
+   * CharSequence>.Plain} but not of {@code PlainOuter<? extends Number>.Plain}.
+   */
+  @Test
+  public void testGenericClassSubtypeOfMemberOfWildcardType() throws NoSuchMethodException {
+    ReferenceType charSequencePlain =
+        ReferenceType.forType(
+            PlainOuterHolder.class.getDeclaredMethod("charSequencePlain").getGenericReturnType());
+    ReferenceType numberPlain =
+        ReferenceType.forType(
+            PlainOuterHolder.class.getDeclaredMethod("numberPlain").getGenericReturnType());
+    GenericClassType child = (GenericClassType) ClassOrInterfaceType.forClass(PlainChild.class);
+    InstantiatedType instantiatedChild = child.toInstantiatedType();
+
+    assertTrue(child.isSubtypeOfOrEqualTo(charSequencePlain));
+    assertTrue(instantiatedChild.isSubtypeOfOrEqualTo(charSequencePlain));
+    assertFalse(child.isSubtypeOfOrEqualTo(numberPlain));
+    assertFalse(instantiatedChild.isSubtypeOfOrEqualTo(numberPlain));
   }
 }

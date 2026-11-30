@@ -143,7 +143,9 @@ public class TypeInstantiator {
         // make()` with `fixed` mapping U to String, Maker<Integer> is rejected and Maker<String>
         // can be chosen.  The mappings of `fixed` do not change `operation`, to which `fixed` has
         // already been applied.
-        substitution = selectSubstitution(declaringType, matchingInputTypes(declaringType), fixed);
+        substitution =
+            selectSubstitution(
+                declaringType, matchingInputTypes(declaringType), Collections.emptyMap(), fixed);
       }
       if (debug) {
         Log.logPrintf("instantiate(%s), substitution=%s%n", operation, substitution);
@@ -253,6 +255,11 @@ public class TypeInstantiator {
       }
       TypedClassOperation withReceiver = operation.substitute(classSubstitution);
       if (!withReceiver.isGeneric() && !withReceiver.hasWildcardTypes()) {
+        // The receiver type instantiates every type variable of the operation, as Box<String> does
+        // for Box<U>.values(), which returns List<U>.
+        if (goalType.isAssignableFrom(withReceiver.getOutputType())) {
+          return withReceiver;
+        }
         continue;
       }
       result = instantiateForGoal(withReceiver, goalType);
@@ -512,12 +519,18 @@ public class TypeInstantiator {
    * @param type the generic type for which an instantiation is to be found
    * @param matches existing types that instantiate {@code type}, such as the result of {@link
    *     #matchingInputTypes}; this method side-effects the list
+   * @param wildcardMatches a map from each element of {@code matches} that has a wildcard type
+   *     argument to the substitution with which it matches {@code type} before capture conversion,
+   *     as computed by {@link #wildcardInputTypesMatching}
    * @param substitution the substitution to extend
    * @return {@code substitution} extended by instantiating {@code type}'s type parameters to
    *     existing types; null if no such substitution exists
    */
   private static @Nullable Substitution selectSubstitution(
-      ReferenceType type, List<ReferenceType> matches, Substitution substitution) {
+      ReferenceType type,
+      List<ReferenceType> matches,
+      Map<ReferenceType, Substitution> wildcardMatches,
+      Substitution substitution) {
     // Unify with the pattern to which the substitution is applied, so that unification uses the
     // types that the substitution already chose.  For example, for `<T extends Number> void
     // m(List<T>, Comparator<? super T>)`, once T is Integer, Comparator<Comparable<Integer>>
@@ -531,6 +544,13 @@ public class TypeInstantiator {
       ReferenceType selectedType = matches.get(selectedIndex);
       Substitution selected =
           withOriginalKeys(selectedType.getInstantiatingSubstitution(pattern), typeParameters);
+      if (selected == null) {
+        // An input type that has a wildcard, such as Comparator<? super String>, instantiates no
+        // pattern that has a capture variable.  Use the substitution with which it matched the
+        // parameter type before capture conversion; see wildcardInputTypesMatching.
+        Substitution wildcardMatch = wildcardMatches.get(selectedType);
+        selected = withOriginalKeys(wildcardMatch, typeParameters);
+      }
       // A match can conflict with the substitution, for example if it binds a capture variable
       // that the substitution already maps to a different type, or for an enclosing type:  for
       // parameters List<U> and Outer<U>.Inner, U might already be String while the selected type
@@ -585,7 +605,8 @@ public class TypeInstantiator {
    * @return a substitution instantiating the given type as an existing type; null if no such type
    */
   private @Nullable Substitution selectSubstitution(ClassOrInterfaceType type) {
-    return selectSubstitution(type, matchingInputTypes(type), new Substitution());
+    return selectSubstitution(
+        type, matchingInputTypes(type), Collections.emptyMap(), new Substitution());
   }
 
   /**
@@ -832,6 +853,9 @@ public class TypeInstantiator {
             // parameters of its own, such as Outer<E>.Inner, it is a NonParameterizedType.
             // TODO: This seems redundant with isInstantiationOf.  Should they be combined?
             List<ReferenceType> matches = matchingInputTypes((ClassOrInterfaceType) paramType);
+            // A map from each input type that has a wildcard and matches the parameter type before
+            // capture conversion, to the substitution with which it matches.
+            Map<ReferenceType, Substitution> wildcardMatches = Collections.emptyMap();
             if (origParamType.hasCaptureVariable()) {
               // The parameter type before capture conversion, with the substitution so far applied
               // to it.  Applying the substitution keeps the inference from a wildcard input type
@@ -843,8 +867,8 @@ public class TypeInstantiator {
                       .substitute(substitution);
               // Also match input types with a wildcard, which match the parameter type before
               // capture conversion.
-              for (ReferenceType wildcardMatch :
-                  wildcardInputTypesMatching(uncapturedParamType).keySet()) {
+              wildcardMatches = wildcardInputTypesMatching(uncapturedParamType);
+              for (ReferenceType wildcardMatch : wildcardMatches.keySet()) {
                 if (!matches.contains(wildcardMatch)) {
                   matches.add(wildcardMatch);
                 }
@@ -858,7 +882,8 @@ public class TypeInstantiator {
               break;
             }
             Substitution extended =
-                selectSubstitution((ReferenceType) origParamType, matches, substitution);
+                selectSubstitution(
+                    (ReferenceType) origParamType, matches, wildcardMatches, substitution);
             if (extended == null) {
               if (Log.isLoggingOn()) {
                 failure =
@@ -1073,8 +1098,10 @@ public class TypeInstantiator {
       // The bounds of an instantiated type variable can mention several uninstantiated ones, as
       // for `<K, V, M extends Map<K, V>>` when M is HashMap<Key, Value>.  Then the related types of
       // its type, such as Key and Value, are also candidates, for each of them.  They cannot be
-      // checked against the bounds until all of those type variables are chosen;
-      // selectSubstitutionSatisfyingBounds checks the complete combinations.
+      // checked against the bounds of the instantiated type variable until all of those type
+      // variables are chosen; selectSubstitutionSatisfyingBounds checks the complete combinations.
+      // Each must satisfy the bounds of `parameter` itself, as candidateTypes checks, so that
+      // types that cannot be chosen do not enlarge the combinations.
       for (TypeVariable variable :
           mentioningVariables.getOrDefault(parameter, Collections.emptyList())) {
         if (constrained.contains(variable)) {
@@ -1082,7 +1109,7 @@ public class TypeInstantiator {
         }
         ReferenceType type = substitution.get(variable);
         if (type != null && !type.isGeneric()) {
-          for (ReferenceType related : relatedTypes(type)) {
+          for (ReferenceType related : candidateTypes(parameter, relatedTypes(type))) {
             if (!candidates.contains(related)) {
               candidates.add(related);
             }

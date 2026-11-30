@@ -57,7 +57,7 @@ class IntersectionTypeBound extends ParameterBound {
    */
   @Override
   public List<ParameterBound> getMembers() {
-    return boundList;
+    return getBounds();
   }
 
   // XXX could be relaxed: only require that the first argument be first, if it is a class (rest can

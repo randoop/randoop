@@ -804,7 +804,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (!this.isRawtype()
         && otherType instanceof NonParameterizedType
         && otherType.isParameterized()) {
-      return Subtyping.isSubtypeOrEqual(this, (ReferenceType) otherType);
+      // The supertypes of a generic class type are erased, so use its InstantiatedType form,
+      // whose supertypes are those that the class declares:  for `Child<X> extends
+      // Outer<String>.Plain`, the superclass is Outer<String>.Plain, not Outer<T>.Plain.
+      ReferenceType subtype =
+          this instanceof GenericClassType ? ((GenericClassType) this).toInstantiatedType() : this;
+      return Subtyping.isSubtypeOrEqual(subtype, (ReferenceType) otherType);
     }
     ClassOrInterfaceType otherRefType = (ClassOrInterfaceType) otherType;
     if (otherRefType.isInterface()) {

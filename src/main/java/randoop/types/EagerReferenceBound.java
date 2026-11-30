@@ -244,8 +244,9 @@ class EagerReferenceBound extends ReferenceBound {
       }
       // As for an InstantiatedType above, a type variable in the bound that is fixed, such as a
       // type parameter of an enclosing class, stands for itself, so the comparison below, which
-      // would treat it as an unknown, does not apply.
-      if (subst.instantiatesTypeParameters()
+      // would treat it as an unknown, does not apply.  So does a type variable that the
+      // substitution put in the bound, as E in Outer<E>.Inner for Outer<CAP>.Inner with CAP := E.
+      if ((subst.instantiatesTypeParameters() || subst.mentionsReplacementVariable(thisBoundType))
           && hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
         return false;
       }

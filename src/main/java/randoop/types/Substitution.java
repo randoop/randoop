@@ -265,6 +265,9 @@ public class Substitution {
    * @return the entry for {@code variable}, or null if this substitution does not map it
    */
   private Map.@Nullable Entry<TypeVariable, ReferenceType> getEntry(TypeVariable variable) {
+    if (!map.containsKey(variable)) {
+      return null;
+    }
     for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
       if (entry.getKey().equals(variable)) {
         return entry;
@@ -320,9 +323,10 @@ public class Substitution {
       Set<TypeVariable> oldReplacementVariables = replacementVariables;
       // As in getReplacementVariables, the cache is not kept for a replacement that contains a
       // capture variable, whose bounds can change.
-      if (oldReplacementVariables != null && !argument.hasCaptureVariable()) {
+      List<TypeVariable> argumentVariables = argument.getTypeParameters();
+      if (oldReplacementVariables != null && !hasCaptureVariable(argumentVariables)) {
         Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
-        newReplacementVariables.addAll(argument.getTypeParameters());
+        newReplacementVariables.addAll(argumentVariables);
         result.replacementVariables = newReplacementVariables;
       }
       Set<GenericDeclaration> oldInstantiatedDeclarations = instantiatedDeclarations;
@@ -466,9 +470,9 @@ public class Substitution {
       boolean cacheable = true;
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         if (!isIdentityEntry(entry.getKey(), entry.getValue())) {
-          ReferenceType replacement = entry.getValue();
-          result.addAll(replacement.getTypeParameters());
-          if (replacement.hasCaptureVariable()) {
+          List<TypeVariable> variables = entry.getValue().getTypeParameters();
+          result.addAll(variables);
+          if (hasCaptureVariable(variables)) {
             cacheable = false;
           }
         }
@@ -478,6 +482,24 @@ public class Substitution {
       }
     }
     return result;
+  }
+
+  /**
+   * Returns true if one of the given type variables is a capture variable. Unlike {@link
+   * randoop.types.Type#hasCaptureVariable()}, this examines the result of {@code
+   * getTypeParameters()}, which includes a capture variable in the component type of an array type
+   * argument, as in {@code List<CAP[]>}.
+   *
+   * @param variables the type variables that occur in a type, from {@code getTypeParameters()}
+   * @return true if one of {@code variables} is a capture variable
+   */
+  private static boolean hasCaptureVariable(List<TypeVariable> variables) {
+    for (TypeVariable variable : variables) {
+      if (variable instanceof CaptureTypeVariable) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
