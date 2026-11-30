@@ -794,8 +794,8 @@ public class TypeInstantiatorTest {
   /**
    * Tests instantiating a static generic method of a generic class whose return type is not a
    * parameterized type. {@code Holder.size(List<S>)} and {@code Holder.first(List<S>)} are
-   * instantiated with {@code S} as {@code String}, whether or not the pool can produce a {@code
-   * Holder<...>}.
+   * instantiated with {@code S} as {@code String}, both when no input type is an instantiation of
+   * {@code Holder} and when one is (such as {@code Holder<String>}).
    */
   @Test
   public void testStaticMethodOfGenericClass()
