@@ -432,9 +432,7 @@ public abstract class TypeVariable extends ParameterType {
     }
     ReferenceType replacement =
         boundVariable == null ? null : boundVariable.getSubstitutedType(substitution);
-    if (replacement != null
-        && replacement.isVariable()
-        && !substitution.isUnknown(replacement)) {
+    if (replacement != null && replacement.isVariable() && !substitution.isUnknown(replacement)) {
       return isUpperBound
           ? Subtyping.isSubtypeOrEqual(otherType, replacement, substitution)
           : Subtyping.isSubtypeOrEqual(replacement, otherType, substitution);

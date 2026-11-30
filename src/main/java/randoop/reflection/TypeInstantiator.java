@@ -212,8 +212,7 @@ public class TypeInstantiator {
    * makes the output type equal to a {@code goalType} that has a wildcard, such as {@code Outer<?
    * extends Number>.Inner}, this method instantiates {@code operation} as {@link
    * #instantiate(TypedClassOperation)} does and checks that the result is assignable. This method
-   * chooses
-   * type arguments for the remaining type parameters, such as those that occur only in the
+   * chooses type arguments for the remaining type parameters, such as those that occur only in the
    * parameter types of {@code operation}, as {@link #instantiate(TypedClassOperation)} does.
    *
    * @param operation a generic operation
