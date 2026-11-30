@@ -50,8 +50,9 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     if (cached == null) {
       cached = new GenericClassType(typeClass);
       // Set the enclosing type while holding the lock, before the cache makes this object visible
-      // to other threads.  The chain of enclosing classes is finite and acyclic, so this
-      // terminates.
+      // to other threads, so that every caller receives a complete declaration, whose type
+      // parameters include those of the enclosing classes.  The chain of enclosing classes is
+      // finite and acyclic, so this terminates.
       Class<?> enclosingClass = typeClass.getEnclosingClass();
       if (enclosingClass != null) {
         cached.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);

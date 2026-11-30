@@ -34,8 +34,9 @@ public class Substitution {
 
   /**
    * The type variables that occur in a type that this substitution maps a different type variable
-   * to; null if not yet computed. Use {@link #getReplacementVariables()} instead of reading this
-   * field.
+   * to; null if not yet computed, or if they can change because they include a capture variable
+   * whose bounds are incomplete (see {@link CaptureTypeVariable#isConverted()}). Use {@link
+   * #getReplacementVariables()} instead of reading this field.
    */
   private @Nullable Set<TypeVariable> replacementVariables = null;
 
@@ -137,8 +138,10 @@ public class Substitution {
    * Two substitutions are consistent if their type variables are disjoint or, if they both map the
    * same type variable, they map it to the same type. Types that are equal but contain copies of a
    * type variable with different bounds are not the same; see {@link
-   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}. This is the test for whether this
-   * substitution can be extended by the other substitution using {@link #extend(Substitution)}.
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}. Nor are a mapping of a type variable
+   * to itself and a mapping of a copy of it, with other bounds, to it: the former leaves the copy
+   * unchanged, and the latter replaces it. This is the test for whether this substitution can be
+   * extended by the other substitution using {@link #extend(Substitution)}.
    *
    * @param substitution the other substitution to check for consistency with this substitution
    * @return true if the substitutions are consistent, false otherwise
@@ -306,7 +309,9 @@ public class Substitution {
       if (oldReplacementVariables != null) {
         Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
         newReplacementVariables.addAll(argument.getTypeParameters());
-        result.replacementVariables = newReplacementVariables;
+        if (areConverted(newReplacementVariables)) {
+          result.replacementVariables = newReplacementVariables;
+        }
       }
       Set<GenericDeclaration> oldInstantiatedDeclarations = instantiatedDeclarations;
       if (oldInstantiatedDeclarations != null) {
@@ -402,9 +407,29 @@ public class Substitution {
           result.addAll(entry.getValue().getTypeParameters());
         }
       }
-      replacementVariables = result;
+      if (areConverted(result)) {
+        replacementVariables = result;
+      }
     }
     return result;
+  }
+
+  /**
+   * Returns true if no capture variable among the given type variables has incomplete bounds. The
+   * bounds of such a capture variable can still change, which can change the type variables that
+   * occur in a type that contains it.
+   *
+   * @param variables type variables
+   * @return true if each capture variable in {@code variables} has complete bounds
+   */
+  private static boolean areConverted(Collection<TypeVariable> variables) {
+    for (TypeVariable variable : variables) {
+      if (variable instanceof CaptureTypeVariable
+          && !((CaptureTypeVariable) variable).isConverted()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -431,7 +456,10 @@ public class Substitution {
   /**
    * Returns a substitution that is like this one, but that maps the given type variable to the
    * given type, replacing any mapping of it in this substitution. Returns this substitution if it
-   * already maps the type variable to that type.
+   * already maps the type variable to that type, and if it maps the type variable to itself (as
+   * determined by {@link #mapsToItself}) exactly when {@code type} is {@code variable}. The key of
+   * an existing entry can be a copy of {@code variable} with other bounds, so the latter condition
+   * can fail even if the former holds.
    *
    * @param variable a type variable
    * @param type the type to map {@code variable} to

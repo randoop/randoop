@@ -128,9 +128,10 @@ class LazyReferenceBound extends EagerReferenceBound {
   public boolean isLowerBound(Type argType, Substitution substitution) {
     TypeVariable unknown = getUnknownTypeVariable(argType, substitution);
     if (unknown != null) {
-      // The unknown type variable can be argType itself.  Its bounds are checked with the mappings
-      // of the substitution, because they can mention type variables that it instantiates.
-      return unknown.canBeInstantiatedBy((ReferenceType) argType, substitution);
+      // The unknown type variable can be argType itself, or its upper bound.  Its bounds are
+      // checked with the mappings of the substitution, because they can mention type variables
+      // that it instantiates.
+      return unknown.canBeSubtypeOf((ReferenceType) argType, substitution);
     }
     return super.isLowerBound(argType, substitution);
   }
@@ -167,11 +168,13 @@ class LazyReferenceBound extends EagerReferenceBound {
    * For an upper bound, it also treats {@code argType} as within this bound if a supertype of
    * {@code argType} can instantiate the type variable, or if {@code argType} is a subtype of the
    * lower bound of the type variable; see {@link TypeVariable#canBeSupertypeOf}. For a lower bound,
-   * {@link EagerReferenceBound} instead compares {@code argType} with the upper bound of the type
-   * variable, so the two classes can differ. For example, for a type variable {@code U extends
-   * Integer} as a lower bound, {@link EagerReferenceBound} accepts {@code Number}, because {@code
-   * Integer} is a subtype of {@code Number}, but this class does not, because {@code U} cannot be
-   * {@code Number}.
+   * it also treats {@code argType} as within this bound if the upper bound of the type variable is
+   * a subtype of {@code argType}; see {@link TypeVariable#canBeSubtypeOf}. For a lower bound,
+   * {@link EagerReferenceBound} instead compares {@code argType} only with the upper bound of the
+   * type variable, so the two classes can differ. For example, for a type variable {@code U extends
+   * Number} as a lower bound, {@link EagerReferenceBound} does not accept {@code Integer}, because
+   * {@code Number} is not a subtype of {@code Integer}, but this class does, because {@code U} can
+   * be {@code Integer}.
    *
    * @param argType a type to compare with this bound
    * @param substitution a type substitution
@@ -184,43 +187,5 @@ class LazyReferenceBound extends EagerReferenceBound {
     }
     ReferenceType boundType = getBoundType().substitute(substitution);
     return boundType.isVariable() ? (TypeVariable) boundType : null;
-  }
-
-  /**
-   * {@inheritDoc}
-   *
-   * <p>If the type of this bound is a capture variable, compares {@code lowerBound} with it as an
-   * {@link EagerReferenceBound} would, which accounts for the lower bound of the capture variable,
-   * as for a capture of {@code ? super String}. Otherwise, returns true only if {@code lowerBound}
-   * is the null type; or, after the substitution is applied to it, is the type of this bound,
-   * including the enclosing types of member classes (see {@link
-   * Subtyping#isIdentical(ReferenceType, ReferenceType)}); or is a subtype of the type of this
-   * bound, with each type variable standing for itself, as {@code ArrayList<T>} is of {@code
-   * List<T>} and {@code NullType[]} is of {@code T[]}; or is an intersection type that has such a
-   * subtype as a member. The type of this bound contains type variables, so it stands for every
-   * instantiation of them; a type such as {@code List<String>} is not a subtype of each
-   * instantiation of {@code List<T>}, but {@code List<T>} itself is.
-   */
-  @Override
-  boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
-    if (getBoundType() instanceof CaptureTypeVariable) {
-      return super.hasLowerBound(lowerBound, substitution);
-    }
-    if (lowerBound.isNullType(substitution)) {
-      return true;
-    }
-    // Compare enclosing types too:  GenericOuter<Integer>.GenericInner<U> is not
-    // GenericOuter<Number>.GenericInner<U>.
-    if (lowerBound instanceof ReferenceBound
-        && Subtyping.isIdentical(
-            ((ReferenceBound) lowerBound).getBoundType().substitute(substitution),
-            getBoundType())) {
-      return true;
-    }
-    // Each type variable stands for itself, so that ArrayList<T> is a subtype of List<T> but
-    // List<String> is not.  The null type is a subtype of every reference type, including a type
-    // variable, so array covariance makes, for example, `NullType[]` a subtype of `T[]`.  An
-    // intersection, such as `Number & Comparable<T>`, is a subtype if any member is.
-    return isSubtypeOfFixed(lowerBound.substitute(substitution), getBoundType());
   }
 }

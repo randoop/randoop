@@ -143,10 +143,11 @@ public class LazyParameterBoundTest {
   @Test
   public void testDeclarationFormOwnerOfNonGenericMemberKeepsSubstitutedCopy() {
     TypeVariable a = GenericClassType.forClass(DeclarationOwner.class).getTypeParameters().get(0);
-    TypeVariable t =
-        TypeVariable.forType(DeclarationOwner.PlainHolder.class.getTypeParameters()[0]);
-    ParameterBound bound = t.getUpperTypeBound();
-    assertTrue(bound instanceof LazyParameterBound);
+    // The upper bound of T mentions only A, which is not recursive, so it is eager.  Construct a
+    // lazy bound directly.
+    ParameterBound bound =
+        new LazyParameterBound(
+            DeclarationOwner.PlainHolder.class.getTypeParameters()[0].getBounds()[0]);
     TypeVariable aCopy =
         a.createCopyWithBounds(
             a.getLowerTypeBound(), new EagerReferenceBound(ReferenceType.forClass(Number.class)));
@@ -192,6 +193,55 @@ public class LazyParameterBoundTest {
     ReferenceType ownerArgument =
         ((ReferenceArgument) owner.getTypeArguments().get(0)).getReferenceType();
     assertTrue(TypeVariable.areIdentical(aCopy, ownerArgument));
+  }
+
+  /**
+   * A generic class whose second type parameter's bound mentions the first, with a member class
+   * that has no type parameters of its own.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter, bounded by {@code List<A>}
+   */
+  static class BoundedDeclarationOwner<A, B extends List<A>> {
+    /** A member class with no type parameters of its own. */
+    class Plain {}
+
+    /**
+     * A member class whose type parameter's bound is {@code Map<T, BoundedDeclarationOwner<A,
+     * B>.Plain>}.
+     *
+     * @param <T> the type parameter
+     */
+    class Holder<T extends Map<T, Plain>> {}
+  }
+
+  /**
+   * Substituting into a declaration-form owner of a member class that has no type parameters of its
+   * own also substitutes into the bounds of the type parameters of the owner that the substitution
+   * does not map: substituting {@code String} for {@code A} in {@code BoundedDeclarationOwner<A,
+   * B>.Plain} gives {@code B} the bound {@code List<String>}.
+   */
+  @Test
+  public void testDeclarationFormOwnerOfNonGenericMemberSubstitutesBounds() {
+    TypeVariable a = TypeVariable.forType(BoundedDeclarationOwner.class.getTypeParameters()[0]);
+    TypeVariable t =
+        TypeVariable.forType(BoundedDeclarationOwner.Holder.class.getTypeParameters()[0]);
+    ParameterBound bound = t.getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    ParameterBound substituted = bound.substitute(new Substitution(a, JavaTypes.STRING_TYPE));
+    InstantiatedType map = (InstantiatedType) ((ReferenceBound) substituted).getBoundType();
+    ClassOrInterfaceType plain =
+        (ClassOrInterfaceType)
+            ((ReferenceArgument) map.getTypeArguments().get(1)).getReferenceType();
+    ClassOrInterfaceType owner = plain.enclosingType;
+    assertTrue(owner != null);
+    List<TypeArgument> ownerArguments = owner.getTypeArguments();
+    assertEquals(
+        JavaTypes.STRING_TYPE, ((ReferenceArgument) ownerArguments.get(0)).getReferenceType());
+    TypeVariable b = (TypeVariable) ((ReferenceArgument) ownerArguments.get(1)).getReferenceType();
+    assertEquals(
+        JDKTypes.LIST_TYPE.instantiate(JavaTypes.STRING_TYPE),
+        ((ReferenceBound) b.getUpperTypeBound()).getBoundType());
   }
 
   @Test
@@ -254,8 +304,9 @@ public class LazyParameterBoundTest {
   @Test
   public void testNullTypeCannotInstantiateArrayComponentBound() {
     TypeVariable t = GenericClassType.forClass(ArrayArgumentBound.class).getTypeParameters().get(0);
-    // The null type is not a subtype of the parameterized type List<NullType[]>, just as it is not
-    // a subtype of List<NullType> for a bound such as T extends List<T>.
+    // The null type is a subtype of List<NullType[]>, as of every reference type.  But the bound
+    // check accepts, for a parameterized bound such as List<NullType[]>, only a class or interface
+    // type that has a matching supertype, as it does for a bound such as T extends List<T>.
     assertFalse(t.canBeInstantiatedBy(JavaTypes.NULL_TYPE));
   }
 
@@ -299,7 +350,8 @@ public class LazyParameterBoundTest {
             .instantiate(JavaTypes.STRING_TYPE, ArrayType.ofComponentType(JavaTypes.NULL_TYPE)),
         ((ReferenceBound) bound.substitute(nullSubstitution)).getBoundType());
     // As in testNullTypeCannotInstantiateArrayComponentBound, the null type is not within the
-    // parameterized bound.  Neither comparison throws an exception.
+    // parameterized bound, because the null type is not a class or interface type, even though it
+    // is a subtype of the bound type.  Neither comparison throws an exception.
     assertFalse(bound.isUpperBound(JavaTypes.NULL_TYPE, nullSubstitution));
     assertFalse(bound.isLowerBound(JavaTypes.NULL_TYPE, nullSubstitution));
   }
@@ -331,6 +383,13 @@ public class LazyParameterBoundTest {
     ParameterBound nullBound = bound.substitute(new Substitution(v, JavaTypes.NULL_TYPE));
     assertEquals(
         u.getUpperTypeBound().substitute(new Substitution(t, JavaTypes.NULL_TYPE)), nullBound);
+    // The bound is List<? extends NullType[]>.
+    InstantiatedType nullBoundType = (InstantiatedType) ((ReferenceBound) nullBound).getBoundType();
+    WildcardArgument wildcard = (WildcardArgument) nullBoundType.getTypeArguments().get(0);
+    assertTrue(wildcard.hasUpperBound());
+    assertEquals(
+        ArrayType.ofComponentType(JavaTypes.NULL_TYPE),
+        ((ReferenceBound) wildcard.getTypeBound()).getBoundType());
     ParameterBound stringBound = bound.substitute(new Substitution(v, JavaTypes.STRING_TYPE));
     assertEquals(
         u.getUpperTypeBound().substitute(new Substitution(t, JavaTypes.STRING_TYPE)), stringBound);
@@ -348,6 +407,37 @@ public class LazyParameterBoundTest {
   @SuppressWarnings("serial")
   static class ConcreteArrayArgumentList
       extends ArrayList<Map<ConcreteArrayArgumentList, String[]>[]> {}
+
+  /**
+   * A type parameter whose bound has a wildcard bounded below by a type parameter with a recursive
+   * bound that mentions another type parameter.
+   *
+   * @param <T> a type parameter
+   * @param <U> a type parameter bounded by {@code Map<T, U>}
+   * @param <W> a type parameter bounded by {@code List<? super U>}
+   */
+  static class LowerWildcardOfRecursiveBound<T, U extends Map<T, U>, W extends List<? super U>> {}
+
+  @Test
+  public void testSubstituteIntoLowerWildcardVariable() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(LowerWildcardOfRecursiveBound.class).getTypeParameters();
+    TypeVariable t = parameters.get(0);
+    TypeVariable u = parameters.get(1);
+    TypeVariable w = parameters.get(2);
+    ParameterBound bound =
+        w.getUpperTypeBound().substitute(new Substitution(t, JavaTypes.STRING_TYPE));
+    InstantiatedType boundType = (InstantiatedType) ((ReferenceBound) bound).getBoundType();
+    WildcardArgument wildcard = (WildcardArgument) boundType.getTypeArguments().get(0);
+    assertFalse(wildcard.hasUpperBound());
+    // The bound of U in the wildcard is Map<String, U>.
+    TypeVariable substitutedU =
+        (TypeVariable) ((ReferenceBound) wildcard.getTypeBound()).getBoundType();
+    assertEquals(u, substitutedU);
+    assertEquals(
+        GenericClassType.forClass(Map.class).instantiate(JavaTypes.STRING_TYPE, u),
+        ((ReferenceBound) substitutedU.getUpperTypeBound()).getBoundType());
+  }
 
   @Test
   public void testConcreteArrayTypeArgument() {

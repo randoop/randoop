@@ -46,6 +46,8 @@ public class GenericMemberClassOfParameterizedTypeTest {
     abstract Outer<? super Integer>.Middle<Integer> wildcardOwnerMiddle();
 
     abstract Outer<String>.Middle<?> wildcardArgumentMiddle();
+
+    abstract Outer<Number>.Middle<Integer> concreteMiddle();
   }
 
   /**
@@ -64,6 +66,11 @@ public class GenericMemberClassOfParameterizedTypeTest {
         Type.forType(TypeHolder.class.getDeclaredMethod(methodName).getGenericReturnType());
   }
 
+  /**
+   * The superclass of {@code Outer<? extends Number>.Inner<String>} is computed from the capture
+   * conversion of the enclosing type: it is {@code ArrayList<CAP[]>}, where {@code CAP} is the
+   * capture of {@code ? extends Number}, not a wildcard and not {@link Outer}'s type parameter.
+   */
   @Test
   public void testSuperclassOfMemberOfWildcardOwner() throws NoSuchMethodException {
     InstantiatedType inner = returnType("wildcardOwnerInner");
@@ -101,5 +108,18 @@ public class GenericMemberClassOfParameterizedTypeTest {
         ((CaptureTypeVariable) argument)
             .getUpperTypeBound()
             .isSubtypeOfOrEqualTo(new EagerReferenceBound(JavaTypes.STRING_TYPE)));
+  }
+
+  @Test
+  public void testTypeSubstitutionOfMemberOfParameterizedType() throws NoSuchMethodException {
+    InstantiatedType middle = returnType("concreteMiddle");
+    Substitution substitution = middle.getTypeSubstitution();
+    // The substitution maps the type parameters of both Middle and its enclosing class Outer.
+    assertEquals(
+        ClassOrInterfaceType.forClass(Integer.class),
+        substitution.get(TypeVariable.forType(Outer.Middle.class.getTypeParameters()[0])));
+    assertEquals(
+        ClassOrInterfaceType.forClass(Number.class),
+        substitution.get(TypeVariable.forType(Outer.class.getTypeParameters()[0])));
   }
 }

@@ -22,6 +22,8 @@ import static randoop.types.ExampleClassesForTests.H;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -325,6 +327,85 @@ public class ParameterizedTypeTest {
     }
   }
 
+  /** A field whose type is a list of lists of integers. */
+  @SuppressWarnings("unused")
+  private static List<List<Integer>> listOfIntegerLists;
+
+  /** A field whose type is a list of lists of strings. */
+  @SuppressWarnings("unused")
+  private static List<List<String>> listOfStringLists;
+
+  /** A field whose type is a collection of numbers. */
+  @SuppressWarnings("unused")
+  private static Collection<? extends Number> numberCollection;
+
+  /** A field whose type is a list of collections of numbers. */
+  @SuppressWarnings("unused")
+  private static List<? extends Collection<? extends Number>> listOfNumberCollections;
+
+  /** A field whose type is a collection of supertypes of integers. */
+  @SuppressWarnings("unused")
+  private static Collection<? super Integer> integerSuperCollection;
+
+  /** A field whose type is a list of unknown elements. */
+  @SuppressWarnings("unused")
+  private static List<?> unknownList;
+
+  /** A field whose type is a collection of unknown elements. */
+  @SuppressWarnings("unused")
+  private static Collection<?> unknownCollection;
+
+  /**
+   * Returns the type of the given field of this class.
+   *
+   * @param fieldName the name of a field declared in this class
+   * @return the type of the field
+   */
+  private static Type fieldType(String fieldName) {
+    try {
+      return Type.forType(ParameterizedTypeTest.class.getDeclaredField(fieldName).getGenericType());
+    } catch (NoSuchFieldException e) {
+      throw new Error(e);
+    }
+  }
+
+  /**
+   * Tests that subtyping applies type argument containment to a supertype of another class: {@code
+   * List<Integer>} is a subtype of {@code Collection<? extends Number>}.
+   */
+  @Test
+  public void testContainmentInMatchingSupertype() {
+    InstantiatedType listOfInteger =
+        GenericClassType.forClass(List.class)
+            .instantiate(ClassOrInterfaceType.forClass(Integer.class));
+    InstantiatedType listOfString =
+        GenericClassType.forClass(List.class).instantiate(JavaTypes.STRING_TYPE);
+    Type collectionOfNumbers = fieldType("numberCollection");
+    assertTrue(listOfInteger.isSubtypeOfOrEqualTo(collectionOfNumbers));
+    assertFalse(listOfString.isSubtypeOfOrEqualTo(collectionOfNumbers));
+
+    Type listOfNumberCollections = fieldType("listOfNumberCollections");
+    assertTrue(fieldType("listOfIntegerLists").isSubtypeOfOrEqualTo(listOfNumberCollections));
+    assertFalse(fieldType("listOfStringLists").isSubtypeOfOrEqualTo(listOfNumberCollections));
+  }
+
+  /**
+   * Tests containment of wildcards with different kinds of bounds, in a supertype of another class:
+   * {@code ? super Integer} does not contain {@code ?}, but {@code ?} contains {@code ? super
+   * Integer}. So {@code List<?>} is not a subtype of {@code Collection<? super Integer>}, but
+   * {@code List<Integer>} is.
+   */
+  @Test
+  public void testMixedWildcardContainment() {
+    InstantiatedType listOfInteger =
+        GenericClassType.forClass(List.class)
+            .instantiate(ClassOrInterfaceType.forClass(Integer.class));
+    Type integerSuperCollection = fieldType("integerSuperCollection");
+    assertTrue(listOfInteger.isSubtypeOfOrEqualTo(integerSuperCollection));
+    assertFalse(fieldType("unknownList").isSubtypeOfOrEqualTo(integerSuperCollection));
+    assertTrue(integerSuperCollection.isSubtypeOfOrEqualTo(fieldType("unknownCollection")));
+  }
+
   /**
    * A class with a field whose type has the same type variable as both type arguments.
    *
@@ -410,10 +491,6 @@ public class ParameterizedTypeTest {
   @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private List<List<?>> listOfUnboundedLists;
 
-  /** A field of type {@code List<List<String>>}. */
-  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
-  private List<List<String>> listOfStringLists;
-
   /** A field of type {@code List<? extends List<? super String>>}. */
   @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private List<? extends List<? super String>> listOfSuperStringLists;
@@ -425,16 +502,6 @@ public class ParameterizedTypeTest {
   /** A field of type {@code List<? super String>}. */
   @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private List<? super String> superStringList;
-
-  /**
-   * Returns the type of the given field of this class.
-   *
-   * @param name the name of a field of this class
-   * @return the type of the field
-   */
-  private static Type fieldType(String name) throws NoSuchFieldException {
-    return Type.forType(ParameterizedTypeTest.class.getDeclaredField(name).getGenericType());
-  }
 
   /** {@code ? super String} does not contain {@code ?}, but {@code ?} contains it (JLS 4.5.1). */
   @Test
@@ -508,5 +575,47 @@ public class ParameterizedTypeTest {
     // `? extends Number` does not contain `?` or `? super String`.
     assertFalse(Subtyping.contains(extendsNumber, unbounded, substitution));
     assertFalse(Subtyping.contains(extendsNumber, superString, substitution));
+  }
+
+  /**
+   * A class with a field whose type has a wildcard whose bound is a type variable.
+   *
+   * @param <T> a type parameter
+   */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  static class WildcardComparator<T> {
+    /** A comparator of {@code T} or of a supertype of {@code T}. */
+    Comparator<? super T> comparator;
+  }
+
+  /** A field whose type has a wildcard whose bound is a member class. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Comparator<? super Map.Entry<String, String>> entryComparator;
+
+  /**
+   * The fully-qualified name of a type with a wildcard uses the fully-qualified name of the
+   * wildcard's bound, so a member class in the bound is written {@code Map.Entry}, not {@code
+   * Map$Entry}.
+   */
+  @Test
+  public void testWildcardBoundFqName() throws NoSuchFieldException {
+    String expected =
+        "java.util.Comparator<? super java.util.Map.Entry<java.lang.String,java.lang.String>>";
+
+    Type entryComparatorType =
+        Type.forType(
+            ParameterizedTypeTest.class.getDeclaredField("entryComparator").getGenericType());
+    assertEquals(expected, entryComparatorType.getFqName());
+
+    // Comparator<? super T>, with T instantiated as Map.Entry<String, String>.
+    ReferenceType genericComparatorType =
+        (ReferenceType)
+            Type.forType(WildcardComparator.class.getDeclaredField("comparator").getGenericType());
+    InstantiatedType entryType =
+        GenericClassType.forClass(Map.Entry.class)
+            .instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    Substitution substitution =
+        new Substitution(genericComparatorType.getTypeParameters(), entryType);
+    assertEquals(expected, genericComparatorType.substitute(substitution).getFqName());
   }
 }
