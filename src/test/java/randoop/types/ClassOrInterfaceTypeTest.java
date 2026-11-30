@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -1844,6 +1845,9 @@ public class ClassOrInterfaceTypeTest {
      * @param <V> the type parameter
      */
     class MemberChild<V> extends MemberBase<V> {}
+
+    /** A member class that passes the enclosing type's type parameter to its superclass. */
+    class OwnerParameterChild extends MemberBase<T> {}
   }
 
   /** Methods whose return types are used in the tests. */
@@ -1852,6 +1856,10 @@ public class ClassOrInterfaceTypeTest {
     abstract MemberOwner<? extends Number>.MemberChild<String> wildcardOwnerChild();
 
     abstract MemberOwner<Integer>.MemberChild<String> integerOwnerChild();
+
+    abstract MemberOwner<? extends Number>.OwnerParameterChild wildcardOwnerParameterChild();
+
+    abstract MemberOwner<Integer>.OwnerParameterChild integerOwnerParameterChild();
   }
 
   /**
@@ -1890,5 +1898,21 @@ public class ClassOrInterfaceTypeTest {
     assertNotNull(integerOwner);
     assertEquals(ReferenceType.forClass(Integer.class), integerOwner.get(t));
     assertEquals(JavaTypes.STRING_TYPE, integerOwner.get(u));
+
+    // The superclass MemberBase<T> binds both T and U to the capture of the enclosing type's
+    // wildcard.
+    Substitution wildcardOwnerParameter =
+        memberOwnerHolderReturnType("wildcardOwnerParameterChild")
+            .getInstantiatingSubstitution(base);
+    assertNotNull(wildcardOwnerParameter);
+    assertTrue(wildcardOwnerParameter.get(t) instanceof CaptureTypeVariable);
+    assertSame(wildcardOwnerParameter.get(t), wildcardOwnerParameter.get(u));
+
+    Substitution integerOwnerParameter =
+        memberOwnerHolderReturnType("integerOwnerParameterChild")
+            .getInstantiatingSubstitution(base);
+    assertNotNull(integerOwnerParameter);
+    assertEquals(ReferenceType.forClass(Integer.class), integerOwnerParameter.get(t));
+    assertEquals(ReferenceType.forClass(Integer.class), integerOwnerParameter.get(u));
   }
 }
