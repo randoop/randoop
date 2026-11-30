@@ -137,8 +137,10 @@ public class Substitution {
    * Two substitutions are consistent if their type variables are disjoint or, if they both map the
    * same type variable, they map it to the same type. Types that are equal but contain copies of a
    * type variable with different bounds are not the same; see {@link
-   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}. This is the test for whether this
-   * substitution can be extended by the other substitution using {@link #extend(Substitution)}.
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}. Nor are a mapping of a type variable
+   * to itself and a mapping of a copy of it, with other bounds, to it: the former leaves the copy
+   * unchanged, and the latter replaces it. This is the test for whether this substitution can be
+   * extended by the other substitution using {@link #extend(Substitution)}.
    *
    * @param substitution the other substitution to check for consistency with this substitution
    * @return true if the substitutions are consistent, false otherwise

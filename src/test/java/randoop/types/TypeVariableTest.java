@@ -407,6 +407,21 @@ public class TypeVariableTest {
   }
 
   @Test
+  public void testCaptureOfSuperVariableInstantiatesAnotherCapture() throws NoSuchFieldException {
+    java.lang.reflect.Type fieldType =
+        SuperWildcardField.class.getDeclaredField("superU").getGenericType();
+    TypeVariable capture =
+        typeArgument(((InstantiatedType) Type.forType(fieldType)).applyCaptureConversion(), 0);
+    TypeVariable otherCapture =
+        typeArgument(((InstantiatedType) Type.forType(fieldType)).applyCaptureConversion(), 0);
+    // The lower bound of each capture variable is U, which is a lower bound of U.  U is not
+    // recursive, so the bound is eager; ReferenceBound.hasLowerBound treats eager and lazy bounds
+    // alike.
+    assertTrue(capture.getLowerTypeBound() instanceof ReferenceBound);
+    assertTrue(otherCapture.isInstantiationOf(capture));
+  }
+
+  @Test
   public void testSubstitutionOfCaptureVariableCopy() {
     TypeVariable capture = captureVariable("selfComparableWildcard");
     TypeVariable copy =
@@ -773,6 +788,133 @@ public class TypeVariableTest {
     // Mapping the type variable to itself keeps the copy's bound.
     TypeVariable result = (TypeVariable) copy.substitute(new Substitution(y, y));
     assertEquals(listOfString, ((ReferenceBound) result.getUpperTypeBound()).getBoundType());
+  }
+
+  /**
+   * A class whose type parameter {@code Z} has a bound that mentions a type parameter whose bound
+   * mentions {@code Z}, so the bound of {@code Z} is a {@link LazyParameterBound}.
+   *
+   * @param <X> the key type
+   * @param <Y> a type parameter bounded by {@code Map<X, Z>}
+   * @param <Z> a type parameter bounded by {@code List<Y>}
+   */
+  static class ListOfMapBound<X, Y extends Map<X, Z>, Z extends List<Y>> {}
+
+  @Test
+  public void testSubstitutionAppliesToBoundOfVariableMappedToItself() {
+    TypeVariable x = typeParameter(ListOfMapBound.class, 0);
+    TypeVariable y = typeParameter(ListOfMapBound.class, 1);
+    TypeVariable z = typeParameter(ListOfMapBound.class, 2);
+    assertTrue(z.getUpperTypeBound() instanceof LazyParameterBound);
+    // The substitution maps Y to itself, but it changes the bound of Y to Map<String, Z>.
+    Substitution substitution = new Substitution(Arrays.asList(x, y), JavaTypes.STRING_TYPE, y);
+    TypeVariable result = (TypeVariable) z.substitute(substitution);
+    InstantiatedType boundOfZ = (InstantiatedType) upperBoundType(result);
+    ReferenceType argument =
+        ((ReferenceArgument) boundOfZ.getTypeArguments().get(0)).getReferenceType();
+    assertEquals(y, argument);
+    InstantiatedType mapFromString =
+        GenericClassType.forClass(Map.class).instantiate(JavaTypes.STRING_TYPE, z);
+    ParameterBound boundOfArgument = ((TypeVariable) argument).getUpperTypeBound();
+    assertTrue(boundOfArgument instanceof ReferenceBound);
+    assertEquals(mapFromString, ((ReferenceBound) boundOfArgument).getBoundType());
+  }
+
+  @Test
+  public void testSubstitutionAppliesToBoundOfMappedCopy() {
+    TypeVariable x = typeParameter(ListOfMapBound.class, 0);
+    TypeVariable y = typeParameter(ListOfMapBound.class, 1);
+    TypeVariable z = typeParameter(ListOfMapBound.class, 2);
+    // A copy of Y whose bound is Map<String, Z>.
+    TypeVariable yString = (TypeVariable) y.substitute(new Substitution(x, JavaTypes.STRING_TYPE));
+    InstantiatedType mapFromString =
+        GenericClassType.forClass(Map.class).instantiate(JavaTypes.STRING_TYPE, z);
+    assertEquals(mapFromString, upperBoundType(yString));
+    // The substitution maps the copy to itself, so the bound of Y is that of the copy, which does
+    // not contain X.
+    Substitution substitution =
+        new Substitution(Arrays.asList(x, yString), JavaTypes.INT_TYPE.toBoxedPrimitive(), yString);
+    TypeVariable result = (TypeVariable) z.substitute(substitution);
+    InstantiatedType boundOfZ = (InstantiatedType) upperBoundType(result);
+    ReferenceType argument =
+        ((ReferenceArgument) boundOfZ.getTypeArguments().get(0)).getReferenceType();
+    assertEquals(y, argument);
+    assertEquals(mapFromString, upperBoundType(argument));
+  }
+
+  /**
+   * A class whose type parameter {@code Z} has a bound with a wildcard whose lower bound is a type
+   * parameter whose bound mentions {@code Z}, so the bound of {@code Z} is a {@link
+   * LazyParameterBound}.
+   *
+   * @param <X> the key type
+   * @param <Y> a type parameter bounded by {@code Map<X, Z>}
+   * @param <Z> a type parameter bounded by {@code Collection<? super Y>}
+   */
+  static class CollectionOfSuperMapBound<X, Y extends Map<X, Z>, Z extends Collection<? super Y>> {}
+
+  @Test
+  public void testSubstitutionAppliesToLowerBoundOfVariableMappedToItself() {
+    TypeVariable x = typeParameter(CollectionOfSuperMapBound.class, 0);
+    TypeVariable y = typeParameter(CollectionOfSuperMapBound.class, 1);
+    TypeVariable z = typeParameter(CollectionOfSuperMapBound.class, 2);
+    assertTrue(z.getUpperTypeBound() instanceof LazyParameterBound);
+    // The substitution maps Y to itself, but it changes the bound of Y to Map<String, Z>.
+    Substitution substitution = new Substitution(Arrays.asList(x, y), JavaTypes.STRING_TYPE, y);
+    TypeVariable result = (TypeVariable) z.substitute(substitution);
+    InstantiatedType boundOfZ = (InstantiatedType) upperBoundType(result);
+    ParameterBound lowerBound =
+        ((WildcardArgument) boundOfZ.getTypeArguments().get(0)).getTypeBound();
+    assertTrue(lowerBound instanceof ReferenceBound);
+    ReferenceType lowerBoundType = ((ReferenceBound) lowerBound).getBoundType();
+    assertEquals(y, lowerBoundType);
+    InstantiatedType mapFromString =
+        GenericClassType.forClass(Map.class).instantiate(JavaTypes.STRING_TYPE, z);
+    assertEquals(mapFromString, upperBoundType(lowerBoundType));
+  }
+
+  /**
+   * A class whose type parameter {@code Z} has a bound with a wildcard whose upper bound is a type
+   * parameter whose bound mentions {@code Z}, so the bound of {@code Z} is a {@link
+   * LazyParameterBound}.
+   *
+   * @param <X> the key type
+   * @param <Y> a type parameter bounded by {@code Map<X, Z>}
+   * @param <Z> a type parameter bounded by {@code List<? extends Y>}
+   */
+  static class ListOfExtendsMapBound<X, Y extends Map<X, Z>, Z extends List<? extends Y>> {}
+
+  @Test
+  public void testSubstitutionAppliesToUpperBoundOfMappedCopy() {
+    TypeVariable x = typeParameter(ListOfExtendsMapBound.class, 0);
+    TypeVariable y = typeParameter(ListOfExtendsMapBound.class, 1);
+    TypeVariable z = typeParameter(ListOfExtendsMapBound.class, 2);
+    assertTrue(z.getUpperTypeBound() instanceof LazyParameterBound);
+    // A copy of Y whose bound is Map<String, Z>.
+    TypeVariable yString = (TypeVariable) y.substitute(new Substitution(x, JavaTypes.STRING_TYPE));
+    InstantiatedType mapFromString =
+        GenericClassType.forClass(Map.class).instantiate(JavaTypes.STRING_TYPE, z);
+    assertEquals(mapFromString, upperBoundType(yString));
+    // The substitution maps the copy to itself, so the bound of Y is that of the copy, which does
+    // not contain X.
+    Substitution substitution =
+        new Substitution(Arrays.asList(x, yString), JavaTypes.INT_TYPE.toBoxedPrimitive(), yString);
+    TypeVariable result = (TypeVariable) z.substitute(substitution);
+    InstantiatedType boundOfZ = (InstantiatedType) upperBoundType(result);
+    ParameterBound upperBound =
+        ((WildcardArgument) boundOfZ.getTypeArguments().get(0)).getTypeBound();
+    assertTrue(upperBound instanceof ReferenceBound);
+    ReferenceType wildcardBoundType = ((ReferenceBound) upperBound).getBoundType();
+    assertEquals(y, wildcardBoundType);
+    assertEquals(mapFromString, upperBoundType(wildcardBoundType));
+  }
+
+  @Test
+  public void testCopyOfSelfBoundedVariableIsIdentical() {
+    TypeVariable t = typeParameter(SelfComparableBound.class, 0);
+    TypeVariable copy = (TypeVariable) t.substitute(new Substitution(t, t));
+    assertTrue(t.isIdenticalTo(copy));
+    assertTrue(copy.isIdenticalTo(t));
   }
 
   /**
@@ -2267,11 +2409,15 @@ public class TypeVariableTest {
    */
   @SuppressWarnings("UnusedVariable") // the fields are read reflectively
   static class NestedLazyWildcardBounds<T extends Comparable<T>> {
-    /** A list whose elements are lists with a wildcard element type. */
-    List<List<? extends Comparable<T>>> source;
+    /**
+     * A list whose elements are lists with a wildcard element type. The inner wildcard bound
+     * differs from that of {@link #target}, so that comparing them converts the lazy bounds rather
+     * than succeeding because the bounds are equal.
+     */
+    List<List<? extends ArrayList<T>>> source;
 
     /** A list with a wildcard element type whose bound has a wildcard. */
-    List<? extends List<? extends Comparable<T>>> target;
+    List<? extends List<? extends List<T>>> target;
   }
 
   /**
@@ -3246,6 +3392,7 @@ public class TypeVariableTest {
    *
    * @param <P> a type parameter
    */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
   static class ComparableParent<P> implements Comparable<ComparableParent<P>> {
     @Override
     public int compareTo(ComparableParent<P> other) {

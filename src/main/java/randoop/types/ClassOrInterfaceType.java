@@ -83,31 +83,39 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (type instanceof java.lang.reflect.ParameterizedType) {
       java.lang.reflect.ParameterizedType t = (java.lang.reflect.ParameterizedType) type;
       Class<?> rawType = (Class<?>) t.getRawType();
+      if (rawType.getTypeParameters().length > 0) {
+        // For a generic member class, such as Middle in Outer<String>.Middle<Integer>,
+        // ParameterizedType.forType keeps the owner type, whose type arguments its own member
+        // classes and supertypes may use.  It also supplies an enclosing type for an owner type in
+        // declaration form, as in Outer<T>.Middle<Integer>.
+        return ParameterizedType.forType(t);
+      }
       // If the type arguments of the owner type, and of its own owner types, are the type
       // parameters of the declarations of the enclosing classes, then the enclosing type from the
       // declaration of the member class is correct, and getPreservedOwnerType returns null.
       // Otherwise, the owner type is preserved.
       java.lang.reflect.ParameterizedType ownerType = getPreservedOwnerType(t);
-      // A member class with no type parameters of its own, such as Outer<E>.Inner, shows up as a
-      // ParameterizedType whose owner type supplies the type arguments.
-      if (rawType.getTypeParameters().length == 0) {
-        if (ownerType != null) {
-          // Use the owner type rather than the enclosing class, because the owner type's type
-          // arguments may differ from the enclosing class's type parameters.  For example, in
-          // `<E> void m(Outer<E>.Inner inner)`, the owner type is `Outer<E>` where `E` is the
-          // method's type parameter, not the type parameter declared by `Outer`.
-          // Do not use NonParameterizedType.forClass, which returns a shared cached object.
-          NonParameterizedType result = new NonParameterizedType(rawType);
-          result.enclosingType = forType(ownerType);
-          return result;
-        }
-        return forClass(rawType);
+      // A member class with no type parameters of its own, such as Outer<String>.Inner, shows up
+      // as a ParameterizedType whose owner type supplies the type arguments.  Its enclosing type is
+      // the owner type, Outer<String>, rather than the generic form Outer<T> that forClass would
+      // give it.
+      // Whether the owner type is in declaration form is determined, by getPreservedOwnerType,
+      // from the reflection type, because converting it and calling isGenericForm() would create
+      // the type parameters of its class.  That recurses without end if this type occurs in the
+      // bound of one of them, as in `class Outer<T extends Comparable<Outer<?>.Inner>>`.
+      if (ownerType != null) {
+        // Use the owner type rather than the enclosing class, because the owner type's type
+        // arguments may differ from the enclosing class's type parameters.  For example, in
+        // `<E> void m(Outer<E>.Inner inner)`, the owner type is `Outer<E>` where `E` is the
+        // method's type parameter, not the type parameter declared by `Outer`.
+        // Do not use NonParameterizedType.forClass, which returns a shared cached object.
+        NonParameterizedType result = new NonParameterizedType(rawType);
+        result.enclosingType = forType(ownerType);
+        return result;
       }
-      // For a generic member class, such as Middle in Outer<String>.Middle<Integer>,
-      // ParameterizedType.forType keeps the owner type, whose type arguments its own member
-      // classes and supertypes may use.  It also supplies an enclosing type for an owner type in
-      // declaration form, as in Outer<T>.Middle<Integer>.
-      return ParameterizedType.forType(t);
+      // The result is the generic form of the member class.  Use forClass, whose enclosing type is
+      // the GenericClassType, so that the result is equal to forClass(rawType).
+      return forClass(rawType);
     }
 
     if (type instanceof Class<?>) {
@@ -126,10 +134,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   /**
    * Returns the owner type of the given parameterized type, if the conversion of the type to a
    * {@link ClassOrInterfaceType} uses that owner type as the enclosing type. This is so if the type
-   * is a member class (not a static nested class) and the owner type is a parameterized type that
-   * is not the type that the declaration of the enclosing class denotes. For example, the result
-   * for {@code Outer<String>.Inner} is {@code Outer<String>}. Otherwise, returns null, and the
-   * conversion uses the enclosing type of the class declaration.
+   * is a member class (not a static nested class) that has an enclosing class and the owner type is
+   * a parameterized type that is not the type that the declaration of the enclosing class denotes.
+   * For example, the result for {@code Outer<String>.Inner} is {@code Outer<String>}. Otherwise,
+   * returns null, and the conversion uses the enclosing type of the class declaration.
    *
    * @param type a parameterized type
    * @return the owner type to use as the enclosing type, or null
@@ -141,8 +149,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // of the declarations of the enclosing classes, the class declaration gives the enclosing type.
     // Comparing only the type arguments of the immediate owner would not suffice:  in
     // Outer<String>.Middle.Inner, the owner Middle has no type arguments.
+    Class<?> rawType = (Class<?>) type.getRawType();
     if (ownerType instanceof java.lang.reflect.ParameterizedType
-        && !java.lang.reflect.Modifier.isStatic(((Class<?>) type.getRawType()).getModifiers())
+        && rawType.getEnclosingClass() != null
+        && !java.lang.reflect.Modifier.isStatic(rawType.getModifiers())
         && !isDeclarationForm((java.lang.reflect.ParameterizedType) ownerType)) {
       return (java.lang.reflect.ParameterizedType) ownerType;
     }
@@ -530,7 +540,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    *
    * @return the superclass of this type, or null
    */
-  public abstract ClassOrInterfaceType getSuperclass();
+  public abstract @Nullable ClassOrInterfaceType getSuperclass();
 
   /**
    * Returns the immediate supertypes of this type.
@@ -813,9 +823,22 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return true;
     }
 
-    for (ClassOrInterfaceType current = this; current != null; current = current.getSuperclass()) {
+    if (this.equals(otherClass)) {
+      return true;
+    }
+    for (ClassOrInterfaceType current = this.getSuperclass();
+        current != null;
+        current = current.getSuperclass()) {
       if (current.equals(otherClass)) {
         return true;
+      }
+      // A strict superclass of this type whose class is that of a member class otherClass can be a
+      // subtype of otherClass without being equal to it, because their enclosing types can differ:
+      // for example, Outer<String>.Inner is a subtype of Outer<T>.Inner and of
+      // Outer<? extends CharSequence>.Inner.  (This test is not applied to this type itself,
+      // because isSubtypeOfOrEqualTo calls this method.)
+      if (otherClass.isMemberClass() && current.runtimeClassIs(otherClass.getRuntimeClass())) {
+        return current.isSubtypeOfOrEqualTo(otherClass);
       }
     }
     return false;
@@ -842,6 +865,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     return isMemberClass() && enclosingType.hasWildcardArgument();
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>A member class has a capture variable if its enclosing type does, as the capture conversion
+   * of {@code Outer<?>.Inner} does.
+   */
   @Override
   public boolean hasCaptureVariable() {
     return isMemberClass() && enclosingType.hasCaptureVariable();
