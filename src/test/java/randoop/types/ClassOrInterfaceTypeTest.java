@@ -1624,18 +1624,6 @@ public class ClassOrInterfaceTypeTest {
     }
   }
 
-  /** A top-level (non-member) class whose superclass is a member class of a parameterized type. */
-  static class InnerSubclass extends Outer<String>.Inner {
-    /**
-     * Creates an InnerSubclass.
-     *
-     * @param outer the enclosing instance of the superclass
-     */
-    InnerSubclass(Outer<String> outer) {
-      outer.super();
-    }
-  }
-
   /**
    * A generic class whose superclass is a member class of a parameterized type.
    *
@@ -1704,7 +1692,8 @@ public class ClassOrInterfaceTypeTest {
     List<TypeVariable> goalParameters = goal.getTypeParameters();
     assertEquals(1, goalParameters.size());
     Substitution substitution =
-        ClassOrInterfaceType.forClass(InnerSubclass.class).getInstantiatingSubstitution(goal);
+        ClassOrInterfaceType.forClass(StringInnerSubclassOfInner.class)
+            .getInstantiatingSubstitution(goal);
     assertNotNull(substitution);
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(goalParameters.get(0)));
     // An unrelated class does not instantiate the goal.
