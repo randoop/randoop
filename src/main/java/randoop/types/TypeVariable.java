@@ -649,9 +649,9 @@ public abstract class TypeVariable extends ParameterType {
    * instantiate {@code V}, because {@code java.util.Date} can instantiate {@code T}; and for {@code
    * <K extends Comparable<K>, V extends K>}, if {@code Carrier<X>} extends {@code
    * Comparable<Carrier<?>>}, then a class that implements {@code Carrier<String>} can instantiate
-   * {@code V}, because {@code Carrier<?>} can instantiate {@code K}. The result can be false if only
-   * a supertype of {@code otherType} that is not among these, such as an intersection type, can
-   * instantiate this variable.
+   * {@code V}, because {@code Carrier<?>} can instantiate {@code K}. The result can be false if
+   * only a supertype of {@code otherType} that is not among these, such as an intersection type,
+   * can instantiate this variable.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
