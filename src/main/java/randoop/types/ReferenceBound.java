@@ -167,14 +167,17 @@ public abstract class ReferenceBound extends ParameterBound {
       ParameterBound bound, Substitution substitution) {
     if (bound instanceof LazyParameterBound) {
       LazyParameterBound lazyBound = (LazyParameterBound) bound;
+      // A bound that cannot be converted, such as a wildcard, is not one that
+      // substituteWithUnknowns handles.
+      ReferenceBound referenceBound = lazyBound.toReferenceBound();
+      if (referenceBound == null) {
+        return null;
+      }
       ParameterBound converted = lazyBound.substituteWithUnknowns(substitution);
       if (converted == null) {
-        // The substitution does not change the bound.  Convert it directly, then apply the
-        // substitution as for an eager bound.
-        ReferenceBound referenceBound = lazyBound.toReferenceBound();
-        return referenceBound == null
-            ? null
-            : referenceBound.getBoundType().substitute(substitution);
+        // The substitution does not change the bound.  Apply the substitution to the converted
+        // bound, as for an eager bound.
+        return referenceBound.getBoundType().substitute(substitution);
       }
       return converted instanceof ReferenceBound
           ? ((ReferenceBound) converted).getBoundType()
