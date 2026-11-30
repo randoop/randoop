@@ -1012,6 +1012,28 @@ public class TypeVariableTest {
   }
 
   /**
+   * Converting a capture variable that a substitution maps a type parameter to can add a type
+   * variable to the bounds of the capture variable. That type variable then occurs in a
+   * replacement, so it does not stand for an unknown type, even if the substitution was queried
+   * before the conversion.
+   */
+  @Test
+  public void testIsUnknownAfterCaptureVariableConversion() {
+    TypeVariable x = typeParameter(ListBound.class, 0);
+    TypeVariable y = typeParameter(ListBound.class, 1);
+    CaptureTypeVariable capture =
+        new CaptureTypeVariable(
+            new WildcardArgument(
+                new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
+    Substitution substitution = new Substitution(Arrays.asList(x, y), x, capture);
+    assertTrue(substitution.isUnknown(x));
+    // The conversion makes List<X> the upper bound of the capture variable.
+    capture.convert(y, substitution);
+    assertFalse(new Substitution(substitution).isUnknown(x));
+    assertFalse(substitution.isUnknown(x));
+  }
+
+  /**
    * Copies of a capture variable are not identical if their bounds contain copies of a type
    * variable with different bounds.
    */
