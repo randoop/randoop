@@ -850,4 +850,73 @@ public class InstantiatedTypeTest {
     assertFalse(extendsString.isInstantiationOf(superT));
     assertNull(extendsString.getInstantiatingSubstitution(superT));
   }
+
+  /**
+   * A generic class whose interface has a type argument that mentions its type parameter.
+   *
+   * @param <T> the type parameter
+   */
+  abstract static class ListSupplier<T> implements java.util.function.Supplier<List<T>> {}
+
+  /** Fields whose types are used by {@link #wildcardReceiverSupertypeTest}. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  abstract static class ListSupplierFields {
+    /** A wildcard-parameterized {@link ListSupplier}. */
+    ListSupplier<? extends Number> numberSupplier;
+
+    /** A supplier of lists of a wildcard type. */
+    java.util.function.Supplier<List<? extends Number>> wildcardListSupplier;
+
+    /** A supplier of a wildcard list type. */
+    java.util.function.Supplier<? extends List<? extends Number>> wildcardSupplier;
+  }
+
+  /**
+   * Returns the type of the given field of {@link ListSupplierFields}.
+   *
+   * @param fieldName a field name of {@link ListSupplierFields}
+   * @return the type of the field
+   * @throws NoSuchFieldException if there is no such field
+   */
+  private static ClassOrInterfaceType listSupplierFieldType(String fieldName)
+      throws NoSuchFieldException {
+    return ClassOrInterfaceType.forType(
+        ListSupplierFields.class.getDeclaredField(fieldName).getGenericType());
+  }
+
+  /**
+   * A type with wildcard arguments is a subtype of a type only if its capture conversion is. {@code
+   * ListSupplier<? extends Number>} is a {@code Supplier<List<CAP>>}, which is not a {@code
+   * Supplier<List<? extends Number>>}, but is a {@code Supplier<? extends List<? extends Number>>}.
+   */
+  @Test
+  public void wildcardReceiverSupertypeTest() throws NoSuchFieldException {
+    ClassOrInterfaceType numberSupplier = listSupplierFieldType("numberSupplier");
+    assertFalse(numberSupplier.isSubtypeOfOrEqualTo(listSupplierFieldType("wildcardListSupplier")));
+    assertTrue(numberSupplier.isSubtypeOfOrEqualTo(listSupplierFieldType("wildcardSupplier")));
+    assertTrue(numberSupplier.isSubtypeOfOrEqualTo(numberSupplier));
+  }
+
+  /**
+   * A parameterized type instantiates a parameterized type of another generic class only through
+   * its supertype of that class: {@code ArrayList<String>} instantiates {@code List<K>} with {@code
+   * K := String}, but {@code HashMap<String, String>} does not instantiate {@code Map<K, Integer>}.
+   */
+  @Test
+  public void instantiatingSubstitutionOfOtherGenericClassTest() {
+    GenericClassType map = GenericClassType.forClass(java.util.Map.class);
+    TypeVariable k = map.getTypeParameters().get(0);
+    InstantiatedType mapOfKToInteger = map.instantiate(k, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    InstantiatedType stringMap =
+        GenericClassType.forClass(HashMap.class)
+            .instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    assertNull(stringMap.getInstantiatingSubstitution(mapOfKToInteger));
+
+    InstantiatedType listOfK = GenericClassType.forClass(List.class).instantiate(k);
+    InstantiatedType stringList =
+        GenericClassType.forClass(ArrayList.class).instantiate(JavaTypes.STRING_TYPE);
+    Substitution substitution = stringList.getInstantiatingSubstitution(listOfK);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(k));
+  }
 }

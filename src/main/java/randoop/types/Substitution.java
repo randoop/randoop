@@ -142,7 +142,15 @@ public class Substitution {
   /**
    * {@inheritDoc}
    *
-   * @return true if the substitution maps are identical and false otherwise
+   * <p>Two substitutions are equal if they map the same type variables to types that are identical,
+   * including the bounds of the type variables in them (see {@link
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}); if they map the same type variables
+   * to themselves (see {@link #mapsToItself}); and if they have the same fixed variables and
+   * retained instantiated declarations. For example, {@code [T := T, S := S]} and {@code [T := C, S
+   * := S]}, where {@code C} is a copy of {@code T} with other bounds, are not equal: only the
+   * second makes {@code S} an unknown, because it replaces {@code T}.
+   *
+   * @return true if the substitutions are equal, as described above, and false otherwise
    */
   @Override
   public boolean equals(@Nullable Object obj) {
@@ -153,9 +161,20 @@ public class Substitution {
       return false;
     }
     Substitution s = (Substitution) obj;
-    return map.equals(s.map)
+    if (!(map.equals(s.map)
+        && selfMappedKeys.equals(s.selfMappedKeys)
         && fixedVariables.equals(s.fixedVariables)
-        && retainedInstantiatedDeclarations.equals(s.retainedInstantiatedDeclarations);
+        && retainedInstantiatedDeclarations.equals(s.retainedInstantiatedDeclarations))) {
+      return false;
+    }
+    // TypeVariable.equals ignores bounds, so compare the values again, by their bounds too.
+    for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
+      ReferenceType otherValue = s.map.get(entry.getKey());
+      if (otherValue == null || !TypeVariable.areIdentical(entry.getValue(), otherValue)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   @Override
@@ -248,6 +267,18 @@ public class Substitution {
           && map.containsKey(key)
           && mapsToItself(key) != isSelfMapping(entry)) {
         selfMappingsDiffer = true;
+      }
+      if (result.selfMappedKeys.contains(key)
+          && !other.selfMappedKeys.contains(key)
+          && TypeVariable.areIdentical(result.map.get(key), entry.getValue())) {
+        // This substitution maps the key to itself, as in [S' := S'], and `other` maps an equal key
+        // to the same type, as in [S := S'], where S' is a copy of S with other bounds.  Keep the
+        // replacement, whichever operand it comes from, so that the result does not depend on the
+        // order of the operands.  Remove the existing entry first:  Map.put would keep its key.
+        result.map.remove(key);
+        result.selfMappedKeys.remove(key);
+        result.map.put(key, entry.getValue());
+        continue;
       }
       // The merge keeps an existing entry of this substitution, including its key.
       if (!result.map.containsKey(key) && other.selfMappedKeys.contains(key)) {

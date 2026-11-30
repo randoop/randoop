@@ -131,7 +131,12 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * @return the list of direct interfaces for this class or interface type
    */
   private List<ClassOrInterfaceType> getGenericInterfaces() {
-    return CollectionsPlume.mapList(this::forSupertype, runtimeType.getGenericInterfaces());
+    // Capture the enclosing type once, so that the interfaces of Outer<?>.Inner, such as First<T>
+    // and Second<T>, mention the same capture variable for T.
+    Substitution substitution = getSupertypeSubstitution();
+    return CollectionsPlume.mapList(
+        (java.lang.reflect.Type type) -> forSupertype(type, substitution),
+        runtimeType.getGenericInterfaces());
   }
 
   /**
@@ -143,11 +148,13 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    *
    * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
    *     or {@code getGenericInterfaces()}
+   * @param substitution the substitution to apply to {@code supertype}, which {@link
+   *     #getSupertypeSubstitution()} returns
    * @return the Randoop type for {@code supertype}
    */
-  private ClassOrInterfaceType forSupertype(java.lang.reflect.Type supertype) {
+  private ClassOrInterfaceType forSupertype(
+      java.lang.reflect.Type supertype, Substitution substitution) {
     ClassOrInterfaceType result = forType(supertype);
-    Substitution substitution = getSupertypeSubstitution();
     // Substituting even an empty substitution can change the representation of a generic-form
     // enclosing type, making the result unequal to the canonical type.
     return substitution.isEmpty() ? result : result.substitute(substitution);
@@ -192,7 +199,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
       // For a member class such as Outer<String>.Sub, whose superclass is Outer<T>.Base,
       // forSupertype substitutes the type arguments of the enclosing types.
-      return supertype == null ? null : forSupertype(supertype);
+      return supertype == null ? null : forSupertype(supertype, getSupertypeSubstitution());
     }
   }
 

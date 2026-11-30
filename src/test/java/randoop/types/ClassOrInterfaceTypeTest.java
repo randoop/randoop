@@ -282,6 +282,17 @@ public class ClassOrInterfaceTypeTest {
   interface Holder<H> {}
 
   /**
+   * A local class, which is declared in a method, has no enclosing member type, though it is not
+   * static. A non-static member class does.
+   */
+  @Test
+  public void testEnclosingMemberTypeOfLocalClass() {
+    class Local {}
+    assertNull(ClassOrInterfaceType.forClass(Local.class).getEnclosingMemberType());
+    assertNotNull(ClassOrInterfaceType.forClass(Outer.Inner.class).getEnclosingMemberType());
+  }
+
+  /**
    * A generic class with an inner class.
    *
    * @param <T> the type parameter
@@ -635,6 +646,32 @@ public class ClassOrInterfaceTypeTest {
     StringInnerSubclass(Outer<Integer> outer) {
       outer.super();
     }
+  }
+
+  /**
+   * A generic subclass of a member class whose type argument is an array of the type parameter.
+   *
+   * @param <U> the type parameter
+   */
+  abstract static class ArrayChild<U> extends Outer<String>.GenericInner<U[]> {
+    /**
+     * Creates an ArrayChild.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    ArrayChild(Outer<String> outer) {
+      outer.super();
+    }
+  }
+
+  /** Fields whose types are instantiations of {@link ArrayChild}. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  abstract static class ArrayChildFields {
+    /** An {@link ArrayChild} with a wildcard argument. */
+    ArrayChild<?> wildcardChild;
+
+    /** An {@link ArrayChild} with argument {@code String}. */
+    ArrayChild<String> stringChild;
   }
 
   /** A non-generic subclass of {@code Outer<String>.Inner}. */
@@ -2294,5 +2331,36 @@ public class ClassOrInterfaceTypeTest {
     assertFalse(listType.instantiate(stringInner).hasWildcard());
     assertTrue(ArrayType.ofComponentType(wildcardInner).hasWildcard());
     assertFalse(ArrayType.ofComponentType(stringInner).hasWildcard());
+  }
+
+  /**
+   * A parameterized subclass of a member class instantiates the member class through its
+   * superclass: {@code ArrayChild<String>}, whose superclass is {@code
+   * Outer<String>.GenericInner<String[]>}, binds {@code X} to {@code String} and {@code Y} to
+   * {@code String[]} in {@code Outer<X>.GenericInner<Y>}. For {@code ArrayChild<?>}, the superclass
+   * is that of its capture conversion, so the wildcard is not substituted into {@code U[]}.
+   */
+  @Test
+  public void parameterizedSubclassOfMemberInstantiationTest()
+      throws NoSuchMethodException, NoSuchFieldException {
+    ClassOrInterfaceType distinctVariables =
+        memberParameterType("distinctVariables", Outer.GenericInner.class);
+    List<TypeVariable> parameters = distinctVariables.getTypeParameters();
+    ClassOrInterfaceType stringChild =
+        ClassOrInterfaceType.forType(
+            ArrayChildFields.class.getDeclaredField("stringChild").getGenericType());
+    Substitution substitution = stringChild.getInstantiatingSubstitution(distinctVariables);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(parameters.get(0)));
+    assertEquals(
+        ArrayType.ofComponentType(JavaTypes.STRING_TYPE), substitution.get(parameters.get(1)));
+
+    ClassOrInterfaceType wildcardChild =
+        ClassOrInterfaceType.forType(
+            ArrayChildFields.class.getDeclaredField("wildcardChild").getGenericType());
+    Substitution wildcardSubstitution =
+        wildcardChild.getInstantiatingSubstitution(distinctVariables);
+    assertNotNull(wildcardSubstitution);
+    assertEquals(JavaTypes.STRING_TYPE, wildcardSubstitution.get(parameters.get(0)));
   }
 }

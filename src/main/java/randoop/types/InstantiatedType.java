@@ -464,20 +464,25 @@ public class InstantiatedType extends ParameterizedType {
     }
 
     assert goalType.isGeneric();
-    Substitution substitution = super.getInstantiatingSubstitution(goalType);
-    if (substitution == null) {
-      return null;
-    }
     if (goalType instanceof InstantiatedType
         && !this.getGenericClassType()
             .equals(((InstantiatedType) goalType).getGenericClassType())) {
-      // The superclass method matched the goal type with a supertype of this type of another
-      // generic class, as for Child<Long> that extends Outer<Integer>.Parent<String> and the goal
-      // type Outer<X>.Parent<Y>.  A raw supertype, which getMatchingSupertype does not return,
-      // does not instantiate the goal type.
-      return getMatchingSupertype(((InstantiatedType) goalType).getGenericClassType()) != null
-          ? substitution
-          : null;
+      // The goal type is of another generic class, as for Child<Long> that extends
+      // Outer<Integer>.Parent<String> and the goal type Outer<X>.Parent<Y>, or for
+      // HashMap<String, String> and Map<T, Integer>.  Match the goal type against the supertype of
+      // this type of the goal type's generic class, whose type arguments bind those of the goal
+      // type.  A raw supertype, which getMatchingSupertype does not return, does not instantiate
+      // the goal type.  The supertypes of a type with wildcard arguments are those of its capture
+      // conversion:  for Child<?>, where Child<U> extends Outer<String>.Parent<U[]>, the supertype
+      // is Outer<String>.Parent<CAP[]>, not Outer<String>.Parent<?[]>, which is not a type.
+      InstantiatedType source = this.hasWildcardArgument() ? this.applyCaptureConversion() : this;
+      InstantiatedType supertype =
+          source.getMatchingSupertype(((InstantiatedType) goalType).getGenericClassType());
+      return supertype == null ? null : supertype.getInstantiatingSubstitution(goalType);
+    }
+    Substitution substitution = super.getInstantiatingSubstitution(goalType);
+    if (substitution == null) {
+      return null;
     }
     // For any other goal type, such as a GenericClassType or a member class of a superclass of this
     // type's class, super.getInstantiatingSubstitution has matched the goal type against this type

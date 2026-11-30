@@ -98,6 +98,17 @@ public class MemberClassOfParameterizedTypeTest {
     }
   }
 
+  /**
+   * A generic class with a non-generic member class that implements two interfaces that mention the
+   * type parameter.
+   *
+   * @param <T> the type parameter
+   */
+  static class TwoInterfacesOuter<T> {
+    /** A member class whose two interfaces have the type argument {@code T}. */
+    abstract class Both implements java.util.function.Supplier<T>, Comparable<T> {}
+  }
+
   /** Methods whose return types are used in the tests. */
   @SuppressWarnings("unused")
   abstract static class TypeHolder {
@@ -120,6 +131,8 @@ public class MemberClassOfParameterizedTypeTest {
     abstract List<? extends Outer<String>.Inner> innerUpperWildcardList();
 
     abstract List<? super Outer<String>.Inner> innerLowerWildcardList();
+
+    abstract TwoInterfacesOuter<?>.Both wildcardBoth();
   }
 
   /**
@@ -367,5 +380,26 @@ public class MemberClassOfParameterizedTypeTest {
         genericInner.substitute(new Substitution(genericInner.getTypeParameters(), k));
     ParameterBound bound = new EagerReferenceBound(boundedOwnerInner);
     assertTrue(bound.isUpperBound(ClassOrInterfaceType.forClass(Sub.class), new Substitution()));
+  }
+
+  /**
+   * The interfaces of a member class of a wildcard-parameterized type use the same capture variable
+   * for the enclosing type's type argument: for {@code TwoInterfacesOuter<?>.Both}, the type
+   * arguments of {@code Supplier<T>} and {@code Comparable<T>} are the same unknown type.
+   */
+  @Test
+  public void testInterfacesOfMemberOfWildcardOwnerShareCapture() throws NoSuchMethodException {
+    ClassOrInterfaceType both = (ClassOrInterfaceType) returnType("wildcardBoth");
+    List<ClassOrInterfaceType> interfaces = both.getInterfaces();
+    assertEquals(2, interfaces.size());
+    ReferenceType first =
+        ((ReferenceArgument) ((InstantiatedType) interfaces.get(0)).getTypeArguments().get(0))
+            .getReferenceType();
+    ReferenceType second =
+        ((ReferenceArgument) ((InstantiatedType) interfaces.get(1)).getTypeArguments().get(0))
+            .getReferenceType();
+    assertTrue(first.isCaptureVariable());
+    assertTrue(TypeVariable.areIdentical(first, second));
+    assertEquals(first, second);
   }
 }

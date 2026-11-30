@@ -145,6 +145,23 @@ class EagerReferenceBound extends ReferenceBound {
       return Subtyping.isSubtypeOrEqual(
           withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, new Substitution());
     }
+    if (thisBoundType.isArray() && argType.isArray()) {
+      // A component type of this bound can be an unknown, as T in the bound T[] when the
+      // substitution instantiates a sibling of T.  isSubtypeOfOrEqualTo treats it as itself, but
+      // the unknown can be any subtype of its upper bound:  for T extends Number, the bound T[] is
+      // a lower bound of Integer[].
+      Type boundComponent = thisBoundType;
+      Type argComponent = argType;
+      while (boundComponent.isArray() && argComponent.isArray()) {
+        boundComponent = ((ArrayType) boundComponent).getComponentType();
+        argComponent = ((ArrayType) argComponent).getComponentType();
+      }
+      if (boundComponent instanceof TypeVariable
+          && argComponent.isReferenceType()
+          && subst.isUnknown((TypeVariable) boundComponent)) {
+        return ((TypeVariable) boundComponent).canBeSubtypeOf((ReferenceType) argComponent, subst);
+      }
+    }
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
 

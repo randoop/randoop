@@ -1528,4 +1528,56 @@ public class ParameterBoundTest {
     assertTrue(
         t.canBeInstantiatedBy(ClassOrInterfaceType.forClass(ConcreteGenericArrayList.class)));
   }
+
+  /**
+   * A generic class with two type parameters and a non-generic member class.
+   *
+   * @param <A> a type parameter
+   * @param <B> a type parameter
+   */
+  @SuppressWarnings({"unused", "ClassCanBeStatic"})
+  private static class TwoParameterOuter<A, B> {
+    /** A non-generic member class of a generic class. */
+    class Plain {}
+  }
+
+  /**
+   * A class whose last type parameter is bounded by a member class whose owner type has {@code X}
+   * as both type arguments.
+   *
+   * @param <S> a type parameter
+   * @param <X> a type parameter that occurs twice in the bound of {@code T}
+   * @param <T> a type parameter bounded by {@code TwoParameterOuter<X, X>.Plain}
+   */
+  @SuppressWarnings("unused")
+  private static class RepeatedOwnerVariable<S, X, T extends TwoParameterOuter<X, X>.Plain> {}
+
+  /** A member class whose owner type has different type arguments. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private TwoParameterOuter<String, Integer>.Plain mixedPlain;
+
+  /** A member class whose owner type has equal type arguments. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private TwoParameterOuter<String, String>.Plain sameArgumentsPlain;
+
+  /**
+   * A type variable that occurs twice in the owner type of a member-class bound has a single type:
+   * {@code TwoParameterOuter<String, Integer>.Plain} is not within the bound {@code
+   * TwoParameterOuter<X, X>.Plain}, though each of its type arguments alone could be {@code X}.
+   */
+  @Test
+  public void testRepeatedOwnerVariableHasOneType() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(RepeatedOwnerVariable.class).getTypeParameters();
+    ReferenceType boundType =
+        ReferenceType.forType(RepeatedOwnerVariable.class.getTypeParameters()[2].getBounds()[0]);
+    ParameterBound bound = new EagerReferenceBound(boundType);
+    // S is instantiated, so its sibling X is an unknown.
+    Substitution substitution = new Substitution(parameters.get(0), JavaTypes.STRING_TYPE);
+    ReferenceType mixed = ReferenceType.forType(fieldType(ParameterBoundTest.class, "mixedPlain"));
+    ReferenceType same =
+        ReferenceType.forType(fieldType(ParameterBoundTest.class, "sameArgumentsPlain"));
+    assertFalse(bound.isUpperBound(mixed, substitution));
+    assertTrue(bound.isUpperBound(same, substitution));
+  }
 }

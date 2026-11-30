@@ -743,10 +743,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * is not static). The type arguments of the enclosing type are part of this type, as in {@code
    * Outer<String>.Inner}.
    *
+   * <p>A local class, which is declared in a method, is not a member of the class that declares
+   * that method, so the result for it is null.
+   *
    * @return the enclosing type of this member class, or null if this type is not a member class
    */
   public @Nullable ClassOrInterfaceType getEnclosingMemberType() {
-    return isMemberClass() ? enclosingType : null;
+    return isMemberClass() && getRuntimeClass().isMemberClass() ? enclosingType : null;
   }
 
   /**

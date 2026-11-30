@@ -516,4 +516,33 @@ public class LazyParameterBoundTest {
     assertTrue(Subtyping.isSubtypeOrEqual(reflected, substituted, new Substitution()));
     assertTrue(Subtyping.isSubtypeOrEqual(substituted, reflected, new Substitution()));
   }
+
+  /**
+   * A generic class with an array field whose component type is a type parameter with a bound.
+   *
+   * @param <S> a type parameter
+   * @param <T> a type parameter bounded by {@code Number}
+   */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  abstract static class SiblingArray<S, T extends Number> {
+    /** An array of {@code T}. */
+    T[] array;
+  }
+
+  /**
+   * An unknown component type of a lazy array bound can be any subtype of its upper bound: when the
+   * substitution instantiates {@code S}, its sibling {@code T extends Number} is an unknown, so
+   * {@code T[]} is a lower bound of {@code Integer[]} but not of {@code String[]}.
+   */
+  @Test
+  public void testUnknownArrayComponentIsLowerBound() throws NoSuchFieldException {
+    LazyParameterBound bound =
+        new LazyParameterBound(SiblingArray.class.getDeclaredField("array").getGenericType());
+    TypeVariable s = GenericClassType.forClass(SiblingArray.class).getTypeParameters().get(0);
+    Substitution substitution = new Substitution(s, JavaTypes.STRING_TYPE);
+    assertTrue(
+        bound.isLowerBound(
+            ArrayType.ofComponentType(JavaTypes.INT_TYPE.toBoxedPrimitive()), substitution));
+    assertFalse(bound.isLowerBound(ArrayType.ofComponentType(JavaTypes.STRING_TYPE), substitution));
+  }
 }
