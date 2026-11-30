@@ -180,12 +180,13 @@ public class GenericClassType extends ParameterizedType {
 
   /**
    * Returns the given declared supertype, with the given substitution applied. The substitution can
-   * map a type parameter of the declaring class to a wildcard, as for the supertypes of {@code
-   * C<?>}. A type argument of the supertype that is such a type parameter becomes the wildcard: for
-   * {@code C<X> extends ArrayList<X>}, the superclass of {@code C<?>} is {@code ArrayList<?>}. A
-   * type argument that mentions such a type parameter but is not one becomes a wildcard bounded by
-   * an upward projection of the argument: for {@code C<X> extends ArrayList<List<X>>}, the
-   * superclass of {@code C<?>} is {@code ArrayList<? extends List<?>>}, and for {@code C<X> extends
+   * map a type parameter of the declaring class, or of a class that encloses it, to a wildcard, as
+   * for the supertypes of {@code C<?>} or of {@code Outer<?>.Inner}. A type argument of the
+   * supertype that is such a type parameter becomes the wildcard: for {@code C<X> extends
+   * ArrayList<X>}, the superclass of {@code C<?>} is {@code ArrayList<?>}. A type argument that
+   * mentions such a type parameter but is not one becomes a wildcard bounded by an upward
+   * projection of the argument: for {@code C<X> extends ArrayList<List<X>>}, the superclass of
+   * {@code C<?>} is {@code ArrayList<? extends List<?>>}, and for {@code C<X> extends
    * ArrayList<X[]>}, it is {@code ArrayList<? extends Object[]>}.
    *
    * <p>Substituting the wildcard into such a type argument would yield {@code ArrayList<?[]>},
@@ -194,12 +195,12 @@ public class GenericClassType extends ParameterizedType {
    * {@code ArrayList<List<CAP>>}, which is a subtype of {@code ArrayList<? extends List<?>>} but
    * not of {@code ArrayList<List<?>>}.
    *
-   * @param supertype a supertype of a generic class, as declared, such as {@code ArrayList<X[]>}
+   * @param supertype a supertype of a class, as declared, such as {@code ArrayList<X[]>}
    * @param substitution a substitution for the type parameters of the class that declares {@code
-   *     supertype}, which can map them to wildcards
+   *     supertype} and of the classes that enclose it, which can map them to wildcards
    * @return {@code supertype} with {@code substitution} applied
    */
-  private static ClassOrInterfaceType substituteIntoSupertype(
+  /*package*/ static ClassOrInterfaceType substituteIntoSupertype(
       ClassOrInterfaceType supertype, Substitution substitution) {
     Set<TypeVariable> wildcardVariables = new HashSet<>();
     for (TypeVariable variable : substitution.keySet()) {
