@@ -3360,25 +3360,24 @@ public class TypeVariableTest {
       Y extends List<? extends NonGenericInnerOuter<Integer>.Inner>> {}
 
   /**
-   * Copies of a type variable are identical if their bounds differ only in the representation of a
-   * nested wildcard bound: a {@link LazyParameterBound} in one, and the equivalent {@link
-   * ReferenceBound} in the other.
+   * Copies of a type variable are identical if their bounds differ only in representation: a {@link
+   * LazyParameterBound} in one, and the equivalent {@link ReferenceBound} in the other. The bound
+   * {@code List<? extends NonGenericInnerOuter<String>.Inner>} has no type variable, so it is a
+   * {@link ReferenceBound}, but a {@link LazyParameterBound} can represent the same type.
    */
   @Test
-  public void testIdenticalCopiesWithMaterializedWildcardBound() {
+  public void testIdenticalCopiesWithLazyAndReferenceBounds() {
     TypeVariable x = typeParameter(WildcardMemberBound.class, 0);
-    TypeVariable y = typeParameter(WildcardMemberBound.class, 1);
-    ParameterBound bound = x.getUpperTypeBound();
-    // Substituting materializes the lazy bound of the wildcard, NonGenericInnerOuter<String>.Inner.
-    ParameterBound materialized = bound.substitute(new Substitution(x, x));
-    assertNotSame(bound, materialized);
-    TypeVariable copy = x.createCopyWithBounds(x.getLowerTypeBound(), materialized);
+    assertTrue(x.getUpperTypeBound() instanceof ReferenceBound);
+    java.lang.reflect.TypeVariable<?>[] parameters = WildcardMemberBound.class.getTypeParameters();
+    ParameterBound lazyBound = new LazyParameterBound(parameters[0].getBounds()[0]);
+    TypeVariable copy = x.createCopyWithBounds(x.getLowerTypeBound(), lazyBound);
     assertTrue(x.isIdenticalTo(copy));
     assertTrue(copy.isIdenticalTo(x));
 
     // A copy whose bound has a different enclosing type, NonGenericInnerOuter<Integer>, is not
     // identical.
-    ParameterBound otherBound = y.getUpperTypeBound().substitute(new Substitution(y, y));
+    ParameterBound otherBound = new LazyParameterBound(parameters[1].getBounds()[0]);
     TypeVariable otherCopy = x.createCopyWithBounds(x.getLowerTypeBound(), otherBound);
     assertFalse(x.isIdenticalTo(otherCopy));
     assertFalse(copy.isIdenticalTo(otherCopy));
