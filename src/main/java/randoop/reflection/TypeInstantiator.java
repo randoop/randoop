@@ -3,6 +3,7 @@ package randoop.reflection;
 import static org.plumelib.util.CollectionsPlume.iteratorToIterable;
 
 import java.lang.reflect.AccessibleObject;
+import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,6 +37,7 @@ import randoop.types.Type;
 import randoop.types.TypeArgument;
 import randoop.types.TypeTuple;
 import randoop.types.TypeVariable;
+import randoop.types.WildcardArgument;
 import randoop.util.Log;
 import randoop.util.Randomness;
 
@@ -877,10 +879,11 @@ public class TypeInstantiator {
    *   <li>The type is one of the {@link #candidateTypes(TypeVariable)} of {@code X}; or it is the
    *       non-generic type that {@code substitution} gives to a type variable constrained by {@code
    *       X}, or a non-generic supertype of that type if {@code X} is the upper bound of that type
-   *       variable; or it is a type for {@code X} that the type of an instantiated type variable
-   *       whose bounds mention {@code X} implies, even if those bounds also mention other
-   *       uninstantiated type variables; see {@link #boundWitnesses(TypeVariable, TypeVariable,
-   *       Substitution)}.
+   *       variable, or a non-generic type argument, possibly nested, of that type or of a supertype
+   *       of it that is an input type or a public type; or it is a type for {@code X} that the type
+   *       of an instantiated type variable whose bounds mention {@code X} implies, even if those
+   *       bounds also mention other uninstantiated type variables, and that is an input type or a
+   *       public type; see {@link #boundWitnesses(TypeVariable, TypeVariable, Substitution)}.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -905,12 +908,14 @@ public class TypeInstantiator {
           constrainedVariables.getOrDefault(parameter, Collections.emptyList());
       List<ReferenceType> candidates = candidateTypes(parameter);
       // A type argument of a supertype of the type of an instantiated type variable whose bounds
-      // mention `parameter` is a candidate, even if it is not an input type.  This holds even if
-      // those bounds mention other uninstantiated type variables, as for `T extends Map<K, V>`.
+      // mention `parameter` is a candidate, even if it is not an input type, if a generated test
+      // can name it; see addTypeArgumentCandidates.  This holds even if those bounds mention other
+      // uninstantiated type variables, as for `T extends Map<K, V>`.
       for (TypeVariable variable :
           mentioningVariables.getOrDefault(parameter, Collections.emptyList())) {
         for (ReferenceType witness : boundWitnesses(parameter, variable, substitution)) {
-          if (!candidates.contains(witness)) {
+          if ((inputTypes.contains(witness) || isPublicType(witness))
+              && !candidates.contains(witness)) {
             candidates.add(witness);
           }
         }
@@ -920,10 +925,26 @@ public class TypeInstantiator {
         // input types.  For example, an input type can be List<Foo> though Foo is not an input
         // type.  If a capture of `? extends T` is instantiated to Foo, then Foo is a candidate for
         // T.  The bounds of `parameter` itself are checked when the substitution is completed.
+        // So are the type arguments in those types and their supertypes:  for `<K, S extends
+        // Iterable<K>>`, if S is instantiated to Iterable<String> or to a class that implements
+        // Iterable<String>, then String is a candidate for K.
         for (TypeVariable variable : constrained) {
           ReferenceType type = substitution.get(variable);
-          if (type != null && !type.isGeneric() && !candidates.contains(type)) {
-            candidates.add(type);
+          if (type != null && !type.isGeneric()) {
+            addCandidate(type, candidates);
+            if (type instanceof ClassOrInterfaceType) {
+              ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+              if (classType.hasWildcardArgument()) {
+                // Computing the supertypes of a type with a wildcard argument would substitute the
+                // wildcard for a type parameter, which fails if the type parameter is the
+                // component type of an array type in a supertype, as for `C<T> extends Base<T[]>`.
+                // A type argument that is a capture variable is generic, so it is not a candidate.
+                classType = classType.applyCaptureConversion();
+              }
+              for (ClassOrInterfaceType supertype : classType.getSupertypesInclusive()) {
+                addTypeArgumentCandidates(supertype, candidates);
+              }
+            }
           }
           // If `parameter` is the upper bound of the constrained type variable, as for `T extends
           // U`, then the supertypes of the type are candidates too.  For example, for `<U, T
@@ -1107,6 +1128,91 @@ public class TypeInstantiator {
       }
     }
     return result;
+  }
+
+  /**
+   * Adds {@code type} to {@code candidates}, if {@code type} is not generic and not already in the
+   * list.
+   *
+   * @param type a type
+   * @param candidates a list of candidate types; side-effected
+   */
+  private static void addCandidate(ReferenceType type, List<ReferenceType> candidates) {
+    if (!type.isGeneric() && !candidates.contains(type)) {
+      candidates.add(type);
+    }
+  }
+
+  /**
+   * Adds the type arguments of the given type that are reference types, and the type arguments
+   * within them, to the given list of candidate types, as by {@link #addCandidate}. For example,
+   * for {@code Map<String, List<Integer>>}, adds {@code String}, {@code List<Integer>}, and {@code
+   * Integer}. Omits a type argument that a generated test might not be able to name: one that is
+   * neither an input type nor a public type, as determined by {@link #isPublicType}.
+   *
+   * @param type a class or interface type
+   * @param candidates a list of candidate types; side-effected
+   */
+  private void addTypeArgumentCandidates(
+      ClassOrInterfaceType type, List<ReferenceType> candidates) {
+    for (TypeArgument argument : type.getTypeArguments()) {
+      if (argument instanceof ReferenceArgument) {
+        ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
+        if (inputTypes.contains(argumentType) || isPublicType(argumentType)) {
+          addCandidate(argumentType, candidates);
+        }
+        if (argumentType instanceof ClassOrInterfaceType) {
+          addTypeArgumentCandidates((ClassOrInterfaceType) argumentType, candidates);
+        }
+      }
+    }
+  }
+
+  /**
+   * Returns true if the given type is a class, interface, or array type that mentions only public
+   * classes, each of which is enclosed only by public classes. For example, the result is true for
+   * {@code List<String>} and false for {@code List<Outer.Hidden>}, where {@code Hidden} is a
+   * private member class of a public class {@code Outer}. Code in any package can name a type for
+   * which the result is true.
+   *
+   * <p>The result is false for a member class of a generic class, as in {@code Outer<Foo>.Inner},
+   * whose enclosing type can mention a class that this method does not examine.
+   *
+   * @param type a reference type
+   * @return true if {@code type} mentions only public classes
+   */
+  private static boolean isPublicType(ReferenceType type) {
+    if (type instanceof ArrayType) {
+      Type componentType = ((ArrayType) type).getComponentType();
+      return componentType.isPrimitive() || isPublicType((ReferenceType) componentType);
+    }
+    if (!(type instanceof ClassOrInterfaceType)) {
+      return false;
+    }
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    Class<?> runtimeClass = classType.getRuntimeClass();
+    for (Class<?> c = runtimeClass; c != null; c = c.getEnclosingClass()) {
+      if (!Modifier.isPublic(c.getModifiers())
+          || (c != runtimeClass && c.getTypeParameters().length > 0)) {
+        return false;
+      }
+    }
+    for (TypeArgument argument : classType.getTypeArguments()) {
+      ReferenceType argumentType;
+      if (argument instanceof ReferenceArgument) {
+        argumentType = ((ReferenceArgument) argument).getReferenceType();
+      } else if (argument instanceof WildcardArgument
+          && ((WildcardArgument) argument).getTypeBound() instanceof ReferenceBound) {
+        argumentType =
+            ((ReferenceBound) ((WildcardArgument) argument).getTypeBound()).getBoundType();
+      } else {
+        return false;
+      }
+      if (!isPublicType(argumentType)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
