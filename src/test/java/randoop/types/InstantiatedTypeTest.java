@@ -114,6 +114,20 @@ public class InstantiatedTypeTest {
         concrete.getSuperclass());
   }
 
+  /**
+   * The superclass of {@code Outer<?>.ArrayParentInner<String>} is computed from the capture
+   * conversion of the enclosing type {@code Outer<?>}: the type argument of the superclass is an
+   * array of the capture variable.
+   */
+  @Test
+  public void superclassOfWildcardOwnerIsCapturedTest() throws NoSuchFieldException {
+    ClassOrInterfaceType superclass = ownFieldType("wildcardOwnerArrayParentInner").getSuperclass();
+    ReferenceType superclassArgument =
+        ((ReferenceArgument) superclass.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(superclassArgument.isArray());
+    assertTrue(((ArrayType) superclassArgument).getComponentType() instanceof CaptureTypeVariable);
+  }
+
   /** A field whose type is a member type with a wildcard whose bound comes from the owner. */
   @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<Number>.BoundedInner<?> numberOwnerBoundedInner;
