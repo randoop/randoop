@@ -236,6 +236,23 @@ public class OrderedTypeInstantiationTest {
     public FixedValueCopySet(MySortedMap<String, K> source) {}
   }
 
+  /** A sorted map from {@code List<String>} to {@code Thread}, which is not comparable. */
+  public static class StringListThreadMap extends MySortedMap<List<String>, Thread> {
+    public StringListThreadMap() {
+      super((MyComparator<? super Thread>) null);
+    }
+  }
+
+  /**
+   * An ordered set whose constructor takes a sorted map whose unordered type argument contains a
+   * type parameter.
+   */
+  public static class NestedValueCopySet<K, V> extends TreeSet<K> {
+    private static final long serialVersionUID = 20261129L;
+
+    public NestedValueCopySet(MySortedMap<List<V>, K> source) {}
+  }
+
   /** An ordered set whose constructor takes a comparator of its exact element type. */
   public static class ComparatorOrderSet<E> extends TreeSet<E> {
     private static final long serialVersionUID = 20261128L;
@@ -466,6 +483,32 @@ public class OrderedTypeInstantiationTest {
     assertTrue("no instantiation of " + constructor + " with key type Thread", threadKey);
   }
 
+  /**
+   * When an input type for a sorted-map parameter supplies the ordered type argument, it also
+   * supplies the type parameters within the other type argument: {@code
+   * MySortedMap<List<String>,Thread>} supplies {@code Thread} for {@code K} and {@code String} for
+   * {@code V} in {@code MySortedMap<List<V>,K>}.
+   */
+  @Test
+  public void testOrderingInputBindsNestedTypeArgument() throws NoSuchMethodException {
+    Set<Type> inputTypes = inputTypes();
+    inputTypes.addAll(
+        ClassOrInterfaceType.forClass(StringListThreadMap.class).getSupertypesInclusive());
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(NestedValueCopySet.class.getConstructor(MySortedMap.class));
+    ReferenceType threadType = ReferenceType.forClass(Thread.class);
+    boolean threadElement = false;
+    for (List<Type> typeArguments : instantiatedTypeArguments(constructor, inputTypes)) {
+      // Thread is not comparable, so it can be the element type only if StringListThreadMap
+      // supplied it.
+      if (typeArguments.get(0).equals(threadType)) {
+        threadElement = true;
+        assertEquals(typeArguments.toString(), JavaTypes.STRING_TYPE, typeArguments.get(1));
+      }
+    }
+    assertTrue("no instantiation of " + constructor + " with element type Thread", threadElement);
+  }
+
   /** A comparator interface whose type parameter has a bound orders a type parameter. */
   @Test
   public void testBoundedComparatorInterface() throws NoSuchMethodException {
@@ -564,20 +607,34 @@ public class OrderedTypeInstantiationTest {
   /**
    * An ordering input type supplies the ordered type argument only if it matches the fixed type
    * arguments of the formal parameter type: {@code MySortedMap<Thread,BitSet>} is not a {@code
-   * MySortedMap<String,BitSet>}.
+   * MySortedMap<String,BitSet>}, but {@code MySortedMap<String,Thread>} is a {@code
+   * MySortedMap<String,Thread>}.
    */
   @Test
   public void testOrderingInputMatchesFixedTypeArgument() throws NoSuchMethodException {
     Set<Type> inputTypes = inputTypes();
     inputTypes.addAll(
         ClassOrInterfaceType.forClass(ThreadBitSetMap.class).getSupertypesInclusive());
+    inputTypes.addAll(
+        ClassOrInterfaceType.forClass(StringThreadMap.class).getSupertypesInclusive());
     TypedClassOperation constructor =
         TypedOperation.forConstructor(FixedValueCopySet.class.getConstructor(MySortedMap.class));
+    ReferenceType threadType = ReferenceType.forClass(Thread.class);
     List<List<Type>> instantiations = instantiatedTypeArguments(constructor, inputTypes);
     assertTrue("no instantiation of " + constructor, !instantiations.isEmpty());
+    boolean threadElement = false;
     for (List<Type> typeArguments : instantiations) {
-      assertEquals(JavaTypes.STRING_TYPE, typeArguments.get(0));
+      // Thread is not comparable, so it can be the element type only if StringThreadMap supplied
+      // it.  ThreadBitSetMap cannot supply BitSet, and ThreadStringMap's String is also the natural
+      // choice.
+      Type elementType = typeArguments.get(0);
+      if (elementType.equals(threadType)) {
+        threadElement = true;
+      } else {
+        assertEquals(JavaTypes.STRING_TYPE, elementType);
+      }
     }
+    assertTrue("StringThreadMap never supplied the element type", threadElement);
   }
 
   /**

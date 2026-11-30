@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -891,7 +892,20 @@ public class TypeInstantiator {
           continue;
         }
         ReferenceType formalType = ((ReferenceArgument) formalArgument).getReferenceType();
-        if (!(formalType instanceof TypeVariable) || !classTypeParameters.contains(formalType)) {
+        if (!(formalType instanceof TypeVariable)) {
+          if (formalType.isGeneric()) {
+            // A type argument that contains type variables, such as List<V> in
+            // SortedMap<K,List<V>>, binds them as the input type argument instantiates it:  for
+            // SortedMap<Thread,List<String>>, V is String.
+            Substitution nested = argumentType.getInstantiatingSubstitution(formalType);
+            if (nested == null || !result.isConsistentWith(nested)) {
+              return null;
+            }
+            result = result.extend(nested);
+          }
+          continue;
+        }
+        if (!classTypeParameters.contains(formalType)) {
           continue;
         }
         variable = (TypeVariable) formalType;
@@ -1249,6 +1263,8 @@ public class TypeInstantiator {
             // TODO: This seems redundant with isInstantiationOf.  Should they be combined?
             Map<ReferenceType, Substitution> matches =
                 matchingInputTypes((ClassOrInterfaceType) paramType);
+            // The input types in `matches` that wildcardInputTypesMatching supplied.
+            Set<ReferenceType> wildcardMatches = new HashSet<>();
             if (origParamType.hasCaptureVariable()) {
               // The parameter type before capture conversion, with the substitution so far applied
               // to it.  Applying the substitution keeps the inference from a wildcard input type
@@ -1262,7 +1278,9 @@ public class TypeInstantiator {
               // capture conversion.
               for (Map.Entry<ReferenceType, Substitution> entry :
                   wildcardInputTypesMatching(uncapturedParamType).entrySet()) {
-                matches.putIfAbsent(entry.getKey(), entry.getValue());
+                if (matches.putIfAbsent(entry.getKey(), entry.getValue()) == null) {
+                  wildcardMatches.add(entry.getKey());
+                }
               }
             }
             if (matches.isEmpty()) {
@@ -1274,11 +1292,16 @@ public class TypeInstantiator {
             }
             choseAmongSeveral |= matches.size() > 1;
             ReferenceType selectedType = Randomness.randomSetMember(matches.keySet());
-            // The substitution for origParamType, not the one in `matches` for paramType, so that
-            // it binds the type variables that earlier parameters instantiated, and the check below
-            // can compare them.
+            // For an input type that matchingInputTypes supplied, the substitution for
+            // origParamType, not the one in `matches` for paramType, so that it binds the type
+            // variables that earlier parameters instantiated, and the check below can compare them.
+            // An input type with a wildcard does not instantiate the capture variables of
+            // origParamType, so for an input type that wildcardInputTypesMatching supplied, the one
+            // in `matches`, which instantiates uncapturedParamType.
             Substitution subst =
-                selectedType.getInstantiatingSubstitution((ReferenceType) origParamType);
+                wildcardMatches.contains(selectedType)
+                    ? matches.get(selectedType)
+                    : selectedType.getInstantiatingSubstitution((ReferenceType) origParamType);
             // The selected type need not be consistent with the type variables instantiated for
             // earlier parameters, as for an enclosing type:  for parameters List<U> and
             // Outer<U>.Inner, U might already be String while the selected type is

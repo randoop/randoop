@@ -1334,6 +1334,10 @@ public class InstantiationTest {
     assertTrue(
         upperBound.toString(),
         upperBound.isUpperBound(ReferenceType.forClass(Integer.class), new Substitution()));
+    // The declaration-level bound Number would accept Long.
+    assertFalse(
+        upperBound.toString(),
+        upperBound.isUpperBound(ReferenceType.forClass(Long.class), new Substitution()));
   }
 
   /**
