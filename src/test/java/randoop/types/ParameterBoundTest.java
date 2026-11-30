@@ -2,6 +2,7 @@ package randoop.types;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
@@ -595,6 +596,8 @@ public class ParameterBoundTest {
             ((ReferenceArgument) listType.getTypeArguments().get(0)).getReferenceType();
     assertTrue(inner.isMemberClass());
     assertEquals(Outer.class, inner.enclosingType.getRuntimeClass());
+    // The owner type is Outer<T>, not raw Outer.
+    assertTrue(inner.enclosingType.isGenericForm());
   }
 
   @Test
@@ -608,7 +611,29 @@ public class ParameterBoundTest {
     Substitution empty = new Substitution();
     assertTrue(bound.isUpperBound(argType, empty));
     assertTrue(bound.isLowerBound(argType, empty));
+
+    // The owner type, Outer<T>, is kept and substituted:  with T := String, the bound is
+    // Outer<String>.Inner<String>[], which is independent of the field that the bound came from.
+    Substitution tIsString = new Substitution(t, JavaTypes.STRING_TYPE);
+    Type stringOwnerArray = Type.forType(fieldType(ParameterBoundTest.class, "stringOwnerArray"));
+    Type integerOwnerArray = Type.forType(fieldType(ParameterBoundTest.class, "integerOwnerArray"));
+    ReferenceType substituted = ((ReferenceBound) bound.substitute(tIsString)).getBoundType();
+    assertEquals(stringOwnerArray, substituted);
+    assertNotEquals(integerOwnerArray, substituted);
+    assertTrue(bound.isUpperBound(stringOwnerArray, tIsString));
   }
+
+  /**
+   * A field of a generic array type whose element type has the owner type {@code Outer<String>}.
+   */
+  @SuppressWarnings("unused")
+  private static Outer<String>.Inner<String>[] stringOwnerArray;
+
+  /**
+   * A field of a generic array type whose element type has the owner type {@code Outer<Integer>}.
+   */
+  @SuppressWarnings("unused")
+  private static Outer<Integer>.Inner<String>[] integerOwnerArray;
 
   /**
    * A generic class with a non-generic inner class.
@@ -655,6 +680,11 @@ public class ParameterBoundTest {
     ArrayType stringArray = ArrayType.ofComponentType(JavaTypes.STRING_TYPE);
     assertFalse(bound.isUpperBound(stringArray, empty));
     assertFalse(bound.isLowerBound(stringArray, empty));
+    // The same member class with another owner type is a different type.
+    Type otherOwnerArray =
+        Type.forType(fieldType(ParameterBoundTest.class, "integerOwnerNonGenericInnerArray"));
+    assertFalse(bound.isUpperBound(otherOwnerArray, empty));
+    assertFalse(bound.isLowerBound(otherOwnerArray, empty));
   }
 
   @Test
@@ -693,6 +723,21 @@ public class ParameterBoundTest {
         NonGenericMemberClassBound.class.getTypeParameters()[0].getBounds()[0];
     assertTrue(t.canBeInstantiatedBy(ReferenceType.forType(declaredBound)));
     assertFalse(t.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
+  }
+
+  /**
+   * A class whose type parameter has a bound in which the type parameter occurs only in the owner
+   * type of a non-generic member class.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class OwnerVariableBound<T extends Comparable<GenericOuter<T>.NonGenericInner>> {}
+
+  // Converting the bound must not recurse infinitely through the owner type.
+  @Test
+  public void testOwnerVariableBound() {
+    assertEquals(1, GenericClassType.forClass(OwnerVariableBound.class).getTypeParameters().size());
   }
 
   /** A field of type {@code GenericOuter<Integer>.NonGenericInner}. */
@@ -1075,7 +1120,15 @@ public class ParameterBoundTest {
     Substitution stringSubstitution = new Substitution(x, JavaTypes.STRING_TYPE);
     Substitution integerSubstitution = new Substitution(x, ReferenceType.forClass(Integer.class));
 
-    assertTrue(stringOuterBound.isUpperBound(memberBound, stringSubstitution));
+    // The substitution is applied to the receiver, memberBound, so its owner type is instantiated.
+    assertTrue(memberBound.isUpperBound(stringOuterBound, stringSubstitution));
+    assertFalse(memberBound.isUpperBound(stringOuterBound, integerSubstitution));
+    assertTrue(memberBound.isLowerBound(stringOuterBound, stringSubstitution));
+    assertFalse(memberBound.isLowerBound(stringOuterBound, integerSubstitution));
+
+    // The substitution is not applied to memberBound when it is the argument, so X stands for
+    // itself and the owner type GenericOuter<X> differs from GenericOuter<String>.
+    assertFalse(stringOuterBound.isUpperBound(memberBound, stringSubstitution));
     assertFalse(stringOuterBound.isUpperBound(memberBound, integerSubstitution));
     // The substitution applies to the possible lower bound but not to memberBound, so
     // GenericOuter<String>.NonGenericInner is compared with GenericOuter<X>.NonGenericInner, for
@@ -1094,6 +1147,13 @@ public class ParameterBoundTest {
             Type.forType(fieldType(ParameterBoundTest.class, "listOfWildcardNonGenericInner"));
     assertTrue(list.isSubtypeOfOrEqualTo(wildcardList));
   }
+
+  /**
+   * A field of a generic array type of a member class whose owner type is {@code
+   * GenericOuter<Integer>}.
+   */
+  @SuppressWarnings("unused")
+  private static GenericOuter<Integer>.NonGenericInner[] integerOwnerNonGenericInnerArray;
 
   /**
    * A class whose second type parameter has a bound that contains an array of the first.

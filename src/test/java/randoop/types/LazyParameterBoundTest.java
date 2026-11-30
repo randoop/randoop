@@ -133,8 +133,9 @@ public class LazyParameterBoundTest {
   @Test
   public void testDeclarationFormOwnerKeepsSubstitutedCopy() {
     TypeVariable a = GenericClassType.forClass(DeclarationOwner.class).getTypeParameters().get(0);
-    TypeVariable t =
-        GenericClassType.forClass(DeclarationOwner.Holder.class).getTypeParameters().get(0);
+    // GenericClassType.getTypeParameters() returns the type parameter A of the enclosing class
+    // first, so read T from the declaration of Holder.
+    TypeVariable t = TypeVariable.forType(DeclarationOwner.Holder.class.getTypeParameters()[0]);
     ParameterBound bound = t.getUpperTypeBound();
     assertTrue(bound instanceof LazyParameterBound);
     TypeVariable aCopy =
@@ -185,8 +186,9 @@ public class LazyParameterBoundTest {
   @Test
   public void testDeclarationFormOwnerSubstitutesUnmappedBounds() {
     TypeVariable k = GenericClassType.forClass(ComparableOwner.class).getTypeParameters().get(0);
-    TypeVariable x =
-        GenericClassType.forClass(ComparableOwner.Holder.class).getTypeParameters().get(0);
+    // GenericClassType.getTypeParameters() returns the type parameters K and T of the enclosing
+    // class first, so read X from the declaration of Holder.
+    TypeVariable x = TypeVariable.forType(ComparableOwner.Holder.class.getTypeParameters()[0]);
     ParameterBound bound = x.getUpperTypeBound();
     assertTrue(bound instanceof LazyParameterBound);
     ParameterBound substituted = bound.substitute(new Substitution(k, JavaTypes.STRING_TYPE));

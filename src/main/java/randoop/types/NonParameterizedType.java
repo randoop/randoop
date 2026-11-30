@@ -124,7 +124,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   }
 
   /**
-   * Returns the list of direct interfaces for this class.
+   * Returns the list of direct interfaces for this class. For a member class, such as {@code
+   * Outer<Integer>.Inner}, the interfaces are instantiated by the type arguments of the enclosing
+   * types.
    *
    * @return the list of direct interfaces for this class or interface type
    */
@@ -172,7 +174,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   }
 
   @Override
-  public ClassOrInterfaceType getSuperclass() {
+  public @Nullable ClassOrInterfaceType getSuperclass() {
     if (this.isRawtype()) {
       Class<?> superclass = this.runtimeType.getSuperclass();
       return superclass == null ? null : forClass(superclass);
@@ -279,7 +281,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    *
    * <p>A member class that declares no type parameters is a subtype of the same member class whose
    * enclosing type is a supertype of its enclosing type. For example, {@code Outer<String>.Inner}
-   * is a subtype of {@code Outer<?>.Inner}, but not of {@code Outer<Long>.Inner}.
+   * is a subtype of {@code Outer<?>.Inner} and of {@code Outer<? extends CharSequence>.Inner}, and
+   * {@code Outer<Integer>.Inner} is a subtype of {@code Outer<? extends Number>.Inner}, but not of
+   * {@code Outer<Long>.Inner} or {@code Outer<String>.Inner}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
@@ -297,7 +301,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       return true;
     }
     // A member class that declares no type parameters, such as Outer<String>.Inner, is a subtype
-    // of the same member class of a supertype of its enclosing type, such as Outer<?>.Inner.
+    // of the same member class of a supertype of its enclosing type, such as Outer<?>.Inner.  As in
+    // InstantiatedType.isSubtypeOfOrEqualTo, the enclosing types are of the same class, so
+    // subtyping between them is containment of their type arguments.  An InstantiatedType of this
+    // class, such as Outer<String>.GenericInner<Integer>, is not a supertype of a rawtype.
     return !this.isRawtype()
         && otherClassType instanceof NonParameterizedType
         && this.isMemberClass()
@@ -307,11 +314,13 @@ public class NonParameterizedType extends ClassOrInterfaceType {
 
   /**
    * Returns true if some proper supertype of this type has the same class as {@code memberType}, a
-   * member class that declares no type parameters, and is a subtype of {@code memberType} by {@link
-   * #isSubtypeOfOrEqualTo(Type)}. For example, for {@code class Child extends Outer<String>.Inner},
-   * returns true for {@code Outer<?>.Inner} but false for {@code Outer<Long>.Inner}. The superclass
-   * check in {@link ClassOrInterfaceType#isSubclassOf} compares types for equality, so it does not
-   * find such a supertype.
+   * member class, and is a subtype of {@code memberType} by {@link #isSubtypeOfOrEqualTo(Type)}.
+   * For example, for {@code class Child extends Outer<String>.Inner}, returns true for {@code
+   * Outer<?>.Inner} but false for {@code Outer<Long>.Inner}; likewise, for {@code class Child
+   * extends Outer<String>.Inner<Integer>}, returns true for {@code Outer<?>.Inner<Integer>} but
+   * false for {@code Outer<Long>.Inner<Integer>}. The superclass check in {@link
+   * ClassOrInterfaceType#isSubclassOf} compares types for equality, so it does not find such a
+   * supertype.
    *
    * @param memberType a class or interface type, whose class differs from this type's class
    * @return true if a supertype of this type with the class of {@code memberType} is a subtype of
@@ -319,7 +328,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    */
   private boolean hasMemberClassSupertype(ClassOrInterfaceType memberType) {
     if (this.isRawtype()
-        || !(memberType instanceof NonParameterizedType)
+        || !(memberType instanceof NonParameterizedType || memberType instanceof InstantiatedType)
         || !memberType.isMemberClass()) {
       return false;
     }
