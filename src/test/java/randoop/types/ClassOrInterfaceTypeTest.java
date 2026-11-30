@@ -2362,5 +2362,102 @@ public class ClassOrInterfaceTypeTest {
         wildcardChild.getInstantiatingSubstitution(distinctVariables);
     assertNotNull(wildcardSubstitution);
     assertEquals(JavaTypes.STRING_TYPE, wildcardSubstitution.get(parameters.get(0)));
+    ReferenceType wildcardY = wildcardSubstitution.get(parameters.get(1));
+    assertTrue(wildcardY instanceof ArrayType);
+    assertTrue(((ArrayType) wildcardY).getComponentType() instanceof CaptureTypeVariable);
+  }
+
+  /**
+   * A generic subclass of a member class whose type argument is the type parameter.
+   *
+   * @param <S> the type parameter
+   */
+  abstract static class PlainChild<S> extends Outer<String>.GenericInner<S> {
+    /**
+     * Creates a PlainChild.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    PlainChild(Outer<String> outer) {
+      outer.super();
+    }
+  }
+
+  /** Types for {@link #wildcardSubclassOfMemberMatchesWildcardGoalTest}. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  abstract static class PlainChildFields {
+    /** A {@link PlainChild} with a lower-bounded wildcard argument. */
+    PlainChild<? super Integer> superChild;
+
+    /**
+     * A method whose parameter type has an owner type variable and a wildcard argument.
+     *
+     * @param <X> the type argument of the owner type
+     * @param inner an inner object
+     */
+    static <X> void superInteger(Outer<X>.GenericInner<? super Integer> inner) {}
+  }
+
+  /**
+   * A subclass of a member class whose wildcard argument is the argument of its superclass
+   * instantiates a goal type with the same wildcard: {@code PlainChild<? super Integer>}, whose
+   * superclass is {@code Outer<String>.GenericInner<? super Integer>}, binds {@code X} to {@code
+   * String} in {@code Outer<X>.GenericInner<? super Integer>}.
+   */
+  @Test
+  public void wildcardSubclassOfMemberMatchesWildcardGoalTest()
+      throws NoSuchMethodException, NoSuchFieldException {
+    ClassOrInterfaceType goal =
+        ClassOrInterfaceType.forType(
+            PlainChildFields.class.getDeclaredMethod("superInteger", Outer.GenericInner.class)
+                .getGenericParameterTypes()[0]);
+    ClassOrInterfaceType superChild =
+        ClassOrInterfaceType.forType(
+            PlainChildFields.class.getDeclaredField("superChild").getGenericType());
+    Substitution substitution = superChild.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(goal.getTypeParameters().get(0)));
+  }
+
+  /**
+   * A generic class, to be the superclass of {@link StringParentChild}.
+   *
+   * @param <P> the type parameter
+   */
+  static class WildcardParent<P> {}
+
+  /**
+   * A generic class whose superclass is {@code WildcardParent<String>}.
+   *
+   * @param <X> the type parameter
+   */
+  static class StringParentChild<X> extends WildcardParent<String> {}
+
+  /** Types for {@link #genericClassSubtypeOfWildcardSuperclassTest}. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  abstract static class WildcardParentFields {
+    /** A {@link WildcardParent} of a number. */
+    WildcardParent<? extends Number> numberParent;
+
+    /** A {@link WildcardParent} of a character sequence. */
+    WildcardParent<? extends CharSequence> charSequenceParent;
+  }
+
+  /**
+   * The generic class {@code StringParentChild<X>}, whose superclass is {@code
+   * WildcardParent<String>}, is a subtype of {@code WildcardParent<? extends CharSequence>} but not
+   * of {@code WildcardParent<? extends Number>}.
+   */
+  @Test
+  public void genericClassSubtypeOfWildcardSuperclassTest() throws NoSuchFieldException {
+    GenericClassType child = GenericClassType.forClass(StringParentChild.class);
+    ClassOrInterfaceType numberParent =
+        ClassOrInterfaceType.forType(
+            WildcardParentFields.class.getDeclaredField("numberParent").getGenericType());
+    ClassOrInterfaceType charSequenceParent =
+        ClassOrInterfaceType.forType(
+            WildcardParentFields.class.getDeclaredField("charSequenceParent").getGenericType());
+    assertFalse(child.isSubtypeOfOrEqualTo(numberParent));
+    assertTrue(child.isSubtypeOfOrEqualTo(charSequenceParent));
   }
 }

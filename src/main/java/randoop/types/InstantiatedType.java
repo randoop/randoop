@@ -475,10 +475,21 @@ public class InstantiatedType extends ParameterizedType {
       // the goal type.  The supertypes of a type with wildcard arguments are those of its capture
       // conversion:  for Child<?>, where Child<U> extends Outer<String>.Parent<U[]>, the supertype
       // is Outer<String>.Parent<CAP[]>, not Outer<String>.Parent<?[]>, which is not a type.
+      GenericClassType goalClass = ((InstantiatedType) goalType).getGenericClassType();
       InstantiatedType source = this.hasWildcardArgument() ? this.applyCaptureConversion() : this;
-      InstantiatedType supertype =
-          source.getMatchingSupertype(((InstantiatedType) goalType).getGenericClassType());
-      return supertype == null ? null : supertype.getInstantiatingSubstitution(goalType);
+      InstantiatedType supertype = source.getMatchingSupertype(goalClass);
+      Substitution result =
+          supertype == null ? null : supertype.getInstantiatingSubstitution(goalType);
+      if (result == null && this.hasWildcardArgument()) {
+        // A supertype that carries a wildcard argument unchanged matches a goal type with that
+        // wildcard, which a capture variable does not match:  for Child<S> that extends
+        // Outer<String>.Base<S>, the supertype of Child<? super Integer> is
+        // Outer<String>.Base<? super Integer>, which binds X to String in
+        // Outer<X>.Base<? super Integer>.
+        InstantiatedType uncaptured = this.getMatchingSupertype(goalClass);
+        result = uncaptured == null ? null : uncaptured.getInstantiatingSubstitution(goalType);
+      }
+      return result;
     }
     Substitution substitution = super.getInstantiatingSubstitution(goalType);
     if (substitution == null) {

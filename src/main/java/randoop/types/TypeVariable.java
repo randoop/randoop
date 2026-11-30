@@ -494,11 +494,12 @@ public abstract class TypeVariable extends ParameterType {
    * @return false if the lower bound of this variable is a type that is not within its upper bound
    */
   private boolean upperBoundIsAboveLowerBound(Substitution context) {
-    ParameterBound lowerBound = getLowerTypeBound();
+    // As in lowerBoundCanInstantiate, substituting materializes a lazy lower bound that has a type.
+    ParameterBound lowerBound = getLowerTypeBound().substitute(context);
     if (!(lowerBound instanceof ReferenceBound)) {
       return true;
     }
-    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType().substitute(context);
+    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType();
     if (lowerType.isVariable() || lowerType instanceof NullReferenceType) {
       return true;
     }

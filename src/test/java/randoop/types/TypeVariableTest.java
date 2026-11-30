@@ -3998,4 +3998,91 @@ public class TypeVariableTest {
     assertEquals(Collections.singletonList(comparableOfString), inner.getInterfaces());
     assertTrue(inner.isSubtypeOfOrEqualTo(comparableOfString));
   }
+
+  /**
+   * A generic interface that is comparable to {@code ListCarrier<List<?>>}.
+   *
+   * @param <X> a type parameter
+   */
+  interface ListCarrier<X> extends Comparable<ListCarrier<List<?>>> {}
+
+  /**
+   * A generic interface whose supertype is {@code ListCarrier<List<T>>}.
+   *
+   * @param <T> a type parameter
+   */
+  interface NestedCarrier<T> extends ListCarrier<List<T>> {}
+
+  /** Types for {@link #testUncapturedSupertypeIsNotWitness}. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  abstract static class NestedCarrierFields {
+    /** A {@link NestedCarrier} with a wildcard argument. */
+    NestedCarrier<?> wildcardNested;
+  }
+
+  /**
+   * {@code ListCarrier<List<?>>}, which its upper bound implies for {@code K extends
+   * Comparable<K>}, is not a supertype of {@code NestedCarrier<?>}, whose capture implements {@code
+   * ListCarrier<List<CAP>>}. So {@code K} cannot be a supertype of {@code NestedCarrier<?>}.
+   */
+  @Test
+  public void testUncapturedSupertypeIsNotWitness() throws NoSuchFieldException {
+    TypeVariable k = typeParameter(BoundedBySelfComparable.class, 0);
+    ReferenceType wildcardNested =
+        ReferenceType.forType(
+            NestedCarrierFields.class.getDeclaredField("wildcardNested").getGenericType());
+    assertFalse(k.canBeSupertypeOf(wildcardNested, new Substitution()));
+  }
+
+  /**
+   * A generic class with a non-generic member class.
+   *
+   * @param <S> a type parameter
+   */
+  static class LowerOuter<S> {
+    /** A non-generic member class. */
+    class Inner {}
+  }
+
+  /**
+   * A generic class whose second type parameter is bounded by its first.
+   *
+   * @param <K> the bound of {@code B}
+   * @param <B> a type parameter bounded by {@code K}
+   */
+  static class BoundedBox<K, B extends K> {}
+
+  /**
+   * A generic class with a field whose capture conversion has a capture variable whose lower bound
+   * is a member class of a parameterized type and whose upper bound is a type variable.
+   *
+   * @param <S> the type argument of the owner type of the lower bound
+   * @param <K> the upper bound
+   */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  abstract static class LowerMemberHolder<S, K> {
+    /** A box whose capture variable has lower bound {@code LowerOuter<S>.Inner}. */
+    BoundedBox<K, ? super LowerOuter<S>.Inner> box;
+  }
+
+  /**
+   * A capture variable whose lower bound, {@code LowerOuter<String>.Inner}, is not within its upper
+   * bound, {@code Integer}, cannot be a subtype of {@code Serializable}, though {@code Integer} is.
+   */
+  @Test
+  public void testLazyLowerBoundAboveUpperBound() throws NoSuchFieldException {
+    InstantiatedType box =
+        (InstantiatedType)
+            ReferenceType.forType(LowerMemberHolder.class.getDeclaredField("box").getGenericType());
+    TypeArgument captured = box.applyCaptureConversion().getTypeArguments().get(1);
+    CaptureTypeVariable capture =
+        (CaptureTypeVariable) ((ReferenceArgument) captured).getReferenceType();
+    TypeVariable s = typeParameter(LowerMemberHolder.class, 0);
+    TypeVariable k = typeParameter(LowerMemberHolder.class, 1);
+    Substitution context =
+        new Substitution(
+            Arrays.asList(s, k), JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    assertFalse(
+        capture.canBeSubtypeOf(ClassOrInterfaceType.forClass(java.io.Serializable.class), context));
+  }
 }

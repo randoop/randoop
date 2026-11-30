@@ -992,10 +992,12 @@ public class TypeInstantiator {
           // non-generic supertypes of the type are candidates too, including Object and the
           // supertypes of an array type.  For example, for `<U, T extends U, S extends U>`, if T
           // is String and S is Integer, then only a common supertype, such as Object, satisfies
-          // both bounds.
+          // both bounds.  As for the related types, a supertype that a generated test cannot name,
+          // such as a package-private superclass of a public class, is not a candidate.
           if (isUpperBoundVariable(parameter, variable)) {
             for (ReferenceType supertype : nonGenericSupertypes(type)) {
-              if (!candidates.contains(supertype)) {
+              if ((inputTypes.contains(supertype) || isPublicType(supertype))
+                  && !candidates.contains(supertype)) {
                 candidates.add(supertype);
               }
             }

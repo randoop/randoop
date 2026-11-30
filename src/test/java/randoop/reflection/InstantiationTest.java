@@ -524,6 +524,32 @@ public class InstantiationTest {
   }
 
   /**
+   * Tests that a type variable whose upper bound is a type variable is not instantiated by a
+   * supertype that a generated test cannot name. For {@code <T extends Comparable<T>, V extends T>
+   * T comparableSupertype(List<V>)} and the input type {@code List<PublicLeaf>}, only {@code
+   * HiddenBase}, which is not public, satisfies the bound of {@code T}.
+   */
+  @Test
+  public void testHiddenSupertypeIsNotCandidate()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType leafType =
+        ClassOrInterfaceType.forClass(RelatedBoundsCase.PublicLeaf.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(leafType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation comparableSupertype =
+        TypedOperation.forMethod(
+            RelatedBoundsCase.class.getMethod("comparableSupertype", List.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      assertNull(instantiator.instantiate(comparableSupertype));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
    * Tests the instantiation of {@code <T extends Object & Comparable<? super T>> T max(Collection<?
    * extends T>)}, in which the upper bound of the capture variable of the wildcard is a type
    * variable whose bound mentions that type variable.
@@ -1153,7 +1179,7 @@ public class InstantiationTest {
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
     addTypes(JavaTypes.INT_TYPE.toBoxedPrimitive(), inputTypes);
-    inputTypes.addAll(stringInner.getSupertypesInclusive());
+    // The pool does not contain stringInner, so only the goal type can supply U.
     TypedClassOperation echo =
         TypedOperation.forMethod(
             MemberTypeCase.class.getMethod("echo", MemberTypeOuter.Inner.class));

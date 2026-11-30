@@ -918,5 +918,8 @@ public class InstantiatedTypeTest {
     Substitution substitution = stringList.getInstantiatingSubstitution(listOfK);
     assertNotNull(substitution);
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(k));
+    // The type argument String of the supertype List<String> is not a List.
+    InstantiatedType listOfListOfK = GenericClassType.forClass(List.class).instantiate(listOfK);
+    assertNull(stringList.getInstantiatingSubstitution(listOfListOfK));
   }
 }

@@ -370,9 +370,11 @@ public class Substitution {
         && !randoop.types.Type.sameType(argument, parameter)) {
       Set<TypeVariable> oldReplacementVariables = replacementVariables;
       if (oldReplacementVariables != null) {
-        Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
-        newReplacementVariables.addAll(argument.getTypeParameters());
-        if (areConverted(newReplacementVariables)) {
+        List<TypeVariable> argumentVariables = argument.getTypeParameters();
+        // As in getReplacementVariables, check the variables before the set deduplicates them.
+        if (areConverted(argumentVariables)) {
+          Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
+          newReplacementVariables.addAll(argumentVariables);
           result.replacementVariables = newReplacementVariables;
         }
       }
@@ -532,14 +534,20 @@ public class Substitution {
     Set<TypeVariable> result = replacementVariables;
     if (result == null) {
       result = new HashSet<>(fixedVariables);
+      // True if no capture variable in the result has incomplete bounds.  It is computed before the
+      // set deduplicates the variables:  a copy of a capture variable is equal to it, so a copy
+      // that has complete bounds can stand, in the set, for a capture variable that does not.
+      boolean converted = areConverted(fixedVariables);
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         // A copy of the key with other bounds is a replacement, as are the type variables in its
         // bounds.
         if (!isSelfMapping(entry)) {
-          result.addAll(entry.getValue().getTypeParameters());
+          List<TypeVariable> variables = entry.getValue().getTypeParameters();
+          converted = converted && areConverted(variables);
+          result.addAll(variables);
         }
       }
-      if (areConverted(result)) {
+      if (converted) {
         replacementVariables = result;
       }
     }

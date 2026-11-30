@@ -264,8 +264,16 @@ class EagerReferenceBound extends ReferenceBound {
         // isInstantiationOf can bind every type variable in this bound, but a type variable that
         // the substitution fixes stands for itself:  for the substitution [T := U, U := String],
         // the bound List<T> is List<U>, and List<Integer> is not within it.
-        return bindsOnlyToThemselves(
-            argSuperType, boundClassType, fixedVariables(boundClassType, subst));
+        if (!bindsOnlyToThemselves(
+            argSuperType, boundClassType, fixedVariables(boundClassType, subst))) {
+          return false;
+        }
+        // Capture conversion replaces a wildcard by a capture variable, which isInstantiationOf
+        // binds to any type, so a fixed type variable in the bound of a wildcard is checked by
+        // containment:  for the substitution [T := F], the bound List<? extends T> is
+        // List<? extends F>, and List<Integer> is not within it.
+        return fixedVariables(thisBoundType, subst).isEmpty()
+            || Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundType, subst);
       } finally {
         inProgress.remove(check);
       }
@@ -278,24 +286,25 @@ class EagerReferenceBound extends ReferenceBound {
         // InstantiatedType case above, unless the substitution fixes it (see
         // Substitution#isFixed):  for the bound Outer<X>.Inner, Outer<String>.Inner is within the
         // bound.  So the supertype of argType is matched with this bound, and the match must map
-        // each fixed type variable to itself.
-        // But first compare by containment, with each type variable that is not an unknown
-        // standing for itself, because matching requires a wildcard in the owner type of this bound
-        // to equal the argument's, which capture conversion has replaced:  for the bound
-        // Outer<X, ?>.Inner, Outer<X, ?>.Inner is within the bound.
-        if (Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, subst)) {
-          return true;
-        }
+        // each fixed type variable to itself.  Matching binds each unknown once, so for the bound
+        // Outer<X, X>.Inner, Outer<String, Integer>.Inner is not within the bound.
+        // If matching fails, compare by containment, with each type variable that is not an
+        // unknown standing for itself, because matching requires a wildcard in the owner type of
+        // this bound to equal the argument's, which capture conversion has replaced:  for the bound
+        // Outer<X, ?>.Inner, Outer<X, ?>.Inner is within the bound.  Containment does not require
+        // two occurrences of an unknown to stand for the same type, so it is used only for a bound
+        // that has a wildcard.
         ClassOrInterfaceType argSuperType =
             supertypeOfClass(
                 ((ClassOrInterfaceType) argReferenceType).applyCaptureConversion(),
                 thisBoundType.getRuntimeClass());
         if (argSuperType == null) {
-          return false;
+          return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, subst);
         }
         Substitution match = argSuperType.getInstantiatingSubstitution(thisBoundType);
         if (match == null) {
-          return false;
+          return thisBoundType.hasWildcard()
+              && Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, subst);
         }
         for (TypeVariable variable : thisBoundType.getTypeParameters()) {
           ReferenceType matched = match.get(variable);
