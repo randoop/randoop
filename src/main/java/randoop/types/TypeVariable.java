@@ -445,7 +445,8 @@ public abstract class TypeVariable extends ParameterType {
     List<ReferenceType> result = new ArrayList<>();
     if (type instanceof GenericClassType) {
       // The supertypes of a GenericClassType are those of its raw class, as in Parent<P> for
-      // `Child<X> extends Parent<String>`.  The supertypes of the equivalent InstantiatedType, whose
+      // `Child<X> extends Parent<String>`.  The supertypes of the equivalent InstantiatedType,
+      // whose
       // type arguments are the class's own type parameters, are as declared, as in Parent<String>.
       result.addAll(((GenericClassType) type).toInstantiatedType().getSupertypesStrict());
       if (!result.contains(JavaTypes.OBJECT_TYPE)) {

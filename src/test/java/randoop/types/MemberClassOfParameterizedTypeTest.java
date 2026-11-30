@@ -289,8 +289,7 @@ public class MemberClassOfParameterizedTypeTest {
     GenericClassType genericInner =
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.Middle.GenericInner.class);
     TypeVariable outerParameter = genericInner.getTypeParameters().get(0);
-    InstantiatedType instantiated =
-        genericInner.instantiate(outerParameter, JavaTypes.STRING_TYPE);
+    InstantiatedType instantiated = genericInner.instantiate(outerParameter, JavaTypes.STRING_TYPE);
     assertEquals(reflected, instantiated);
     assertTrue(TypeVariable.areIdentical(reflected, instantiated));
     TypeVariable variable = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
