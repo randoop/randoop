@@ -394,13 +394,16 @@ public abstract class TypeVariable extends ParameterType {
   /**
    * Returns true if the given type is within the given bound of this variable, where the bound is a
    * type variable. If the substitution instantiates that type variable, the instantiated bound is
-   * compared with the given type. If the substitution maps that type variable to itself and it
-   * stands for itself (see {@link Substitution#isUnknown(ReferenceType)}), the given type must be a
-   * subtype of it, for an upper bound, or a supertype of it, for a lower bound. Otherwise, that
-   * type variable stands for an unknown type: for an upper bound, the given type is within it if
-   * that type variable can be a supertype of the given type, as determined by {@link
-   * #canBeSupertypeOf}; for a lower bound, if that type variable can be a subtype of the given
-   * type, as determined by {@link #canBeSubtypeOf}.
+   * compared with the given type. If the substitution maps that type variable to another type
+   * variable, including a copy of it with other bounds, the given type must be a subtype of that
+   * other type variable, for an upper bound, or a supertype of it, for a lower bound. If the
+   * substitution maps that type variable to itself and it stands for itself (see {@link
+   * Substitution#isUnknown(ReferenceType)}), the given type must be a subtype of it, for an upper
+   * bound, or a supertype of it, for a lower bound. Otherwise, that type variable stands for an
+   * unknown type: for an upper bound, the given type is within it if that type variable can be a
+   * supertype of the given type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if
+   * that type variable can be a subtype of the given type, as determined by {@link
+   * #canBeSubtypeOf}.
    *
    * @param bound a bound of this variable that is a type variable
    * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is
@@ -420,11 +423,13 @@ public abstract class TypeVariable extends ParameterType {
         && ((ReferenceBound) substituted).getBoundType().isVariable()) {
       variable = (TypeVariable) ((ReferenceBound) substituted).getBoundType();
       // The first type parameter of a bound that is a type variable is that type variable.
-      if (!variable.equals(bound.getTypeParameters().get(0))) {
+      TypeVariable boundVariable = bound.getTypeParameters().get(0);
+      if (substitution.get(boundVariable) != null && !substitution.mapsToItself(boundVariable)) {
         // The substitution replaced the type variable of the bound by another type variable, such
-        // as a type parameter of another declaration.  That type variable stands for itself:  no
-        // type can be chosen for it.  A copy of the type variable of the bound, with other bounds,
-        // is not such a replacement.
+        // as a type parameter of another declaration, or by a copy of it with other bounds.  That
+        // type variable stands for itself:  no type can be chosen for it.  For <T, U extends T>
+        // and the substitution [T := C], where C is a copy of T whose bound is Integer, Integer is
+        // not known to be a subtype of C.
         return isUpperBound
             ? Subtyping.isSubtypeOrEqual(otherType, variable, substitution)
             : Subtyping.isSubtypeOrEqual(variable, otherType, substitution);

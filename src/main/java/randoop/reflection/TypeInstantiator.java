@@ -60,6 +60,16 @@ public class TypeInstantiator {
    */
   private static final int MAX_CHECKED_SUBSTITUTIONS = 1000;
 
+  /**
+   * The maximum number of rounds in which {@link #addProvisionalBoundWitnesses(Map, Substitution)}
+   * propagates candidate types along the bounds of type variables. Bounds that form a cycle, as in
+   * {@code <A extends Comparable<B>, B extends Comparable<C>, C extends Comparable<A>>}, can imply
+   * ever larger types, as when {@code Growing<X>} implements {@code
+   * Comparable<Growing<Growing<X>>>}, so propagating until no candidate type is added might not
+   * terminate.
+   */
+  private static final int MAX_PROVISIONAL_WITNESS_ROUNDS = 10;
+
   // This field is side-effected by aliases held outside the class.
   /**
    * The input types: the types of the values that Randoop's sequence pool can produce, and their
@@ -869,12 +879,18 @@ public class TypeInstantiator {
   /**
    * Adds to the candidate types of each type variable the types that a candidate type of another of
    * the type variables implies, through the bounds of that other type variable; see {@link
-   * #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. Repeats until no candidate type is
-   * added, so that a chain of bounds propagates the types. For example, for {@code <V, U extends
-   * Comparable<V>, T extends Comparable<U>>}, if {@code substitution} maps {@code T} to {@code
-   * Top}, which implements {@code Comparable<Middle>}, then {@code Middle} is a candidate for
-   * {@code U}; and if {@code Middle} implements {@code Comparable<String>}, then this adds {@code
-   * String} to the candidates for {@code V}.
+   * #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. If the type variable is the upper
+   * bound of the other type variable, as {@code V} is for {@code A extends V}, the implied types
+   * are the candidate type and its non-generic supertypes; see {@link
+   * #nonGenericSupertypes(ReferenceType)}. Repeats until no candidate type is added, or for at most
+   * {@link #MAX_PROVISIONAL_WITNESS_ROUNDS} rounds, so that a chain of bounds propagates the types.
+   * For example, for {@code <V, U extends Comparable<V>, T extends Comparable<U>>}, if {@code
+   * substitution} maps {@code T} to {@code Top}, which implements {@code Comparable<Middle>}, then
+   * {@code Middle} is a candidate for {@code U}; and if {@code Middle} implements {@code
+   * Comparable<String>}, then this adds {@code String} to the candidates for {@code V}. A chain can
+   * visit a type variable more than once, as for {@code <A extends Comparable<B>, B extends
+   * Comparable<C>, C extends Comparable<A>>}, so more rounds than there are type variables can add
+   * candidate types.
    *
    * <p>A candidate type is only provisional: the bounds are checked when the substitution is
    * completed, so that conflicting candidate types are rejected.
@@ -886,10 +902,8 @@ public class TypeInstantiator {
   private static void addProvisionalBoundWitnesses(
       Map<TypeVariable, List<ReferenceType>> candidatesByVariable, Substitution substitution) {
     Set<TypeVariable> parameters = candidatesByVariable.keySet();
-    // Each round propagates candidate types one step along a chain of bounds, and a chain visits
-    // each type variable at most once, so there are at most as many useful rounds as variables.
     boolean changed = true;
-    for (int round = 0; changed && round < parameters.size(); round++) {
+    for (int round = 0; changed && round < MAX_PROVISIONAL_WITNESS_ROUNDS; round++) {
       changed = false;
       for (TypeVariable variable : parameters) {
         Set<TypeVariable> boundVariables =
@@ -910,7 +924,16 @@ public class TypeInstantiator {
           for (TypeVariable boundVariable : boundVariables) {
             List<ReferenceType> boundCandidates = candidatesByVariable.get(boundVariable);
             assert boundCandidates != null : "@AssumeAssertion(nullness): retained in the keys";
-            for (ReferenceType witness : boundWitnesses(boundVariable, variable, provisional)) {
+            List<ReferenceType> witnesses = boundWitnesses(boundVariable, variable, provisional);
+            // As in consistentCandidatesByVariable, a type variable that is the upper bound of
+            // `variable`, as V is for `A extends V`, can be the candidate or a supertype of it.
+            // For `<V, A extends V, B extends V>`, if A is Integer and B is Double, then Number
+            // satisfies both bounds.
+            if (isUpperBoundVariable(boundVariable, variable)) {
+              witnesses.add(candidate);
+              witnesses.addAll(nonGenericSupertypes(candidate));
+            }
+            for (ReferenceType witness : witnesses) {
               if (!boundCandidates.contains(witness)) {
                 boundCandidates.add(witness);
                 changed = true;

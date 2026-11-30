@@ -543,7 +543,8 @@ public class LazyParameterBoundTest {
 
   /**
    * A generic class declaration is within a bound that is a member class of a parameterized type,
-   * if the declared superclass of the class is that member class.
+   * if the declared superclass of the class is that member class. So is a bound whose type is that
+   * declaration.
    */
   @Test
   public void testGenericClassCandidateForMemberClassBound() throws NoSuchFieldException {
@@ -556,5 +557,8 @@ public class LazyParameterBoundTest {
             InnerOwnerFields.class.getDeclaredField("integerInner").getGenericType());
     assertTrue(stringBound.isUpperBound(child, new Substitution()));
     assertFalse(integerBound.isUpperBound(child, new Substitution()));
+    ParameterBound childBound = new EagerReferenceBound(child);
+    assertTrue(stringBound.isUpperBound(childBound, new Substitution()));
+    assertFalse(integerBound.isUpperBound(childBound, new Substitution()));
   }
 }

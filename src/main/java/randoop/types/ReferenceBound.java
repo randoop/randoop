@@ -196,6 +196,14 @@ public abstract class ReferenceBound extends ParameterBound {
 
   @Override
   boolean hasUpperBound(ReferenceType upperBound, Substitution substitution) {
-    return Subtyping.isSubtypeOrEqual(boundType, upperBound, substitution);
+    ReferenceType type = boundType;
+    if (type instanceof GenericClassType) {
+      // The supertypes of a GenericClassType are erased, so they lose the type arguments of the
+      // owner type:  for Child<U> that extends Outer<String>.Inner, the superclass of the
+      // GenericClassType is Outer<T>.Inner.  The equivalent InstantiatedType has the declared
+      // supertypes, as LazyParameterBound#isUpperBound(Type, Substitution) also uses.
+      type = ((GenericClassType) type).substitute(new Substitution());
+    }
+    return Subtyping.isSubtypeOrEqual(type, upperBound, substitution);
   }
 }

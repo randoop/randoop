@@ -920,6 +920,133 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /**
+   * A method whose type variables have bounds that form a cycle.
+   *
+   * @param <A> the key type
+   * @param <B> the value type
+   * @param <C> the type that {@code B} is comparable to
+   * @return a map
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <A extends Comparable<B>, B extends Comparable<C>, C extends Comparable<A>>
+      Map<A, B> cyclicComparableMap() {
+    return Collections.emptyMap();
+  }
+
+  /**
+   * A class that is comparable to a larger instantiation of itself, so a chain of bounds through it
+   * implies ever larger types.
+   *
+   * @param <X> the type parameter
+   */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class Growing<X> implements Comparable<Growing<Growing<X>>> {
+    @Override
+    public int compareTo(Growing<Growing<X>> other) {
+      return 0;
+    }
+  }
+
+  /**
+   * Tests that propagating candidate types along bounds that imply ever larger types terminates. No
+   * types satisfy the bounds of {@code <A extends Comparable<B>, B extends Comparable<C>, C extends
+   * Comparable<A>> Map<A, B> cyclicComparableMap()} when the only input type is {@code
+   * Growing<String>}, which implies {@code Growing<Growing<String>>} for {@code B}, which implies a
+   * larger type for {@code C}, which implies a larger type for {@code A}, and so on.
+   */
+  @Test
+  public void testGrowingBoundWitnessesTerminate()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(
+        GenericClassType.forClass(Growing.class).instantiate(JavaTypes.STRING_TYPE), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation cyclicComparableMap =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("cyclicComparableMap"));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertNull(instantiator.instantiate(cyclicComparableMap));
+    }
+  }
+
+  /** A class that is comparable to integers. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class IntegerRanked implements Comparable<Integer> {
+    @Override
+    public int compareTo(Integer other) {
+      return 0;
+    }
+  }
+
+  /** A class that is comparable to doubles. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class DoubleRanked implements Comparable<Double> {
+    @Override
+    public int compareTo(Double other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose return type mentions only type variables whose bounds mention type variables
+   * that share an upper bound, which occurs nowhere else.
+   *
+   * @param <V> the common upper bound of {@code A} and {@code B}
+   * @param <A> the type that the keys are comparable to
+   * @param <B> the type that the values are comparable to
+   * @param <T> the key type
+   * @param <S> the value type
+   * @return a map
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <
+          V extends Number,
+          A extends V,
+          B extends V,
+          T extends Comparable<A>,
+          S extends Comparable<B>>
+      Map<T, S> comparableToCommonUpperBound() {
+    return Collections.emptyMap();
+  }
+
+  /**
+   * Tests that a type that the goal type implies for a type variable implies supertypes of it for
+   * the upper bound of that type variable. For the goal type {@code Map<IntegerRanked,
+   * DoubleRanked>}, {@code <V extends Number, A extends V, B extends V, T extends Comparable<A>, S
+   * extends Comparable<B>> Map<T, S> comparableToCommonUpperBound()} is instantiated with {@code
+   * Integer} for {@code A}, {@code Double} for {@code B}, and {@code Number} for {@code V}. None of
+   * them is an input type.
+   */
+  @Test
+  public void testGoalTypeImpliesUpperBoundOfImpliedTypes()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation comparableToCommonUpperBound =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("comparableToCommonUpperBound"));
+    InstantiatedType goalType =
+        GenericClassType.forClass(Map.class)
+            .instantiate(
+                ClassOrInterfaceType.forClass(IntegerRanked.class),
+                ClassOrInterfaceType.forClass(DoubleRanked.class));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation =
+          instantiator.instantiate(comparableToCommonUpperBound, goalType);
+      assertNotNull(operation);
+      assertEquals(goalType, operation.getOutputType());
+    }
+  }
+
   /** A serializable class that is comparable to strings. */
   @SuppressWarnings({
     "ComparableType", // comparable to another type, to test bounds

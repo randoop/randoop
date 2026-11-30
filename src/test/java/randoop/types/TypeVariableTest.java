@@ -320,6 +320,18 @@ public class TypeVariableTest {
   }
 
   @Test
+  public void testVariableBoundReplacedByCopy() {
+    TypeVariable t = typeParameter(NumberSiblingBound.class, 0);
+    TypeVariable u = typeParameter(NumberSiblingBound.class, 1);
+    ReferenceType integer = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    TypeVariable copy =
+        t.createCopyWithBounds(t.getLowerTypeBound(), new EagerReferenceBound(integer));
+    // T is replaced by a copy of it, which stands for itself.  Integer is not known to be a
+    // subtype of the copy, though Integer is within the bound of the copy.
+    assertFalse(u.canBeInstantiatedBy(integer, new Substitution(t, copy)));
+  }
+
+  @Test
   public void testLazyReferenceBoundUsesSubstitutionForUnknownVariable() {
     TypeVariable k = typeParameter(PartiallySubstitutedRecursiveBound.class, 0);
     TypeVariable v = typeParameter(PartiallySubstitutedRecursiveBound.class, 1);
@@ -3507,7 +3519,7 @@ public class TypeVariableTest {
    * @param <T> the type argument of the parameter type
    * @param value a value
    */
-  @SuppressWarnings({"UnusedMethod", "UnusedVariable"}) // used via reflection
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
   private static <T> void useBase(NonGenericOwner.Base<T> value) {}
 
   /**
