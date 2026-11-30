@@ -1852,9 +1852,7 @@ public class ClassOrInterfaceTypeTest {
     List<ClassOrInterfaceType> interfaces = inner.getInterfaces();
     assertEquals(1, interfaces.size());
     assertTrue(interfaces.get(0).runtimeClassIs(Comparable.class));
-    assertCaptureOfNumberArray(
-        ((ReferenceArgument) ((InstantiatedType) interfaces.get(0)).getTypeArguments().get(0))
-            .getReferenceType());
+    assertCaptureOfNumberArray(onlyTypeArgument(interfaces.get(0)));
 
     // Substituting the wildcard for T in Holder<T[]> would fail.
     ClassOrInterfaceType arrayHolderInner = wildcardHolderReturnType("wildcardArrayHolderInner");
