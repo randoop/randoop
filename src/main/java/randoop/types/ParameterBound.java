@@ -80,16 +80,21 @@ public abstract class ParameterBound {
   /**
    * Returns a {@code ParameterBound} for a single {@code java.lang.reflect.Type}. The result is an
    * eager bound if the type is a type variable, or if it is a class, parameterized type, or generic
-   * array type that has no type variable in the sense of {@link #hasTypeVariable}. The exception is
-   * a non-generic member class of a generic class, as in {@code Outer<String>.Inner}: its
-   * conversion to a {@link ReferenceType} is a non-parameterized type with a parameterized owner
-   * type, which an eager bound cannot compare with a parameterized type. {@link LazyParameterBound}
-   * compares such a class with an argument type by subtyping, after applying the substitution to
-   * any type variable in its owner type, as in {@code Outer<K>.Inner}. A generic array type of such
-   * a class, as in {@code Outer<String>.Inner[]}, is eager: the conversion gives its element type
-   * the owner type from the class declaration, as in {@code Outer<T>.Inner}, as it does for any
-   * argument type, so the bound and argument types are compared consistently. Otherwise, the result
-   * is a {@link LazyParameterBound}.
+   * array type that has no type variable in the sense of {@link #hasTypeVariable}. Otherwise, the
+   * result is a {@link LazyParameterBound}.
+   *
+   * <p>A non-generic member class of a generic class, as in {@code Outer<String>.Inner}, and a
+   * generic array type of such a class, as in {@code Outer<String>.Inner[]}, follow the same rule.
+   * The conversion of such a class to a {@link ReferenceType}, by {@link
+   * ClassOrInterfaceType#forType}, is a non-parameterized type that keeps the owner type, such as
+   * {@code Outer<String>}, as the conversion of any argument type does. An eager bound compares
+   * such a class with an argument type by the subtype relation, so the bound and argument types are
+   * compared consistently.
+   *
+   * <p>The owner type can have a type variable, as in {@code Outer<K>.Inner}. If that type variable
+   * requires a lazy bound, then the result is a {@link LazyParameterBound}, which applies the
+   * substitution to the owner type and then compares the class with an argument type by subtyping.
+   * Otherwise, the result is an eager bound, which also applies the substitution to the owner type.
    *
    * @param variableSet the set of type variables bound by this type
    * @param type the type for type bound
@@ -105,7 +110,7 @@ public abstract class ParameterBound {
         || type instanceof java.lang.reflect.GenericArrayType)) {
       return new LazyParameterBound(type);
     }
-    if (isNonGenericMemberClass(type) || hasTypeVariable(type, variableSet)) {
+    if (hasTypeVariable(type, variableSet)) {
       return new LazyParameterBound(type);
     }
     return new EagerReferenceBound(ReferenceType.forType(type));

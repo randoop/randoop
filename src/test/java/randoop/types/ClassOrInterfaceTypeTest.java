@@ -509,6 +509,12 @@ public class ClassOrInterfaceTypeTest {
   /** A field of type {@code Outer<Long>.Inner}. */
   public Outer<Long>.Inner innerOfLong;
 
+  /** A field of type {@code Outer<? extends Number>.Inner}. */
+  public Outer<? extends Number>.Inner innerOfNumberWildcard;
+
+  /** A field of type {@code Outer<Integer>.Inner}. */
+  public Outer<Integer>.Inner innerOfInteger;
+
   /** A field of type {@code NonGenericOuter.Base<String>}. */
   public NonGenericOuter.Base<String> baseOfString;
 
@@ -650,6 +656,55 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(innerOfString.isSubtypeOfOrEqualTo(innerGenericForm));
     assertTrue(rawInner.isSubtypeOfOrEqualTo(innerGenericForm));
     assertFalse(rawInner.isSubtypeOfOrEqualTo(innerOfString));
+  }
+
+  /** Declares a method whose parameter types have wildcards. */
+  static class WildcardParameterHolder {
+    /**
+     * A method whose parameter types have wildcards.
+     *
+     * @param unboundedList a list of unknown elements
+     * @param superStrings a collection whose elements are supertypes of String
+     * @param strings a list of strings
+     * @param unboundedCollection a collection of unknown elements
+     * @param superStringList a list whose elements are supertypes of String
+     */
+    static void m(
+        List<?> unboundedList,
+        Collection<? super String> superStrings,
+        List<String> strings,
+        Collection<?> unboundedCollection,
+        List<? super String> superStringList) {}
+  }
+
+  /**
+   * Returns the type of the given parameter of {@link WildcardParameterHolder#m}.
+   *
+   * @param i the index of the parameter
+   * @return the type of the parameter
+   */
+  private static Type wildcardParameterType(int i) throws NoSuchMethodException {
+    return Type.forType(
+        WildcardParameterHolder.class.getDeclaredMethod(
+                "m", List.class, Collection.class, List.class, Collection.class, List.class)
+            .getGenericParameterTypes()[i]);
+  }
+
+  /** `? super String` does not contain `?`, though `?` contains `? super String` (JLS 4.5.1). */
+  @Test
+  public void inheritedWildcardSubtypeTest() throws NoSuchMethodException {
+    Type unboundedList = wildcardParameterType(0);
+    Type superStrings = wildcardParameterType(1);
+    Type strings = wildcardParameterType(2);
+    Type unboundedCollection = wildcardParameterType(3);
+    Type superStringList = wildcardParameterType(4);
+
+    assertFalse(unboundedList.isSubtypeOfOrEqualTo(superStrings));
+    assertTrue(strings.isSubtypeOfOrEqualTo(superStrings));
+    assertTrue(unboundedList.isSubtypeOfOrEqualTo(unboundedCollection));
+    assertTrue(superStringList.isSubtypeOfOrEqualTo(superStrings));
+    assertTrue(superStringList.isSubtypeOfOrEqualTo(unboundedCollection));
+    assertFalse(unboundedCollection.isSubtypeOfOrEqualTo(superStrings));
   }
 
   /**
@@ -1014,6 +1069,22 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(innerOfString.isSubtypeOfOrEqualTo(innerOfWildcard));
     assertFalse(innerOfString.isSubtypeOfOrEqualTo(innerOfLong));
     assertFalse(innerOfWildcard.isSubtypeOfOrEqualTo(innerOfString));
+  }
+
+  /**
+   * The generic form {@code Outer<T>.Inner} is not a subtype of {@code Outer<? extends
+   * Number>.Inner}, because the type parameter {@code T} of {@code Outer} is not bounded by {@code
+   * Number}. {@code Outer<Integer>.Inner} is a subtype of it.
+   */
+  @Test
+  public void genericFormMemberWildcardEnclosingTypeSubtypeTest() {
+    ClassOrInterfaceType innerGenericForm = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    assertTrue(innerGenericForm.isGenericForm());
+    ClassOrInterfaceType innerOfNumberWildcard = classFieldType("innerOfNumberWildcard");
+    ClassOrInterfaceType innerOfInteger = classFieldType("innerOfInteger");
+    assertFalse(innerGenericForm.isSubtypeOfOrEqualTo(innerOfNumberWildcard));
+    assertTrue(innerOfInteger.isSubtypeOfOrEqualTo(innerOfNumberWildcard));
+    assertFalse(classFieldType("innerOfString").isSubtypeOfOrEqualTo(innerOfNumberWildcard));
   }
 
   /**

@@ -243,6 +243,11 @@ public class ParameterBoundTest {
     Inner<String>[] innerArray;
   }
 
+  /**
+   * A generic array type in which a type variable occurs only in an owner type is within itself as
+   * a bound. The conversion of a reflection type to a {@link ReferenceType} keeps the owner type,
+   * and a substitution applies to it.
+   */
   @Test
   public void testGenericArrayWithVariableInOwnerType() {
     java.lang.reflect.Type arrayType = fieldType(Outer.class, "innerArray");
@@ -308,6 +313,18 @@ public class ParameterBoundTest {
   @SuppressWarnings("unused")
   private static GenericOuter<Integer>.NonGenericInner integerNonGenericInner;
 
+  /** A subclass of a non-generic member class of a generic class. */
+  private static class NonGenericInnerSub extends GenericOuter<String>.NonGenericInner {
+    /**
+     * Creates a NonGenericInnerSub.
+     *
+     * @param outer the enclosing instance
+     */
+    NonGenericInnerSub(GenericOuter<String> outer) {
+      outer.super();
+    }
+  }
+
   @Test
   public void testNonGenericMemberClassBound() {
     TypeVariable t =
@@ -322,6 +339,7 @@ public class ParameterBoundTest {
     java.lang.reflect.Type declaredBound =
         NonGenericMemberClassBound.class.getTypeParameters()[0].getBounds()[0];
     assertTrue(t.canBeInstantiatedBy(ReferenceType.forType(declaredBound)));
+    assertTrue(t.canBeInstantiatedBy(ClassOrInterfaceType.forClass(NonGenericInnerSub.class)));
   }
 
   /**
@@ -761,6 +779,45 @@ public class ParameterBoundTest {
     assertFalse(recursive.canBeInstantiatedBy(ClassOrInterfaceType.forClass(OtherOwnerMap.class)));
   }
 
+  /**
+   * A generic class that, within its declaration, refers to its non-generic member class with an
+   * owner type in declaration form, {@code DeclarationFormOwner<T>}.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings({"unused", "ClassCanBeStatic"})
+  private static class DeclarationFormOwner<T> {
+    /** An inner class that has no type parameter of its own. */
+    class Inner {}
+
+    /**
+     * A class whose type parameter has a lazy bound that contains {@code
+     * DeclarationFormOwner<T>.Inner}.
+     *
+     * @param <S> the type parameter
+     */
+    class Bounded<S extends Map<S, DeclarationFormOwner<T>.Inner>> {}
+
+    /** A field whose type is the bound of {@link Bounded} with {@code String} for {@code S}. */
+    Map<String, DeclarationFormOwner<T>.Inner> stringMap;
+  }
+
+  /**
+   * Tests that substituting into a lazy bound leaves an owner type in declaration form, which the
+   * substitution does not change, as the conversion from reflection represents it, so that the
+   * result equals the same type converted from reflection.
+   */
+  @Test
+  public void testLazyBoundDeclarationFormOwner() {
+    TypeVariable s =
+        TypeVariable.forType(DeclarationFormOwner.Bounded.class.getTypeParameters()[0]);
+    ParameterBound substituted =
+        s.getUpperTypeBound().substitute(new Substitution(s, JavaTypes.STRING_TYPE));
+    ReferenceType expected =
+        ReferenceType.forType(fieldType(DeclarationFormOwner.class, "stringMap"));
+    assertEquals(expected, ((ReferenceBound) substituted).getBoundType());
+  }
+
   /** A field of type {@code GenericOuter<String>.NonGenericInner}. */
   @SuppressWarnings("unused")
   private static GenericOuter<String>.NonGenericInner stringOwnerInner;
@@ -772,8 +829,8 @@ public class ParameterBoundTest {
   @Test
   public void testReferenceBoundComparedWithNonGenericMemberClassBound() {
     java.lang.reflect.Type innerType = fieldType(ParameterBoundTest.class, "stringOwnerInner");
-    ParameterBound lazyBound = ParameterBound.forType(Collections.emptySet(), innerType);
-    assertTrue(lazyBound instanceof LazyParameterBound);
+    // ParameterBound.forType would create an eager bound for this type, which has no type variable.
+    ParameterBound lazyBound = new LazyParameterBound(innerType);
     ReferenceBound sameBound = new EagerReferenceBound(ReferenceType.forType(innerType));
     Substitution empty = new Substitution();
     assertTrue(sameBound.isLowerBound(lazyBound, empty));

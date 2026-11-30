@@ -76,8 +76,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   /**
    * Creates a {@code ClassOrInterfaceType} object for a given {@code java.lang.reflect.Type}
    * reference. If type is a {@code java.lang.reflect.ParameterizedType}, then calls {@link
-   * ParameterizedType#forType(java.lang.reflect.Type)}. Otherwise, if type is a {@code Class}
-   * object, calls {@link #forClass(Class)}.
+   * ParameterizedType#forType(java.lang.reflect.Type)}; but for a non-generic member class of a
+   * generic class, as in {@code Outer<String>.Inner}, creates a {@link NonParameterizedType} whose
+   * enclosing type is the owner type unless the owner type is in declaration form (see {@link
+   * #isDeclarationForm}). Otherwise, if type is a {@code Class} object, creates a {@link
+   * NonParameterizedType}.
    *
    * @param type the type reference
    * @return the {@code ClassOrInterfaceType} object for the given type
@@ -178,40 +181,18 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   /**
    * Returns the owner type of the given parameterized type that determines the enclosing type of
    * the result of {@link #forType}: the owner type of a member class (not a static nested class),
-   * if the owner type is parameterized. It includes the owner types returned by {@link
-   * #convertedOwnerType} and by {@link #memberClassOwnerType}, and also an owner type in
-   * declaration form, such as {@code Outer<T>} for {@code Outer<T>.Inner} or for {@code
-   * Outer<T>.GenericInner<String>}. The conversion converts such an owner type to the enclosing
-   * type of its result, so the type variables in it are type variables of the result.
+   * if the owner type is parameterized, as {@code Outer<String>} is for {@code Outer<String>.Inner}
+   * and for {@code Outer<String>.GenericInner<Integer>}. It includes the owner types returned by
+   * {@link #convertedOwnerType}, and also an owner type in declaration form, such as {@code
+   * Outer<T>} for {@code Outer<T>.Inner} or for {@code Outer<T>.GenericInner<String>}. The
+   * conversion converts such an owner type to the enclosing type of its result, so the type
+   * variables in it are type variables of the result.
    *
    * @param type a parameterized type
    * @return the owner type that determines the enclosing type of the conversion of {@code type}, or
    *     null if there is none
    */
   /*package*/ static java.lang.reflect.@Nullable ParameterizedType enclosingOwnerType(
-      java.lang.reflect.ParameterizedType type) {
-    Class<?> rawType = (Class<?>) type.getRawType();
-    java.lang.reflect.Type ownerType = type.getOwnerType();
-    if (ownerType instanceof java.lang.reflect.ParameterizedType
-        && !java.lang.reflect.Modifier.isStatic(rawType.getModifiers())) {
-      return (java.lang.reflect.ParameterizedType) ownerType;
-    }
-    return null;
-  }
-
-  /**
-   * Returns the owner type of the given parameterized type, if the parameterized type is a member
-   * class (a non-static nested class) whose owner type is parameterized. For example, the result is
-   * {@code Outer<String>} for {@code Outer<String>.Inner} and for {@code
-   * Outer<String>.Inner<Integer>}. A member class that has no type parameters of its own, such as
-   * {@code Inner} in {@code Outer<String>.Inner}, has no type arguments; its owner type supplies
-   * them.
-   *
-   * @param type a parameterized type
-   * @return the owner type of {@code type} if {@code type} is a member class with a parameterized
-   *     owner type; otherwise null
-   */
-  /*package*/ static java.lang.reflect.@Nullable ParameterizedType memberClassOwnerType(
       java.lang.reflect.ParameterizedType type) {
     Class<?> rawType = (Class<?>) type.getRawType();
     java.lang.reflect.Type ownerType = type.getOwnerType();
