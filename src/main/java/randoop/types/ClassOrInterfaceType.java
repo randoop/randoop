@@ -473,6 +473,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // Outer<X>.Parent<Y>, Y is bound to String.  The superclass is also computed only once, so
         // that both parts of the match use the same capture variables of any wildcard in the
         // enclosing type of this type.
+        if (goalType instanceof InstantiatedType && !(supertype instanceof InstantiatedType)) {
+          // The superclass is raw, as for Child extends Outer.Parent.  It supplies no type
+          // arguments for those of the goal type, such as Outer<X>.Parent<Y>, so it does not
+          // instantiate the goal type, although its enclosing type can match that of the goal type.
+          return null;
+        }
         if (!(goalType instanceof GenericClassType) || supertype instanceof InstantiatedType) {
           return supertype == null ? null : supertype.getInstantiatingSubstitution(goalType);
         }

@@ -576,6 +576,19 @@ public class ClassOrInterfaceTypeTest {
     }
   }
 
+  /** A subclass of the raw type {@code Outer.GenericInner}. */
+  @SuppressWarnings("rawtypes")
+  abstract static class RawGenericInnerSubclass extends Outer.GenericInner {
+    /**
+     * Creates a RawGenericInnerSubclass.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    RawGenericInnerSubclass(Outer<Integer> outer) {
+      outer.super();
+    }
+  }
+
   /** A class that is not generic, with generic inner classes. */
   static class NonGenericOuter {
     /**
@@ -787,6 +800,16 @@ public class ClassOrInterfaceTypeTest {
     static <X> void sameVariable(Outer<X>.GenericInner<X> inner) {}
 
     /**
+     * A method whose parameter type has distinct type variables as the type arguments of its
+     * enclosing type and of itself.
+     *
+     * @param <X> the type argument of the enclosing type
+     * @param <Y> the type argument of the parameter type
+     * @param inner an inner object
+     */
+    static <X, Y> void distinctVariables(Outer<X>.GenericInner<Y> inner) {}
+
+    /**
      * A method whose parameter type has an enclosing type with a wildcard argument.
      *
      * @param <U> the type argument of the parameter type
@@ -892,6 +915,30 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType stringInteger = genericInnerType(JavaTypes.STRING_TYPE, integerType);
     assertFalse(stringInteger.isInstantiationOf(wildcardOwner));
     assertNull(stringInteger.getInstantiatingSubstitution(wildcardOwner));
+  }
+
+  /**
+   * A class whose superclass is raw, such as {@code RawGenericInnerSubclass extends
+   * Outer.GenericInner}, does not instantiate {@code Outer<X>.GenericInner<Y>}: its raw superclass
+   * supplies no type argument for {@code X} or {@code Y}. A class whose superclass is
+   * parameterized, such as {@code StringInnerSubclass}, whose supertype is {@code
+   * Outer<Integer>.GenericInner<String>}, does instantiate it.
+   */
+  @Test
+  public void rawMemberSuperclassInstantiationTest() throws NoSuchMethodException {
+    ClassOrInterfaceType distinctVariables =
+        memberParameterType("distinctVariables", Outer.GenericInner.class);
+    assertNull(
+        ClassOrInterfaceType.forClass(RawGenericInnerSubclass.class)
+            .getInstantiatingSubstitution(distinctVariables));
+
+    Substitution substitution =
+        ClassOrInterfaceType.forClass(StringInnerSubclass.class)
+            .getInstantiatingSubstitution(distinctVariables);
+    assertNotNull(substitution);
+    List<TypeVariable> parameters = distinctVariables.getTypeParameters();
+    assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(parameters.get(0)));
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(parameters.get(1)));
   }
 
   /**

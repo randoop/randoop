@@ -174,23 +174,12 @@ class LazyParameterBound extends ParameterBound {
       // arguments.
       ParameterizedType parameterizedType = (ParameterizedType) type;
       ParameterizedType owner = getPreservedOwnerType(parameterizedType);
-      if (owner == null || ClassOrInterfaceType.isDeclarationForm(owner)) {
-        ClassOrInterfaceType declaration = ClassOrInterfaceType.forType(type);
-        ClassOrInterfaceType substituted = declaration.substitute(substitution);
-        // Substituting into the enclosing type, such as the declaration of Outer<A>, changes its
-        // representation, even if the substitution maps each type variable in it to itself.  If
-        // the substitution leaves it unchanged, then keep the declaration, as
-        // ClassOrInterfaceType.forType does for the same type, so that the two representations of
-        // the type are identical.  The comparison is sensitive to the bounds of type variables:
-        // the substitution can map a type variable to a copy with other bounds, which must be kept.
-        List<TypeVariable> parameters = declaration.getTypeParameters();
-        ClassOrInterfaceType unchanged =
-            declaration.substitute(new Substitution(parameters, new ArrayList<>(parameters)));
-        if (TypeVariable.areIdentical(substituted, unchanged)) {
-          return TypeArgument.forType(declaration);
-        }
-        return TypeArgument.forType(substituted);
+      if (owner == null) {
+        // The owner type has no type arguments, so the type mentions no type variable.
+        return TypeArgument.forType(ClassOrInterfaceType.forType(type));
       }
+      // Substituting into the owner type also substitutes into the bounds of the type variables in
+      // it that the substitution does not map, as for B in Outer<A, B extends List<A>>.
       TypeArgument ownerArgument = substitute(owner, substitution);
       if (!(ownerArgument instanceof ReferenceArgument)) {
         return null;
@@ -198,6 +187,15 @@ class LazyParameterBound extends ParameterBound {
       ReferenceType ownerType = ((ReferenceArgument) ownerArgument).getReferenceType();
       if (!(ownerType instanceof ClassOrInterfaceType)) {
         return null;
+      }
+      if (ClassOrInterfaceType.isDeclarationForm(owner)
+          && TypeVariable.areIdentical(ownerType, ClassOrInterfaceType.forType(owner))) {
+        // The substitution leaves a declaration-form owner, such as Outer<A>, unchanged.  Keep the
+        // declaration, as ClassOrInterfaceType.forType does for the same type, so that the two
+        // representations of the type are identical.  The comparison is sensitive to the bounds
+        // of type variables:  the substitution can map a type variable to a copy with other
+        // bounds, which must be kept.
+        return TypeArgument.forType(ClassOrInterfaceType.forType(type));
       }
       // Do not use NonParameterizedType.forClass, which returns a shared cached object.
       NonParameterizedType memberType =
@@ -744,7 +742,7 @@ class LazyParameterBound extends ParameterBound {
     Substitution result = substitution;
     for (TypeVariable variable : bound.getTypeParameters()) {
       ReferenceType mapped = result.get(variable);
-      if (mapped != null && !mapped.equals(variable)) {
+      if (mapped != null && !TypeVariable.areIdentical(mapped, variable)) {
         result = result.replace(variable, variable);
       }
     }
