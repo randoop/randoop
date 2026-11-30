@@ -446,8 +446,9 @@ public abstract class TypeVariable extends ParameterType {
    * otherType}, with the type variables in it that the substitution does not instantiate standing
    * for unknown types. Neither is considered if the upper bound contains this variable, as in
    * {@code T extends Comparable<T>}, because the upper bound is then not a type that this variable
-   * can be; nor if the lower bound of this variable is not a subtype of the upper bound. So the result can be false even if some other subtype of {@code
-   * otherType} can instantiate this variable.
+   * can be; nor if the lower bound of this variable is not a subtype of the upper bound. So the
+   * result can be false even if some other subtype of {@code otherType} can instantiate this
+   * variable.
    *
    * <p>For example, for {@code U extends Integer}, {@code U} can be a subtype of {@code Number},
    * though {@code Number} cannot instantiate {@code U}, because {@code U} can be {@code Integer};

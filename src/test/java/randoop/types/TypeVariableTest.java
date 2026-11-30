@@ -3723,9 +3723,9 @@ public class TypeVariableTest {
   SecondBoundedByNumberFirst<? super Integer, ?> superIntegerField;
 
   /**
-   * An array type is within a bound that is a capture variable if it is a subtype of the lower bound
-   * of the capture variable. A capture variable stands for a particular unknown type, so its strict
-   * supertypes are not searched, as in {@link
+   * An array type is within a bound that is a capture variable if it is a subtype of the lower
+   * bound of the capture variable. A capture variable stands for a particular unknown type, so its
+   * strict supertypes are not searched, as in {@link
    * #testArraySupertypeCannotInstantiateCaptureVariableBound()}.
    */
   @Test
