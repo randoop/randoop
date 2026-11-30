@@ -2385,7 +2385,7 @@ public class ClassOrInterfaceTypeTest {
 
   /** Types for {@link #wildcardSubclassOfMemberMatchesWildcardGoalTest}. */
   @SuppressWarnings("UnusedVariable") // the fields are read reflectively
-  abstract static class PlainChildFields {
+  static class PlainChildFields {
     /** A {@link PlainChild} with a lower-bounded wildcard argument. */
     PlainChild<? super Integer> superChild;
 
@@ -2435,7 +2435,7 @@ public class ClassOrInterfaceTypeTest {
 
   /** Types for {@link #genericClassSubtypeOfWildcardSuperclassTest}. */
   @SuppressWarnings("UnusedVariable") // the fields are read reflectively
-  abstract static class WildcardParentFields {
+  static class WildcardParentFields {
     /** A {@link WildcardParent} of a number. */
     WildcardParent<? extends Number> numberParent;
 

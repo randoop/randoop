@@ -4015,7 +4015,7 @@ public class TypeVariableTest {
 
   /** Types for {@link #testUncapturedSupertypeIsNotWitness}. */
   @SuppressWarnings("UnusedVariable") // the fields are read reflectively
-  abstract static class NestedCarrierFields {
+  static class NestedCarrierFields {
     /** A {@link NestedCarrier} with a wildcard argument. */
     NestedCarrier<?> wildcardNested;
   }
@@ -4060,7 +4060,7 @@ public class TypeVariableTest {
    * @param <K> the upper bound
    */
   @SuppressWarnings("UnusedVariable") // the field is read reflectively
-  abstract static class LowerMemberHolder<S, K> {
+  static class LowerMemberHolder<S, K> {
     /** A box whose capture variable has lower bound {@code LowerOuter<S>.Inner}. */
     BoundedBox<K, ? super LowerOuter<S>.Inner> box;
   }
