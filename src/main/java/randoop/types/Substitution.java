@@ -33,9 +33,17 @@ public class Substitution {
   private Map<Type, ReferenceType> rawMap;
 
   /**
+   * The keys of {@link #map} that it maps to themselves: that is, to the object that is the key,
+   * not to a copy of it with other bounds. Used by {@link #mapsToItself}.
+   */
+  private Set<TypeVariable> selfMappedKeys;
+
+  /**
    * The type variables that occur in a type that this substitution maps a different type variable
-   * to, and those in {@link #fixedVariables}; null if not yet computed. Use {@link
-   * #getReplacementVariables()} instead of reading this field.
+   * to, and those in {@link #fixedVariables}; null if not yet computed, or if they can change
+   * because they include a capture variable whose bounds are incomplete (see {@link
+   * CaptureTypeVariable#isConverted()}). Use {@link #getReplacementVariables()} instead of reading
+   * this field.
    */
   private @Nullable Set<TypeVariable> replacementVariables = null;
 
@@ -69,6 +77,7 @@ public class Substitution {
   public Substitution() {
     map = new LinkedHashMap<>();
     rawMap = new LinkedHashMap<>();
+    selfMappedKeys = new HashSet<>();
   }
 
   /**
@@ -79,6 +88,7 @@ public class Substitution {
   public Substitution(Substitution substitution) {
     map = new LinkedHashMap<>(substitution.map);
     rawMap = new LinkedHashMap<>(substitution.rawMap);
+    selfMappedKeys = new HashSet<>(substitution.selfMappedKeys);
     fixedVariables = substitution.fixedVariables;
     retainedInstantiatedDeclarations = substitution.retainedInstantiatedDeclarations;
   }
@@ -131,7 +141,15 @@ public class Substitution {
   /**
    * {@inheritDoc}
    *
-   * @return true if the substitution maps are identical and false otherwise
+   * <p>Two substitutions are equal if they map the same type variables to types that are identical,
+   * including the bounds of the type variables in them (see {@link
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}); if they map the same type variables
+   * to themselves (see {@link #mapsToItself}); and if they have the same fixed variables and
+   * retained instantiated declarations. For example, {@code [T := T, S := S]} and {@code [T := C, S
+   * := S]}, where {@code C} is a copy of {@code T} with other bounds, are not equal: only the
+   * second makes {@code S} an unknown, because it replaces {@code T}.
+   *
+   * @return true if the substitutions are equal, as described above, and false otherwise
    */
   @Override
   public boolean equals(@Nullable Object obj) {
@@ -142,9 +160,20 @@ public class Substitution {
       return false;
     }
     Substitution s = (Substitution) obj;
-    return map.equals(s.map)
+    if (!(map.equals(s.map)
+        && selfMappedKeys.equals(s.selfMappedKeys)
         && fixedVariables.equals(s.fixedVariables)
-        && retainedInstantiatedDeclarations.equals(s.retainedInstantiatedDeclarations);
+        && retainedInstantiatedDeclarations.equals(s.retainedInstantiatedDeclarations))) {
+      return false;
+    }
+    // TypeVariable.equals ignores bounds, so compare the values again, by their bounds too.
+    for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
+      ReferenceType otherValue = s.map.get(entry.getKey());
+      if (otherValue == null || !TypeVariable.areIdentical(entry.getValue(), otherValue)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   @Override
@@ -299,12 +328,7 @@ public class Substitution {
    * @return true if this substitution maps {@code variable} to itself
    */
   boolean mapsToItself(TypeVariable variable) {
-    for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
-      if (entry.getKey().equals(variable)) {
-        return isSelfMapping(entry);
-      }
-    }
-    return false;
+    return selfMappedKeys.contains(variable);
   }
 
   /**
@@ -338,9 +362,13 @@ public class Substitution {
         && !randoop.types.Type.sameType(argument, parameter)) {
       Set<TypeVariable> oldReplacementVariables = replacementVariables;
       if (oldReplacementVariables != null) {
-        Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
-        newReplacementVariables.addAll(argument.getTypeParameters());
-        result.replacementVariables = newReplacementVariables;
+        List<TypeVariable> argumentVariables = argument.getTypeParameters();
+        // As in getReplacementVariables, check the variables before the set deduplicates them.
+        if (areConverted(argumentVariables)) {
+          Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
+          newReplacementVariables.addAll(argumentVariables);
+          result.replacementVariables = newReplacementVariables;
+        }
       }
       Set<GenericDeclaration> oldInstantiatedDeclarations = instantiatedDeclarations;
       if (oldInstantiatedDeclarations != null) {
@@ -500,16 +528,42 @@ public class Substitution {
     Set<TypeVariable> result = replacementVariables;
     if (result == null) {
       result = new HashSet<>(fixedVariables);
+      // True if no capture variable in the result has incomplete bounds.  It is computed before the
+      // set deduplicates the variables:  a copy of a capture variable is equal to it, so a copy
+      // that has complete bounds can stand, in the set, for a capture variable that does not.
+      boolean converted = areConverted(fixedVariables);
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         // A copy of the key with other bounds is a replacement, as are the type variables in its
         // bounds.
         if (!isSelfMapping(entry)) {
-          result.addAll(entry.getValue().getTypeParameters());
+          List<TypeVariable> variables = entry.getValue().getTypeParameters();
+          converted = converted && areConverted(variables);
+          result.addAll(variables);
         }
       }
-      replacementVariables = result;
+      if (converted) {
+        replacementVariables = result;
+      }
     }
     return result;
+  }
+
+  /**
+   * Returns true if no capture variable among the given type variables has incomplete bounds. The
+   * bounds of such a capture variable can still change, which can change the type variables that
+   * occur in a type that contains it.
+   *
+   * @param variables type variables
+   * @return true if each capture variable in {@code variables} has complete bounds
+   */
+  private static boolean areConverted(Collection<TypeVariable> variables) {
+    for (TypeVariable variable : variables) {
+      if (variable instanceof CaptureTypeVariable
+          && !((CaptureTypeVariable) variable).isConverted()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -631,7 +685,7 @@ public class Substitution {
    * @param typeParameter the type variable
    * @param type the concrete type
    */
-  @RequiresNonNull({"map", "rawMap"})
+  @RequiresNonNull({"map", "rawMap", "selfMappedKeys"})
   private void put(
       @UnknownInitialization Substitution this, TypeVariable typeParameter, ReferenceType type) {
     // Copies of a type variable are equal, so `map.put` alone would keep an existing key that is a
@@ -639,6 +693,10 @@ public class Substitution {
     // entry pair `typeParameter` with `type`, as given.
     map.remove(typeParameter);
     map.put(typeParameter, type);
+    selfMappedKeys.remove(typeParameter);
+    if (randoop.types.Type.sameType(typeParameter, type)) {
+      selfMappedKeys.add(typeParameter);
+    }
     replacementVariables = null;
     instantiatedDeclarations = null;
     if (typeParameter instanceof ExplicitTypeVariable) {

@@ -517,6 +517,14 @@ final class Subtyping {
     if (!(type instanceof ClassOrInterfaceType && otherType instanceof ClassOrInterfaceType)) {
       return false;
     }
+    // A generic class declaration, such as List<E>, is the same type as its instantiation by its
+    // own type parameters, which can be represented as an InstantiatedType.
+    if (type instanceof GenericClassType) {
+      type = ((GenericClassType) type).toInstantiatedType();
+    }
+    if (otherType instanceof GenericClassType) {
+      otherType = ((GenericClassType) otherType).toInstantiatedType();
+    }
     ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
     ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
     // For a member class of a generic class, such as Outer<String>.Inner<Integer>, the enclosing
@@ -689,7 +697,7 @@ final class Subtyping {
    * @param substitution the type substitution, which maps {@code unknown} to itself
    * @return true if {@code type} satisfies the upper bound of {@code unknown}
    */
-  private static boolean satisfiesBound(
+  static boolean satisfiesBound(
       ReferenceType type, TypeVariable unknown, Substitution substitution) {
     // Replacing the unknown by the type ensures termination, because there are fewer unknowns.
     return unknown

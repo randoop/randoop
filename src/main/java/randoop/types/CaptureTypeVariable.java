@@ -35,6 +35,12 @@ class CaptureTypeVariable extends TypeVariable {
   private final WildcardArgument wildcard;
 
   /**
+   * True if the bounds of this variable are complete. They are incomplete for a variable created
+   * from a wildcard until {@link #convert(TypeVariable, Substitution)} is run on it.
+   */
+  private boolean converted;
+
+  /**
    * The ids of the capture variables whose {@link #substitute(Substitution)} is executing on the
    * current thread. A capture variable can occur in its own bound, as {@code Capture0} does in
    * {@code Capture0 extends Comparable<? super Capture0>}. When the substitution reaches such an
@@ -64,6 +70,7 @@ class CaptureTypeVariable extends TypeVariable {
     super();
     this.varID = count.getAndIncrement();
     this.wildcard = wildcard;
+    this.converted = false;
 
     if (wildcard.hasUpperBound()) {
       setUpperBound(wildcard.getTypeBound());
@@ -85,15 +92,7 @@ class CaptureTypeVariable extends TypeVariable {
     super(lowerBound, upperBound);
     this.varID = varID;
     this.wildcard = wildcard;
-  }
-
-  /**
-   * Returns the wildcard.
-   *
-   * @return the wildcard
-   */
-  /*package*/ WildcardArgument getWildcard() {
-    return wildcard;
+    this.converted = true;
   }
 
   /**
@@ -165,6 +164,18 @@ class CaptureTypeVariable extends TypeVariable {
       boundList.add(getUpperTypeBound());
       setUpperBound(new IntersectionTypeBound(boundList));
     }
+    converted = true;
+  }
+
+  /**
+   * Returns true if the bounds of this variable are complete. They are incomplete for a variable
+   * created from a wildcard until {@link #convert(TypeVariable, Substitution)} is run on it, which
+   * can add type variables to them.
+   *
+   * @return true if the bounds of this variable are complete
+   */
+  boolean isConverted() {
+    return converted;
   }
 
   @Override
