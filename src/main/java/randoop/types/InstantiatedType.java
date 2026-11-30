@@ -492,6 +492,14 @@ public class InstantiatedType extends ParameterizedType {
         }
         continue;
       }
+      // A type argument is invariant, so it must instantiate the goal's type argument, as in
+      // isInstantiationOf.  getInstantiatingSubstitution also matches a strict subtype, as it
+      // matches Outer<String>.GenericSub<Integer> against Outer<String>.GenericInner<U>, but
+      // List<Outer<String>.GenericSub<Integer>> does not instantiate
+      // List<Outer<String>.GenericInner<U>>.
+      if (!thisTArg.isInstantiationOfTypeArgument(otherTArg)) {
+        return null;
+      }
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
       // The substitutions conflict if they map a type variable to different types, as for
       // Pair<String, Integer> and Pair<K, K>, or as for an enclosing type and a type argument that

@@ -484,14 +484,15 @@ public abstract class TypeVariable extends ParameterType {
    * Returns true if some instantiation of this type variable can be a supertype of the given type,
    * when the other type variables are instantiated as by the given substitution. The instantiations
    * that this considers are the lower bound of this variable, which is a supertype of every subtype
-   * of it, if it is within the upper bound of this variable; {@code otherType} itself; and, if this
-   * variable is a type parameter, each type in the upper bound of this variable, with the
+   * of it, if it is within the upper bound of this variable; and, if this variable is a type
+   * parameter, {@code otherType} itself, each type in the upper bound of this variable, with the
    * substitution applied, that is a supertype of {@code otherType} and has no type variables, such
    * as {@code Tag<?>} for {@code Tag<Integer>}, and each of the strict supertypes of {@code
-   * otherType} that {@link #getStrictSupertypes(ReferenceType)} returns, such as {@code Object}.
-   * For example, for {@code <T extends Comparable<T>, V extends T>}, {@code java.sql.Date} can
-   * instantiate {@code V}, because {@code java.util.Date} can instantiate {@code T}. Each
-   * instantiation other than the lower bound is checked as by {@link
+   * otherType} that {@link #getStrictSupertypes(ReferenceType)} returns, such as {@code Object}. A
+   * capture variable stands for a particular type, which is known only to be a supertype of its
+   * lower bound. For example, for {@code <T extends Comparable<T>, V extends T>}, {@code
+   * java.sql.Date} can instantiate {@code V}, because {@code java.util.Date} can instantiate {@code
+   * T}. Each instantiation other than the lower bound is checked as by {@link
    * #canBeInstantiatedBy(ReferenceType, Substitution)}.
    *
    * @param otherType a type, not a variable
@@ -499,15 +500,18 @@ public abstract class TypeVariable extends ParameterType {
    * @return true if some instantiation of this variable can be a supertype of {@code otherType}
    */
   boolean canBeSupertypeOf(ReferenceType otherType, Substitution context) {
-    if ((getLowerTypeBound().isUpperBound(otherType, context) && lowerBoundCanInstantiate(context))
-        || canBeInstantiatedBy(otherType, context)) {
+    if (getLowerTypeBound().isUpperBound(otherType, context) && lowerBoundCanInstantiate(context)) {
       return true;
     }
-    // A capture variable stands for a particular type, so it is not searched for among the strict
-    // supertypes of otherType.  For example, the capture of `? super Number` can be Object, a
-    // supertype of String, but String is not known to be a subtype of it.
+    // A capture variable stands for a particular type, so only its lower bound is a witness.  For
+    // example, the capture of `? super Number` can be Object, which is a supertype of String and
+    // can instantiate the capture variable, but neither String nor Object is known to be a subtype
+    // of it.
     if (!(this instanceof ExplicitTypeVariable)) {
       return false;
+    }
+    if (canBeInstantiatedBy(otherType, context)) {
+      return true;
     }
     // A type in the upper bound of this variable can be a supertype of otherType that is not a
     // declared supertype, as Tag<?> is of Tag<Integer>.

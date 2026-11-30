@@ -796,6 +796,48 @@ public class InstantiationTest {
   private static <E> void innerParameter(Outer<E>.Inner inner) {}
 
   /**
+   * A method in which the enclosing type of the bound of {@code M} mentions {@code S}, which occurs
+   * nowhere else.
+   *
+   * @param <S> the type argument of the enclosing type of the bound of {@code M}
+   * @param <M> the type of the members
+   * @param members a list of inner objects
+   */
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
+  private static <S, M extends Outer<S>.Inner> void consumeMember(List<M> members) {}
+
+  /**
+   * In {@code <S, M extends Outer<S>.Inner> void consumeMember(List<M>)}, once {@code M} is
+   * instantiated to {@code Outer<String>.Inner}, {@code S} can be instantiated to {@code String},
+   * the type argument of the enclosing type, even though {@code String} is not an input type.
+   */
+  @Test
+  public void testEnclosingTypeArgumentInstantiation() throws Exception {
+    Method m = InstantiationTest.class.getDeclaredMethod("consumeMember", List.class);
+    TypedClassOperation operation = TypedOperation.forMethod(m);
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable outerParameter = GenericClassType.forClass(Outer.class).getTypeParameters().get(0);
+    ClassOrInterfaceType stringInner =
+        genericInner.substitute(new Substitution(outerParameter, JavaTypes.STRING_TYPE));
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    inputTypes.add(JavaTypes.OBJECT_TYPE);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(stringInner), inputTypes);
+    assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(operation);
+      assertNotNull("instantiation failed for " + operation, instance);
+      assertEquals(JDKTypes.LIST_TYPE.instantiate(stringInner), instance.getInputTypes().get(0));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
    * In {@code <E> void innerParameter(Outer<E>.Inner inner)}, the parameter type is a member class
    * with no type parameters of its own, which is generic only through its enclosing type.
    */

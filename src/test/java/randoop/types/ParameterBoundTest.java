@@ -855,7 +855,7 @@ public class ParameterBoundTest {
     TypeVariable unbounded = TypeVariable.forType(ArraysOfVariable.class.getTypeParameters()[0]);
     TypeVariable memberBounded =
         TypeVariable.forType(NonGenericMemberClassBound.class.getTypeParameters()[0]);
-    assertTrue(memberBounded.getUpperTypeBound() instanceof LazyParameterBound);
+    assertTrue(memberBounded.getUpperTypeBound() instanceof EagerReferenceBound);
     assertFalse(unbounded.isInstantiationOf(memberBounded));
   }
 
@@ -895,15 +895,27 @@ public class ParameterBoundTest {
    */
   @Test
   public void testNullLowerBoundOfNonGenericMemberClassBound() {
-    TypeVariable t =
-        GenericClassType.forClass(NonGenericMemberClassBound.class).getTypeParameters().get(0);
-    ParameterBound bound = t.getUpperTypeBound();
-    assertTrue(bound instanceof LazyParameterBound);
+    // ParameterBound.forType makes an eager bound for this class, which mentions no type variable.
+    ParameterBound bound =
+        new LazyParameterBound(
+            NonGenericMemberClassBound.class.getTypeParameters()[0].getBounds()[0]);
     assertTrue(nullBound.isLowerBound(bound, new Substitution()));
     assertFalse(stringBound.isLowerBound(bound, new Substitution()));
   }
 
-  /** An array of the null type is a lower bound of an array of a type variable. */
+  /**
+   * A class whose second type parameter is bounded by the first.
+   *
+   * @param <T> the first type parameter
+   * @param <U> the second type parameter, bounded by {@code T}
+   */
+  @SuppressWarnings("unused")
+  private static class SecondBoundedByFirst<T, U extends T> {}
+
+  /**
+   * An array of the null type, or of a type variable bounded by {@code T}, is a lower bound of an
+   * array of {@code T}.
+   */
   @Test
   public void testNullArrayLowerBoundOfLazyArrayBound() {
     ParameterBound lazyArrayBound =
@@ -920,6 +932,19 @@ public class ParameterBoundTest {
         new EagerReferenceBound(
             ArrayType.ofComponentType(ArrayType.ofComponentType(JavaTypes.NULL_TYPE)));
     assertFalse(nullArray2Bound.isLowerBound(lazyArrayBound, new Substitution()));
+
+    // U[] is a subtype of T[] for <T, U extends T>.
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(SecondBoundedByFirst.class).getTypeParameters();
+    ParameterBound lazyTArrayBound =
+        new LazyReferenceBound(ArrayType.ofComponentType(parameters.get(0)));
+    ParameterBound uArrayBound =
+        new EagerReferenceBound(ArrayType.ofComponentType(parameters.get(1)));
+    assertTrue(uArrayBound.isLowerBound(lazyTArrayBound, new Substitution()));
+    assertFalse(stringArrayBound.isLowerBound(lazyTArrayBound, new Substitution()));
+    assertFalse(
+        new EagerReferenceBound(ArrayType.ofComponentType(parameters.get(0)))
+            .isLowerBound(lazyArrayBound, new Substitution()));
   }
 
   /**
