@@ -80,6 +80,7 @@ java7.util7.Collections.eq(java.lang.Object, java.lang.Object) ignore
 java7.util7.Collections.fill(java7.util7.List, java.lang.Object) ignore
 java7.util7.Collections.get(java7.util7.ListIterator, int) exclude
 java7.util7.Collections.indexedBinarySearch(java7.util7.List, java.lang.Object, java7.util7.Comparator) exclude11
+java7.util7.Collections.indexedBinarySearch(java7.util7.List, java.lang.Object, java7.util7.Comparator) exclude25
 java7.util7.Collections.iteratorBinarySearch(java7.util7.List, java.lang.Object) exclude
 java7.util7.Collections.iteratorBinarySearch(java7.util7.List, java.lang.Object, java7.util7.Comparator) exclude
 java7.util7.Collections.max(java7.util7.Collection) ignore # called by max(Collection, Comparator) when the comparator is null
@@ -143,8 +144,10 @@ java7.util7.TreeMap.rotateLeft(java7.util7.TreeMap.Entry) exclude
 java7.util7.TreeMap.rotateRight(java7.util7.TreeMap.Entry) exclude
 java7.util7.TreeMap.setColor(java7.util7.TreeMap.Entry, boolean) exclude
 java7.util7.TreeMap.subMap(java.lang.Object, boolean, java.lang.Object, boolean) exclude11-
+java7.util7.TreeMap.subMap(java.lang.Object, boolean, java.lang.Object, boolean) exclude25
 java7.util7.TreeMap.subMap(java.lang.Object, java.lang.Object) ignore
 java7.util7.TreeMap.successor(java7.util7.TreeMap.Entry) exclude11
+java7.util7.TreeMap.successor(java7.util7.TreeMap.Entry) exclude25
 java7.util7.TreeMap.tailMap(java.lang.Object) exclude11-
 java7.util7.TreeMap.tailMap(java.lang.Object) exclude25
 java7.util7.TreeMap.tailMap(java.lang.Object, boolean) exclude11-
@@ -177,5 +180,6 @@ java7.util7.Vector.ensureCapacity(int) exclude
 java7.util7.Vector.hugeCapacity(int) exclude
 java7.util7.Vector.removeRange(int, int) exclude
 java7.util7.Vector.writeObject(java.io.ObjectOutputStream) exclude
+java7.util7.WeakHashMap.eq(java.lang.Object, java.lang.Object) exclude25
 java7.util7.WeakHashMap.removeMapping(java.lang.Object) exclude
 java7.util7.WeakHashMap.unmaskNull(java.lang.Object) ignore

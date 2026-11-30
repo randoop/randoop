@@ -124,7 +124,9 @@ class EagerReferenceBound extends ReferenceBound {
       // isInstantiationOf does not compare enclosing types, so compare them too.
       if (!(boundSuperType.isInstantiationOf(argClassType)
           && ClassOrInterfaceType.enclosingTypesInstantiate(boundSuperType, argClassType))) {
-        return false;
+        return !argType.hasWildcard()
+            && !boundSuperType.isMemberClass()
+            && unknownsInstantiate(boundSuperType, argClassType, subst);
       }
       // isInstantiationOf can bind every type variable in argType, but a type parameter in it
       // stands for itself, as in the member class case below:  List<String> is not a lower bound
@@ -135,7 +137,15 @@ class EagerReferenceBound extends ReferenceBound {
           rigid.add(variable);
         }
       }
-      return bindsOnlyToThemselves(boundSuperType, argClassType, rigid);
+      if (!bindsOnlyToThemselves(boundSuperType, argClassType, rigid)) {
+        return false;
+      }
+      // Capture conversion moves a type parameter in a wildcard bound of argType into the bound of
+      // a capture variable, which matching can bind without binding the type parameter:  matching
+      // accepts List<Integer> for List<? extends F>.  So also compare by containment, in which a
+      // type variable stands for itself unless the substitution makes it an unknown.
+      return !argType.hasWildcard()
+          || Subtyping.isSubtypeOrEqual(thisBoundType, (ReferenceType) argType, subst);
     }
     if (isMemberOfParameterizedType(argType)) {
       // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
@@ -340,12 +350,60 @@ class EagerReferenceBound extends ReferenceBound {
       return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, subst);
     }
     if (thisBoundType.isArray() && argType.isArray()) {
+      Type boundComponent = ((ArrayType) thisBoundType).getComponentType();
+      Type argComponent = ((ArrayType) argType).getComponentType();
+      if (getBoundType().isArray()
+          && boundComponent instanceof ClassOrInterfaceType
+          && argComponent.isReferenceType()) {
+        // Compare the component types as this method compares other types, so that a type
+        // variable in a component of this bound is an unknown unless the substitution fixes it:
+        // if the substitution maps T to E, the type parameter of List, then List<String>[] is not
+        // within the bound List<T>[], as List<String> is not within the bound List<T>.
+        return new EagerReferenceBound(
+                (ReferenceType) ((ArrayType) getBoundType()).getComponentType())
+            .isUpperBound(argComponent, subst);
+      }
       // A component type of this bound can be an unknown, as T in the bound T[] when the
       // substitution instantiates a sibling of T.  isSubtypeOfOrEqualTo treats it as itself.
       return argType.isSubtypeOfOrEqualTo(thisBoundType)
           || Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundType, subst);
     }
     return argType.isSubtypeOfOrEqualTo(thisBoundType);
+  }
+
+  /**
+   * Returns true if choosing types for the unknowns in {@code pattern} makes it {@code type}: that
+   * is, if the substitution that makes {@code type} an instantiation of {@code pattern} maps each
+   * type variable of {@code pattern} that {@code subst} does not make an unknown to itself, and
+   * maps each unknown to a type within the bound of that unknown. For example, for an unknown
+   * {@code T extends Comparable<T>}, {@code List<String>} is {@code List<T>} with {@code String}
+   * for {@code T}, but {@code List<Object>} is not, because {@code Object} is not within the bound
+   * of {@code T}.
+   *
+   * @param pattern a type that can contain unknowns
+   * @param type a type to match with {@code pattern}
+   * @param subst a substitution, which determines the unknowns
+   * @return true if some choice of types for the unknowns in {@code pattern} makes it {@code type}
+   */
+  private static boolean unknownsInstantiate(
+      InstantiatedType pattern, InstantiatedType type, Substitution subst) {
+    if (!pattern.isGeneric()) {
+      return false;
+    }
+    Substitution match = type.getInstantiatingSubstitution(pattern);
+    if (match == null) {
+      return false;
+    }
+    for (TypeVariable variable : pattern.getTypeParameters()) {
+      ReferenceType matched = match.get(variable);
+      if (matched == null || matched.equals(variable)) {
+        continue;
+      }
+      if (!subst.isUnknown(variable) || !Subtyping.satisfiesBound(matched, variable, subst)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

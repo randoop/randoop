@@ -476,7 +476,11 @@ public class TypeInstantiatorTest {
    * @param <T> the element type
    * @param list a list
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <E extends Enum<E>, T extends E> void consumeEnum(List<? super T> list) {}
 
   /**
@@ -522,7 +526,11 @@ public class TypeInstantiatorTest {
       Set<Type> inputTypes = new LinkedHashSet<>();
       addTypes(elementType, inputTypes);
       addTypes(GenericClassType.forClass(ArrayList.class).instantiate(elementType), inputTypes);
-      assertSomeInstantiation(new TypeInstantiator(inputTypes), copy);
+      TypedClassOperation operation =
+          assertSomeInstantiation(new TypeInstantiator(inputTypes), copy);
+      Type listType = GenericClassType.forClass(List.class).instantiate(elementType);
+      assertEquals(listType, operation.getInputTypes().get(0));
+      assertEquals(listType, operation.getInputTypes().get(1));
     }
 
     Set<Type> inputTypes = new LinkedHashSet<>();
@@ -533,24 +541,30 @@ public class TypeInstantiatorTest {
     // The bound `V extends Map<K, V>` requires that K be String, since Node extends
     // HashMap<String, Node>.  The candidate types for K include the input types, such as String.
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
-    assertSomeInstantiation(
-        new TypeInstantiator(inputTypes),
-        TypedOperation.forMethod(
-            TypeInstantiatorTest.class.getDeclaredMethod("kOnlyInBound", List.class)));
+    TypedClassOperation operation =
+        assertSomeInstantiation(
+            new TypeInstantiator(inputTypes),
+            TypedOperation.forMethod(
+                TypeInstantiatorTest.class.getDeclaredMethod("kOnlyInBound", List.class)));
+    assertEquals(
+        ClassOrInterfaceType.forClass(Node.class),
+        typeArgument(operation.getInputTypes().get(0), 0));
   }
 
   /**
-   * Asserts that the given instantiator instantiates the given operation in at least one of {@link
-   * #ATTEMPTS} attempts.
+   * Returns the first instantiation of the given operation by the given instantiator in {@link
+   * #ATTEMPTS} attempts, and fails if every attempt fails.
    *
-   * @param instantiator the type instantiator
+   * @param instantiator a type instantiator
    * @param operation the operation to instantiate
+   * @return the first instantiation of {@code operation}
    */
-  private static void assertSomeInstantiation(
+  private static TypedClassOperation assertSomeInstantiation(
       TypeInstantiator instantiator, TypedClassOperation operation) {
     for (int i = 0; i < ATTEMPTS; i++) {
-      if (instantiator.instantiate(operation) != null) {
-        return;
+      TypedClassOperation result = instantiator.instantiate(operation);
+      if (result != null) {
+        return result;
       }
     }
     throw new AssertionError("no instantiation of " + operation);
@@ -2261,8 +2275,8 @@ public class TypeInstantiatorTest {
   /**
    * Tests instantiating a static generic method of a generic class whose return type is not a
    * parameterized type. {@code Holder.size(List<S>)} and {@code Holder.first(List<S>)} are
-   * instantiated with {@code S} as {@code String}, whether or not the pool can produce a {@code
-   * Holder<...>}.
+   * instantiated with {@code S} as {@code String}, both when no input type is an instantiation of
+   * {@code Holder} and when one is (such as {@code Holder<String>}).
    */
   @Test
   public void testStaticMethodOfGenericClass()

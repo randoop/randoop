@@ -473,13 +473,14 @@ public abstract class TypeVariable extends ParameterType {
    * instantiate this variable.
    *
    * <p>The upper bound is a subtype of {@code otherType} if it (or, if it is an intersection, some
-   * member of it), with the substitution applied, is; or if it is a lower bound of {@code
-   * otherType}, with the type variables in it that the substitution does not instantiate standing
-   * for unknown types. Neither is considered if the upper bound contains this variable, as in
-   * {@code T extends Comparable<T>}, because the upper bound is then not a type that this variable
-   * can be; nor if the lower bound of this variable is not a subtype of the upper bound. So the
-   * result can be false even if some other subtype of {@code otherType} can instantiate this
-   * variable.
+   * member of it), with the substitution applied, is, and {@code otherType} mentions no type
+   * variable; or if it is a lower bound of {@code otherType}, with the type variables in it that
+   * the substitution does not instantiate standing for unknown types. A type variable in {@code
+   * otherType} stands for itself, so {@code List<String>} is not a subtype of {@code List<E>}.
+   * Neither is considered if the upper bound contains this variable, as in {@code T extends
+   * Comparable<T>}, because the upper bound is then not a type that this variable can be; nor if
+   * the lower bound of this variable is not a subtype of the upper bound. So the result can be
+   * false even if some other subtype of {@code otherType} can instantiate this variable.
    *
    * <p>For example, for {@code U extends Integer}, {@code U} can be a subtype of {@code Number},
    * though {@code Number} cannot instantiate {@code U}, because {@code U} can be {@code Integer};
@@ -496,7 +497,8 @@ public abstract class TypeVariable extends ParameterType {
     }
     ParameterBound upperBound = getUpperTypeBound();
     if (!upperBound.getTypeParameters().contains(this)
-        && (isSubtypeOfOrEqualTo(upperBound.substitute(context), otherType)
+        && ((!otherType.isGeneric(/* ignoreWildcards= */ true)
+                && isSubtypeOfOrEqualTo(upperBound.substitute(context), otherType))
             || upperBound.isLowerBound(otherType, context))
         && upperBoundIsAboveLowerBound(context)) {
       return true;
@@ -507,9 +509,11 @@ public abstract class TypeVariable extends ParameterType {
     }
     ReferenceType lowerBoundType = ((ReferenceBound) lowerBound).getBoundType();
     // A generic type, such as Comparable<T>, or the null type cannot instantiate this variable.
+    // The bound comparison keeps the type variables of otherType fixed, so List<String> is not a
+    // subtype of List<E>.
     return !lowerBoundType.isGeneric()
         && !lowerBoundType.equals(JavaTypes.NULL_TYPE)
-        && lowerBoundType.isSubtypeOfOrEqualTo(otherType)
+        && new EagerReferenceBound(lowerBoundType).isLowerBound(otherType, context)
         && canBeInstantiatedBy(lowerBoundType, context);
   }
 
@@ -615,13 +619,17 @@ public abstract class TypeVariable extends ParameterType {
     if (!(otherType instanceof ClassOrInterfaceType)) {
       return result;
     }
+    // The supertypes of a GenericClassType are erased, so use the declared ones.
+    ClassOrInterfaceType source =
+        otherType instanceof GenericClassType
+            ? ((GenericClassType) otherType).toInstantiatedType()
+            : (ClassOrInterfaceType) otherType;
     for (ReferenceType boundType : getUpperBoundTypes(getUpperTypeBound())) {
       if (!(boundType instanceof InstantiatedType)) {
         continue;
       }
       InstantiatedType pattern = (InstantiatedType) boundType;
-      InstantiatedType supertype =
-          ((ClassOrInterfaceType) otherType).getMatchingSupertype(pattern.getGenericClassType());
+      InstantiatedType supertype = source.getMatchingSupertype(pattern.getGenericClassType());
       if (supertype == null) {
         continue;
       }
@@ -634,8 +642,7 @@ public abstract class TypeVariable extends ParameterType {
             && equals(((ReferenceArgument) patternArgument).getReferenceType())
             && argument instanceof ReferenceArgument) {
           ReferenceType witness = ((ReferenceArgument) argument).getReferenceType();
-          if (!result.contains(witness)
-              && isSupertypeOrEqual(witness, (ClassOrInterfaceType) otherType)) {
+          if (!result.contains(witness) && isSupertypeOrEqual(witness, source)) {
             result.add(witness);
           }
         }

@@ -721,4 +721,33 @@ public class LazyParameterBoundTest {
     Substitution unknownT = new Substitution(Arrays.asList(t, k), t, k);
     assertTrue(bound.isUpperBound(listOfInteger, unknownT));
   }
+
+  /**
+   * A class whose type parameter {@code K} has a lazy bound that mentions {@code T}, a sibling of
+   * {@code S}.
+   *
+   * @param <S> a type parameter
+   * @param <T> a type parameter
+   * @param <K> a list
+   */
+  static class SiblingOfComparable<S, T extends Comparable<T>, K extends List<T>> {}
+
+  /**
+   * Tests that a lazy lower bound whose type variable is an unknown, because the substitution
+   * instantiates a sibling of it, is compared by inferring the unknown: {@code List<T>} is a lower
+   * bound of {@code List<String>}, by choosing {@code String} for {@code T}, but not of {@code
+   * List<Object>}, because {@code Object} is not within the bound of {@code T}.
+   */
+  @Test
+  public void testUnknownInLazyLowerBoundIsInferred() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(SiblingOfComparable.class).getTypeParameters();
+    TypeVariable s = parameters.get(0);
+    ParameterBound bound = parameters.get(2).getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    Substitution substitution = new Substitution(s, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    GenericClassType list = GenericClassType.forClass(List.class);
+    assertTrue(bound.isLowerBound(list.instantiate(JavaTypes.STRING_TYPE), substitution));
+    assertFalse(bound.isLowerBound(list.instantiate(JavaTypes.OBJECT_TYPE), substitution));
+  }
 }

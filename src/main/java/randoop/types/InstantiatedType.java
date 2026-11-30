@@ -525,10 +525,9 @@ public class InstantiatedType extends ParameterizedType {
         return null;
       }
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
-      // The substitution from the enclosing type, or for another argument, can map a type variable
-      // to a different type, as for Map<String, Integer> and Map<T, T>, or for
-      // Outer<String>.Inner<Integer> and Outer<E>.Inner<E>.  Then this type does not instantiate
-      // goalType.
+      // The substitution from the enclosing type, or from an earlier type argument, can map a type
+      // variable to a different type, as for Outer<String>.Inner<Integer> and Outer<E>.Inner<E>,
+      // or for Map<String, Integer> and Map<X, X>.  Then no substitution instantiates the goal.
       if (subst == null || !substitution.isConsistentWith(subst)) {
         return null;
       }

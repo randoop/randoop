@@ -3205,17 +3205,19 @@ public class TypeVariableTest {
   SecondBoundedByFirst<? super Number, ?> superNumberUnboundedField;
 
   /**
-   * An array type is not a subtype of a capture variable that a supertype of the array can
-   * instantiate. The capture variable stands for a particular type, which is known only to be a
-   * supertype of {@code Number}.
+   * An array type is not within a bound that is a capture variable merely because a supertype of
+   * the array, such as {@code Object}, can instantiate the capture variable. A capture variable
+   * stands for a particular unknown type, which here is known only to be a supertype of {@code
+   * Number}, so its strict supertypes are not searched.
    */
   @Test
-  public void testArraySupertypeIsWithinVariableBound() throws NoSuchFieldException {
+  public void testArraySupertypeIsNotWithinVariableBound() throws NoSuchFieldException {
     ReferenceType stringArray = ArrayType.ofComponentType(JavaTypes.STRING_TYPE);
     TypeVariable captureOfSuperNumber =
         typeArgument(capturedFieldType("superNumberUnboundedField"), 0);
     assertFalse(captureOfSuperNumber.canBeInstantiatedBy(stringArray));
-    // Object can instantiate the capture variable, but String[] is not known to be a subtype of it.
+    // Object can instantiate the capture variable, and it is a supertype of String[], but the
+    // capture variable could be Number, and String[] is not known to be a subtype of it.
     assertFalse(captureOfSuperNumber.canBeSupertypeOf(stringArray, new Substitution()));
     // The upper bound of the second capture variable is the first one.
     TypeVariable second = typeArgument(capturedFieldType("superNumberUnboundedField"), 1);
@@ -3514,8 +3516,8 @@ public class TypeVariableTest {
     assertFalse(capture.canBeInstantiatedBy(uArray));
     assertFalse(capture.canBeInstantiatedBy(ArrayType.forClass(Object[].class)));
     assertTrue(capture.canBeInstantiatedBy(ArrayType.forClass(Number[].class)));
-    // The capture of `? super Integer[]` could be Number[], but U[] is not known to be a subtype
-    // of it.
+    // U[] <: Number[], which is within both bounds of the capture variable, but the capture
+    // variable could be Integer[], and U[] is not known to be a subtype of it.
     assertFalse(capture.canBeSupertypeOf(uArray, new Substitution()));
   }
 
@@ -4342,5 +4344,89 @@ public class TypeVariableTest {
             Arrays.asList(s, k), JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
     assertFalse(
         capture.canBeSubtypeOf(ClassOrInterfaceType.forClass(java.io.Serializable.class), context));
+  }
+
+  /**
+   * A class whose type parameter has a parameterized upper bound.
+   *
+   * @param <B> a list of strings
+   */
+  private static class UpperListOfString<B extends List<String>> {
+    /** A list of unknown element type. */
+    List<?> wildcardList;
+
+    /** A list whose element type is a supertype of {@code List<String>}. */
+    List<? super List<String>> superListOfString;
+  }
+
+  /**
+   * Tests that a variable whose upper bound is {@code List<String>} cannot be a subtype of {@code
+   * List<E>}, where {@code E} is the type parameter of {@code List}, which is fixed rather than
+   * unknown, but can be a subtype of {@code List<?>}.
+   */
+  @Test
+  public void testUpperBoundNotSubtypeOfFixedArgument() throws NoSuchFieldException {
+    TypeVariable b = typeParameter(UpperListOfString.class, 0);
+    InstantiatedType listOfE = GenericClassType.forClass(List.class).toInstantiatedType();
+    assertFalse(b.canBeSubtypeOf(listOfE, new Substitution()));
+    ReferenceType wildcardList =
+        ReferenceType.forType(
+            UpperListOfString.class.getDeclaredField("wildcardList").getGenericType());
+    assertTrue(b.canBeSubtypeOf(wildcardList, new Substitution()));
+  }
+
+  /**
+   * Tests that a capture variable whose lower bound is {@code List<String>} cannot be a subtype of
+   * {@code List<E>}, where {@code E} is the type parameter of {@code List}, which is fixed rather
+   * than unknown, but can be a subtype of {@code List<String>} and of {@code List<?>}.
+   */
+  @Test
+  public void testLowerBoundNotSubtypeOfFixedArgument() throws NoSuchFieldException {
+    InstantiatedType superListOfString =
+        (InstantiatedType)
+            ReferenceType.forType(
+                UpperListOfString.class.getDeclaredField("superListOfString").getGenericType());
+    TypeVariable capture =
+        (TypeVariable)
+            ((ReferenceArgument)
+                    superListOfString.applyCaptureConversion().getTypeArguments().get(0))
+                .getReferenceType();
+    InstantiatedType listOfE = GenericClassType.forClass(List.class).toInstantiatedType();
+    assertFalse(capture.canBeSubtypeOf(listOfE, new Substitution()));
+    assertTrue(
+        capture.canBeSubtypeOf(
+            JDKTypes.LIST_TYPE.instantiate(JavaTypes.STRING_TYPE), new Substitution()));
+    ReferenceType wildcardList =
+        ReferenceType.forType(
+            UpperListOfString.class.getDeclaredField("wildcardList").getGenericType());
+    assertTrue(capture.canBeSubtypeOf(wildcardList, new Substitution()));
+  }
+
+  /**
+   * A generic interface that is comparable to {@code NumberCarrier<? extends Number>}.
+   *
+   * @param <X> a type parameter
+   */
+  interface NumberCarrier<X> extends Comparable<NumberCarrier<? extends Number>> {}
+
+  /**
+   * A generic interface whose supertype is {@code NumberCarrier<Integer>}.
+   *
+   * @param <Y> a type parameter
+   */
+  interface IntegerCarrier<Y> extends NumberCarrier<Integer> {}
+
+  /**
+   * Tests that {@code IntegerCarrier<Y>} can instantiate {@code V} in {@code <K extends
+   * Comparable<K>, V extends K>}, because {@code NumberCarrier<? extends Number>} can instantiate
+   * {@code K}, whether {@code IntegerCarrier<Y>} is represented as a {@link GenericClassType} or as
+   * an {@link InstantiatedType}.
+   */
+  @Test
+  public void testGenericClassWitnessUsesDeclaredSupertypes() {
+    TypeVariable v = typeParameter(BoundedBySelfComparable.class, 1);
+    GenericClassType integerCarrier = GenericClassType.forClass(IntegerCarrier.class);
+    assertTrue(v.canBeInstantiatedBy(integerCarrier.toInstantiatedType()));
+    assertTrue(v.canBeInstantiatedBy(integerCarrier));
   }
 }

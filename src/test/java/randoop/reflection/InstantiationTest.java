@@ -550,6 +550,33 @@ public class InstantiationTest {
   }
 
   /**
+   * Tests that a type argument of a supertype of the type of another type variable is not a
+   * candidate for a type variable in the result type, if a generated test cannot name it. For
+   * {@code <K, V, M extends Map<K, V>> K someKey(Collection<M>)} and the input type {@code
+   * List<HiddenMap>}, where {@code HiddenMap} extends {@code HashMap<HiddenMap, String>} and is not
+   * public, only {@code HiddenMap} satisfies the bound of {@code M} as the type of {@code K}.
+   */
+  @Test
+  public void testHiddenRelatedTypeIsNotResultType()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType hiddenMap =
+        ClassOrInterfaceType.forClass(RelatedBoundsCase.HiddenMap.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(hiddenMap), inputTypes);
+    assertFalse(inputTypes.contains(hiddenMap));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation someKey =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("someKey", Collection.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      assertNull(instantiator.instantiate(someKey));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
    * Tests the instantiation of {@code <T extends Object & Comparable<? super T>> T max(Collection<?
    * extends T>)}, in which the upper bound of the capture variable of the wildcard is a type
    * variable whose bound mentions that type variable.
@@ -863,11 +890,20 @@ public class InstantiationTest {
     addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(stringInner), inputTypes);
     assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypeVariable s = TypeVariable.forType(m.getTypeParameters()[0]);
     for (int seed = 0; seed < 20; seed++) {
       Randomness.setSeed(seed);
       TypedClassOperation instance = instantiator.instantiate(operation);
       assertNotNull("instantiation failed for " + operation, instance);
       assertEquals(JDKTypes.LIST_TYPE.instantiate(stringInner), instance.getInputTypes().get(0));
+      // The parameter types do not show whether S is instantiated, because S occurs only in the
+      // bound of M, so check the substitution.
+      Randomness.setSeed(seed);
+      Substitution substitution =
+          instantiator.selectOperationSubstitution(
+              operation.applyCaptureConversion(), operation, new Substitution());
+      assertNotNull("no substitution for " + operation, substitution);
+      assertEquals(JavaTypes.STRING_TYPE, substitution.get(s));
     }
     Randomness.setSeed(0);
   }
