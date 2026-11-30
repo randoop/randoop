@@ -430,6 +430,12 @@ public class TypeInstantiator {
       ReferenceType selectedType = candidates.get(index);
       Substitution selected =
           withOriginalKeys(selectedType.getInstantiatingSubstitution(pattern), typeParameters);
+      if (selected == null) {
+        // An input type that has a wildcard, such as Comparator<? super String>, instantiates no
+        // pattern that has a capture variable.  Use the substitution with which it matched the
+        // parameter type before capture conversion; see wildcardInputTypesMatching.
+        selected = withOriginalKeys(matches.get(selectedType), typeParameters);
+      }
       // A match can conflict with the substitution, for example if it binds a capture variable
       // that the substitution already maps to a different type.
       if (selected != null && substitution.isConsistentWith(selected)) {
