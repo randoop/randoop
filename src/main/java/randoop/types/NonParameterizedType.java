@@ -305,11 +305,22 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     // InstantiatedType.isSubtypeOfOrEqualTo, the enclosing types are of the same class, so
     // subtyping between them is containment of their type arguments.  An InstantiatedType of this
     // class, such as Outer<String>.GenericInner<Integer>, is not a supertype of a rawtype.
-    return !this.isRawtype()
-        && otherClassType instanceof NonParameterizedType
-        && this.isMemberClass()
-        && otherClassType.isMemberClass()
-        && this.enclosingType.isSubtypeOfOrEqualTo(otherClassType.enclosingType);
+    if (this.isRawtype()
+        || !(otherClassType instanceof NonParameterizedType
+            && this.isMemberClass()
+            && otherClassType.isMemberClass())) {
+      return false;
+    }
+    ClassOrInterfaceType enclosing = this.enclosingType;
+    ClassOrInterfaceType otherEnclosing = otherClassType.enclosingType;
+    if (enclosing instanceof GenericClassType) {
+      // GenericClassType.isSubtypeOfOrEqualTo accepts any instantiation of its class whose type
+      // arguments are all wildcards, without checking the wildcard bounds.  The generic form
+      // Outer<T> must contain T in each wildcard, so that Outer<T>.Inner is a subtype of
+      // Outer<? extends Number>.Inner only if the bound of T is a subtype of Number.
+      enclosing = ((GenericClassType) enclosing).toInstantiatedType();
+    }
+    return enclosing.isSubtypeOfOrEqualTo(otherEnclosing);
   }
 
   /**

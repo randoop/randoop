@@ -578,11 +578,7 @@ public abstract class TypeVariable extends ParameterType {
       // `Child<X> extends Parent<String>`.  The supertypes of the equivalent InstantiatedType,
       // whose
       // type arguments are the class's own type parameters, are as declared, as in Parent<String>.
-      GenericClassType genericType = (GenericClassType) type;
-      InstantiatedType instantiated =
-          new InstantiatedType(genericType, genericType.getTypeArguments());
-      instantiated.enclosingType = genericType.enclosingType;
-      result.addAll(instantiated.getSupertypesStrict());
+      result.addAll(((GenericClassType) type).toInstantiatedType().getSupertypesStrict());
       if (!result.contains(JavaTypes.OBJECT_TYPE)) {
         result.add(JavaTypes.OBJECT_TYPE);
       }
@@ -717,33 +713,7 @@ public abstract class TypeVariable extends ParameterType {
       return component1.equals(component2);
     }
     if (type1 instanceof ClassOrInterfaceType && type2 instanceof ClassOrInterfaceType) {
-      ClassOrInterfaceType classType1 = (ClassOrInterfaceType) type1;
-      ClassOrInterfaceType classType2 = (ClassOrInterfaceType) type2;
-      if (type1.getClass() != type2.getClass()
-          || !classType1.getRuntimeClass().equals(classType2.getRuntimeClass())) {
-        return false;
-      }
-      // InstantiatedType.equals does not compare enclosing types.
-      ClassOrInterfaceType enclosing1 = getComparedEnclosingType(classType1);
-      ClassOrInterfaceType enclosing2 = getComparedEnclosingType(classType2);
-      if (enclosing1 == null || enclosing2 == null) {
-        if (enclosing1 != enclosing2) {
-          return false;
-        }
-      } else if (!areIdentical(enclosing1, enclosing2)) {
-        return false;
-      }
-      List<TypeArgument> arguments1 = classType1.getTypeArguments();
-      List<TypeArgument> arguments2 = classType2.getTypeArguments();
-      if (arguments1.size() != arguments2.size()) {
-        return false;
-      }
-      for (int i = 0; i < arguments1.size(); i++) {
-        if (!areIdentical(arguments1.get(i), arguments2.get(i))) {
-          return false;
-        }
-      }
-      return true;
+      return areIdentical((ClassOrInterfaceType) type1, (ClassOrInterfaceType) type2);
     }
     if (type1 instanceof WildcardType && type2 instanceof WildcardType) {
       WildcardType wildcard1 = (WildcardType) type1;
@@ -810,6 +780,58 @@ public abstract class TypeVariable extends ParameterType {
   }
 
   /**
+   * Returns true if the given class or interface types are equal and the type variables in them are
+   * identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
+   *
+   * <p>The generic form of a class can be represented by a {@link GenericClassType} or by an {@link
+   * InstantiatedType} whose type arguments are the class's own type parameters. For example, in
+   * {@code Outer<T>.Middle.Inner<String>}, the enclosing type {@code Outer<T>} of {@code Middle} is
+   * a {@link GenericClassType} if the type comes from reflection, but an {@link InstantiatedType}
+   * if it comes from {@link GenericClassType#instantiate}. {@link NonParameterizedType#equals}
+   * distinguishes these representations in the enclosing type of {@code Middle}, so this method
+   * compares a {@link GenericClassType} as an {@link InstantiatedType}, and compares the enclosing
+   * types of member classes with this method rather than with {@code equals}. It still compares the
+   * bounds of the type variables, so that copies of a type variable with other bounds are not
+   * identical.
+   *
+   * @param type1 a class or interface type
+   * @param type2 a class or interface type
+   * @return true if the types are equal and the type variables in them are identical
+   */
+  private static boolean areIdentical(ClassOrInterfaceType type1, ClassOrInterfaceType type2) {
+    ClassOrInterfaceType classType1 =
+        type1 instanceof GenericClassType ? ((GenericClassType) type1).toInstantiatedType() : type1;
+    ClassOrInterfaceType classType2 =
+        type2 instanceof GenericClassType ? ((GenericClassType) type2).toInstantiatedType() : type2;
+    // For example, raw Outer and Outer<T> are not identical.
+    if (classType1.getClass() != classType2.getClass()
+        || !classType1.getRuntimeClass().equals(classType2.getRuntimeClass())) {
+      return false;
+    }
+    // InstantiatedType.equals does not compare enclosing types.
+    ClassOrInterfaceType enclosing1 = getComparedEnclosingType(classType1);
+    ClassOrInterfaceType enclosing2 = getComparedEnclosingType(classType2);
+    if (enclosing1 == null || enclosing2 == null) {
+      if (enclosing1 != null || enclosing2 != null) {
+        return false;
+      }
+    } else if (!areIdentical(enclosing1, enclosing2)) {
+      return false;
+    }
+    List<TypeArgument> arguments1 = classType1.getTypeArguments();
+    List<TypeArgument> arguments2 = classType2.getTypeArguments();
+    if (arguments1.size() != arguments2.size()) {
+      return false;
+    }
+    for (int i = 0; i < arguments1.size(); i++) {
+      if (!areIdentical(arguments1.get(i), arguments2.get(i))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * Returns true if the given type arguments are equal and the type variables in them are
    * identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
    *
@@ -860,7 +882,9 @@ public abstract class TypeVariable extends ParameterType {
     // As in areIdentical(ReferenceType, ReferenceType), compare the bounds structurally, rather
     // than comparing their getTypeParameters(), which contain only one of several copies of a type
     // variable.  Do not first compare the bounds with equals():  a wildcard bound nested in the
-    // bound type can be a LazyParameterBound in one and the equivalent ReferenceBound in the other.
+    // bound type can be a LazyParameterBound in one and the equivalent ReferenceBound in the other,
+    // and equals() distinguishes representations of a generic-form enclosing type that
+    // areIdentical(ClassOrInterfaceType, ClassOrInterfaceType) treats as the same.
     if (bound1 instanceof ReferenceBound && bound2 instanceof ReferenceBound) {
       return areIdentical(
           ((ReferenceBound) bound1).getBoundType(), ((ReferenceBound) bound2).getBoundType());

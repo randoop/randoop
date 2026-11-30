@@ -482,9 +482,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // A<String>.Base.  The enclosing type of this type, if any, is unrelated to that of the
         // goal type, so match the goal type against the superclass of this type whose class is the
         // goal type's class.  A member class is not an interface, so that superclass exists.
-        ClassOrInterfaceType supertype = this.getSuperclass();
+        ClassOrInterfaceType supertype = getDeclaredSuperclass(this);
         while (supertype != null && !supertype.runtimeClassIs(goalClass)) {
-          supertype = supertype.getSuperclass();
+          supertype = getDeclaredSuperclass(supertype);
         }
         // For a GenericClassType goal type, the supertype matching below does so, unless the
         // superclass is an InstantiatedType.  Then match the goal type against the superclass as a
@@ -540,6 +540,23 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
     }
     return matched ? substitution : null;
+  }
+
+  /**
+   * Returns the superclass of the given type, with the type arguments that its class declares for
+   * it. This differs from {@link #getSuperclass()} only for a {@link GenericClassType}, whose
+   * superclass is erased: for {@code class Child<X> extends Outer<String>.Inner}, the superclass of
+   * the generic form {@code Child<X>} is {@code Outer<String>.Inner}, not {@code Outer<T>.Inner}.
+   *
+   * @param type a class or interface type
+   * @return the superclass of {@code type}, with the type arguments that its class declares, or
+   *     null if it has none
+   */
+  private static @Nullable ClassOrInterfaceType getDeclaredSuperclass(ClassOrInterfaceType type) {
+    if (type instanceof GenericClassType) {
+      return ((GenericClassType) type).toInstantiatedType().getSuperclass();
+    }
+    return type.getSuperclass();
   }
 
   /**
