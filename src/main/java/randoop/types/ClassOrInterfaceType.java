@@ -76,8 +76,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   /**
    * Creates a {@code ClassOrInterfaceType} object for a given {@code java.lang.reflect.Type}
    * reference. If type is a {@code java.lang.reflect.ParameterizedType}, then calls {@link
-   * ParameterizedType#forType(java.lang.reflect.Type)}. Otherwise, if type is a {@code Class}
-   * object, calls {@link #forClass(Class)}.
+   * ParameterizedType#forType(java.lang.reflect.Type)}; but for a non-generic member class of a
+   * generic class, as in {@code Outer<String>.Inner}, creates a {@link NonParameterizedType} whose
+   * enclosing type is the owner type unless the owner type is in declaration form (see {@link
+   * #isDeclarationForm}).
+   * Otherwise, if type is a {@code Class} object, creates a {@link NonParameterizedType}.
    *
    * @param type the type reference
    * @return the {@code ClassOrInterfaceType} object for the given type
