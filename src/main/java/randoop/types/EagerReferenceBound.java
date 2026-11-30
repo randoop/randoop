@@ -139,7 +139,8 @@ class EagerReferenceBound extends ReferenceBound {
       return bindsOnlyToThemselves(boundSuperType, argClassType, rigid);
     }
     if (isMemberOfParameterizedType(argType)) {
-      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not.  The type
+      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
+      // `Outer<Integer>.Inner` is a lower bound for `Outer<? extends Number>.Inner`.  The type
       // variables in argType, which the substitution does not apply to, stand for themselves.
       return Subtyping.isSubtypeOrEqual(
           withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, new Substitution());
@@ -287,7 +288,8 @@ class EagerReferenceBound extends ReferenceBound {
         }
         return true;
       }
-      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not.
+      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
+      // `Outer<Integer>.Inner` is within the upper bound `Outer<? extends Number>.Inner`.
       return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, subst);
     }
     if (thisBoundType.isArray() && argType.isArray()) {
