@@ -2018,6 +2018,12 @@ public class ClassOrInterfaceTypeTest {
   public RawOwner<Integer>.Supplying integerSupplying;
 
   /**
+   * A field whose type is a member class of a raw type that implements {@code Supplier<String>}.
+   */
+  @SuppressWarnings("rawtypes") // tests a member class of a raw type
+  public RawOwner.Supplying rawSupplyingField;
+
+  /**
    * The supertypes of a rawtype are erased (JLS section 4.8), but only along the edges from a
    * rawtype. A supertype of a non-generic supertype of a rawtype is not erased: raw {@code
    * GenericSupplyingChild} extends {@code SupplyingBase}, which implements {@code
@@ -2048,6 +2054,12 @@ public class ClassOrInterfaceTypeTest {
         ClassOrInterfaceType.forClass(RawOwner.Supplying.class).getRawtype();
     assertTrue(rawSupplying.isRawtype());
     assertFalse(rawSupplying.isSubtypeOfOrEqualTo(fieldType("supplierOfWildcard")));
+    // Reflection represents the type of a field declared as RawOwner.Supplying by a Class object.
+    ClassOrInterfaceType rawSupplyingField =
+        ClassOrInterfaceType.forType(
+            ClassOrInterfaceTypeTest.class.getField("rawSupplyingField").getGenericType());
+    assertTrue(rawSupplyingField.isRawtype());
+    assertFalse(rawSupplyingField.isSubtypeOfOrEqualTo(fieldType("supplierOfWildcard")));
     ClassOrInterfaceType integerSupplying =
         ClassOrInterfaceType.forType(
             ClassOrInterfaceTypeTest.class.getField("integerSupplying").getGenericType());

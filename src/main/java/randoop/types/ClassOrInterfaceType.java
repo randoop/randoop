@@ -122,7 +122,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // the type in the code.  In this case, it is possible to have two distinct
       // java.lang.reflect.TypeVariables that represent the same type parameter.
       //
-      return new NonParameterizedType(classType);
+      // Reflection represents a member class of a raw type, such as RawOwner.Inner for a generic
+      // class RawOwner<T>, by a Class object.  That member class is raw (JLS section 4.8), so its
+      // enclosing type is the raw type RawOwner, not the declaration RawOwner<T>.
+      return new NonParameterizedType(classType).getRawtype();
     }
 
     throw new IllegalArgumentException("Unable to create class type from type " + type);
