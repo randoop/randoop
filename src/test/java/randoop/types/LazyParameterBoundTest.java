@@ -160,6 +160,55 @@ public class LazyParameterBoundTest {
     assertTrue(TypeVariable.areIdentical(aCopy, ownerArgument));
   }
 
+  /**
+   * A generic class whose second type parameter's bound mentions the first, with a member class
+   * that has no type parameters of its own.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter, bounded by {@code List<A>}
+   */
+  static class BoundedDeclarationOwner<A, B extends List<A>> {
+    /** A member class with no type parameters of its own. */
+    class Plain {}
+
+    /**
+     * A member class whose type parameter's bound is {@code Map<T, BoundedDeclarationOwner<A,
+     * B>.Plain>}.
+     *
+     * @param <T> the type parameter
+     */
+    class Holder<T extends Map<T, Plain>> {}
+  }
+
+  /**
+   * Substituting into a declaration-form owner of a member class that has no type parameters of its
+   * own also substitutes into the bounds of the type parameters of the owner that the substitution
+   * does not map: substituting {@code String} for {@code A} in {@code BoundedDeclarationOwner<A,
+   * B>.Plain} gives {@code B} the bound {@code List<String>}.
+   */
+  @Test
+  public void testDeclarationFormOwnerOfNonGenericMemberSubstitutesBounds() {
+    TypeVariable a = TypeVariable.forType(BoundedDeclarationOwner.class.getTypeParameters()[0]);
+    TypeVariable t =
+        TypeVariable.forType(BoundedDeclarationOwner.Holder.class.getTypeParameters()[0]);
+    ParameterBound bound = t.getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    ParameterBound substituted = bound.substitute(new Substitution(a, JavaTypes.STRING_TYPE));
+    InstantiatedType map = (InstantiatedType) ((ReferenceBound) substituted).getBoundType();
+    ClassOrInterfaceType plain =
+        (ClassOrInterfaceType)
+            ((ReferenceArgument) map.getTypeArguments().get(1)).getReferenceType();
+    ClassOrInterfaceType owner = plain.enclosingType;
+    assertTrue(owner != null);
+    List<TypeArgument> ownerArguments = owner.getTypeArguments();
+    assertEquals(
+        JavaTypes.STRING_TYPE, ((ReferenceArgument) ownerArguments.get(0)).getReferenceType());
+    TypeVariable b = (TypeVariable) ((ReferenceArgument) ownerArguments.get(1)).getReferenceType();
+    assertEquals(
+        JDKTypes.LIST_TYPE.instantiate(JavaTypes.STRING_TYPE),
+        ((ReferenceBound) b.getUpperTypeBound()).getBoundType());
+  }
+
   @Test
   public void testObjectIsUpperBoundOfLazyBound() {
     TypeVariable t =

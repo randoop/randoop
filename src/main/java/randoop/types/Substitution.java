@@ -41,8 +41,10 @@ public class Substitution {
 
   /**
    * The type variables that occur in a type that this substitution maps a different type variable
-   * to, and those in {@link #fixedVariables}; null if not yet computed. Use {@link
-   * #getReplacementVariables()} instead of reading this field.
+   * to, and those in {@link #fixedVariables}; null if not yet computed, or if they can change
+   * because they include a capture variable whose bounds are incomplete (see {@link
+   * CaptureTypeVariable#isConverted()}). Use {@link #getReplacementVariables()} instead of reading
+   * this field.
    */
   private @Nullable Set<TypeVariable> replacementVariables = null;
 
@@ -339,7 +341,9 @@ public class Substitution {
       if (oldReplacementVariables != null) {
         Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
         newReplacementVariables.addAll(argument.getTypeParameters());
-        result.replacementVariables = newReplacementVariables;
+        if (areConverted(newReplacementVariables)) {
+          result.replacementVariables = newReplacementVariables;
+        }
       }
       Set<GenericDeclaration> oldInstantiatedDeclarations = instantiatedDeclarations;
       if (oldInstantiatedDeclarations != null) {
@@ -504,9 +508,29 @@ public class Substitution {
           result.addAll(entry.getValue().getTypeParameters());
         }
       }
-      replacementVariables = result;
+      if (areConverted(result)) {
+        replacementVariables = result;
+      }
     }
     return result;
+  }
+
+  /**
+   * Returns true if no capture variable among the given type variables has incomplete bounds. The
+   * bounds of such a capture variable can still change, which can change the type variables that
+   * occur in a type that contains it.
+   *
+   * @param variables type variables
+   * @return true if each capture variable in {@code variables} has complete bounds
+   */
+  private static boolean areConverted(Collection<TypeVariable> variables) {
+    for (TypeVariable variable : variables) {
+      if (variable instanceof CaptureTypeVariable
+          && !((CaptureTypeVariable) variable).isConverted()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

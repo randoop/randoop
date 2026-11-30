@@ -525,12 +525,26 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         ClassOrInterfaceType thisView = this;
         if (!this.runtimeClassIs(goalClassType.getRuntimeClass())) {
           thisView = null;
-          for (ClassOrInterfaceType supertype : this.getSupertypesStrict()) {
+          // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form
+          // are
+          // the ones that its class declares, as Outer<String>.Inner for `class Sub<U> extends
+          // Outer<String>.Inner`.
+          ClassOrInterfaceType declared =
+              this instanceof GenericClassType
+                  ? ((GenericClassType) this).toInstantiatedType()
+                  : this;
+          for (ClassOrInterfaceType supertype : declared.getSupertypesStrict()) {
             if (supertype.runtimeClassIs(goalClassType.getRuntimeClass())) {
               thisView = supertype;
               matched = true;
               break;
             }
+          }
+          if (goalType instanceof InstantiatedType && !(thisView instanceof InstantiatedType)) {
+            // The view is raw, as for Child extends Outer.Parent.  It supplies no type arguments
+            // for those of the goal type, such as Outer<X>.Parent<Y>, so it does not instantiate
+            // the goal type, although its enclosing type can match that of the goal type.
+            return null;
           }
         }
         if (!this.runtimeClassIs(goalClassType.getRuntimeClass())

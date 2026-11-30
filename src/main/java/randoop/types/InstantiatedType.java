@@ -496,6 +496,14 @@ public class InstantiatedType extends ParameterizedType {
         }
         continue;
       }
+      // A type argument is invariant, so it must instantiate the goal's type argument, as in
+      // isInstantiationOf.  getInstantiatingSubstitution also matches a strict subtype, as it
+      // matches Outer<String>.GenericSub<Integer> against Outer<String>.GenericInner<U>, but
+      // List<Outer<String>.GenericSub<Integer>> does not instantiate
+      // List<Outer<String>.GenericInner<U>>.
+      if (!thisTArg.isInstantiationOfTypeArgument(otherTArg)) {
+        return null;
+      }
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
       // The substitution from the enclosing type, or for another argument, can map a type variable
       // to a different type, as for Map<String, Integer> and Map<T, T>, or for
@@ -639,10 +647,18 @@ public class InstantiatedType extends ParameterizedType {
    * @return true if the enclosing type of this type is a subtype of that of {@code otherType}
    */
   private boolean enclosingTypeIsSubtypeOf(InstantiatedType otherType) {
-    if (this.enclosingType == null || otherType.enclosingType == null) {
+    ClassOrInterfaceType thisEnclosingType = this.enclosingType;
+    if (thisEnclosingType == null || otherType.enclosingType == null) {
       return true;
     }
-    return this.enclosingType.isSubtypeOfOrEqualTo(otherType.enclosingType);
+    // An enclosing type in declaration form, such as Outer<T> in Outer<T>.Inner<String>, is a
+    // GenericClassType if it comes from reflection, and GenericClassType.isSubtypeOfOrEqualTo
+    // treats it as a raw type, which is a subtype of Outer<? extends Number>.  Compare its type
+    // arguments instead, as for the InstantiatedType Outer<T> that substitution gives.
+    if (thisEnclosingType instanceof GenericClassType) {
+      thisEnclosingType = ((GenericClassType) thisEnclosingType).toInstantiatedType();
+    }
+    return thisEnclosingType.isSubtypeOfOrEqualTo(otherType.enclosingType);
   }
 
   /**

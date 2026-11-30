@@ -190,8 +190,11 @@ class LazyParameterBound extends ParameterBound {
       }
       if (ClassOrInterfaceType.isDeclarationForm(owner)
           && TypeVariable.areIdentical(ownerType, ClassOrInterfaceType.forType(owner))) {
-        // The substitution changes neither the type arguments of the declaration-form owner nor
-        // their bounds, so the member class is its generic form.
+        // The substitution leaves a declaration-form owner, such as Outer<A>, unchanged.  Keep the
+        // declaration, as ClassOrInterfaceType.forType does for the same type, so that the two
+        // representations of the type are identical.  The comparison is sensitive to the bounds
+        // of type variables:  the substitution can map a type variable to a copy with other
+        // bounds, which must be kept.
         return TypeArgument.forType(ClassOrInterfaceType.forType(type));
       }
       // Do not use NonParameterizedType.forClass, which returns a shared cached object.
@@ -683,8 +686,9 @@ class LazyParameterBound extends ParameterBound {
 
   /**
    * Returns the given substitution, extended to map to itself each type variable in this bound that
-   * it does not map. Such a type variable then stands for an unknown type when the substituted
-   * bound is compared with a type.
+   * it does not map, but with the substitution applied to the bounds of that type variable. Such a
+   * type variable then stands for an unknown type when the substituted bound is compared with a
+   * type.
    *
    * @param substitution a type substitution
    * @return a substitution that maps every type variable in this bound

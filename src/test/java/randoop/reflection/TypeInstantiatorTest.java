@@ -411,8 +411,8 @@ public class TypeInstantiatorTest {
     }
     assertTrue("no instantiation of " + kOnlyInBound, instantiated > 0);
 
-    // Without String among the input types, K can still be String, which is a type argument of
-    // HashMap<String, Node>, a supertype of Node.
+    // Even without String among the input types, String is a candidate for K, because it is a type
+    // argument of HashMap<String, Node> and Map<String, Node>, supertypes of Node.
     Set<Type> inputTypesWithoutKey = new LinkedHashSet<>();
     addTypes(listType.instantiate(nodeType), inputTypesWithoutKey);
     TypeInstantiator instantiatorWithoutKey = new TypeInstantiator(inputTypesWithoutKey);
