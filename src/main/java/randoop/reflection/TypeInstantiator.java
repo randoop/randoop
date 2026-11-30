@@ -273,9 +273,9 @@ public class TypeInstantiator {
    * types, and checks the bounds of the type variables that the result instantiates again. But if
    * it occurs in the bounds of a type variable that does not occur in {@code operation} after
    * {@code substitution} is applied, then a type is chosen for it here, so that those bounds are
-   * checked here, but that type is omitted from the result. For example, in {@code <T, S extends
-   * T> List<S> make(List<T>)}, once {@code S} is instantiated, a type is chosen for {@code T} here
-   * so that {@code S extends T} is checked.
+   * checked here, but that type is omitted from the result. For example, in {@code <T, S extends T>
+   * List<S> make(List<T>)}, once {@code S} is instantiated, a type is chosen for {@code T} here so
+   * that {@code S extends T} is checked.
    *
    * @param operation a generic operation
    * @param substitution a substitution for some of the type variables of {@code operation}
@@ -860,11 +860,10 @@ public class TypeInstantiator {
    *       of the {@link #inferredTypes(Substitution)} that potentially satisfies the bounds of
    *       {@code X} (such a type need not be an input type: it can be a type argument of one), and
    *       that is a public type if {@code X} is in {@code namedVariables}; or it is the non-generic
-   *       type that {@code substitution} gives to a type variable whose
-   *       bounds mention {@code X}, possibly among other uninstantiated type variables, or a
-   *       supertype of that type, or a non-generic type argument, possibly nested, of that type or
-   *       of a supertype of it that is an input type or a public type; see {@link
-   *       #relatedTypes(ReferenceType)}.
+   *       type that {@code substitution} gives to a type variable whose bounds mention {@code X},
+   *       possibly among other uninstantiated type variables, or a supertype of that type, or a
+   *       non-generic type argument, possibly nested, of that type or of a supertype of it that is
+   *       an input type or a public type; see {@link #relatedTypes(ReferenceType)}.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -897,7 +896,8 @@ public class TypeInstantiator {
       // A type that the substitution gives to another type variable is also a candidate, if it is
       // within the bounds of `parameter`.  For example, for `<E extends Enum<E>, T extends E> void
       // consume(List<? super T>)`, if the substitution maps the capture of `? super T` to MyEnum,
-      // then MyEnum is a candidate for E, even if MyEnum is not an input type.  But if the generated
+      // then MyEnum is a candidate for E, even if MyEnum is not an input type.  But if the
+      // generated
       // test names the type of `parameter`, then a type that the test might not be able to name,
       // such as a private class, is not a candidate.  (An inferred type is not an input type.)
       List<ReferenceType> inferredCandidates = candidateTypes(parameter, inferredTypes);

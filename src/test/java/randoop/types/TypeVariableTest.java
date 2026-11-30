@@ -2366,28 +2366,30 @@ public class TypeVariableTest {
   SecondBoundedByNumberFirst<? super Integer, ?> superIntegerField;
 
   /**
-   * An array type is within a bound that is a capture variable, if a supertype of the array type
-   * can instantiate the capture variable.
+   * An array type is within a bound that is a capture variable only if the capture variable is
+   * known to be a supertype of the array type. A capture variable stands for a particular type, so
+   * it is not searched for among the strict supertypes of the array type.
    */
   @Test
   public void testArrayWithinCaptureVariableBound() throws NoSuchFieldException {
     TypeVariable second = typeArgument(capturedFieldType("superStringArrayField"), 1);
     ReferenceType integer = ClassOrInterfaceType.forClass(Integer.class);
-    // The first type argument can be Object[] or Object.
-    assertTrue(second.canBeInstantiatedBy(ArrayType.ofComponentType(integer)));
+    // The first type argument might be Object[] or Object, but it is known only to be a supertype
+    // of String[].
+    assertFalse(second.canBeInstantiatedBy(ArrayType.ofComponentType(integer)));
     assertTrue(second.canBeInstantiatedBy(ArrayType.ofComponentType(JavaTypes.STRING_TYPE)));
   }
 
   /**
-   * An interface type is within a bound that is a capture variable, if {@code Object} can
-   * instantiate the capture variable.
+   * An interface type is within a bound that is a capture variable only if the capture variable is
+   * known to be a supertype of the interface type.
    */
   @Test
   public void testInterfaceWithinCaptureVariableBound() throws NoSuchFieldException {
     ReferenceType runnable = ClassOrInterfaceType.forClass(Runnable.class);
     TypeVariable second = typeArgument(capturedFieldType("superStringField"), 1);
-    // The first type argument can be Object.
-    assertTrue(second.canBeInstantiatedBy(runnable));
+    // The first type argument might be Object, but it is known only to be a supertype of String.
+    assertFalse(second.canBeInstantiatedBy(runnable));
     // The first type argument cannot be Object, because its bound is Number.
     TypeVariable numberSecond = typeArgument(capturedFieldType("superIntegerField"), 1);
     assertFalse(numberSecond.canBeInstantiatedBy(runnable));

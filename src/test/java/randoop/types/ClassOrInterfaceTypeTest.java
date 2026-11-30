@@ -397,7 +397,7 @@ public class ClassOrInterfaceTypeTest {
    * type arguments of the enclosing type.
    */
   @Test
-  public void memberClassSupertypesTest() throws NoSuchMethodException {
+  public void nonGenericMemberClassSupertypesTest() throws NoSuchMethodException {
     java.lang.reflect.Type[] parameterTypes =
         SupertypeHolder.class
             .getDeclaredMethod("m", Outer.ListOfT.class, Outer.Middle.DeepList.class)

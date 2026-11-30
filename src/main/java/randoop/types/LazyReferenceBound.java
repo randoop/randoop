@@ -128,9 +128,9 @@ class LazyReferenceBound extends ReferenceBound {
    * {@link EagerReferenceBound} would, which accounts for the lower bound of the capture variable,
    * as for a capture of {@code ? super String}. Otherwise, returns true only if {@code lowerBound}
    * is the null type, the type of this bound itself (see {@link TypeVariable#areIdentical}), or an
-   * array type whose element type is the null type and that is a subtype of the type of this bound,
-   * as {@code NullType[]} is of {@code T[]}. The type of this bound contains type variables, so no
-   * other type is known to be a subtype of it.
+   * array type that is a subtype of the type of this bound, as {@code NullType[]} is of {@code
+   * T[]}, and as {@code U[]} is for {@code U extends T}. The type of this bound contains type
+   * variables, so no other type is known to be a subtype of it.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
@@ -149,10 +149,9 @@ class LazyReferenceBound extends ReferenceBound {
     if (TypeVariable.areIdentical(lowerType, getBoundType())) {
       return true;
     }
-    // The null type is a subtype of every reference type, including a type variable, so array
-    // covariance makes, for example, `NullType[]` a subtype of `T[]`.
-    return lowerType.isArray()
-        && ((ArrayType) lowerType).getElementType().equals(JavaTypes.NULL_TYPE)
-        && lowerType.isSubtypeOfOrEqualTo(getBoundType());
+    // Array covariance makes, for example, `NullType[]` a subtype of `T[]`, because the null type
+    // is a subtype of every reference type, including a type variable.  Likewise, `U[]` is a
+    // subtype of `T[]` for `U extends T`.
+    return lowerType.isArray() && lowerType.isSubtypeOfOrEqualTo(getBoundType());
   }
 }
