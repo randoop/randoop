@@ -578,8 +578,15 @@ class LazyParameterBound extends ParameterBound {
 
   /**
    * Returns this bound with the given substitution applied, after the substitution is extended to
-   * map to itself each type variable in this bound that it does not map. Each such type variable
-   * stands for an unknown type in the result.
+   * map each unmapped type variable. An unmapped type variable is one that is in this bound but
+   * that the substitution does not map. The extended substitution maps each unmapped type variable
+   * to itself, but with the substitution applied to its bounds.
+   *
+   * <p>Each unmapped type variable stands for an unknown type in the result. Its bounds reflect the
+   * substitution, so that a comparison with the result checks it under the mappings of the type
+   * variables in its bounds. For example, for {@code <X, U extends X, V extends Map<V, U>>} and a
+   * substitution that maps {@code X} to {@code String}, the bound of {@code U} in the result is
+   * {@code String}.
    *
    * <p>Returns null if the result is still this bound, which happens only for a kind of type that
    * {@link #substitute(Substitution)} does not handle; then this method also fails an assertion.
@@ -589,7 +596,17 @@ class LazyParameterBound extends ParameterBound {
    * @return this bound with the substitution applied, or null
    */
   @Nullable ParameterBound substituteWithUnknowns(Substitution substitution) {
-    Substitution completeSubstitution = substitution.extendWithIdentity(getTypeParameterList());
+    Substitution completeSubstitution = substitution;
+    for (TypeVariable variable : getTypeParameterList()) {
+      if (completeSubstitution.get(variable) == null) {
+        // Map `variable` to itself, with the substitution applied to its bounds.  Because the
+        // substitution does not map `variable`, `variable.substitute(substitution)` is that type:
+        // `variable` if the substitution does not change its bounds, and otherwise a copy of
+        // `variable` with the changed bounds.
+        completeSubstitution =
+            completeSubstitution.withMapping(variable, variable.substitute(substitution));
+      }
+    }
     ParameterBound b = this.substitute(completeSubstitution);
     boolean unchanged = b.equals(this);
     assert !unchanged : "substitution " + completeSubstitution + " does not instantiate " + this;
@@ -633,6 +650,11 @@ class LazyParameterBound extends ParameterBound {
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
     if (lowerBound.isNullType(substitution)) {
       return true;
+    }
+    // A bound that cannot be converted, such as a wildcard, is not one that substituteWithUnknowns
+    // handles.
+    if (toReferenceBound() == null) {
+      return false;
     }
     ParameterBound converted = substituteWithUnknowns(substitution);
     return converted instanceof ReferenceBound && converted.hasLowerBound(lowerBound, substitution);
