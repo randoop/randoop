@@ -714,9 +714,12 @@ class LazyParameterBound extends ParameterBound {
     ParameterBound b = substituteWithUnknowns(substitution);
     // Compare the instantiated bound directly.  Calling b.isUpperBound would apply the
     // substitution again, which can change b, such as by substituting into the bounds of a type
-    // variable that the substitution put in b.
+    // variable that the substitution put in b.  As in isUpperBound(Type, Substitution), a type
+    // variable that the substitution put in b stands for itself.
     return b instanceof ReferenceBound
-        && bound.hasUpperBound(((ReferenceBound) b).getBoundType(), completeSubstitution);
+        && bound.hasUpperBound(
+            ((ReferenceBound) b).getBoundType(),
+            withoutReplacingTypeVariablesOf(b, completeSubstitution));
   }
 
   /**
