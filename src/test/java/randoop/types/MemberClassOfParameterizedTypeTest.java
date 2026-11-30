@@ -2,6 +2,7 @@ package randoop.types;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -30,6 +31,36 @@ public class MemberClassOfParameterizedTypeTest {
 
     /** A non-generic member class of a generic class, whose superclass is a member class. */
     class InnerSub extends Inner {}
+
+    /** A non-generic member class of a generic class, which has a generic member class. */
+    class Middle {
+      /**
+       * A generic member class of a non-generic member class of a generic class.
+       *
+       * @param <I> the type parameter
+       */
+      class GenericInner<I> {}
+    }
+
+    /**
+     * Never returns normally. Its return type is {@code Outer<T>.Middle.GenericInner<String>},
+     * where {@code T} is the type parameter of {@code Outer}.
+     *
+     * @return never returns
+     */
+    Middle.GenericInner<String> genericInnerOfString() {
+      throw new UnsupportedOperationException();
+    }
+  }
+
+  /**
+   * A generic class whose type parameter has a bound, with a non-generic member class.
+   *
+   * @param <N> the type parameter
+   */
+  static class NumberOuter<N extends Number> {
+    /** A non-generic member class of a generic class. */
+    class Inner {}
   }
 
   /**
@@ -47,6 +78,13 @@ public class MemberClassOfParameterizedTypeTest {
       outer.super();
     }
   }
+
+  /**
+   * A class whose type parameter is bounded by {@code CharSequence}.
+   *
+   * @param <K> the type parameter
+   */
+  static class CharSequenceHolder<K extends CharSequence> {}
 
   /** A non-generic subclass of a member class of a parameterized type. */
   static class NonGenericSub extends Outer<String>.Inner {
@@ -68,6 +106,10 @@ public class MemberClassOfParameterizedTypeTest {
     abstract Outer<Integer>.Inner integerInnerType();
 
     abstract Outer<? extends CharSequence>.Inner wildcardInnerType();
+
+    abstract Outer<? extends Number>.Inner numberWildcardInnerType();
+
+    abstract NumberOuter<? extends Number>.Inner numberOuterWildcardInnerType();
 
     abstract Outer<String>.Other otherType();
 
@@ -157,16 +199,45 @@ public class MemberClassOfParameterizedTypeTest {
     TypeArgument inner = TypeArgument.forType(returnType("innerType"));
     TypeArgument sub = TypeArgument.forType(returnType("subType"));
     TypeArgument other = TypeArgument.forType(returnType("otherType"));
+    TypeArgument integerInner = TypeArgument.forType(returnType("integerInnerType"));
 
     TypeArgument upper = typeArgument("innerUpperWildcardList");
     assertTrue(upper.contains(inner));
     assertTrue(upper.contains(sub));
     assertFalse(upper.contains(other));
+    assertFalse(upper.contains(integerInner));
 
     TypeArgument lower = typeArgument("innerLowerWildcardList");
     assertTrue(lower.contains(inner));
     assertFalse(lower.contains(sub));
     assertFalse(lower.contains(other));
+    assertFalse(lower.contains(integerInner));
+  }
+
+  /** The conversion of a member class of a parameterized type preserves the owner type. */
+  @Test
+  public void testOwnerTypeIsPreserved() throws NoSuchMethodException {
+    ReferenceType inner = returnType("innerType");
+    ReferenceType integerInner = returnType("integerInnerType");
+    assertNotEquals(inner, integerInner);
+    assertFalse(inner.isSubtypeOfOrEqualTo(integerInner));
+    assertFalse(integerInner.isSubtypeOfOrEqualTo(inner));
+    assertFalse(returnType("subType").isSubtypeOfOrEqualTo(integerInner));
+    assertTrue(returnType("subType").isSubtypeOfOrEqualTo(inner));
+  }
+
+  /**
+   * A member class whose owner type's type argument is contained by that of another owner type is a
+   * subtype of the member class of the other owner type.
+   */
+  @Test
+  public void testOwnerTypeArgumentContainment() throws NoSuchMethodException {
+    ReferenceType charSequenceInner = returnType("wildcardInnerType");
+    assertTrue(returnType("innerType").isSubtypeOfOrEqualTo(charSequenceInner));
+    assertTrue(returnType("subType").isSubtypeOfOrEqualTo(charSequenceInner));
+    assertFalse(returnType("integerInnerType").isSubtypeOfOrEqualTo(charSequenceInner));
+    assertFalse(charSequenceInner.isSubtypeOfOrEqualTo(returnType("innerType")));
+    assertFalse(returnType("otherType").isSubtypeOfOrEqualTo(charSequenceInner));
   }
 
   @Test
@@ -236,5 +307,65 @@ public class MemberClassOfParameterizedTypeTest {
       assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(wildcardInner));
       assertFalse(subclass.toString(), subclass.isSubtypeOfOrEqualTo(integerInner));
     }
+
+    // The GenericClassType Sub<U>, whose declared superclass Outer<String>.Inner binds T.
+    Substitution substitution =
+        ClassOrInterfaceType.forClass(Sub.class).getInstantiatingSubstitution(genericInner);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+  }
+
+  /**
+   * The generic form {@code Outer<T>.Inner} is a subtype of {@code Outer<? extends B>.Inner} only
+   * if the bound of {@code T} is a subtype of {@code B}.
+   */
+  @Test
+  public void testGenericFormMemberClassSubtypeOfBoundedWildcard() throws NoSuchMethodException {
+    ReferenceType numberWildcardInner = returnType("numberWildcardInnerType");
+    assertFalse(
+        ClassOrInterfaceType.forClass(Outer.Inner.class).isSubtypeOfOrEqualTo(numberWildcardInner));
+    assertTrue(returnType("integerInnerType").isSubtypeOfOrEqualTo(numberWildcardInner));
+    assertTrue(
+        ClassOrInterfaceType.forClass(NumberOuter.Inner.class)
+            .isSubtypeOfOrEqualTo(returnType("numberOuterWildcardInnerType")));
+  }
+
+  /**
+   * {@code Outer<T>.Middle.GenericInner<String>} from reflection, in which the enclosing type of
+   * {@code Middle} is a {@link GenericClassType}, is identical to the same type constructed by
+   * {@link GenericClassType#instantiate}, in which it is an {@link InstantiatedType}.
+   */
+  @Test
+  public void testIdenticalRepresentationsOfGenericFormEnclosingType()
+      throws NoSuchMethodException {
+    ReferenceType reflected =
+        (ReferenceType)
+            Type.forType(
+                Outer.class.getDeclaredMethod("genericInnerOfString").getGenericReturnType());
+    GenericClassType genericInner =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.Middle.GenericInner.class);
+    TypeVariable outerParameter = genericInner.getTypeParameters().get(0);
+    InstantiatedType instantiated = genericInner.instantiate(outerParameter, JavaTypes.STRING_TYPE);
+    assertEquals(reflected, instantiated);
+    assertTrue(TypeVariable.areIdentical(reflected, instantiated));
+    TypeVariable variable = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
+    assertTrue(
+        new Substitution(variable, reflected)
+            .isConsistentWith(new Substitution(variable, instantiated)));
+  }
+
+  /**
+   * The generic form {@code Sub<U>} is within the bound {@code Outer<K>.Inner}, where {@code K
+   * extends CharSequence}, because the superclass that {@code Sub} declares, {@code
+   * Outer<String>.Inner}, instantiates it.
+   */
+  @Test
+  public void testGenericFormWithinBoundOfMemberClass() {
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable k = TypeVariable.forType(CharSequenceHolder.class.getTypeParameters()[0]);
+    ClassOrInterfaceType boundedOwnerInner =
+        genericInner.substitute(new Substitution(genericInner.getTypeParameters(), k));
+    ParameterBound bound = new EagerReferenceBound(boundedOwnerInner);
+    assertTrue(bound.isUpperBound(ClassOrInterfaceType.forClass(Sub.class), new Substitution()));
   }
 }

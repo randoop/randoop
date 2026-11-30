@@ -110,8 +110,10 @@ class EagerReferenceBound extends ReferenceBound {
     // A member class that declares no type parameters, of a parameterized type, such as
     // Outer<String>.Inner, is parameterized but is not an InstantiatedType, and neither is its
     // capture conversion.  It is compared by a subtype test, which compares the enclosing types by
-    // containment, as isSubtypeOfOrEqualTo does not.  The substitution has already been applied to
-    // this bound, and it does not apply to argType, whose type variables stand for themselves.
+    // containment, as isSubtypeOfOrEqualTo does not, so that `Outer<Integer>.Inner` is a lower
+    // bound
+    // for `Outer<? extends Number>.Inner`.  The substitution has already been applied to this
+    // bound, and it does not apply to argType, whose type variables stand for themselves.
     if (isMemberOfParameterizedType(argType)) {
       if (!(thisBoundType instanceof ClassOrInterfaceType)) {
         return false;
@@ -184,7 +186,8 @@ class EagerReferenceBound extends ReferenceBound {
     }
     // As in isLowerBound, a parameterized type that is not an InstantiatedType, such as
     // Outer<String>.Inner, is compared by a subtype test, which compares the enclosing types by
-    // containment, as isSubtypeOfOrEqualTo does not.  The subtype test also handles an argType that
+    // containment, as isSubtypeOfOrEqualTo does not, so that `Outer<Integer>.Inner` is within the
+    // upper bound `Outer<? extends Number>.Inner`.  The subtype test also handles an argType that
     // is a type variable, through its upper bound.
     if (isMemberOfParameterizedType(thisBoundType)) {
       if (!argType.isReferenceType()) {
@@ -199,8 +202,14 @@ class EagerReferenceBound extends ReferenceBound {
       // variable stands for an unknown type, so argType is within this bound if a supertype of it
       // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.
       if (thisBoundType.isGeneric() && argType instanceof ClassOrInterfaceType) {
-        for (ClassOrInterfaceType supertype :
-            ((ClassOrInterfaceType) argType).getSupertypesInclusive()) {
+        ClassOrInterfaceType argClassType = (ClassOrInterfaceType) argType;
+        if (argClassType instanceof GenericClassType) {
+          // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form
+          // are the ones that its class declares, as Outer<String>.Inner for `class Sub<U> extends
+          // Outer<String>.Inner`.
+          argClassType = ((GenericClassType) argClassType).toInstantiatedType();
+        }
+        for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
           if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
               && supertype.isInstantiationOf(thisBoundType)) {
             return true;
