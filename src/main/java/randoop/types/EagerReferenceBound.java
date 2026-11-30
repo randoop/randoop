@@ -172,7 +172,8 @@ class EagerReferenceBound extends ReferenceBound {
         // only a capture variable, does not say which type variables are fixed, so the type
         // variable is an unknown then too, unless the substitution replaces a type variable by it,
         // as when it maps K to a type parameter T of another declaration:  then no type is chosen
-        // for T, and argType must be a subtype of T as it is, as in TypeVariable.variableBoundAllows.
+        // for T, and argType must be a subtype of T as it is, as in
+        // TypeVariable.variableBoundAllows.
         TypeVariable thisBoundVariable = (TypeVariable) thisBoundType;
         Substitution completeSubstitution = subst.extendWithIdentity(getTypeParameters());
         if ((!subst.instantiatesTypeParameters()
