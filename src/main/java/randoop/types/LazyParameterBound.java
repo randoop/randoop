@@ -231,6 +231,34 @@ class LazyParameterBound extends ParameterBound {
   }
 
   /**
+   * Applies a substitution to the bound of a wildcard that occurs in a type argument of a
+   * parameterized type bound, as in {@code Comparable<? extends T>}.
+   *
+   * <p>A bound that is a type variable that {@code substitution} maps becomes the type that {@link
+   * #replacement} returns for it. In particular, a type variable that {@code substitution} maps to
+   * itself remains the same object, rather than becoming a new copy, unless {@code substitution}
+   * changes its bounds: comparisons such as {@link TypeVariable#isIdenticalTo(TypeVariable)} recur
+   * through bounds such as {@code T extends Comparable<? extends T>} and terminate only if they
+   * reach the same objects again.
+   *
+   * @param boundType the reflection type of a wildcard's upper or lower bound
+   * @param substitution a type substitution
+   * @return the bound with {@code substitution} applied
+   */
+  private static ParameterBound substituteWildcardBound(
+      java.lang.reflect.Type boundType, Substitution substitution) {
+    if (boundType instanceof java.lang.reflect.TypeVariable) {
+      ReferenceType replacement = replacement(boundType, substitution);
+      if (replacement != null) {
+        return forType(replacement);
+      }
+      // The substitution can still change the bounds of the type variable.
+      return new LazyParameterBound(boundType).substitute(substitution);
+    }
+    return forType(new HashSet<>(0), boundType).substitute(substitution);
+  }
+
+  /**
    * Returns the result of applying the given substitution to the given type variable, or null if
    * the substitution does not map the type variable.
    *
