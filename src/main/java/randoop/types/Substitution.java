@@ -45,10 +45,17 @@ public class Substitution {
    */
   private @Nullable Set<GenericDeclaration> instantiatedDeclarations = null;
 
+  /**
+   * The keys of {@link #map} that it maps to themselves: that is, to the object that is the key,
+   * not to a copy of it with other bounds. Used by {@link #mapsToItself}.
+   */
+  private Set<TypeVariable> selfMappedKeys;
+
   /** Create an empty substitution. */
   public Substitution() {
     map = new LinkedHashMap<>();
     rawMap = new LinkedHashMap<>();
+    selfMappedKeys = new HashSet<>();
   }
 
   /**
@@ -59,6 +66,7 @@ public class Substitution {
   public Substitution(Substitution substitution) {
     map = new LinkedHashMap<>(substitution.map);
     rawMap = new LinkedHashMap<>(substitution.rawMap);
+    selfMappedKeys = new HashSet<>(substitution.selfMappedKeys);
   }
 
   /**
@@ -149,8 +157,10 @@ public class Substitution {
    */
   public boolean isConsistentWith(Substitution substitution) {
     for (Map.Entry<TypeVariable, ReferenceType> entry : substitution.map.entrySet()) {
-      Map.Entry<TypeVariable, ReferenceType> thisEntry = getEntry(entry.getKey());
-      if (thisEntry != null && !areSameEntries(thisEntry, entry)) {
+      ReferenceType value = this.get(entry.getKey());
+      if (value != null
+          && (!TypeVariable.areIdentical(value, entry.getValue())
+              || selfMappingDiffers(entry.getKey(), entry.getValue()))) {
         return false;
       }
     }
@@ -208,15 +218,18 @@ public class Substitution {
   public Substitution extend(Substitution other) {
     Substitution result = new Substitution(this);
     for (Map.Entry<TypeVariable, ReferenceType> entry : other.map.entrySet()) {
-      Map.Entry<TypeVariable, ReferenceType> existing = result.getEntry(entry.getKey());
-      if (existing == null) {
-        result.map.put(entry.getKey(), entry.getValue());
-      } else if (!areSameEntries(existing, entry)) {
+      TypeVariable key = entry.getKey();
+      if (this.get(key) != null && selfMappingDiffers(key, entry.getValue())) {
         throw new IllegalArgumentException(
             String.format(
-                "Substitutions map %s to distinct types %s and %s",
-                entry.getKey(), existing.getValue(), entry.getValue()));
+                "Substitutions map %s differently: one maps it to itself, the other to %s",
+                key, entry.getValue()));
       }
+      // The merge keeps an existing entry of this substitution, including its key.
+      if (!result.map.containsKey(key) && other.selfMappedKeys.contains(key)) {
+        result.selfMappedKeys.add(key);
+      }
+      result.map.merge(key, entry.getValue(), requireSameEntry);
     }
     for (Map.Entry<Type, ReferenceType> entry : other.rawMap.entrySet()) {
       result.rawMap.merge(entry.getKey(), entry.getValue(), requireSameEntry);
@@ -233,50 +246,22 @@ public class Substitution {
    * @return true if this substitution maps {@code variable} to itself
    */
   boolean mapsToItself(TypeVariable variable) {
-    Map.Entry<TypeVariable, ReferenceType> entry = getEntry(variable);
-    return entry != null && isSelfMap(entry);
+    return selfMappedKeys.contains(variable);
   }
 
   /**
-   * Returns the entry of this substitution for the given type variable, or a copy of it. The key of
-   * the entry can be a copy of the type variable with other bounds.
+   * Returns true if exactly one of this substitution's entry for the given type variable and the
+   * given entry maps the type variable to itself, as determined by {@link #mapsToItself}. For
+   * example, for a copy {@code Xcopy} of {@code X} with other bounds, {@code X -> X} leaves {@code
+   * Xcopy} unchanged, but {@code Xcopy -> X} replaces {@code Xcopy} by {@code X}, even though the
+   * two entries have the same value.
    *
-   * @param variable a type variable
-   * @return the entry for {@code variable}, or null if this substitution does not map it
+   * @param key a type variable that this substitution maps
+   * @param value the type that another substitution maps {@code key} to
+   * @return true if exactly one of the entries maps {@code key} to itself
    */
-  private Map.@Nullable Entry<TypeVariable, ReferenceType> getEntry(TypeVariable variable) {
-    for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
-      if (entry.getKey().equals(variable)) {
-        return entry;
-      }
-    }
-    return null;
-  }
-
-  /**
-   * Returns true if the given entry maps its key to itself, rather than to a copy of the key with
-   * other bounds or to another type.
-   *
-   * @param entry an entry of a substitution
-   * @return true if {@code entry} maps its key to itself
-   */
-  private static boolean isSelfMap(Map.Entry<TypeVariable, ReferenceType> entry) {
-    return randoop.types.Type.sameType(entry.getKey(), entry.getValue());
-  }
-
-  /**
-   * Returns true if the given entries, whose keys are copies of the same type variable, have the
-   * same effect: they map it to the same type, and either both or neither map it to itself.
-   *
-   * @param entry1 an entry of a substitution
-   * @param entry2 an entry of a substitution, whose key equals that of {@code entry1}
-   * @return true if the entries have the same effect
-   */
-  private static boolean areSameEntries(
-      Map.Entry<TypeVariable, ReferenceType> entry1,
-      Map.Entry<TypeVariable, ReferenceType> entry2) {
-    return isSelfMap(entry1) == isSelfMap(entry2)
-        && TypeVariable.areIdentical(entry1.getValue(), entry2.getValue());
+  private boolean selfMappingDiffers(TypeVariable key, ReferenceType value) {
+    return mapsToItself(key) != randoop.types.Type.sameType(key, value);
   }
 
   /**
@@ -447,7 +432,10 @@ public class Substitution {
   /**
    * Returns a substitution that is like this one, but that maps the given type variable to the
    * given type, replacing any mapping of it in this substitution. Returns this substitution if it
-   * already maps the type variable to that type.
+   * already maps the type variable to that type, and if it maps the type variable to itself (as
+   * determined by {@link #mapsToItself}) exactly when {@code type} is {@code variable}. The key of
+   * an existing entry can be a copy of {@code variable} with other bounds, so the latter condition
+   * can fail even if the former holds.
    *
    * @param variable a type variable
    * @param type the type to map {@code variable} to
@@ -455,13 +443,10 @@ public class Substitution {
    */
   @SuppressWarnings("ReferenceEquality") // an equal copy of a type variable can have other bounds
   Substitution withMapping(TypeVariable variable, ReferenceType type) {
-    if (map.get(variable) == type) {
-      // The existing entry can have a copy of `variable` as its key.  Reuse this substitution only
-      // if the entry has the same effect:  {X := Xcopy} replaces X, but {Xcopy := Xcopy} does not.
-      Map.Entry<TypeVariable, ReferenceType> entry = getEntry(variable);
-      if (entry != null && isSelfMap(entry) == randoop.types.Type.sameType(variable, type)) {
-        return this;
-      }
+    // The existing entry can have a copy of `variable` as its key.  Reuse this substitution only if
+    // the entry has the same effect:  {X := Xcopy} replaces X, but {Xcopy := Xcopy} does not.
+    if (map.get(variable) == type && mapsToItself(variable) == (type == variable)) {
+      return this;
     }
     Substitution result = new Substitution(this);
     result.put(variable, type);
@@ -527,7 +512,7 @@ public class Substitution {
    * @param typeParameter the type variable
    * @param type the concrete type
    */
-  @RequiresNonNull({"map", "rawMap"})
+  @RequiresNonNull({"map", "rawMap", "selfMappedKeys"})
   private void put(
       @UnknownInitialization Substitution this, TypeVariable typeParameter, ReferenceType type) {
     // Copies of a type variable are equal, so `map.put` alone would keep an existing key that is a
@@ -537,6 +522,10 @@ public class Substitution {
     map.put(typeParameter, type);
     replacementVariables = null;
     instantiatedDeclarations = null;
+    selfMappedKeys.remove(typeParameter);
+    if (randoop.types.Type.sameType(typeParameter, type)) {
+      selfMappedKeys.add(typeParameter);
+    }
     if (typeParameter instanceof ExplicitTypeVariable) {
       rawMap.put(((ExplicitTypeVariable) typeParameter).getReflectionTypeVariable(), type);
     }

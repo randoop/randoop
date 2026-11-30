@@ -49,6 +49,13 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     GenericClassType cached = cache.get(typeClass);
     if (cached == null) {
       cached = new GenericClassType(typeClass);
+      // Set the enclosing type before publishing the type in the cache, so that every caller
+      // receives a complete declaration, whose type parameters include those of the enclosing
+      // classes.  The recursive call is for an enclosing class, so it does not reach this class.
+      Class<?> enclosingClass = typeClass.getEnclosingClass();
+      if (enclosingClass != null) {
+        cached.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
+      }
       cache.put(typeClass, cached);
     }
     return cached;

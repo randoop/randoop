@@ -125,7 +125,8 @@ class EagerReferenceBound extends ReferenceBound {
     if (isMemberOfParameterizedType(argType)) {
       // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not.  The type
       // variables in argType, which the substitution does not apply to, stand for themselves.
-      return Subtyping.isSubtypeOrEqual(thisBoundType, (ReferenceType) argType, new Substitution());
+      return Subtyping.isSubtypeOrEqual(
+          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, new Substitution());
     }
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
@@ -234,10 +235,54 @@ class EagerReferenceBound extends ReferenceBound {
       // Subtyping does.  ReferenceType.isSubtypeOfOrEqualTo would compare them with equals.
       Substitution completeSubstitution =
           subst.extendWithIdentity(thisBoundType.getTypeParameters());
-      return Subtyping.isSubtypeOrEqual(
-          (ReferenceType) argType, thisBoundType, completeSubstitution);
+      if (Subtyping.isSubtypeOrEqual(
+          withDeclaredSupertypes((ReferenceType) argType), thisBoundType, completeSubstitution)) {
+        return true;
+      }
+      // As for an InstantiatedType above, a type variable in the bound that is fixed, such as a
+      // type parameter of an enclosing class, stands for itself, so the comparison below, which
+      // would treat it as an unknown, does not apply.
+      if (subst.instantiatesTypeParameters()
+          && hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
+        return false;
+      }
+    } else if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
+      return true;
     }
-    return argType.isSubtypeOfOrEqualTo(thisBoundType);
+    // The owner type of such a member class can contain type variables that the substitution does
+    // not instantiate, as in Outer<K>.Inner.  As for an InstantiatedType above, such a type
+    // variable stands for an unknown type, so argType is within this bound if a supertype of it
+    // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.
+    if (thisBoundType instanceof NonParameterizedType
+        && thisBoundType.isGeneric()
+        && argType instanceof ClassOrInterfaceType) {
+      for (ClassOrInterfaceType supertype :
+          ((ClassOrInterfaceType) argType).getSupertypesInclusive()) {
+        if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
+            && supertype.isInstantiationOf(thisBoundType)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns a type equal to the given type whose supertypes are its declared supertypes. The
+   * supertypes of a {@link GenericClassType} are those of its erased class, which lose the type
+   * arguments of the enclosing types in the declared supertypes: for {@code Child<U> extends
+   * Outer<String>.Inner}, the superclass would be {@code Outer<T>.Inner}. The instantiation of the
+   * class by its own type parameters has the declared supertypes.
+   *
+   * @param type a type
+   * @return the instantiation of {@code type} by its own type parameters, if {@code type} is a
+   *     {@link GenericClassType}; otherwise {@code type}
+   */
+  private static ReferenceType withDeclaredSupertypes(ReferenceType type) {
+    if (type instanceof GenericClassType) {
+      return ((GenericClassType) type).substitute(new Substitution());
+    }
+    return type;
   }
 
   /**

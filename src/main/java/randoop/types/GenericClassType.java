@@ -42,7 +42,7 @@ public class GenericClassType extends ParameterizedType {
    *
    * @return the type parameters that this generic class declares
    */
-  private List<TypeVariable> directTypeParameters() {
+  /*package*/ List<TypeVariable> directTypeParameters() {
     List<TypeVariable> result = directTypeParameters;
     if (result == null) {
       result = CollectionsPlume.mapList(TypeVariable::forType, rawType.getTypeParameters());
@@ -149,7 +149,7 @@ public class GenericClassType extends ParameterizedType {
    * when finding supertypes of types represented as {@link InstantiatedType} objects.
    */
   @Override
-  public ClassOrInterfaceType getSuperclass() {
+  public @Nullable ClassOrInterfaceType getSuperclass() {
     Class<?> superclass = rawType.getSuperclass();
     return superclass == null ? null : ClassOrInterfaceType.forClass(superclass);
   }
