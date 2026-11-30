@@ -780,9 +780,8 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void genericMemberClassSupertypesTest() throws NoSuchMethodException {
-    // This gives the cached generic class an enclosing type, so its type parameters include those
-    // of the enclosing class.
-    ClassOrInterfaceType.forClass(Outer.GenericListOfT.class);
+    // The conversion is the first lookup of GenericListOfT in this test; ParameterizedType.forType
+    // itself creates the generic class, with its enclosing type.
     ClassOrInterfaceType type =
         ClassOrInterfaceType.forType(
             GenericMemberHolder.class.getDeclaredMethod("m", Outer.GenericListOfT.class)

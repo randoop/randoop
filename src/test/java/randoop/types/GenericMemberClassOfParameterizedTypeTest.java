@@ -48,6 +48,8 @@ public class GenericMemberClassOfParameterizedTypeTest {
 
     abstract Outer<String>.Middle<?> wildcardArgumentMiddle();
 
+    abstract Outer<? extends Number>.Middle<?> wildcardOwnerWildcardArgumentMiddle();
+
     abstract Outer<String>.Inner<Integer> stringOwnerInner();
 
     abstract Outer<Number>.Middle<Integer> concreteMiddle();
@@ -106,6 +108,27 @@ public class GenericMemberClassOfParameterizedTypeTest {
         ((CaptureTypeVariable) argument)
             .getUpperTypeBound()
             .isSubtypeOfOrEqualTo(new EagerReferenceBound(JavaTypes.STRING_TYPE)));
+  }
+
+  @Test
+  public void testCaptureConversionOfWildcardArgumentOfMemberOfWildcardOwner()
+      throws NoSuchMethodException {
+    InstantiatedType middle = returnType("wildcardOwnerWildcardArgumentMiddle");
+    InstantiatedType captured = middle.applyCaptureConversion();
+    assertFalse(captured.hasWildcardArgument());
+    ReferenceType argument =
+        ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(argument.isCaptureVariable());
+    // The bound of `U` is `T`, which the captured enclosing type maps to the capture of
+    // `? extends Number`.
+    ReferenceType ownerArgument =
+        ((ReferenceArgument) ((InstantiatedType) captured.enclosingType).getTypeArguments().get(0))
+            .getReferenceType();
+    assertTrue(ownerArgument.isCaptureVariable());
+    assertTrue(
+        ((CaptureTypeVariable) argument)
+            .getUpperTypeBound()
+            .isSubtypeOfOrEqualTo(new EagerReferenceBound(ownerArgument)));
   }
 
   @Test
