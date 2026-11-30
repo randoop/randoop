@@ -462,10 +462,32 @@ public class TypeVariableTest {
     assertFalse(bound.isLowerBound(JavaTypes.OBJECT_TYPE, new Substitution()));
   }
 
+  /**
+   * Returns a copy of the given type variable, distinct from it, whose upper bound is an eager
+   * representation of the same type as the given type variable's upper bound.
+   *
+   * @param t a type variable
+   * @return a distinct copy of {@code t} whose upper bound is resolved
+   */
+  private static TypeVariable copyWithResolvedBound(TypeVariable t) {
+    ParameterBound bound = t.getUpperTypeBound();
+    if (bound instanceof LazyParameterBound) {
+      ParameterBound converted = ((LazyParameterBound) bound).toReferenceBound();
+      assertNotNull(t.toString(), converted);
+      bound = converted;
+    }
+    if (bound instanceof ReferenceBound) {
+      bound = new EagerReferenceBound(((ReferenceBound) bound).getBoundType());
+    }
+    return t.createCopyWithBounds(t.getLowerTypeBound(), bound);
+  }
+
   @Test
   public void testCopyWithResolvedBound() {
     TypeVariable t = typeParameter(SelfComparableBound.class, 0);
-    TypeVariable copy = (TypeVariable) t.substitute(new Substitution(t, t));
+    TypeVariable copy = copyWithResolvedBound(t);
+    assertNotSame(t, copy);
+    assertTrue(copy.getUpperTypeBound() instanceof EagerReferenceBound);
     assertEquals(t, copy);
     assertTrue(copy.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
     assertFalse(copy.canBeInstantiatedBy(JavaTypes.OBJECT_TYPE));
@@ -489,7 +511,8 @@ public class TypeVariableTest {
     };
     for (Class<?> c : classes) {
       TypeVariable t = typeParameter(c, 0);
-      TypeVariable copy = (TypeVariable) t.substitute(new Substitution(t, t));
+      TypeVariable copy = copyWithResolvedBound(t);
+      assertNotSame(c.getName(), t, copy);
       assertTrue(c.getName(), t.isIdenticalTo(copy));
       assertTrue(c.getName(), copy.isIdenticalTo(t));
     }
