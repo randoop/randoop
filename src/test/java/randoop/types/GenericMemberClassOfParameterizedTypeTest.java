@@ -197,7 +197,8 @@ public class GenericMemberClassOfParameterizedTypeTest {
     TypeVariable x = TypeVariable.forType(genericBaseMethod.getTypeParameters()[0]);
     TypeVariable u = TypeVariable.forType(genericBaseMethod.getTypeParameters()[1]);
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(u));
-    assertNotNull(substitution.get(x));
+    // X is bound to the capture of the wildcard, not to a type such as Object.
+    assertTrue(substitution.get(x) instanceof CaptureTypeVariable);
   }
 
   /**

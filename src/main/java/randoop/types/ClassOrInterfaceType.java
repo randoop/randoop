@@ -592,13 +592,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
   /**
    * Returns the type variables that a match of this type against the given goal type must leave
-   * unchanged. These are the type parameters of the enclosing type of {@code goalType}, if that
-   * enclosing type is the generic form of its class and this type's view of the goal type's class
-   * has the same enclosing type, as for {@code Outer<T>.Inner<String>} and the goal {@code
-   * Outer<T>.Inner<U>}. {@link #getInstantiatingSubstitution(ReferenceType)} matches such an
-   * enclosing type to itself, so a type argument may not bind its type variables to another type:
-   * {@code Outer<T>.Inner<String>} does not instantiate {@code Outer<T>.Inner<T>}. Otherwise,
-   * returns the empty list.
+   * unchanged. These are the type variables of the enclosing type of {@code goalType}, if this
+   * type's view of the goal type's class has the same enclosing type, as for {@code
+   * Outer<T>.Inner<String>} and the goal {@code Outer<T>.Inner<U>}, or for {@code
+   * Outer<T>.Middle.Inner<String>} and the goal {@code Outer<T>.Middle.Inner<U>}. {@link
+   * #getInstantiatingSubstitution(ReferenceType)} matches such an enclosing type to itself, so a
+   * type argument may not bind its type variables to another type: {@code Outer<T>.Inner<String>}
+   * does not instantiate {@code Outer<T>.Inner<T>}. If the enclosing types differ, the result is
+   * that of the same computation for the enclosing type of this type's view and the enclosing type
+   * of {@code goalType}, so that an enclosing type further out can fix type variables too: {@code
+   * Outer<T>.Middle<String>.Inner<String>} does not instantiate {@code
+   * Outer<T>.Middle<U>.Inner<T>}. Otherwise, returns the empty list.
    *
    * @param goalType the goal type of a match
    * @return the type variables that the match must not map to another type
@@ -609,15 +613,18 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
     ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
     if (!goalClassType.isMemberClass()
-        || !(goalClassType.enclosingType instanceof GenericClassType)
         || !goalClassType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
       return Collections.emptyList();
     }
     ClassOrInterfaceType enclosingGoalType = goalClassType.enclosingType;
-    if (!enclosingGoalType.equals(getEnclosingTypeFor(goalClassType))) {
+    ClassOrInterfaceType thisEnclosingType = getEnclosingTypeFor(goalClassType);
+    if (thisEnclosingType == null) {
       return Collections.emptyList();
     }
-    return enclosingGoalType.getTypeParameters();
+    if (enclosingGoalType.equals(thisEnclosingType)) {
+      return enclosingGoalType.getTypeParameters();
+    }
+    return thisEnclosingType.getFixedEnclosingTypeParameters(enclosingGoalType);
   }
 
   /**
