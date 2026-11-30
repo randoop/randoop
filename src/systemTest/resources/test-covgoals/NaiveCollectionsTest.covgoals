@@ -20,8 +20,7 @@ java7.util7.Collections.checkedSortedSet(java7.util7.SortedSet, java.lang.Class)
 java7.util7.Collections.eq(java.lang.Object, java.lang.Object) ignore
 java7.util7.Collections.fill(java7.util7.List, java.lang.Object) ignore17+
 java7.util7.Collections.get(java7.util7.ListIterator, int) exclude
-java7.util7.Collections.indexedBinarySearch(java7.util7.List, java.lang.Object, java7.util7.Comparator) exclude
-java7.util7.Collections.indexedBinarySearch(java7.util7.List, java.lang.Object, java7.util7.Comparator) ignore12+ # reached by binarySearch(List, Object, Comparator), which is required, with a non-null comparator
+java7.util7.Collections.indexedBinarySearch(java7.util7.List, java.lang.Object, java7.util7.Comparator) ignore # called by binarySearch(List, Object, Comparator) when the comparator is non-null
 java7.util7.Collections.indexedBinarySearch(java7.util7.List, java.lang.Object, java7.util7.Comparator) include25
 java7.util7.Collections.iteratorBinarySearch(java7.util7.List, java.lang.Object) exclude
 java7.util7.Collections.iteratorBinarySearch(java7.util7.List, java.lang.Object, java7.util7.Comparator) exclude

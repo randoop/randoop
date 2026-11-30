@@ -980,7 +980,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (isSameWithEnclosingTypes(this, otherClass)) {
       return true;
     }
-    for (ClassOrInterfaceType current = this.getSuperclass();
+    // The superclass of a GenericClassType is that of its erased class, which has lost the type
+    // arguments of the declared superclass:  for Child<X> extends Parent<String>, it is the generic
+    // class Parent, which is a subtype of Parent<? extends Number>.  The instantiation of the class
+    // by its own type parameters has the declared superclass, Parent<String>.
+    ClassOrInterfaceType declared =
+        this instanceof GenericClassType ? ((GenericClassType) this).toInstantiatedType() : this;
+    for (ClassOrInterfaceType current = declared.getSuperclass();
         current != null;
         current = current.getSuperclass()) {
       if (isSameWithEnclosingTypes(current, otherClass)) {

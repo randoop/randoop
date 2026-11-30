@@ -1786,8 +1786,11 @@ public class ParameterBoundTest {
     ReferenceType boundType =
         ReferenceType.forType(RepeatedOwnerVariable.class.getTypeParameters()[2].getBounds()[0]);
     ParameterBound bound = new EagerReferenceBound(boundType);
-    // S is instantiated, so its sibling X is an unknown.
-    Substitution substitution = new Substitution(parameters.get(0), JavaTypes.STRING_TYPE);
+    // S is instantiated, and X maps to itself, so X is an unknown.
+    TypeVariable x = parameters.get(1);
+    Substitution substitution =
+        new Substitution(Arrays.asList(parameters.get(0), x), JavaTypes.STRING_TYPE, x);
+    assertTrue(substitution.isUnknown(x));
     ReferenceType mixed = ReferenceType.forType(fieldType(ParameterBoundTest.class, "mixedPlain"));
     ReferenceType same =
         ReferenceType.forType(fieldType(ParameterBoundTest.class, "sameArgumentsPlain"));

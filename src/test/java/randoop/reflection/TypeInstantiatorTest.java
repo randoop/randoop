@@ -1576,8 +1576,8 @@ public class TypeInstantiatorTest {
    * through a member of an intersection bound, when that type is not among the types related to the
    * goal type. For the goal type {@code List<SerializableListRanked>}, {@code <T extends
    * Comparable<List<U>> & Serializable, U> List<T> serializableListComparableList()} is
-   * instantiated with {@code String} for {@code U}. The types related to {@code
-   * SerializableListRanked} include {@code List<String>} but not {@code String}.
+   * instantiated with {@code String} for {@code U}. For the goal type {@code
+   * List<SerializableRanked>}, there is no instantiation.
    */
   @Test
   public void testGoalTypeInfersVariableThroughIntersectionBound()
@@ -1586,15 +1586,119 @@ public class TypeInstantiatorTest {
     TypedClassOperation serializableListComparableList =
         TypedOperation.forMethod(
             TypeInstantiatorTest.class.getDeclaredMethod("serializableListComparableList"));
+    GenericClassType listType = GenericClassType.forClass(List.class);
     InstantiatedType listOfSerializableListRanked =
-        GenericClassType.forClass(List.class)
-            .instantiate(ClassOrInterfaceType.forClass(SerializableListRanked.class));
+        listType.instantiate(ClassOrInterfaceType.forClass(SerializableListRanked.class));
+    InstantiatedType listOfSerializableRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(SerializableRanked.class));
 
     for (int i = 0; i < ATTEMPTS; i++) {
       TypedClassOperation operation =
           instantiator.instantiate(serializableListComparableList, listOfSerializableListRanked);
       assertNotNull(operation);
       assertEquals(listOfSerializableListRanked, operation.getOutputType());
+      // SerializableRanked is Comparable<String>, and String is not a List<U>.
+      assertNull(
+          instantiator.instantiate(serializableListComparableList, listOfSerializableRanked));
+    }
+  }
+
+  /** A serializable class that is comparable to lists of strings and their subtypes. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class SerializableWildcardListRanked
+      implements Comparable<List<? extends String>>, Serializable {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261130;
+
+    @Override
+    public int compareTo(List<? extends String> other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose return type mentions only a type variable with an intersection bound, one of
+   * whose members mentions another type variable, as the bound of a wildcard, which occurs nowhere
+   * else.
+   *
+   * @param <T> the result element type
+   * @param <U> the bound of the elements of the lists that the elements are comparable to
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T extends Comparable<List<? extends U>> & Serializable, U>
+      List<T> serializableWildcardListComparableList() {
+    return Collections.emptyList();
+  }
+
+  /**
+   * Tests that instantiating an operation for a goal type infers the type of a type variable from a
+   * member of an intersection bound, when that type is not a type related to the goal type. For the
+   * goal type {@code List<SerializableWildcardListRanked>}, {@code <T extends Comparable<List<?
+   * extends U>> & Serializable, U> List<T> serializableWildcardListComparableList()} is
+   * instantiated with {@code String} for {@code U}. The types related to {@code
+   * SerializableWildcardListRanked} include {@code List<? extends String>} but not {@code String},
+   * the bound of a wildcard; only matching the member {@code Comparable<List<? extends U>>} of the
+   * bound of {@code T} with the supertype {@code Comparable<List<? extends String>>} yields it.
+   */
+  @Test
+  public void testGoalTypeInfersWildcardBoundThroughIntersectionBound()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation operation =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("serializableWildcardListComparableList"));
+    InstantiatedType goalType =
+        GenericClassType.forClass(List.class)
+            .instantiate(ClassOrInterfaceType.forClass(SerializableWildcardListRanked.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation instance = instantiator.instantiate(operation, goalType);
+      assertNotNull(instance);
+      assertEquals(goalType, instance.getOutputType());
+    }
+  }
+
+  /**
+   * A method whose return type mentions only a type variable whose bound mentions another type
+   * variable, nested in a type argument, which occurs nowhere else.
+   *
+   * @param <U> the element type of the lists that the elements are comparable to
+   * @param <T> the result element type
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <U, T extends Comparable<List<U>>> List<T> listComparableList() {
+    return Collections.emptyList();
+  }
+
+  /**
+   * Tests that instantiating an operation for a goal type infers the type of a type variable from a
+   * goal type argument that is itself an instantiation of the bound's generic class. For the goal
+   * type {@code List<Comparable<List<String>>>}, {@code <U, T extends Comparable<List<U>>> List<T>
+   * listComparableList()} is instantiated with {@code String} for {@code U}, even when there are no
+   * input types.
+   */
+  @Test
+  public void testGoalTypeArgumentOfBoundClassInfersVariable()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation listComparableList =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("listComparableList"));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType goalType =
+        listType.instantiate(
+            GenericClassType.forClass(Comparable.class)
+                .instantiate(listType.instantiate(JavaTypes.STRING_TYPE)));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(listComparableList, goalType);
+      assertNotNull(operation);
+      assertEquals(goalType, operation.getOutputType());
     }
   }
 

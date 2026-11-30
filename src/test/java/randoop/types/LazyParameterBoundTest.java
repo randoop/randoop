@@ -679,4 +679,46 @@ public class LazyParameterBoundTest {
             ArrayType.ofComponentType(JavaTypes.INT_TYPE.toBoxedPrimitive()), substitution));
     assertFalse(bound.isLowerBound(ArrayType.ofComponentType(JavaTypes.STRING_TYPE), substitution));
   }
+
+  /**
+   * A type parameter whose bound has a wildcard bounded by another type parameter.
+   *
+   * @param <T> the bound of the wildcard
+   * @param <K> the type parameter with the bound
+   */
+  static class WildcardOfSiblingBound<T, K extends List<? extends T>> {}
+
+  /**
+   * A type parameter bounded by {@code Number}, to substitute for another one.
+   *
+   * @param <F> the type parameter
+   */
+  static class NumberParameter<F extends Number> {}
+
+  /**
+   * Tests that a type variable that a substitution fixes stands for itself in a wildcard bound. For
+   * {@code K extends List<? extends T>} and the substitution {@code [T := F]}, where {@code F
+   * extends Number} is a type parameter of another class, {@code List<F>} is within the bound of
+   * {@code K}, but {@code List<Integer>} is not, because {@code F} can be a type other than {@code
+   * Integer}. Without the substitution, {@code T} is unknown, so {@code List<Integer>} is within
+   * the bound.
+   */
+  @Test
+  public void testFixedVariableInWildcardBound() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(WildcardOfSiblingBound.class).getTypeParameters();
+    TypeVariable t = parameters.get(0);
+    TypeVariable k = parameters.get(1);
+    TypeVariable f = GenericClassType.forClass(NumberParameter.class).getTypeParameters().get(0);
+    GenericClassType list = GenericClassType.forClass(List.class);
+    InstantiatedType listOfInteger = list.instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive());
+    ParameterBound bound = k.getUpperTypeBound();
+
+    Substitution substitution = new Substitution(t, f);
+    assertFalse(bound.isUpperBound(listOfInteger, substitution));
+    assertTrue(bound.isUpperBound(list.instantiate(f), substitution));
+
+    Substitution unknownT = new Substitution(Arrays.asList(t, k), t, k);
+    assertTrue(bound.isUpperBound(listOfInteger, unknownT));
+  }
 }

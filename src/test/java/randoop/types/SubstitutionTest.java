@@ -3,6 +3,7 @@ package randoop.types;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
@@ -98,18 +99,18 @@ public class SubstitutionTest {
 
   /**
    * Substitutions that differ in which entries map their key to itself are not equal, though their
-   * maps are equal: for a copy {@code C} of {@code S} with other bounds, {@code [S := S, T := T]}
-   * and {@code [S := C, T := T]} differ, because only the second makes a sibling of {@code S} an
-   * unknown.
+   * maps are equal: for a distinct copy {@code C} of {@code S} with the same bounds, {@code [S :=
+   * S, T := T]} and {@code [S := C, T := T]} differ, because only the second makes a sibling of
+   * {@code S} an unknown.
    */
   @Test
   public void equalsDistinguishesSelfMappingsTest() {
     List<TypeVariable> parameters = GenericClassType.forClass(Siblings.class).getTypeParameters();
     TypeVariable s = parameters.get(0);
     TypeVariable t = parameters.get(1);
-    TypeVariable sCopy =
-        s.createCopyWithBounds(
-            s.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.STRING_TYPE));
+    TypeVariable sCopy = s.createCopyWithBounds(s.getLowerTypeBound(), s.getUpperTypeBound());
+    assertNotSame(s, sCopy);
+    assertTrue(s.isIdenticalTo(sCopy));
     Substitution identity = new Substitution(Arrays.asList(s, t), s, t);
     Substitution replacement = new Substitution(Arrays.asList(s, t), sCopy, t);
     assertNotEquals(identity, replacement);

@@ -136,4 +136,16 @@ public class RelatedBoundsCase {
 
   /** A subclass of a comparable class. It is comparable only to {@link Base}, not to itself. */
   public static class Derived extends Base {}
+
+  /** A class that is comparable to itself, and that code in another package cannot name. */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // only its type is used
+  static class HiddenBase implements Comparable<HiddenBase> {
+    @Override
+    public int compareTo(HiddenBase other) {
+      return 0;
+    }
+  }
+
+  /** A public subclass of a class that code in another package cannot name. */
+  public static class PublicLeaf extends HiddenBase {}
 }
