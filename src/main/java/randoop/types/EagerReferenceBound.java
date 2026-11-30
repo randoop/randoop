@@ -170,11 +170,14 @@ class EagerReferenceBound extends ReferenceBound {
         // substitution instantiates, such as a sibling of the type parameter whose bound this is.
         // A substitution that instantiates no type parameter, such as an empty one or one that maps
         // only a capture variable, does not say which type variables are fixed, so the type
-        // variable is an unknown then too.
+        // variable is an unknown then too, unless the substitution replaces a type variable by it,
+        // as when it maps K to a type parameter T of another declaration:  then no type is chosen
+        // for T, and argType must be a subtype of T as it is, as in TypeVariable.variableBoundAllows.
         TypeVariable thisBoundVariable = (TypeVariable) thisBoundType;
         Substitution completeSubstitution = subst.extendWithIdentity(getTypeParameters());
-        if (!subst.instantiatesTypeParameters()
-            || completeSubstitution.isUnknown(thisBoundVariable)) {
+        if ((!subst.instantiatesTypeParameters()
+                || completeSubstitution.isUnknown(thisBoundVariable))
+            && !subst.isReplacementVariable(thisBoundVariable)) {
           // `thisBoundVariable` can be argType itself or one of its supertypes, as in
           // LazyReferenceBound.isUpperBound.  Checking argType against the upper bound of
           // `thisBoundVariable` instead would leave `thisBoundVariable` unknown within that bound:

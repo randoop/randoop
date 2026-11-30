@@ -308,8 +308,11 @@ class LazyParameterBound extends ParameterBound {
     // ClassOrInterfaceType.forType preserves the owner type, such as `Outer<String>`, whose type
     // arguments the substitution may change.  The owner type is converted here, rather than by
     // ClassOrInterfaceType.forType, so that type variables in it are treated as in type arguments.
-    // Substituting into the owner type also substitutes into the bounds of the type variables in
-    // it that the substitution does not map, as for B in Outer<A, B extends List<A>>.
+    // An owner in declaration form, such as Outer<K, T> where K and T are the type parameters of
+    // Outer, is converted reflectively too, as for a generic member class.  The reflective
+    // conversion applies the substitution to the bounds of a type variable that it does not map, so
+    // that for Outer<K, T extends Comparable<K>> and K := String, T has the bound
+    // Comparable<String>.  GenericClassType.substitute would keep the original T.
     TypeArgument ownerArgument = substitute(owner, substitution);
     if (!(ownerArgument instanceof ReferenceArgument)) {
       return null;
@@ -805,6 +808,10 @@ class LazyParameterBound extends ParameterBound {
    *
    * <p>A type variable in this bound that the substitution does not replace stands for an unknown
    * type, as in {@link #isUpperBound(Type, Substitution)}.
+   *
+   * <p>The substitution is applied to this bound once. For example, with {@code T := U} and {@code
+   * U := String}, the bound {@code T[]} becomes {@code U[]}, which is not a lower bound of {@code
+   * String[]}.
    */
   @Override
   boolean isLowerBound(ParameterBound bound, Substitution substitution) {

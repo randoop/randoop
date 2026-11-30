@@ -207,8 +207,8 @@ final class Subtyping {
       // A member class that declares no type parameters, of a parameterized type, such as
       // Outer<String>.Inner.  isSubtypeOfOrEqualTo would cast it to InstantiatedType, which it is
       // not, so compare the enclosing types here.  A raw type is not a subtype:  its supertypes are
-      // erased, so raw Sub, where Sub<U> extends Outer<String>.Inner, is assignable to
-      // Outer<?>.Inner only by unchecked conversion.
+      // erased (JLS section 4.8), so raw Sub, where Sub<U> extends Outer<String>.Inner, is
+      // assignable to Outer<String>.Inner or Outer<?>.Inner only by unchecked conversion.
       if (type.isRawtype()) {
         return false;
       }

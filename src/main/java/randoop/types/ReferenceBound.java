@@ -129,7 +129,9 @@ public abstract class ReferenceBound extends ParameterBound {
    * because {@code List<String>} is an instantiation of {@code List<T>}; but {@code List<T>} and
    * {@code ArrayList<T>} are. If the type of this bound is a capture variable, then {@code
    * lowerBound} is compared with it as with a type, which accounts for the lower bound of the
-   * capture variable, as for a capture of {@code ? super String}.
+   * capture variable, as for a capture of {@code ? super String}. The comparison includes enclosing
+   * types, so {@code Outer<Integer>.Inner<T>} is not a lower bound of {@code
+   * Outer<Number>.Inner<T>}.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
@@ -137,10 +139,14 @@ public abstract class ReferenceBound extends ParameterBound {
       if (lowerBound.isNullType(substitution)) {
         return true;
       }
-      // Compare enclosing types too:  Outer<Integer>.Inner<X> is not Outer<Number>.Inner<X>.
+      // With an empty substitution, no type variable stands for an unknown type.  The comparison
+      // includes enclosing types, which InstantiatedType.equals ignores:  Outer<Integer>.Inner<X>
+      // is not Outer<Number>.Inner<X>.
       if (lowerBound instanceof ReferenceBound
-          && Subtyping.isIdentical(
-              ((ReferenceBound) lowerBound).getBoundType().substitute(substitution), boundType)) {
+          && Subtyping.isSubtypeOrEqual(
+              ((ReferenceBound) lowerBound).getBoundType().substitute(substitution),
+              boundType,
+              new Substitution())) {
         return true;
       }
     }

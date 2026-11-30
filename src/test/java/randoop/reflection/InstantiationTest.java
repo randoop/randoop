@@ -502,6 +502,39 @@ public class InstantiationTest {
   }
 
   /**
+   * Tests the instantiation of a type variable that occurs only in the enclosing type in the bound
+   * of a type variable that is instantiated by matching a parameterized parameter type, when the
+   * only suitable type is a type argument of that enclosing type, and is not an input type.
+   */
+  @Test
+  public void testOwnerArgumentInstantiation()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    InstantiatedType innerListType =
+        (InstantiatedType)
+            Type.forType(RelatedBoundsCase.class.getField("innerList").getGenericType());
+    ReferenceType innerType =
+        ((ReferenceArgument) innerListType.getTypeArguments().get(0)).getReferenceType();
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(innerListType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    // <K, V extends Outer<K>.Inner> K ownerKey(List<V>)
+    TypedClassOperation ownerKey =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("ownerKey", List.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(ownerKey);
+      assertNotNull("instantiation failed for " + ownerKey, instance);
+      // V := Outer<Key>.Inner satisfies V extends Outer<K>.Inner only if K := Key.
+      assertEquals(JDKTypes.LIST_TYPE.instantiate(innerType), instance.getInputTypes().get(0));
+      assertEquals(
+          ClassOrInterfaceType.forClass(RelatedBoundsCase.Key.class), instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
    * Tests the instantiation of a type variable whose upper bound is a type variable that must be
    * instantiated by a proper supertype of the type of the first type variable.
    */

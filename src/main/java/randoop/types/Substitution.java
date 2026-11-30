@@ -422,10 +422,12 @@ public class Substitution {
   /**
    * Returns true if the given type variable occurs in a type that this substitution maps a
    * different type variable to. For example, this is true for {@code W} in {@code {K := W}} and in
-   * {@code {K := List<W>}}.
+   * {@code {K := List<W>}}. Such a type variable is fixed: it is not chosen when types are
+   * compared. For example, in a substitution that maps {@code K} to {@code T}, {@code String} is
+   * within the bound {@code K} only if {@code String} is a subtype of {@code T}.
    *
    * @param variable a type variable
-   * @return true if {@code variable} occurs in a replacement
+   * @return true if {@code variable} occurs in a replacement for a different type variable
    */
   boolean isReplacementVariable(TypeVariable variable) {
     return getReplacementVariables().contains(variable);

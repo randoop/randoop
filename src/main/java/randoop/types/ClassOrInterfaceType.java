@@ -848,7 +848,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // conversion.
     if (!this.isRawtype()
         && otherType instanceof NonParameterizedType
-        && otherType.isParameterized()) {
+        && otherType.isParameterized()
+        // Skip the supertype search for an unrelated class, which is not a subclass below either.
+        && otherType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
       // The supertypes of a generic class type are erased, so use its InstantiatedType form,
       // whose supertypes are those that the class declares:  for `Child<X> extends
       // Outer<String>.Plain`, the superclass is Outer<String>.Plain, not Outer<T>.Plain.
@@ -950,8 +952,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // subtype of otherClass without being equal to it, because their enclosing types can differ:
       // for example, Outer<String>.Inner is a subtype of Outer<T>.Inner and of
       // Outer<? extends CharSequence>.Inner.  (This test is not applied to this type itself,
-      // because isSubtypeOfOrEqualTo calls this method.)
-      if (otherClass.isMemberClass() && current.runtimeClassIs(otherClass.getRuntimeClass())) {
+      // because isSubtypeOfOrEqualTo calls this method.)  A raw type is excluded:  its supertypes
+      // are erased, so raw Sub, where Sub<U> extends Outer<String>.Inner, has the superclass
+      // Outer<T>.Inner, but raw Sub is assignable to Outer<?>.Inner only by unchecked conversion.
+      if (!this.isRawtype()
+          && otherClass.isMemberClass()
+          && current.runtimeClassIs(otherClass.getRuntimeClass())) {
         return current.isSubtypeOfOrEqualTo(otherClass);
       }
     }
@@ -997,6 +1003,22 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   public List<TypeArgument> getTypeArguments() {
     return new ArrayList<>(0);
+  }
+
+  /**
+   * Returns the type arguments of this type, followed by those of its enclosing types, if this type
+   * is a member class. For example, for {@code Outer<String>.Inner<Integer>}, the result is {@code
+   * [Integer, String]}, and for {@code Outer<String>.Inner}, where {@code Inner} declares no type
+   * parameters, the result is {@code [String]}.
+   *
+   * @return the type arguments of this type and of the types that enclose it as a member class
+   */
+  public List<TypeArgument> getTypeArgumentsWithEnclosing() {
+    List<TypeArgument> result = new ArrayList<>(getTypeArguments());
+    if (this.isMemberClass()) {
+      result.addAll(enclosingType.getTypeArgumentsWithEnclosing());
+    }
+    return result;
   }
 
   @Override
