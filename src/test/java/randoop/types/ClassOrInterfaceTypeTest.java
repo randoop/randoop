@@ -1082,6 +1082,9 @@ public class ClassOrInterfaceTypeTest {
     List<ClassOrInterfaceType> interfaces = inner.getInterfaces();
     assertEquals(1, interfaces.size());
     assertTrue(interfaces.get(0).runtimeClassIs(Comparable.class));
+    ReferenceType interfaceArgument = onlyTypeArgument(interfaces.get(0));
+    assertTrue(interfaceArgument instanceof ArrayType);
+    assertTrue(((ArrayType) interfaceArgument).getComponentType() instanceof CaptureTypeVariable);
 
     // Substituting the wildcard for T in Holder<T[]> would fail.
     ClassOrInterfaceType arrayHolderInner = wildcardHolderReturnType("wildcardArrayHolderInner");

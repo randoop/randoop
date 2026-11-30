@@ -493,7 +493,7 @@ public class InstantiatedType extends ParameterizedType {
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
       // The substitution from the enclosing type, or from an earlier type argument, can map a type
       // variable to a different type, as for Outer<String>.Inner<Integer> and Outer<E>.Inner<E>,
-      // or for Map<String, Integer> and Map<X, X>.
+      // or for Map<String, Integer> and Map<X, X>.  Then no substitution instantiates the goal.
       if (subst == null || !substitution.isConsistentWith(subst)) {
         return null;
       }
@@ -589,8 +589,10 @@ public class InstantiatedType extends ParameterizedType {
       InstantiatedType superType =
           this.getMatchingSupertype(otherInstantiatedType.getGenericClassType());
       if (superType != null) {
-        // getMatchingSupertype returns an instantiation of otherType's generic class, so the
-        // recursive call uses the second clause above and does not recurse further.
+        // The supertype has the class of `otherType`, so this applies type argument containment,
+        // as for Collection<Integer> and Collection<? extends Number>.  getMatchingSupertype
+        // returns an instantiation of otherType's generic class, so the recursive call uses the
+        // second clause above and does not recurse further.
         assert superType.runtimeClassIs(otherType.getRuntimeClass())
             : "superType " + superType + " does not match " + otherType;
         if (superType.isSubtypeOfOrEqualTo(otherType)) {

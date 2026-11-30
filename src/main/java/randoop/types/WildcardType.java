@@ -180,8 +180,9 @@ class WildcardType extends ParameterType {
    *   <li>{@code ? super T} contains {@code ? super S} if {@code T} is a subtype of {@code S}
    * </ul>
    *
-   * A wildcard {@code ? super T} does not contain any wildcard with an upper bound, such as {@code
-   * ?} or {@code ? extends Object}. For example, {@code Comparator<?>} is not a subtype of {@code
+   * A wildcard {@code ? super T} does not contain any wildcard with an upper bound, not even {@code
+   * ?} or {@code ? extends Object}: JLS section 4.5.1 states that {@code ? super T} is contained by
+   * {@code ?}, not the reverse. For example, {@code Comparator<?>} is not a subtype of {@code
    * Comparator<? super String>}.
    *
    * <p>A {@link LazyParameterBound} is converted to the equivalent {@link ReferenceBound} before
