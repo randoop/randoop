@@ -357,9 +357,13 @@ public abstract class TypeVariable extends ParameterType {
    * of it, if it is within the upper bound of this variable; {@code otherType} itself; and each of
    * its strict supertypes, as determined by {@link #strictSupertypes(ReferenceType)}. For example,
    * for {@code <T extends Comparable<T>, V extends T>}, {@code java.sql.Date} can instantiate
-   * {@code V}, because {@code java.util.Date} can instantiate {@code T}. Each instantiation other
-   * than the lower bound is checked as by {@link #canBeInstantiatedBy(ReferenceType,
-   * Substitution)}.
+   * {@code V}, because {@code java.util.Date} can instantiate {@code T}. The instantiations also
+   * include the supertypes of {@code otherType} that its supertypes imply for this variable, as
+   * determined by {@link #upperBoundWitnesses(ReferenceType)}. For example, for {@code <K extends
+   * Comparable<K>, V extends K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<?>>},
+   * then a class that implements {@code Carrier<String>} can instantiate {@code V}, because {@code
+   * Carrier<?>} can instantiate {@code K}. Each instantiation other than the lower bound is checked
+   * as by {@link #canBeInstantiatedBy(ReferenceType, Substitution)}.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
@@ -374,6 +378,81 @@ public abstract class TypeVariable extends ParameterType {
       if (canBeInstantiatedBy(supertype, context)) {
         return true;
       }
+    }
+    for (ReferenceType witness : upperBoundWitnesses(otherType)) {
+      if (canBeInstantiatedBy(witness, context)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns the supertypes of the given type that its supertypes imply for this variable. For each
+   * member of the upper bound of this variable that is a parameterized type, such as {@code
+   * Comparable<K>} for {@code K extends Comparable<K>}, the result contains each type argument of
+   * the supertype of {@code otherType} with the same generic class, such as {@code Carrier<?>} in
+   * {@code Comparable<Carrier<?>>}, whose corresponding type argument in the member is this
+   * variable, if that type argument is a supertype of {@code otherType}.
+   *
+   * @param otherType a type, not a variable
+   * @return the type arguments of the supertypes of {@code otherType} that correspond to this
+   *     variable in its upper bound and that are supertypes of {@code otherType}
+   */
+  private List<ReferenceType> upperBoundWitnesses(ReferenceType otherType) {
+    List<ReferenceType> result = new ArrayList<>();
+    if (!(otherType instanceof ClassOrInterfaceType)) {
+      return result;
+    }
+    for (ReferenceType boundType : getUpperBoundTypes(getUpperTypeBound())) {
+      if (!(boundType instanceof InstantiatedType)) {
+        continue;
+      }
+      InstantiatedType pattern = (InstantiatedType) boundType;
+      InstantiatedType supertype =
+          ((ClassOrInterfaceType) otherType).getMatchingSupertype(pattern.getGenericClassType());
+      if (supertype == null) {
+        continue;
+      }
+      List<TypeArgument> patternArguments = pattern.getTypeArguments();
+      List<TypeArgument> arguments = supertype.getTypeArguments();
+      for (int i = 0; i < patternArguments.size(); i++) {
+        TypeArgument patternArgument = patternArguments.get(i);
+        TypeArgument argument = arguments.get(i);
+        if (patternArgument instanceof ReferenceArgument
+            && equals(((ReferenceArgument) patternArgument).getReferenceType())
+            && argument instanceof ReferenceArgument) {
+          ReferenceType witness = ((ReferenceArgument) argument).getReferenceType();
+          if (!result.contains(witness)
+              && isSupertypeOrEqual(witness, (ClassOrInterfaceType) otherType)) {
+            result.add(witness);
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns true if the first type is a supertype of, or equal to, the second type. The type
+   * arguments of a parameterized supertype are compared by containment, so {@code Carrier<?>} is a
+   * supertype of a class that implements {@code Carrier<String>}.
+   *
+   * @param supertype a possible supertype of {@code type}
+   * @param type a class or interface type
+   * @return true if {@code supertype} is a supertype of, or equal to, {@code type}
+   */
+  private static boolean isSupertypeOrEqual(ReferenceType supertype, ClassOrInterfaceType type) {
+    if (type.isSubtypeOfOrEqualTo(supertype)) {
+      return true;
+    }
+    // For a type that is not an InstantiatedType, ClassOrInterfaceType.isSubtypeOfOrEqualTo
+    // compares a parameterized supertype by equality, not by containment of its type arguments.
+    // InstantiatedType.isSubtypeOfOrEqualTo compares by containment.
+    if (supertype instanceof InstantiatedType) {
+      InstantiatedType matching =
+          type.getMatchingSupertype(((InstantiatedType) supertype).getGenericClassType());
+      return matching != null && matching.isSubtypeOfOrEqualTo(supertype);
     }
     return false;
   }

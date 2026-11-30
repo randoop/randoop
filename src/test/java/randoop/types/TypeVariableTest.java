@@ -2187,6 +2187,33 @@ public class TypeVariableTest {
   }
 
   /**
+   * A generic interface that is comparable to each of its wildcard-parameterized types, so that
+   * {@code Carrier<?>} is comparable to itself.
+   *
+   * @param <X> a type parameter
+   */
+  interface Carrier<X> extends Comparable<Carrier<?>> {}
+
+  /** A class whose only supertype that is comparable to itself is {@code Carrier<?>}. */
+  abstract static class StringCarrier implements Carrier<String> {}
+
+  /**
+   * A wildcard-parameterized supertype of a type can instantiate a type variable that is a bound.
+   */
+  @Test
+  public void testVariableBoundIsWildcardSupertype() {
+    TypeVariable k = typeParameter(BoundedBySelfComparable.class, 0);
+    TypeVariable v = typeParameter(BoundedBySelfComparable.class, 1);
+    ReferenceType stringCarrier = ClassOrInterfaceType.forClass(StringCarrier.class);
+    // K cannot be StringCarrier or Carrier<String>, but it can be Carrier<?>, a supertype of
+    // StringCarrier.
+    assertFalse(k.canBeInstantiatedBy(stringCarrier));
+    assertTrue(v.canBeInstantiatedBy(stringCarrier));
+    assertTrue(new EagerReferenceBound(k).isUpperBound(stringCarrier, new Substitution()));
+    assertTrue(new LazyReferenceBound(k).isUpperBound(stringCarrier, new Substitution()));
+  }
+
+  /**
    * A class with a field whose wildcard bound mentions the class's type parameter.
    *
    * @param <T> a type parameter that the wildcard bound mentions

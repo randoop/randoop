@@ -517,6 +517,31 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * A method in which {@code V} and {@code K} are related by a bound that mentions no instantiated
+   * type variable, and the other type variables are unrelated.
+   *
+   * @param <K> a type parameter
+   * @param <V> a type parameter bounded by {@code K}
+   * @param <A> an unrelated type
+   * @param <B> an unrelated type
+   * @param <C> an unrelated type
+   * @param <D> an unrelated type
+   * @param k a K
+   * @param v a V
+   * @param a an A
+   * @param b a B
+   * @param c a C
+   * @param d a D
+   */
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
+  private static <K, V extends K, A, B, C, D> void relatedThenUnrelatedVariables(
+      K k, V v, A a, B b, C c, D d) {}
+
+  /**
    * A method in which the bound of the type of a parameter mentions the type variable of an earlier
    * parameter.
    *
@@ -680,10 +705,10 @@ public class TypeInstantiatorTest {
 
   /**
    * In {@code <T, A, B, C, D> List<T> unrelatedVariables(Collection<? extends T> c, A a, B b, C cc,
-   * D d)}, only {@code T} is related to the bound of the capture variable. The search for an
-   * instantiation of the method's type variables abandons each partial substitution that violates a
-   * bound, so it terminates quickly although there are many combinations of instantiations of all
-   * the variables.
+   * D d)}, only {@code T} is related to the bound of the capture variable. This is a smoke test for
+   * a method with many independent type variables: the candidate types for {@code T} are filtered
+   * by the bound of the capture variable before the search for an instantiation starts, so every
+   * combination of candidate types satisfies the bounds.
    */
   @Test(timeout = 10000)
   public void testUnrelatedMethodVariables() throws Exception {
@@ -711,6 +736,37 @@ public class TypeInstantiatorTest {
           argElementType.isSubtypeOfOrEqualTo(resultElementType));
     }
     assertTrue("no instantiation found", instantiations > 0);
+  }
+
+  /**
+   * In {@code <K, V extends K, A, B, C, D> void relatedThenUnrelatedVariables(K k, V v, A a, B b, C
+   * c, D d)}, no type variable is instantiated before the search for an instantiation of the
+   * method's type variables, which instantiates {@code K} and {@code V} first. Most pairs of
+   * candidate types for {@code K} and {@code V} violate the bound of {@code V}. The search abandons
+   * each such pair without trying the combinations of candidate types for {@code A} through {@code
+   * D}, which are more numerous than the number of partial substitutions that the search checks. So
+   * the search always succeeds.
+   */
+  @Test
+  public void testSearchAbandonsPartialSubstitutionThatViolatesBound() throws Exception {
+    Method m =
+        TypeInstantiatorTest.class.getDeclaredMethod(
+            "relatedThenUnrelatedVariables",
+            Object.class,
+            Object.class,
+            Object.class,
+            Object.class,
+            Object.class,
+            Object.class);
+    TypedClassOperation operation = TypedOperation.forMethod(m);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes());
+    for (int i = 0; i < 100; i++) {
+      TypedClassOperation instantiated = instantiator.instantiate(operation);
+      assertNotNull("no instantiation found", instantiated);
+      ReferenceType kType = (ReferenceType) instantiated.getInputTypes().get(0);
+      ReferenceType vType = (ReferenceType) instantiated.getInputTypes().get(1);
+      assertTrue("bad instantiation: " + instantiated, vType.isSubtypeOfOrEqualTo(kType));
+    }
   }
 
   /**
