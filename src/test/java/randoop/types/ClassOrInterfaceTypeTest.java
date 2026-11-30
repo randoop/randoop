@@ -499,6 +499,12 @@ public class ClassOrInterfaceTypeTest {
   /** A field of type {@code Outer<Long>.Inner}. */
   public Outer<Long>.Inner innerOfLong;
 
+  /** A field of type {@code Outer<? extends Number>.Inner}. */
+  public Outer<? extends Number>.Inner innerOfNumberWildcard;
+
+  /** A field of type {@code Outer<Integer>.Inner}. */
+  public Outer<Integer>.Inner innerOfInteger;
+
   /** A field of type {@code NonGenericOuter.Base<String>}. */
   public NonGenericOuter.Base<String> baseOfString;
 
@@ -1045,6 +1051,22 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(innerOfString.isSubtypeOfOrEqualTo(innerOfWildcard));
     assertFalse(innerOfString.isSubtypeOfOrEqualTo(innerOfLong));
     assertFalse(innerOfWildcard.isSubtypeOfOrEqualTo(innerOfString));
+  }
+
+  /**
+   * The generic form {@code Outer<T>.Inner} is not a subtype of {@code Outer<? extends
+   * Number>.Inner}, because the type parameter {@code T} of {@code Outer} is not bounded by {@code
+   * Number}. {@code Outer<Integer>.Inner} is a subtype of it.
+   */
+  @Test
+  public void genericFormMemberWildcardEnclosingTypeSubtypeTest() {
+    ClassOrInterfaceType innerGenericForm = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    assertTrue(innerGenericForm.isGenericForm());
+    ClassOrInterfaceType innerOfNumberWildcard = classFieldType("innerOfNumberWildcard");
+    ClassOrInterfaceType innerOfInteger = classFieldType("innerOfInteger");
+    assertFalse(innerGenericForm.isSubtypeOfOrEqualTo(innerOfNumberWildcard));
+    assertTrue(innerOfInteger.isSubtypeOfOrEqualTo(innerOfNumberWildcard));
+    assertFalse(classFieldType("innerOfString").isSubtypeOfOrEqualTo(innerOfNumberWildcard));
   }
 
   /**

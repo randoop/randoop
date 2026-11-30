@@ -646,6 +646,45 @@ public class ParameterBoundTest {
     assertFalse(recursive.canBeInstantiatedBy(ClassOrInterfaceType.forClass(OtherOwnerMap.class)));
   }
 
+  /**
+   * A generic class that, within its declaration, refers to its non-generic member class with an
+   * owner type in declaration form, {@code DeclarationFormOwner<T>}.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings({"unused", "ClassCanBeStatic"})
+  private static class DeclarationFormOwner<T> {
+    /** An inner class that has no type parameter of its own. */
+    class Inner {}
+
+    /**
+     * A class whose type parameter has a lazy bound that contains {@code
+     * DeclarationFormOwner<T>.Inner}.
+     *
+     * @param <S> the type parameter
+     */
+    class Bounded<S extends Map<S, DeclarationFormOwner<T>.Inner>> {}
+
+    /** A field whose type is the bound of {@link Bounded} with {@code String} for {@code S}. */
+    Map<String, DeclarationFormOwner<T>.Inner> stringMap;
+  }
+
+  /**
+   * Tests that substituting into a lazy bound leaves an owner type in declaration form, which the
+   * substitution does not change, as the conversion from reflection represents it, so that the
+   * result equals the same type converted from reflection.
+   */
+  @Test
+  public void testLazyBoundDeclarationFormOwner() {
+    TypeVariable s =
+        TypeVariable.forType(DeclarationFormOwner.Bounded.class.getTypeParameters()[0]);
+    ParameterBound substituted =
+        s.getUpperTypeBound().substitute(new Substitution(s, JavaTypes.STRING_TYPE));
+    ReferenceType expected =
+        ReferenceType.forType(fieldType(DeclarationFormOwner.class, "stringMap"));
+    assertEquals(expected, ((ReferenceBound) substituted).getBoundType());
+  }
+
   /** A field of type {@code GenericOuter<String>.NonGenericInner}. */
   @SuppressWarnings("unused")
   private static GenericOuter<String>.NonGenericInner stringOwnerInner;
