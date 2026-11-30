@@ -2107,7 +2107,8 @@ public class TypeVariableTest {
   /**
    * An array type is not within a bound that is a capture variable merely because a supertype of
    * the array, such as {@code Object}, can instantiate the capture variable. A capture variable
-   * stands for a particular unknown type, so its strict supertypes are not searched.
+   * stands for a particular unknown type, which here is known only to be a supertype of {@code
+   * Number}, so its strict supertypes are not searched.
    */
   @Test
   public void testArraySupertypeIsNotWithinVariableBound() throws NoSuchFieldException {
@@ -2118,8 +2119,9 @@ public class TypeVariableTest {
     // Object can instantiate the capture variable, and it is a supertype of String[], but the
     // capture variable could be Number, and String[] is not known to be a subtype of it.
     assertFalse(captureOfSuperNumber.canBeSupertypeOf(stringArray, new Substitution()));
+    // The upper bound of the second capture variable is the first one.
     TypeVariable second = typeArgument(capturedFieldType("superNumberUnboundedField"), 1);
-    assertTrue(second.canBeInstantiatedBy(stringArray));
+    assertFalse(second.canBeInstantiatedBy(stringArray));
   }
 
   /**
