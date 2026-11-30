@@ -361,7 +361,11 @@ public class TypeInstantiatorTest {
    * @param <V> the element type
    * @param list a list
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <K, V extends Map<K, V>> void kOnlyInBound(List<V> list) {}
 
   /**
@@ -502,7 +506,11 @@ public class TypeInstantiatorTest {
    * @param d a D
    * @return a list
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <T, A, B, C, D> List<T> unrelatedVariables(
       Collection<? extends T> c, A a, B b, C cc, D d) {
     return null;
@@ -517,7 +525,11 @@ public class TypeInstantiatorTest {
    * @param list a list
    * @param t a comparable
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <U, T extends Comparable<U>> void boundMentionsEarlierVariable(
       List<U> list, T t) {}
 
@@ -529,7 +541,11 @@ public class TypeInstantiatorTest {
    * @param list a list
    * @return a comparable
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <U, T extends Comparable<U>> T returnBoundMentionsEarlierVariable(List<U> list) {
     return null;
   }
@@ -765,7 +781,11 @@ public class TypeInstantiatorTest {
    * @param <T> the key and value type of {@code S}
    * @param list a list
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <S extends Map<T, T>, T> void repeatedInBound(List<S> list) {}
 
   /**
@@ -812,7 +832,11 @@ public class TypeInstantiatorTest {
    * @param list a list
    * @param comparator a comparator
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <T extends Number> void numberAndComparator(
       List<T> list, Comparator<? super T> comparator) {}
 
@@ -862,7 +886,11 @@ public class TypeInstantiatorTest {
    * @param list a list
    * @return a list
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <T extends Comparable<U>, U> List<T> comparableToElements(List<U> list) {
     return Collections.emptyList();
   }
@@ -897,17 +925,12 @@ public class TypeInstantiatorTest {
     addTypes(listOfString, inputTypes);
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
 
-    int instantiated = 0;
     for (int i = 0; i < ATTEMPTS; i++) {
       TypedClassOperation operation = instantiator.instantiate(comparableToElements, listOfString);
-      if (operation == null) {
-        continue;
-      }
-      instantiated++;
+      assertNotNull("no instantiation of " + comparableToElements, operation);
       assertEquals(listOfString, operation.getOutputType());
       assertEquals(listOfString, operation.getInputTypes().get(0));
     }
-    assertTrue("no instantiation of " + comparableToElements, instantiated > 0);
   }
 
   /**
@@ -1131,6 +1154,48 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * A method whose return type mentions only type variables that are bounded by another type
+   * variable, which occurs nowhere else and whose bound is an intersection type.
+   *
+   * @param <U> a type variable that occurs only in bounds
+   * @param <T> the key type
+   * @param <S> the value type
+   * @return a map
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <U extends Cloneable & Serializable, T extends U, S extends U>
+      Map<T, S> commonArrayUpperBound() {
+    return Collections.emptyMap();
+  }
+
+  /**
+   * Tests that instantiating an operation for a goal type considers a common array supertype of the
+   * array types that the goal type determines, for a type variable that is their upper bound. For
+   * the goal type {@code Map<String[], Integer[]>}, {@code <U extends Cloneable & Serializable, T
+   * extends U, S extends U> Map<T, S> commonArrayUpperBound()} is instantiated, with a common
+   * supertype such as {@code Object[]} for {@code U}, even though there are no input types.
+   */
+  @Test
+  public void testGoalTypeImpliesCommonArrayUpperBound()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation commonArrayUpperBound =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("commonArrayUpperBound"));
+    InstantiatedType goal =
+        GenericClassType.forClass(Map.class)
+            .instantiate(
+                ArrayType.ofComponentType(JavaTypes.STRING_TYPE),
+                ArrayType.ofComponentType(INTEGER_TYPE));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(commonArrayUpperBound, goal);
+      assertNotNull(operation);
+      assertEquals(goal, operation.getOutputType());
+    }
+  }
+
+  /**
    * A method whose return type mentions only a type variable whose bound mentions two other type
    * variables, which occur nowhere else.
    *
@@ -1222,7 +1287,11 @@ public class TypeInstantiatorTest {
    * @param <T> the key and value type
    * @param map a map
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <T> void sameKeyAndValue(Map<T, T> map) {}
 
   /**

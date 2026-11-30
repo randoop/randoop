@@ -19,6 +19,7 @@ import org.plumelib.util.StringsPlume;
 import randoop.main.GenInputsAbstract;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
+import randoop.types.ArrayType;
 import randoop.types.BoundsCheck;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
@@ -1050,7 +1051,9 @@ public class TypeInstantiator {
 
   /**
    * Returns the non-generic strict supertypes of the given type. The result includes {@code Object}
-   * for every type other than {@code Object}.
+   * for every type other than {@code Object}. For an array type whose component type is a reference
+   * type, the result also includes the arrays of the component type's non-generic strict
+   * supertypes, as in {@code CharSequence[]} and {@code Object[]} for {@code String[]}.
    *
    * @param type a non-generic reference type
    * @return the non-generic strict supertypes of {@code type}
@@ -1066,6 +1069,14 @@ public class TypeInstantiator {
     } else if (type.isArray()) {
       result.add(JavaTypes.CLONEABLE_TYPE);
       result.add(JavaTypes.SERIALIZABLE_TYPE);
+      Type componentType = ((ArrayType) type).getComponentType();
+      if (componentType.isReferenceType()) {
+        // Arrays are covariant:  if A is a subtype of B, then A[] is a subtype of B[].
+        for (ReferenceType componentSupertype :
+            nonGenericSupertypes((ReferenceType) componentType)) {
+          result.add(ArrayType.ofComponentType(componentSupertype));
+        }
+      }
     }
     if (!type.isObject() && !result.contains(JavaTypes.OBJECT_TYPE)) {
       result.add(JavaTypes.OBJECT_TYPE);
