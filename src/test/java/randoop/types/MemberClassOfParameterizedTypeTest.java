@@ -2,6 +2,7 @@ package randoop.types;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -191,16 +192,45 @@ public class MemberClassOfParameterizedTypeTest {
     TypeArgument inner = TypeArgument.forType(returnType("innerType"));
     TypeArgument sub = TypeArgument.forType(returnType("subType"));
     TypeArgument other = TypeArgument.forType(returnType("otherType"));
+    TypeArgument integerInner = TypeArgument.forType(returnType("integerInnerType"));
 
     TypeArgument upper = typeArgument("innerUpperWildcardList");
     assertTrue(upper.contains(inner));
     assertTrue(upper.contains(sub));
     assertFalse(upper.contains(other));
+    assertFalse(upper.contains(integerInner));
 
     TypeArgument lower = typeArgument("innerLowerWildcardList");
     assertTrue(lower.contains(inner));
     assertFalse(lower.contains(sub));
     assertFalse(lower.contains(other));
+    assertFalse(lower.contains(integerInner));
+  }
+
+  /** The conversion of a member class of a parameterized type preserves the owner type. */
+  @Test
+  public void testOwnerTypeIsPreserved() throws NoSuchMethodException {
+    ReferenceType inner = returnType("innerType");
+    ReferenceType integerInner = returnType("integerInnerType");
+    assertNotEquals(inner, integerInner);
+    assertFalse(inner.isSubtypeOfOrEqualTo(integerInner));
+    assertFalse(integerInner.isSubtypeOfOrEqualTo(inner));
+    assertFalse(returnType("subType").isSubtypeOfOrEqualTo(integerInner));
+    assertTrue(returnType("subType").isSubtypeOfOrEqualTo(inner));
+  }
+
+  /**
+   * A member class whose owner type's type argument is contained by that of another owner type is a
+   * subtype of the member class of the other owner type.
+   */
+  @Test
+  public void testOwnerTypeArgumentContainment() throws NoSuchMethodException {
+    ReferenceType charSequenceInner = returnType("wildcardInnerType");
+    assertTrue(returnType("innerType").isSubtypeOfOrEqualTo(charSequenceInner));
+    assertTrue(returnType("subType").isSubtypeOfOrEqualTo(charSequenceInner));
+    assertFalse(returnType("integerInnerType").isSubtypeOfOrEqualTo(charSequenceInner));
+    assertFalse(charSequenceInner.isSubtypeOfOrEqualTo(returnType("innerType")));
+    assertFalse(returnType("otherType").isSubtypeOfOrEqualTo(charSequenceInner));
   }
 
   @Test
