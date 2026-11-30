@@ -3519,7 +3519,11 @@ public class TypeVariableTest {
    * @param <T> the type argument of the parameter type
    * @param value a value
    */
-  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
   private static <T> void useBase(NonGenericOwner.Base<T> value) {}
 
   /**
