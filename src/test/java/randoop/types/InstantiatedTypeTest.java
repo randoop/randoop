@@ -105,9 +105,10 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void superclassOfWildcardOwnerWithArrayTest() throws NoSuchFieldException {
-    assertEquals(
-        ownFieldType("objectArrayArrayParent"),
-        ownFieldType("wildcardOwnerArrayParentInner").getSuperclass());
+    ClassOrInterfaceType wildcardOwner = ownFieldType("wildcardOwnerArrayParentInner");
+    ClassOrInterfaceType wildcardSuperclass = wildcardOwner.getSuperclass();
+    assertEquals(ownFieldType("objectArrayArrayParent"), wildcardSuperclass);
+    assertTrue(wildcardOwner.isSubtypeOfOrEqualTo(wildcardSuperclass));
 
     GenericClassType inner =
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.ArrayParentInner.class);

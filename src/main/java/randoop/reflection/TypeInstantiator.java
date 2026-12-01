@@ -94,7 +94,7 @@ public class TypeInstantiator {
    * @return an instantiated version of the operation, or null
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
-    return instantiateWithin(operation, new Substitution());
+    return instantiateWithin(operation, Substitution.EMPTY);
   }
 
   /**
@@ -306,7 +306,7 @@ public class TypeInstantiator {
       ClassOrInterfaceType pattern, ClassOrInterfaceType instance) {
     Substitution substitution;
     if (!pattern.isGeneric()) {
-      substitution = new Substitution();
+      substitution = Substitution.EMPTY;
     } else if (pattern instanceof GenericClassType) {
       // A generic class type, such as Box<T>.
       if (!(instance instanceof InstantiatedType)) {
@@ -521,7 +521,7 @@ public class TypeInstantiator {
    * @return a substitution instantiating the given type as an existing type; null if no such type
    */
   private @Nullable Substitution selectSubstitution(ClassOrInterfaceType type) {
-    return selectSubstitution(type, matchingInputTypes(type), new Substitution());
+    return selectSubstitution(type, matchingInputTypes(type), Substitution.EMPTY);
   }
 
   /**
@@ -605,7 +605,7 @@ public class TypeInstantiator {
       substitution =
           paramType.isGeneric()
               ? inputType.getInstantiatingSubstitution(paramType)
-              : new Substitution();
+              : Substitution.EMPTY;
     } catch (IllegalArgumentException e) {
       // The input type gives one type variable distinct types, as Map<? extends String, ? extends
       // Integer> does for T in Map<? extends T, ? extends T>.
@@ -960,6 +960,8 @@ public class TypeInstantiator {
       List<TypeVariable> mentioning =
           mentioningVariables.getOrDefault(parameter, Collections.emptyList());
       List<ReferenceType> candidates = candidateTypes(parameter);
+      // True if the generated test names the type of `parameter`.
+      boolean named = namedVariables.contains(parameter);
       // A type that the substitution gives to another type variable is also a candidate, if it is
       // within the bounds of `parameter`.  For example, for `<E extends Enum<E>, T extends E> void
       // consume(List<? super T>)`, if the substitution maps the capture of `? super T` to MyEnum,
@@ -1013,7 +1015,7 @@ public class TypeInstantiator {
       // If the generated test names the type of `parameter`, then a type that the test might not
       // be able to name, such as a private class that is neither an input type nor public, is not
       // a candidate, whichever of the sources above supplied it.
-      if (namedVariables.contains(parameter)) {
+      if (named) {
         candidates.removeIf(type -> !inputTypes.contains(type) && !isPublicType(type));
       }
       // Only the bounds of the constrained type variables can be checked with `parameter` alone
@@ -1286,10 +1288,12 @@ public class TypeInstantiator {
 
   /**
    * Adds the type arguments of the given type that are reference types, and the type arguments
-   * within them, to the given collection of candidate types, as by {@link #addCandidate}. For
-   * example, for {@code Map<String, List<Integer>>}, adds {@code String}, {@code List<Integer>},
-   * and {@code Integer}. Omits a type argument that a generated test might not be able to name: one
-   * that is neither an input type nor a public type, as determined by {@link #isPublicType}.
+   * within them and within the enclosing types of member classes among them, to the given
+   * collection of candidate types, as by {@link #addCandidate}. For example, for {@code Map<String,
+   * List<Integer>>}, adds {@code String}, {@code List<Integer>}, and {@code Integer}; for {@code
+   * Iterable<Outer<String>.Inner>}, adds {@code Outer<String>.Inner} and {@code String}. Omits a
+   * type argument that a generated test might not be able to name: one that is neither an input
+   * type nor a public type, as determined by {@link #isPublicType}.
    *
    * @param type a class or interface type
    * @param candidates a collection of candidate types; side-effected
@@ -1302,8 +1306,14 @@ public class TypeInstantiator {
         if (inputTypes.contains(argumentType) || isPublicType(argumentType)) {
           addCandidate(argumentType, candidates);
         }
+        // Also add the type arguments within the argument and within its enclosing types, such as
+        // String in Outer<String>.Inner.
         if (argumentType instanceof ClassOrInterfaceType) {
-          addTypeArgumentCandidates((ClassOrInterfaceType) argumentType, candidates);
+          for (ClassOrInterfaceType nested = (ClassOrInterfaceType) argumentType;
+              nested != null;
+              nested = nested.getEnclosingType()) {
+            addTypeArgumentCandidates(nested, candidates);
+          }
         }
       }
     }
@@ -1316,8 +1326,11 @@ public class TypeInstantiator {
    * private member class of a public class {@code Outer}. Code in any package can name a type for
    * which the result is true.
    *
-   * <p>The result is false for a member class of a generic class, as in {@code Outer<Foo>.Inner},
-   * whose enclosing type can mention a class that this method does not examine.
+   * <p>For a member class (not a static nested class), the type arguments of its enclosing type are
+   * part of the type, so they are examined too. For example, the result is true for {@code
+   * Outer<String>.Inner} and false for {@code Outer<Outer.Hidden>.Inner}, if {@code Outer} and
+   * {@code Inner} are public. A static nested class of a generic class, such as {@code Map.Entry},
+   * does not include the type arguments of its enclosing class.
    *
    * @param type a reference type
    * @return true if {@code type} mentions only public classes
@@ -1331,12 +1344,17 @@ public class TypeInstantiator {
       return false;
     }
     ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
-    Class<?> runtimeClass = classType.getRuntimeClass();
-    for (Class<?> c = runtimeClass; c != null; c = c.getEnclosingClass()) {
-      if (!Modifier.isPublic(c.getModifiers())
-          || (c != runtimeClass && c.getTypeParameters().length > 0)) {
+    for (Class<?> c = classType.getRuntimeClass(); c != null; c = c.getEnclosingClass()) {
+      if (!Modifier.isPublic(c.getModifiers())) {
         return false;
       }
+    }
+    // The enclosing type of a member class, such as Outer<String> for Outer<String>.Inner, is part
+    // of the type.  If it is the generic class, as in Outer<T>.Inner, then its type arguments are
+    // type variables, and the result is false.
+    ClassOrInterfaceType enclosingType = classType.getEnclosingType();
+    if (enclosingType != null && !isPublicType(enclosingType)) {
+      return false;
     }
     for (TypeArgument argument : classType.getTypeArguments()) {
       ReferenceType argumentType;
@@ -1649,7 +1667,7 @@ public class TypeInstantiator {
    * @see #selectSubstitution(List, Substitution)
    */
   private @Nullable Substitution selectSubstitution(List<TypeVariable> typeParameters) {
-    return selectSubstitution(typeParameters, new Substitution());
+    return selectSubstitution(typeParameters, Substitution.EMPTY);
   }
 
   /**

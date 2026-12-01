@@ -173,7 +173,7 @@ class LazyParameterBound extends ParameterBound {
       // ClassOrInterfaceType.forType, so that type variables in it are treated as in type
       // arguments.  The result is unchanged if the owner type has no type variable.
       ParameterizedType parameterizedType = (ParameterizedType) type;
-      ParameterizedType owner = getParameterizedOwnerType(parameterizedType);
+      ParameterizedType owner = getParameterizedMemberOwnerType(parameterizedType);
       if (owner == null) {
         return TypeArgument.forType(ClassOrInterfaceType.forType(type).substitute(substitution));
       }
@@ -597,7 +597,7 @@ class LazyParameterBound extends ParameterBound {
       // whole chain of enclosing types, as for O<String>.M<Integer>.I and O<Number>.M<Integer>.I.
       return argType.isReferenceType()
           && Subtyping.isSubtypeOrEqual(
-              ReferenceType.forType(boundType), (ReferenceType) argType, new Substitution());
+              ReferenceType.forType(boundType), (ReferenceType) argType, Substitution.EMPTY);
     }
     ParameterBound b = substituteWithUnknowns(substitution);
     // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without
@@ -633,7 +633,7 @@ class LazyParameterBound extends ParameterBound {
       // variable, as in Outer<K>.Inner, then the substitution is applied to it below.
       return argType.isReferenceType()
           && Subtyping.isSubtypeOrEqual(
-              (ReferenceType) argType, ReferenceType.forType(boundType), new Substitution());
+              (ReferenceType) argType, ReferenceType.forType(boundType), Substitution.EMPTY);
     }
     ParameterBound b = substituteWithUnknowns(substitution);
     // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without
@@ -718,7 +718,18 @@ class LazyParameterBound extends ParameterBound {
    * @return this bound with the substitution applied, or null
    */
   @Nullable ParameterBound substituteWithUnknowns(Substitution substitution) {
-    Substitution completeSubstitution = completeSubstitution(substitution);
+    return substituteCompleted(completeSubstitution(substitution));
+  }
+
+  /**
+   * Returns this bound with the given substitution applied, which {@link #completeSubstitution} has
+   * extended to map every type variable in this bound. See {@link
+   * #substituteWithUnknowns(Substitution)}.
+   *
+   * @param completeSubstitution a substitution returned by {@link #completeSubstitution}
+   * @return this bound with the substitution applied, or null if the result is still this bound
+   */
+  private @Nullable ParameterBound substituteCompleted(Substitution completeSubstitution) {
     ParameterBound b = this.substitute(completeSubstitution);
     boolean unchanged = b.equals(this);
     assert !unchanged : "substitution " + completeSubstitution + " does not instantiate " + this;

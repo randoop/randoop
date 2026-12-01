@@ -759,7 +759,7 @@ public class TypeInstantiatorTest {
     // Only T and U enter the joint enumeration:  every substitution has the same types for the
     // independent variables, and a distinct pair of types for T and U.
     List<Substitution> substitutions =
-        instantiator.allExtendingSubstitutions(parameters, new Substitution());
+        instantiator.allExtendingSubstitutions(parameters, Substitution.EMPTY);
     assertFalse("no substitution found", substitutions.isEmpty());
     Substitution first = substitutions.get(0);
     Set<List<ReferenceType>> relatedTypes = new HashSet<>();
@@ -1884,6 +1884,71 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /** A comparable class, which is the type argument of the input type in {@link #makeChain}. */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
+  public static class Base implements Comparable<Base> {
+    @Override
+    public int compareTo(Base other) {
+      return 0;
+    }
+  }
+
+  /** A subclass of {@link Base}, which is not itself {@code Comparable<Derived>}. */
+  public static class Derived extends Base {}
+
+  /** A list of {@link Derived}, which is an {@code Iterable<Derived>}. */
+  public static class Deriveds extends ArrayList<Derived> {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261130;
+  }
+
+  /**
+   * A method in which {@code U} occurs only in the bound of {@code S}, and whose bound mentions
+   * {@code T}, which occurs in the parameter type.
+   *
+   * @param <T> the element type of the argument
+   * @param <U> the element type of {@code S}
+   * @param <S> the element type of the result
+   * @param xs a list
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T extends Comparable<T>, U extends T, S extends Iterable<U>> List<S> makeChain(
+      List<T> xs) {
+    return new ArrayList<>();
+  }
+
+  /**
+   * Tests that goal-directed instantiation does not require a candidate for a type variable that
+   * occurs in a parameter type before matching the input types. In {@code <T extends Comparable<T>,
+   * U extends T, S extends Iterable<U>> List<S> makeChain(List<T>)}, for the goal type {@code
+   * List<Deriveds>}, matching the input type {@code List<Base>} gives {@code T = Base}, {@code U =
+   * Derived}, and {@code S = Deriveds}, though neither {@code Base} nor {@code Derived} is an input
+   * type. (These classes are public so that {@code Derived}, a type argument of a supertype of
+   * {@code Deriveds}, is a candidate for {@code U}.)
+   */
+  @Test
+  public void testGoalBoundChainMentionsParameterTypeVariable()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation makeChain =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("makeChain", List.class));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType derivedsList =
+        listType.instantiate(ClassOrInterfaceType.forClass(Deriveds.class));
+    ClassOrInterfaceType baseType = ClassOrInterfaceType.forClass(Base.class);
+
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(listType.instantiate(baseType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(makeChain, derivedsList);
+      assertNotNull("no instantiation of " + makeChain + " for " + derivedsList, operation);
+      assertEquals(derivedsList, operation.getOutputType());
+      assertEquals(baseType, typeArgument(operation.getInputTypes().get(0), 0));
+    }
+  }
+
   /**
    * A method whose type parameter {@code K} occurs only in the bound of the type parameter of its
    * return type.
@@ -2079,7 +2144,7 @@ public class TypeInstantiatorTest {
     // The capture variable is the only type parameter.
     assertEquals(
         Collections.emptyList(),
-        instantiator.allExtendingSubstitutions(captureVariables, new Substitution()));
+        instantiator.allExtendingSubstitutions(captureVariables, Substitution.EMPTY));
 
     // A type variable with candidates precedes the capture variable.
     List<TypeVariable> typeParameters =
@@ -2087,7 +2152,7 @@ public class TypeInstantiatorTest {
     typeParameters.addAll(captureVariables);
     assertEquals(
         Collections.emptyList(),
-        instantiator.allExtendingSubstitutions(typeParameters, new Substitution()));
+        instantiator.allExtendingSubstitutions(typeParameters, Substitution.EMPTY));
   }
 
   /**
