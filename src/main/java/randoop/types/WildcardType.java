@@ -227,7 +227,7 @@ class WildcardType extends ParameterType {
    */
   private static boolean isSubtypeOfOrEqualTo(ReferenceType type, ReferenceType otherType) {
     return type.isSubtypeOfOrEqualTo(otherType)
-        || Subtyping.isSubtypeOrEqual(type, otherType, new Substitution());
+        || Subtyping.isSubtypeOrEqual(type, otherType, Substitution.EMPTY);
   }
 
   /**
@@ -248,7 +248,7 @@ class WildcardType extends ParameterType {
         ReferenceType boundType = ((ReferenceBound) this.getTypeBound()).getBoundType();
         ReferenceType goalBoundType = ((ReferenceBound) goalWildcard.getTypeBound()).getBoundType();
         if (!goalBoundType.isGeneric()) {
-          return boundType.equals(goalBoundType) ? new Substitution() : null;
+          return boundType.equals(goalBoundType) ? Substitution.EMPTY : null;
         }
         return boundType.getInstantiatingSubstitution(goalBoundType);
       }

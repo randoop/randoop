@@ -181,7 +181,7 @@ public abstract class ReferenceBound extends ParameterBound {
     if (bound instanceof ReferenceBound) {
       // A substitution with no unknowns makes each type variable stand for itself.
       return Subtyping.isSubtypeOrEqual(
-          ((ReferenceBound) bound).getBoundType(), type, new Substitution());
+          ((ReferenceBound) bound).getBoundType(), type, Substitution.EMPTY);
     }
     return false;
   }
