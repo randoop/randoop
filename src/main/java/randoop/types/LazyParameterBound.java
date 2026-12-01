@@ -173,7 +173,7 @@ class LazyParameterBound extends ParameterBound {
       // ClassOrInterfaceType.forType, so that type variables in it are treated as in type
       // arguments.
       ParameterizedType parameterizedType = (ParameterizedType) type;
-      ParameterizedType owner = getPreservedOwnerType(parameterizedType);
+      ParameterizedType owner = getParameterizedMemberOwnerType(parameterizedType);
       if (owner == null) {
         // The owner type has no type arguments, so the type mentions no type variable.
         return TypeArgument.forType(ClassOrInterfaceType.forType(type));
@@ -392,12 +392,12 @@ class LazyParameterBound extends ParameterBound {
     }
     for (ParameterBound bound :
         Arrays.asList(variable.getLowerTypeBound(), variable.getUpperTypeBound())) {
-      for (TypeVariable boundVariable : bound.getTypeParameters()) {
-        ReferenceType type = substitution.get(boundVariable);
-        if (type != null && !substitution.mapsToItself(boundVariable)) {
+      for (TypeVariable variableInBound : bound.getTypeParameters()) {
+        ReferenceType type = substitution.get(variableInBound);
+        if (type != null && !substitution.mapsToItself(variableInBound)) {
           return true;
         }
-        if (changesBounds(boundVariable, substitution, visited)) {
+        if (changesBounds(variableInBound, substitution, visited)) {
           return true;
         }
         if (type != null && changesBounds((TypeVariable) type, substitution, visited)) {
@@ -482,7 +482,7 @@ class LazyParameterBound extends ParameterBound {
           return true;
         }
       }
-      ParameterizedType ownerType = getPreservedOwnerType((ParameterizedType) type);
+      ParameterizedType ownerType = getParameterizedMemberOwnerType((ParameterizedType) type);
       return ownerType != null && instantiatesAny(ownerType, substitution, visited);
     }
     if (type instanceof GenericArrayType) {
@@ -549,7 +549,7 @@ class LazyParameterBound extends ParameterBound {
       }
       // The owner type of a member class, as in Outer<T>.Middle<Integer>, can contain type
       // variables too.
-      ParameterizedType ownerType = getPreservedOwnerType(pt);
+      ParameterizedType ownerType = getParameterizedMemberOwnerType(pt);
       if (ownerType != null) {
         variableList.addAll(getTypeParameters(ownerType));
       }
@@ -656,7 +656,7 @@ class LazyParameterBound extends ParameterBound {
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
     Substitution completeSubstitution = completeSubstitution(substitution);
-    ParameterBound b = substituteWithUnknowns(substitution);
+    ParameterBound b = substituteCompleted(completeSubstitution);
     // Compare the instantiated bound directly.  Calling b.isUpperBound would apply the
     // substitution again, which can change b, such as by substituting into the bounds of a type
     // variable that the substitution put in b.
@@ -708,7 +708,18 @@ class LazyParameterBound extends ParameterBound {
    * @return this bound with the substitution applied, or null
    */
   @Nullable ParameterBound substituteWithUnknowns(Substitution substitution) {
-    Substitution completeSubstitution = completeSubstitution(substitution);
+    return substituteCompleted(completeSubstitution(substitution));
+  }
+
+  /**
+   * Returns this bound with the given substitution applied, which {@link #completeSubstitution} has
+   * extended to map every type variable in this bound. See {@link
+   * #substituteWithUnknowns(Substitution)}.
+   *
+   * @param completeSubstitution a substitution returned by {@link #completeSubstitution}
+   * @return this bound with the substitution applied, or null if the result is still this bound
+   */
+  private @Nullable ParameterBound substituteCompleted(Substitution completeSubstitution) {
     ParameterBound b = this.substitute(completeSubstitution);
     boolean unchanged = b.equals(this);
     assert !unchanged : "substitution " + completeSubstitution + " does not instantiate " + this;

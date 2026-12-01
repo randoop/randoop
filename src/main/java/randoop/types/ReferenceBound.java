@@ -157,7 +157,7 @@ public abstract class ReferenceBound extends ParameterBound {
     // enclosing types too:  Outer<Integer>.Inner<X> is not Outer<Number>.Inner<X>.  The null type
     // is a subtype of every reference type, including a type variable, so array covariance makes,
     // for example, `NullType[]` a subtype of `T[]`.
-    return Subtyping.isSubtypeOrEqual(lowerType, boundType, new Substitution());
+    return Subtyping.isSubtypeOrEqual(lowerType, boundType, Substitution.EMPTY);
   }
 
   @Override

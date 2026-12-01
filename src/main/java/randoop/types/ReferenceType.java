@@ -189,7 +189,7 @@ public abstract class ReferenceType extends Type {
     // X, which argument matching does.
     if (instantiatedType.equals(goalType)
         && (!goalType.isGeneric() || Subtyping.isIdentical(instantiatedType, goalType))) {
-      return new Substitution();
+      return Substitution.EMPTY;
     }
     if (goalType.isVariable()) {
       TypeVariable variable = (TypeVariable) goalType;

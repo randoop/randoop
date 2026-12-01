@@ -127,7 +127,7 @@ class EagerReferenceBound extends ReferenceBound {
       // `Outer<Integer>.Inner` is a lower bound for `Outer<? extends Number>.Inner`.  The type
       // variables in argType, which the substitution does not apply to, stand for themselves.
       return Subtyping.isSubtypeOrEqual(
-          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, new Substitution());
+          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, Substitution.EMPTY);
     }
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
@@ -166,20 +166,20 @@ class EagerReferenceBound extends ReferenceBound {
         // A substitution that instantiates no type parameter, such as an empty one or one that maps
         // only a capture variable, does not say which type variables are fixed, so the type
         // variable is an unknown then too.
-        TypeVariable thisBoundVariable = (TypeVariable) thisBoundType;
+        TypeVariable thisBoundAsVariable = (TypeVariable) thisBoundType;
         Substitution completeSubstitution = subst.extendWithIdentity(getTypeParameters());
         if (!subst.instantiatesTypeParameters()
-            || completeSubstitution.isUnknown(thisBoundVariable)) {
-          // `thisBoundVariable` can be argType itself or one of its supertypes, as in
+            || completeSubstitution.isUnknown(thisBoundAsVariable)) {
+          // `thisBoundAsVariable` can be argType itself or one of its supertypes, as in
           // LazyReferenceBound.isUpperBound.  Checking argType against the upper bound of
-          // `thisBoundVariable` instead would leave `thisBoundVariable` unknown within that bound:
-          // for `T extends Comparable<? super T>`, it would accept Comparable<String>, which no
-          // choice of T is a supertype of.  The bounds of `thisBoundVariable` are checked with the
-          // mappings of `subst`, because they can mention other type variables that `subst`
-          // instantiates.
-          return thisBoundVariable.canBeSupertypeOf(argReferenceType, subst);
+          // `thisBoundAsVariable` instead would leave `thisBoundAsVariable` unknown within that
+          // bound:  for `T extends Comparable<? super T>`, it would accept Comparable<String>,
+          // which no choice of T is a supertype of.  The bounds of `thisBoundAsVariable` are
+          // checked with the mappings of `subst`, because they can mention other type variables
+          // that `subst` instantiates.
+          return thisBoundAsVariable.canBeSupertypeOf(argReferenceType, subst);
         }
-        // `thisBoundVariable` stands for itself, such as a type parameter of an enclosing class.
+        // `thisBoundAsVariable` stands for itself, such as a type parameter of an enclosing class.
         return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, completeSubstitution);
       }
       // A type variable that the substitution put in the bound stands for itself.  A type variable
@@ -289,7 +289,7 @@ class EagerReferenceBound extends ReferenceBound {
    */
   private static ReferenceType withDeclaredSupertypes(ReferenceType type) {
     if (type instanceof GenericClassType) {
-      return ((GenericClassType) type).substitute(new Substitution());
+      return ((GenericClassType) type).substitute(Substitution.EMPTY);
     }
     return type;
   }
