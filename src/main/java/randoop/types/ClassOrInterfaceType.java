@@ -159,7 +159,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   private static ClassOrInterfaceType forNonGenericMemberClass(
       java.lang.reflect.ParameterizedType type) {
     Class<?> memberClass = (Class<?>) type.getRawType();
-    java.lang.reflect.ParameterizedType ownerType = ParameterBound.getPreservedOwnerType(type);
+    java.lang.reflect.ParameterizedType ownerType =
+        ParameterBound.getParameterizedMemberOwnerType(type);
     // If the type arguments of the owner type, and of its own owner types, are the type
     // parameters of the declarations of the enclosing classes, then the enclosing type that
     // forClass supplies from the declaration of the member class is correct.  Otherwise, the
