@@ -2098,7 +2098,8 @@ public class TypeInstantiator {
     if (classType.hasWildcardArgument()) {
       // Computing a supertype of a type with a wildcard argument would substitute the wildcard for
       // a type parameter, which fails if the type parameter is the component type of an array type
-      // in the supertype, as for `C<T> implements Comparable<T[]>`.
+      // in the supertype, as for `C<T> implements Comparable<T[]>`.  The subtype test below
+      // computes supertypes too, as for `C<T> extends Base<T[]> implements Comparable<Base<T[]>>`.
       classType = classType.applyCaptureConversion();
     }
     InstantiatedType comparableSupertype =
@@ -2108,7 +2109,7 @@ public class TypeInstantiator {
     }
     TypeArgument comparedType = comparableSupertype.getTypeArguments().get(0);
     return comparedType instanceof ReferenceArgument
-        && type.isSubtypeOfOrEqualTo(((ReferenceArgument) comparedType).getReferenceType());
+        && classType.isSubtypeOfOrEqualTo(((ReferenceArgument) comparedType).getReferenceType());
   }
 
   /**

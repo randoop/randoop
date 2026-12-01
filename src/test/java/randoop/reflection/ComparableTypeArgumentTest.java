@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.junit.Test;
@@ -131,5 +132,72 @@ public class ComparableTypeArgumentTest {
     inputTypes.addAll(JavaTypes.STRING_TYPE.getSupertypesInclusive());
     TypedClassOperation operation = TypedOperation.forConstructor(ArrayList.class.getConstructor());
     assertNotNull(new TypeInstantiator(inputTypes).instantiate(operation));
+  }
+
+  /**
+   * A generic class whose type argument is an array type in a subclass.
+   *
+   * @param <T> a type parameter
+   */
+  public static class ArrayBase<T> {}
+
+  /**
+   * A class that substitutes an array of its type parameter for the type parameter of its
+   * superclass, and is comparable to its superclass.
+   *
+   * @param <T> a type parameter
+   */
+  @SuppressWarnings("ComparableType") // tests a comparable supertype
+  public static class ArraySub<T> extends ArrayBase<T[]> implements Comparable<ArrayBase<T[]>> {
+    @Override
+    public int compareTo(ArrayBase<T[]> other) {
+      return 0;
+    }
+  }
+
+  /**
+   * Returns an element of the given list.
+   *
+   * @param <K> the type of the result
+   * @param list a list
+   * @return an element of {@code list}
+   */
+  public static <K> K pick(List<? extends K> list) {
+    return list.get(0);
+  }
+
+  /**
+   * Has a parameter of type {@code List<ArraySub<?>>}, from which tests obtain that type.
+   *
+   * @param list a list
+   */
+  public static void takesListOfWildcardArraySub(List<ArraySub<?>> list) {}
+
+  /**
+   * Tests {@link TypeInstantiator#isComparable} on a type with a wildcard argument whose type
+   * parameter is the component type of an array type in a supertype, and tests instantiating an
+   * operation for which that type is a candidate type argument.
+   */
+  @Test
+  public void testIsComparableWildcardArraySupertype()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType listOfWildcardArraySub =
+        ClassOrInterfaceType.forType(
+            ComparableTypeArgumentTest.class
+                .getMethod("takesListOfWildcardArraySub", List.class)
+                .getGenericParameterTypes()[0]);
+    ReferenceType wildcardArraySub =
+        ((ReferenceArgument) ((InstantiatedType) listOfWildcardArraySub).getTypeArguments().get(0))
+            .getReferenceType();
+    assertTrue(TypeInstantiator.isComparable(wildcardArraySub));
+
+    Randomness.setSeed(0);
+    Set<Type> inputTypes = new LinkedHashSet<>(listOfWildcardArraySub.getSupertypesInclusive());
+    TypedClassOperation operation =
+        TypedOperation.forMethod(ComparableTypeArgumentTest.class.getMethod("pick", List.class));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    for (int i = 0; i < TRIALS; i++) {
+      assertNotNull(instantiator.instantiate(operation));
+    }
   }
 }
