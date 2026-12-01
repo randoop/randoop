@@ -160,11 +160,10 @@ public abstract class ParameterBound {
    * Such a type variable is a member of {@code variableSet}, or a type variable whose bound has
    * such a type variable. Either would make an eager bound recursive.
    *
-   * <p>The owner type of a member class is examined (see {@link
-   * #getParameterizedMemberOwnerType}), because the conversion of a reflection type to a {@link
-   * ReferenceType} preserves it, as in {@code Outer<T>} for {@code Outer<T>.Inner}. So a type
-   * variable in it, as in {@code T extends Outer<T>.Inner<String>}, would also make an eager bound
-   * recursive.
+   * <p>The owner type of a member class is examined (see {@link #getParameterizedMemberOwnerType}),
+   * because the conversion of a reflection type to a {@link ReferenceType} preserves it, as in
+   * {@code Outer<T>} for {@code Outer<T>.Inner}. So a type variable in it, as in {@code T extends
+   * Outer<T>.Inner<String>}, would also make an eager bound recursive.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type
@@ -224,8 +223,8 @@ public abstract class ParameterBound {
    * Outer<String>.Inner}, and {@link ClassOrInterfaceType#forType(java.lang.reflect.Type)}
    * preserves it.
    *
-   * <p>The result includes an owner type in declaration form, such as {@code Outer<T>} where
-   * {@code T} is the type parameter of {@code Outer}, because it mentions type variables.
+   * <p>The result includes an owner type in declaration form, such as {@code Outer<T>} where {@code
+   * T} is the type parameter of {@code Outer}, because it mentions type variables.
    *
    * @param type a parameterized type
    * @return the parameterized owner type of {@code type}, or null if {@code type} is not a member
