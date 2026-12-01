@@ -1,8 +1,6 @@
 package randoop.types;
 
 import java.lang.reflect.Modifier;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -139,10 +137,12 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * as {@code Outer<String>.Inner}, the supertype is instantiated by the type arguments of the
    * enclosing types. A type argument that is a wildcard, as in {@code Outer<?>.Inner}, is replaced
    * by a capture variable of the capture conversion of the enclosing type; see {@link
-   * #getSupertypeSubstitution()}. If the enclosing type is in generic form, as in {@code
-   * Outer<T>.Inner}, the result is the type that {@link ClassOrInterfaceType#forType} returns:
-   * substituting would change only the representation of the generic-form enclosing type, making
-   * the result unequal to the canonical type.
+   * #getSupertypeSubstitution()}. If the substitution for the enclosing types maps each type
+   * variable to itself, as for the generic form {@code Outer<T>.Inner}, the result is the type that
+   * {@link ClassOrInterfaceType#forType} returns: substituting would change only the representation
+   * of the generic-form enclosing type, making the result unequal to the canonical type. The test
+   * is not {@link #isGenericForm()}, which is also true if the enclosing type has a copy of {@code
+   * T} with other bounds; the substitution must put that copy in the result.
    *
    * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
    *     or {@code getGenericInterfaces()}
@@ -150,11 +150,14 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    */
   private ClassOrInterfaceType forSupertype(java.lang.reflect.Type supertype) {
     ClassOrInterfaceType result = forType(supertype);
-    ClassOrInterfaceType enclosing = enclosingType;
-    if (!isMemberClass() || enclosing == null || enclosing.isGenericForm()) {
+    if (!isMemberClass() || enclosingType == null) {
       return result;
     }
-    return result.substitute(getSupertypeSubstitution());
+    Substitution substitution = getSupertypeSubstitution();
+    if (substitution.mapsEveryVariableToItself()) {
+      return result;
+    }
+    return result.substitute(substitution);
   }
 
   @Override
@@ -313,7 +316,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     }
     ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
     if (!otherType.runtimeClassIs(runtimeType)) {
-      return hasMemberClassSupertype(otherClassType);
+      // super.isSubtypeOfOrEqualTo has searched the superclasses of this type, including one of the
+      // class of a member class otherType, as for `class Child extends Outer<String>.Inner` and
+      // Outer<?>.Inner; see ClassOrInterfaceType.isSubclassOf.
+      return false;
     }
     if (otherClassType.isGenericForm()) {
       return true;
@@ -339,65 +345,6 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       enclosing = ((GenericClassType) enclosing).toInstantiatedType();
     }
     return enclosing.isSubtypeOfOrEqualTo(otherEnclosing);
-  }
-
-  /**
-   * Returns true if some proper supertype of this type has the same class as {@code memberType}, a
-   * member class, and is a subtype of {@code memberType} by {@link #isSubtypeOfOrEqualTo(Type)}.
-   * For example, for {@code class Child extends Outer<String>.Inner}, returns true for {@code
-   * Outer<?>.Inner} but false for {@code Outer<Long>.Inner}; likewise, for {@code class Child
-   * extends Outer<String>.Inner<Integer>}, returns true for {@code Outer<?>.Inner<Integer>} but
-   * false for {@code Outer<Long>.Inner<Integer>}. The superclass check in {@link
-   * ClassOrInterfaceType#isSubclassOf} compares types for equality, so it does not find such a
-   * supertype.
-   *
-   * @param memberType a class or interface type, whose class differs from this type's class
-   * @return true if a supertype of this type with the class of {@code memberType} is a subtype of
-   *     {@code memberType}
-   */
-  private boolean hasMemberClassSupertype(ClassOrInterfaceType memberType) {
-    if (this.isRawtype()
-        || !(memberType instanceof NonParameterizedType || memberType instanceof InstantiatedType)
-        || !memberType.isMemberClass()) {
-      return false;
-    }
-    Class<?> target = memberType.getRuntimeClass();
-    if (!target.isAssignableFrom(runtimeType)) {
-      return false;
-    }
-    Deque<ClassOrInterfaceType> worklist = new ArrayDeque<>();
-    addDirectSupertypes(this, worklist);
-    while (!worklist.isEmpty()) {
-      ClassOrInterfaceType supertype = worklist.pop();
-      if (!target.isAssignableFrom(supertype.getRuntimeClass())) {
-        continue;
-      }
-      if (supertype.runtimeClassIs(target)) {
-        if (supertype.isSubtypeOfOrEqualTo(memberType)) {
-          return true;
-        }
-      } else {
-        addDirectSupertypes(supertype, worklist);
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Adds the direct superclass and the direct interfaces of the given type to the worklist.
-   *
-   * @param type a class or interface type
-   * @param worklist the worklist; modified by this method
-   */
-  private static void addDirectSupertypes(
-      ClassOrInterfaceType type, Deque<ClassOrInterfaceType> worklist) {
-    ClassOrInterfaceType superclass = type.getSuperclass();
-    if (superclass != null) {
-      worklist.push(superclass);
-    }
-    for (ClassOrInterfaceType iface : type.getInterfaces()) {
-      worklist.push(iface);
-    }
   }
 
   /**

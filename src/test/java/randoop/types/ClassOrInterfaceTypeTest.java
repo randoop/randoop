@@ -393,8 +393,8 @@ public class ClassOrInterfaceTypeTest {
     // A bound is a lower bound of another only if their enclosing types match.
     ParameterBound stringBound = new EagerReferenceBound(stringString);
     ParameterBound integerBound = new EagerReferenceBound(integerString);
-    assertTrue(stringBound.isLowerBound(stringBound, new Substitution()));
-    assertFalse(integerBound.isLowerBound(stringBound, new Substitution()));
+    assertTrue(stringBound.isLowerBound(stringBound, Substitution.EMPTY));
+    assertFalse(integerBound.isLowerBound(stringBound, Substitution.EMPTY));
   }
 
   @Test
@@ -408,10 +408,10 @@ public class ClassOrInterfaceTypeTest {
     // Outer<String>.Inner is parameterized, but is not an InstantiatedType.
     assertTrue(innerOfString.isParameterized());
     ParameterBound bound = new EagerReferenceBound(innerOfString);
-    assertTrue(bound.isUpperBound(innerOfString, new Substitution()));
-    assertTrue(bound.isLowerBound(innerOfString, new Substitution()));
-    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, new Substitution()));
-    assertFalse(bound.isLowerBound(JavaTypes.STRING_TYPE, new Substitution()));
+    assertTrue(bound.isUpperBound(innerOfString, Substitution.EMPTY));
+    assertTrue(bound.isLowerBound(innerOfString, Substitution.EMPTY));
+    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+    assertFalse(bound.isLowerBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
   }
 
   /** Declares methods whose parameter types are used in tests. */
@@ -700,12 +700,28 @@ public class ClassOrInterfaceTypeTest {
   @Test
   public void captureBeforeSupertypeTest() {
     InstantiatedType listComparable = fieldType("listComparableOfWildcard");
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertFalse(
         Subtyping.isSubtypeOrEqual(listComparable, fieldType("comparableOfListOfWildcard"), empty));
     assertTrue(
         Subtyping.isSubtypeOrEqual(
             listComparable, fieldType("comparableOfExtendsListOfWildcard"), empty));
+  }
+
+  /**
+   * The generic form of a class compares the same whether it is represented as a {@link
+   * GenericClassType} or as an {@link InstantiatedType}: its type parameter stands for itself.
+   */
+  @Test
+  public void genericClassTypeSupertypeTest() {
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType listOfE = listType.toInstantiatedType();
+    InstantiatedType listOfString = listType.instantiate(JavaTypes.STRING_TYPE);
+    Substitution empty = Substitution.EMPTY;
+    assertFalse(Subtyping.isSubtypeOrEqual(listOfString, listOfE, empty));
+    assertFalse(Subtyping.isSubtypeOrEqual(listOfString, listType, empty));
+    assertTrue(Subtyping.isSubtypeOrEqual(listOfE, listType, empty));
+    assertTrue(Subtyping.isSubtypeOrEqual(listType, listType, empty));
   }
 
   /** The type parameter in a declaration-form owner stands for itself. */
@@ -717,7 +733,7 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(((ClassOrInterfaceType) declarationForm).isMemberClass());
     ClassOrInterfaceType stringInteger =
         genericInnerType(JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(Subtyping.isSubtypeOrEqual(declarationForm, declarationForm, empty));
     assertFalse(Subtyping.isSubtypeOrEqual(stringInteger, declarationForm, empty));
     assertFalse(Subtyping.isSubtypeOrEqual(declarationForm, stringInteger, empty));
@@ -1205,6 +1221,9 @@ public class ClassOrInterfaceTypeTest {
   /** A field of type {@code Outer<String>.NonGenericSupertypeInner}. */
   public Outer<String>.NonGenericSupertypeInner nonGenericSupertypeInner;
 
+  /** A field of type {@code Outer<?>.NonGenericSupertypeInner}. */
+  public Outer<?>.NonGenericSupertypeInner nonGenericSupertypeInnerOfWildcardOuter;
+
   /** A field of type {@code Outer<? extends Number>.ArraySupertypeInner}. */
   public Outer<? extends Number>.ArraySupertypeInner arraySupertypeInnerOfWildcardOuter;
 
@@ -1474,7 +1493,7 @@ public class ClassOrInterfaceTypeTest {
         ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
     assertTrue(capture.isCaptureVariable());
     ParameterBound upperBound = ((CaptureTypeVariable) capture).getUpperTypeBound();
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     assertTrue(upperBound.isUpperBound(integerType, substitution));
     assertFalse(upperBound.isUpperBound(JavaTypes.STRING_TYPE, substitution));
   }
@@ -1516,7 +1535,7 @@ public class ClassOrInterfaceTypeTest {
         ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
     assertTrue(capture.isCaptureVariable());
     ParameterBound upperBound = ((CaptureTypeVariable) capture).getUpperTypeBound();
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     assertTrue(upperBound.isUpperBound(stringType, substitution));
     assertFalse(upperBound.isUpperBound(integerType, substitution));
   }
@@ -1654,10 +1673,12 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType superclass = inner.getSuperclass();
     assertTrue(superclass.runtimeClassIs(HolderClass.class));
     assertCapturedNumberArrayArgument(superclass);
+    assertTrue(inner.isSubtypeOfOrEqualTo(superclass));
     List<ClassOrInterfaceType> interfaces = inner.getInterfaces();
     assertEquals(1, interfaces.size());
     assertTrue(interfaces.get(0).runtimeClassIs(Comparable.class));
     assertCapturedNumberArrayArgument(interfaces.get(0));
+    assertTrue(inner.isSubtypeOfOrEqualTo(interfaces.get(0)));
   }
 
   /**
@@ -1674,7 +1695,7 @@ public class ClassOrInterfaceTypeTest {
     Type component = ((ArrayType) argument).getComponentType();
     assertTrue(component instanceof CaptureTypeVariable);
     ParameterBound upperBound = ((CaptureTypeVariable) component).getUpperTypeBound();
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(upperBound.isUpperBound(ReferenceType.forClass(Integer.class), empty));
     assertTrue(upperBound.isUpperBound(ReferenceType.forClass(Number.class), empty));
     assertFalse(upperBound.isUpperBound(JavaTypes.STRING_TYPE, empty));
@@ -1733,6 +1754,37 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(child.isSubtypeOfOrEqualTo(classFieldType("innerOfString")));
     assertTrue(child.isSubtypeOfOrEqualTo(classFieldType("innerOfWildcard")));
     assertFalse(child.isSubtypeOfOrEqualTo(classFieldType("innerOfLong")));
+  }
+
+  /**
+   * The supertypes of {@code Outer<?>.NonGenericSupertypeInner} and of {@code Outer<? extends
+   * Number>.ArraySupertypeInner} are the same each time they are computed, so each type is a
+   * subtype of a superclass or interface computed earlier.
+   */
+  @Test
+  public void wildcardOwnerSupertypesStableTest() {
+    checkSupertypesStable(classFieldType("nonGenericSupertypeInnerOfWildcardOuter"));
+    // The supertypes HolderClass<CAP[]> and Comparable<CAP[]> have type arguments that are arrays
+    // of a capture variable.
+    checkSupertypesStable(classFieldType("arraySupertypeInnerOfWildcardOuter"));
+  }
+
+  /**
+   * Checks that the supertypes of the given type are the same each time they are computed, and that
+   * the type is a subtype of each of them.
+   *
+   * @param inner a member class of {@link Outer} whose superclass is a {@link HolderClass}
+   */
+  private static void checkSupertypesStable(ClassOrInterfaceType inner) {
+    ClassOrInterfaceType superclass = inner.getSuperclass();
+    assertNotNull(superclass);
+    assertTrue(superclass.runtimeClassIs(HolderClass.class));
+    assertEquals(superclass, inner.getSuperclass());
+    assertEquals(inner.getInterfaces(), inner.getInterfaces());
+    assertTrue(inner.isSubtypeOfOrEqualTo(superclass));
+    for (ClassOrInterfaceType iface : inner.getInterfaces()) {
+      assertTrue(inner.isSubtypeOfOrEqualTo(iface));
+    }
   }
 
   /**
@@ -1801,9 +1853,6 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void genericMemberClassSupertypesTest() throws NoSuchMethodException {
-    // This gives the cached generic class an enclosing type, so its type parameters include those
-    // of the enclosing class.
-    ClassOrInterfaceType.forClass(Outer.GenericListOfT.class);
     ClassOrInterfaceType type =
         ClassOrInterfaceType.forType(
             GenericMemberHolder.class.getDeclaredMethod("m", Outer.GenericListOfT.class)
@@ -1815,6 +1864,34 @@ public class ClassOrInterfaceTypeTest {
         GenericClassType.forClass(ArrayList.class).instantiate(JavaTypes.STRING_TYPE),
         type.getSuperclass());
     assertEquals(Collections.singletonList(supplierOfInteger), type.getInterfaces());
+  }
+
+  /**
+   * The supertypes of a member class whose enclosing type has a copy of its type parameter with
+   * other bounds, as in {@code Outer<T extends Integer>.ListOfT}, have that copy, although the
+   * enclosing type is equal to the generic form {@code Outer<T>}.
+   */
+  @Test
+  public void memberClassSupertypesKeepRefinedBoundTest() {
+    ClassOrInterfaceType genericForm = ClassOrInterfaceType.forClass(Outer.ListOfT.class);
+    TypeVariable t = genericForm.getTypeParameters().get(0);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    TypeVariable tCopy =
+        t.createCopyWithBounds(t.getLowerTypeBound(), new EagerReferenceBound(integerType));
+    ClassOrInterfaceType refined = genericForm.substitute(new Substitution(t, tCopy));
+    assertTrue(refined.enclosingType.isGenericForm());
+
+    List<ClassOrInterfaceType> interfaces = refined.getInterfaces();
+    assertEquals(1, interfaces.size());
+    ReferenceType supplierArgument =
+        ((ReferenceArgument) interfaces.get(0).getTypeArguments().get(0)).getReferenceType();
+    assertTrue(TypeVariable.areIdentical(tCopy, supplierArgument));
+
+    ClassOrInterfaceType superclass = refined.getSuperclass();
+    assertNotNull(superclass);
+    ReferenceType listArgument =
+        ((ReferenceArgument) superclass.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(TypeVariable.areIdentical(tCopy, listArgument));
   }
 
   /**
@@ -1964,7 +2041,8 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(wildcardOuter.hasWildcard());
     assertFalse(stringOuter.hasWildcard());
 
-    // Type.forType does not record the type arguments of an enclosing type, so set them directly.
+    // Set the enclosing types directly, to test hasWildcard independently of the owner type that
+    // Type.forType preserves for a reflected member type.
 
     // Outer<?>.Inner and Outer<String>.Inner
     NonParameterizedType wildcardInner = new NonParameterizedType(Outer.Inner.class);

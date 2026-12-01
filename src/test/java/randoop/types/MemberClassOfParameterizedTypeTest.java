@@ -32,6 +32,13 @@ public class MemberClassOfParameterizedTypeTest {
     /** A non-generic member class of a generic class, whose superclass is a member class. */
     class InnerSub extends Inner {}
 
+    /**
+     * A generic member class of a generic class.
+     *
+     * @param <G> the type parameter
+     */
+    class GenericMember<G> {}
+
     /** A non-generic member class of a generic class, which has a generic member class. */
     class Middle {
       /**
@@ -79,6 +86,22 @@ public class MemberClassOfParameterizedTypeTest {
      * @param outer an enclosing instance for the superclass
      */
     Sub(Outer<String> outer) {
+      outer.super();
+    }
+  }
+
+  /**
+   * A generic subclass of a generic member class of a parameterized type.
+   *
+   * @param <X> the type parameter
+   */
+  static class GenericMemberSub<X> extends Outer<String>.GenericMember<Integer> {
+    /**
+     * Creates a GenericMemberSub.
+     *
+     * @param outer an enclosing instance for the superclass
+     */
+    GenericMemberSub(Outer<String> outer) {
       outer.super();
     }
   }
@@ -167,7 +190,7 @@ public class MemberClassOfParameterizedTypeTest {
   public void testEagerBoundOfMemberClassOfParameterizedType() throws NoSuchMethodException {
     ReferenceType inner = returnType("innerType");
     ReferenceType sub = returnType("subType");
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
 
     EagerReferenceBound innerBound = new EagerReferenceBound(inner);
     assertTrue(innerBound.isUpperBound(sub, empty));
@@ -209,7 +232,7 @@ public class MemberClassOfParameterizedTypeTest {
   public void testEagerBoundOfGenericSubclassOfMemberClass() throws NoSuchMethodException {
     ClassOrInterfaceType genericSub = ClassOrInterfaceType.forClass(Sub.class);
     assertTrue(genericSub instanceof GenericClassType);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(new EagerReferenceBound(returnType("innerType")).isUpperBound(genericSub, empty));
     ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
     ClassOrInterfaceType integerInner =
@@ -281,7 +304,7 @@ public class MemberClassOfParameterizedTypeTest {
     ReferenceType sub = returnType("subType");
     ReferenceType wildcardInner = returnType("wildcardInnerType");
     ReferenceType rawSub = NonParameterizedType.forClass(Sub.class);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
 
     EagerReferenceBound wildcardInnerBound = new EagerReferenceBound(wildcardInner);
     assertTrue(wildcardInnerBound.isUpperBound(sub, empty));
@@ -303,7 +326,7 @@ public class MemberClassOfParameterizedTypeTest {
         inner.enclosingType);
 
     ReferenceType integerList = returnType("integerList");
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
 
     assertFalse(new EagerReferenceBound(integerList).isLowerBound(inner, empty));
     assertFalse(new EagerReferenceBound(inner).isUpperBound(integerList, empty));
@@ -331,7 +354,7 @@ public class MemberClassOfParameterizedTypeTest {
     assertFalse(wildcardInner.isSubtypeOfOrEqualTo(inner));
     assertFalse(returnType("integerInnerType").isSubtypeOfOrEqualTo(wildcardInner));
 
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(new EagerReferenceBound(wildcardInner).isUpperBound(inner, empty));
     assertTrue(new EagerReferenceBound(inner).isLowerBound(wildcardInner, empty));
   }
@@ -473,6 +496,32 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
+   * A member class whose enclosing type mentions a copy of the enclosing class's type parameter
+   * with other bounds, as {@code Outer<Tcopy>.GenericMember<G>} with {@code Tcopy extends String},
+   * is not identical to the member class with no enclosing type. A member class whose enclosing
+   * type is the generic form of its class, with the declared bounds, is.
+   */
+  @Test
+  public void testEnclosingTypeWithCopiedTypeParameterIsDistinguishing() {
+    GenericClassType genericMember =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.GenericMember.class);
+    TypeVariable t = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
+    TypeVariable tCopy =
+        t.createCopyWithBounds(
+            t.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.STRING_TYPE));
+
+    ClassOrInterfaceType narrowed = genericMember.substitute(new Substitution(t, tCopy));
+    assertTrue(narrowed.isMemberClass());
+    assertFalse(
+        TypeVariable.areIdentical(narrowed, ((InstantiatedType) narrowed).getGenericClassType()));
+
+    ClassOrInterfaceType unchanged = genericMember.substitute(Substitution.EMPTY);
+    assertTrue(unchanged.isMemberClass());
+    assertTrue(
+        TypeVariable.areIdentical(unchanged, ((InstantiatedType) unchanged).getGenericClassType()));
+  }
+
+  /**
    * The generic form {@code Sub<U>} is within the bound {@code Outer<K>.Inner}, where {@code K
    * extends CharSequence}, because the superclass that {@code Sub} declares, {@code
    * Outer<String>.Inner}, instantiates it.
@@ -484,6 +533,66 @@ public class MemberClassOfParameterizedTypeTest {
     ClassOrInterfaceType boundedOwnerInner =
         genericInner.substitute(new Substitution(genericInner.getTypeParameters(), k));
     ParameterBound bound = new EagerReferenceBound(boundedOwnerInner);
-    assertTrue(bound.isUpperBound(ClassOrInterfaceType.forClass(Sub.class), new Substitution()));
+    assertTrue(bound.isUpperBound(ClassOrInterfaceType.forClass(Sub.class), Substitution.EMPTY));
+  }
+
+  /**
+   * A generic class with a generic member class, used only by {@link
+   * #testGenericFormOfReflectedMemberClassHasEnclosingType}, so that the first conversion of its
+   * member class is the one in that test.
+   *
+   * @param <T> the type parameter
+   */
+  static class FreshOuter<T> {
+    /**
+     * A generic member class of a generic class.
+     *
+     * @param <U> the type parameter
+     */
+    class FreshInner<U> {}
+
+    /**
+     * Never returns normally.
+     *
+     * @return never returns
+     */
+    static FreshOuter<String>.FreshInner<Integer> freshInner() {
+      throw new UnsupportedOperationException();
+    }
+  }
+
+  /**
+   * The generic form of a member class has its enclosing type, even if the member class is first
+   * converted from a reflected parameterized type, here {@code
+   * FreshOuter<String>.FreshInner<Integer>}.
+   */
+  @Test
+  public void testGenericFormOfReflectedMemberClassHasEnclosingType() throws NoSuchMethodException {
+    InstantiatedType reflected =
+        (InstantiatedType)
+            Type.forType(FreshOuter.class.getDeclaredMethod("freshInner").getGenericReturnType());
+    GenericClassType genericInner = reflected.getGenericClassType();
+    assertEquals(ClassOrInterfaceType.forClass(FreshOuter.class), genericInner.getEnclosingType());
+    assertEquals(
+        ClassOrInterfaceType.forClass(FreshOuter.class),
+        genericInner.toInstantiatedType().getEnclosingType());
+    assertEquals(2, genericInner.getTypeParameters().size());
+  }
+
+  /**
+   * The generic form {@code GenericMemberSub<X>} has a substitution that instantiates the generic
+   * form {@code Outer<T>.GenericMember<G>}, from the superclass that {@code GenericMemberSub}
+   * declares, {@code Outer<String>.GenericMember<Integer>}.
+   */
+  @Test
+  public void testGenericFormSubclassOfGenericMemberClass() {
+    ClassOrInterfaceType genericMember = ClassOrInterfaceType.forClass(Outer.GenericMember.class);
+    List<TypeVariable> parameters = genericMember.getTypeParameters();
+    Substitution substitution =
+        ClassOrInterfaceType.forClass(GenericMemberSub.class)
+            .getInstantiatingSubstitution(genericMember);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(parameters.get(0)));
+    assertEquals(ClassOrInterfaceType.forClass(Integer.class), substitution.get(parameters.get(1)));
   }
 }

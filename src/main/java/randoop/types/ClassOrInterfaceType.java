@@ -121,6 +121,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * For example, the result for {@code Outer<String>.Inner} is {@code Outer<String>}. Otherwise,
    * returns null, and the conversion uses the enclosing type of the class declaration.
    *
+   * <p>Unlike {@link ParameterBound#getParameterizedMemberOwnerType}, this returns null for an
+   * owner type in declaration form, such as {@code Outer<T>} where {@code T} is the type parameter
+   * of {@code Outer}, although that owner type mentions type variables.
+   *
    * @param type a parameterized type
    * @return the owner type to use as the enclosing type, or null
    */
@@ -394,6 +398,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * class Inner extends ArrayList<T>} declared in {@code Outer<T>}, would keep the type parameter
    * {@code T} of {@code Outer} rather than the capture of {@code ? extends Number}.
    *
+   * <p>For a {@link GenericClassType}, whose {@link #getSuperclass()} and {@link #getInterfaces()}
+   * are erased, searches the supertypes that its class declares, as {@code
+   * Outer<String>.Inner<Integer>} for {@code class Child<X> extends Outer<String>.Inner<Integer>}.
+   *
    * @param goalType the generic class type
    * @return the instantiated type matching the goal type, or null
    */
@@ -405,9 +413,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         return captured.getMatchingSupertype(goalType);
       }
     }
-    // GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return the generic
-    // forms of the supertypes, which lose type arguments such as those of
-    // Outer<Integer>.GenericInner<String> for a generic class that extends it.
+    // GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return the erased
+    // forms of the supertypes, which are GenericClassTypes, not InstantiatedTypes:  they would
+    // match goalType without supplying its type arguments, and they lose type arguments such as
+    // those of Outer<Integer>.GenericInner<String> for a generic class that extends it.
     GenericClassType genericThis =
         this instanceof GenericClassType ? (GenericClassType) this : null;
     // A supertype that is not an InstantiatedType, such as the raw or generic form of the goal
@@ -416,7 +425,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (goalType.isInterface()) {
       List<ClassOrInterfaceType> interfaces =
           genericThis != null
-              ? genericThis.getInterfaces(new Substitution())
+              ? genericThis.getInterfaces(Substitution.EMPTY)
               : this.getInterfaces();
       for (ClassOrInterfaceType interfaceType : interfaces) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
@@ -440,7 +449,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
 
     ClassOrInterfaceType superclass =
-        genericThis != null ? genericThis.getSuperclass(new Substitution()) : this.getSuperclass();
+        genericThis != null ? genericThis.getSuperclass(Substitution.EMPTY) : this.getSuperclass();
     if (superclass != null
         && !superclass.isObject()
         && goalType.getRuntimeClass().isAssignableFrom(superclass.getRuntimeClass())) {
@@ -517,7 +526,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return null;
     }
 
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     // True if this type or one of its supertypes matches the goal type.  If neither does, then no
     // substitution unifies them.
     boolean matched =
@@ -1054,7 +1063,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (this.isMemberClass()) {
       return enclosingType.getReferenceArgumentSubstitution();
     }
-    return new Substitution();
+    return Substitution.EMPTY;
   }
 
   /**
@@ -1071,7 +1080,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (this.isMemberClass()) {
       return getCapturedEnclosingType(enclosingType).getReferenceArgumentSubstitution();
     }
-    return new Substitution();
+    return Substitution.EMPTY;
   }
 
   /**

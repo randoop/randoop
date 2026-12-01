@@ -130,6 +130,7 @@ public class InstantiatedTypeTest {
         ((ReferenceArgument) superclassArguments.get(0)).getReferenceType();
     assertTrue(superclassArgument instanceof ArrayType);
     assertTrue(((ArrayType) superclassArgument).getComponentType() instanceof CaptureTypeVariable);
+    assertTrue(wildcardOwner.isSubtypeOfOrEqualTo(wildcardSuperclass));
 
     GenericClassType inner =
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.ArrayParentInner.class);

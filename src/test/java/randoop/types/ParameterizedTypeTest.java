@@ -560,7 +560,7 @@ public class ParameterizedTypeTest {
     TypeArgument unbounded = wildcardFieldArgument("unbounded");
     TypeArgument superString = wildcardFieldArgument("superString");
     TypeArgument extendsNumber = wildcardFieldArgument("extendsNumber");
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
 
     // Every wildcard contains itself.
     assertTrue(Subtyping.contains(unbounded, unbounded, substitution));

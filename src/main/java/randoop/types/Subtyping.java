@@ -30,9 +30,6 @@ final class Subtyping {
     throw new Error("Do not instantiate");
   }
 
-  /** A substitution that maps no type variable, so every type variable stands for itself. */
-  private static final Substitution EMPTY_SUBSTITUTION = new Substitution();
-
   /**
    * Returns true if {@code type} is a subtype of, or equal to, {@code otherType}. Every type
    * variable stands for itself.
@@ -42,7 +39,7 @@ final class Subtyping {
    * @return true if {@code type} is a subtype of, or equal to, {@code otherType}
    */
   static boolean isSubtypeOrEqual(ReferenceType type, ReferenceType otherType) {
-    return isSubtypeOrEqual(type, otherType, EMPTY_SUBSTITUTION);
+    return isSubtypeOrEqual(type, otherType, Substitution.EMPTY);
   }
 
   /**
@@ -177,6 +174,16 @@ final class Subtyping {
       ReferenceType lowerBoundType = ((ReferenceBound) lowerBound).getBoundType();
       return !lowerBoundType.equals(JavaTypes.NULL_TYPE)
           && isSubtypeOrEqual(type, lowerBoundType, substitution);
+    }
+    if (otherType instanceof GenericClassType) {
+      // The generic form of a class, such as List<E>, can be represented as a GenericClassType or
+      // as an InstantiatedType.  Compare it as an InstantiatedType, whose type arguments are
+      // compared by containment, as for any other parameterized type.  type.isSubtypeOfOrEqualTo,
+      // below, would treat every parameterized type of the class, such as List<String>, as a
+      // subtype of the generic form; but here, E stands for itself, as any other type variable
+      // that is not an unknown does.  (A GenericClassType that equals otherType is identical to it,
+      // as tested above.)
+      otherType = ((GenericClassType) otherType).toInstantiatedType();
     }
     if (type.isArray() && otherType.isArray()) {
       Type componentType = ((ArrayType) type).getComponentType();

@@ -291,16 +291,17 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
-   * Returns the type substitution of the type arguments of this type for the type variables of the
-   * instantiated class and of the classes that enclose it as a member class, if the type arguments
-   * are reference types. For example, for {@code Outer<String>.Inner<Integer>}, where {@code
-   * Inner<U>} is a member class of {@code Outer<T>}, the result maps {@code T} to {@code String}
-   * and {@code U} to {@code Integer}. If any of those type arguments is a wildcard, then null is
-   * returned.
+   * Returns the substitution that maps each type parameter of the generic class to the
+   * corresponding type argument of this type. If the generic class is a member class, the
+   * substitution also maps each type parameter of each enclosing class to the corresponding type
+   * argument of the enclosing type. For example, for {@code Outer<String>.Inner<Integer>}, where
+   * {@code Inner<U>} is a member class of {@code Outer<T>}, the result maps {@code T} to {@code
+   * String} and {@code U} to {@code Integer}. Returns null if any of those type arguments is a
+   * wildcard.
    *
-   * @return the type substitution of the type arguments of this type for the type variables of the
-   *     instantiated class and its enclosing classes, or null if any of the type arguments is a
-   *     wildcard
+   * @return the substitution from the type parameters of the generic class and of its enclosing
+   *     classes to the type arguments of this type and of its enclosing types, or null if any of
+   *     those type arguments is a wildcard
    */
   public @Nullable Substitution getTypeSubstitution() {
     if (hasWildcardArgument()) {
@@ -443,7 +444,7 @@ public class InstantiatedType extends ParameterizedType {
       return null;
     }
     // The substitution that the enclosing type and the type arguments so far induce.
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     // For a member class, such as Outer<String>.Inner<Integer>, the enclosing type must also be
     // an instantiation.
     if (this.isMemberClass() && otherInstType.isMemberClass()) {

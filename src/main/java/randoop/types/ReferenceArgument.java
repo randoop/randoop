@@ -103,7 +103,7 @@ public final class ReferenceArgument extends TypeArgument {
   public boolean contains(TypeArgument otherArgument) {
     // Every type variable stands for itself:  the empty substitution makes none of them unknown.
     return otherArgument instanceof ReferenceArgument
-        && Subtyping.contains(this, otherArgument, new Substitution());
+        && Subtyping.contains(this, otherArgument, Substitution.EMPTY);
   }
 
   /**

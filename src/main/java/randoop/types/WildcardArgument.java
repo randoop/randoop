@@ -161,7 +161,7 @@ public class WildcardArgument extends TypeArgument {
    */
   private static boolean isSubtypeOfOrEqualTo(ReferenceType type, ReferenceType otherType) {
     return type.isSubtypeOfOrEqualTo(otherType)
-        || Subtyping.isSubtypeOrEqual(type, otherType, new Substitution());
+        || Subtyping.isSubtypeOrEqual(type, otherType, Substitution.EMPTY);
   }
 
   /**
@@ -220,7 +220,7 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public @Nullable Substitution getInstantiatingSubstitution(TypeArgument goalType) {
     if (this.equals(goalType)) {
-      return new Substitution();
+      return Substitution.EMPTY;
     }
 
     if (goalType instanceof WildcardArgument) {

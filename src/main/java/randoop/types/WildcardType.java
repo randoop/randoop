@@ -186,7 +186,7 @@ class WildcardType extends ParameterType {
         ReferenceType boundType = ((ReferenceBound) this.getTypeBound()).getBoundType();
         ReferenceType goalBoundType = ((ReferenceBound) goalWildcard.getTypeBound()).getBoundType();
         if (!goalBoundType.isGeneric()) {
-          return boundType.equals(goalBoundType) ? new Substitution() : null;
+          return boundType.equals(goalBoundType) ? Substitution.EMPTY : null;
         }
         return boundType.getInstantiatingSubstitution(goalBoundType);
       }

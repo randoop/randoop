@@ -158,8 +158,8 @@ public class LazyReferenceBoundTest {
     ParameterBound resolvedBound = t.getResolvedUpperTypeBound();
     assertTrue(resolvedBound instanceof LazyReferenceBound);
     assertTrue(
-        ((LazyReferenceBound) resolvedBound).hasLowerBound(reflectiveBound, new Substitution()));
+        ((LazyReferenceBound) resolvedBound).hasLowerBound(reflectiveBound, Substitution.EMPTY));
     assertTrue(
-        ((LazyReferenceBound) resolvedBound).hasLowerBound(resolvedBound, new Substitution()));
+        ((LazyReferenceBound) resolvedBound).hasLowerBound(resolvedBound, Substitution.EMPTY));
   }
 }

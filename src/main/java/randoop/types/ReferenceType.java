@@ -189,7 +189,7 @@ public abstract class ReferenceType extends Type {
     // map X, which argument matching does.  Copies of a type variable with different bounds are
     // equal, but not identical.
     if (Subtyping.isIdentical(instantiatedType, goalType)) {
-      return new Substitution();
+      return Substitution.EMPTY;
     }
     if (goalType.isVariable()) {
       TypeVariable variable = (TypeVariable) goalType;
