@@ -93,7 +93,7 @@ public class TypeInstantiator {
    * @return an instantiated version of the operation, or null
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
-    return instantiateInContext(operation, new Substitution());
+    return instantiateInContext(operation, Substitution.EMPTY);
   }
 
   /**
@@ -515,7 +515,7 @@ public class TypeInstantiator {
       substitution =
           paramType.isGeneric()
               ? inputType.getInstantiatingSubstitution(paramType)
-              : new Substitution();
+              : Substitution.EMPTY;
     } catch (IllegalArgumentException e) {
       // The input type gives one type variable distinct types, as Map<? extends String, ? extends
       // Integer> does for T in Map<? extends T, ? extends T>.
@@ -1185,7 +1185,7 @@ public class TypeInstantiator {
    * @see #selectSubstitution(List, Substitution)
    */
   private @Nullable Substitution selectSubstitution(List<TypeVariable> typeParameters) {
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     return selectSubstitution(typeParameters, substitution);
   }
 
