@@ -133,6 +133,10 @@ public class MemberClassOfParameterizedTypeTest {
     abstract List<? super Outer<String>.Inner> innerLowerWildcardList();
 
     abstract TwoInterfacesOuter<?>.Both wildcardBoth();
+
+    abstract java.util.function.Supplier<?> wildcardSupplier();
+
+    abstract Comparable<?> wildcardComparable();
   }
 
   /**
@@ -383,23 +387,15 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * The interfaces of a member class of a wildcard-parameterized type use the same capture variable
-   * for the enclosing type's type argument: for {@code TwoInterfacesOuter<?>.Both}, the type
-   * arguments of {@code Supplier<T>} and {@code Comparable<T>} are the same unknown type.
+   * The interfaces of a member class of a wildcard-parameterized type are the upward projections of
+   * its declared interfaces: for {@code TwoInterfacesOuter<?>.Both}, whose class implements {@code
+   * Supplier<T>} and {@code Comparable<T>}, they are {@code Supplier<?>} and {@code Comparable<?>}.
    */
   @Test
-  public void testInterfacesOfMemberOfWildcardOwnerShareCapture() throws NoSuchMethodException {
+  public void testInterfacesOfMemberOfWildcardOwner() throws NoSuchMethodException {
     ClassOrInterfaceType both = (ClassOrInterfaceType) returnType("wildcardBoth");
-    List<ClassOrInterfaceType> interfaces = both.getInterfaces();
-    assertEquals(2, interfaces.size());
-    ReferenceType first =
-        ((ReferenceArgument) ((InstantiatedType) interfaces.get(0)).getTypeArguments().get(0))
-            .getReferenceType();
-    ReferenceType second =
-        ((ReferenceArgument) ((InstantiatedType) interfaces.get(1)).getTypeArguments().get(0))
-            .getReferenceType();
-    assertTrue(first.isCaptureVariable());
-    assertTrue(TypeVariable.areIdentical(first, second));
-    assertEquals(first, second);
+    assertEquals(
+        Arrays.asList(returnType("wildcardSupplier"), returnType("wildcardComparable")),
+        both.getInterfaces());
   }
 }

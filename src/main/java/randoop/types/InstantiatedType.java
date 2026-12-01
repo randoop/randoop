@@ -132,9 +132,9 @@ public class InstantiatedType extends ParameterizedType {
     }
     for (int i = 0; i < convertedTypeList.size(); i++) {
       // Set the bounds only of the capture variables that this conversion created.  A type argument
-      // that is not a wildcard can be a capture variable from an earlier conversion, as when the
-      // enclosing type has a wildcard argument; its bounds are already set, and it may be shared,
-      // so it must not be changed.
+      // that is not a wildcard can be a capture variable from an earlier conversion, as in
+      // Map<?, CAP> or when the enclosing type has a wildcard argument; its bounds are already set,
+      // and it may be shared, so it must not be changed.
       if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
         captureVariable.convert(genericType.getDeclaredTypeParameters().get(i), substitution);
@@ -158,8 +158,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public List<ClassOrInterfaceType> getInterfaces() {
-    Substitution substitution = getSupertypeSubstitution();
-    return genericType.getInterfaces(substitution);
+    return genericType.getInterfaces(getReferenceArgumentSubstitution());
   }
 
   @Override
@@ -222,8 +221,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public ClassOrInterfaceType getSuperclass() {
-    Substitution substitution = getSupertypeSubstitution();
-    return this.getGenericClassType().getSuperclass(substitution);
+    return this.getGenericClassType().getSuperclass(getReferenceArgumentSubstitution());
   }
 
   /**
@@ -249,12 +247,6 @@ public class InstantiatedType extends ParameterizedType {
   @Override
   /*package*/ Substitution getReferenceArgumentSubstitution() {
     return super.getReferenceArgumentSubstitution()
-        .extend(genericType.getDeclaredTypeParameters(), getReferenceArguments());
-  }
-
-  @Override
-  /*package*/ Substitution getSupertypeSubstitution() {
-    return super.getSupertypeSubstitution()
         .extend(genericType.getDeclaredTypeParameters(), getReferenceArguments());
   }
 
@@ -391,7 +383,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public boolean isInstantiationOf(ReferenceType otherType) {
-    if (super.isInstantiationOf(otherType) && !(otherType instanceof InstantiatedType)) {
+    if (!(otherType instanceof InstantiatedType) && super.isInstantiationOf(otherType)) {
       return true;
     }
     // 3 cases:  otherType is InstantiatedType, GenericClassType, or something else.

@@ -1240,7 +1240,15 @@ public class TypeInstantiator {
   private static List<ReferenceType> nonGenericSupertypes(ReferenceType type) {
     List<ReferenceType> result = new ArrayList<>();
     if (type instanceof ClassOrInterfaceType) {
-      for (ClassOrInterfaceType supertype : ((ClassOrInterfaceType) type).getSupertypesStrict()) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      if (classType.hasWildcardArgument()) {
+        // Computing the supertypes of a type with a wildcard argument would substitute the wildcard
+        // for a type parameter, which fails if the type parameter is the component type of an
+        // array type in a supertype, as for `C<T> extends Base<T[]>`.  A supertype that mentions a
+        // capture variable is generic, so it is omitted below.
+        classType = classType.applyCaptureConversion();
+      }
+      for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
         if (!supertype.isGeneric()) {
           result.add(supertype);
         }

@@ -552,8 +552,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
           // Match the goal type against the view as a whole, so that its own type arguments, as
           // well as those of its enclosing type, bind the type variables of the goal type:  for
           // Child extends Outer<Integer>.Parent<String> and Outer<X>.Parent<Y>, Y is bound to
-          // String.  The view is also computed only once, so that both parts of the match use the
-          // same capture variables of any wildcard in the enclosing type of this type.
+          // String.
           return thisView.getInstantiatingSubstitution(goalType);
         }
         if (enclosingGoalType.isGeneric() && thisView != null && thisView.isMemberClass()) {
@@ -1047,23 +1046,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   /*package*/ Substitution getReferenceArgumentSubstitution() {
     if (this.isMemberClass()) {
       return enclosingType.getReferenceArgumentSubstitution();
-    }
-    return new Substitution();
-  }
-
-  /**
-   * Returns the substitution to apply to the declared supertypes of this type's class. It is like
-   * {@link #getReferenceArgumentSubstitution()}, but it maps the type parameters of the enclosing
-   * classes to the type arguments of the capture conversion of the enclosing type, because the
-   * supertypes of a type with wildcard arguments are those of its capture conversion. For example,
-   * for {@code Outer<? extends Number>.Inner}, where {@code Inner} is a member class of {@code
-   * Outer<T>}, the result maps {@code T} to a capture variable whose upper bound is {@code Number}.
-   *
-   * @return the substitution to apply to the declared supertypes of this type's class
-   */
-  /*package*/ Substitution getSupertypeSubstitution() {
-    if (this.isMemberClass()) {
-      return enclosingType.applyCaptureConversion().getReferenceArgumentSubstitution();
     }
     return new Substitution();
   }
