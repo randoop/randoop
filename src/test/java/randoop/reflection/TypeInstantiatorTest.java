@@ -839,6 +839,11 @@ public class TypeInstantiatorTest {
    * each such pair without trying the combinations of candidate types for {@code A} through {@code
    * D}, which are more numerous than the number of partial substitutions that the search checks. So
    * the search always succeeds.
+   *
+   * <p>The search tries the candidate types in a random order, so in most of the attempts below,
+   * the first pair that it tries violates the bound of {@code V}. A search that did not abandon
+   * that pair would check combinations of candidate types for {@code A} through {@code D} until it
+   * reached its limit on checked substitutions, and would return null, which the test rejects.
    */
   @Test
   public void testSearchAbandonsPartialSubstitutionThatViolatesBound() throws Exception {
@@ -1598,6 +1603,46 @@ public class TypeInstantiatorTest {
     <T extends Comparable<U>> List<T> make() {
       return Collections.emptyList();
     }
+
+    /**
+     * Takes a value.
+     *
+     * @param <T> the type of the value
+     * @param t a value
+     */
+    @SuppressWarnings({"UnusedMethod", "PMD.UnusedFormalParameter"})
+    <T extends U> void take(T t) {}
+  }
+
+  /**
+   * Tests that instantiating a method checks the bound of a method type parameter against the
+   * chosen receiver type. For {@code Box<U>.<T extends U> void take(T)}, the type chosen for {@code
+   * T} must be a subtype of the type argument of the receiver type.
+   */
+  @Test
+  public void testReceiverTypeConstrainsMethodTypeParameter() throws NoSuchMethodException {
+    GenericClassType boxType = GenericClassType.forClass(Box.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(boxType.instantiate(JavaTypes.STRING_TYPE), inputTypes);
+    addTypes(INTEGER_TYPE, inputTypes);
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation take =
+        TypedOperation.forMethod(Box.class.getDeclaredMethod("take", Object.class));
+
+    int instantiations = 0;
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(take);
+      if (operation == null) {
+        continue;
+      }
+      instantiations++;
+      ReferenceType receiverArgument = typeArgument(operation.getInputTypes().get(0), 0);
+      ReferenceType argumentType = (ReferenceType) operation.getInputTypes().get(1);
+      assertTrue(
+          "bad instantiation: " + operation, argumentType.isSubtypeOfOrEqualTo(receiverArgument));
+    }
+    assertTrue("no instantiation found", instantiations > 0);
   }
 
   /**
