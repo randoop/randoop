@@ -151,14 +151,16 @@ public class TypeInstantiator {
       if (substitution == null) { // return null if fail to find instantiation
         return null;
       }
-      // The bounds of the type variables of `fixed` can mention type parameters of the declaring
-      // type.
-      if (!fixed.isEmpty()) {
-        if (!fixed.isConsistentWith(substitution)) {
-          return null;
-        }
-        fixed = fixed.extend(substitution);
+      // The type parameters of the declaring type no longer occur in the operation once it is
+      // substituted, but the bounds of type variables can mention them:  the bounds of the type
+      // variables of `fixed`, and of the type variables of the operation, as in
+      // `Box<C>.<T extends C> void take(T)`.  Extend `fixed` even if it is empty, so that those
+      // bounds are checked against the chosen receiver type, and its type arguments are not chosen
+      // again.
+      if (!fixed.isConsistentWith(substitution)) {
+        return null;
       }
+      fixed = fixed.extend(substitution);
       // instantiate type parameters of declaring type
       operation = operation.substitute(substitution);
     }
