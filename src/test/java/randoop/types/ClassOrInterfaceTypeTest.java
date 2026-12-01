@@ -653,7 +653,7 @@ public class ClassOrInterfaceTypeTest {
    *
    * @param <X> the type parameter
    */
-  static class GenericInnerGenericSubclass<X> extends Outer<Integer>.GenericInner<String> {
+  abstract static class GenericInnerGenericSubclass<X> extends Outer<Integer>.GenericInner<String> {
     /**
      * Creates a GenericInnerGenericSubclass.
      *
