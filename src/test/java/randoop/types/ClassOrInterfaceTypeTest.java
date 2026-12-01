@@ -2492,6 +2492,30 @@ public class ClassOrInterfaceTypeTest {
         return 0;
       }
     }
+
+    /**
+     * A generic member class.
+     *
+     * @param <U> the type parameter
+     */
+    class GenericMember<U> {}
+
+    /**
+     * Returns a local class that implements a parameterized interface. The local class is not a
+     * member class, so it is not a member of the raw type {@code RawOwner}.
+     *
+     * @return a local class
+     */
+    static Class<?> localSupplyingClass() {
+      // A local class that implements a parameterized interface.
+      class LocalSupplying implements Supplier<String> {
+        @Override
+        public String get() {
+          return "";
+        }
+      }
+      return LocalSupplying.class;
+    }
   }
 
   /**
@@ -2544,6 +2568,46 @@ public class ClassOrInterfaceTypeTest {
    */
   @SuppressWarnings("rawtypes") // tests a member class of a raw type
   public RawOwner.Supplying rawSupplyingField;
+
+  /** A field whose type is the raw type of a generic member class of a raw type. */
+  @SuppressWarnings("rawtypes") // tests a member class of a raw type
+  public RawOwner.GenericMember rawGenericMemberField;
+
+  /** A field whose type is a generic member class of a parameterized type. */
+  public RawOwner<String>.GenericMember<Integer> stringIntegerMemberField;
+
+  /**
+   * The raw type of a generic member class of a generic class, such as {@code
+   * RawOwner<T>.GenericMember<U>}, is a member of the raw type {@code RawOwner}, whether it comes
+   * from the generic class or from reflection. A parameterized type of the member class is a subtype
+   * of it.
+   */
+  @Test
+  public void rawGenericMemberClassTest() throws NoSuchFieldException {
+    NonParameterizedType fromGenericClass =
+        ((GenericClassType) ClassOrInterfaceType.forClass(RawOwner.GenericMember.class))
+            .getRawtype();
+    ClassOrInterfaceType fromReflection =
+        ClassOrInterfaceType.forType(
+            ClassOrInterfaceTypeTest.class.getField("rawGenericMemberField").getGenericType());
+    assertEquals(fromReflection, fromGenericClass);
+    assertEquals(fromGenericClass, fromReflection);
+    ClassOrInterfaceType stringIntegerMember =
+        ClassOrInterfaceType.forType(
+            ClassOrInterfaceTypeTest.class.getField("stringIntegerMemberField").getGenericType());
+    assertTrue(stringIntegerMember.isSubtypeOfOrEqualTo(fromReflection));
+  }
+
+  /**
+   * A local class in a generic class is not a member class, so it is not raw, and its supertypes
+   * are not erased.
+   */
+  @Test
+  public void localClassOfGenericClassIsNotRawTest() {
+    ClassOrInterfaceType local = ClassOrInterfaceType.forType(RawOwner.localSupplyingClass());
+    assertFalse(local.isRawtype());
+    assertTrue(local.isSubtypeOfOrEqualTo(fieldType("supplierOfWildcard")));
+  }
 
   /**
    * The supertypes of a rawtype are erased (JLS section 4.8), but only along the edges from a

@@ -162,7 +162,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
 
   @Override
   public NonParameterizedType getRawtype() {
-    if (this.isMemberClass()) {
+    // A local or anonymous class is not a member of the raw type of its enclosing class, though
+    // isMemberClass() is true for one that is not in a static context.
+    if (this.isMemberClass() && runtimeType.isMemberClass()) {
       // Special case: non-parameterized member classes can still carry type variables from
       // their enclosing type. Rawifying only the member class is not enough.
       NonParameterizedType rawEnclosingType = enclosingType.getRawtype();
@@ -284,11 +286,13 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * <p>A class that declares type parameters is raw. So is a member class (not a static nested
    * class) of a raw type, such as {@code Inner} in raw {@code Outer}, which {@link #getRawtype()}
    * returns for {@code Outer<T>.Inner} (JLS section 4.8). The supertypes of a raw type are erased.
+   * A local or anonymous class is not a member class, so it is not raw because its enclosing class
+   * is.
    */
   @Override
   public boolean isRawtype() {
     return runtimeType.getTypeParameters().length > 0
-        || (isMemberClass() && enclosingType.isRawtype());
+        || (isMemberClass() && runtimeType.isMemberClass() && enclosingType.isRawtype());
   }
 
   @Override
