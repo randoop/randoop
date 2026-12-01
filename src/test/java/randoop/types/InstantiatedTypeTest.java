@@ -113,23 +113,23 @@ public class InstantiatedTypeTest {
   private Outer<?>.ArrayParentInner<String> wildcardOwnerArrayParentInner;
 
   /**
-   * The superclass of {@code Outer<?>.ArrayParentInner<String>} can be computed without first
-   * applying capture conversion to it: {@code getSuperclass} substitutes the capture of the
-   * enclosing type's wildcard for {@code T} in {@code ArrayParent<T[]>}, giving {@code
-   * ArrayParent<CAP[]>}. The superclass of {@code Outer<String>.ArrayParentInner<Integer>} is
-   * {@code ArrayParent<String[]>}.
+   * The superclass of {@code Outer<?>.ArrayParentInner<String>} can be computed, although the
+   * wildcard cannot be substituted for {@code T} in {@code ArrayParent<T[]>}: it is the upward
+   * projection {@code ArrayParent<? extends Object[]>}. The superclass of {@code
+   * Outer<String>.ArrayParentInner<Integer>} is {@code ArrayParent<String[]>}.
    */
   @Test
   public void superclassOfWildcardOwnerWithArrayTest() throws NoSuchFieldException {
     ClassOrInterfaceType wildcardOwner = ownFieldType("wildcardOwnerArrayParentInner");
     ClassOrInterfaceType wildcardSuperclass = wildcardOwner.getSuperclass();
     assertTrue(wildcardSuperclass.runtimeClassIs(ArrayParent.class));
-    List<TypeArgument> superclassArguments = wildcardSuperclass.getTypeArguments();
-    assertEquals(1, superclassArguments.size());
-    ReferenceType superclassArgument =
-        ((ReferenceArgument) superclassArguments.get(0)).getReferenceType();
-    assertTrue(superclassArgument instanceof ArrayType);
-    assertTrue(((ArrayType) superclassArgument).getComponentType() instanceof CaptureTypeVariable);
+    TypeArgument superclassArgument = wildcardSuperclass.getTypeArguments().get(0);
+    assertTrue(superclassArgument.isWildcard());
+    WildcardType wildcard = ((WildcardArgument) superclassArgument).getWildcardType();
+    assertTrue(wildcard.hasUpperBound());
+    assertEquals(
+        ArrayType.ofComponentType(JavaTypes.OBJECT_TYPE),
+        ReferenceBound.asReferenceType(wildcard.getTypeBound()));
     assertTrue(wildcardOwner.isSubtypeOfOrEqualTo(wildcardSuperclass));
 
     GenericClassType inner =
@@ -141,20 +141,6 @@ public class InstantiatedTypeTest {
     assertEquals(
         arrayParent.instantiate(ArrayType.ofComponentType(JavaTypes.STRING_TYPE)),
         concrete.getSuperclass());
-  }
-
-  /**
-   * The superclass of {@code Outer<?>.ArrayParentInner<String>} is computed from the capture
-   * conversion of the enclosing type {@code Outer<?>}: the type argument of the superclass is an
-   * array of the capture variable.
-   */
-  @Test
-  public void superclassOfWildcardOwnerIsCapturedTest() throws NoSuchFieldException {
-    ClassOrInterfaceType superclass = ownFieldType("wildcardOwnerArrayParentInner").getSuperclass();
-    ReferenceType superclassArgument =
-        ((ReferenceArgument) superclass.getTypeArguments().get(0)).getReferenceType();
-    assertTrue(superclassArgument.isArray());
-    assertTrue(((ArrayType) superclassArgument).getComponentType() instanceof CaptureTypeVariable);
   }
 
   /** A field whose type is a member type with a wildcard whose bound comes from the owner. */
@@ -1015,14 +1001,12 @@ public class InstantiatedTypeTest {
 
   /**
    * Tests the superclass of a member class whose enclosing type has a wildcard argument. The
-   * superclass is computed from the capture conversion of the enclosing type, so it is a subtype of
-   * the upward projection of the declared superclass. The superclass of {@code
-   * ListsOuter<?>.ArrayInner}, where {@code ArrayInner extends ArrayList<T[]>}, is a subtype of
-   * {@code ArrayList<? extends Object[]>}, as for a generic member class such as {@code
-   * ListsOuter<?>.GenericArrayInner<String>}. The superclass of {@code ListsOuter<? extends
-   * Number>.ListInner}, where {@code ListInner extends ArrayList<T>}, is a subtype of {@code
-   * ArrayList<? extends Number>}. The same holds for a lower-bounded wildcard, as in {@code
-   * ListsOuter<? super Integer>.ListInner}, and for a member class of a member class, as in {@code
+   * superclass of {@code ListsOuter<?>.ArrayInner}, where {@code ArrayInner extends
+   * ArrayList<T[]>}, is {@code ArrayList<? extends Object[]>}, as for a generic member class such
+   * as {@code ListsOuter<?>.GenericArrayInner<String>}. The superclass of {@code ListsOuter<?
+   * extends Number>.ListInner}, where {@code ListInner extends ArrayList<T>}, is {@code ArrayList<?
+   * extends Number>}. The same holds for a lower-bounded wildcard, as in {@code ListsOuter<? super
+   * Integer>.ListInner}, and for a member class of a member class, as in {@code
    * ListsOuter<?>.Middle.DeepArrayInner}.
    */
   @Test
@@ -1032,11 +1016,11 @@ public class InstantiatedTypeTest {
         new String[] {
           "wildcardArrayInner", "wildcardGenericArrayInner", "wildcardDeepArrayInner"
         }) {
-      assertSuperclassWithin(fieldName, objectArrayArrayList);
+      assertSuperclass(fieldName, objectArrayArrayList);
     }
-    assertSuperclassWithin("numberListInner", ownFieldType("numberArrayList"));
-    assertSuperclassWithin("superIntegerListInner", ownFieldType("superIntegerArrayList"));
-    assertSuperclassWithin(
+    assertSuperclass("numberListInner", ownFieldType("numberArrayList"));
+    assertSuperclass("superIntegerListInner", ownFieldType("superIntegerArrayList"));
+    assertSuperclass(
         "superIntegerComparatorInner", ownFieldType("superIntegerComparatorArrayList"));
     assertSuperclass("stringArrayInner", ownFieldType("stringArrayArrayList"));
   }
@@ -1046,32 +1030,16 @@ public class InstantiatedTypeTest {
    * parameter that has a declared bound. The superclass of {@code NumberElements<?>}, where {@code
    * NumberElements<X extends Number> extends ArrayList<X>}, is {@code ArrayList<? extends Number>}.
    * The declared bound can mention a type parameter: the superclass of {@code ListsOuter<? extends
-   * Number>.BoundedInner<?>}, where {@code BoundedInner<U extends T> extends ArrayList<U>}, is a
-   * subtype of {@code ArrayList<? extends Number>}.
+   * Number>.BoundedInner<?>}, where {@code BoundedInner<U extends T> extends ArrayList<U>}, is also
+   * {@code ArrayList<? extends Number>}.
    */
   @Test
   public void superclassWithTypeParameterBoundTest() throws NoSuchFieldException {
     assertSuperclass("wildcardNumberElements", ownFieldType("numberArrayList"));
-    assertSuperclassWithin("numberBoundedInner", ownFieldType("numberArrayList"));
-    assertSuperclassWithin(
-        "wildcardComparableArrayInner", ownFieldType("comparableArrayArrayList"));
-    assertSuperclassWithin(
+    assertSuperclass("numberBoundedInner", ownFieldType("numberArrayList"));
+    assertSuperclass("wildcardComparableArrayInner", ownFieldType("comparableArrayArrayList"));
+    assertSuperclass(
         "wildcardArrayComparableArrayInner", ownFieldType("arrayComparableArrayArrayList"));
-  }
-
-  /**
-   * Asserts that the superclass of the type of the given field of this class is a subtype of the
-   * given type, and that the type of the field is too.
-   *
-   * @param fieldName the name of a field of this class
-   * @param supertype an expected supertype of the superclass of the type of the field
-   * @throws NoSuchFieldException if there is no such field
-   */
-  private static void assertSuperclassWithin(String fieldName, ClassOrInterfaceType supertype)
-      throws NoSuchFieldException {
-    ClassOrInterfaceType type = ownFieldType(fieldName);
-    assertTrue(fieldName, type.getSuperclass().isSubtypeOfOrEqualTo(supertype));
-    assertTrue(fieldName, type.isSubtypeOfOrEqualTo(supertype));
   }
 
   /**

@@ -476,34 +476,22 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * this type itself. Returns this type if it is not a member class, or if it is neither an {@link
    * InstantiatedType} nor a {@link NonParameterizedType}.
    *
-   * <p>The capture conversion of the enclosing type is the one that {@link #getSuperclass()} and
-   * {@link #getInterfaces()} use (see {@link #getCapturedEnclosingType(ClassOrInterfaceType)}), so
-   * the supertypes found through the result have the same capture variables as those found through
-   * this type.
-   *
    * @return this type with capture conversion applied to its enclosing type
    */
-  @SuppressWarnings("ReferenceEquality") // test whether capture conversion created a new type
   private ClassOrInterfaceType withCapturedEnclosingType() {
     if (!isMemberClass()) {
       return this;
     }
-    ClassOrInterfaceType capturedEnclosingType = getCapturedEnclosingType(enclosingType);
-    if (capturedEnclosingType == enclosingType) {
-      return this;
-    }
     if (this instanceof NonParameterizedType) {
       // A NonParameterizedType has no type arguments of its own to convert.
-      NonParameterizedType result = new NonParameterizedType(getRuntimeClass());
-      result.enclosingType = capturedEnclosingType;
-      return result;
+      return applyCaptureConversion();
     }
     if (this instanceof InstantiatedType) {
       InstantiatedType instantiatedType = (InstantiatedType) this;
       InstantiatedType result =
           new InstantiatedType(
               instantiatedType.getGenericClassType(), instantiatedType.getTypeArguments());
-      result.enclosingType = capturedEnclosingType;
+      result.enclosingType = enclosingType.applyCaptureConversion();
       return result;
     }
     return this;
@@ -555,19 +543,24 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // A<String>.Base.  The enclosing type of this type, if any, is unrelated to that of the
         // goal type, so match the goal type against the superclass of this type whose class is the
         // goal type's class.  A member class is not an interface, so that superclass exists.
-        // The supertypes of a type with wildcard type arguments of its own are those of its capture
-        // conversion.  Substituting a wildcard into a supertype can create an invalid type:  for
+        // The supertypes to match are those of the capture conversion of a type that has a
+        // wildcard type argument, either of its own or of its enclosing type.  Substituting a
+        // wildcard into a supertype can create an invalid type:  for
         // `class Child<U> extends Owner.Base<U[]>`, the superclass of Child<?> would be an array of
-        // a wildcard.  The wildcards of an enclosing type are already captured by getSuperclass();
-        // see getSupertypeSubstitution().
-        boolean hasOwnWildcardArgument = false;
+        // a wildcard.  And getSuperclass() gives the upward projection of a supertype that
+        // mentions a type parameter of an enclosing class whose type argument is a wildcard:  for
+        // Outer<?>.StringInner, where StringInner extends GenericInner<String>, the superclass is
+        // Outer<?>.GenericInner<String>, which binds nothing to the type variable of the
+        // enclosing goal type Outer<T>, but the superclass of the capture conversion,
+        // Outer<CAP>.GenericInner<String>, binds it to CAP.
+        boolean hasWildcardArgument = isMemberClass() && enclosingType.hasWildcardArgument();
         for (TypeArgument argument : getTypeArguments()) {
           if (argument.isWildcard()) {
-            hasOwnWildcardArgument = true;
+            hasWildcardArgument = true;
           }
         }
         ClassOrInterfaceType supertype =
-            getDeclaredSuperclass(hasOwnWildcardArgument ? applyCaptureConversion() : this);
+            getDeclaredSuperclass(hasWildcardArgument ? applyCaptureConversion() : this);
         while (supertype != null && !supertype.runtimeClassIs(goalClass)) {
           supertype = getDeclaredSuperclass(supertype);
         }
@@ -1068,73 +1061,24 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
   /**
    * Returns the substitution to apply to the declared supertypes of this type's class. It is like
-   * {@link #getReferenceArgumentSubstitution()}, but it maps the type parameters of the enclosing
-   * classes to the type arguments of the capture conversion of the enclosing type, because the
-   * supertypes of a type with wildcard arguments are those of its capture conversion. For example,
-   * for {@code Outer<? extends Number>.Inner}, where {@code Inner} is a member class of {@code
-   * Outer<T>}, the result maps {@code T} to a capture variable whose upper bound is {@code Number}.
+   * {@link #getReferenceArgumentSubstitution()}: it maps the type parameters of this type's class
+   * and of the classes that enclose it to the type arguments of this type and of its enclosing
+   * types. For example, for {@code Outer<Integer>.Inner}, where {@code Inner} is a member class of
+   * {@code Outer<T>}, the result maps {@code T} to {@code Integer}. For {@code Outer<? extends
+   * Number>.Inner}, the result maps {@code T} to the wildcard {@code ? extends Number}.
+   *
+   * <p>Applying the result to a supertype that {@code Class.getGenericSuperclass()} or {@code
+   * Class.getGenericInterfaces()} returns for this type's class, with {@link
+   * GenericClassType#substituteIntoSupertype}, instantiates the uses of those type parameters in
+   * the supertype, including in its enclosing type.
    *
    * @return the substitution to apply to the declared supertypes of this type's class
    */
   /*package*/ Substitution getSupertypeSubstitution() {
     if (this.isMemberClass()) {
-      return getCapturedEnclosingType(enclosingType).getReferenceArgumentSubstitution();
+      return enclosingType.getReferenceArgumentSubstitution();
     }
     return Substitution.EMPTY;
-  }
-
-  /**
-   * The capture conversion of the enclosing type, together with the enclosing type that it was
-   * computed for; null if not yet computed. Use {@link
-   * #getCapturedEnclosingType(ClassOrInterfaceType)} instead of reading this field.
-   */
-  private volatile @Nullable CapturedEnclosingType capturedEnclosingType = null;
-
-  /** The capture conversion of an enclosing type. Immutable, so it can be shared across threads. */
-  private static final class CapturedEnclosingType {
-    /** The enclosing type. */
-    final ClassOrInterfaceType enclosing;
-
-    /** The capture conversion of {@link #enclosing}. */
-    final ClassOrInterfaceType captured;
-
-    /**
-     * Creates a CapturedEnclosingType.
-     *
-     * @param enclosing an enclosing type
-     * @param captured the capture conversion of {@code enclosing}
-     */
-    CapturedEnclosingType(ClassOrInterfaceType enclosing, ClassOrInterfaceType captured) {
-      this.enclosing = enclosing;
-      this.captured = captured;
-    }
-  }
-
-  /**
-   * Returns the capture conversion of the given enclosing type of this type. Each call for the same
-   * enclosing type returns the same result, so that the supertypes of this type that are found
-   * through different paths, such as through the superclass and through an interface, share the
-   * same capture variables and can be recognized as the same type. This holds even if several
-   * threads make the first call concurrently.
-   *
-   * @param enclosing the enclosing type of this type
-   * @return the capture conversion of {@code enclosing}
-   */
-  @SuppressWarnings("ReferenceEquality") // the cached result is for the same enclosing type object
-  private ClassOrInterfaceType getCapturedEnclosingType(ClassOrInterfaceType enclosing) {
-    CapturedEnclosingType cached = capturedEnclosingType;
-    if (cached != null && cached.enclosing == enclosing) {
-      return cached.captured;
-    }
-    synchronized (this) {
-      // Another thread may have published the capture while this one waited.
-      cached = capturedEnclosingType;
-      if (cached == null || cached.enclosing != enclosing) {
-        cached = new CapturedEnclosingType(enclosing, enclosing.applyCaptureConversion());
-        capturedEnclosingType = cached;
-      }
-      return cached.captured;
-    }
   }
 
   @Override

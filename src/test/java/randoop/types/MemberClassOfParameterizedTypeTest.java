@@ -480,19 +480,23 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * The matching supertype of a member class whose enclosing type has a wildcard has the same
-   * capture variables as the supertypes that {@link ClassOrInterfaceType#getInterfaces()} returns.
+   * The matching supertype of a member class whose enclosing type has a wildcard, such as {@code
+   * Comparable<CAP>} for {@code Outer<?>.ComparableInner} where {@code ComparableInner implements
+   * Comparable<T>}, is computed from the capture conversion of the enclosing type. It is a subtype
+   * of the upward projection {@code Comparable<?>} that {@link
+   * ClassOrInterfaceType#getInterfaces()} returns.
    */
   @Test
-  public void testMatchingSupertypeReusesEnclosingCapture() throws NoSuchMethodException {
+  public void testMatchingSupertypeCapturesEnclosingType() throws NoSuchMethodException {
     ClassOrInterfaceType comparableInner =
         (ClassOrInterfaceType) returnType("wildcardComparableInnerType");
     GenericClassType comparable = GenericClassType.forClass(Comparable.class);
     ClassOrInterfaceType fromInterfaces = comparableInner.getInterfaces().get(0);
     InstantiatedType fromMatching = comparableInner.getMatchingSupertype(comparable);
-    assertTrue(fromInterfaces.hasCaptureVariable());
-    assertEquals(fromInterfaces, fromMatching);
-    assertEquals(fromMatching, comparableInner.getMatchingSupertype(comparable));
+    assertFalse(fromInterfaces.hasCaptureVariable());
+    assertTrue(fromMatching.hasCaptureVariable());
+    assertTrue(fromMatching.isSubtypeOfOrEqualTo(fromInterfaces));
+    assertTrue(comparableInner.isSubtypeOfOrEqualTo(fromInterfaces));
   }
 
   /**

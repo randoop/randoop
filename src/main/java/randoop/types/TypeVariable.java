@@ -1066,43 +1066,106 @@ public abstract class TypeVariable extends ParameterType {
       return componentType1.equals(componentType2);
     }
     if (type1 instanceof ClassOrInterfaceType && type2 instanceof ClassOrInterfaceType) {
-      // The same kind of type, as `equals` requires: for example, a GenericClassType is not equal
-      // to an InstantiatedType.
-      if (type1.getClass() != type2.getClass()
-          || !type1.getRuntimeClass().equals(type2.getRuntimeClass())) {
-        return false;
-      }
-    } else if (!type1.equals(type2)) {
+      return areIdentical((ClassOrInterfaceType) type1, (ClassOrInterfaceType) type2);
+    }
+    if (!type1.equals(type2)) {
       return false;
     }
     if (type1 instanceof TypeVariable && type2 instanceof TypeVariable) {
       return ((TypeVariable) type1).isIdenticalTo((TypeVariable) type2);
     }
-    if (type1 instanceof ClassOrInterfaceType && type2 instanceof ClassOrInterfaceType) {
-      return haveIdenticalStructure((ClassOrInterfaceType) type1, (ClassOrInterfaceType) type2);
-    }
     return areIdentical(type1.getTypeParameters(), type2.getTypeParameters());
   }
 
   /**
-   * Returns true if the given class or interface types, which are of the same class, have identical
-   * enclosing types and type arguments, as determined by {@link #areIdentical(ReferenceType,
-   * ReferenceType)}.
+   * Returns the enclosing type of the given type that {@link #areIdentical(ReferenceType,
+   * ReferenceType)} compares, or null if there is none. As in {@link
+   * InstantiatedType#equals(Object)}, an enclosing type of an {@link InstantiatedType} that is the
+   * generic form of its class, as {@code NonGenericOuter} for {@code
+   * NonGenericOuter.Inner<Integer>}, is equivalent to no enclosing type: some constructions of a
+   * type omit such an enclosing type. Unlike in {@link InstantiatedType#equals(Object)}, the
+   * enclosing type must also be structurally identical to the declaration of its class, as
+   * determined by {@link #isIdenticalToDeclaration}. An enclosing type can be equal to the generic
+   * form of its class but contain a copy of a type parameter with other bounds, as {@code Outer<K,
+   * T extends List<String>>} for {@code Outer<K, T extends List<K>>}; such an enclosing type
+   * distinguishes the type.
    *
-   * @param classType1 a class or interface type
-   * @param classType2 a class or interface type of the same class as {@code classType1}
-   * @return true if the enclosing types and type arguments of the types are identical
+   * @param type a class or interface type
+   * @return the enclosing type of {@code type} that distinguishes it, or null
    */
-  private static boolean haveIdenticalStructure(
-      ClassOrInterfaceType classType1, ClassOrInterfaceType classType2) {
-    // Compare the enclosing types by identity, as the type arguments are compared below.
-    // InstantiatedType.equals compares the enclosing types only by `equals`.
-    if (classType1.isMemberClass() != classType2.isMemberClass()) {
+  private static @Nullable ClassOrInterfaceType getComparedEnclosingType(
+      ClassOrInterfaceType type) {
+    if (!type.isMemberClass()) {
+      return null;
+    }
+    if (type instanceof InstantiatedType
+        && type.enclosingType.isGenericForm()
+        && isIdenticalToDeclaration(type.enclosingType)) {
+      return null;
+    }
+    return type.enclosingType;
+  }
+
+  /**
+   * Returns true if the type arguments of the given type, and of its enclosing types, are identical
+   * to those of the declaration of its class, as determined by {@link #areIdentical(TypeArgument,
+   * TypeArgument)}.
+   *
+   * @param type a class or interface type that is the generic form of its class
+   * @return true if the type arguments of {@code type} and its enclosing types are identical to the
+   *     type parameters of their classes
+   */
+  private static boolean isIdenticalToDeclaration(ClassOrInterfaceType type) {
+    List<TypeArgument> arguments = type.getTypeArguments();
+    List<TypeArgument> declaredArguments =
+        ClassOrInterfaceType.forClass(type.getRuntimeClass()).getTypeArguments();
+    if (arguments.size() != declaredArguments.size()) {
       return false;
     }
-    if (classType1.isMemberClass()
-        && classType2.isMemberClass()
-        && !areIdenticalEnclosingTypes(classType1.enclosingType, classType2.enclosingType)) {
+    for (int i = 0; i < arguments.size(); i++) {
+      if (!areIdentical(arguments.get(i), declaredArguments.get(i))) {
+        return false;
+      }
+    }
+    return !type.isMemberClass() || isIdenticalToDeclaration(type.enclosingType);
+  }
+
+  /**
+   * Returns true if the given class or interface types are equal and the type variables in them are
+   * identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
+   *
+   * <p>The generic form of a class can be represented by a {@link GenericClassType} or by an {@link
+   * InstantiatedType} whose type arguments are the class's own type parameters. For example, in
+   * {@code Outer<T>.Middle.Inner<String>}, the enclosing type {@code Outer<T>} of {@code Middle} is
+   * a {@link GenericClassType} if the type comes from reflection, but an {@link InstantiatedType}
+   * if it comes from {@link GenericClassType#instantiate}. {@link NonParameterizedType#equals}
+   * distinguishes these representations in the enclosing type of {@code Middle}, so this method
+   * compares a {@link GenericClassType} as an {@link InstantiatedType}, and compares the enclosing
+   * types of member classes with this method rather than with {@code equals}. It still compares the
+   * bounds of the type variables, so that copies of a type variable with other bounds are not
+   * identical.
+   *
+   * @param type1 a class or interface type
+   * @param type2 a class or interface type
+   * @return true if the types are equal and the type variables in them are identical
+   */
+  private static boolean areIdentical(ClassOrInterfaceType type1, ClassOrInterfaceType type2) {
+    ClassOrInterfaceType classType1 =
+        type1 instanceof GenericClassType ? ((GenericClassType) type1).toInstantiatedType() : type1;
+    ClassOrInterfaceType classType2 =
+        type2 instanceof GenericClassType ? ((GenericClassType) type2).toInstantiatedType() : type2;
+    // For example, raw Outer and Outer<T> are not identical.
+    if (classType1.getClass() != classType2.getClass()
+        || !classType1.getRuntimeClass().equals(classType2.getRuntimeClass())) {
+      return false;
+    }
+    ClassOrInterfaceType enclosing1 = getComparedEnclosingType(classType1);
+    ClassOrInterfaceType enclosing2 = getComparedEnclosingType(classType2);
+    if (enclosing1 == null || enclosing2 == null) {
+      if (enclosing1 != null || enclosing2 != null) {
+        return false;
+      }
+    } else if (!areIdentical(enclosing1, enclosing2)) {
       return false;
     }
     List<TypeArgument> arguments1 = classType1.getTypeArguments();
@@ -1116,31 +1179,6 @@ public abstract class TypeVariable extends ParameterType {
       }
     }
     return true;
-  }
-
-  /**
-   * Returns true if the given enclosing types are identical, as determined by {@link
-   * #areIdentical(ReferenceType, ReferenceType)}. Also returns true if one is the {@link
-   * GenericClassType} of a class and the other is an {@link InstantiatedType} of the same class
-   * whose type arguments are identical to the type parameters of the class. Both represent the
-   * owner type in declaration form, such as {@code Outer<T>} for {@code Outer<T>.Inner<Integer>}:
-   * reflection gives the former, and a substitution converts it to the latter. A copy of {@code T}
-   * with other bounds is not identical to {@code T}, so an owner that contains it differs.
-   *
-   * @param enclosing1 an enclosing type
-   * @param enclosing2 an enclosing type
-   * @return true if the enclosing types are identical
-   */
-  private static boolean areIdenticalEnclosingTypes(
-      ClassOrInterfaceType enclosing1, ClassOrInterfaceType enclosing2) {
-    boolean genericAndInstantiated =
-        (enclosing1 instanceof GenericClassType && enclosing2 instanceof InstantiatedType)
-            || (enclosing1 instanceof InstantiatedType && enclosing2 instanceof GenericClassType);
-    if (genericAndInstantiated) {
-      return enclosing1.getRuntimeClass().equals(enclosing2.getRuntimeClass())
-          && haveIdenticalStructure(enclosing1, enclosing2);
-    }
-    return areIdentical(enclosing1, enclosing2);
   }
 
   /**

@@ -1658,13 +1658,15 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * The supertypes of a member class whose enclosing type has a wildcard argument are those of the
-   * capture conversion of the enclosing type: the superclass of {@code Outer<? extends
-   * Number>.ArraySupertypeInner} is {@code HolderClass<CAP[]>}, where {@code CAP} is a capture
-   * variable.
+   * The supertypes of a member class whose enclosing type has a wildcard argument are upward
+   * projections of the declared supertypes. A type argument that mentions the type parameter of the
+   * enclosing class becomes a wildcard: the superclass of {@code Outer<? extends
+   * Number>.ArraySupertypeInner} is {@code HolderClass<? extends Number[]>}.
    */
   @Test
   public void memberOfWildcardTypeSupertypesTest() throws NoSuchFieldException {
+    ReferenceType numberArray =
+        ArrayType.ofComponentType(ClassOrInterfaceType.forClass(Number.class));
     ClassOrInterfaceType inner =
         ClassOrInterfaceType.forType(
             ClassOrInterfaceTypeTest.class
@@ -1672,34 +1674,32 @@ public class ClassOrInterfaceTypeTest {
                 .getGenericType());
     ClassOrInterfaceType superclass = inner.getSuperclass();
     assertTrue(superclass.runtimeClassIs(HolderClass.class));
-    assertCapturedNumberArrayArgument(superclass);
+    assertEquals(numberArray, onlyTypeArgumentUpperBound(superclass));
     assertTrue(inner.isSubtypeOfOrEqualTo(superclass));
     List<ClassOrInterfaceType> interfaces = inner.getInterfaces();
     assertEquals(1, interfaces.size());
     assertTrue(interfaces.get(0).runtimeClassIs(Comparable.class));
-    assertCapturedNumberArrayArgument(interfaces.get(0));
+    assertEquals(numberArray, onlyTypeArgumentUpperBound(interfaces.get(0)));
     assertTrue(inner.isSubtypeOfOrEqualTo(interfaces.get(0)));
   }
 
   /**
-   * Asserts that the only type argument of the given type is an array whose component type is a
-   * capture variable with upper bound {@code Number}.
+   * Returns the upper bound of the type argument of the given parameterized type, which has exactly
+   * one type argument, a wildcard with an upper bound.
    *
-   * @param type a parameterized type with one type argument
+   * @param type a parameterized type with one type argument, which is a wildcard with an upper
+   *     bound
+   * @return the upper bound of the type argument of {@code type}
    */
-  private static void assertCapturedNumberArrayArgument(ClassOrInterfaceType type) {
-    List<TypeArgument> arguments = ((InstantiatedType) type).getTypeArguments();
-    assertEquals(1, arguments.size());
-    ReferenceType argument = ((ReferenceArgument) arguments.get(0)).getReferenceType();
-    assertTrue(argument instanceof ArrayType);
-    Type component = ((ArrayType) argument).getComponentType();
-    assertTrue(component instanceof CaptureTypeVariable);
-    ParameterBound upperBound = ((CaptureTypeVariable) component).getUpperTypeBound();
-    Substitution empty = Substitution.EMPTY;
-    assertTrue(upperBound.isUpperBound(ReferenceType.forClass(Integer.class), empty));
-    assertTrue(upperBound.isUpperBound(ReferenceType.forClass(Number.class), empty));
-    assertFalse(upperBound.isUpperBound(JavaTypes.STRING_TYPE, empty));
-    assertFalse(upperBound.isUpperBound(JavaTypes.OBJECT_TYPE, empty));
+  private static ReferenceType onlyTypeArgumentUpperBound(ClassOrInterfaceType type) {
+    List<TypeArgument> typeArguments = ((InstantiatedType) type).getTypeArguments();
+    assertEquals(1, typeArguments.size());
+    assertTrue(typeArguments.get(0).isWildcard());
+    WildcardType wildcard = ((WildcardArgument) typeArguments.get(0)).getWildcardType();
+    assertTrue(wildcard.hasUpperBound());
+    ReferenceType bound = ReferenceBound.asReferenceType(wildcard.getTypeBound());
+    assertNotNull(bound);
+    return bound;
   }
 
   /**
@@ -1944,41 +1944,29 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * The supertypes of a member class whose enclosing type has a wildcard argument, such as {@code
-   * Outer<? extends Number>.ListHolderInner}, are not instantiated by the wildcard, but by a
-   * capture variable of the capture conversion of the enclosing type. Their upward projections, in
-   * which a type argument that mentions the type parameter of the enclosing class becomes a
-   * wildcard, are also supertypes.
+   * Outer<? extends Number>.ListHolderInner}, are upward projections of the declared supertypes,
+   * not instantiated by the wildcard. A type argument that mentions the type parameter of the
+   * enclosing class becomes a wildcard.
    */
   @Test
   public void memberOfWildcardTypeSupertypesNotInstantiatedTest() throws NoSuchMethodException {
     // Substituting the wildcard for T in HolderInterface<T[]> would yield an array of a wildcard,
     // which is not a type.
     ClassOrInterfaceType arrayHolderInner = wildcardHolderReturnType("wildcardArrayHolderInner");
-    List<ClassOrInterfaceType> arrayInterfaces = arrayHolderInner.getInterfaces();
-    assertEquals(1, arrayInterfaces.size());
-    assertTrue(arrayInterfaces.get(0).runtimeClassIs(HolderInterface.class));
-    assertCapturedNumberArrayArgument(arrayInterfaces.get(0));
-    assertTrue(
-        arrayHolderInner.isSubtypeOfOrEqualTo(wildcardHolderReturnType("holderOfWildcardArray")));
+    ClassOrInterfaceType holderOfWildcardArray = wildcardHolderReturnType("holderOfWildcardArray");
+    assertEquals(
+        Collections.singletonList(holderOfWildcardArray), arrayHolderInner.getInterfaces());
+    assertTrue(arrayHolderInner.isSubtypeOfOrEqualTo(holderOfWildcardArray));
     assertTrue(arrayHolderInner.getSupertypesInclusive().contains(arrayHolderInner));
 
     // Substituting the wildcard for T in HolderInterface<List<T>> would yield
     // HolderInterface<List<? extends Number>>, which is not a supertype.
     ClassOrInterfaceType listHolderInner = wildcardHolderReturnType("wildcardListHolderInner");
-    List<ClassOrInterfaceType> listInterfaces = listHolderInner.getInterfaces();
-    assertEquals(1, listInterfaces.size());
-    assertTrue(listInterfaces.get(0).runtimeClassIs(HolderInterface.class));
-    ReferenceType listArgument =
-        ((ReferenceArgument) ((InstantiatedType) listInterfaces.get(0)).getTypeArguments().get(0))
-            .getReferenceType();
-    assertTrue(listArgument.runtimeClassIs(List.class));
-    assertTrue(
-        ((ReferenceArgument) ((InstantiatedType) listArgument).getTypeArguments().get(0))
-                .getReferenceType()
-            instanceof CaptureTypeVariable);
-    assertTrue(
-        listHolderInner.isSubtypeOfOrEqualTo(
-            wildcardHolderReturnType("wildcardHolderOfWildcardList")));
+    ClassOrInterfaceType wildcardHolderOfWildcardList =
+        wildcardHolderReturnType("wildcardHolderOfWildcardList");
+    assertEquals(
+        Collections.singletonList(wildcardHolderOfWildcardList), listHolderInner.getInterfaces());
+    assertTrue(listHolderInner.isSubtypeOfOrEqualTo(wildcardHolderOfWildcardList));
     assertFalse(
         listHolderInner.isSubtypeOfOrEqualTo(wildcardHolderReturnType("holderOfWildcardList")));
   }
