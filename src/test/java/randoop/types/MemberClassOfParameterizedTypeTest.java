@@ -335,7 +335,8 @@ public class MemberClassOfParameterizedTypeTest {
 
   /**
    * The generic form {@code Outer<T>.Inner} is a subtype of {@code Outer<? extends B>.Inner} only
-   * if the bound of {@code T} is a subtype of {@code B}.
+   * if the bound of {@code T} is a subtype of {@code B}. The same holds for a member class whose
+   * superclass is {@code Outer<T>.Inner}.
    */
   @Test
   public void testGenericFormMemberClassSubtypeOfBoundedWildcard() throws NoSuchMethodException {
@@ -346,6 +347,19 @@ public class MemberClassOfParameterizedTypeTest {
     assertTrue(
         ClassOrInterfaceType.forClass(NumberOuter.Inner.class)
             .isSubtypeOfOrEqualTo(returnType("numberOuterWildcardInnerType")));
+
+    // The same holds for a member class whose superclass is Outer<T>.Inner:  Outer<T>.InnerSub is
+    // not a subtype of Outer<? extends Number>.Inner, nor is Outer<String>.InnerSub, but
+    // Outer<Integer>.InnerSub is.
+    ClassOrInterfaceType genericInnerSub = ClassOrInterfaceType.forClass(Outer.InnerSub.class);
+    assertFalse(genericInnerSub.isSubtypeOfOrEqualTo(numberWildcardInner));
+    assertFalse(
+        memberOfOuterOfString(Outer.InnerSub.class).isSubtypeOfOrEqualTo(numberWildcardInner));
+    ClassOrInterfaceType integerInnerSub =
+        genericInnerSub.substitute(
+            new Substitution(
+                genericInnerSub.getTypeParameters(), ReferenceType.forClass(Integer.class)));
+    assertTrue(integerInnerSub.isSubtypeOfOrEqualTo(numberWildcardInner));
   }
 
   /**

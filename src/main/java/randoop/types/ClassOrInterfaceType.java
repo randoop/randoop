@@ -850,8 +850,18 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
     for (ClassOrInterfaceType supertype : getSupertypesInclusive()) {
       if (supertype.runtimeClassIs(otherClassType.getRuntimeClass())) {
-        return supertype.isMemberClass()
-            && supertype.enclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
+        if (!supertype.isMemberClass()) {
+          return false;
+        }
+        ClassOrInterfaceType enclosing = supertype.enclosingType;
+        if (enclosing instanceof GenericClassType) {
+          // As in NonParameterizedType.isSubtypeOfOrEqualTo:  GenericClassType.isSubtypeOfOrEqualTo
+          // accepts any instantiation of its class whose type arguments are all wildcards, without
+          // checking the wildcard bounds.  The generic form Outer<T> must contain T in each
+          // wildcard.
+          enclosing = ((GenericClassType) enclosing).toInstantiatedType();
+        }
+        return enclosing.isSubtypeOfOrEqualTo(otherEnclosingType);
       }
     }
     return false;
