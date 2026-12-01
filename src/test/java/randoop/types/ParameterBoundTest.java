@@ -840,6 +840,20 @@ public class ParameterBoundTest {
         new EagerReferenceBound(listType.instantiate(JavaTypes.STRING_TYPE))
             .isLowerBound(lazyGenericListBound, empty));
     assertTrue(lazyGenericListBound.isLowerBound(lazyGenericListBound, empty));
+    // ArrayList<E> is a subtype of the generic form List<E> for every E, where E is the type
+    // parameter of List, but ArrayList<String> is not, nor is the generic form of ArrayList, whose
+    // type parameter is a different type variable.
+    TypeVariable listParameter = listType.getTypeParameters().get(0);
+    assertTrue(
+        new EagerReferenceBound(arrayListType.instantiate(listParameter))
+            .isLowerBound(lazyGenericListBound, empty));
+    assertTrue(
+        new LazyReferenceBound(arrayListType.instantiate(listParameter))
+            .isLowerBound(lazyGenericListBound, empty));
+    assertFalse(
+        new EagerReferenceBound(arrayListType.instantiate(JavaTypes.STRING_TYPE))
+            .isLowerBound(lazyGenericListBound, empty));
+    assertFalse(new LazyReferenceBound(arrayListType).isLowerBound(lazyGenericListBound, empty));
   }
 
   /**

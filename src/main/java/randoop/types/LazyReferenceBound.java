@@ -132,9 +132,10 @@ class LazyReferenceBound extends ReferenceBound {
    * as {@code U} is of {@code T} for {@code U extends T}, as {@code NullType[]} and {@code U[]} are
    * of {@code T[]}, and as {@code ArrayList<T>} is of {@code List<T>}. A type such as {@code
    * List<String>} is not a subtype of {@code List<T>} for every {@code T}, so it is not a lower
-   * bound. A class or interface type other than the type of this bound is not a lower bound of the
-   * generic form of a class, such as {@code List<E>} for the type parameter {@code E} of {@code
-   * List}.
+   * bound. A class or interface type is a lower bound of the generic form of a class, such as
+   * {@code List<E>} for the type parameter {@code E} of {@code List}, only if its supertype of that
+   * class is the generic form itself, as for {@code ArrayList<E>}; see {@link
+   * #hasGenericFormAsSupertype}.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
@@ -155,11 +156,15 @@ class LazyReferenceBound extends ReferenceBound {
     }
     // isSubtypeOfOrEqualTo treats every instantiation of a class as a subtype of the class's
     // generic form, such as `List<String>` of `List<E>`, which does not hold for every type that
-    // instantiates `E`.
+    // instantiates `E`.  It does the same for the supertypes of a type, such as `List<String>` of
+    // `ArrayList<String>`.  So, a class or interface type is a lower bound of a generic form only if
+    // its supertype of the generic form's class is the generic form itself, as `List<E>` is of
+    // `ArrayList<E>`.
     if (lowerType instanceof ClassOrInterfaceType
         && getBoundType() instanceof ClassOrInterfaceType
         && ((ClassOrInterfaceType) getBoundType()).isGenericForm()) {
-      return false;
+      return hasGenericFormAsSupertype(
+          (ClassOrInterfaceType) lowerType, (ClassOrInterfaceType) getBoundType());
     }
     // Subtyping that holds with the type variables standing for themselves holds for every type
     // that instantiates them.  A type variable is a subtype of its upper bound, so `U` is a subtype
@@ -168,5 +173,37 @@ class LazyReferenceBound extends ReferenceBound {
     // reference type, including a type variable.  Likewise, `U[]` is a subtype of `T[]` for
     // `U extends T`, and a declared supertype makes `ArrayList<T>` a subtype of `List<T>`.
     return lowerType.isSubtypeOfOrEqualTo(getBoundType());
+  }
+
+  /**
+   * Returns true if the supertype of {@code type} whose class is the class of {@code genericForm}
+   * is {@code genericForm} itself (see {@link TypeVariable#areIdentical}), as for {@code
+   * ArrayList<E>} and {@code List<E>}, where {@code E} is the type parameter of {@code List}. Then
+   * {@code type} is a subtype of {@code genericForm} whatever types instantiate its type variables.
+   * Returns false for a type of the class of {@code genericForm} other than {@code genericForm}
+   * itself, such as {@code List<String>}, and for a supertype with other type arguments, as for
+   * {@code ArrayList<String>}.
+   *
+   * <p>Conservatively returns false if {@code genericForm} is not a parameterized type, as for a
+   * member class {@code Outer<T>.Inner} that has no type parameters of its own.
+   *
+   * @param type a class or interface type
+   * @param genericForm the generic form of a class (see {@link
+   *     ClassOrInterfaceType#isGenericForm()})
+   * @return true if the supertype of {@code type} of the class of {@code genericForm} is {@code
+   *     genericForm}
+   */
+  private static boolean hasGenericFormAsSupertype(
+      ClassOrInterfaceType type, ClassOrInterfaceType genericForm) {
+    if (TypeVariable.areIdentical(type, genericForm)) {
+      return true;
+    }
+    if (!(genericForm instanceof ParameterizedType)
+        || type.runtimeClassIs(genericForm.getRuntimeClass())) {
+      return false;
+    }
+    InstantiatedType supertype =
+        type.getMatchingSupertype(((ParameterizedType) genericForm).getGenericClassType());
+    return supertype != null && TypeVariable.areIdentical(supertype, genericForm);
   }
 }
