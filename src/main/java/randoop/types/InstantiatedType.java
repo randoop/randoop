@@ -134,7 +134,8 @@ public class InstantiatedType extends ParameterizedType {
       // Set the bounds only of the capture variables that this conversion created.  A type argument
       // that is not a wildcard can be a capture variable from an earlier conversion, as in
       // Map<?, CAP> or when the enclosing type has a wildcard argument; its bounds are already set,
-      // and it may be shared, so it must not be changed.
+      // converting it again would change its bound, and it may be shared, so it must not be
+      // changed.
       if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
         captureVariable.convert(genericType.getDeclaredTypeParameters().get(i), substitution);

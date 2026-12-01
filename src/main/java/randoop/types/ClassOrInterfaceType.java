@@ -879,6 +879,15 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       if (iface.equals(otherInterface)) {
         return true;
       }
+      // An interface of the same class as otherInterface can be a subtype of otherInterface without
+      // being equal to it, as Collection<String> is a subtype of Collection<? extends
+      // CharSequence>.  The call does not recurse back here for an InstantiatedType iface, and for
+      // a NonParameterizedType iface it examines only the strict superinterfaces of iface, which
+      // are of other classes.
+      if (iface.runtimeClassIs(otherInterface.getRuntimeClass())
+          && iface.isSubtypeOfOrEqualTo(otherInterface)) {
+        return true;
+      }
       // TODO: Use iteration rather than recursion, for efficiency?
       if (iface.isSubinterfaceOf(otherInterface)) {
         if (debug) {

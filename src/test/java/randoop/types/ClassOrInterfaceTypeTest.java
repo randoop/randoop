@@ -1128,10 +1128,20 @@ public class ClassOrInterfaceTypeTest {
 
     abstract Holder<List<? extends Number>> holderOfWildcardList();
 
+    abstract Collection<? extends CharSequence> collectionOfExtendsCharSequence();
+
     abstract Holder<? extends Number[]> holderOfWildcardArray();
 
     abstract Holder<? extends List<? extends Number>> wildcardHolderOfWildcardList();
   }
+
+  /** A non-generic class whose superinterfaces include {@code Collection<String>}. */
+  @SuppressWarnings("serial")
+  static class StringList extends ArrayList<String> {}
+
+  /** A non-generic class whose superinterfaces include {@code Collection<Integer>}. */
+  @SuppressWarnings("serial")
+  static class IntegerList extends ArrayList<Integer> {}
 
   /**
    * Returns the Randoop type for the return type of the given method of {@link WildcardHolder}.
@@ -1918,7 +1928,9 @@ public class ClassOrInterfaceTypeTest {
   /**
    * The supertypes of a member class whose enclosing type has a wildcard argument, such as {@code
    * Outer<? extends Number>.ListHolderInner}, are upward projections of the declared supertypes. A
-   * type argument that mentions the type parameter of the enclosing class becomes a wildcard.
+   * type argument that mentions the type parameter of the enclosing class becomes a wildcard: the
+   * superclass of {@code Outer<? extends Number>.ArraySupertypeInner} is {@code HolderClass<?
+   * extends Number[]>}.
    */
   @Test
   public void memberOfWildcardTypeSupertypesTest()
@@ -2577,5 +2589,22 @@ public class ClassOrInterfaceTypeTest {
             WildcardParentFields.class.getDeclaredField("charSequenceParent").getGenericType());
     assertFalse(child.isSubtypeOfOrEqualTo(numberParent));
     assertTrue(child.isSubtypeOfOrEqualTo(charSequenceParent));
+  }
+
+  /**
+   * A non-generic class is a subtype of an interface type whose type arguments contain those of its
+   * superinterface, as {@code StringList} is a subtype of {@code Collection<? extends
+   * CharSequence>} because {@code Collection<String>} is.
+   */
+  @Test
+  public void nonGenericClassInterfaceContainmentTest() throws NoSuchMethodException {
+    ClassOrInterfaceType target = wildcardHolderReturnType("collectionOfExtendsCharSequence");
+    ClassOrInterfaceType stringList = ClassOrInterfaceType.forClass(StringList.class);
+    ClassOrInterfaceType integerList = ClassOrInterfaceType.forClass(IntegerList.class);
+    assertTrue(stringList.isSubtypeOfOrEqualTo(target));
+    assertFalse(integerList.isSubtypeOfOrEqualTo(target));
+    // The superclass gives the same answer.
+    assertTrue(stringList.getSuperclass().isSubtypeOfOrEqualTo(target));
+    assertFalse(integerList.getSuperclass().isSubtypeOfOrEqualTo(target));
   }
 }
