@@ -609,6 +609,22 @@ public class ClassOrInterfaceTypeTest {
     }
   }
 
+  /**
+   * A generic subclass of {@code Outer<Integer>.GenericInner<String>}.
+   *
+   * @param <X> the type parameter
+   */
+  static class GenericInnerGenericSubclass<X> extends Outer<Integer>.GenericInner<String> {
+    /**
+     * Creates a GenericInnerGenericSubclass.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    GenericInnerGenericSubclass(Outer<Integer> outer) {
+      outer.super();
+    }
+  }
+
   /** A class that is not generic, with generic inner classes. */
   static class NonGenericOuter {
     /**
@@ -1381,6 +1397,41 @@ public class ClassOrInterfaceTypeTest {
         ClassOrInterfaceType.forClass(StringInnerSubclass.class).getMatchingSupertype(genericInner);
     assertEquals(
         genericInnerType(JavaTypes.INT_TYPE.toBoxedPrimitive(), JavaTypes.STRING_TYPE), supertype);
+  }
+
+  /**
+   * The supertype of the generic form {@code GenericInnerGenericSubclass<X>} that matches {@code
+   * Outer.GenericInner} is {@code Outer<Integer>.GenericInner<String>}, with its type arguments.
+   * Likewise for an interface of a generic form.
+   */
+  @Test
+  public void genericFormMatchingSupertypeTest() {
+    GenericClassType genericInner =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.GenericInner.class);
+    ClassOrInterfaceType genericSubclass =
+        ClassOrInterfaceType.forClass(GenericInnerGenericSubclass.class);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    assertEquals(
+        genericInnerType(integerType, JavaTypes.STRING_TYPE),
+        genericSubclass.getMatchingSupertype(genericInner));
+
+    Substitution substitution = genericSubclass.getInstantiatingSubstitution(genericInner);
+    assertNotNull(substitution);
+    assertEquals(integerType, substitution.get(genericInner.getTypeParameters().get(0)));
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(genericInner.getTypeParameters().get(1)));
+
+    // The supertype of the generic form Outer<T>.GenericSub<S> that matches HolderInterface is
+    // HolderInterface<T>.
+    GenericClassType holder =
+        (GenericClassType) ClassOrInterfaceType.forClass(HolderInterface.class);
+    ClassOrInterfaceType genericSub = ClassOrInterfaceType.forClass(Outer.GenericSub.class);
+    InstantiatedType holderSupertype = genericSub.getMatchingSupertype(holder);
+    assertNotNull(holderSupertype);
+    assertEquals(
+        Collections.singletonList(
+            TypeArgument.forType(
+                ClassOrInterfaceType.forClass(Outer.class).getTypeParameters().get(0))),
+        holderSupertype.getTypeArguments());
   }
 
   /**
