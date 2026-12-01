@@ -1039,12 +1039,24 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * The supertypes of {@code Outer<?>.NonGenericSupertypeInner} use the same capture variable each
-   * time they are computed, so the type is a subtype of a superclass or interface computed earlier.
+   * The supertypes of {@code Outer<?>.NonGenericSupertypeInner} and of {@code Outer<? extends
+   * Number>.ArraySupertypeInner} use the same capture variable each time they are computed, so each
+   * type is a subtype of a superclass or interface computed earlier.
    */
   @Test
   public void wildcardOwnerSupertypesStableTest() {
-    ClassOrInterfaceType inner = classFieldType("nonGenericSupertypeInnerOfWildcardOuter");
+    checkSupertypesStable(classFieldType("nonGenericSupertypeInnerOfWildcardOuter"));
+    // The supertypes HolderClass<CAP[]> and Comparable<CAP[]> have array type arguments.
+    checkSupertypesStable(classFieldType("arraySupertypeInnerOfWildcardOuter"));
+  }
+
+  /**
+   * Checks that the supertypes of the given type are the same each time they are computed, and that
+   * the type is a subtype of each of them.
+   *
+   * @param inner a member class of {@link Outer} whose superclass is a {@link HolderClass}
+   */
+  private static void checkSupertypesStable(ClassOrInterfaceType inner) {
     ClassOrInterfaceType superclass = inner.getSuperclass();
     assertNotNull(superclass);
     assertTrue(superclass.runtimeClassIs(HolderClass.class));
