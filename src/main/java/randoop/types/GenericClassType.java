@@ -501,13 +501,14 @@ public class GenericClassType extends ParameterizedType {
 
   /**
    * Returns true if one of the given type variables occurs in the given type, as for {@link
-   * #mentionsAny(TypeArgument, Set)}.
+   * #mentionsAny(TypeArgument, Set)}: a type variable that occurs only in the bounds of a type
+   * variable in {@code type} does not occur in {@code type}.
    *
    * @param type a reference type
    * @param variables type variables
    * @return true if one of {@code variables} occurs in {@code type}
    */
-  private static boolean mentionsAny(ReferenceType type, Set<TypeVariable> variables) {
+  public static boolean mentionsAny(ReferenceType type, Set<TypeVariable> variables) {
     if (type instanceof TypeVariable) {
       return variables.contains(type);
     } else if (type instanceof ArrayType) {

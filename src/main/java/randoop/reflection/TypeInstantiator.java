@@ -819,14 +819,24 @@ public class TypeInstantiator {
       if (allMatched) {
         // return types don't have to exist, but do need to have their type parameters instantiated
         Type outputType = operation.getOutputType();
-        // The type variables in the output type, which a generated test names in the declaration of
-        // the variable that holds the result.
-        List<TypeVariable> outputTypeParameters = Collections.emptyList();
+        // The type variables that occur in the output type, which a generated test names in the
+        // declaration of the variable that holds the result.  A type variable that occurs only in
+        // the bounds of such a type variable is not named:  for `<K, R extends Iterable<K>> R
+        // make()`, the test names the type chosen for R, not the one chosen for K.
+        List<TypeVariable> outputTypeParameters = new ArrayList<>();
         if (outputType.isReferenceType()) {
           Type paramType = outputType.substitute(substitution);
           if (paramType.isGeneric()) {
-            outputTypeParameters = ((ReferenceType) paramType).getTypeParameters();
-            typeParameters.addAll(outputTypeParameters);
+            ReferenceType outputReferenceType = (ReferenceType) paramType;
+            // Includes the type variables in bounds, which the substitution must also instantiate.
+            List<TypeVariable> allOutputTypeParameters = outputReferenceType.getTypeParameters();
+            typeParameters.addAll(allOutputTypeParameters);
+            for (TypeVariable variable : allOutputTypeParameters) {
+              if (GenericClassType.mentionsAny(
+                  outputReferenceType, Collections.singleton(variable))) {
+                outputTypeParameters.add(variable);
+              }
+            }
           }
         }
         typeParameters.removeAll(substitution.keySet());
