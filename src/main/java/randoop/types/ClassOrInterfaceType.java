@@ -478,10 +478,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         while (supertype != null && !supertype.runtimeClassIs(goalClass)) {
           supertype = getDeclaredSuperclass(supertype);
         }
-        // For a GenericClassType goal type, the supertype matching below does so, using the declared
-        // supertypes of this type (see getMatchingSupertype), unless the superclass is an
-        // InstantiatedType.  Then match the goal type against the superclass as a whole, so that its own type arguments, as well as those of its enclosing type, bind the
-        // type variables of the goal type:  for Child extends Outer<Integer>.Parent<String> and
+        // For a GenericClassType goal type, the supertype matching below does so, using the
+        // declared supertypes of this type (see getMatchingSupertype), unless the superclass is an
+        // InstantiatedType.  Then match the goal type against the superclass as a whole, so that
+        // its own type arguments, as well as those of its enclosing type, bind the type variables
+        // of the goal type:  for Child extends Outer<Integer>.Parent<String> and
         // Outer<X>.Parent<Y>, Y is bound to String.  The superclass is also computed only once, so
         // that both parts of the match use the same capture variables of any wildcard in the
         // enclosing type of this type.
