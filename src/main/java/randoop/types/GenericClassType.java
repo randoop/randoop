@@ -629,10 +629,10 @@ public class GenericClassType extends ParameterizedType {
         // is unbounded.
         InstantiatedType otherInstantiatedType = (InstantiatedType) otherType;
         List<TypeArgument> otherArguments = otherInstantiatedType.getTypeArguments();
-        List<TypeArgument> arguments = this.getTypeArguments();
-        assert otherArguments.size() == arguments.size();
-        for (int i = 0; i < arguments.size(); i++) {
-          if (!otherArguments.get(i).contains(arguments.get(i))) {
+        List<TypeArgument> thisArguments = this.getTypeArguments();
+        assert otherArguments.size() == thisArguments.size();
+        for (int i = 0; i < thisArguments.size(); i++) {
+          if (!otherArguments.get(i).contains(thisArguments.get(i))) {
             return false;
           }
         }
