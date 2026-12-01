@@ -290,6 +290,120 @@ public class OrderedTypeInstantiationTest {
   }
 
   /**
+   * An ordered set whose constructor takes a comparator of lists of elements, which does not order
+   * the elements.
+   */
+  public static class ListComparatorSet<E> extends TreeSet<E> {
+    private static final long serialVersionUID = 20261130L;
+
+    public ListComparatorSet(java.util.Comparator<? super List<E>> labelOrder) {}
+  }
+
+  /** An ordered set whose constructor takes a sorted map with a wildcard value type. */
+  public static class NumberValueCopySet<K> extends TreeSet<K> {
+    private static final long serialVersionUID = 20261130L;
+
+    public NumberValueCopySet(MySortedMap<? extends Number, K> source) {}
+  }
+
+  /** A sorted map from {@code Integer} to {@code BitSet}, which is not comparable. */
+  public static class IntegerBitSetMap extends MySortedMap<Integer, BitSet> {
+    public IntegerBitSetMap() {
+      super((MyComparator<? super BitSet>) null);
+    }
+  }
+
+  /** A sorted map that declares its type parameters in the opposite order from its superclass. */
+  public static class FlippedSortedMap<K, V> extends MySortedMap<V, K> {
+    public FlippedSortedMap() {
+      super((MyComparator<? super K>) null);
+    }
+  }
+
+  /** A {@code FlippedSortedMap<Thread,String>}, which is a {@code MySortedMap<String,Thread>}. */
+  public static class ThreadStringFlippedMap extends FlippedSortedMap<Thread, String> {}
+
+  /** A generic class with a sorted member class. */
+  public static class Owner<O> {
+    /** A sorted member class, which orders its own type parameter. */
+    public class Source<S> {
+      public java.util.Comparator<? super S> comparator() {
+        return null;
+      }
+    }
+
+    /** An {@code Owner<String>.Source<Thread>}. */
+    public static class StringOwner extends Owner<String> {
+      /** A source of threads, which are not comparable. */
+      public class ThreadSource extends Source<Thread> {}
+    }
+  }
+
+  /** An ordered set whose constructor takes a sorted member type of a generic class. */
+  public static class MemberSourceCopySet<K, V> extends TreeSet<K> {
+    private static final long serialVersionUID = 20261130L;
+
+    public MemberSourceCopySet(Owner<V>.Source<K> source) {}
+  }
+
+  /**
+   * A sorted set that delegates to a {@code TreeSet}, with no comparator constructor, and whose
+   * element type parameter is not its first type parameter.
+   */
+  public static class DelegatingSortedSet<X, E> extends java.util.AbstractSet<E>
+      implements java.util.SortedSet<E> {
+    /** The set to which this delegates. */
+    private final TreeSet<E> delegate = new TreeSet<>();
+
+    public DelegatingSortedSet() {}
+
+    @Override
+    public boolean add(E e) {
+      return delegate.add(e);
+    }
+
+    @Override
+    public java.util.Iterator<E> iterator() {
+      return delegate.iterator();
+    }
+
+    @Override
+    public int size() {
+      return delegate.size();
+    }
+
+    @Override
+    public java.util.Comparator<? super E> comparator() {
+      return delegate.comparator();
+    }
+
+    @Override
+    public java.util.SortedSet<E> subSet(E fromElement, E toElement) {
+      return delegate.subSet(fromElement, toElement);
+    }
+
+    @Override
+    public java.util.SortedSet<E> headSet(E toElement) {
+      return delegate.headSet(toElement);
+    }
+
+    @Override
+    public java.util.SortedSet<E> tailSet(E fromElement) {
+      return delegate.tailSet(fromElement);
+    }
+
+    @Override
+    public E first() {
+      return delegate.first();
+    }
+
+    @Override
+    public E last() {
+      return delegate.last();
+    }
+  }
+
+  /**
    * Returns the given classes and their supertypes.
    *
    * @param classes classes
@@ -709,6 +823,107 @@ public class OrderedTypeInstantiationTest {
     for (List<Type> typeArguments : instantiations) {
       assertEquals(ReferenceType.forClass(Integer.class), typeArguments.get(0));
     }
+  }
+
+  /**
+   * A comparator whose type argument merely contains the ordered type parameter, such as {@code
+   * Comparator<? super List<E>>}, does not order it, so the element type is comparable.
+   */
+  @Test
+  public void testComparatorOfContainingTypeIsNotOrdering() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(
+            ListComparatorSet.class.getConstructor(java.util.Comparator.class));
+    List<List<Type>> instantiations =
+        instantiatedTypeArguments(
+            constructor, typesFor(String.class, Thread.class, ObjectComparator.class));
+    assertTrue("no instantiation of " + constructor, !instantiations.isEmpty());
+    for (List<Type> typeArguments : instantiations) {
+      assertEquals(JavaTypes.STRING_TYPE, typeArguments.get(0));
+    }
+  }
+
+  /**
+   * An ordering input type supplies the ordered type argument only if it matches a wildcard type
+   * argument of the formal parameter type: {@code MySortedMap<String,Thread>} is not a {@code
+   * MySortedMap<? extends Number,Thread>}, but {@code MySortedMap<Integer,BitSet>} is a {@code
+   * MySortedMap<? extends Number,BitSet>}.
+   */
+  @Test
+  public void testOrderingInputMatchesWildcardTypeArgument() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(NumberValueCopySet.class.getConstructor(MySortedMap.class));
+    List<List<Type>> instantiations =
+        instantiatedTypeArguments(
+            constructor, typesFor(String.class, StringThreadMap.class, IntegerBitSetMap.class));
+    assertTrue("no instantiation of " + constructor, !instantiations.isEmpty());
+    ReferenceType bitSetType = ReferenceType.forClass(BitSet.class);
+    boolean bitSetElement = false;
+    for (List<Type> typeArguments : instantiations) {
+      Type elementType = typeArguments.get(0);
+      if (elementType.equals(bitSetType)) {
+        bitSetElement = true;
+      } else {
+        assertEquals(JavaTypes.STRING_TYPE, elementType);
+      }
+    }
+    assertTrue("IntegerBitSetMap never supplied the element type", bitSetElement);
+  }
+
+  /**
+   * An ordering input type whose class declares its type parameters in a different order than the
+   * class of the formal parameter type supplies the type arguments of its supertype: {@code
+   * FlippedSortedMap<Thread,String>} is a {@code MySortedMap<String,Thread>}.
+   */
+  @Test
+  public void testOrderingInputSubclassWithReorderedTypeParameters() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(CopyingSortedMap.class.getConstructor(MySortedMap.class));
+    List<List<Type>> instantiations =
+        instantiatedTypeArguments(
+            constructor, typesFor(String.class, ThreadStringFlippedMap.class));
+    assertTrue("no instantiation of " + constructor, !instantiations.isEmpty());
+    for (List<Type> typeArguments : instantiations) {
+      // CopyingSortedMap<V,K>
+      assertEquals(typeArguments.toString(), JavaTypes.STRING_TYPE, typeArguments.get(0));
+      assertEquals(
+          typeArguments.toString(), ReferenceType.forClass(Thread.class), typeArguments.get(1));
+    }
+  }
+
+  /**
+   * An ordering input type of a member type of a generic class also supplies the type arguments of
+   * its enclosing type: {@code Owner<String>.Source<Thread>} supplies {@code Thread} for {@code K}
+   * and {@code String} for {@code V} in {@code Owner<V>.Source<K>}.
+   */
+  @Test
+  public void testOrderingInputBindsEnclosingTypeArgument() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(MemberSourceCopySet.class.getConstructor(Owner.Source.class));
+    Set<Type> inputTypes =
+        typesFor(String.class, BitSet.class, Thread.class, Owner.StringOwner.ThreadSource.class);
+    ReferenceType threadType = ReferenceType.forClass(Thread.class);
+    boolean threadElement = false;
+    for (List<Type> typeArguments : instantiatedTypeArguments(constructor, inputTypes)) {
+      // Thread is not comparable, so it can be the element type only if the source supplied it.
+      if (typeArguments.get(0).equals(threadType)) {
+        threadElement = true;
+        assertEquals(typeArguments.toString(), JavaTypes.STRING_TYPE, typeArguments.get(1));
+      }
+    }
+    assertTrue("no instantiation of " + constructor + " with element type Thread", threadElement);
+  }
+
+  /**
+   * A class that implements {@code SortedSet} but has no comparator constructor orders its element
+   * type naturally, even if the element type is not its first type parameter.
+   */
+  @Test
+  public void testSortedSetWithoutComparatorConstructor() throws NoSuchMethodException {
+    checkOrderedTypeArgument(
+        TypedOperation.forConstructor(DelegatingSortedSet.class.getConstructor()),
+        1,
+        JavaTypes.STRING_TYPE);
   }
 
   /** A constructor whose unordered type parameter is already instantiated can be instantiated. */

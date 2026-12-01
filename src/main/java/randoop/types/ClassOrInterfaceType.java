@@ -207,6 +207,16 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
+   * Returns the enclosing type of this type, or null if this type is not nested. For example, the
+   * enclosing type of {@code Outer<String>.Inner<Integer>} is {@code Outer<String>}.
+   *
+   * @return the enclosing type of this type, or null
+   */
+  public @Nullable ClassOrInterfaceType getEnclosingType() {
+    return enclosingType;
+  }
+
+  /**
    * Returns the result of applying the given substitution to the enclosing type of this type, if
    * this type is a member class. Otherwise, returns the enclosing type of this type, which is null
    * if this type is not nested. The result is the enclosing type itself if the substitution changes

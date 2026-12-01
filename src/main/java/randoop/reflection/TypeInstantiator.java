@@ -337,7 +337,9 @@ public class TypeInstantiator {
    * formal parameter is a comparator for it (see {@link #isComparatorInterface}), in the class or
    * in a generic superclass. If a generic superclass orders a type parameter of the class, that
    * type parameter takes precedence. Examples are the {@code E} in {@code TreeSet<E>} and the
-   * {@code K} in {@code TreeMap<K,V>}.
+   * {@code K} in {@code TreeMap<K,V>}. If there is no such constructor, a type parameter that a
+   * method {@code comparator()} compares (see {@link #comparatorMethodTypeParameterIndex}) is
+   * ordered, as in a class that implements {@code SortedSet<E>}.
    *
    * @param c a class
    * @return the index of the ordered type parameter of {@code c}, or -1
@@ -391,7 +393,10 @@ public class TypeInstantiator {
         return index;
       }
     }
-    return -1;
+    // A class with no comparator constructor can still keep values in order, as does a class that
+    // implements SortedSet<E> by delegating to a TreeSet<E>.  Such a class uses the natural
+    // ordering.
+    return comparatorMethodTypeParameterIndex(c);
   }
 
   /**
@@ -477,6 +482,29 @@ public class TypeInstantiator {
       return -1;
     }
     Class<?> c = type.getRuntimeClass();
+    int index = comparatorMethodTypeParameterIndex(c);
+    if (index != -1) {
+      return index;
+    }
+    // Use the constructors to determine the ordered type parameter.
+    return orderedTypeParameterIndex(c);
+  }
+
+  /**
+   * If the given class has a method {@code comparator()} that returns a comparator interface for
+   * one of its type parameters, returns the index of that type parameter; otherwise returns -1. The
+   * method may be inherited, as {@code NavigableSet<E>} inherits it from {@code SortedSet<E>}; the
+   * type parameter is found through the supertypes, even if the class declares its type parameters
+   * in a different order than the class that declares the method.
+   *
+   * @param c a class
+   * @return the index of the type parameter of {@code c} that its {@code comparator()} method
+   *     compares, or -1
+   */
+  private static int comparatorMethodTypeParameterIndex(Class<?> c) {
+    if (c.getTypeParameters().length == 0) {
+      return -1;
+    }
     Method comparator;
     try {
       comparator = c.getMethod("comparator");
@@ -493,14 +521,10 @@ public class TypeInstantiator {
     int declaringIndex =
         comparedTypeParameterIndex(
             comparator.getGenericReturnType(), Arrays.asList(declaringClass.getTypeParameters()));
-    if (declaringIndex != -1) {
-      int index = typeParameterIndexInSubtype(c, declaringClass, declaringIndex);
-      if (index != -1) {
-        return index;
-      }
+    if (declaringIndex == -1) {
+      return -1;
     }
-    // Use the constructors to determine the ordered type parameter.
-    return orderedTypeParameterIndex(c);
+    return typeParameterIndexInSubtype(c, declaringClass, declaringIndex);
   }
 
   /**
@@ -732,7 +756,8 @@ public class TypeInstantiator {
   /**
    * Returns true if the given type argument, which is the type argument that a comparator or sorted
    * collection orders, is the given type variable or a wildcard bounded by it, such as {@code ?
-   * super T}.
+   * super T}. A wildcard whose bound merely contains the type variable, such as {@code ? super
+   * List<T>}, does not order values of {@code T}.
    *
    * @param argument a type argument
    * @param variable a type variable
@@ -743,8 +768,12 @@ public class TypeInstantiator {
     if (argument instanceof ReferenceArgument) {
       return ((ReferenceArgument) argument).getReferenceType().equals(variable);
     }
-    return argument.isWildcard()
-        && argument.getTypeParameters().equals(Collections.singletonList(variable));
+    if (!(argument instanceof WildcardArgument)) {
+      return false;
+    }
+    ParameterBound bound = ((WildcardArgument) argument).getTypeBound();
+    return bound instanceof ReferenceBound
+        && ((ReferenceBound) bound).getBoundType().equals(variable);
   }
 
   /**
@@ -755,9 +784,15 @@ public class TypeInstantiator {
    * Copy(SortedMap<K,V> map)} and an input type {@code SortedMap<Thread,String>}, the substitution
    * maps {@code K} to {@code Thread} and {@code V} to {@code String}.
    *
+   * <p>An input type can be a subtype of the generic class of the formal parameter type, such as a
+   * {@code Reversed<V,K>} that implements {@code SortedMap<K,V>}. Its type arguments are read from
+   * its supertype of that generic class.
+   *
    * <p>The result is completed to all of {@code classTypeParameters} (see {@link
-   * #completeSubstitution}). If an input type yields a substitution that cannot be completed, this
-   * tries the other input types.
+   * #completeSubstitution}). The chosen input type must be assignable to the formal parameter type
+   * that the completed substitution yields, unless that type still contains type variables, such as
+   * those of the constructor, which are chosen later. If an input type yields no such substitution,
+   * this tries the other input types.
    *
    * @param formal a formal parameter type that orders one of its type arguments, such as {@code
    *     Comparator<? super T>}, {@code SortedSet<T>}, or {@code SortedMap<T,V>}
@@ -776,16 +811,33 @@ public class TypeInstantiator {
         new ArrayList<>(matchingInputTypes(formal.getGenericClassType()).keySet());
     while (!untried.isEmpty()) {
       ReferenceType candidate = untried.remove(Randomness.nextRandomInt(untried.size()));
+      if (!(candidate instanceof ClassOrInterfaceType)) {
+        continue;
+      }
+      // The candidate as an instance of the generic class of `formal`; the candidate itself if it
+      // is one.
+      InstantiatedType projected =
+          ((ClassOrInterfaceType) candidate).getMatchingSupertype(formal.getGenericClassType());
+      if (projected == null) {
+        continue;
+      }
       for (ReferenceType orderedType :
-          orderedTypeChoices(formal, candidate, searchIndex, typeParameter)) {
+          orderedTypeChoices(formal, projected, searchIndex, typeParameter)) {
         Substitution result =
             orderingSubstitution(
-                formal, candidate, searchIndex, typeParameter, orderedType, classTypeParameters);
-        if (result != null) {
-          Substitution completed = completeSubstitution(result, classTypeParameters);
-          if (completed != null) {
-            return completed;
-          }
+                formal, projected, searchIndex, typeParameter, orderedType, classTypeParameters);
+        if (result == null) {
+          continue;
+        }
+        Substitution completed = completeSubstitution(result, classTypeParameters);
+        if (completed == null) {
+          continue;
+        }
+        // orderingSubstitution does not check every type argument, such as a wildcard type
+        // argument of `formal`, as in SortedMap<K, ? extends Number>.
+        Type completedFormal = formal.substitute(completed);
+        if (completedFormal.isGeneric() || completedFormal.isAssignableFrom(candidate)) {
+          return completed;
         }
       }
     }
@@ -806,7 +858,8 @@ public class TypeInstantiator {
    * type argument does not satisfy.
    *
    * @param formal a formal parameter type that orders one of its type arguments
-   * @param inputType an input type that instantiates the generic class of {@code formal}
+   * @param inputType an input type, as an instance of the generic class of {@code formal}; that is,
+   *     its supertype of that generic class
    * @param searchIndex the index of the type argument of {@code formal} that it orders
    * @param typeParameter the ordered type parameter {@code T}
    * @return the types to try for {@code typeParameter}; empty if {@code inputType} cannot supply
@@ -814,13 +867,10 @@ public class TypeInstantiator {
    */
   private List<ReferenceType> orderedTypeChoices(
       ParameterizedType formal,
-      ReferenceType inputType,
+      InstantiatedType inputType,
       int searchIndex,
       TypeVariable typeParameter) {
-    if (!(inputType instanceof InstantiatedType)) {
-      return new ArrayList<>();
-    }
-    TypeArgument inputArgument = ((InstantiatedType) inputType).getTypeArguments().get(searchIndex);
+    TypeArgument inputArgument = inputType.getTypeArguments().get(searchIndex);
     if (!(inputArgument instanceof ReferenceArgument)) {
       return new ArrayList<>();
     }
@@ -848,8 +898,13 @@ public class TypeInstantiator {
    * type, which orders the given type parameter; or null if there is none. This is a helper for
    * {@link #selectSubstitutionForOrderedType}, whose documentation describes the substitution.
    *
+   * <p>If {@code formal} is a member type of a generic type, such as {@code Owner<V>.Source<K>},
+   * then the enclosing type of {@code inputType}, such as {@code Owner<String>}, also binds type
+   * variables, such as {@code V}.
+   *
    * @param formal a formal parameter type that orders one of its type arguments
-   * @param inputType an input type that instantiates the generic class of {@code formal}
+   * @param inputType an input type, as an instance of the generic class of {@code formal}; that is,
+   *     its supertype of that generic class
    * @param searchIndex the index of the type argument of {@code formal} that it orders
    * @param typeParameter the type parameter to create an instantiation for
    * @param orderedType the type to bind {@code typeParameter} to; one of the {@link
@@ -861,17 +916,28 @@ public class TypeInstantiator {
   @SuppressWarnings("nullness:argument") // `result` binds each of its keys
   private @Nullable Substitution orderingSubstitution(
       ParameterizedType formal,
-      ReferenceType inputType,
+      InstantiatedType inputType,
       int searchIndex,
       TypeVariable typeParameter,
       ReferenceType orderedType,
       List<TypeVariable> classTypeParameters) {
-    if (!(inputType instanceof InstantiatedType)) {
-      return null;
-    }
-    List<TypeArgument> inputArguments = ((InstantiatedType) inputType).getTypeArguments();
-    List<TypeArgument> formalArguments = formal.getTypeArguments();
     Substitution result = new Substitution();
+    // The enclosing type of a member type, such as Owner<V> in Owner<V>.Source<K>, binds type
+    // variables as the enclosing type of the input type instantiates it.
+    ClassOrInterfaceType formalOwner = formal.getEnclosingType();
+    if (formal.isMemberClass() && formalOwner != null && formalOwner.isGeneric()) {
+      ClassOrInterfaceType inputOwner = inputType.getEnclosingType();
+      if (!inputType.isMemberClass() || inputOwner == null) {
+        return null;
+      }
+      Substitution ownerBindings = inputOwner.getInstantiatingSubstitution(formalOwner);
+      if (ownerBindings == null) {
+        return null;
+      }
+      result = ownerBindings;
+    }
+    List<TypeArgument> inputArguments = inputType.getTypeArguments();
+    List<TypeArgument> formalArguments = formal.getTypeArguments();
     for (int i = 0; i < formalArguments.size(); i++) {
       TypeArgument inputArgument = inputArguments.get(i);
       if (!(inputArgument instanceof ReferenceArgument)) {
@@ -932,7 +998,9 @@ public class TypeInstantiator {
     // the loop above skips.  For example, for a formal parameter type SortedMap<K,String>, the
     // input type SortedMap<Thread,UUID> binds K to Thread, but it is not a
     // SortedMap<Thread,String>.  A type argument that is not a wildcard must be the same type in
-    // both.  (This does not check a wildcard type argument of the formal parameter type.)
+    // both.  (This does not check a wildcard type argument of the formal parameter type;
+    // selectSubstitutionForOrderedType checks the whole formal parameter type once the
+    // substitution is complete.)
     for (int i = 0; i < formalArguments.size(); i++) {
       TypeArgument formalArgument = formalArguments.get(i);
       if (i == searchIndex || !(formalArgument instanceof ReferenceArgument)) {
