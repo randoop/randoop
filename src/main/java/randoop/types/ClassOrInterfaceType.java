@@ -846,6 +846,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    *
    * @return the substitution to apply to the declared supertypes of this type's class
    */
+  @SuppressWarnings("ReferenceEquality") // detects reassignment of enclosingType
   /*package*/ Substitution getSupertypeSubstitution() {
     if (this.isMemberClass()) {
       ClassOrInterfaceType enclosing = enclosingType;
