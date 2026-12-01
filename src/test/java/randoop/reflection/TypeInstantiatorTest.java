@@ -969,9 +969,9 @@ public class TypeInstantiatorTest {
   private static List<? extends Integer> integers;
 
   /**
-   * Tests that {@link TypeInstantiator#extendingSubstitutions} returns the empty list, not a
-   * list that contains null, when a capture variable has no candidate types. The capture variable
-   * of {@code List<? extends Integer>} has no candidates when {@code Integer} is not an input type.
+   * Tests that {@link TypeInstantiator#extendingSubstitutions} returns the empty list, not a list
+   * that contains null, when a capture variable has no candidate types. The capture variable of
+   * {@code List<? extends Integer>} has no candidates when {@code Integer} is not an input type.
    */
   @Test
   public void testCaptureVariableWithoutCandidates() throws NoSuchFieldException {
