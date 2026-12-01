@@ -987,10 +987,9 @@ public class TypeInstantiator {
    * and trying each one's candidate types in a random order that favors comparable types (see
    * {@link CandidateChooser}). It checks the bounds of each type variable as soon as every type
    * variable in those bounds, and the type variable itself, is instantiated. Thus, it abandons a
-   * partial substitution as soon as the partial substitution violates some bound, rather than
-   * extending it to every combination of the remaining candidate types. For example, for {@code <K,
-   * V extends K>}, once the search chooses {@code Integer} for {@code K}, it rejects each candidate
-   * type for {@code V} that is not a subtype of {@code Integer}.
+   * partial substitution as soon as the partial substitution violates some bound. For example, for
+   * {@code <K, V extends K>}, once the search chooses {@code Integer} for {@code K}, it rejects
+   * each candidate type for {@code V} that is not a subtype of {@code Integer}.
    *
    * <p>If there are at most {@link #MAX_CHECKED_SUBSTITUTIONS} combinations of candidate types, the
    * search is exhaustive: it returns null only if no combination satisfies the bounds. Otherwise,
@@ -1122,7 +1121,7 @@ public class TypeInstantiator {
       TypeVariable parameter = parameters.get(index);
       CandidateChooser untried = new CandidateChooser(candidates.get(index));
       while (!untried.isEmpty() && remainingChecks > 0) {
-        ReferenceType candidate = untried.removeNext();
+        ReferenceType candidate = untried.removeRandom();
         remainingChecks--;
         Substitution extended = substitution.extend(new Substitution(parameter, candidate));
         if (satisfiesBounds(checkAfter.get(index), extended)) {
@@ -1343,19 +1342,19 @@ public class TypeInstantiator {
             parameter);
         return null;
       }
-      selectedTypes.add(new CandidateChooser(candidates).removeNext());
+      selectedTypes.add(new CandidateChooser(candidates).removeRandom());
     }
     return substitution.extend(parameters, selectedTypes);
   }
 
   /**
-   * The probability that {@link CandidateChooser#removeNext()} chooses among the comparable
+   * The probability that {@link CandidateChooser#removeRandom()} chooses among the comparable
    * candidates, rather than among all the candidates.
    */
   private static final double COMPARABLE_PROBABILITY = 0.5;
 
   /**
-   * Candidate types to instantiate a type variable, from which {@link #removeNext()} chooses and
+   * Candidate types to instantiate a type variable, from which {@link #removeRandom()} chooses and
    * removes one at a time. The choice favors comparable types (see {@link #isComparable}), because
    * many generic classes and methods, such as {@code TreeMap} and {@code Collections.sort}, can do
    * useful work only on values of such types.
@@ -1408,9 +1407,9 @@ public class TypeInstantiator {
      *
      * @return the chosen candidate
      */
-    ReferenceType removeNext() {
+    ReferenceType removeRandom() {
       int index;
-      if (Randomness.weightedCoinFlip(COMPARABLE_PROBABILITY) && !comparable.isEmpty()) {
+      if (!comparable.isEmpty() && Randomness.weightedCoinFlip(COMPARABLE_PROBABILITY)) {
         index = Randomness.nextRandomInt(comparable.size());
       } else {
         index = Randomness.nextRandomInt(comparable.size() + notComparable.size());
