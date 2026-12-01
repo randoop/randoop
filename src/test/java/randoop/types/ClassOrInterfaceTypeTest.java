@@ -2679,8 +2679,8 @@ public class ClassOrInterfaceTypeTest {
   /**
    * The raw type of a generic member class of a generic class, such as {@code
    * RawOwner<T>.GenericMember<U>}, is a member of the raw type {@code RawOwner}, whether it comes
-   * from the generic class or from reflection. A parameterized type of the member class is a subtype
-   * of it.
+   * from the generic class or from reflection. A parameterized type of the member class is a
+   * subtype of it.
    */
   @Test
   public void rawGenericMemberClassTest() throws NoSuchFieldException {
