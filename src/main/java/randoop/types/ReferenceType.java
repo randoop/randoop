@@ -186,7 +186,7 @@ public abstract class ReferenceType extends Type {
       ReferenceType instantiatedType, ReferenceType goalType) {
     // Copies of a type variable with different bounds are equal, but not identical.
     if (Subtyping.isIdentical(instantiatedType, goalType)) {
-      return new Substitution();
+      return Substitution.EMPTY;
     }
     if (goalType.isVariable()) {
       TypeVariable variable = (TypeVariable) goalType;

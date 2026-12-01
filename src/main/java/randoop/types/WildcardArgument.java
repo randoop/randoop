@@ -120,10 +120,10 @@ public class WildcardArgument extends TypeArgument {
     if (argumentType.hasUpperBound()) {
       return boundType.isObject()
           || otherType.isSubtypeOfOrEqualTo(boundType)
-          || Subtyping.isSubtypeOrEqual(otherType, boundType, new Substitution());
+          || Subtyping.isSubtypeOrEqual(otherType, boundType, Substitution.EMPTY);
     } else {
       return boundType.isSubtypeOfOrEqualTo(otherType)
-          || Subtyping.isSubtypeOrEqual(boundType, otherType, new Substitution());
+          || Subtyping.isSubtypeOrEqual(boundType, otherType, Substitution.EMPTY);
     }
   }
 
@@ -183,7 +183,7 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public @Nullable Substitution getInstantiatingSubstitution(TypeArgument goalType) {
     if (this.equals(goalType)) {
-      return new Substitution();
+      return Substitution.EMPTY;
     }
 
     if (goalType instanceof WildcardArgument) {
