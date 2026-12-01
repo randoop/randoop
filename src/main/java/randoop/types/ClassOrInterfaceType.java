@@ -219,29 +219,22 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * Returns the substitution that maps the type parameters of the classes that enclose this member
    * class to the type arguments of the enclosing types of this type. For example, for {@code
    * Outer<Integer>.Inner<String>}, where {@code Outer} declares type parameter {@code T}, the
-   * result maps {@code T} to {@code Integer}. The result is empty if this type is not a member
-   * class, or if a type argument of an enclosing type is a wildcard, as in {@code Outer<? extends
-   * Number>.Inner}.
+   * result maps {@code T} to {@code Integer}. For {@code Outer<? extends Number>.Inner}, the result
+   * maps {@code T} to the wildcard {@code ? extends Number}. The result is empty if this type is
+   * not a member class.
    *
    * <p>Applying the result to a supertype that {@code Class.getGenericSuperclass()} or {@code
-   * Class.getGenericInterfaces()} returns for this type's class instantiates the uses of those type
-   * parameters in the supertype, including in its enclosing type.
+   * Class.getGenericInterfaces()} returns for this type's class, with {@link
+   * GenericClassType#substituteIntoSupertype}, instantiates the uses of those type parameters in
+   * the supertype, including in its enclosing type.
    *
    * @return the substitution for the type parameters of the classes that enclose this type's class
    */
   /*package*/ final Substitution getEnclosingTypeSubstitution() {
-    // A substitution that maps a type parameter to a wildcard would put the wildcard where it
-    // does not belong, as in Holder<List<? extends Number>> for a class that implements
-    // Holder<List<T>>, or would fail, as for one that implements Holder<T[]>.  The supertypes of a
-    // type with a wildcard argument are those of its capture conversion (JLS 4.10.2).
     if (!isMemberClass()) {
       return new Substitution();
     }
-    ClassOrInterfaceType enclosing = enclosingType;
-    if (enclosing.hasWildcardArgument()) {
-      return new Substitution();
-    }
-    return enclosing.getTypeArgumentSubstitution();
+    return enclosingType.getTypeArgumentSubstitution();
   }
 
   /**
