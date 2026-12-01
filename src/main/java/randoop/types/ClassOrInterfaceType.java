@@ -405,7 +405,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         this instanceof GenericClassType ? (GenericClassType) this : null;
     if (goalType.isInterface()) {
       List<ClassOrInterfaceType> interfaces =
-          genericThis != null ? genericThis.getInterfaces(Substitution.EMPTY) : this.getInterfaces();
+          genericThis != null
+              ? genericThis.getInterfaces(Substitution.EMPTY)
+              : this.getInterfaces();
       for (ClassOrInterfaceType interfaceType : interfaces) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
           if (interfaceType.isParameterized()) {
@@ -515,7 +517,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
           return null;
         }
       } else if (!matchingEnclosingType.equals(enclosingGoalType)) {
-        // No substitution instantiates a non-generic enclosing type:  an enclosing type with no type
+        // No substitution instantiates a non-generic enclosing type:  an enclosing type with no
+        // type
         // variables binds none, so it must match exactly, as isInstantiationOf requires.  For
         // example, Outer<Integer>.Inner<String> does not instantiate Outer<String>.Inner<U>, nor
         // Outer<? extends Number>.Inner<U>, even though Outer<Integer> is a subtype of
