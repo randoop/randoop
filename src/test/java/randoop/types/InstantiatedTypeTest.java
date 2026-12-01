@@ -306,6 +306,18 @@ public class InstantiatedTypeTest {
   @SuppressWarnings("serial")
   private static class ListElements<X> extends ArrayList<List<X>> {}
 
+  /**
+   * A list whose type parameter has a bound.
+   *
+   * @param <X> the element type
+   */
+  @SuppressWarnings("serial")
+  private static class NumberElements<X extends Number> extends ArrayList<X> {}
+
+  /** A field whose type has a wildcard argument for a type parameter that has a bound. */
+  @SuppressWarnings("unused")
+  private static NumberElements<?> wildcardNumberElements;
+
   /** A field whose type has a wildcard argument and a superclass with an array of it. */
   @SuppressWarnings("unused")
   private static ArrayElements<?> wildcardArrayElements;
@@ -567,6 +579,201 @@ public class InstantiatedTypeTest {
       assertEquals(fieldName, rawComparableComparable, interfaces.get(0));
       assertTrue(fieldName, type.isSubtypeOfOrEqualTo(rawComparableComparable));
     }
+  }
+
+  /**
+   * A class whose member classes extend lists of its type parameter or of arrays of it.
+   *
+   * @param <T> the element type, or the component type of the elements
+   */
+  @SuppressWarnings("UnusedVariable") // the member classes are used via field types
+  private static class ListsOuter<T> {
+    /** A member class with no type parameters of its own, whose elements are arrays. */
+    @SuppressWarnings("serial")
+    class ArrayInner extends ArrayList<T[]> {}
+
+    /** A member class with no type parameters of its own. */
+    @SuppressWarnings("serial")
+    class ListInner extends ArrayList<T> {}
+
+    /**
+     * A member class that declares a type parameter, whose elements are arrays.
+     *
+     * @param <U> a type parameter that the superclass does not use
+     */
+    @SuppressWarnings("serial")
+    class GenericArrayInner<U> extends ArrayList<T[]> {}
+
+    /** A member class whose elements are comparators. */
+    @SuppressWarnings("serial")
+    class ComparatorInner extends ArrayList<Comparator<? super T>> {}
+
+    /**
+     * A member class whose type parameter is bounded by the type parameter of the enclosing class.
+     *
+     * @param <U> the element type
+     */
+    @SuppressWarnings("serial")
+    class BoundedInner<U extends T> extends ArrayList<U> {}
+
+    /** A member class that is not generic and that encloses a member class. */
+    class Middle {
+      /** A member class of a member class, whose elements are arrays. */
+      @SuppressWarnings("serial")
+      class DeepArrayInner extends ArrayList<T[]> {}
+    }
+  }
+
+  /**
+   * A class whose type parameter has a bound that mentions the type parameter.
+   *
+   * @param <T> the component type of the elements of the member class
+   */
+  @SuppressWarnings("UnusedVariable") // the member class is used via a field type
+  private static class ComparableOuter<T extends Comparable<T>> {
+    /** A member class whose elements are arrays. */
+    @SuppressWarnings("serial")
+    class ArrayInner extends ArrayList<T[]> {}
+  }
+
+  /**
+   * A class whose type parameter has a bound that mentions an array of the type parameter.
+   *
+   * @param <T> the component type of the elements of the member class
+   */
+  @SuppressWarnings("UnusedVariable") // the member class is used via a field type
+  private static class ArrayComparableOuter<T extends Comparable<T[]>> {
+    /** A member class whose elements are arrays. */
+    @SuppressWarnings("serial")
+    class ArrayInner extends ArrayList<T[]> {}
+  }
+
+  /** A field whose type's enclosing type has a wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<?>.ArrayInner wildcardArrayInner;
+
+  /** A field whose type's enclosing type has a bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<? extends Number>.ListInner numberListInner;
+
+  /** A field whose type's enclosing type has a lower-bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<? super Integer>.ListInner superIntegerListInner;
+
+  /** A field whose type's enclosing type has a lower-bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<? super Integer>.ComparatorInner superIntegerComparatorInner;
+
+  /** A field whose type's enclosing type's enclosing type has a wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<?>.Middle.DeepArrayInner wildcardDeepArrayInner;
+
+  /**
+   * A field whose type has a type parameter that is bounded by a type parameter of the enclosing
+   * class, whose enclosing type has a bounded wildcard argument.
+   */
+  @SuppressWarnings("unused")
+  private static ListsOuter<? extends Number>.BoundedInner<?> numberBoundedInner;
+
+  /** A field whose type's enclosing type has a wildcard argument with a recursive bound. */
+  @SuppressWarnings("unused")
+  private static ComparableOuter<?>.ArrayInner wildcardComparableArrayInner;
+
+  /**
+   * A field whose type's enclosing type has a wildcard argument with a bound that mentions an array
+   * of the type parameter.
+   */
+  @SuppressWarnings("unused")
+  private static ArrayComparableOuter<?>.ArrayInner wildcardArrayComparableArrayInner;
+
+  /** A field whose type is generic and whose enclosing type has a wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<?>.GenericArrayInner<String> wildcardGenericArrayInner;
+
+  /** A field whose type's enclosing type has no wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<String>.ArrayInner stringArrayInner;
+
+  /** A field whose type is {@code ArrayList<? extends Number>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Number> numberArrayList;
+
+  /** A field whose type is {@code ArrayList<? super Integer>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? super Integer> superIntegerArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends Comparator<? super Integer>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Comparator<? super Integer>> superIntegerComparatorArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends Comparable<?>[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Comparable<?>[]> comparableArrayArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends Comparable<? extends Object[]>[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Comparable<? extends Object[]>[]>
+      arrayComparableArrayArrayList;
+
+  /** A field whose type is {@code ArrayList<String[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<String[]> stringArrayArrayList;
+
+  /**
+   * Tests the superclass of a member class whose enclosing type has a wildcard argument. The
+   * superclass of {@code ListsOuter<?>.ArrayInner}, where {@code ArrayInner extends
+   * ArrayList<T[]>}, is {@code ArrayList<? extends Object[]>}, as for a generic member class such
+   * as {@code ListsOuter<?>.GenericArrayInner<String>}. The superclass of {@code ListsOuter<?
+   * extends Number>.ListInner}, where {@code ListInner extends ArrayList<T>}, is {@code ArrayList<?
+   * extends Number>}. The same holds for a lower-bounded wildcard, as in {@code ListsOuter<? super
+   * Integer>.ListInner}, and for a member class of a member class, as in {@code
+   * ListsOuter<?>.Middle.DeepArrayInner}.
+   */
+  @Test
+  public void superclassOfMemberOfWildcardTypeTest() throws NoSuchFieldException {
+    ClassOrInterfaceType objectArrayArrayList = fieldType("objectArrayArrayList");
+    for (String fieldName :
+        new String[] {
+          "wildcardArrayInner", "wildcardGenericArrayInner", "wildcardDeepArrayInner"
+        }) {
+      assertSuperclass(fieldName, objectArrayArrayList);
+    }
+    assertSuperclass("numberListInner", fieldType("numberArrayList"));
+    assertSuperclass("superIntegerListInner", fieldType("superIntegerArrayList"));
+    assertSuperclass("superIntegerComparatorInner", fieldType("superIntegerComparatorArrayList"));
+    assertSuperclass("stringArrayInner", fieldType("stringArrayArrayList"));
+  }
+
+  /**
+   * Tests the superclass of a type with a wildcard argument, where the superclass mentions a type
+   * parameter that has a declared bound. The superclass of {@code NumberElements<?>}, where {@code
+   * NumberElements<X extends Number> extends ArrayList<X>}, is {@code ArrayList<? extends Number>}.
+   * The declared bound can mention a type parameter: the superclass of {@code ListsOuter<? extends
+   * Number>.BoundedInner<?>}, where {@code BoundedInner<U extends T> extends ArrayList<U>}, is also
+   * {@code ArrayList<? extends Number>}.
+   */
+  @Test
+  public void superclassWithTypeParameterBoundTest() throws NoSuchFieldException {
+    assertSuperclass("wildcardNumberElements", fieldType("numberArrayList"));
+    assertSuperclass("numberBoundedInner", fieldType("numberArrayList"));
+    assertSuperclass("wildcardComparableArrayInner", fieldType("comparableArrayArrayList"));
+    assertSuperclass(
+        "wildcardArrayComparableArrayInner", fieldType("arrayComparableArrayArrayList"));
+  }
+
+  /**
+   * Asserts that the type of the given field of this class has the given superclass, and is a
+   * subtype of it.
+   *
+   * @param fieldName the name of a field of this class
+   * @param superclass the expected superclass of the type of the field
+   * @throws NoSuchFieldException if there is no such field
+   */
+  private static void assertSuperclass(String fieldName, ClassOrInterfaceType superclass)
+      throws NoSuchFieldException {
+    ClassOrInterfaceType type = fieldType(fieldName);
+    assertEquals(fieldName, superclass, type.getSuperclass());
+    assertTrue(fieldName, type.isSubtypeOfOrEqualTo(superclass));
   }
 
   /** A field of type {@code Comparator<? super String>}. */
