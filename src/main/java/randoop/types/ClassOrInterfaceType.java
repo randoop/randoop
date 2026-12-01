@@ -828,25 +828,51 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * Outer<String>.Inner}. Such a member class has no type arguments of its own, so it is the
    * enclosing types that must be compared, by subtyping rather than by equality.
    *
-   * <p>Returns false if this type is the generic form of its class, such as {@code Outer<T>.Inner}.
-   * The generic form represents the supertype of a rawtype, which is not a subtype of a
-   * parameterized type other than the generic form (see {@link
-   * NonParameterizedType#isSubtypeOfOrEqualTo}).
+   * <p>If this type is the generic form of its class, such as {@code Outer<T>.Inner}, then it is a
+   * subtype of {@code otherType} only if every type argument of the enclosing types of {@code
+   * otherType} is the unbounded wildcard {@code ?}, as in {@code Outer<?>.Inner}. The generic form
+   * represents both the type that the class declaration denotes and the supertype of a rawtype, as
+   * of raw {@code Sub} for {@code class Sub<U> extends Outer<String>.Inner}. A rawtype is not a
+   * subtype of a parameterized type other than the generic form (see {@link
+   * NonParameterizedType#isSubtypeOfOrEqualTo}), but it converts without an unchecked warning to
+   * one whose type arguments are all {@code ?} (JLS section 5.1.9), and the declaration form is a
+   * subtype of such a type.
    *
    * @param otherType the possible supertype
    * @return true if this type and {@code otherType} are the same non-generic member class and the
    *     enclosing type of this type is a subtype of that of {@code otherType}
    */
   private boolean isMemberSubtypeByEnclosingType(ClassOrInterfaceType otherType) {
-    return this instanceof NonParameterizedType
+    if (!(this instanceof NonParameterizedType
         && otherType instanceof NonParameterizedType
         && !this.isRawtype()
         && !otherType.isRawtype()
         && this.isMemberClass()
         && otherType.isMemberClass()
-        && !this.isGenericForm()
-        && this.runtimeClassIs(otherType.getRuntimeClass())
-        && this.enclosingType.isSubtypeOfOrEqualTo(otherType.enclosingType);
+        && this.runtimeClassIs(otherType.getRuntimeClass()))) {
+      return false;
+    }
+    if (this.isGenericForm()) {
+      return hasOnlyUnboundedWildcardArguments(otherType.enclosingType);
+    }
+    return this.enclosingType.isSubtypeOfOrEqualTo(otherType.enclosingType);
+  }
+
+  /**
+   * Returns true if every type argument of the given type, and of the types that enclose it as a
+   * member class, is the unbounded wildcard {@code ?}, as for {@code Outer<?>} and {@code
+   * Outer<?>.Middle}.
+   *
+   * @param type a class or interface type
+   * @return true if every type argument of {@code type} and of its enclosing types is {@code ?}
+   */
+  private static boolean hasOnlyUnboundedWildcardArguments(ClassOrInterfaceType type) {
+    for (TypeArgument argument : type.getTypeArguments()) {
+      if (!TypeVariable.isUnboundedWildcard(argument)) {
+        return false;
+      }
+    }
+    return !type.isMemberClass() || hasOnlyUnboundedWildcardArguments(type.enclosingType);
   }
 
   /**

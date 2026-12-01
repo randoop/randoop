@@ -1091,6 +1091,21 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * The generic form {@code Outer<T>.Inner}, which is also the conversion of {@code Outer<T>.Inner}
+   * written with the declared type parameter {@code T}, is a subtype of {@code Outer<?>.Inner}, but
+   * not of {@code Outer<String>.Inner}.
+   */
+  @Test
+  public void genericFormMemberUnboundedWildcardEnclosingTypeSubtypeTest() {
+    ClassOrInterfaceType innerGenericForm = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    ClassOrInterfaceType innerOfWildcard = classFieldType("innerOfWildcard");
+    ClassOrInterfaceType innerOfString = classFieldType("innerOfString");
+    assertTrue(innerGenericForm.isSubtypeOfOrEqualTo(innerOfWildcard));
+    assertFalse(innerGenericForm.isSubtypeOfOrEqualTo(innerOfString));
+    assertFalse(innerOfWildcard.isSubtypeOfOrEqualTo(innerOfString));
+  }
+
+  /**
    * A subclass of {@code Outer<V>.Inner}.
    *
    * @param <V> the type parameter
