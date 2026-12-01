@@ -101,8 +101,7 @@ public class InstantiatedTypeTest {
    * The superclass of {@code Outer<?>.ArrayParentInner<String>} can be computed, although the
    * wildcard cannot be substituted for {@code T} in {@code ArrayParent<T[]>}: the type argument of
    * the superclass is projected upward, giving {@code ArrayParent<? extends Object[]>}. The
-   * superclass of {@code Outer<String>.ArrayParentInner<Integer>} is {@code
-   * ArrayParent<String[]>}.
+   * superclass of {@code Outer<String>.ArrayParentInner<Integer>} is {@code ArrayParent<String[]>}.
    */
   @Test
   public void superclassOfWildcardOwnerWithArrayTest() throws NoSuchFieldException {
