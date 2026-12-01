@@ -183,8 +183,7 @@ public class ComparableTypeArgumentTest {
       throws NoSuchMethodException, RandoopSpecificationError {
     ClassOrInterfaceType listOfWildcardArraySub =
         ClassOrInterfaceType.forType(
-            ComparableTypeArgumentTest.class
-                .getMethod("takesListOfWildcardArraySub", List.class)
+            ComparableTypeArgumentTest.class.getMethod("takesListOfWildcardArraySub", List.class)
                 .getGenericParameterTypes()[0]);
     ReferenceType wildcardArraySub =
         ((ReferenceArgument) ((InstantiatedType) listOfWildcardArraySub).getTypeArguments().get(0))
