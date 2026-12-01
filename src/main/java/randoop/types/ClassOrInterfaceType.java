@@ -448,7 +448,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
     assert goalType.isGeneric() : "goal type must be generic";
 
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     // True if this type or one of its supertypes matches the goal type.  If neither does, then no
     // substitution unifies them.
     boolean matched =
@@ -921,24 +921,29 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (this.isMemberClass()) {
       return enclosingType.getReferenceArgumentSubstitution();
     }
-    return new Substitution();
+    return Substitution.EMPTY;
   }
 
   /**
    * Returns the substitution to apply to the declared supertypes of this type's class. It is like
-   * {@link #getReferenceArgumentSubstitution()}, but it maps the type parameters of the enclosing
-   * classes to the type arguments of the capture conversion of the enclosing type, because the
-   * supertypes of a type with wildcard arguments are those of its capture conversion. For example,
-   * for {@code Outer<? extends Number>.Inner}, where {@code Inner} is a member class of {@code
-   * Outer<T>}, the result maps {@code T} to a capture variable whose upper bound is {@code Number}.
+   * {@link #getReferenceArgumentSubstitution()}: it maps the type parameters of this type's class
+   * and of the classes that enclose it to the type arguments of this type and of its enclosing
+   * types. For example, for {@code Outer<Integer>.Inner}, where {@code Inner} is a member class of
+   * {@code Outer<T>}, the result maps {@code T} to {@code Integer}. For {@code Outer<? extends
+   * Number>.Inner}, the result maps {@code T} to the wildcard {@code ? extends Number}.
+   *
+   * <p>Applying the result to a supertype that {@code Class.getGenericSuperclass()} or {@code
+   * Class.getGenericInterfaces()} returns for this type's class, with {@link
+   * GenericClassType#substituteIntoSupertype}, instantiates the uses of those type parameters in
+   * the supertype, including in its enclosing type.
    *
    * @return the substitution to apply to the declared supertypes of this type's class
    */
   /*package*/ Substitution getSupertypeSubstitution() {
     if (this.isMemberClass()) {
-      return enclosingType.applyCaptureConversion().getReferenceArgumentSubstitution();
+      return enclosingType.getReferenceArgumentSubstitution();
     }
-    return new Substitution();
+    return Substitution.EMPTY;
   }
 
   @Override

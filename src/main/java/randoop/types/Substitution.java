@@ -20,17 +20,20 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
 /**
  * A substitution maps type parameters/variables (including wildcards) to concrete types. It
  * represents the instantiation of a generic class to a parameterized type.
+ *
+ * <p>A substitution is immutable. A method that returns a substitution with other mappings, such as
+ * {@link #extend(Substitution)}, returns a new substitution or this one.
  */
 public class Substitution {
 
   /** The map from type variables to concrete types. */
-  private Map<TypeVariable, ReferenceType> map;
+  private final Map<TypeVariable, ReferenceType> map;
 
   /**
    * Map on reflection types - used for testing bounds. Its keys are a subset of the keys of {@link
    * #map}: those that are type parameters as opposed to other type variables such as wildcards.
    */
-  private Map<Type, ReferenceType> rawMap;
+  private final Map<Type, ReferenceType> rawMap;
 
   /**
    * The type variables that occur in a type that this substitution maps a different type variable
@@ -50,10 +53,13 @@ public class Substitution {
    * The keys of {@link #map} that it maps to themselves: that is, to the object that is the key,
    * not to a copy of it with other bounds. Used by {@link #mapsToItself}.
    */
-  private Set<TypeVariable> selfMappedKeys;
+  private final Set<TypeVariable> selfMappedKeys;
 
-  /** Create an empty substitution. */
-  public Substitution() {
+  /** The substitution that maps no type variables. */
+  public static final Substitution EMPTY = new Substitution();
+
+  /** Create an empty substitution. Clients use {@link #EMPTY} instead. */
+  private Substitution() {
     map = new LinkedHashMap<>();
     rawMap = new LinkedHashMap<>();
     selfMappedKeys = new HashSet<>();

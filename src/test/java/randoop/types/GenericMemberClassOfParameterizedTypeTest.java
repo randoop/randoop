@@ -63,23 +63,23 @@ public class GenericMemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * The superclass of {@code Outer<? extends Number>.Inner<String>} is computed from the capture
-   * conversion of the enclosing type: it is {@code ArrayList<CAP[]>}, where {@code CAP} is the
-   * capture of {@code ? extends Number}, not a wildcard and not {@link Outer}'s type parameter.
+   * The superclass of {@code Outer<? extends Number>.Inner<String>} is the upward projection of
+   * {@code ArrayList<T[]>}: it is {@code ArrayList<? extends Number[]>}, not an array of a wildcard
+   * and not of {@link Outer}'s type parameter.
    */
   @Test
   public void testSuperclassOfMemberOfWildcardOwner() throws NoSuchMethodException {
     InstantiatedType inner = returnType("wildcardOwnerInner");
     ClassOrInterfaceType superclass = inner.getSuperclass();
     assertTrue(superclass.runtimeClassIs(ArrayList.class));
-    // The element type is an array of the capture of `? extends Number`, not of a wildcard.
-    ReferenceType elementType =
-        ((ReferenceArgument) ((InstantiatedType) superclass).getTypeArguments().get(0))
-            .getReferenceType();
-    assertTrue(elementType.isArray());
-    Type componentType = ((ArrayType) elementType).getComponentType();
-    assertTrue(componentType.isReferenceType());
-    assertTrue(((ReferenceType) componentType).isCaptureVariable());
+    TypeArgument argument = ((InstantiatedType) superclass).getTypeArguments().get(0);
+    assertTrue(argument.isWildcard());
+    WildcardType wildcard = ((WildcardArgument) argument).getWildcardType();
+    assertTrue(wildcard.hasUpperBound());
+    assertEquals(
+        ArrayType.ofComponentType(ReferenceType.forClass(Number.class)),
+        ReferenceBound.asReferenceType(wildcard.getTypeBound()));
+    assertTrue(inner.isSubtypeOfOrEqualTo(superclass));
   }
 
   @Test

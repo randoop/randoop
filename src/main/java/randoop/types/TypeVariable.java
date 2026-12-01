@@ -324,7 +324,7 @@ public abstract class TypeVariable extends ParameterType {
    * @return true if the given type can instantiate this variable, false otherwise
    */
   /*package*/ boolean canBeInstantiatedBy(ReferenceType otherType) {
-    return canBeInstantiatedBy(otherType, new Substitution());
+    return canBeInstantiatedBy(otherType, Substitution.EMPTY);
   }
 
   /**

@@ -194,7 +194,7 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
       return false;
     }
 
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     int i = 0;
     while (i < inputTypes.size()) {
       Type inputType = inputTypes.get(i);
