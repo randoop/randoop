@@ -624,7 +624,7 @@ public class ClassOrInterfaceTypeTest {
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.GenericInner.class);
     ClassOrInterfaceType genericSubclass =
         ClassOrInterfaceType.forClass(GenericInnerGenericSubclass.class);
-    Type integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
     assertEquals(
         genericInnerType(integerType, JavaTypes.STRING_TYPE),
         genericSubclass.getMatchingSupertype(genericInner));
