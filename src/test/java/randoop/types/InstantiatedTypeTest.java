@@ -976,7 +976,8 @@ public class InstantiatedTypeTest {
     }
     assertSuperclass("numberListInner", ownFieldType("numberArrayList"));
     assertSuperclass("superIntegerListInner", ownFieldType("superIntegerArrayList"));
-    assertSuperclass("superIntegerComparatorInner", ownFieldType("superIntegerComparatorArrayList"));
+    assertSuperclass(
+        "superIntegerComparatorInner", ownFieldType("superIntegerComparatorArrayList"));
     assertSuperclass("stringArrayInner", ownFieldType("stringArrayArrayList"));
   }
 
