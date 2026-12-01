@@ -4155,7 +4155,7 @@ public class TypeVariableTest {
     // ComparableBaseForFixed.
     assertFalse(v.canBeInstantiatedBy(sub, new Substitution(k, x)));
     // K is unknown, so it can be ComparableSubForFixed itself.
-    assertTrue(v.canBeInstantiatedBy(sub, new Substitution()));
+    assertTrue(v.canBeInstantiatedBy(sub, Substitution.EMPTY));
   }
 
   /**
@@ -4173,7 +4173,7 @@ public class TypeVariableTest {
   @Test
   public void testSupertypeSearchCapturesWildcard() throws NoSuchFieldException {
     TypeVariable v = typeParameter(NumberChainedBound.class, 1);
-    assertFalse(v.canBeInstantiatedBy(arrayBoxFieldType("wildcardSource"), new Substitution()));
+    assertFalse(v.canBeInstantiatedBy(arrayBoxFieldType("wildcardSource"), Substitution.EMPTY));
   }
 
   /**

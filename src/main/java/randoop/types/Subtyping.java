@@ -29,9 +29,6 @@ final class Subtyping {
     throw new Error("Do not instantiate");
   }
 
-  /** A substitution that maps no type variable, so every type variable stands for itself. */
-  private static final Substitution EMPTY_SUBSTITUTION = new Substitution();
-
   /**
    * Returns true if {@code type} is a subtype of, or equal to, {@code otherType}. Every type
    * variable stands for itself.
@@ -41,7 +38,7 @@ final class Subtyping {
    * @return true if {@code type} is a subtype of, or equal to, {@code otherType}
    */
   static boolean isSubtypeOrEqual(ReferenceType type, ReferenceType otherType) {
-    return isSubtypeOrEqual(type, otherType, EMPTY_SUBSTITUTION);
+    return isSubtypeOrEqual(type, otherType, Substitution.EMPTY);
   }
 
   /**
