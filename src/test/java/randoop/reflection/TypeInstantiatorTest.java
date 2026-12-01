@@ -307,9 +307,9 @@ public class TypeInstantiatorTest {
 
   /**
    * Tests instantiating a generic method whose return type, {@code Outer<String>.A}, is assignable
-   * to the goal type {@code Outer<?>.A}, though no substitution makes it equal to the goal type. The
-   * method's return type is not assignable to {@code Outer<Integer>.A}, so no instantiation of the
-   * method has that goal type.
+   * to the goal type {@code Outer<?>.A}, though no substitution makes it equal to the goal type.
+   * The method's return type is not assignable to {@code Outer<Integer>.A}, so no instantiation of
+   * the method has that goal type.
    */
   @Test
   public void testMemberClassOutputTypeAssignableToWildcardGoal()
