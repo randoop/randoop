@@ -214,6 +214,10 @@ public class ClassOrInterfaceTypeTest {
     abstract Outer<? extends Number>.ListHolderInner wildcardListHolderInner();
 
     abstract Holder<List<? extends Number>> holderOfWildcardList();
+
+    abstract Holder<? extends Number[]> holderOfWildcardArray();
+
+    abstract Holder<? extends List<? extends Number>> wildcardHolderOfWildcardList();
   }
 
   /**
@@ -237,6 +241,22 @@ public class ClassOrInterfaceTypeTest {
      * @param outer the enclosing instance of the superclass
      */
     StringInnerSubclass(Outer<Integer> outer) {
+      outer.super();
+    }
+  }
+
+  /**
+   * A generic subclass of {@code Outer<Integer>.GenericInner<String>}.
+   *
+   * @param <X> the type parameter
+   */
+  static class GenericInnerGenericSubclass<X> extends Outer<Integer>.GenericInner<String> {
+    /**
+     * Creates a GenericInnerGenericSubclass.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    GenericInnerGenericSubclass(Outer<Integer> outer) {
       outer.super();
     }
   }
@@ -626,6 +646,39 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * The supertype of the generic form {@code GenericInnerGenericSubclass<X>} that matches {@code
+   * Outer.GenericInner} is {@code Outer<Integer>.GenericInner<String>}, with its type arguments.
+   * Likewise for an interface of a generic form.
+   */
+  @Test
+  public void genericFormMatchingSupertypeTest() {
+    GenericClassType genericInner =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.GenericInner.class);
+    ClassOrInterfaceType genericSubclass =
+        ClassOrInterfaceType.forClass(GenericInnerGenericSubclass.class);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    assertEquals(
+        genericInnerType(integerType, JavaTypes.STRING_TYPE),
+        genericSubclass.getMatchingSupertype(genericInner));
+
+    Substitution substitution = genericSubclass.getInstantiatingSubstitution(genericInner);
+    assertNotNull(substitution);
+    assertEquals(integerType, substitution.get(genericInner.getTypeParameters().get(0)));
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(genericInner.getTypeParameters().get(1)));
+
+    // The supertype of the generic form Outer<T>.GenericSub<S> that matches Holder is Holder<T>.
+    GenericClassType holder = (GenericClassType) ClassOrInterfaceType.forClass(Holder.class);
+    ClassOrInterfaceType genericSub = ClassOrInterfaceType.forClass(Outer.GenericSub.class);
+    InstantiatedType holderSupertype = genericSub.getMatchingSupertype(holder);
+    assertNotNull(holderSupertype);
+    assertEquals(
+        Collections.singletonList(
+            TypeArgument.forType(
+                ClassOrInterfaceType.forClass(Outer.class).getTypeParameters().get(0))),
+        holderSupertype.getTypeArguments());
+  }
+
+  /**
    * The supertype of {@code NonGenericOuter.Sub<String>} that matches {@code NonGenericOuter.Base}
    * is {@code Base<String>}, not {@code Sub<String>} itself, whose enclosing type instantiates that
    * of {@code NonGenericOuter.Base}.
@@ -710,25 +763,28 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * The supertypes of a member class whose enclosing type has a wildcard argument, such as {@code
-   * Outer<? extends Number>.ListHolderInner}, are not instantiated by the wildcard.
+   * Outer<? extends Number>.ListHolderInner}, are upward projections of the declared supertypes. A
+   * type argument that mentions the type parameter of the enclosing class becomes a wildcard.
    */
   @Test
   public void memberOfWildcardTypeSupertypesTest() throws NoSuchMethodException {
-    // Substituting the wildcard for T in Holder<T[]> would fail.
+    // Substituting the wildcard for T in Holder<T[]> would yield an array of a wildcard, which is
+    // not a type.
     ClassOrInterfaceType arrayHolderInner = wildcardHolderReturnType("wildcardArrayHolderInner");
+    ClassOrInterfaceType holderOfWildcardArray = wildcardHolderReturnType("holderOfWildcardArray");
     assertEquals(
-        Collections.singletonList(
-            ClassOrInterfaceType.forType(Outer.ArrayHolderInner.class.getGenericInterfaces()[0])),
-        arrayHolderInner.getInterfaces());
+        Collections.singletonList(holderOfWildcardArray), arrayHolderInner.getInterfaces());
+    assertTrue(arrayHolderInner.isSubtypeOfOrEqualTo(holderOfWildcardArray));
     assertTrue(arrayHolderInner.getSupertypesInclusive().contains(arrayHolderInner));
 
     // Substituting the wildcard for T in Holder<List<T>> would yield Holder<List<? extends
     // Number>>, which is not a supertype.
     ClassOrInterfaceType listHolderInner = wildcardHolderReturnType("wildcardListHolderInner");
+    ClassOrInterfaceType wildcardHolderOfWildcardList =
+        wildcardHolderReturnType("wildcardHolderOfWildcardList");
     assertEquals(
-        Collections.singletonList(
-            ClassOrInterfaceType.forType(Outer.ListHolderInner.class.getGenericInterfaces()[0])),
-        listHolderInner.getInterfaces());
+        Collections.singletonList(wildcardHolderOfWildcardList), listHolderInner.getInterfaces());
+    assertTrue(listHolderInner.isSubtypeOfOrEqualTo(wildcardHolderOfWildcardList));
     assertFalse(
         listHolderInner.isSubtypeOfOrEqualTo(wildcardHolderReturnType("holderOfWildcardList")));
   }

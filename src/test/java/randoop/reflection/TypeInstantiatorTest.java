@@ -53,7 +53,7 @@ public class TypeInstantiatorTest {
    * instantiated as {@code copy(List<Integer>, List<String>)}.
    */
   @Test
-  public void testWildcardBoundTypeVariable()
+  public void testTypeVariableInWildcardBounds()
       throws NoSuchMethodException, RandoopSpecificationError {
     Set<Type> inputTypes = new LinkedHashSet<>();
     for (ClassOrInterfaceType elementType :
@@ -88,7 +88,7 @@ public class TypeInstantiatorTest {
    * instantiated with a {@code Function<String, Integer>} and a {@code Comparator<String>}.
    */
   @Test
-  public void testWildcardBoundTypeVariableOfGenericClass()
+  public void testTypeVariableInWildcardBoundsOfGenericClass()
       throws NoSuchMethodException, RandoopSpecificationError {
     Set<Type> inputTypes = new LinkedHashSet<>();
     GenericClassType comparatorType = GenericClassType.forClass(Comparator.class);
@@ -355,7 +355,7 @@ public class TypeInstantiatorTest {
    * String>)}.
    */
   @Test
-  public void testWildcardInputTypeInstantiatesBoundTypeVariable()
+  public void testWildcardInputTypeInstantiatesTypeVariableInWildcardBound()
       throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
     ClassOrInterfaceType superStringComparatorType = fieldType("superStringComparator");
     Set<Type> inputTypes = new LinkedHashSet<>();
@@ -536,7 +536,7 @@ public class TypeInstantiatorTest {
     // Only T and U enter the joint enumeration:  every substitution has the same types for the
     // independent variables, and a distinct pair of types for T and U.
     List<Substitution> substitutions =
-        instantiator.allExtendingSubstitutions(parameters, new Substitution());
+        instantiator.extendingSubstitutions(parameters, new Substitution());
     assertFalse("no substitution found", substitutions.isEmpty());
     Substitution first = substitutions.get(0);
     Set<List<ReferenceType>> relatedTypes = new HashSet<>();
@@ -847,7 +847,7 @@ public class TypeInstantiatorTest {
    * {@code K} is {@code String}.
    */
   @Test
-  public void testGoalDeterminesBoundOnlyVariable()
+  public void testGoalDeterminesVariableOnlyInBounds()
       throws NoSuchMethodException, RandoopSpecificationError {
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(JavaTypes.OBJECT_TYPE, inputTypes);
@@ -1000,9 +1000,9 @@ public class TypeInstantiatorTest {
   private static List<? extends Integer> integers;
 
   /**
-   * Tests that {@link TypeInstantiator#allExtendingSubstitutions} returns the empty list, not a
-   * list that contains null, when a capture variable has no candidate types. The capture variable
-   * of {@code List<? extends Integer>} has no candidates when {@code Integer} is not an input type.
+   * Tests that {@link TypeInstantiator#extendingSubstitutions} returns the empty list, not a list
+   * that contains null, when a capture variable has no candidate types. The capture variable of
+   * {@code List<? extends Integer>} has no candidates when {@code Integer} is not an input type.
    */
   @Test
   public void testCaptureVariableWithoutCandidates() throws NoSuchFieldException {
@@ -1022,7 +1022,7 @@ public class TypeInstantiatorTest {
     // The capture variable is the only type parameter.
     assertEquals(
         Collections.emptyList(),
-        instantiator.allExtendingSubstitutions(captureVariables, new Substitution()));
+        instantiator.extendingSubstitutions(captureVariables, new Substitution()));
 
     // A type variable with candidates precedes the capture variable.
     List<TypeVariable> typeParameters =
@@ -1030,11 +1030,11 @@ public class TypeInstantiatorTest {
     typeParameters.addAll(captureVariables);
     assertEquals(
         Collections.emptyList(),
-        instantiator.allExtendingSubstitutions(typeParameters, new Substitution()));
+        instantiator.extendingSubstitutions(typeParameters, new Substitution()));
   }
 
   /**
-   * Tests that {@link TypeInstantiator#allExtendingSubstitutions} returns a list that contains only
+   * Tests that {@link TypeInstantiator#extendingSubstitutions} returns a list that contains only
    * the given substitution, not the empty list, when there are no type parameters to instantiate.
    */
   @Test
@@ -1045,7 +1045,7 @@ public class TypeInstantiatorTest {
             GenericClassType.forClass(ArrayList.class).getTypeParameters(), JavaTypes.STRING_TYPE);
     assertEquals(
         Collections.singletonList(substitution),
-        instantiator.allExtendingSubstitutions(Collections.emptyList(), substitution));
+        instantiator.extendingSubstitutions(Collections.emptyList(), substitution));
   }
 
   /**
