@@ -3424,6 +3424,28 @@ public class TypeVariableTest {
   }
 
   /**
+   * The generic class {@code SpecializingChild<X>} is not a subtype of the generic class {@code
+   * ComparableParent<P>}, because its supertype {@code ComparableParent<String>} has a type argument
+   * other than {@code P}, which stands for itself. Each generic class is a subtype of itself and of
+   * its declared supertypes.
+   */
+  @Test
+  public void testGenericClassSubtypeOfGenericClass() {
+    GenericClassType child = GenericClassType.forClass(SpecializingChild.class);
+    GenericClassType parent = GenericClassType.forClass(ComparableParent.class);
+    Substitution empty = Substitution.EMPTY;
+    assertFalse(Subtyping.isSubtypeOrEqual(child, parent, empty));
+    assertTrue(Subtyping.isSubtypeOrEqual(child, child, empty));
+    assertTrue(Subtyping.isSubtypeOrEqual(parent, parent, empty));
+    InstantiatedType parentOfString = parent.instantiate(JavaTypes.STRING_TYPE);
+    assertTrue(Subtyping.isSubtypeOrEqual(child, parentOfString, empty));
+    // ComparableParent<P> implements Comparable<ComparableParent<P>>, with the same formal P.
+    InstantiatedType comparableOfParent =
+        GenericClassType.forClass(Comparable.class).instantiate(parent.toInstantiatedType());
+    assertTrue(Subtyping.isSubtypeOrEqual(parent, comparableOfParent, empty));
+  }
+
+  /**
    * Type parameters, one of which is bounded by a non-generic member class whose owner type
    * mentions the other.
    *
