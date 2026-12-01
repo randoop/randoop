@@ -470,8 +470,8 @@ public class InstantiatedTypeTest {
     InstantiatedType instantiatedGenericOuterInner =
         inner.instantiate(inner.getTypeParameters().get(0), integerType);
     InstantiatedType integerOuterInner = inner.instantiate(integerType, integerType);
-    ClassOrInterfaceType numberOuterInner = fieldType("numberOuterInner");
-    ClassOrInterfaceType wildcardOuterWildcardInner = fieldType("wildcardOuterWildcardInner");
+    ClassOrInterfaceType numberOuterInner = ownFieldType("numberOuterInner");
+    ClassOrInterfaceType wildcardOuterWildcardInner = ownFieldType("wildcardOuterWildcardInner");
 
     assertFalse(genericOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));
     assertFalse(instantiatedGenericOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));
@@ -967,17 +967,17 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void superclassOfMemberOfWildcardTypeTest() throws NoSuchFieldException {
-    ClassOrInterfaceType objectArrayArrayList = fieldType("objectArrayArrayList");
+    ClassOrInterfaceType objectArrayArrayList = ownFieldType("objectArrayArrayList");
     for (String fieldName :
         new String[] {
           "wildcardArrayInner", "wildcardGenericArrayInner", "wildcardDeepArrayInner"
         }) {
       assertSuperclass(fieldName, objectArrayArrayList);
     }
-    assertSuperclass("numberListInner", fieldType("numberArrayList"));
-    assertSuperclass("superIntegerListInner", fieldType("superIntegerArrayList"));
-    assertSuperclass("superIntegerComparatorInner", fieldType("superIntegerComparatorArrayList"));
-    assertSuperclass("stringArrayInner", fieldType("stringArrayArrayList"));
+    assertSuperclass("numberListInner", ownFieldType("numberArrayList"));
+    assertSuperclass("superIntegerListInner", ownFieldType("superIntegerArrayList"));
+    assertSuperclass("superIntegerComparatorInner", ownFieldType("superIntegerComparatorArrayList"));
+    assertSuperclass("stringArrayInner", ownFieldType("stringArrayArrayList"));
   }
 
   /**
@@ -990,11 +990,11 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void superclassWithTypeParameterBoundTest() throws NoSuchFieldException {
-    assertSuperclass("wildcardNumberElements", fieldType("numberArrayList"));
-    assertSuperclass("numberBoundedInner", fieldType("numberArrayList"));
-    assertSuperclass("wildcardComparableArrayInner", fieldType("comparableArrayArrayList"));
+    assertSuperclass("wildcardNumberElements", ownFieldType("numberArrayList"));
+    assertSuperclass("numberBoundedInner", ownFieldType("numberArrayList"));
+    assertSuperclass("wildcardComparableArrayInner", ownFieldType("comparableArrayArrayList"));
     assertSuperclass(
-        "wildcardArrayComparableArrayInner", fieldType("arrayComparableArrayArrayList"));
+        "wildcardArrayComparableArrayInner", ownFieldType("arrayComparableArrayArrayList"));
   }
 
   /**
@@ -1007,7 +1007,7 @@ public class InstantiatedTypeTest {
    */
   private static void assertSuperclass(String fieldName, ClassOrInterfaceType superclass)
       throws NoSuchFieldException {
-    ClassOrInterfaceType type = fieldType(fieldName);
+    ClassOrInterfaceType type = ownFieldType(fieldName);
     assertEquals(fieldName, superclass, type.getSuperclass());
     assertTrue(fieldName, type.isSubtypeOfOrEqualTo(superclass));
   }
