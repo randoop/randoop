@@ -267,9 +267,9 @@ public class TypeInstantiator {
    * choosing {@code T} would treat {@code T} as unknown, and would accept a type for {@code S} for
    * which no single type for {@code T} satisfies the bound.
    *
-   * <p>If those bounds, or the bounds of the type variables that {@code substitution}
-   * instantiates, mention a type variable that still occurs in {@code operation} after {@code
-   * substitution} is applied, then this method returns {@code substitution} unchanged. {@link
+   * <p>If those bounds, or the bounds of the type variables that {@code substitution} instantiates,
+   * mention a type variable that still occurs in {@code operation} after {@code substitution} is
+   * applied, then this method returns {@code substitution} unchanged. {@link
    * #instantiateInContext(TypedClassOperation, Substitution)} instantiates that type variable by
    * matching the input types, instantiates the type variables that occur only in bounds along with
    * it, and checks all of the bounds. Choosing a type for it here, without matching the input
@@ -846,8 +846,8 @@ public class TypeInstantiator {
    *       type that {@code substitution} gives to a type variable whose bounds mention {@code X},
    *       possibly among other uninstantiated type variables, or a supertype of that type, or a
    *       non-generic type argument, possibly nested, of that type or of a supertype of it that is
-   *       an input type or a public type; see {@link #relatedTypes(ReferenceType)}. If {@code X}
-   *       is in {@code namedVariables}, such a type must itself be an input type or a public type.
+   *       an input type or a public type; see {@link #relatedTypes(ReferenceType)}. If {@code X} is
+   *       in {@code namedVariables}, such a type must itself be an input type or a public type.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>

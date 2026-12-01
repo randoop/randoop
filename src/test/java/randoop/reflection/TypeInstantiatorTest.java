@@ -876,12 +876,12 @@ public class TypeInstantiatorTest {
 
   /**
    * Tests that goal-directed instantiation does not require a candidate for a type variable that
-   * occurs in a parameter type before matching the input types. In {@code <T extends
-   * Comparable<T>, U extends T, S extends Iterable<U>> List<S> makeChain(List<T>)}, for the goal
-   * type {@code List<Deriveds>}, matching the input type {@code List<Base>} gives {@code T = Base},
-   * {@code U = Derived}, and {@code S = Deriveds}, though neither {@code Base} nor {@code Derived}
-   * is an input type. (These classes are public so that {@code Derived}, a type argument of a
-   * supertype of {@code Deriveds}, is a candidate for {@code U}.)
+   * occurs in a parameter type before matching the input types. In {@code <T extends Comparable<T>,
+   * U extends T, S extends Iterable<U>> List<S> makeChain(List<T>)}, for the goal type {@code
+   * List<Deriveds>}, matching the input type {@code List<Base>} gives {@code T = Base}, {@code U =
+   * Derived}, and {@code S = Deriveds}, though neither {@code Base} nor {@code Derived} is an input
+   * type. (These classes are public so that {@code Derived}, a type argument of a supertype of
+   * {@code Deriveds}, is a candidate for {@code U}.)
    */
   @Test
   public void testGoalBoundChainMentionsParameterTypeVariable()
