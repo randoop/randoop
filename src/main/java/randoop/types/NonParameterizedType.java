@@ -137,10 +137,12 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   /**
    * Returns the Randoop type for a direct supertype of this type's class. For a member class, such
    * as {@code Outer<String>.Inner}, the supertype is instantiated by the type arguments of the
-   * enclosing types. If the enclosing type is in generic form, as in {@code Outer<T>.Inner}, the
-   * result is the type that {@link ClassOrInterfaceType#forType} returns: substituting would change
-   * only the representation of the generic-form enclosing type, making the result unequal to the
-   * canonical type.
+   * enclosing types. A type argument that is a wildcard, as in {@code Outer<?>.Inner}, is replaced
+   * by a capture variable of the capture conversion of the enclosing type; see {@link
+   * #getSupertypeSubstitution()}. If the enclosing type is in generic form, as in {@code
+   * Outer<T>.Inner}, the result is the type that {@link ClassOrInterfaceType#forType} returns:
+   * substituting would change only the representation of the generic-form enclosing type, making
+   * the result unequal to the canonical type.
    *
    * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
    *     or {@code getGenericInterfaces()}

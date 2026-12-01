@@ -162,9 +162,10 @@ public class InstantiatedType extends ParameterizedType {
     }
     for (int i = 0; i < convertedTypeList.size(); i++) {
       // Convert only the capture variables that this call created.  A type argument can already be
-      // a capture variable, as in Outer<?>.Inner<CAP>, which this conversion captures because of
-      // the wildcard in the enclosing type.  Converting it would change its bounds in place, which
-      // would also change every other type that contains it.
+      // a capture variable, as in Map<?, CAP> or in Outer<?>.Inner<CAP>, which this conversion
+      // captures because of the wildcard in the enclosing type.  It has been converted, and
+      // converting it again would change its bounds in place, which would also change every other
+      // type that contains it.
       if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
         captureVariable.convert(genericType.getDeclaredTypeParameters().get(i), substitution);
@@ -400,7 +401,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public boolean isInstantiationOf(ReferenceType otherType) {
-    if (super.isInstantiationOf(otherType) && !(otherType instanceof InstantiatedType)) {
+    if (!(otherType instanceof InstantiatedType) && super.isInstantiationOf(otherType)) {
       return true;
     }
     // 3 cases:  otherType is InstantiatedType, GenericClassType, or something else.

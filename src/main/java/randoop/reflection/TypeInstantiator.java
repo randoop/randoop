@@ -1140,10 +1140,12 @@ public class TypeInstantiator {
           // If `parameter` is the upper bound of the constrained type variable, as for `T extends
           // U`, then the supertypes of the type are candidates too.  For example, for `<U, T
           // extends U, S extends U>`, if T is String and S is Integer, then only a common
-          // supertype, such as Object, satisfies both bounds.
+          // supertype, such as Object, satisfies both bounds.  A supertype is a candidate only if a
+          // generated test can name it, as for the witnesses above.
           if (type != null && !type.isGeneric() && isUpperBoundVariable(parameter, variable)) {
             for (ReferenceType supertype : nonGenericSupertypes(type)) {
-              if (!candidates.contains(supertype)) {
+              if ((inputTypes.contains(supertype) || isPublicType(supertype))
+                  && !candidates.contains(supertype)) {
                 candidates.add(supertype);
               }
             }
@@ -1391,7 +1393,15 @@ public class TypeInstantiator {
   private static List<ReferenceType> nonGenericSupertypes(ReferenceType type) {
     List<ReferenceType> result = new ArrayList<>();
     if (type instanceof ClassOrInterfaceType) {
-      for (ClassOrInterfaceType supertype : ((ClassOrInterfaceType) type).getSupertypesStrict()) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      if (classType.hasWildcardArgument()) {
+        // Computing the supertypes of a type with a wildcard argument would substitute the wildcard
+        // for a type parameter, which fails if the type parameter is the component type of an
+        // array type in a supertype, as for `C<T> extends Base<T[]>`.  A supertype that mentions a
+        // capture variable is generic, so it is omitted below.
+        classType = classType.applyCaptureConversion();
+      }
+      for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
         if (!supertype.isGeneric()) {
           result.add(supertype);
         }

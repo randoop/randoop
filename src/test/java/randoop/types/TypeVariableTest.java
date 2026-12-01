@@ -4729,27 +4729,43 @@ public class TypeVariableTest {
   }
 
   /**
-   * A generic interface that is comparable to each of its wildcard-parameterized types, so that
-   * {@code Carrier<?>} is comparable to itself.
+   * A generic interface that is comparable to its {@code CharSequence}-bounded wildcard
+   * parameterizations, so that {@code Carrier<? extends CharSequence>} is comparable to itself.
+   * Neither {@code Carrier<String>} nor its widening {@code Carrier<?>} is comparable to itself.
    *
    * @param <X> a type parameter
    */
-  interface Carrier<X> extends Comparable<Carrier<?>> {}
-
-  /** A class whose only supertype that is comparable to itself is {@code Carrier<?>}. */
-  abstract static class StringCarrier implements Carrier<String> {}
+  interface Carrier<X> extends Comparable<Carrier<? extends CharSequence>> {}
 
   /**
-   * A wildcard-parameterized supertype of a type can instantiate a type variable that is a bound.
+   * A class whose only supertype that is comparable to itself is {@code Carrier<? extends
+   * CharSequence>}.
+   */
+  abstract static class StringCarrier implements Carrier<String> {}
+
+  /** A field of type {@code Carrier<?>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  Carrier<?> unboundedCarrierField;
+
+  /** A field of type {@code Carrier<? extends CharSequence>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  Carrier<? extends CharSequence> charSequenceCarrierField;
+
+  /**
+   * A wildcard-parameterized supertype of a type that a supertype of the type implies can
+   * instantiate a type variable that is a bound, even if widening the type to {@code C<?>} does
+   * not.
    */
   @Test
-  public void testVariableBoundIsWildcardSupertype() {
+  public void testVariableBoundIsWildcardSupertype() throws NoSuchFieldException {
     TypeVariable k = typeParameter(BoundedBySelfComparable.class, 0);
     TypeVariable v = typeParameter(BoundedBySelfComparable.class, 1);
     ReferenceType stringCarrier = ClassOrInterfaceType.forClass(StringCarrier.class);
-    // K cannot be StringCarrier or Carrier<String>, but it can be Carrier<?>, a supertype of
-    // StringCarrier.
+    // K cannot be StringCarrier, Carrier<String>, or Carrier<?>, but it can be
+    // Carrier<? extends CharSequence>, a supertype of StringCarrier.
     assertFalse(k.canBeInstantiatedBy(stringCarrier));
+    assertFalse(k.canBeInstantiatedBy(ownFieldType("unboundedCarrierField")));
+    assertTrue(k.canBeInstantiatedBy(ownFieldType("charSequenceCarrierField")));
     assertTrue(v.canBeInstantiatedBy(stringCarrier));
     assertTrue(new EagerReferenceBound(k).isUpperBound(stringCarrier, new Substitution()));
     assertTrue(new LazyReferenceBound(k).isUpperBound(stringCarrier, new Substitution()));
