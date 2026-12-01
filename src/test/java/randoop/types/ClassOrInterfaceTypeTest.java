@@ -513,7 +513,17 @@ public class ClassOrInterfaceTypeTest {
     abstract Outer<? extends Number>.ListHolderInner wildcardListHolderInner();
 
     abstract Holder<List<? extends Number>> holderOfWildcardList();
+
+    abstract Collection<? extends CharSequence> collectionOfExtendsCharSequence();
   }
+
+  /** A non-generic class whose superinterfaces include {@code Collection<String>}. */
+  @SuppressWarnings("serial")
+  static class StringList extends ArrayList<String> {}
+
+  /** A non-generic class whose superinterfaces include {@code Collection<Integer>}. */
+  @SuppressWarnings("serial")
+  static class IntegerList extends ArrayList<Integer> {}
 
   /**
    * Returns the Randoop type for the return type of the given method of {@link WildcardHolder}.
@@ -1482,5 +1492,22 @@ public class ClassOrInterfaceTypeTest {
     assertFalse(listType.instantiate(stringInner).hasWildcard());
     assertTrue(ArrayType.ofComponentType(wildcardInner).hasWildcard());
     assertFalse(ArrayType.ofComponentType(stringInner).hasWildcard());
+  }
+
+  /**
+   * A non-generic class is a subtype of an interface type whose type arguments contain those of its
+   * superinterface, as {@code StringList} is a subtype of {@code Collection<? extends
+   * CharSequence>} because {@code Collection<String>} is.
+   */
+  @Test
+  public void nonGenericClassInterfaceContainmentTest() throws NoSuchMethodException {
+    ClassOrInterfaceType target = wildcardHolderReturnType("collectionOfExtendsCharSequence");
+    ClassOrInterfaceType stringList = ClassOrInterfaceType.forClass(StringList.class);
+    ClassOrInterfaceType integerList = ClassOrInterfaceType.forClass(IntegerList.class);
+    assertTrue(stringList.isSubtypeOfOrEqualTo(target));
+    assertFalse(integerList.isSubtypeOfOrEqualTo(target));
+    // The superclass gives the same answer.
+    assertTrue(stringList.getSuperclass().isSubtypeOfOrEqualTo(target));
+    assertFalse(integerList.getSuperclass().isSubtypeOfOrEqualTo(target));
   }
 }
