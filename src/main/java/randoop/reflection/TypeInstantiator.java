@@ -267,15 +267,15 @@ public class TypeInstantiator {
    * choosing {@code T} would treat {@code T} as unknown, and would accept a type for {@code S} for
    * which no single type for {@code T} satisfies the bound.
    *
-   * <p>A type variable in those bounds that still occurs in {@code operation} after {@code
-   * substitution} is applied is not instantiated in the result; {@link
-   * #instantiateInContext(TypedClassOperation, Substitution)} instantiates it by matching the input
-   * types, and checks the bounds of the type variables that the result instantiates again. But if
-   * it occurs in the bounds of a type variable that does not occur in {@code operation} after
-   * {@code substitution} is applied, then a type is chosen for it here, so that those bounds are
-   * checked here, but that type is omitted from the result. For example, in {@code <T, S extends T>
-   * List<S> make(List<T>)}, once {@code S} is instantiated, a type is chosen for {@code T} here so
-   * that {@code S extends T} is checked.
+   * <p>If those bounds, or the bounds of the type variables that {@code substitution} instantiates,
+   * mention a type variable that still occurs in {@code operation} after {@code substitution} is
+   * applied, then this method returns {@code substitution} unchanged. {@link
+   * #instantiateInContext(TypedClassOperation, Substitution)} instantiates that type variable by
+   * matching the input types, instantiates the type variables that occur only in bounds along with
+   * it, and checks all of the bounds. Choosing a type for it here, without matching the input
+   * types, could reject a goal that input matching satisfies. For example, in {@code <T, S extends
+   * T> List<S> make(List<T>)}, once {@code S} is instantiated, {@code S extends T} is checked after
+   * {@code T} is chosen by matching {@code List<T>}.
    *
    * @param operation a generic operation
    * @param substitution a substitution for some of the type variables of {@code operation}
@@ -288,52 +288,35 @@ public class TypeInstantiator {
     addTransitiveBoundTypeVariables(boundVariables, substitution);
     List<TypeVariable> remaining = operation.substitute(substitution).getTypeParameters();
     boundVariables.removeAll(remaining);
-    // The type variables whose bounds instantiate(TypedClassOperation) would not check:  those that
-    // do not occur in the operation once `substitution` is applied.  A remaining type variable in
-    // their bounds is instantiated here, and so are those in its bounds, transitively.
-    Deque<TypeVariable> worklist = new ArrayDeque<>(substitution.keySet());
-    worklist.addAll(boundVariables);
-    while (!worklist.isEmpty()) {
-      TypeVariable variable = worklist.remove();
+    // If the bounds of an instantiated or bound-only type variable mention a type variable that
+    // remains in the operation, then checking them here would require choosing a type for that
+    // type variable without matching the input types, and could reject a goal that input
+    // matching satisfies.  Defer to instantiateInContext, which chooses the remaining type
+    // variables by matching the input types, chooses the bound-only type variables along with
+    // them, and checks all of these bounds.
+    Set<TypeVariable> checkedVariables = new LinkedHashSet<>(substitution.keySet());
+    checkedVariables.addAll(boundVariables);
+    for (TypeVariable variable : checkedVariables) {
       List<TypeVariable> variablesInBounds =
           new ArrayList<>(variable.getLowerTypeBound().getTypeParameters());
       variablesInBounds.addAll(variable.getUpperTypeBound().getTypeParameters());
       for (TypeVariable variableInBound : variablesInBounds) {
-        if (remaining.contains(variableInBound)
-            && substitution.get(variableInBound) == null
-            && boundVariables.add(variableInBound)) {
-          worklist.add(variableInBound);
+        if (remaining.contains(variableInBound) && substitution.get(variableInBound) == null) {
+          return substitution;
         }
       }
     }
     if (boundVariables.isEmpty()) {
       return satisfiesBounds(substitution) ? substitution : null;
     }
-    // No type variable is named:  the types chosen for the type variables that remain in the
-    // operation, which a generated test might name, are omitted from the result.
+    // No type variable is named:  the bound-only type variables do not occur in the operation.
     Map<TypeVariable, List<ReferenceType>> candidatesByVariable =
         consistentCandidatesByVariable(
             new ArrayList<>(boundVariables), substitution, Collections.emptyList());
     if (candidatesByVariable == null) {
       return null;
     }
-    Substitution selected = selectSubstitutionSatisfyingBounds(candidatesByVariable, substitution);
-    if (selected == null) {
-      return null;
-    }
-    // Omit the types chosen for the type variables that remain in the operation.  Such a type was
-    // chosen only to check the bounds, and need not match any input type; for example, in `<K, S
-    // extends Iterable<K>> List<S> fromList(List<K>)`, K would be String for the goal type
-    // List<Strings> even if no input type is List<String>.  instantiateInContext chooses those
-    // type variables by matching the input types, and checks these bounds again.
-    Substitution result = substitution;
-    for (TypeVariable variable : selected.keySet()) {
-      ReferenceType type = selected.get(variable);
-      if (type != null && !remaining.contains(variable) && result.get(variable) == null) {
-        result = result.extend(new Substitution(variable, type));
-      }
-    }
-    return result;
+    return selectSubstitutionSatisfyingBounds(candidatesByVariable, substitution);
   }
 
   /**
@@ -866,7 +849,8 @@ public class TypeInstantiator {
    *       type that {@code substitution} gives to a type variable whose bounds mention {@code X},
    *       possibly among other uninstantiated type variables, or a supertype of that type, or a
    *       non-generic type argument, possibly nested, of that type or of a supertype of it that is
-   *       an input type or a public type; see {@link #relatedTypes(ReferenceType)}.
+   *       an input type or a public type; see {@link #relatedTypes(ReferenceType)}. If {@code X} is
+   *       in {@code namedVariables}, such a type must itself be an input type or a public type.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -896,6 +880,8 @@ public class TypeInstantiator {
       List<TypeVariable> constrained =
           constrainedVariables.getOrDefault(parameter, Collections.emptyList());
       List<ReferenceType> candidates = candidateTypes(parameter);
+      // True if the generated test names the type of `parameter`.
+      boolean named = namedVariables.contains(parameter);
       // A type that the substitution gives to another type variable is also a candidate, if it is
       // within the bounds of `parameter`.  For example, for `<E extends Enum<E>, T extends E> void
       // consume(List<? super T>)`, if the substitution maps the capture of `? super T` to MyEnum,
@@ -904,7 +890,7 @@ public class TypeInstantiator {
       // to name, such as a private class, is not a candidate.  (An inferred type is not an input
       // type.)
       List<ReferenceType> inferredCandidates = candidateTypes(parameter, inferredTypes);
-      if (namedVariables.contains(parameter)) {
+      if (named) {
         inferredCandidates.removeIf(type -> !isPublicType(type));
       }
       candidates.addAll(inferredCandidates);
@@ -920,13 +906,16 @@ public class TypeInstantiator {
       // String is a candidate for K.  This holds even if the bounds mention other uninstantiated
       // type variables:  for `<K, V, M extends Map<K, V>> Map<K, V> someMap(Collection<M>)`, if M
       // is instantiated to HashMap<String, Integer>, then String and Integer are candidates for K
-      // and V.
+      // and V.  As for an inferred type, if the generated test names the type of `parameter`,
+      // then a type that the test might not be able to name is not a candidate.
       for (TypeVariable variable :
           mentioningVariables.getOrDefault(parameter, Collections.emptyList())) {
         ReferenceType type = substitution.get(variable);
         if (type != null && !type.isGeneric()) {
           for (ReferenceType related : relatedTypes(type)) {
-            addCandidate(related, candidates);
+            if (!named || inputTypes.contains(related) || isPublicType(related)) {
+              addCandidate(related, candidates);
+            }
           }
         }
       }
@@ -1033,10 +1022,12 @@ public class TypeInstantiator {
 
   /**
    * Adds the type arguments of the given type that are reference types, and the type arguments
-   * within them, to the given collection of candidate types, as by {@link #addCandidate}. For
-   * example, for {@code Map<String, List<Integer>>}, adds {@code String}, {@code List<Integer>},
-   * and {@code Integer}. Omits a type argument that a generated test might not be able to name: one
-   * that is neither an input type nor a public type, as determined by {@link #isPublicType}.
+   * within them and within the enclosing types of member classes among them, to the given
+   * collection of candidate types, as by {@link #addCandidate}. For example, for {@code Map<String,
+   * List<Integer>>}, adds {@code String}, {@code List<Integer>}, and {@code Integer}; for {@code
+   * Iterable<Outer<String>.Inner>}, adds {@code Outer<String>.Inner} and {@code String}. Omits a
+   * type argument that a generated test might not be able to name: one that is neither an input
+   * type nor a public type, as determined by {@link #isPublicType}.
    *
    * @param type a class or interface type
    * @param candidates a collection of candidate types; side-effected
@@ -1049,8 +1040,14 @@ public class TypeInstantiator {
         if (inputTypes.contains(argumentType) || isPublicType(argumentType)) {
           addCandidate(argumentType, candidates);
         }
+        // Also add the type arguments within the argument and within its enclosing types, such as
+        // String in Outer<String>.Inner.
         if (argumentType instanceof ClassOrInterfaceType) {
-          addTypeArgumentCandidates((ClassOrInterfaceType) argumentType, candidates);
+          for (ClassOrInterfaceType nested = (ClassOrInterfaceType) argumentType;
+              nested != null;
+              nested = nested.getEnclosingType()) {
+            addTypeArgumentCandidates(nested, candidates);
+          }
         }
       }
     }
@@ -1063,8 +1060,11 @@ public class TypeInstantiator {
    * private member class of a public class {@code Outer}. Code in any package can name a type for
    * which the result is true.
    *
-   * <p>The result is false for a member class of a generic class, as in {@code Outer<Foo>.Inner},
-   * whose enclosing type can mention a class that this method does not examine.
+   * <p>For a member class (not a static nested class), the type arguments of its enclosing type are
+   * part of the type, so they are examined too. For example, the result is true for {@code
+   * Outer<String>.Inner} and false for {@code Outer<Outer.Hidden>.Inner}, if {@code Outer} and
+   * {@code Inner} are public. A static nested class of a generic class, such as {@code Map.Entry},
+   * does not include the type arguments of its enclosing class.
    *
    * @param type a reference type
    * @return true if {@code type} mentions only public classes
@@ -1078,12 +1078,17 @@ public class TypeInstantiator {
       return false;
     }
     ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
-    Class<?> runtimeClass = classType.getRuntimeClass();
-    for (Class<?> c = runtimeClass; c != null; c = c.getEnclosingClass()) {
-      if (!Modifier.isPublic(c.getModifiers())
-          || (c != runtimeClass && c.getTypeParameters().length > 0)) {
+    for (Class<?> c = classType.getRuntimeClass(); c != null; c = c.getEnclosingClass()) {
+      if (!Modifier.isPublic(c.getModifiers())) {
         return false;
       }
+    }
+    // The enclosing type of a member class, such as Outer<String> for Outer<String>.Inner, is part
+    // of the type.  If it is the generic class, as in Outer<T>.Inner, then its type arguments are
+    // type variables, and the result is false.
+    ClassOrInterfaceType enclosingType = classType.getEnclosingType();
+    if (enclosingType != null && !isPublicType(enclosingType)) {
+      return false;
     }
     for (TypeArgument argument : classType.getTypeArguments()) {
       ReferenceType argumentType;
