@@ -363,8 +363,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * @return the instantiated type matching the goal type, or null
    */
   public @Nullable InstantiatedType getMatchingSupertype(GenericClassType goalType) {
+    // GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return the generic
+    // forms of the supertypes, which lose type arguments such as those of
+    // Outer<Integer>.GenericInner<String> for a generic class that extends it.
+    GenericClassType genericThis =
+        this instanceof GenericClassType ? (GenericClassType) this : null;
     if (goalType.isInterface()) {
-      for (ClassOrInterfaceType interfaceType : this.getInterfaces()) {
+      List<ClassOrInterfaceType> interfaces =
+          genericThis != null
+              ? genericThis.getInterfaces(new Substitution())
+              : this.getInterfaces();
+      for (ClassOrInterfaceType interfaceType : interfaces) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
           if (interfaceType.isParameterized()) {
             InstantiatedType type = (InstantiatedType) interfaceType;
@@ -382,7 +391,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
     }
 
-    ClassOrInterfaceType superclass = this.getSuperclass();
+    ClassOrInterfaceType superclass =
+        genericThis != null ? genericThis.getSuperclass(new Substitution()) : this.getSuperclass();
     if (superclass != null
         && !superclass.isObject()
         && goalType.getRuntimeClass().isAssignableFrom(superclass.getRuntimeClass())) {
@@ -494,9 +504,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       if (t.runtimeClassIs(c)) {
         return t;
       }
-      // GenericClassType.getSuperclass() returns the generic form of the superclass, which loses
-      // the type arguments of a superclass such as Outer<Integer>.Inner for a generic class that
-      // extends it.
+      // As in getMatchingSupertype, use the superclass with its type arguments.
       t =
           t instanceof GenericClassType
               ? ((GenericClassType) t).getSuperclass(new Substitution())
