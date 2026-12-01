@@ -2,6 +2,7 @@ package randoop.reflection;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -218,6 +219,10 @@ public class TypeInstantiatorTest {
   @SuppressWarnings("UnusedVariable") // the field is read reflectively
   private static Outer<?>.A wildcardA;
 
+  /** A field of type {@code Outer<Integer>.A}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static Outer<Integer>.A integerA;
+
   /**
    * Tests instantiating a method whose parameter type is a member class of the declaring type.
    * {@code Outer<T>.take(A)} is instantiated as {@code Outer<String>.take(Outer<String>.A)}.
@@ -302,12 +307,19 @@ public class TypeInstantiatorTest {
 
   /**
    * Tests instantiating a generic method whose return type, {@code Outer<String>.A}, is assignable
-   * to the goal type {@code Outer<?>.A}, though no substitution makes it equal to the goal type.
+   * to the goal type {@code Outer<?>.A}, though no substitution makes it equal to the goal type. The
+   * method's return type is not assignable to {@code Outer<Integer>.A}, so no instantiation of the
+   * method has that goal type.
    */
   @Test
   public void testMemberClassOutputTypeAssignableToWildcardGoal()
       throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
     ClassOrInterfaceType wildcardAType = fieldType("wildcardA");
+    ClassOrInterfaceType stringAType = fieldType("stringA");
+    ClassOrInterfaceType integerAType = fieldType("integerA");
+    // The conversions keep the enclosing types, which distinguish the types.
+    assertNotEquals(wildcardAType, stringAType);
+    assertNotEquals(integerAType, stringAType);
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
@@ -317,7 +329,8 @@ public class TypeInstantiatorTest {
     for (int i = 0; i < ATTEMPTS; i++) {
       TypedClassOperation operation = instantiator.instantiate(makeStringA, wildcardAType);
       assertNotNull("no instantiation of " + makeStringA, operation);
-      assertEquals(fieldType("stringA"), operation.getOutputType());
+      assertEquals(stringAType, operation.getOutputType());
+      assertNull(instantiator.instantiate(makeStringA, integerAType));
     }
   }
 
