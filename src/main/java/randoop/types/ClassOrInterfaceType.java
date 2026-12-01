@@ -410,8 +410,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return null;
     }
     ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
-    // This type, or the supertype of this type, whose class is the goal type's class; or null if
-    // there is none.
+    // This type, or a supertype, whose class is the goal type's class; or null if there is none.
     ClassOrInterfaceType matchingType;
     if (goalType instanceof GenericClassType) {
       matchingType = getMatchingSupertype((GenericClassType) goalType);
