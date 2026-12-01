@@ -779,6 +779,23 @@ public class ParameterBoundTest {
             .isLowerBound(lazyArrayBound, new Substitution()));
   }
 
+  /** A type variable bounded by {@code T} is a lower bound of {@code T}; other types are not. */
+  @Test
+  public void testBoundedVariableLowerBoundOfLazyVariableBound() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(SecondBoundedByFirst.class).getTypeParameters();
+    ParameterBound lazyTBound = new LazyReferenceBound(parameters.get(0));
+    ParameterBound lazyUBound = new LazyReferenceBound(parameters.get(1));
+    assertTrue(lazyUBound.isLowerBound(lazyTBound, new Substitution()));
+    assertTrue(lazyTBound.isLowerBound(lazyTBound, new Substitution()));
+    // T is not a subtype of U.
+    assertFalse(lazyTBound.isLowerBound(lazyUBound, new Substitution()));
+    // A type variable bounded by Object is not a subtype of T.
+    Substitution empty = new Substitution();
+    assertFalse(new EagerReferenceBound(arrayHolderVariable).isLowerBound(lazyTBound, empty));
+    assertFalse(new EagerReferenceBound(JavaTypes.STRING_TYPE).isLowerBound(lazyTBound, empty));
+  }
+
   /**
    * A class whose type parameter occurs in its bound only in an owner type.
    *

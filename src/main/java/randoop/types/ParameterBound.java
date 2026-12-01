@@ -288,7 +288,9 @@ public abstract class ParameterBound {
 
   /**
    * Returns true if this bound, after applying the substitution to it, is a lower bound on the type
-   * of the given bound. The substitution is not applied to the given bound.
+   * of the given bound. The substitution is not applied to the given bound, unless it is a {@link
+   * LazyParameterBound}, which stands for a reflection type whose type variables the substitution
+   * instantiates; see {@link #hasLowerBound}.
    *
    * @param bound the other bound
    * @param substitution the type substitution to apply to this bound
@@ -300,9 +302,13 @@ public abstract class ParameterBound {
 
   /**
    * Returns true if the given bound, after applying the substitution to it, is a lower bound on the
-   * type of this bound. The substitution is not applied to this bound. {@code
-   * b.hasLowerBound(lowerBound, substitution)} is equivalent to {@code lowerBound.isLowerBound(b,
-   * substitution)}.
+   * type of this bound. The substitution is not applied to this bound, except by {@link
+   * LazyParameterBound#hasLowerBound}: a {@link LazyParameterBound} stands for a reflection type
+   * whose type variables the substitution instantiates, so it applies the substitution to itself
+   * before comparing. For example, with {@code X := String}, the lazy bound {@code
+   * GenericOuter<X>.NonGenericInner} has the lower bound {@code
+   * GenericOuter<String>.NonGenericInner}. {@code b.hasLowerBound(lowerBound, substitution)} is
+   * equivalent to {@code lowerBound.isLowerBound(b, substitution)}.
    *
    * @param lowerBound the possible lower bound
    * @param substitution the type substitution to apply to {@code lowerBound}
