@@ -51,22 +51,24 @@ import randoop.util.Randomness;
 public class ForwardGenerator extends AbstractGenerator {
 
   /**
-   * The set of ALL sequences ever generated, including sequences that were executed and then
-   * discarded.
+   * The sequences created since the component set was last cleared (or since generation started),
+   * including sequences that were executed and then discarded. Randoop does not create a sequence
+   * in this set again. A sequence that was created before the last clear can be created again, to
+   * rebuild the component set, but is not output as a test again.
    *
-   * <p>This is ordered by most recent creation (a sequence that is created again moves to the end),
-   * to allow for flaky test history collection in {@link
+   * <p>Clearing the component set also clears this set, so that the memory for the sequences can be
+   * reclaimed.
+   *
+   * <p>This is ordered by creation, to allow for flaky test history collection in {@link
    * randoop.main.GenTests#printSequenceExceptionError(AbstractGenerator, SequenceExceptionError)}.
    */
-  private final LinkedHashSet<Sequence> allSequences = new LinkedHashSet<>();
+  private LinkedHashSet<Sequence> sequencesSinceClear = new LinkedHashSet<>();
 
   /**
-   * The sequences created since the component set was last cleared (or since generation started).
-   * Randoop does not create a sequence in this set again. A sequence that is in {@link
-   * #allSequences} but not in this set can be created again, to rebuild the component set, but is
-   * not output as a test again.
+   * The number of sequences created, including sequences that were executed and then discarded. A
+   * sequence that is created again after a clear is counted again.
    */
-  private LinkedHashSet<Sequence> sequencesSinceClear = new LinkedHashSet<>();
+  private int numSequencesCreated = 0;
 
   /**
    * The parameterless operations that have been removed from {@link #operations} since the
@@ -79,31 +81,26 @@ public class ForwardGenerator extends AbstractGenerator {
    * The size of the component set immediately after it was last cleared, or -1 if it has never been
    * cleared. If the component set still has this size, then it has not changed since the last
    * clear, and clearing it again would only discard the duplicate tracking in {@link
-   * #sequencesSinceClear} and restore {@link #removedParameterlessOperations}. (The demand-driven
-   * secondary pool, which a clear also empties, is tracked separately; see {@link #step}.)
+   * #sequencesSinceClear} and restore {@link #removedParameterlessOperations}. (If {@link
+   * #sequencesSinceClear} is non-empty, then clearing it frees memory, so {@link #step} clears it
+   * when memory is low.) (The demand-driven secondary pool and the input selector's data, which a
+   * clear also discards, are tracked separately; see {@link #step}.)
    */
   private int numComponentsAfterClear = -1;
-
-  /**
-   * The number of sequences created, including sequences that were executed and then discarded. A
-   * sequence that is created again after a clear is counted again, so this can exceed {@code
-   * allSequences.size()}.
-   */
-  private int numSequencesCreated = 0;
 
   /** The side-effect-free methods. */
   private final Set<TypedOperation> sideEffectFreeMethods;
 
   /**
    * Set and used only if {@link GenInputsAbstract#debug_checks}==true. This contains the same
-   * components as {@link #allSequences}, in the same order, but stores them as strings obtained via
-   * the toCodeString() method.
+   * components as {@link #sequencesSinceClear}, in the same order, but stores them as strings
+   * obtained via the toCodeString() method.
    */
   private final List<String> allsequencesAsCode = new ArrayList<>();
 
   /**
    * Set and used only if {@link GenInputsAbstract#debug_checks}==true. This contains the same
-   * components as {@link #allSequences}, in the same order, but can be accessed by index.
+   * components as {@link #sequencesSinceClear}, in the same order, but can be accessed by index.
    */
   private final List<Sequence> allsequencesAsList = new ArrayList<>();
 
@@ -225,10 +222,12 @@ public class ForwardGenerator extends AbstractGenerator {
   /** Removes all generated sequences from the component set, retaining seeds and literals. */
   void clearComponents() {
     componentManager.clearGeneratedSequences();
-    inputSequenceSelector.componentsCleared(componentManager.getRetainedSequences());
     sequencesSinceClear = new LinkedHashSet<>();
+    allsequencesAsCode.clear();
+    allsequencesAsList.clear();
     operations.addAll(removedParameterlessOperations);
     removedParameterlessOperations.clear();
+    inputSequenceSelector.componentsCleared(componentManager.getRetainedSequences());
     numComponentsAfterClear = componentManager.numGeneratedSequences();
   }
 
@@ -253,15 +252,24 @@ public class ForwardGenerator extends AbstractGenerator {
 
     // Do not clear a component set that is unchanged since the last clear.  Doing so would not
     // shrink it, but would discard duplicate tracking and restore removed parameterless operations,
-    // so the same sequences could be re-executed on every step.
+    // so the same sequences could be re-executed on every step.  When memory is low, also clear if
+    // sequences have been created since the last clear, even if none of them was added to the
+    // component set:  the record of those sequences (and the selector's data about them) uses
+    // memory that clearing frees.
     int numComponents = componentManager.numGeneratedSequences();
     boolean componentsChanged = numComponents != numComponentsAfterClear;
     // The secondary pool of demand-driven input creation is empty immediately after a clear.  It
     // can grow while the component set does not, so consider it when checking memory use.
     boolean secondaryPoolChanged = componentManager.numSecondarySequences() != 0;
-    if (componentsChanged && numComponents != 0 && numComponents % GenInputsAbstract.clear == 0) {
+    // The input selector may store data about candidates (such as fresh helper sequences) even
+    // when an attempt creates no sequence.
+    boolean selectorChanged = inputSequenceSelector.hasDataSinceClear();
+    if (componentsChanged && numComponents >= GenInputsAbstract.clear) {
       clearComponents();
-    } else if ((componentsChanged || secondaryPoolChanged)
+    } else if ((componentsChanged
+            || secondaryPoolChanged
+            || selectorChanged
+            || !sequencesSinceClear.isEmpty())
         && SystemPlume.usedMemory(false) > GenInputsAbstract.clear_memory
         && SystemPlume.usedMemory(true) > GenInputsAbstract.clear_memory) {
       clearComponents();
@@ -280,9 +288,6 @@ public class ForwardGenerator extends AbstractGenerator {
 
     sequencesSinceClear.add(eSeq.sequence);
     numSequencesCreated++;
-    // If the sequence was created before the component set was last cleared, move it to the end.
-    allSequences.remove(eSeq.sequence);
-    allSequences.add(eSeq.sequence);
     randoopConsistencyTest2(eSeq.sequence);
 
     if (GenInputsAbstract.dontexecute) {
@@ -352,9 +357,15 @@ public class ForwardGenerator extends AbstractGenerator {
     return eSeq;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>This implementation returns the sequences generated since the component set was last
+   * cleared, in the order they were created.
+   */
   @Override
   public Set<Sequence> getAllSequences() {
-    return this.allSequences;
+    return this.sequencesSinceClear;
   }
 
   /**
@@ -648,9 +659,9 @@ public class ForwardGenerator extends AbstractGenerator {
   /**
    * If {@link GenInputsAbstract#debug_checks} is set, moves the given sequence to the end of {@link
    * #allsequencesAsCode} and {@link #allsequencesAsList}, adding it if absent. Those lists are
-   * intended to mirror {@link #allSequences}.
+   * intended to mirror the set {@link #sequencesSinceClear}.
    *
-   * @param newSequence the sequence that was added to, or moved to the end of, {@code allSequences}
+   * @param newSequence the sequence that was added to {@code sequencesSinceClear}
    */
   private void randoopConsistencyTest2(Sequence newSequence) {
     // Testing code.
@@ -663,8 +674,13 @@ public class ForwardGenerator extends AbstractGenerator {
     }
   }
 
-  // Checks that the set allSequencesAsCode contains a set of strings
-  // equivalent to the sequences in allSequences.
+  /**
+   * If debugging is enabled, checks that {@link #allsequencesAsCode} contains a set of strings
+   * equivalent to the sequences in {@link #sequencesSinceClear}.
+   *
+   * @param newSequence the sequence whose position in {@link #allsequencesAsList} and {@link
+   *     #allsequencesAsCode} to compare
+   */
   private void randoopConsistencyTests(Sequence newSequence) {
     if (!GenInputsAbstract.debug_checks) {
       return;
@@ -1061,7 +1077,7 @@ public class ForwardGenerator extends AbstractGenerator {
                 "num_sequences_generated: " + num_sequences_generated),
             String.join(
                 ", ",
-                "allSequences: " + allSequences.size(),
+                "sequencesSinceClear: " + sequencesSinceClear.size(),
                 "regresson seqs: " + outRegressionSeqs.size(),
                 "error seqs: "
                     + outErrorSeqs.size()
