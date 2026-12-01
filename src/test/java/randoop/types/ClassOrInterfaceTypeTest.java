@@ -424,6 +424,10 @@ public class ClassOrInterfaceTypeTest {
     abstract Outer<? extends Number>.ListHolderInner wildcardListHolderInner();
 
     abstract Holder<List<? extends Number>> holderOfWildcardList();
+
+    abstract Holder<? extends Number[]> holderOfWildcardArray();
+
+    abstract Holder<? extends List<? extends Number>> wildcardHolderOfWildcardList();
   }
 
   /**
@@ -749,25 +753,28 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * The supertypes of a member class whose enclosing type has a wildcard argument, such as {@code
-   * Outer<? extends Number>.ListHolderInner}, are not instantiated by the wildcard.
+   * Outer<? extends Number>.ListHolderInner}, are upward projections of the declared supertypes. A
+   * type argument that mentions the type parameter of the enclosing class becomes a wildcard.
    */
   @Test
   public void memberOfWildcardTypeSupertypesTest() throws NoSuchMethodException {
-    // Substituting the wildcard for T in Holder<T[]> would fail.
+    // Substituting the wildcard for T in Holder<T[]> would yield an array of a wildcard, which is
+    // not a type.
     ClassOrInterfaceType arrayHolderInner = wildcardHolderReturnType("wildcardArrayHolderInner");
+    ClassOrInterfaceType holderOfWildcardArray = wildcardHolderReturnType("holderOfWildcardArray");
     assertEquals(
-        Collections.singletonList(
-            ClassOrInterfaceType.forType(Outer.ArrayHolderInner.class.getGenericInterfaces()[0])),
-        arrayHolderInner.getInterfaces());
+        Collections.singletonList(holderOfWildcardArray), arrayHolderInner.getInterfaces());
+    assertTrue(arrayHolderInner.isSubtypeOfOrEqualTo(holderOfWildcardArray));
     assertTrue(arrayHolderInner.getSupertypesInclusive().contains(arrayHolderInner));
 
     // Substituting the wildcard for T in Holder<List<T>> would yield Holder<List<? extends
     // Number>>, which is not a supertype.
     ClassOrInterfaceType listHolderInner = wildcardHolderReturnType("wildcardListHolderInner");
+    ClassOrInterfaceType wildcardHolderOfWildcardList =
+        wildcardHolderReturnType("wildcardHolderOfWildcardList");
     assertEquals(
-        Collections.singletonList(
-            ClassOrInterfaceType.forType(Outer.ListHolderInner.class.getGenericInterfaces()[0])),
-        listHolderInner.getInterfaces());
+        Collections.singletonList(wildcardHolderOfWildcardList), listHolderInner.getInterfaces());
+    assertTrue(listHolderInner.isSubtypeOfOrEqualTo(wildcardHolderOfWildcardList));
     assertFalse(
         listHolderInner.isSubtypeOfOrEqualTo(wildcardHolderReturnType("holderOfWildcardList")));
   }

@@ -135,7 +135,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   /**
    * Returns the Randoop type for the given direct supertype of this type's class. For a member
    * class, such as {@code Outer<Integer>.Inner}, the supertype is instantiated by the type
-   * arguments of the enclosing types. If there are no such type arguments, as for {@code
+   * arguments of the enclosing types. A type argument that is a wildcard, as in {@code
+   * Outer<?>.Inner}, is substituted as by {@link GenericClassType#substituteIntoSupertype}: for
+   * {@code Inner extends ArrayList<T[]>}, the superclass of {@code Outer<?>.Inner} is {@code
+   * ArrayList<? extends Object[]>}. If there are no such type arguments, as for {@code
    * Outer<T>.Inner} in generic form, the result is the type that {@link
    * ClassOrInterfaceType#forType} returns.
    *
@@ -148,7 +151,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     Substitution substitution = getEnclosingTypeSubstitution();
     // Substituting even an empty substitution can change the representation of a generic-form
     // enclosing type, making the result unequal to the canonical type.
-    return substitution.isEmpty() ? result : result.substitute(substitution);
+    return substitution.isEmpty()
+        ? result
+        : GenericClassType.substituteIntoSupertype(result, substitution);
   }
 
   @Override
