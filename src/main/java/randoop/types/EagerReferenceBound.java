@@ -228,11 +228,11 @@ class EagerReferenceBound extends ReferenceBound {
         // instantiates.
         return thisBoundAsVariable.canBeSupertypeOf((ReferenceType) argType, subst);
       }
-      if (argType.isVariable() && !(thisBoundVariable instanceof ExplicitTypeVariable)) {
+      if (argType.isVariable() && !(thisBoundAsVariable instanceof ExplicitTypeVariable)) {
         // A capture variable stands for a particular type, which need not be its upper bound:  the
         // capture of `? super String` can be String.  So a type variable is within this bound only
         // if it is a subtype of the capture variable, as through its lower bound.
-        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundVariable, subst);
+        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundAsVariable, subst);
       }
       // `argType` is not a reference type, or is a type variable, so it is not tried as a choice
       // for `thisBoundAsVariable`.  `argType` is within this bound if it is within the upper bound
