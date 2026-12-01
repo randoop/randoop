@@ -520,6 +520,22 @@ public class ClassOrInterfaceTypeTest {
             listComparable, fieldType("comparableOfExtendsListOfWildcard"), empty));
   }
 
+  /**
+   * The generic form of a class compares the same whether it is represented as a {@link
+   * GenericClassType} or as an {@link InstantiatedType}: its type parameter stands for itself.
+   */
+  @Test
+  public void genericClassTypeSupertypeTest() {
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType listOfE = listType.toInstantiatedType();
+    InstantiatedType listOfString = listType.instantiate(JavaTypes.STRING_TYPE);
+    Substitution empty = new Substitution();
+    assertFalse(Subtyping.isSubtypeOrEqual(listOfString, listOfE, empty));
+    assertFalse(Subtyping.isSubtypeOrEqual(listOfString, listType, empty));
+    assertTrue(Subtyping.isSubtypeOrEqual(listOfE, listType, empty));
+    assertTrue(Subtyping.isSubtypeOrEqual(listType, listType, empty));
+  }
+
   /** The type parameter in a declaration-form owner stands for itself. */
   @Test
   public void declarationFormOwnerSubtypeTest() throws NoSuchFieldException {
