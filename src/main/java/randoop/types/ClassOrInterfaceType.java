@@ -159,7 +159,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   private static ClassOrInterfaceType forNonGenericMemberClass(
       java.lang.reflect.ParameterizedType type) {
     Class<?> memberClass = (Class<?>) type.getRawType();
-    java.lang.reflect.ParameterizedType ownerType = ParameterBound.getPreservedOwnerType(type);
+    java.lang.reflect.ParameterizedType ownerType =
+        ParameterBound.getParameterizedMemberOwnerType(type);
     // If the type arguments of the owner type, and of its own owner types, are the type
     // parameters of the declarations of the enclosing classes, then the enclosing type that
     // forClass supplies from the declaration of the member class is correct.  Otherwise, the
@@ -365,12 +366,20 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * <p>Performs a depth-first search of the supertype relation for this type. If the goal type is
    * an interface, then searches the interfaces of this type first.
    *
+   * <p>For a {@link GenericClassType}, whose {@link #getSuperclass()} and {@link #getInterfaces()}
+   * are erased, searches the supertypes that its class declares, as {@code
+   * Outer<String>.Inner<Integer>} for {@code class Child<X> extends Outer<String>.Inner<Integer>}.
+   *
    * @param goalType the generic class type
    * @return the instantiated type matching the goal type, or null
    */
   public @Nullable InstantiatedType getMatchingSupertype(GenericClassType goalType) {
+    // The erased supertypes of a GenericClassType are GenericClassTypes, not InstantiatedTypes:
+    // they would match goalType without supplying its type arguments.
+    ClassOrInterfaceType declaring =
+        this instanceof GenericClassType ? ((GenericClassType) this).toInstantiatedType() : this;
     if (goalType.isInterface()) {
-      for (ClassOrInterfaceType interfaceType : this.getInterfaces()) {
+      for (ClassOrInterfaceType interfaceType : declaring.getInterfaces()) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
           // A non-generic member interface of a parameterized type, such as Outer<String>.Iface,
           // is parameterized but is not an InstantiatedType.
@@ -390,7 +399,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
     }
 
-    ClassOrInterfaceType superclass = this.getSuperclass();
+    ClassOrInterfaceType superclass = declaring.getSuperclass();
     if (superclass != null
         && !superclass.isObject()
         && goalType.getRuntimeClass().isAssignableFrom(superclass.getRuntimeClass())) {
@@ -444,7 +453,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // A<String>.Base.  The enclosing type of this type, if any, is unrelated to that of the
         // goal type, so match the goal type against the superclass of this type whose class is the
         // goal type's class.  A member class is not an interface, so that superclass exists.  For
-        // a GenericClassType goal type, the supertype matching below does so.
+        // a GenericClassType goal type, the supertype matching below does so, using the declared
+        // supertypes of this type (see getMatchingSupertype).
         if (!(goalType instanceof GenericClassType)) {
           ClassOrInterfaceType supertype = getDeclaredSuperclass(this);
           while (supertype != null && !supertype.runtimeClassIs(goalClass)) {

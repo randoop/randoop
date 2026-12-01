@@ -185,7 +185,7 @@ class LazyParameterBound extends ParameterBound {
       // ClassOrInterfaceType.forType, so that type variables in it are treated as in type
       // arguments.
       ParameterizedType parameterizedType = (ParameterizedType) type;
-      ParameterizedType ownerType = getPreservedOwnerType(parameterizedType);
+      ParameterizedType ownerType = getParameterizedMemberOwnerType(parameterizedType);
       // An owner type in declaration form, as in `Outer<T, U>.Inner`, is converted by
       // ClassOrInterfaceType.forType, unless the substitution instantiates a type variable in it or
       // in the bounds of its type variables.  ClassOrInterfaceType.substitute does not apply the
@@ -227,7 +227,7 @@ class LazyParameterBound extends ParameterBound {
       // in `Outer<String>.Middle<Integer>`.  An owner type in declaration form, as in
       // `Outer<X>.Middle<Integer>`, is preserved too:  its type variables are type parameters of
       // this type, and the substitution may instantiate them or change their bounds.
-      ParameterizedType ownerType = getPreservedOwnerType(parameterizedType);
+      ParameterizedType ownerType = getParameterizedMemberOwnerType(parameterizedType);
       if (ownerType != null) {
         TypeArgument ownerArgument = substitute(ownerType, substitution);
         if (!(ownerArgument instanceof ReferenceArgument)) {
@@ -448,7 +448,7 @@ class LazyParameterBound extends ParameterBound {
           return true;
         }
       }
-      ParameterizedType ownerType = getPreservedOwnerType((ParameterizedType) type);
+      ParameterizedType ownerType = getParameterizedMemberOwnerType((ParameterizedType) type);
       return ownerType != null && instantiatesAny(ownerType, substitution, visited);
     }
     if (type instanceof GenericArrayType) {
@@ -506,7 +506,7 @@ class LazyParameterBound extends ParameterBound {
       for (java.lang.reflect.Type argType : pt.getActualTypeArguments()) {
         variableList.addAll(getTypeParameters(argType));
       }
-      ParameterizedType ownerType = getPreservedOwnerType(pt);
+      ParameterizedType ownerType = getParameterizedMemberOwnerType(pt);
       if (ownerType != null) {
         variableList.addAll(getTypeParameters(ownerType));
       }

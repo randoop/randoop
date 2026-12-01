@@ -782,9 +782,17 @@ public abstract class TypeVariable extends ParameterType {
       if (!areIdentical(classType1.enclosingType, classType2.enclosingType)) {
         return false;
       }
-    } else if (!classType1.equals(classType2)) {
+    } else if (classType1 instanceof InstantiatedType) {
       // For example, a nested class that is not a member class, or a member class for which one of
-      // the types records no enclosing type.
+      // the types records no enclosing type.  As InstantiatedType.equals does, treat an enclosing
+      // type that is the generic form of its class as no enclosing type.  Unlike that method,
+      // compare the type arguments structurally, below, rather than with equals.
+      if (hasDistinguishingEnclosingType(classType1)
+          || hasDistinguishingEnclosingType(classType2)) {
+        return false;
+      }
+    } else if (!classType1.equals(classType2)) {
+      // A NonParameterizedType, which has no type arguments.
       return false;
     }
     List<TypeArgument> arguments1 = classType1.getTypeArguments();
@@ -798,6 +806,35 @@ public abstract class TypeVariable extends ParameterType {
       }
     }
     return true;
+  }
+
+  /**
+   * Returns true if the given type is a member class whose enclosing type is not the generic form
+   * of its class, as {@code Outer<String>} is for {@code Outer<String>.Inner<Integer>}. Such an
+   * enclosing type distinguishes the type from one with the same class and type arguments but no
+   * enclosing type.
+   *
+   * <p>An enclosing type is the generic form of its class only if its type variables have the
+   * bounds that the class declares. {@link ClassOrInterfaceType#isGenericForm()} compares type
+   * arguments with {@code equals}, which treats a copy of a type parameter with other bounds as the
+   * type parameter, so this method also compares the enclosing type structurally with the
+   * declaration of its class. For example, {@code Outer<Tcopy>}, where {@code Tcopy} is a copy of
+   * the type parameter {@code T} of {@code Outer} with upper bound {@code String}, is not the
+   * generic form.
+   *
+   * @param type a class or interface type
+   * @return true if {@code type} has an enclosing type that is not a generic form
+   */
+  private static boolean hasDistinguishingEnclosingType(ClassOrInterfaceType type) {
+    if (!type.isMemberClass()) {
+      return false;
+    }
+    ClassOrInterfaceType enclosing = type.enclosingType;
+    if (!enclosing.isGenericForm()) {
+      return true;
+    }
+    ClassOrInterfaceType declaration = ClassOrInterfaceType.forClass(enclosing.getRuntimeClass());
+    return !areIdentical(enclosing, declaration);
   }
 
   /**

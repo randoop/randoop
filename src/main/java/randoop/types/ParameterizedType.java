@@ -51,6 +51,14 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     if (cached == null) {
       cached = new GenericClassType(typeClass);
       cache.put(typeClass, cached);
+      // Set the enclosing type, as ClassOrInterfaceType.forClass does, so that the generic form of
+      // a nested class has it even if it is first reached through forType, as for a reflected
+      // Outer<String>.Inner<Integer>.  The type is cached first, so a recursive call for this class
+      // finds it.  Computing the enclosing type does not compute any type parameters.
+      Class<?> enclosingClass = typeClass.getEnclosingClass();
+      if (enclosingClass != null) {
+        cached.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
+      }
     }
     return cached;
   }
