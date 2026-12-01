@@ -1109,6 +1109,30 @@ public class TypeVariableTest {
   }
 
   /**
+   * As in {@link #testIsUnknownAfterCaptureVariableConversion()}, but the substitution also maps
+   * another type parameter, before {@code Y}, to a copy of the capture variable. The copy is equal
+   * to the capture variable and has complete bounds, but it must not hide that the capture
+   * variable's bounds are incomplete.
+   */
+  @Test
+  public void testIsUnknownAfterCaptureVariableConversionWithCopy() {
+    TypeVariable x = typeParameter(ListBound.class, 0);
+    TypeVariable y = typeParameter(ListBound.class, 1);
+    TypeVariable e = typeParameter(List.class, 0);
+    CaptureTypeVariable capture =
+        new CaptureTypeVariable(
+            new WildcardArgument(
+                new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
+    TypeVariable copy =
+        capture.createCopyWithBounds(capture.getLowerTypeBound(), capture.getUpperTypeBound());
+    Substitution substitution = new Substitution(Arrays.asList(e, x, y), copy, x, capture);
+    assertTrue(substitution.isUnknown(x));
+    // The conversion makes List<X> the upper bound of the capture variable.
+    capture.convert(y, substitution);
+    assertFalse(substitution.isUnknown(x));
+  }
+
+  /**
    * Copies of a capture variable are not identical if their bounds contain copies of a type
    * variable with different bounds.
    */

@@ -135,10 +135,12 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   /**
    * Returns the Randoop type for a direct supertype of this type's class. For a member class, such
    * as {@code Outer<String>.Inner}, the supertype is instantiated by the type arguments of the
-   * enclosing types. If the enclosing type is in generic form, as in {@code Outer<T>.Inner}, the
-   * result is the type that {@link ClassOrInterfaceType#forType} returns: substituting would change
-   * only the representation of the generic-form enclosing type, making the result unequal to the
-   * canonical type.
+   * enclosing types. If the substitution for the enclosing types maps each type variable to itself,
+   * as for the generic form {@code Outer<T>.Inner}, the result is the type that {@link
+   * ClassOrInterfaceType#forType} returns: substituting would change only the representation of
+   * the generic-form enclosing type, making the result unequal to the canonical type. The test is
+   * not {@link #isGenericForm()}, which is also true if the enclosing type has a copy of {@code T}
+   * with other bounds; the substitution must put that copy in the result.
    *
    * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
    *     or {@code getGenericInterfaces()}
@@ -146,11 +148,14 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    */
   private ClassOrInterfaceType forSupertype(java.lang.reflect.Type supertype) {
     ClassOrInterfaceType result = forType(supertype);
-    ClassOrInterfaceType enclosing = enclosingType;
-    if (!isMemberClass() || enclosing == null || enclosing.isGenericForm()) {
+    if (!isMemberClass() || enclosingType == null) {
       return result;
     }
-    return result.substitute(getSupertypeSubstitution());
+    Substitution substitution = getSupertypeSubstitution();
+    if (substitution.mapsEveryVariableToItself()) {
+      return result;
+    }
+    return result.substitute(substitution);
   }
 
   @Override

@@ -1578,9 +1578,6 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void genericMemberClassSupertypesTest() throws NoSuchMethodException {
-    // This gives the cached generic class an enclosing type, so its type parameters include those
-    // of the enclosing class.
-    ClassOrInterfaceType.forClass(Outer.GenericListOfT.class);
     ClassOrInterfaceType type =
         ClassOrInterfaceType.forType(
             GenericMemberHolder.class.getDeclaredMethod("m", Outer.GenericListOfT.class)
@@ -1592,6 +1589,34 @@ public class ClassOrInterfaceTypeTest {
         GenericClassType.forClass(ArrayList.class).instantiate(JavaTypes.STRING_TYPE),
         type.getSuperclass());
     assertEquals(Collections.singletonList(supplierOfInteger), type.getInterfaces());
+  }
+
+  /**
+   * The supertypes of a member class whose enclosing type has a copy of its type parameter with
+   * other bounds, as in {@code Outer<T extends Integer>.ListOfT}, have that copy, although the
+   * enclosing type is equal to the generic form {@code Outer<T>}.
+   */
+  @Test
+  public void memberClassSupertypesKeepRefinedBoundTest() {
+    ClassOrInterfaceType genericForm = ClassOrInterfaceType.forClass(Outer.ListOfT.class);
+    TypeVariable t = genericForm.getTypeParameters().get(0);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    TypeVariable tCopy =
+        t.createCopyWithBounds(t.getLowerTypeBound(), new EagerReferenceBound(integerType));
+    ClassOrInterfaceType refined = genericForm.substitute(new Substitution(t, tCopy));
+    assertTrue(refined.enclosingType.isGenericForm());
+
+    List<ClassOrInterfaceType> interfaces = refined.getInterfaces();
+    assertEquals(1, interfaces.size());
+    ReferenceType supplierArgument =
+        ((ReferenceArgument) interfaces.get(0).getTypeArguments().get(0)).getReferenceType();
+    assertTrue(TypeVariable.areIdentical(tCopy, supplierArgument));
+
+    ClassOrInterfaceType superclass = refined.getSuperclass();
+    assertNotNull(superclass);
+    ReferenceType listArgument =
+        ((ReferenceArgument) superclass.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(TypeVariable.areIdentical(tCopy, listArgument));
   }
 
   /**
@@ -1735,7 +1760,8 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(wildcardOuter.hasWildcard());
     assertFalse(stringOuter.hasWildcard());
 
-    // Type.forType does not record the type arguments of an enclosing type, so set them directly.
+    // Set the enclosing types directly, to test hasWildcard independently of the owner type that
+    // Type.forType preserves for a reflected member type.
 
     // Outer<?>.Inner and Outer<String>.Inner
     NonParameterizedType wildcardInner = new NonParameterizedType(Outer.Inner.class);
