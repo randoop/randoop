@@ -535,7 +535,37 @@ public class InstantiatedType extends ParameterizedType {
         return null;
       }
     }
+    // Each type argument is matched separately, so the bound of a type variable is checked before
+    // the type variables in it are bound:  for Pair<String, Integer> and the goal type Pair<X, Y>,
+    // where Y extends X, Integer is within the bound of Y if X can be Integer.  Check the bounds
+    // again, with all of the bindings.  This also checks a match of a supertype of another class,
+    // which the code above delegates to this one.
+    if (!bindingsSatisfyBounds(substitution)) {
+      return null;
+    }
     return substitution;
+  }
+
+  /**
+   * Returns true if each type variable that the given substitution maps to a type with no type
+   * variables can be instantiated by that type, with the other type variables instantiated as the
+   * substitution maps them. A type variable that is mapped to a type with type variables, such as a
+   * capture variable, is not checked.
+   *
+   * @param substitution a substitution
+   * @return true if each type variable that {@code substitution} maps to a type with no type
+   *     variables is within its bounds under {@code substitution}
+   */
+  private static boolean bindingsSatisfyBounds(Substitution substitution) {
+    for (TypeVariable variable : substitution.keySet()) {
+      ReferenceType type = substitution.get(variable);
+      if (type != null
+          && !type.isGeneric()
+          && !variable.canBeInstantiatedBy(type, substitution)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   @Override

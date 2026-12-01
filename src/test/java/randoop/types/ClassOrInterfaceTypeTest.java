@@ -485,6 +485,29 @@ public class ClassOrInterfaceTypeTest {
   public Comparable<? extends List<?>> comparableOfExtendsListOfWildcard;
 
   /**
+   * A generic class that implements a parameterized interface whose type argument does not mention
+   * the type parameter.
+   *
+   * @param <T> the type parameter
+   */
+  abstract static class Job<T> implements Supplier<String> {}
+
+  /** A field whose type is {@code Supplier<? extends CharSequence>}. */
+  public Supplier<? extends CharSequence> supplierOfExtendsCharSequence;
+
+  /**
+   * The generic form of a class, represented as a {@link GenericClassType}, has the supertypes that
+   * its class declares, not the erased ones.
+   */
+  @Test
+  public void genericClassTypeDeclaredInterfaceTest() {
+    GenericClassType job = GenericClassType.forClass(Job.class);
+    Substitution empty = new Substitution();
+    assertTrue(
+        Subtyping.isSubtypeOrEqual(job, fieldType("supplierOfExtendsCharSequence"), empty));
+  }
+
+  /**
    * A top-level class that inherits a non-generic member class of a parameterized type determines
    * the type argument of the enclosing type.
    */

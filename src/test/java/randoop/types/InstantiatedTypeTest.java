@@ -928,4 +928,63 @@ public class InstantiatedTypeTest {
     InstantiatedType listOfListOfK = GenericClassType.forClass(List.class).instantiate(listOfK);
     assertNull(stringList.getInstantiatingSubstitution(listOfListOfK));
   }
+
+  /**
+   * A generic class with two type parameters.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter
+   */
+  static class BoundPair<A, B> {}
+
+  /**
+   * A subclass of {@code BoundPair<String, Integer>}.
+   *
+   * @param <C> a type parameter
+   */
+  static class StringIntegerPair<C> extends BoundPair<String, Integer> {}
+
+  /**
+   * A subclass of {@code BoundPair<Number, Integer>}.
+   *
+   * @param <C> a type parameter
+   */
+  static class NumberIntegerPair<C> extends BoundPair<Number, Integer> {}
+
+  /**
+   * A method whose parameter type mentions a type parameter whose bound is another one.
+   *
+   * @param <X> the first type argument
+   * @param <Y> the second type argument, a subtype of the first
+   * @param pair a pair
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod", "PMD.UnusedFormalParameter"})
+  private static <X, Y extends X> void takePair(BoundPair<X, Y> pair) {}
+
+  /**
+   * The bindings of a match are checked against bounds that mention other bound type variables:
+   * neither {@code BoundPair<String, Integer>} nor a subclass of it instantiates {@code
+   * BoundPair<X, Y>} where {@code Y extends X}, but a subclass of {@code BoundPair<Number,
+   * Integer>} does.
+   */
+  @Test
+  public void instantiatingSubstitutionChecksDependentBoundsTest() throws NoSuchMethodException {
+    InstantiatedType goal =
+        (InstantiatedType)
+            Type.forType(
+                InstantiatedTypeTest.class
+                    .getDeclaredMethod("takePair", BoundPair.class)
+                    .getGenericParameterTypes()[0]);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    ReferenceType longType = JavaTypes.LONG_TYPE.toBoxedPrimitive();
+    InstantiatedType stringInteger =
+        GenericClassType.forClass(BoundPair.class).instantiate(JavaTypes.STRING_TYPE, integerType);
+    assertNull(stringInteger.getInstantiatingSubstitution(goal));
+    InstantiatedType stringIntegerChild =
+        GenericClassType.forClass(StringIntegerPair.class).instantiate(longType);
+    assertNull(stringIntegerChild.getInstantiatingSubstitution(goal));
+    InstantiatedType numberIntegerChild =
+        GenericClassType.forClass(NumberIntegerPair.class).instantiate(longType);
+    assertNotNull(numberIntegerChild.getInstantiatingSubstitution(goal));
+  }
 }

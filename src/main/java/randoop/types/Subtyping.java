@@ -107,7 +107,8 @@ final class Subtyping {
       // arguments.
       InstantiatedType supertype;
       try {
-        ClassOrInterfaceType capturedType = ((ClassOrInterfaceType) type).applyCaptureConversion();
+        ClassOrInterfaceType capturedType =
+            withDeclaredSupertypes((ClassOrInterfaceType) type).applyCaptureConversion();
         supertype = capturedType.getMatchingSupertype(otherInstantiatedType.getGenericClassType());
         if (supertype == null) {
           return false;
@@ -127,7 +128,8 @@ final class Subtyping {
       // supertype is found, and the supertype is captured too.
       ClassOrInterfaceType supertype;
       try {
-        ClassOrInterfaceType capturedType = ((ClassOrInterfaceType) type).applyCaptureConversion();
+        ClassOrInterfaceType capturedType =
+            withDeclaredSupertypes((ClassOrInterfaceType) type).applyCaptureConversion();
         supertype = findSupertypeOfClass(capturedType, otherType.getRuntimeClass());
         if (supertype == null) {
           return false;
@@ -139,6 +141,19 @@ final class Subtyping {
       return argumentsContained(supertype, (ClassOrInterfaceType) otherType, substitution);
     }
     return type.isSubtypeOfOrEqualTo(otherType);
+  }
+
+  /**
+   * Returns the given type, or for a {@link GenericClassType}, the equivalent {@link
+   * InstantiatedType}. The supertypes of a {@link GenericClassType} are erased; those of the result
+   * are the ones that its class declares: for {@code class Job<T> implements Supplier<String>},
+   * the result has the supertype {@code Supplier<String>}, not the erased {@code Supplier}.
+   *
+   * @param type a class or interface type
+   * @return {@code type}, with the supertypes that its class declares
+   */
+  private static ClassOrInterfaceType withDeclaredSupertypes(ClassOrInterfaceType type) {
+    return type instanceof GenericClassType ? ((GenericClassType) type).toInstantiatedType() : type;
   }
 
   /**

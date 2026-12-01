@@ -58,9 +58,9 @@ public class Substitution {
   /**
    * Type variables that stand for themselves, in addition to those that occur in a replacement. Set
    * by {@link #withIdentityFor(Collection)}, which maps to themselves type variables that this
-   * substitution may have introduced by a replacement. Unlike {@link #replacementVariables}, this
-   * is not a cache: it is copied with the substitution, and is not recomputed from {@link #map}.
-   * Must not be modified.
+   * substitution may have introduced by a replacement, and by {@link #withFixed(Collection)}.
+   * Unlike {@link #replacementVariables}, this is not a cache: it is copied with the substitution,
+   * and is not recomputed from {@link #map}. Must not be modified.
    */
   private Set<TypeVariable> fixedVariables = Collections.emptySet();
 
@@ -150,6 +150,11 @@ public class Substitution {
    * := S]}, where {@code C} is a copy of {@code T} with other bounds, are not equal: only the
    * second makes {@code S} an unknown, because it replaces {@code T}.
    *
+   * <p>As in {@link #isConsistentWith(Substitution)}, the values are compared only by {@link
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}, not by {@code equals}, which
+   * distinguishes representations of the same type: for example, a {@link GenericClassType} and the
+   * equivalent {@link InstantiatedType} that {@link GenericClassType#toInstantiatedType()} returns.
+   *
    * @return true if the substitutions are equal, as described above, and false otherwise
    */
   @Override
@@ -161,13 +166,12 @@ public class Substitution {
       return false;
     }
     Substitution s = (Substitution) obj;
-    if (!(map.equals(s.map)
+    if (!(map.keySet().equals(s.map.keySet())
         && selfMappedKeys.equals(s.selfMappedKeys)
         && fixedVariables.equals(s.fixedVariables)
         && retainedInstantiatedDeclarations.equals(s.retainedInstantiatedDeclarations))) {
       return false;
     }
-    // TypeVariable.equals ignores bounds, so compare the values again, by their bounds too.
     for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
       ReferenceType otherValue = s.map.get(entry.getKey());
       if (otherValue == null || !TypeVariable.areIdentical(entry.getValue(), otherValue)) {
@@ -179,7 +183,9 @@ public class Substitution {
 
   @Override
   public int hashCode() {
-    return Objects.hash(map, fixedVariables, retainedInstantiatedDeclarations);
+    // The values are not hashed:  values that are identical, as compared by equals, can have
+    // different hash codes, as a GenericClassType and the equivalent InstantiatedType do.
+    return Objects.hash(map.keySet(), fixedVariables, retainedInstantiatedDeclarations);
   }
 
   @Override
@@ -257,17 +263,14 @@ public class Substitution {
    */
   public Substitution extend(Substitution other) {
     Substitution result = new Substitution(this);
-    // True if both substitutions map a type variable, one to itself and the other to a copy of it
-    // with other bounds (or vice versa).  Merging keeps one of the entries, so it can lose the
-    // evidence that the other entry gives about which type variables are unknowns.
-    boolean selfMappingsDiffer = false;
+    // If both substitutions map a type variable, one to itself and the other to a copy of it with
+    // other bounds (or vice versa), then the result keeps the entry that is not a self-mapping,
+    // whichever operand it comes from.  A self-mapping occurs in no replacement and instantiates no
+    // declaration, so the result loses no evidence about which type variables are unknowns; that
+    // evidence is derived from the result's entries (see getReplacementVariables and
+    // getInstantiatedDeclarations), and so a later change to an entry can change it.
     for (Map.Entry<TypeVariable, ReferenceType> entry : other.map.entrySet()) {
       TypeVariable key = entry.getKey();
-      if (!selfMappingsDiffer
-          && map.containsKey(key)
-          && mapsToItself(key) != isSelfMapping(entry)) {
-        selfMappingsDiffer = true;
-      }
       if (result.selfMappedKeys.contains(key)
           && !other.selfMappedKeys.contains(key)
           && TypeVariable.areIdentical(result.map.get(key), entry.getValue())) {
@@ -289,21 +292,9 @@ public class Substitution {
     for (Map.Entry<Type, ReferenceType> entry : other.rawMap.entrySet()) {
       result.rawMap.merge(entry.getKey(), entry.getValue(), requireSameEntry);
     }
-    if (selfMappingsDiffer) {
-      // Keep the replacement variables and instantiated declarations of both substitutions, so
-      // that the result does not depend on the order of the operands.  They include those of
-      // fixedVariables and retainedInstantiatedDeclarations.
-      result.fixedVariables =
-          Collections.unmodifiableSet(
-              union(getReplacementVariables(), other.getReplacementVariables()));
-      result.retainedInstantiatedDeclarations =
-          Collections.unmodifiableSet(
-              union(getInstantiatedDeclarations(), other.getInstantiatedDeclarations()));
-    } else {
-      result.fixedVariables = union(fixedVariables, other.fixedVariables);
-      result.retainedInstantiatedDeclarations =
-          union(retainedInstantiatedDeclarations, other.retainedInstantiatedDeclarations);
-    }
+    result.fixedVariables = union(fixedVariables, other.fixedVariables);
+    result.retainedInstantiatedDeclarations =
+        union(retainedInstantiatedDeclarations, other.retainedInstantiatedDeclarations);
     return result;
   }
 
@@ -468,6 +459,27 @@ public class Substitution {
     result.fixedVariables = Collections.unmodifiableSet(newFixedVariables);
     result.retainedInstantiatedDeclarations =
         Collections.unmodifiableSet(newInstantiatedDeclarations);
+    return result;
+  }
+
+  /**
+   * Returns a substitution that is like this one, but that fixes each of the given type variables
+   * (see {@link #isFixed(TypeVariable)}), so that it stands for itself rather than for an unknown
+   * (see {@link #isUnknown(ReferenceType)}). The mappings are unchanged, so every other type
+   * variable is an unknown exactly when it is one for this substitution. Returns this substitution
+   * if it already fixes each of the given type variables.
+   *
+   * @param variables type variables
+   * @return a substitution like this one, that fixes each of {@code variables}
+   */
+  Substitution withFixed(Collection<TypeVariable> variables) {
+    if (getReplacementVariables().containsAll(variables)) {
+      return this;
+    }
+    Set<TypeVariable> newFixedVariables = new HashSet<>(fixedVariables);
+    newFixedVariables.addAll(variables);
+    Substitution result = new Substitution(this);
+    result.fixedVariables = Collections.unmodifiableSet(newFixedVariables);
     return result;
   }
 

@@ -132,21 +132,22 @@ class EagerReferenceBound extends ReferenceBound {
       // isInstantiationOf can bind every type variable in argType, but a type parameter in it
       // stands for itself, as in the member class case below:  List<String> is not a lower bound
       // of List<E>.  A capture variable of argType can still be bound.
-      List<TypeVariable> rigid = new ArrayList<>();
-      for (TypeVariable variable : argClassType.getTypeParameters()) {
-        if (variable instanceof ExplicitTypeVariable) {
-          rigid.add(variable);
-        }
-      }
+      List<TypeVariable> rigid = explicitTypeVariables(argClassType);
       if (!bindsOnlyToThemselves(boundSuperType, argClassType, rigid)) {
         return false;
       }
       // Capture conversion moves a type parameter in a wildcard bound of argType into the bound of
       // a capture variable, which matching can bind without binding the type parameter:  matching
-      // accepts List<Integer> for List<? extends F>.  So also compare by containment, in which a
-      // type variable stands for itself unless the substitution makes it an unknown.
+      // accepts List<Integer> for List<? extends F>.  So also compare by containment.  As above, a
+      // type parameter in argType stands for itself, even if the substitution would make it an
+      // unknown, as for sibling type parameters F and S and the substitution [F := F, S := String].
+      // A type variable of this bound stands for an unknown if the substitution makes it one, as
+      // for X in List<X> and the argument type List<? super Integer>.
       return !argType.hasWildcard()
-          || Subtyping.isSubtypeOrEqual(thisBoundType, (ReferenceType) argType, subst);
+          || Subtyping.isSubtypeOrEqual(
+              thisBoundType,
+              (ReferenceType) argType,
+              subst.withFixed(explicitTypeVariables((ReferenceType) argType)));
     }
     if (isMemberOfParameterizedType(argType)) {
       // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
@@ -383,6 +384,22 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     return true;
+  }
+
+  /**
+   * Returns the type parameters (not capture variables) in the given type.
+   *
+   * @param type a type
+   * @return the type variables in {@code type} that are {@link ExplicitTypeVariable}s
+   */
+  private static List<TypeVariable> explicitTypeVariables(ReferenceType type) {
+    List<TypeVariable> result = new ArrayList<>();
+    for (TypeVariable variable : type.getTypeParameters()) {
+      if (variable instanceof ExplicitTypeVariable) {
+        result.add(variable);
+      }
+    }
+    return result;
   }
 
   /**

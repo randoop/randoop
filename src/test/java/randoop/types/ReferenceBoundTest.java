@@ -370,8 +370,9 @@ public class ReferenceBoundTest {
    * A class with fields whose types mention its bounded type parameter.
    *
    * @param <F> a type parameter
+   * @param <S> a sibling of {@code F}
    */
-  private static class NumberVariableLists<F extends Number> {
+  private static class NumberVariableLists<F extends Number, S> {
     /** A list whose element type is a subtype of {@code F}. */
     List<? extends F> extendsF;
 
@@ -398,6 +399,16 @@ public class ReferenceBoundTest {
     assertFalse(new EagerReferenceBound(listOfInteger).isLowerBound(extendsF, empty));
     assertTrue(new EagerReferenceBound(listOfF).isLowerBound(extendsF, empty));
     assertTrue(new EagerReferenceBound(listOfInteger).isLowerBound(extendsNumber, empty));
+
+    // A substitution that instantiates S, a sibling of F, would make F an unknown.  But F in the
+    // argument type stands for itself.
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(NumberVariableLists.class).getTypeParameters();
+    Substitution siblingInstantiated =
+        new Substitution(parameters, parameters.get(0), JavaTypes.STRING_TYPE);
+    assertFalse(
+        new EagerReferenceBound(listOfInteger).isLowerBound(extendsF, siblingInstantiated));
+    assertTrue(new EagerReferenceBound(listOfF).isLowerBound(extendsF, siblingInstantiated));
   }
 
   /**
