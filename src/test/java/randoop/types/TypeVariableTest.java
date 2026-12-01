@@ -3890,6 +3890,37 @@ public class TypeVariableTest {
   }
 
   /**
+   * A generic class whose superclass has an array of its type parameter as type argument, and that
+   * is comparable to an unrelated class.
+   *
+   * @param <T> a type parameter
+   */
+  abstract static class ComparableArrayArgumentSub<T> extends ArrayArgumentBase<T[]>
+      implements Comparable<String> {}
+
+  /** A field whose type has a wildcard argument. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  ComparableArrayArgumentSub<?> comparableWildcardSubField;
+
+  /**
+   * A type argument of a supertype that is unrelated to the given type is not a witness, and
+   * checking it does not compute the supertypes of a type with a wildcard argument, which would
+   * create an array type of a wildcard.
+   */
+  @Test
+  public void testUnrelatedWitnessOfWildcardType() throws NoSuchFieldException {
+    // T extends Comparable<T>
+    TypeVariable t = typeParameter(SelfComparableBound.class, 0);
+    ReferenceType wildcardSub =
+        (ReferenceType)
+            Type.forType(
+                TypeVariableTest.class
+                    .getDeclaredField("comparableWildcardSubField")
+                    .getGenericType());
+    assertFalse(t.canBeSupertypeOf(wildcardSub, new Substitution()));
+  }
+
+  /**
    * A class with a field whose wildcard bound mentions the class's type parameter.
    *
    * @param <T> a type parameter that the wildcard bound mentions
