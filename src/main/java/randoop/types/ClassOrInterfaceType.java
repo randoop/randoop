@@ -40,20 +40,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   protected @Nullable ClassOrInterfaceType enclosingType = null;
 
-  /**
-   * The enclosing type from which {@link #capturedEnclosingType} was computed, or null if it has
-   * not been computed. Compared by identity to {@link #enclosingType}, which can be reassigned.
-   */
-  private @Nullable ClassOrInterfaceType capturedEnclosingTypeSource = null;
-
-  /**
-   * The capture conversion of {@link #capturedEnclosingTypeSource}, used by {@link
-   * #getSupertypeSubstitution()}. Caching it makes repeated supertype queries on this type use the
-   * same capture variables, so that, for example, this type is a subtype of the result of an
-   * earlier call to {@link #getSuperclass()}.
-   */
-  private @Nullable ClassOrInterfaceType capturedEnclosingType = null;
-
   /** Creates a ClassOrInterfaceType. */
   public ClassOrInterfaceType() {
     super();
@@ -834,29 +820,22 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
   /**
    * Returns the substitution to apply to the declared supertypes of this type's class. It is like
-   * {@link #getReferenceArgumentSubstitution()}, but it maps the type parameters of the enclosing
-   * classes to the type arguments of the capture conversion of the enclosing type, because the
-   * supertypes of a type with wildcard arguments are those of its capture conversion. For example,
-   * for {@code Outer<? extends Number>.Inner}, where {@code Inner} is a member class of {@code
-   * Outer<T>}, the result maps {@code T} to a capture variable whose upper bound is {@code Number}.
+   * {@link #getReferenceArgumentSubstitution()}: it maps the type parameters of this type's class
+   * and of the classes that enclose it to the type arguments of this type and of its enclosing
+   * types. For example, for {@code Outer<Integer>.Inner}, where {@code Inner} is a member class of
+   * {@code Outer<T>}, the result maps {@code T} to {@code Integer}. For {@code Outer<? extends
+   * Number>.Inner}, the result maps {@code T} to the wildcard {@code ? extends Number}.
    *
-   * <p>Repeated calls on this type use the same capture conversion of the enclosing type, so its
-   * supertypes are the same each time they are computed. Distinct types, even equal ones, use
-   * distinct capture conversions.
+   * <p>Applying the result to a supertype that {@code Class.getGenericSuperclass()} or {@code
+   * Class.getGenericInterfaces()} returns for this type's class, with {@link
+   * GenericClassType#substituteIntoSupertype}, instantiates the uses of those type parameters in
+   * the supertype, including in its enclosing type.
    *
    * @return the substitution to apply to the declared supertypes of this type's class
    */
-  @SuppressWarnings("ReferenceEquality") // detects reassignment of enclosingType
   /*package*/ Substitution getSupertypeSubstitution() {
     if (this.isMemberClass()) {
-      ClassOrInterfaceType enclosing = enclosingType;
-      ClassOrInterfaceType captured = capturedEnclosingType;
-      if (captured == null || capturedEnclosingTypeSource != enclosing) {
-        captured = enclosing.applyCaptureConversion();
-        capturedEnclosingType = captured;
-        capturedEnclosingTypeSource = enclosing;
-      }
-      return captured.getReferenceArgumentSubstitution();
+      return enclosingType.getReferenceArgumentSubstitution();
     }
     return Substitution.EMPTY;
   }
