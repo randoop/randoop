@@ -171,7 +171,7 @@ public abstract class ParameterBound {
    * Such a type variable is a member of {@code variableSet}, or a type variable whose bound has
    * such a type variable. Either would make an eager bound recursive.
    *
-   * <p>The owner type of a member class is examined (see {@link #getParameterizedOwnerType}),
+   * <p>The owner type of a member class is examined (see {@link #getParameterizedMemberOwnerType}),
    * because the conversion of a reflection type to a {@link ReferenceType} can preserve it, as in
    * {@code Outer<T>} for {@code Outer<T>.Inner}. Converting such an owner type eagerly can
    * recursively convert a type variable that is being converted, so an eager bound such as {@code
@@ -205,7 +205,7 @@ public abstract class ParameterBound {
         }
       }
       // The owner type of a member class can mention a variable, as in Outer<T>.Inner<String>.
-      java.lang.reflect.ParameterizedType ownerType = getParameterizedOwnerType(pt);
+      java.lang.reflect.ParameterizedType ownerType = getParameterizedMemberOwnerType(pt);
       if (ownerType != null && hasTypeVariable(ownerType, variableSet)) {
         return true;
       }
@@ -238,15 +238,15 @@ public abstract class ParameterBound {
    *
    * <p>Unlike {@link ClassOrInterfaceType#getPreservedOwnerType}, the result includes an owner type
    * in declaration form, such as {@code Outer<T>} where {@code T} is the type parameter of {@code
-   * Outer}. {@link ClassOrInterfaceType#forType(java.lang.reflect.Type)} does not preserve such an
-   * owner type, but uses the declaration of the enclosing class, which mentions the same type
-   * variables.
+   * Outer}, because it mentions type variables. {@link
+   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} does not preserve such an owner type, but
+   * uses the declaration of the enclosing class, which mentions the same type variables.
    *
    * @param type a parameterized type
    * @return the parameterized owner type of {@code type}, or null if {@code type} is not a member
    *     class of a parameterized type
    */
-  /*package*/ static java.lang.reflect.@Nullable ParameterizedType getParameterizedOwnerType(
+  /*package*/ static java.lang.reflect.@Nullable ParameterizedType getParameterizedMemberOwnerType(
       java.lang.reflect.ParameterizedType type) {
     java.lang.reflect.Type ownerType = type.getOwnerType();
     Class<?> rawType = (Class<?>) type.getRawType();
@@ -304,7 +304,9 @@ public abstract class ParameterBound {
 
   /**
    * Returns true if this bound, after applying the substitution to it, is a lower bound on the type
-   * of the given bound. The substitution is not applied to the given bound.
+   * of the given bound. The substitution is not applied to the given bound, unless it is a {@link
+   * LazyParameterBound}, which stands for a reflection type whose type variables the substitution
+   * instantiates; see {@link #hasLowerBound}.
    *
    * @param bound the other bound
    * @param substitution the type substitution to apply to this bound
@@ -316,9 +318,13 @@ public abstract class ParameterBound {
 
   /**
    * Returns true if the given bound, after applying the substitution to it, is a lower bound on the
-   * type of this bound. The substitution is not applied to this bound. {@code
-   * b.hasLowerBound(lowerBound, substitution)} is equivalent to {@code lowerBound.isLowerBound(b,
-   * substitution)}.
+   * type of this bound. The substitution is not applied to this bound, except by {@link
+   * LazyParameterBound#hasLowerBound}: a {@link LazyParameterBound} stands for a reflection type
+   * whose type variables the substitution instantiates, so it applies the substitution to itself
+   * before comparing. For example, with {@code X := String}, the lazy bound {@code
+   * GenericOuter<X>.NonGenericInner} has the lower bound {@code
+   * GenericOuter<String>.NonGenericInner}. {@code b.hasLowerBound(lowerBound, substitution)} is
+   * equivalent to {@code lowerBound.isLowerBound(b, substitution)}.
    *
    * @param lowerBound the possible lower bound
    * @param substitution the type substitution to apply to {@code lowerBound}

@@ -217,9 +217,9 @@ public class LazyParameterBoundTest {
     assertTrue(bound instanceof LazyParameterBound);
     // Object is an upper bound of every reference type, including the type of a lazy bound.
     assertTrue(
-        new EagerReferenceBound(JavaTypes.OBJECT_TYPE).isUpperBound(bound, new Substitution()));
+        new EagerReferenceBound(JavaTypes.OBJECT_TYPE).isUpperBound(bound, Substitution.EMPTY));
     assertFalse(
-        new EagerReferenceBound(JavaTypes.STRING_TYPE).isUpperBound(bound, new Substitution()));
+        new EagerReferenceBound(JavaTypes.STRING_TYPE).isUpperBound(bound, Substitution.EMPTY));
   }
 
   /**
@@ -261,9 +261,9 @@ public class LazyParameterBoundTest {
     ArrayType arrayOfList =
         ArrayType.ofComponentType(
             GenericClassType.forClass(List.class).instantiate(JavaTypes.STRING_TYPE));
-    assertEquals(new EagerReferenceBound(arrayOfList), bound.substitute(new Substitution()));
-    assertTrue(bound.isUpperBound(arrayOfList, new Substitution()));
-    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, new Substitution()));
+    assertEquals(new EagerReferenceBound(arrayOfList), bound.substitute(Substitution.EMPTY));
+    assertTrue(bound.isUpperBound(arrayOfList, Substitution.EMPTY));
+    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
   }
 
   /**
@@ -545,8 +545,8 @@ public class LazyParameterBoundTest {
             PlainOwnerFields.class.getDeclaredField("innerOfString").getGenericType());
     assertTrue(((ClassOrInterfaceType) substituted).isMemberClass());
     assertEquals(reflected, substituted);
-    assertTrue(Subtyping.isSubtypeOrEqual(reflected, substituted, new Substitution()));
-    assertTrue(Subtyping.isSubtypeOrEqual(substituted, reflected, new Substitution()));
+    assertTrue(Subtyping.isSubtypeOrEqual(reflected, substituted, Substitution.EMPTY));
+    assertTrue(Subtyping.isSubtypeOrEqual(substituted, reflected, Substitution.EMPTY));
   }
 
   /**
@@ -644,11 +644,11 @@ public class LazyParameterBoundTest {
     LazyParameterBound integerBound =
         new LazyParameterBound(
             InnerOwnerFields.class.getDeclaredField("integerInner").getGenericType());
-    assertTrue(stringBound.isUpperBound(child, new Substitution()));
-    assertFalse(integerBound.isUpperBound(child, new Substitution()));
+    assertTrue(stringBound.isUpperBound(child, Substitution.EMPTY));
+    assertFalse(integerBound.isUpperBound(child, Substitution.EMPTY));
     ParameterBound childBound = new EagerReferenceBound(child);
-    assertTrue(stringBound.isUpperBound(childBound, new Substitution()));
-    assertFalse(integerBound.isUpperBound(childBound, new Substitution()));
+    assertTrue(stringBound.isUpperBound(childBound, Substitution.EMPTY));
+    assertFalse(integerBound.isUpperBound(childBound, Substitution.EMPTY));
   }
 
   /**

@@ -2,6 +2,7 @@ package randoop.reflection;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -55,7 +56,7 @@ public class TypeInstantiatorTest {
    * instantiated as {@code copy(List<Integer>, List<String>)}.
    */
   @Test
-  public void testWildcardBoundTypeVariable()
+  public void testTypeVariableInWildcardBounds()
       throws NoSuchMethodException, RandoopSpecificationError {
     Set<Type> inputTypes = new LinkedHashSet<>();
     for (ClassOrInterfaceType elementType :
@@ -90,7 +91,7 @@ public class TypeInstantiatorTest {
    * instantiated with a {@code Function<String, Integer>} and a {@code Comparator<String>}.
    */
   @Test
-  public void testWildcardBoundTypeVariableOfGenericClass()
+  public void testTypeVariableInWildcardBoundsOfGenericClass()
       throws NoSuchMethodException, RandoopSpecificationError {
     Set<Type> inputTypes = new LinkedHashSet<>();
     GenericClassType comparatorType = GenericClassType.forClass(Comparator.class);
@@ -220,6 +221,10 @@ public class TypeInstantiatorTest {
   @SuppressWarnings("UnusedVariable") // the field is read reflectively
   private static Outer<?>.A wildcardA;
 
+  /** A field of type {@code Outer<Integer>.A}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static Outer<Integer>.A integerA;
+
   /**
    * Tests instantiating a method whose parameter type is a member class of the declaring type.
    * {@code Outer<T>.take(A)} is instantiated as {@code Outer<String>.take(Outer<String>.A)}.
@@ -305,11 +310,18 @@ public class TypeInstantiatorTest {
   /**
    * Tests instantiating a generic method whose return type, {@code Outer<String>.A}, is assignable
    * to the goal type {@code Outer<?>.A}, though no substitution makes it equal to the goal type.
+   * The method's return type is not assignable to {@code Outer<Integer>.A}, so no instantiation of
+   * the method has that goal type.
    */
   @Test
   public void testMemberClassOutputTypeAssignableToWildcardGoal()
       throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
     ClassOrInterfaceType wildcardAType = fieldType("wildcardA");
+    ClassOrInterfaceType stringAType = fieldType("stringA");
+    ClassOrInterfaceType integerAType = fieldType("integerA");
+    // The conversions keep the enclosing types, which distinguish the types.
+    assertNotEquals(wildcardAType, stringAType);
+    assertNotEquals(integerAType, stringAType);
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
@@ -319,7 +331,8 @@ public class TypeInstantiatorTest {
     for (int i = 0; i < ATTEMPTS; i++) {
       TypedClassOperation operation = instantiator.instantiate(makeStringA, wildcardAType);
       assertNotNull("no instantiation of " + makeStringA, operation);
-      assertEquals(fieldType("stringA"), operation.getOutputType());
+      assertEquals(stringAType, operation.getOutputType());
+      assertNull(instantiator.instantiate(makeStringA, integerAType));
     }
   }
 
@@ -358,7 +371,7 @@ public class TypeInstantiatorTest {
    * String>)}.
    */
   @Test
-  public void testWildcardInputTypeInstantiatesBoundTypeVariable()
+  public void testWildcardInputTypeInstantiatesTypeVariableInWildcardBound()
       throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
     ClassOrInterfaceType superStringComparatorType = fieldType("superStringComparator");
     Set<Type> inputTypes = new LinkedHashSet<>();
@@ -767,7 +780,7 @@ public class TypeInstantiatorTest {
     // Only T and U enter the joint enumeration:  every substitution has the same types for the
     // independent variables, and a distinct pair of types for T and U.
     List<Substitution> substitutions =
-        instantiator.allExtendingSubstitutions(parameters, new Substitution());
+        instantiator.extendingSubstitutions(parameters, Substitution.EMPTY);
     assertFalse("no substitution found", substitutions.isEmpty());
     Substitution first = substitutions.get(0);
     Set<List<ReferenceType>> relatedTypes = new HashSet<>();
@@ -847,6 +860,11 @@ public class TypeInstantiatorTest {
    * each such pair without trying the combinations of candidate types for {@code A} through {@code
    * D}, which are more numerous than the number of partial substitutions that the search checks. So
    * the search always succeeds.
+   *
+   * <p>The search tries the candidate types in a random order, so in most of the attempts below,
+   * the first pair that it tries violates the bound of {@code V}. A search that did not abandon
+   * that pair would check combinations of candidate types for {@code A} through {@code D} until it
+   * reached its limit on checked substitutions, and would return null, which the test rejects.
    */
   @Test
   public void testSearchAbandonsPartialSubstitutionThatViolatesBound() throws Exception {
@@ -1911,6 +1929,47 @@ public class TypeInstantiatorTest {
     <T extends Comparable<U>> List<T> make() {
       return Collections.emptyList();
     }
+
+    /**
+     * Takes a value.
+     *
+     * @param <T> the type of the value
+     * @param t a value
+     */
+    @SuppressWarnings({"UnusedMethod", "PMD.UnusedFormalParameter"})
+    <T extends U> void take(T t) {}
+  }
+
+  /**
+   * Tests that instantiating a method checks the bound of a method type parameter against the
+   * chosen receiver type. For {@code Box<U>.<T extends U> void take(T)}, the type chosen for {@code
+   * T} must be a subtype of the type argument of the receiver type.
+   */
+  @Test
+  public void testReceiverTypeConstrainsMethodTypeParameter()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    GenericClassType boxType = GenericClassType.forClass(Box.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(boxType.instantiate(JavaTypes.STRING_TYPE), inputTypes);
+    addTypes(INTEGER_TYPE, inputTypes);
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation take =
+        TypedOperation.forMethod(Box.class.getDeclaredMethod("take", Object.class));
+
+    int instantiations = 0;
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(take);
+      if (operation == null) {
+        continue;
+      }
+      instantiations++;
+      ReferenceType receiverArgument = typeArgument(operation.getInputTypes().get(0), 0);
+      ReferenceType argumentType = (ReferenceType) operation.getInputTypes().get(1);
+      assertTrue(
+          "bad instantiation: " + operation, argumentType.isSubtypeOfOrEqualTo(receiverArgument));
+    }
+    assertTrue("no instantiation found", instantiations > 0);
   }
 
   /**
@@ -2151,6 +2210,71 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /** A comparable class, which is the type argument of the input type in {@link #makeChain}. */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
+  public static class Base implements Comparable<Base> {
+    @Override
+    public int compareTo(Base other) {
+      return 0;
+    }
+  }
+
+  /** A subclass of {@link Base}, which is not itself {@code Comparable<Derived>}. */
+  public static class Derived extends Base {}
+
+  /** A list of {@link Derived}, which is an {@code Iterable<Derived>}. */
+  public static class Deriveds extends ArrayList<Derived> {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261130;
+  }
+
+  /**
+   * A method in which {@code U} occurs only in the bound of {@code S}, and whose bound mentions
+   * {@code T}, which occurs in the parameter type.
+   *
+   * @param <T> the element type of the argument
+   * @param <U> the element type of {@code S}
+   * @param <S> the element type of the result
+   * @param xs a list
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T extends Comparable<T>, U extends T, S extends Iterable<U>> List<S> makeChain(
+      List<T> xs) {
+    return new ArrayList<>();
+  }
+
+  /**
+   * Tests that goal-directed instantiation does not require a candidate for a type variable that
+   * occurs in a parameter type before matching the input types. In {@code <T extends Comparable<T>,
+   * U extends T, S extends Iterable<U>> List<S> makeChain(List<T>)}, for the goal type {@code
+   * List<Deriveds>}, matching the input type {@code List<Base>} gives {@code T = Base}, {@code U =
+   * Derived}, and {@code S = Deriveds}, though neither {@code Base} nor {@code Derived} is an input
+   * type. (These classes are public so that {@code Derived}, a type argument of a supertype of
+   * {@code Deriveds}, is a candidate for {@code U}.)
+   */
+  @Test
+  public void testGoalBoundChainMentionsParameterTypeVariable()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation makeChain =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("makeChain", List.class));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType derivedsList =
+        listType.instantiate(ClassOrInterfaceType.forClass(Deriveds.class));
+    ClassOrInterfaceType baseType = ClassOrInterfaceType.forClass(Base.class);
+
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(listType.instantiate(baseType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(makeChain, derivedsList);
+      assertNotNull("no instantiation of " + makeChain + " for " + derivedsList, operation);
+      assertEquals(derivedsList, operation.getOutputType());
+      assertEquals(baseType, typeArgument(operation.getInputTypes().get(0), 0));
+    }
+  }
+
   /**
    * A method whose type parameter {@code K} occurs only in the bound of the type parameter of its
    * return type.
@@ -2171,7 +2295,7 @@ public class TypeInstantiatorTest {
    * {@code K} is {@code String}.
    */
   @Test
-  public void testGoalDeterminesBoundOnlyVariable()
+  public void testGoalDeterminesVariableOnlyInBounds()
       throws NoSuchMethodException, RandoopSpecificationError {
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(JavaTypes.OBJECT_TYPE, inputTypes);
@@ -2324,9 +2448,9 @@ public class TypeInstantiatorTest {
   private static List<? extends Integer> integers;
 
   /**
-   * Tests that {@link TypeInstantiator#allExtendingSubstitutions} returns the empty list, not a
-   * list that contains null, when a capture variable has no candidate types. The capture variable
-   * of {@code List<? extends Integer>} has no candidates when {@code Integer} is not an input type.
+   * Tests that {@link TypeInstantiator#extendingSubstitutions} returns the empty list, not a list
+   * that contains null, when a capture variable has no candidate types. The capture variable of
+   * {@code List<? extends Integer>} has no candidates when {@code Integer} is not an input type.
    */
   @Test
   public void testCaptureVariableWithoutCandidates() throws NoSuchFieldException {
@@ -2346,7 +2470,7 @@ public class TypeInstantiatorTest {
     // The capture variable is the only type parameter.
     assertEquals(
         Collections.emptyList(),
-        instantiator.allExtendingSubstitutions(captureVariables, new Substitution()));
+        instantiator.extendingSubstitutions(captureVariables, Substitution.EMPTY));
 
     // A type variable with candidates precedes the capture variable.
     List<TypeVariable> typeParameters =
@@ -2354,7 +2478,7 @@ public class TypeInstantiatorTest {
     typeParameters.addAll(captureVariables);
     assertEquals(
         Collections.emptyList(),
-        instantiator.allExtendingSubstitutions(typeParameters, new Substitution()));
+        instantiator.extendingSubstitutions(typeParameters, Substitution.EMPTY));
   }
 
   /**
@@ -2400,7 +2524,7 @@ public class TypeInstantiatorTest {
   }
 
   /**
-   * Tests that {@link TypeInstantiator#allExtendingSubstitutions} returns a list that contains only
+   * Tests that {@link TypeInstantiator#extendingSubstitutions} returns a list that contains only
    * the given substitution, not the empty list, when there are no type parameters to instantiate.
    */
   @Test
@@ -2411,7 +2535,7 @@ public class TypeInstantiatorTest {
             GenericClassType.forClass(ArrayList.class).getTypeParameters(), JavaTypes.STRING_TYPE);
     assertEquals(
         Collections.singletonList(substitution),
-        instantiator.allExtendingSubstitutions(Collections.emptyList(), substitution));
+        instantiator.extendingSubstitutions(Collections.emptyList(), substitution));
   }
 
   /**

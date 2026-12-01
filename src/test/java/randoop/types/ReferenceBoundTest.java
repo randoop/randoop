@@ -174,7 +174,7 @@ public class ReferenceBoundTest {
   public void testArrayClassBound() {
     ParameterBound bound = ParameterBound.forType(Collections.emptySet(), String[].class);
     Type argType = ArrayType.forClass(String[].class);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(bound.isUpperBound(argType, empty));
     assertTrue(bound.isLowerBound(argType, empty));
   }
@@ -201,7 +201,7 @@ public class ReferenceBoundTest {
   public void testVariableIsLowerBound() throws NoSuchMethodException {
     TypeVariable u = typeParameter("listSuperIntegerVariable", 0);
     TypeVariable captureVariable = captureVariable("listSuperIntegerVariable");
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     ReferenceBound bound = new EagerReferenceBound(u);
     assertTrue(bound.isLowerBound(JavaTypes.OBJECT_TYPE, substitution));
     assertTrue(bound.isLowerBound(NonParameterizedType.forClass(Number.class), substitution));
@@ -228,7 +228,7 @@ public class ReferenceBoundTest {
   @Test
   public void testVariableIsUpperBound() throws NoSuchMethodException {
     TypeVariable u = typeParameter("listExtendsNumberVariable", 0);
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     ReferenceBound bound = new EagerReferenceBound(u);
     assertTrue(bound.isUpperBound(u, substitution));
     // The substitution does not map U, so U can be chosen as Number, a supertype of Integer.
@@ -370,8 +370,9 @@ public class ReferenceBoundTest {
    * A class with fields whose types mention its bounded type parameter.
    *
    * @param <F> a type parameter
+   * @param <S> a sibling of {@code F}
    */
-  private static class NumberVariableLists<F extends Number> {
+  private static class NumberVariableLists<F extends Number, S> {
     /** A list whose element type is a subtype of {@code F}. */
     List<? extends F> extendsF;
 
@@ -394,10 +395,19 @@ public class ReferenceBoundTest {
     ReferenceType extendsNumber = fieldType(NumberVariableLists.class, "extendsNumber");
     InstantiatedType listOfInteger =
         JDKTypes.LIST_TYPE.instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive());
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertFalse(new EagerReferenceBound(listOfInteger).isLowerBound(extendsF, empty));
     assertTrue(new EagerReferenceBound(listOfF).isLowerBound(extendsF, empty));
     assertTrue(new EagerReferenceBound(listOfInteger).isLowerBound(extendsNumber, empty));
+
+    // A substitution that instantiates S, a sibling of F, would make F an unknown.  But F in the
+    // argument type stands for itself.
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(NumberVariableLists.class).getTypeParameters();
+    Substitution siblingInstantiated =
+        new Substitution(parameters, parameters.get(0), JavaTypes.STRING_TYPE);
+    assertFalse(new EagerReferenceBound(listOfInteger).isLowerBound(extendsF, siblingInstantiated));
+    assertTrue(new EagerReferenceBound(listOfF).isLowerBound(extendsF, siblingInstantiated));
   }
 
   /**

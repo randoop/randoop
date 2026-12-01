@@ -35,12 +35,17 @@ public class BoundsCheck {
    *     this object
    */
   public boolean test(Substitution substitution) {
+    // Check every mapping before any bound, so that a missing mapping is reported regardless of the
+    // order of the type parameters.
     for (TypeVariable paramType : typeParameters) {
-      ReferenceType argType = substitution.get(paramType);
-      if (argType == null) {
+      if (substitution.get(paramType) == null) {
         throw new IllegalArgumentException(
             "substitution " + substitution + " does not instantiate " + paramType);
       }
+    }
+    for (TypeVariable paramType : typeParameters) {
+      ReferenceType argType = substitution.get(paramType);
+      assert argType != null : "@AssumeAssertion(nullness): checked above";
       if (!(paramType.getLowerTypeBound().isLowerBound(argType, substitution)
           && paramType.getUpperTypeBound().isUpperBound(argType, substitution))) {
         return false;

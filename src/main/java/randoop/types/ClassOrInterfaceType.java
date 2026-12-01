@@ -119,6 +119,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * For example, the result for {@code Outer<String>.Inner} is {@code Outer<String>}. Otherwise,
    * returns null, and the conversion uses the enclosing type of the class declaration.
    *
+   * <p>Unlike {@link ParameterBound#getParameterizedMemberOwnerType}, this returns null for an
+   * owner type in declaration form, such as {@code Outer<T>} where {@code T} is the type parameter
+   * of {@code Outer}, although that owner type mentions type variables.
+   *
    * @param type a parameterized type
    * @return the owner type to use as the enclosing type, or null
    */
@@ -438,12 +442,21 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * <p>Performs a depth-first search of the supertype relation for this type. If the goal type is
    * an interface, then searches the interfaces of this type first.
    *
+   * <p>For a {@link GenericClassType}, whose {@link #getSuperclass()} and {@link #getInterfaces()}
+   * are erased, searches the supertypes that its class declares, as {@code
+   * Outer<String>.Inner<Integer>} for {@code class Child<X> extends Outer<String>.Inner<Integer>}.
+   *
    * @param goalType the generic class type
    * @return the instantiated type matching the goal type, or null
    */
   public @Nullable InstantiatedType getMatchingSupertype(GenericClassType goalType) {
+    // The erased supertypes of a GenericClassType are GenericClassTypes, not InstantiatedTypes:
+    // they would match goalType without supplying its type arguments, such as those of
+    // Outer<Integer>.GenericInner<String> for a generic class that extends it.
+    ClassOrInterfaceType declaring =
+        this instanceof GenericClassType ? ((GenericClassType) this).toInstantiatedType() : this;
     if (goalType.isInterface()) {
-      for (ClassOrInterfaceType interfaceType : this.getInterfaces()) {
+      for (ClassOrInterfaceType interfaceType : declaring.getInterfaces()) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
           // A member interface that declares no type parameters, of a parameterized type, is
           // parameterized but is not an InstantiatedType.
@@ -464,7 +477,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
     }
 
-    ClassOrInterfaceType superclass = this.getSuperclass();
+    ClassOrInterfaceType superclass = declaring.getSuperclass();
     if (superclass != null
         && !superclass.isObject()
         && goalType.getRuntimeClass().isAssignableFrom(superclass.getRuntimeClass())) {
@@ -534,7 +547,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
     }
 
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     // For a member class such as Outer<String>.Inner and a member class goal type such as
     // Outer<E>.Inner, the enclosing type of this type instantiates the enclosing type of the goal
     // type.  This type need not itself be a member class:  for a top-level class that extends
@@ -816,6 +829,16 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
+   * Returns the enclosing type of this member class, such as {@code Outer<String>} for {@code
+   * Outer<String>.Inner}.
+   *
+   * @return the enclosing type of this type, or null if this type is not a member class
+   */
+  public @Nullable ClassOrInterfaceType getEnclosingType() {
+    return isMemberClass() ? enclosingType : null;
+  }
+
+  /**
    * Returns the enclosing type of this type, if this type is a member class (an inner class, which
    * is not static). The type arguments of the enclosing type are part of this type, as in {@code
    * Outer<String>.Inner}.
@@ -892,7 +915,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // O<String>.Plain is a subtype of O<?>.Plain.  Subtyping compares each enclosing type.
     if (otherRefType instanceof NonParameterizedType
         && otherRefType.isParameterized()
-        && Subtyping.isSubtypeOrEqual(this, otherRefType, new Substitution())) {
+        && Subtyping.isSubtypeOrEqual(this, otherRefType, Substitution.EMPTY)) {
       return true;
     }
     if (otherRefType.isInterface()) {
@@ -932,6 +955,15 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
 
       if (iface.equals(otherInterface)) {
+        return true;
+      }
+      // An interface of the same class as otherInterface can be a subtype of otherInterface without
+      // being equal to it, as Collection<String> is a subtype of Collection<? extends
+      // CharSequence>.  The call does not recurse back here for an InstantiatedType iface, and for
+      // a NonParameterizedType iface it examines only the strict superinterfaces of iface, which
+      // are of other classes.
+      if (iface.runtimeClassIs(otherInterface.getRuntimeClass())
+          && iface.isSubtypeOfOrEqualTo(otherInterface)) {
         return true;
       }
       // TODO: Use iteration rather than recursion, for efficiency?
@@ -1126,24 +1158,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (this.isMemberClass()) {
       return enclosingType.getReferenceArgumentSubstitution();
     }
-    return new Substitution();
-  }
-
-  /**
-   * Returns the substitution to apply to the declared supertypes of this type's class. It is like
-   * {@link #getReferenceArgumentSubstitution()}, but it maps the type parameters of the enclosing
-   * classes to the type arguments of the capture conversion of the enclosing type, because the
-   * supertypes of a type with wildcard arguments are those of its capture conversion. For example,
-   * for {@code Outer<? extends Number>.Inner}, where {@code Inner} is a member class of {@code
-   * Outer<T>}, the result maps {@code T} to a capture variable whose upper bound is {@code Number}.
-   *
-   * @return the substitution to apply to the declared supertypes of this type's class
-   */
-  /*package*/ Substitution getSupertypeSubstitution() {
-    if (this.isMemberClass()) {
-      return enclosingType.applyCaptureConversion().getReferenceArgumentSubstitution();
-    }
-    return new Substitution();
+    return Substitution.EMPTY;
   }
 
   @Override
