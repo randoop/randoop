@@ -508,6 +508,12 @@ public class TypeInstantiator {
    * type parameter is found through the supertypes, even if the class declares its type parameters
    * in a different order than the class that declares the method.
    *
+   * <p>If the most specific {@code comparator()} method does not return a comparator interface,
+   * then a {@code comparator()} method that it overrides may. For example, a class that implements
+   * {@code SortedSet<E>} may override {@code comparator()} with a return type that is a class that
+   * implements {@code Comparator<E>}; then the {@code SortedSet<E>} contract determines the type
+   * parameter.
+   *
    * @param c a class
    * @return the index of the type parameter of {@code c} that its {@code comparator()} method
    *     compares, or -1
@@ -522,6 +528,52 @@ public class TypeInstantiator {
     } catch (NoSuchMethodException e) {
       return -1;
     }
+    int index = comparatorMethodTypeParameterIndex(c, comparator);
+    if (index != -1) {
+      return index;
+    }
+    // The most specific comparator() method may have a covariant return type that is not a
+    // comparator interface.  Try the comparator() methods of the supertypes, such as SortedSet.
+    Deque<Class<?>> worklist = new ArrayDeque<>();
+    Set<Class<?>> visited = new HashSet<>();
+    worklist.add(c);
+    while (!worklist.isEmpty()) {
+      Class<?> current = worklist.remove();
+      if (!visited.add(current)) {
+        continue;
+      }
+      if (current != c) {
+        Method declared;
+        try {
+          declared = current.getDeclaredMethod("comparator");
+        } catch (NoSuchMethodException e) {
+          declared = null;
+        }
+        if (declared != null && Modifier.isPublic(declared.getModifiers())) {
+          index = comparatorMethodTypeParameterIndex(c, declared);
+          if (index != -1) {
+            return index;
+          }
+        }
+      }
+      if (current.getSuperclass() != null) {
+        worklist.add(current.getSuperclass());
+      }
+      worklist.addAll(Arrays.asList(current.getInterfaces()));
+    }
+    return -1;
+  }
+
+  /**
+   * If the given {@code comparator()} method, of {@code c} or of a supertype, returns a comparator
+   * interface for one of the type parameters of {@code c}, returns the index of that type
+   * parameter; otherwise returns -1.
+   *
+   * @param c a class
+   * @param comparator a method {@code comparator()} of {@code c} or of one of its supertypes
+   * @return the index of the type parameter of {@code c} that {@code comparator} compares, or -1
+   */
+  private static int comparatorMethodTypeParameterIndex(Class<?> c, Method comparator) {
     if (!isComparatorInterface(comparator.getReturnType())) {
       return -1;
     }

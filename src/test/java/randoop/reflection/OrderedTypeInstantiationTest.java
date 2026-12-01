@@ -462,6 +462,71 @@ public class OrderedTypeInstantiationTest {
     }
   }
 
+  /** A comparator class, not a comparator interface, that compares values by their hash codes. */
+  public static class HashCodeOrder<T> implements java.util.Comparator<T> {
+    @Override
+    public int compare(T o1, T o2) {
+      return Integer.compare(o1.hashCode(), o2.hashCode());
+    }
+  }
+
+  /**
+   * A sorted set whose {@code comparator()} method has a covariant return type that is a class, not
+   * a comparator interface, and whose element type parameter is not its first type parameter.
+   */
+  public static class CovariantComparatorSortedSet<X, E> extends java.util.AbstractSet<E>
+      implements java.util.SortedSet<E> {
+    /** The set to which this delegates. */
+    private final TreeSet<E> delegate = new TreeSet<>();
+
+    public CovariantComparatorSortedSet() {}
+
+    @Override
+    public boolean add(E e) {
+      return delegate.add(e);
+    }
+
+    @Override
+    public java.util.Iterator<E> iterator() {
+      return delegate.iterator();
+    }
+
+    @Override
+    public int size() {
+      return delegate.size();
+    }
+
+    @Override
+    public HashCodeOrder<E> comparator() {
+      return null;
+    }
+
+    @Override
+    public java.util.SortedSet<E> subSet(E fromElement, E toElement) {
+      return delegate.subSet(fromElement, toElement);
+    }
+
+    @Override
+    public java.util.SortedSet<E> headSet(E toElement) {
+      return delegate.headSet(toElement);
+    }
+
+    @Override
+    public java.util.SortedSet<E> tailSet(E fromElement) {
+      return delegate.tailSet(fromElement);
+    }
+
+    @Override
+    public E first() {
+      return delegate.first();
+    }
+
+    @Override
+    public E last() {
+      return delegate.last();
+    }
+  }
+
   /** A sorted map whose keys, threads, are not comparable. */
   public static class ThreadIntegerTreeMap extends TreeMap<Thread, Integer> {
     private static final long serialVersionUID = 20261130L;
@@ -1026,6 +1091,18 @@ public class OrderedTypeInstantiationTest {
           typeArguments.toString(), ReferenceType.forClass(Thread.class), typeArguments.get(0));
       assertTrue(typeArguments.toString(), integerType.isSubtypeOfOrEqualTo(typeArguments.get(1)));
     }
+  }
+
+  /**
+   * The inherited {@code SortedSet.comparator()} contract determines the ordered type parameter,
+   * even if the class overrides {@code comparator()} with a return type that is a class.
+   */
+  @Test
+  public void testCovariantComparatorMethod() throws NoSuchMethodException {
+    checkOrderedTypeArgument(
+        TypedOperation.forConstructor(CovariantComparatorSortedSet.class.getConstructor()),
+        1,
+        JavaTypes.STRING_TYPE);
   }
 
   /** A constructor whose unordered type parameter is already instantiated can be instantiated. */
