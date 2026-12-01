@@ -591,6 +591,9 @@ public class ClassOrInterfaceTypeTest {
   /** A field of type {@code Outer<String>.NonGenericSupertypeInner}. */
   public Outer<String>.NonGenericSupertypeInner nonGenericSupertypeInner;
 
+  /** A field of type {@code Outer<?>.NonGenericSupertypeInner}. */
+  public Outer<?>.NonGenericSupertypeInner nonGenericSupertypeInnerOfWildcardOuter;
+
   /** A field of type {@code Outer<? extends Number>.ArraySupertypeInner}. */
   public Outer<? extends Number>.ArraySupertypeInner arraySupertypeInnerOfWildcardOuter;
 
@@ -1334,6 +1337,36 @@ public class ClassOrInterfaceTypeTest {
       assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfString));
       assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfWildcard));
       assertFalse(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfLong));
+    }
+  }
+
+  /**
+   * The supertypes of {@code Outer<?>.NonGenericSupertypeInner} and of {@code Outer<? extends
+   * Number>.ArraySupertypeInner} use the same capture variable each time they are computed, so each
+   * type is a subtype of a superclass or interface computed earlier.
+   */
+  @Test
+  public void wildcardOwnerSupertypesStableTest() {
+    checkSupertypesStable(classFieldType("nonGenericSupertypeInnerOfWildcardOuter"));
+    // The supertypes HolderClass<CAP[]> and Comparable<CAP[]> have array type arguments.
+    checkSupertypesStable(classFieldType("arraySupertypeInnerOfWildcardOuter"));
+  }
+
+  /**
+   * Checks that the supertypes of the given type are the same each time they are computed, and that
+   * the type is a subtype of each of them.
+   *
+   * @param inner a member class of {@link Outer} whose superclass is a {@link HolderClass}
+   */
+  private static void checkSupertypesStable(ClassOrInterfaceType inner) {
+    ClassOrInterfaceType superclass = inner.getSuperclass();
+    assertNotNull(superclass);
+    assertTrue(superclass.runtimeClassIs(HolderClass.class));
+    assertEquals(superclass, inner.getSuperclass());
+    assertEquals(inner.getInterfaces(), inner.getInterfaces());
+    assertTrue(inner.isSubtypeOfOrEqualTo(superclass));
+    for (ClassOrInterfaceType iface : inner.getInterfaces()) {
+      assertTrue(inner.isSubtypeOfOrEqualTo(iface));
     }
   }
 

@@ -40,6 +40,20 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   protected @Nullable ClassOrInterfaceType enclosingType = null;
 
+  /**
+   * The enclosing type from which {@link #capturedEnclosingType} was computed, or null if it has
+   * not been computed. Compared by identity to {@link #enclosingType}, which can be reassigned.
+   */
+  private @Nullable ClassOrInterfaceType capturedEnclosingTypeSource = null;
+
+  /**
+   * The capture conversion of {@link #capturedEnclosingTypeSource}, used by {@link
+   * #getSupertypeSubstitution()}. Caching it makes repeated supertype queries on this type use the
+   * same capture variables, so that, for example, this type is a subtype of the result of an
+   * earlier call to {@link #getSuperclass()}.
+   */
+  private @Nullable ClassOrInterfaceType capturedEnclosingType = null;
+
   /** Creates a ClassOrInterfaceType. */
   public ClassOrInterfaceType() {
     super();
@@ -852,11 +866,22 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * for {@code Outer<? extends Number>.Inner}, where {@code Inner} is a member class of {@code
    * Outer<T>}, the result maps {@code T} to a capture variable whose upper bound is {@code Number}.
    *
+   * <p>Repeated calls on this type use the same capture conversion of the enclosing type, so its
+   * supertypes are the same each time they are computed. Distinct types, even equal ones, use
+   * distinct capture conversions.
+   *
    * @return the substitution to apply to the declared supertypes of this type's class
    */
   /*package*/ Substitution getSupertypeSubstitution() {
     if (this.isMemberClass()) {
-      return enclosingType.applyCaptureConversion().getReferenceArgumentSubstitution();
+      ClassOrInterfaceType enclosing = enclosingType;
+      ClassOrInterfaceType captured = capturedEnclosingType;
+      if (captured == null || capturedEnclosingTypeSource != enclosing) {
+        captured = enclosing.applyCaptureConversion();
+        capturedEnclosingType = captured;
+        capturedEnclosingTypeSource = enclosing;
+      }
+      return captured.getReferenceArgumentSubstitution();
     }
     return new Substitution();
   }
