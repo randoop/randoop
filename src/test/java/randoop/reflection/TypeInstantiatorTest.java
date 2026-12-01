@@ -749,9 +749,9 @@ public class TypeInstantiatorTest {
    * D}, which are more numerous than the number of partial substitutions that the search checks. So
    * the search always succeeds.
    *
-   * <p>The search tries the candidate types in a random order, so in most of the attempts below, the
-   * first pair that it tries violates the bound of {@code V}. A search that did not abandon that
-   * pair would check combinations of candidate types for {@code A} through {@code D} until it
+   * <p>The search tries the candidate types in a random order, so in most of the attempts below,
+   * the first pair that it tries violates the bound of {@code V}. A search that did not abandon
+   * that pair would check combinations of candidate types for {@code A} through {@code D} until it
    * reached its limit on checked substitutions, and would return null, which the test rejects.
    */
   @Test
