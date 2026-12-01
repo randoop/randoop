@@ -153,7 +153,8 @@ class LazyReferenceBound extends ReferenceBound {
     if (TypeVariable.areIdentical(lowerType, getBoundType())) {
       return true;
     }
-    // isSubtypeOfOrEqualTo treats every instantiation of a class as a subtype of the class's generic
+    // isSubtypeOfOrEqualTo treats every instantiation of a class as a subtype of the class's
+    // generic
     // form, such as `List<String>` of `List<E>`, which does not hold for every type that
     // instantiates `E`.
     if (lowerType instanceof ClassOrInterfaceType
