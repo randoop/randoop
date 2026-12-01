@@ -797,6 +797,42 @@ public class ParameterBoundTest {
   }
 
   /**
+   * {@code ArrayList<T>} is a lower bound of {@code List<T>} for every {@code T}, but {@code
+   * List<String>} and {@code ArrayList<String>} are not.
+   */
+  @Test
+  public void testDeclaredSubtypeLowerBoundOfLazyClassBound() {
+    Substitution empty = new Substitution();
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    GenericClassType arrayListType = GenericClassType.forClass(ArrayList.class);
+    ParameterBound lazyListBound =
+        new LazyReferenceBound(listType.instantiate(arrayHolderVariable));
+    assertTrue(
+        new EagerReferenceBound(arrayListType.instantiate(arrayHolderVariable))
+            .isLowerBound(lazyListBound, empty));
+    assertTrue(
+        new LazyReferenceBound(arrayListType.instantiate(arrayHolderVariable))
+            .isLowerBound(lazyListBound, empty));
+    assertFalse(
+        new EagerReferenceBound(listType.instantiate(JavaTypes.STRING_TYPE))
+            .isLowerBound(lazyListBound, empty));
+    assertFalse(
+        new EagerReferenceBound(arrayListType.instantiate(JavaTypes.STRING_TYPE))
+            .isLowerBound(lazyListBound, empty));
+    // List<T> is not a subtype of ArrayList<T>.
+    assertFalse(
+        lazyListBound.isLowerBound(
+            new LazyReferenceBound(arrayListType.instantiate(arrayHolderVariable)), empty));
+
+    // List<String> is not a subtype of the generic form List<E> for every E.
+    ParameterBound lazyGenericListBound = new LazyReferenceBound(listType);
+    assertFalse(
+        new EagerReferenceBound(listType.instantiate(JavaTypes.STRING_TYPE))
+            .isLowerBound(lazyGenericListBound, empty));
+    assertTrue(lazyGenericListBound.isLowerBound(lazyGenericListBound, empty));
+  }
+
+  /**
    * A class whose type parameter occurs in its bound only in an owner type.
    *
    * @param <T> a type parameter bounded by {@code Outer<T>.Inner<String>}

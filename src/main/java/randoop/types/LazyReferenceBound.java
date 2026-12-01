@@ -128,10 +128,13 @@ class LazyReferenceBound extends ReferenceBound {
    * {@link EagerReferenceBound} would, which accounts for the lower bound of the capture variable,
    * as for a capture of {@code ? super String}. Otherwise, returns true only if {@code lowerBound}
    * is the null type, the type of this bound itself (see {@link TypeVariable#areIdentical}), or a
-   * type variable or array type that is a subtype of the type of this bound, as {@code U} is of
-   * {@code T} for {@code U extends T}, as {@code NullType[]} is of {@code T[]}, and as {@code U[]}
-   * is of {@code T[]}. The type of this bound contains type variables, so no other type is known to
-   * be a subtype of it.
+   * type that is a subtype of the type of this bound whatever types instantiate its type variables,
+   * as {@code U} is of {@code T} for {@code U extends T}, as {@code NullType[]} and {@code U[]} are
+   * of {@code T[]}, and as {@code ArrayList<T>} is of {@code List<T>}. A type such as {@code
+   * List<String>} is not a subtype of {@code List<T>} for every {@code T}, so it is not a lower
+   * bound. A class or interface type other than the type of this bound is not a lower bound of the
+   * generic form of a class, such as {@code List<E>} for the type parameter {@code E} of {@code
+   * List}.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
@@ -150,11 +153,20 @@ class LazyReferenceBound extends ReferenceBound {
     if (TypeVariable.areIdentical(lowerType, getBoundType())) {
       return true;
     }
-    // A type variable is a subtype of its upper bound, so `U` is a subtype of `T` for
-    // `U extends T`, whatever type instantiates `T`.  Array covariance makes, for example,
-    // `NullType[]` a subtype of `T[]`, because the null type is a subtype of every reference type,
-    // including a type variable.  Likewise, `U[]` is a subtype of `T[]` for `U extends T`.
-    return (lowerType.isVariable() || lowerType.isArray())
-        && lowerType.isSubtypeOfOrEqualTo(getBoundType());
+    // isSubtypeOfOrEqualTo treats every instantiation of a class as a subtype of the class's generic
+    // form, such as `List<String>` of `List<E>`, which does not hold for every type that
+    // instantiates `E`.
+    if (lowerType instanceof ClassOrInterfaceType
+        && getBoundType() instanceof ClassOrInterfaceType
+        && ((ClassOrInterfaceType) getBoundType()).isGenericForm()) {
+      return false;
+    }
+    // Subtyping that holds with the type variables standing for themselves holds for every type
+    // that instantiates them.  A type variable is a subtype of its upper bound, so `U` is a subtype
+    // of `T` for `U extends T`, whatever type instantiates `T`.  Array covariance makes, for
+    // example, `NullType[]` a subtype of `T[]`, because the null type is a subtype of every
+    // reference type, including a type variable.  Likewise, `U[]` is a subtype of `T[]` for
+    // `U extends T`, and a declared supertype makes `ArrayList<T>` a subtype of `List<T>`.
+    return lowerType.isSubtypeOfOrEqualTo(getBoundType());
   }
 }
