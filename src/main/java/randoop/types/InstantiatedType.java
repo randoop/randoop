@@ -158,7 +158,10 @@ public class InstantiatedType extends ParameterizedType {
         extendWithEnclosingTypes(
             new Substitution(declaredParameters, convertedTypeList), convertedEnclosingType);
     for (int i = 0; i < convertedTypeList.size(); i++) {
-      if (convertedTypeList.get(i).isCaptureVariable()) {
+      // Convert only the capture variables created above.  A type argument that is already a
+      // capture variable, as in Map<?, CAP>, has been converted, and converting it again would
+      // change its bound.
+      if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
         captureVariable.convert(declaredParameters.get(i), substitution);
       }
@@ -197,10 +200,10 @@ public class InstantiatedType extends ParameterizedType {
    * <p>The type parameters of {@link #genericType} are not used, because they include those of its
    * enclosing types if it is a member class, but {@link #argumentList} does not.
    *
-   * <p>A type parameter of an enclosing class is mapped to a type, not to a wildcard: the
-   * supertypes of a type with wildcard arguments are those of its capture conversion (JLS 4.10.2).
-   * So, as in {@link NonParameterizedType}, the enclosing type is capture converted first. Capture
-   * conversion returns a type without wildcard arguments unchanged.
+   * <p>A type parameter of this class or of an enclosing class can be mapped to a wildcard, as for
+   * {@code Outer<?>.Inner<String>}. {@link GenericClassType#substituteIntoSupertype} applies such
+   * a substitution to a declared supertype by projecting it upward, as in {@link
+   * NonParameterizedType}.
    *
    * @return the substitution to apply to the declared supertypes of the generic class of this type
    */
@@ -210,7 +213,7 @@ public class InstantiatedType extends ParameterizedType {
     if (!isMemberClass()) {
       return substitution;
     }
-    return extendWithEnclosingTypes(substitution, enclosingType.applyCaptureConversion());
+    return extendWithEnclosingTypes(substitution, enclosingType);
   }
 
   /**
@@ -443,7 +446,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public boolean isInstantiationOf(ReferenceType otherType) {
-    if (super.isInstantiationOf(otherType) && !(otherType instanceof InstantiatedType)) {
+    if (!(otherType instanceof InstantiatedType) && super.isInstantiationOf(otherType)) {
       return true;
     }
     // 3 cases:  otherType is InstantiatedType, GenericClassType, or something else.

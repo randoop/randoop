@@ -334,19 +334,19 @@ public class ParameterBoundTest {
   }
 
   @Test
-  public void testArrayOfUnboundVariableWithNullComponent() {
+  public void testArrayOfTypeVariableWithNullComponent() {
     // Object is not a subtype of the array type NullType[].
     assertFalse(isUpperBoundWithNullComponent("array"));
   }
 
   @Test
-  public void testNestedArrayOfUnboundVariableWithNullComponent() {
+  public void testNestedArrayOfTypeVariableWithNullComponent() {
     // Object is not a subtype of List<NullType[]>.
     assertFalse(isUpperBoundWithNullComponent("listOfArrays"));
   }
 
   @Test
-  public void testArrayOfUnboundVariableWithNullComponentAsLowerBound() {
+  public void testArrayOfTypeVariableWithNullComponentAsLowerBound() {
     java.lang.reflect.Type type = fieldType(ArraysOfVariable.class, "array");
     ParameterBound bound = ParameterBound.forType(Collections.emptySet(), type);
     TypeVariable t = GenericClassType.forClass(ArraysOfVariable.class).getTypeParameters().get(0);
