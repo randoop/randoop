@@ -20,17 +20,20 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
 /**
  * A substitution maps type parameters/variables (including wildcards) to concrete types. It
  * represents the instantiation of a generic class to a parameterized type.
+ *
+ * <p>A substitution is immutable. A method that returns a substitution with other mappings, such as
+ * {@link #extend(Substitution)}, returns a new substitution or this one.
  */
 public class Substitution {
 
   /** The map from type variables to concrete types. */
-  private Map<TypeVariable, ReferenceType> map;
+  private final Map<TypeVariable, ReferenceType> map;
 
   /**
    * Map on reflection types - used for testing bounds. Its keys are a subset of the keys of {@link
    * #map}: those that are type parameters as opposed to other type variables such as wildcards.
    */
-  private Map<Type, ReferenceType> rawMap;
+  private final Map<Type, ReferenceType> rawMap;
 
   /**
    * The type variables that occur in a type that this substitution maps a different type variable
@@ -50,10 +53,13 @@ public class Substitution {
    * The keys of {@link #map} that it maps to themselves: that is, to the object that is the key,
    * not to a copy of it with other bounds. Used by {@link #mapsToItself}.
    */
-  private Set<TypeVariable> selfMappedKeys;
+  private final Set<TypeVariable> selfMappedKeys;
 
-  /** Create an empty substitution. */
-  public Substitution() {
+  /** The substitution that maps no type variables. */
+  public static final Substitution EMPTY = new Substitution();
+
+  /** Create an empty substitution. Clients use {@link #EMPTY} instead. */
+  private Substitution() {
     map = new LinkedHashMap<>();
     rawMap = new LinkedHashMap<>();
     selfMappedKeys = new HashSet<>();
@@ -249,6 +255,17 @@ public class Substitution {
   }
 
   /**
+   * Returns true if this substitution maps each type variable to itself, as determined by {@link
+   * #mapsToItself}. Then applying this substitution changes no type. A mapping of a type variable
+   * to a copy of it with other bounds is not such a mapping, because it changes the bounds.
+   *
+   * @return true if this substitution maps each of its type variables to itself
+   */
+  boolean mapsEveryVariableToItself() {
+    return selfMappedKeys.size() == map.size();
+  }
+
+  /**
    * Returns true if exactly one of this substitution's entry for the given type variable and the
    * given entry maps the type variable to itself, as determined by {@link #mapsToItself}. For
    * example, for a copy {@code Xcopy} of {@code X} with other bounds, {@code X -> X} leaves {@code
@@ -280,9 +297,13 @@ public class Substitution {
     if ((oldArgument == null || oldArgument.equals(parameter)) && !argument.equals(parameter)) {
       Set<TypeVariable> oldReplacementVariables = replacementVariables;
       if (oldReplacementVariables != null) {
+        // The cached set has only type variables with complete bounds.  Check those of `argument`
+        // before adding them to the set, which can drop a capture variable that is equal to a copy
+        // of it that the set already has.
+        List<TypeVariable> argumentVariables = argument.getTypeParameters();
         Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
-        newReplacementVariables.addAll(argument.getTypeParameters());
-        if (areConverted(newReplacementVariables)) {
+        newReplacementVariables.addAll(argumentVariables);
+        if (areConverted(argumentVariables)) {
           result.replacementVariables = newReplacementVariables;
         }
       }
@@ -392,12 +413,19 @@ public class Substitution {
     Set<TypeVariable> result = replacementVariables;
     if (result == null) {
       result = new HashSet<>();
+      // Whether every capture variable in a replacement has complete bounds.  This is determined
+      // before the type variables are added to `result`, which keeps only one of a capture variable
+      // and a copy of it, because they are equal; the copy can have complete bounds when the
+      // capture variable does not.
+      boolean allConverted = true;
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         if (!entry.getKey().equals(entry.getValue())) {
-          result.addAll(entry.getValue().getTypeParameters());
+          List<TypeVariable> variables = entry.getValue().getTypeParameters();
+          allConverted = allConverted && areConverted(variables);
+          result.addAll(variables);
         }
       }
-      if (areConverted(result)) {
+      if (allConverted) {
         replacementVariables = result;
       }
     }

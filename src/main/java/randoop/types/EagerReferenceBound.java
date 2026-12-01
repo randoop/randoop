@@ -127,7 +127,7 @@ class EagerReferenceBound extends ReferenceBound {
       // `Outer<Integer>.Inner` is a lower bound for `Outer<? extends Number>.Inner`.  The type
       // variables in argType, which the substitution does not apply to, stand for themselves.
       return Subtyping.isSubtypeOrEqual(
-          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, new Substitution());
+          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, Substitution.EMPTY);
     }
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
@@ -152,27 +152,28 @@ class EagerReferenceBound extends ReferenceBound {
       // This bound is a type variable, which the substitution does not instantiate with a
       // non-variable type.  Unless the substitution fixes it, as below, the variable can still be
       // chosen, within its own upper bound.
-      TypeVariable thisBoundVariable = (TypeVariable) thisBoundType;
-      if (argType.isReferenceType() && subst.isReplacementVariable(thisBoundVariable)) {
-        // The substitution replaces a type variable by `thisBoundVariable`, as when it maps K to a
-        // type parameter T of another declaration.  No type is chosen for T:  argType must be a
+      TypeVariable thisBoundAsVariable = (TypeVariable) thisBoundType;
+      if (argType.isReferenceType() && subst.isReplacementVariable(thisBoundAsVariable)) {
+        // The substitution replaces a type variable by `thisBoundAsVariable`, as when it maps K to
+        // a type parameter T of another declaration.  No type is chosen for T:  argType must be a
         // subtype of T as it is.  This is as in TypeVariable.variableBoundAllows.
-        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundVariable, subst);
+        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundAsVariable, subst);
       }
       if (argType.isReferenceType() && !argType.isVariable()) {
-        // `thisBoundVariable` can be argType itself or one of its supertypes, as in
+        // `thisBoundAsVariable` can be argType itself or one of its supertypes, as in
         // LazyReferenceBound.isUpperBound.  Checking argType against the upper bound of
-        // `thisBoundVariable` instead would leave `thisBoundVariable` unknown within that bound:
+        // `thisBoundAsVariable` instead would leave `thisBoundAsVariable` unknown within that
+        // bound:
         // for `T extends Comparable<? super T>`, it would accept Comparable<String>, which no
-        // choice of T is a supertype of.  The bounds of `thisBoundVariable` are checked with the
+        // choice of T is a supertype of.  The bounds of `thisBoundAsVariable` are checked with the
         // mappings of `subst`, because they can mention other type variables that `subst`
         // instantiates.
-        return thisBoundVariable.canBeSupertypeOf((ReferenceType) argType, subst);
+        return thisBoundAsVariable.canBeSupertypeOf((ReferenceType) argType, subst);
       }
       // `argType` is not a reference type, or is a type variable, so it is not tried as a choice
-      // for `thisBoundVariable`.  `argType` is within this bound if it is within the upper bound
-      // of `thisBoundVariable`, which `thisBoundVariable` can be.
-      return thisBoundVariable.getUpperTypeBound().isUpperBound(argType, subst);
+      // for `thisBoundAsVariable`.  `argType` is within this bound if it is within the upper bound
+      // of `thisBoundAsVariable`, which `thisBoundAsVariable` can be.
+      return thisBoundAsVariable.getUpperTypeBound().isUpperBound(argType, subst);
     }
     if (thisBoundType instanceof InstantiatedType) {
       if (!(argType instanceof ClassOrInterfaceType)) {
@@ -248,7 +249,7 @@ class EagerReferenceBound extends ReferenceBound {
    */
   private static ReferenceType withDeclaredSupertypes(ReferenceType type) {
     if (type instanceof GenericClassType) {
-      return ((GenericClassType) type).substitute(new Substitution());
+      return ((GenericClassType) type).substitute(Substitution.EMPTY);
     }
     return type;
   }
