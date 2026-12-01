@@ -526,9 +526,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // arguments this type, such as a class Owner.Child that extends Owner.Base<String>, or the
     // generic class Owner.Sub<V> that extends Owner.Base<V>, does not bind directly.
     // (InstantiatedType#getInstantiatingSubstitution handles the type arguments of an
-    // InstantiatedType receiver.)  It is computed once, because each computation of a supertype of
-    // a type with a wildcard argument captures the wildcard anew:  the enclosing type matched below
-    // and the bindings from the supertype must come from the same capture.
+    // InstantiatedType receiver.)  The supertype is that of the capture conversion of a type whose
+    // enclosing type has a wildcard argument, such as Outer<?>.Derived where Derived extends
+    // Base<String>:  its supertype Outer<CAP>.Base<String> binds the type variable of the enclosing
+    // goal type Outer<X> to CAP, but the supertype Outer<?>.Base<String> of Outer<?>.Derived binds
+    // nothing.  The supertype is computed once, because each capture conversion creates new capture
+    // variables:  the enclosing type matched below and the bindings from the supertype must come
+    // from the same capture.
     boolean matchesSupertype =
         goalType instanceof GenericClassType
             || (goalType instanceof InstantiatedType
@@ -537,11 +541,15 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
                         && !this.runtimeClassIs(goalType.getRuntimeClass()))));
     InstantiatedType supertype = null;
     if (matchesSupertype) {
+      ClassOrInterfaceType source =
+          isMemberClass() && enclosingType.hasWildcardArgument() ? applyCaptureConversion() : this;
       // The supertypes of a GenericClassType are erased, so search those that its class declares;
       // see declaredForm.  For `class Child<X> extends Parent<String>`, the supertype of Child<X>
       // is Parent<String>, not the generic class Parent.
       supertype =
-          declaredForm().getMatchingSupertype(((ParameterizedType) goalType).getGenericClassType());
+          source
+              .declaredForm()
+              .getMatchingSupertype(((ParameterizedType) goalType).getGenericClassType());
       // No supertype instantiates the goal type, as for a class that extends the raw type of the
       // goal type's class, or for a raw type such as Owner.Base, so no substitution binds the goal
       // type's type parameters.  But this type can be the goal type itself, such as List<E> for the
