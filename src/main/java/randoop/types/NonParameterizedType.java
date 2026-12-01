@@ -140,6 +140,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * the type parameters of their classes. The declared supertypes of a member class can mention
    * those type parameters. For example, given {@code class Outer<E> { class Inner extends
    * ArrayList<E> {} }}, the superclass of {@code Outer<String>.Inner} is {@code ArrayList<String>}.
+   * The substitution can map a type parameter to a wildcard, as for {@code Outer<?>.Inner}, and
+   * {@link #substituteEnclosing} applies it as {@link GenericClassType#substituteIntoSupertype}
+   * does: for {@code Inner extends ArrayList<E[]>}, the superclass of {@code Outer<?>.Inner} is
+   * {@code ArrayList<? extends Object[]>}.
    *
    * <p>Returns null if this is not a member class, if its enclosing type is in generic form (so the
    * declared supertypes are already correct), or if no enclosing type is parameterized.
@@ -154,13 +158,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       return null;
     }
     Substitution result = new Substitution();
-    // A type parameter is mapped to a type, not to a wildcard.  A substitution that maps a type
-    // parameter to a wildcard would put the wildcard where it does not belong, as in
-    // Holder<List<? extends Number>> for a class that implements Holder<List<T>>, or would fail, as
-    // for one that implements Holder<T[]>.  The supertypes of a type with wildcard arguments are
-    // those of its capture conversion (JLS 4.10.2).  Capture conversion converts the enclosing
-    // types of the enclosing type too, and returns a type without wildcard arguments unchanged.
-    @Nullable ClassOrInterfaceType enclosing = enclosingType.applyCaptureConversion();
+    // A type parameter can be mapped to a wildcard.  Substituting the wildcard directly would put
+    // it where it does not belong, as in Holder<List<? extends Number>> for a class that implements
+    // Holder<List<T>>, or would fail, as for one that implements Holder<T[]>; so
+    // substituteEnclosing projects the supertype upward instead.
+    @Nullable ClassOrInterfaceType enclosing = enclosingType;
     while (enclosing != null) {
       if (enclosing instanceof InstantiatedType) {
         List<TypeVariable> parameters =
@@ -178,12 +180,15 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    *
    * @param supertype a declared supertype of this type
    * @param substitution the result of {@link #getEnclosingSubstitution()}
-   * @return {@code supertype} with {@code substitution} applied, or {@code supertype} itself if
-   *     {@code substitution} is null
+   * @return {@code supertype} with {@code substitution} applied as by {@link
+   *     GenericClassType#substituteIntoSupertype}, or {@code supertype} itself if {@code
+   *     substitution} is null
    */
   private static ClassOrInterfaceType substituteEnclosing(
       ClassOrInterfaceType supertype, @Nullable Substitution substitution) {
-    return substitution == null ? supertype : supertype.substitute(substitution);
+    return substitution == null
+        ? supertype
+        : GenericClassType.substituteIntoSupertype(supertype, substitution);
   }
 
   @Override
