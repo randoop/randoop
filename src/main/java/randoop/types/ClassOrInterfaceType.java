@@ -389,12 +389,20 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * <p>Performs a depth-first search of the supertype relation for this type. If the goal type is
    * an interface, then searches the interfaces of this type first.
    *
+   * <p>For a {@link GenericClassType}, whose {@link #getSuperclass()} and {@link #getInterfaces()}
+   * are erased, searches the supertypes that its class declares, as {@code
+   * Outer<String>.Inner<Integer>} for {@code class Child<X> extends Outer<String>.Inner<Integer>}.
+   *
    * @param goalType the generic class type
    * @return the instantiated type matching the goal type, or null
    */
   public @Nullable InstantiatedType getMatchingSupertype(GenericClassType goalType) {
+    // The erased supertypes of a GenericClassType are GenericClassTypes, not InstantiatedTypes:
+    // they would match goalType without supplying its type arguments.
+    ClassOrInterfaceType declaring =
+        this instanceof GenericClassType ? ((GenericClassType) this).toInstantiatedType() : this;
     if (goalType.isInterface()) {
-      for (ClassOrInterfaceType interfaceType : this.getInterfaces()) {
+      for (ClassOrInterfaceType interfaceType : declaring.getInterfaces()) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
           if (interfaceType.isParameterized()) {
             InstantiatedType type = (InstantiatedType) interfaceType;
@@ -412,7 +420,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
     }
 
-    ClassOrInterfaceType superclass = this.getSuperclass();
+    ClassOrInterfaceType superclass = declaring.getSuperclass();
     if (superclass != null
         && !superclass.isObject()
         && goalType.getRuntimeClass().isAssignableFrom(superclass.getRuntimeClass())) {
@@ -470,9 +478,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         while (supertype != null && !supertype.runtimeClassIs(goalClass)) {
           supertype = getDeclaredSuperclass(supertype);
         }
-        // For a GenericClassType goal type, the supertype matching below does so, unless the
-        // superclass is an InstantiatedType.  Then match the goal type against the superclass as a
-        // whole, so that its own type arguments, as well as those of its enclosing type, bind the
+        // For a GenericClassType goal type, the supertype matching below does so, using the declared
+        // supertypes of this type (see getMatchingSupertype), unless the superclass is an
+        // InstantiatedType.  Then match the goal type against the superclass as a whole, so that its own type arguments, as well as those of its enclosing type, bind the
         // type variables of the goal type:  for Child extends Outer<Integer>.Parent<String> and
         // Outer<X>.Parent<Y>, Y is bound to String.  The superclass is also computed only once, so
         // that both parts of the match use the same capture variables of any wildcard in the

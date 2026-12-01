@@ -695,6 +695,16 @@ public class TypeVariableTest {
         TypeVariable.areIdentical(
             ArrayType.ofComponentType(JavaTypes.INT_TYPE),
             ArrayType.ofComponentType(JavaTypes.LONG_TYPE)));
+
+    // The same holds for such arrays as type arguments.
+    InstantiatedType listOfListArray = list.instantiate(ArrayType.ofComponentType(list));
+    InstantiatedType listOfListOfEArray = list.instantiate(ArrayType.ofComponentType(listOfE));
+    assertTrue(TypeVariable.areIdentical(listOfListArray, listOfListOfEArray));
+    assertFalse(
+        TypeVariable.areIdentical(
+            listOfListArray, list.instantiate(ArrayType.ofComponentType(JDKTypes.SET_TYPE))));
+    // A raw type is not identical to a parameterized type.
+    assertFalse(TypeVariable.areIdentical(list.getRawtype(), listOfListArray));
   }
 
   /**
