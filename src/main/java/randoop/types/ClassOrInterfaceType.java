@@ -483,9 +483,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // A<String>.Base<Integer>.  The enclosing type of this type, if any, is unrelated to that of
       // the goal type, so match the goal type against the superclass of this type whose class is
       // the goal type's class.  A member class is not an interface, so only a superclass can match
-      // it.  The superclass is computed only once, so that the match of its enclosing type and of
-      // its own type arguments use the same capture variables of any wildcard in the enclosing
-      // type of this type.
+      // it.  Matching the goal type against the superclass as a whole lets its own type
+      // arguments, as well as those of its enclosing type, bind the type variables of the goal
+      // type:  for Child extends Outer<Integer>.Parent<String> and Outer<X>.Parent<Y>, Y is bound
+      // to String.  The superclass is also computed only once, so that both parts of the match
+      // use the same capture variables of any wildcard in the enclosing type of this type.
       ClassOrInterfaceType supertype = getSuperclassOfClass(goalType.getRuntimeClass());
       if (!(supertype instanceof InstantiatedType)) {
         // There is no such superclass, or it is raw, as for Child extends Outer.Parent.  A raw
@@ -518,8 +520,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         }
       } else if (!matchingEnclosingType.equals(enclosingGoalType)) {
         // No substitution instantiates a non-generic enclosing type:  an enclosing type with no
-        // type
-        // variables binds none, so it must match exactly, as isInstantiationOf requires.  For
+        // type variables binds none, so it must match exactly, as isInstantiationOf requires.  For
         // example, Outer<Integer>.Inner<String> does not instantiate Outer<String>.Inner<U>, nor
         // Outer<? extends Number>.Inner<U>, even though Outer<Integer> is a subtype of
         // Outer<? extends Number>.
@@ -528,6 +529,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
 
     if (goalType instanceof GenericClassType && matchingType instanceof InstantiatedType) {
+      // The type substitution of the matching type maps the type parameters of the goal type,
+      // including those of its enclosing classes.  The enclosing type of the matching type can
+      // differ from that of this type, as for Outer<String>.Sub that extends Outer<Integer>.Inner,
+      // so the enclosing type of this type does not contribute to the substitution.
       Substitution typeArgumentSubstitution =
           ((InstantiatedType) matchingType).getTypeSubstitution();
       if (typeArgumentSubstitution == null
