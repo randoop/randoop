@@ -449,7 +449,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   public @Nullable InstantiatedType getMatchingSupertype(GenericClassType goalType) {
     // The erased supertypes of a GenericClassType are GenericClassTypes, not InstantiatedTypes:
-    // they would match goalType without supplying its type arguments.
+    // they would match goalType without supplying its type arguments, such as those of
+    // Outer<Integer>.GenericInner<String> for a generic class that extends it.
     ClassOrInterfaceType declaring =
         this instanceof GenericClassType ? ((GenericClassType) this).toInstantiatedType() : this;
     if (goalType.isInterface()) {
