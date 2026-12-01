@@ -3425,9 +3425,9 @@ public class TypeVariableTest {
 
   /**
    * The generic class {@code SpecializingChild<X>} is not a subtype of the generic class {@code
-   * ComparableParent<P>}, because its supertype {@code ComparableParent<String>} has a type argument
-   * other than {@code P}, which stands for itself. Each generic class is a subtype of itself and of
-   * its declared supertypes.
+   * ComparableParent<P>}, because its supertype {@code ComparableParent<String>} has a type
+   * argument other than {@code P}, which stands for itself. Each generic class is a subtype of
+   * itself and of its declared supertypes.
    */
   @Test
   public void testGenericClassSubtypeOfGenericClass() {
