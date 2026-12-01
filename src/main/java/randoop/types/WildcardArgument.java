@@ -123,6 +123,15 @@ public class WildcardArgument extends TypeArgument {
   }
 
   /**
+   * Returns the wildcard type of this wildcard argument.
+   *
+   * @return the wildcard type of this wildcard argument
+   */
+  /*package*/ WildcardType getWildcardType() {
+    return argumentType;
+  }
+
+  /**
    * Returns the type of the upper/lower bound of this wildcard argument.
    *
    * @return the type of the bound of this wildcard argument
