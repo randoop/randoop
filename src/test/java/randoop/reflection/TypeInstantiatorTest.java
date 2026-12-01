@@ -842,6 +842,7 @@ public class TypeInstantiatorTest {
   }
 
   /** A comparable class, which is the type argument of the input type in {@link #makeChain}. */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
   public static class Base implements Comparable<Base> {
     @Override
     public int compareTo(Base other) {

@@ -186,14 +186,24 @@ public class ParameterBoundTest {
   @SuppressWarnings("unused")
   private static List<String>[] concreteGenericArray;
 
+  /**
+   * A generic array type that contains no type variable is within itself as a bound, with an empty
+   * substitution. {@link ParameterBound#forType(java.util.Set, java.lang.reflect.Type)} creates an
+   * eager bound for such a type, so this also tests a {@link LazyParameterBound} for it, which an
+   * empty substitution must materialize.
+   */
   @Test
   public void testConcreteGenericArrayBoundWithEmptySubstitution() {
     java.lang.reflect.Type arrayType = fieldType(ParameterBoundTest.class, "concreteGenericArray");
-    ParameterBound bound = ParameterBound.forType(Collections.emptySet(), arrayType);
+    ParameterBound eagerBound = ParameterBound.forType(Collections.emptySet(), arrayType);
+    assertTrue(eagerBound instanceof EagerReferenceBound);
+    ParameterBound lazyBound = new LazyParameterBound(arrayType);
     Type argType = Type.forType(arrayType);
     Substitution empty = new Substitution();
-    assertTrue(bound.isUpperBound(argType, empty));
-    assertTrue(bound.isLowerBound(argType, empty));
+    for (ParameterBound bound : Arrays.asList(eagerBound, lazyBound)) {
+      assertTrue(bound.toString(), bound.isUpperBound(argType, empty));
+      assertTrue(bound.toString(), bound.isLowerBound(argType, empty));
+    }
   }
 
   @Test
