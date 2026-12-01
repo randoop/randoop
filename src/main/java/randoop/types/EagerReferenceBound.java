@@ -216,27 +216,28 @@ class EagerReferenceBound extends ReferenceBound {
     if (thisBoundType.isVariable()) {
       // This bound is a type variable, which the substitution does not instantiate with a
       // non-variable type, so the variable can still be chosen, within its own upper bound.
-      TypeVariable thisBoundVariable = (TypeVariable) thisBoundType;
+      TypeVariable thisBoundAsVariable = (TypeVariable) thisBoundType;
       if (argType.isReferenceType() && !argType.isVariable()) {
-        // `thisBoundVariable` can be argType itself or one of its supertypes, as in
+        // `thisBoundAsVariable` can be argType itself or one of its supertypes, as in
         // LazyReferenceBound.isUpperBound.  Checking argType against the upper bound of
-        // `thisBoundVariable` instead would leave `thisBoundVariable` unknown within that bound:
+        // `thisBoundAsVariable` instead would leave `thisBoundAsVariable` unknown within that
+        // bound:
         // for `T extends Comparable<? super T>`, it would accept Comparable<String>, which no
-        // choice of T is a supertype of.  The bounds of `thisBoundVariable` are checked with the
+        // choice of T is a supertype of.  The bounds of `thisBoundAsVariable` are checked with the
         // mappings of `subst`, because they can mention other type variables that `subst`
         // instantiates.
-        return thisBoundVariable.canBeSupertypeOf((ReferenceType) argType, subst);
+        return thisBoundAsVariable.canBeSupertypeOf((ReferenceType) argType, subst);
       }
-      if (argType.isVariable() && !(thisBoundVariable instanceof ExplicitTypeVariable)) {
+      if (argType.isVariable() && !(thisBoundAsVariable instanceof ExplicitTypeVariable)) {
         // A capture variable stands for a particular type, which need not be its upper bound:  the
         // capture of `? super String` can be String.  So a type variable is within this bound only
         // if it is a subtype of the capture variable, as through its lower bound.
-        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundVariable, subst);
+        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundAsVariable, subst);
       }
       // `argType` is not a reference type, or is a type variable, so it is not tried as a choice
-      // for `thisBoundVariable`.  `argType` is within this bound if it is within the upper bound
-      // of `thisBoundVariable`, which `thisBoundVariable` can be.
-      return thisBoundVariable.getUpperTypeBound().isUpperBound(argType, subst);
+      // for `thisBoundAsVariable`.  `argType` is within this bound if it is within the upper bound
+      // of `thisBoundAsVariable`, which `thisBoundAsVariable` can be.
+      return thisBoundAsVariable.getUpperTypeBound().isUpperBound(argType, subst);
     }
     // A member class whose enclosing type is parameterized, such as Outer<String>.Inner, is
     // parameterized but is not an InstantiatedType.  The tests below handle it.

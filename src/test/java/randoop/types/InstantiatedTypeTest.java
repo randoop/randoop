@@ -80,6 +80,10 @@ public class InstantiatedTypeTest {
       /** A non-generic member class of a generic member class. */
       class Leaf {}
     }
+
+    /** A field whose type is {@code Outer<T>.Inner<Integer>}. */
+    @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+    private Inner<Integer> innerOfInteger;
   }
 
   /**
@@ -475,6 +479,42 @@ public class InstantiatedTypeTest {
     assertTrue(innerOfIntegerOuter.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner));
     // Every instantiation is a subtype of the generic form.
     assertTrue(innerOfIntegerOuter.isSubtypeOfOrEqualTo(inner));
+  }
+
+  /** A field whose type is a member class of {@code Outer<? extends Number>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<? extends Number>.Inner<Integer> numberOuterInner;
+
+  /**
+   * An enclosing type in declaration form, such as {@code Outer<T>}, is related to a wildcard
+   * instantiation by containment of its type parameter: for an unbounded {@code T}, it is a subtype
+   * of {@code Outer<?>} but not of {@code Outer<? extends Number>}.
+   */
+  @Test
+  public void isSubtypeOfOrEqualToDeclarationFormEnclosingTypeTest() throws NoSuchFieldException {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    // Outer<T>.Inner<Integer>, whose enclosing type is the GenericClassType for Outer
+    ClassOrInterfaceType genericOuterInner =
+        ClassOrInterfaceType.forType(
+            Outer.class.getDeclaredField("innerOfInteger").getGenericType());
+    // Outer<T>.Inner<Integer>, whose enclosing type is an InstantiatedType
+    InstantiatedType instantiatedGenericOuterInner =
+        inner.instantiate(inner.getTypeParameters().get(0), integerType);
+    InstantiatedType integerOuterInner = inner.instantiate(integerType, integerType);
+    ClassOrInterfaceType numberOuterInner = fieldType("numberOuterInner");
+    ClassOrInterfaceType wildcardOuterWildcardInner = fieldType("wildcardOuterWildcardInner");
+
+    assertFalse(genericOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));
+    assertFalse(instantiatedGenericOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));
+    assertTrue(integerOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));
+    assertTrue(genericOuterInner.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner));
+
+    GenericClassType outer = (GenericClassType) ClassOrInterfaceType.forClass(Outer.class);
+    assertFalse(outer.isSubtypeOfOrEqualTo(numberOuterInner.enclosingType));
+    assertTrue(outer.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner.enclosingType));
+    // Outer<T>.Inner<U> and Outer<?>.Inner<?>
+    assertTrue(inner.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner));
   }
 
   /** A field whose type is a reflected member type. */

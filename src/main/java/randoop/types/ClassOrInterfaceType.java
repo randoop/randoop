@@ -449,7 +449,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   public @Nullable InstantiatedType getMatchingSupertype(GenericClassType goalType) {
     // The erased supertypes of a GenericClassType are GenericClassTypes, not InstantiatedTypes:
-    // they would match goalType without supplying its type arguments.
+    // they would match goalType without supplying its type arguments, such as those of
+    // Outer<Integer>.GenericInner<String> for a generic class that extends it.
     ClassOrInterfaceType declaring =
         this instanceof GenericClassType ? ((GenericClassType) this).toInstantiatedType() : this;
     if (goalType.isInterface()) {
@@ -509,104 +510,120 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
     assert goalType.isGeneric() : "goal type must be generic";
 
-    Substitution substitution = Substitution.EMPTY;
-    // True if this type or one of its supertypes matches the goal type.  If neither does, then no
-    // substitution unifies them.
-    boolean matched = false;
-    // For a member class such as Outer<String>.Inner and a member class goal type such as
-    // Outer<E>.Inner, the enclosing type of this type instantiates the enclosing type of the goal
-    // type.  This type need not itself be a member class:  for a top-level class that extends
-    // Outer<String>.Inner, the enclosing type of that supertype instantiates the goal's.  No
-    // enclosing type is matched against a goal type that is not a member class, such as a type
-    // variable.
-    if (goalType instanceof ClassOrInterfaceType) {
-      ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
-      if (goalClassType.runtimeClassIs(this.getRuntimeClass())) {
-        matched = true;
+    if (!(goalType instanceof ClassOrInterfaceType)) {
+      return null;
+    }
+    ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
+    // This type, or a supertype, whose class is the goal type's class; or null if there is none.
+    ClassOrInterfaceType matchingType;
+    if (goalType instanceof GenericClassType) {
+      matchingType = getMatchingSupertype((GenericClassType) goalType);
+      if (matchingType == null && goalType.runtimeClassIs(this.getRuntimeClass())) {
+        // This type is the goal type's class itself, in generic form or as a rawtype.
+        matchingType = this;
       }
-      if (goalClassType.isMemberClass()) {
-        ClassOrInterfaceType enclosingGoalType = goalClassType.enclosingType;
-        // Matching enclosing types do not make unrelated member classes, such as
-        // Outer<String>.Inner and Outer<E>.Other, unify.
-        if (!goalClassType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
+      // Otherwise, if matchingType is null, no supertype instantiates the goal type, as for a class
+      // that extends the raw type of the goal type's class, so no substitution binds the goal
+      // type's type parameters.
+    } else if (goalType instanceof NonParameterizedType) {
+      // The goal type is a member class of a generic class, such as Outer<E>.Inner; a
+      // NonParameterizedType is generic only if it is such a type.  A member class is not an
+      // interface, so only a superclass can match it.
+      matchingType = getSuperclassOfClass(goalType.getRuntimeClass());
+    } else if (goalType.runtimeClassIs(this.getRuntimeClass())) {
+      // InstantiatedType.getInstantiatingSubstitution matches the type arguments of an
+      // InstantiatedType goal type of this type's class.
+      matchingType = this;
+    } else if (goalClassType.isMemberClass()) {
+      // The goal type is a parameterized member class, such as Outer<E>.Inner<F>, and this type's
+      // class may be a strict subclass of the goal type's class, possibly a member of a different
+      // class or not a member class at all, as for B.Sub or C that extends
+      // A<String>.Base<Integer>.  The enclosing type of this type, if any, is unrelated to that of
+      // the goal type, so match the goal type against the superclass of this type whose class is
+      // the goal type's class.  A member class is not an interface, so only a superclass can match
+      // it.
+      ClassOrInterfaceType supertype = getSuperclassOfClass(goalType.getRuntimeClass());
+      if (!(supertype instanceof InstantiatedType)) {
+        // There is no such superclass, or it is raw, as for Child extends Outer.Parent.  A raw
+        // superclass supplies no type arguments for those of the goal type, such as
+        // Outer<X>.Parent<Y>, so it does not instantiate the goal type, although its enclosing
+        // type can match that of the goal type.
+        return null;
+      }
+      // Match the goal type against the superclass as a whole, so that its own type arguments, as
+      // well as those of its enclosing type, bind the type variables of the goal type:  for Child
+      // extends Outer<Integer>.Parent<String> and Outer<X>.Parent<Y>, Y is bound to String.
+      return supertype.getInstantiatingSubstitution(goalType);
+    } else {
+      matchingType = null;
+    }
+    if (matchingType == null) {
+      return null;
+    }
+
+    Substitution substitution = Substitution.EMPTY;
+    // For a member class such as Outer<String>.Inner and a member class goal type such as
+    // Outer<E>.Inner, the enclosing type of the matching type instantiates the enclosing type of
+    // the goal type.  If this type's class is a strict subclass of the goal type's class, such as
+    // Sub that extends Outer<String>.Inner, then the matching type is the superclass
+    // Outer<String>.Inner, and the enclosing type of this type, if any, is unrelated.
+    if (matchingType.isMemberClass() && goalClassType.isMemberClass()) {
+      ClassOrInterfaceType matchingEnclosingType = matchingType.enclosingType;
+      ClassOrInterfaceType enclosingGoalType = goalClassType.enclosingType;
+      if (enclosingGoalType.isGeneric()) {
+        substitution = matchingEnclosingType.getInstantiatingSubstitution(enclosingGoalType);
+        if (substitution == null) {
           return null;
         }
-        // The enclosing type to match is that of this type's view of the goal type's class, which
-        // differs from this type's own enclosing type if, for example, Outer<String>.Child
-        // extends Outer<Integer>.Parent.
-        ClassOrInterfaceType thisView = this;
-        if (!this.runtimeClassIs(goalClassType.getRuntimeClass())) {
-          thisView = null;
-          // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form
-          // are
-          // the ones that its class declares, as Outer<String>.Inner for `class Sub<U> extends
-          // Outer<String>.Inner`.
-          ClassOrInterfaceType declared =
-              this instanceof GenericClassType
-                  ? ((GenericClassType) this).toInstantiatedType()
-                  : this;
-          for (ClassOrInterfaceType supertype : declared.getSupertypesStrict()) {
-            if (supertype.runtimeClassIs(goalClassType.getRuntimeClass())) {
-              thisView = supertype;
-              matched = true;
-              break;
-            }
-          }
-          if (goalType instanceof InstantiatedType && !(thisView instanceof InstantiatedType)) {
-            // The view is raw, as for Child extends Outer.Parent.  It supplies no type arguments
-            // for those of the goal type, such as Outer<X>.Parent<Y>, so it does not instantiate
-            // the goal type, although its enclosing type can match that of the goal type.
-            return null;
-          }
-        }
-        if (!this.runtimeClassIs(goalClassType.getRuntimeClass())
-            && thisView instanceof InstantiatedType) {
-          // Match the goal type against the view as a whole, so that its own type arguments, as
-          // well as those of its enclosing type, bind the type variables of the goal type:  for
-          // Child extends Outer<Integer>.Parent<String> and Outer<X>.Parent<Y>, Y is bound to
-          // String.
-          return thisView.getInstantiatingSubstitution(goalType);
-        }
-        if (enclosingGoalType.isGeneric() && thisView != null && thisView.isMemberClass()) {
-          substitution = thisView.enclosingType.getInstantiatingSubstitution(enclosingGoalType);
-          if (substitution == null) {
-            return null;
-          }
-        } else if (enclosingGoalType.isParameterized()
-            && thisView != null
-            && thisView.isMemberClass()
-            && !thisView.enclosingType.equals(enclosingGoalType)) {
-          // No substitution instantiates a non-generic enclosing type:  the type arguments of the
-          // enclosing goal type are fixed, as in Outer<String>.Inner<X>, so the enclosing type of
-          // this type's view must match them exactly, as isInstantiationOf requires.  For example,
-          // Outer<Integer>.Inner<String> does not instantiate Outer<String>.Inner<U>.  The
-          // enclosing types of the enclosing types are compared too:
-          // Outer<String>.Middle<Integer> is not Outer<Number>.Middle<Integer>.
-          return null;
-        }
+      } else if (!matchingEnclosingType.equals(enclosingGoalType)) {
+        // An enclosing type with no type variables binds none, so it must match exactly, as
+        // isInstantiationOf requires.  For example, Outer<Integer>.Inner<String> does not
+        // instantiate Outer<String>.Inner<U>.  The enclosing types of the enclosing types are
+        // compared too:  Outer<String>.Middle<Integer> is not Outer<Number>.Middle<Integer>.
+        return null;
       }
     }
 
-    if (goalType instanceof GenericClassType) {
-      InstantiatedType supertype = this.getMatchingSupertype((GenericClassType) goalType);
-      // No supertype instantiates the goal type, as for a class that extends the raw type of the
-      // goal type's class, so no substitution binds the goal type's type parameters.
-      if (supertype == null) {
+    if (goalType instanceof GenericClassType && matchingType instanceof InstantiatedType) {
+      // The type substitution of the matching type maps the type parameters of the goal type,
+      // including those of its enclosing classes.  The enclosing type of the matching type can
+      // differ from that of this type, as for Outer<String>.Sub that extends Outer<Integer>.Inner;
+      // the substitution above is from the enclosing type of the matching type, so it is
+      // consistent with the matching type's substitution.
+      Substitution typeArgumentSubstitution =
+          ((InstantiatedType) matchingType).getTypeSubstitution();
+      if (typeArgumentSubstitution == null
+          || !substitution.isConsistentWith(typeArgumentSubstitution)) {
         return null;
       }
-      matched = true;
-      // The type substitution of the supertype maps the type parameters of the goal type,
-      // including those of its enclosing classes.  The enclosing type of the supertype can differ
-      // from that of this type, as for Outer<String>.Sub that extends Outer<Integer>.Inner; the
-      // substitution above is from the enclosing type of this type's view of the goal type's
-      // class, which is the supertype, so it is consistent with the supertype's substitution.
-      Substitution supertypeSubstitution = supertype.getTypeSubstitution();
-      if (supertypeSubstitution == null || !substitution.isConsistentWith(supertypeSubstitution)) {
-        return null;
-      }
-      substitution = substitution.extend(supertypeSubstitution);
+      substitution = substitution.extend(typeArgumentSubstitution);
     }
-    return matched ? substitution : null;
+    return substitution;
+  }
+
+  /**
+   * Returns this type, or the direct or indirect superclass of this type, whose class is the given
+   * class.
+   *
+   * @param c a class
+   * @return this type or its superclass whose class is {@code c}, or null if there is none
+   */
+  private @Nullable ClassOrInterfaceType getSuperclassOfClass(Class<?> c) {
+    if (!c.isAssignableFrom(this.getRuntimeClass())) {
+      return null;
+    }
+    ClassOrInterfaceType t = this;
+    while (t != null) {
+      if (t.runtimeClassIs(c)) {
+        return t;
+      }
+      // As in getMatchingSupertype, use the superclass with its type arguments.
+      t =
+          t instanceof GenericClassType
+              ? ((GenericClassType) t).toInstantiatedType().getSuperclass()
+              : t.getSuperclass();
+    }
+    return null;
   }
 
   /**
