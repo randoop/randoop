@@ -94,7 +94,7 @@ public final class ReferenceArgument extends TypeArgument {
    */
   @Override
   public boolean contains(TypeArgument otherArgument) {
-    return Subtyping.contains(this, otherArgument, new Substitution());
+    return Subtyping.contains(this, otherArgument, Substitution.EMPTY);
   }
 
   /**

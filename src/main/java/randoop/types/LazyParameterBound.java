@@ -173,7 +173,7 @@ class LazyParameterBound extends ParameterBound {
       // ClassOrInterfaceType.forType, so that type variables in it are treated as in type
       // arguments.  The result is unchanged if the owner type has no type variable.
       ParameterizedType parameterizedType = (ParameterizedType) type;
-      ParameterizedType owner = getParameterizedOwnerType(parameterizedType);
+      ParameterizedType owner = getParameterizedMemberOwnerType(parameterizedType);
       if (owner == null) {
         return TypeArgument.forType(ClassOrInterfaceType.forType(type).substitute(substitution));
       }
@@ -392,12 +392,12 @@ class LazyParameterBound extends ParameterBound {
     }
     for (ParameterBound bound :
         Arrays.asList(variable.getLowerTypeBound(), variable.getUpperTypeBound())) {
-      for (TypeVariable boundVariable : bound.getTypeParameters()) {
-        ReferenceType type = substitution.get(boundVariable);
-        if (type != null && !substitution.mapsToItself(boundVariable)) {
+      for (TypeVariable variableInBound : bound.getTypeParameters()) {
+        ReferenceType type = substitution.get(variableInBound);
+        if (type != null && !substitution.mapsToItself(variableInBound)) {
           return true;
         }
-        if (changesBounds(boundVariable, substitution, visited)) {
+        if (changesBounds(variableInBound, substitution, visited)) {
           return true;
         }
         if (type != null && changesBounds((TypeVariable) type, substitution, visited)) {
@@ -598,7 +598,7 @@ class LazyParameterBound extends ParameterBound {
       // whole chain of enclosing types, as for O<String>.M<Integer>.I and O<Number>.M<Integer>.I.
       return argType.isReferenceType()
           && Subtyping.isSubtypeOrEqual(
-              ReferenceType.forType(boundType), (ReferenceType) argType, new Substitution());
+              ReferenceType.forType(boundType), (ReferenceType) argType, Substitution.EMPTY);
     }
     ParameterBound b = substituteWithUnknowns(substitution);
     // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without
@@ -641,10 +641,10 @@ class LazyParameterBound extends ParameterBound {
         // owner type:  for Child<U> that extends Outer<String>.Inner, the superclass of the
         // GenericClassType is Outer<T>.Inner.  The equivalent InstantiatedType has the declared
         // supertypes, as EagerReferenceBound#isUpperBound also uses.
-        candidate = ((GenericClassType) candidate).substitute(new Substitution());
+        candidate = ((GenericClassType) candidate).substitute(Substitution.EMPTY);
       }
       return Subtyping.isSubtypeOrEqual(
-          candidate, ReferenceType.forType(boundType), new Substitution());
+          candidate, ReferenceType.forType(boundType), Substitution.EMPTY);
     }
     ParameterBound b = substituteWithUnknowns(substitution);
     // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without
@@ -729,7 +729,18 @@ class LazyParameterBound extends ParameterBound {
    * @return this bound with the substitution applied, or null
    */
   @Nullable ParameterBound substituteWithUnknowns(Substitution substitution) {
-    Substitution completeSubstitution = completeSubstitution(substitution);
+    return substituteCompleted(completeSubstitution(substitution));
+  }
+
+  /**
+   * Returns this bound with the given substitution applied, which {@link #completeSubstitution} has
+   * extended to map every type variable in this bound. See {@link
+   * #substituteWithUnknowns(Substitution)}.
+   *
+   * @param completeSubstitution a substitution returned by {@link #completeSubstitution}
+   * @return this bound with the substitution applied, or null if the result is still this bound
+   */
+  private @Nullable ParameterBound substituteCompleted(Substitution completeSubstitution) {
     ParameterBound b = this.substitute(completeSubstitution);
     boolean unchanged = b.equals(this);
     assert !unchanged : "substitution " + completeSubstitution + " does not instantiate " + this;

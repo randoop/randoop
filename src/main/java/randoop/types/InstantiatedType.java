@@ -132,10 +132,10 @@ public class InstantiatedType extends ParameterizedType {
     }
     for (int i = 0; i < convertedTypeList.size(); i++) {
       // Set the bounds only of the capture variables that this conversion created.  A type argument
-      // that is not a wildcard can be a capture variable from an earlier conversion, as when the
-      // enclosing type has a wildcard argument; its bounds are already set, and it may be shared,
-      // so it must not be changed.  Converting it again would add another member to its upper
-      // bound.
+      // that is not a wildcard can be a capture variable from an earlier conversion, as in
+      // Map<?, CAP> or when the enclosing type has a wildcard argument; its bounds are already set,
+      // and it may be shared, so it must not be changed.  Converting it again would add another
+      // member to its upper bound.
       if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
         captureVariable.convert(genericType.getDeclaredTypeParameters().get(i), substitution);
@@ -159,8 +159,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public List<ClassOrInterfaceType> getInterfaces() {
-    Substitution substitution = getSupertypeSubstitution();
-    return genericType.getInterfaces(substitution);
+    return genericType.getInterfaces(getReferenceArgumentSubstitution());
   }
 
   @Override
@@ -223,8 +222,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public @Nullable ClassOrInterfaceType getSuperclass() {
-    Substitution substitution = getSupertypeSubstitution();
-    return this.getGenericClassType().getSuperclass(substitution);
+    return this.getGenericClassType().getSuperclass(getReferenceArgumentSubstitution());
   }
 
   /**
@@ -253,23 +251,18 @@ public class InstantiatedType extends ParameterizedType {
         .extend(genericType.getDeclaredTypeParameters(), getReferenceArguments());
   }
 
-  @Override
-  /*package*/ Substitution getSupertypeSubstitution() {
-    return super.getSupertypeSubstitution()
-        .extend(genericType.getDeclaredTypeParameters(), getReferenceArguments());
-  }
-
   /**
-   * Returns the type substitution of the type arguments of this type for the type variables of the
-   * instantiated class and of the classes that enclose it as a member class, if the type arguments
-   * are reference types. For example, for {@code Outer<String>.Inner<Integer>}, where {@code
-   * Inner<U>} is a member class of {@code Outer<T>}, the result maps {@code T} to {@code String}
-   * and {@code U} to {@code Integer}. If any of those type arguments is a wildcard, then null is
-   * returned.
+   * Returns the substitution that maps each type parameter of the generic class to the
+   * corresponding type argument of this type. If the generic class is a member class, the
+   * substitution also maps each type parameter of each enclosing class to the corresponding type
+   * argument of the enclosing type. For example, for {@code Outer<String>.Inner<Integer>}, where
+   * {@code Inner<U>} is a member class of {@code Outer<T>}, the result maps {@code T} to {@code
+   * String} and {@code U} to {@code Integer}. Returns null if any of those type arguments is a
+   * wildcard.
    *
-   * @return the type substitution of the type arguments of this type for the type variables of the
-   *     instantiated class and its enclosing classes, or null if any of the type arguments is a
-   *     wildcard
+   * @return the substitution from the type parameters of the generic class and of its enclosing
+   *     classes to the type arguments of this type and of its enclosing types, or null if any of
+   *     those type arguments is a wildcard
    */
   public @Nullable Substitution getTypeSubstitution() {
     if (hasWildcardArgument()) {
@@ -395,7 +388,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public boolean isInstantiationOf(ReferenceType otherType) {
-    if (super.isInstantiationOf(otherType) && !(otherType instanceof InstantiatedType)) {
+    if (!(otherType instanceof InstantiatedType) && super.isInstantiationOf(otherType)) {
       return true;
     }
     // 3 cases:  otherType is InstantiatedType, GenericClassType, or something else.
@@ -409,7 +402,7 @@ public class InstantiatedType extends ParameterizedType {
       // The substitution that the enclosing type and the type arguments so far induce.  They must
       // induce consistent substitutions:  Map<String, Integer> is not an instantiation of
       // Map<X, X>, and Outer<String>.Inner<Integer> is not an instantiation of Outer<X>.Inner<X>.
-      Substitution substitution = new Substitution();
+      Substitution substitution = Substitution.EMPTY;
       // For a member class, such as Outer<String>.Inner<Integer>, the enclosing type must also be
       // an instantiation.
       if (this.isMemberClass() && otherInstType.isMemberClass()) {
@@ -545,7 +538,35 @@ public class InstantiatedType extends ParameterizedType {
     if (mapsToOtherType(getFixedEnclosingTypeParameters(goalType), substitution)) {
       return null;
     }
+    // Each type argument is matched separately, so the bound of a type variable is checked before
+    // the type variables in it are bound:  for Pair<String, Integer> and the goal type Pair<X, Y>,
+    // where Y extends X, Integer is within the bound of Y if X can be Integer.  Check the bounds
+    // again, with all of the bindings.  This also checks a match of a supertype of another class,
+    // which the code above delegates to this one.
+    if (!bindingsSatisfyBounds(substitution)) {
+      return null;
+    }
     return substitution;
+  }
+
+  /**
+   * Returns true if each type variable that the given substitution maps to a type with no type
+   * variables can be instantiated by that type, with the other type variables instantiated as the
+   * substitution maps them. A type variable that is mapped to a type with type variables, such as a
+   * capture variable, is not checked.
+   *
+   * @param substitution a substitution
+   * @return true if each type variable that {@code substitution} maps to a type with no type
+   *     variables is within its bounds under {@code substitution}
+   */
+  private static boolean bindingsSatisfyBounds(Substitution substitution) {
+    for (TypeVariable variable : substitution.keySet()) {
+      ReferenceType type = substitution.get(variable);
+      if (type != null && !type.isGeneric() && !variable.canBeInstantiatedBy(type, substitution)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   @Override
@@ -601,7 +622,7 @@ public class InstantiatedType extends ParameterizedType {
     // types.
     if (otherType instanceof InstantiatedType) {
       InstantiatedType otherInstantiatedType = (InstantiatedType) otherType;
-      if (Subtyping.isSubtypeOrEqual(this, otherInstantiatedType, new Substitution())) {
+      if (Subtyping.isSubtypeOrEqual(this, otherInstantiatedType, Substitution.EMPTY)) {
         return true;
       }
       // As for the rawtype (see NonParameterizedType.isSubtypeOfOrEqualTo), a parameterized type

@@ -179,7 +179,7 @@ public abstract class ReferenceBound extends ParameterBound {
       // An intersection is a subtype of each of its members, such as List<T> & Serializable of
       // List<T>.  The substitution has already been applied to the members.
       for (ParameterBound member : ((IntersectionTypeBound) b).getBounds()) {
-        if (hasLowerBoundWithFixedVariables(member, new Substitution())) {
+        if (hasLowerBoundWithFixedVariables(member, Substitution.EMPTY)) {
           return true;
         }
       }
@@ -196,7 +196,7 @@ public abstract class ReferenceBound extends ParameterBound {
     // `T[]`.  Subtyping does not treat a type as a subtype of the generic form of its class, as
     // `isSubtypeOfOrEqualTo` does; for example, List<String>[] is not a subtype of each
     // instantiation of List<E>[].
-    return Subtyping.isSubtypeOrEqual(lowerType, boundType, new Substitution());
+    return Subtyping.isSubtypeOrEqual(lowerType, boundType, Substitution.EMPTY);
   }
 
   @Override
@@ -207,7 +207,7 @@ public abstract class ReferenceBound extends ParameterBound {
       // owner type:  for Child<U> that extends Outer<String>.Inner, the superclass of the
       // GenericClassType is Outer<T>.Inner.  The equivalent InstantiatedType has the declared
       // supertypes, as LazyParameterBound#isUpperBound(Type, Substitution) also uses.
-      type = ((GenericClassType) type).substitute(new Substitution());
+      type = ((GenericClassType) type).substitute(Substitution.EMPTY);
     }
     return Subtyping.isSubtypeOrEqual(type, upperBound, substitution);
   }

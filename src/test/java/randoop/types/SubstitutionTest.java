@@ -136,4 +136,46 @@ public class SubstitutionTest {
       assertTrue(TypeVariable.areIdentical(sCopy, s.substitute(merged)));
     }
   }
+
+  /**
+   * Merging a self-mapping with a replacement does not make permanent the evidence of the entries
+   * that the merge keeps. For {@code [S := S, U := T, T := T]} and {@code [C := S]}, where {@code
+   * C} is a copy of {@code S} with other bounds, {@code T} is fixed in the result because it occurs
+   * in the replacement for {@code U}. Once {@code U} is replaced by {@code String}, {@code T}
+   * occurs in no replacement and is no longer fixed, as for a substitution built from the same
+   * mappings.
+   */
+  @Test
+  public void extendDoesNotRetainSurvivingEvidenceTest() {
+    List<TypeVariable> parameters = GenericClassType.forClass(Siblings.class).getTypeParameters();
+    TypeVariable s = parameters.get(0);
+    TypeVariable t = parameters.get(1);
+    TypeVariable u = parameters.get(2);
+    TypeVariable sCopy =
+        s.createCopyWithBounds(
+            s.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.STRING_TYPE));
+    Substitution left = new Substitution(Arrays.asList(s, u, t), s, t, t);
+    Substitution right = new Substitution(sCopy, s);
+    for (Substitution merged : Arrays.asList(left.extend(right), right.extend(left))) {
+      assertTrue(merged.isFixed(t));
+      assertFalse(merged.replace(u, JavaTypes.STRING_TYPE).isFixed(t));
+    }
+  }
+
+  /**
+   * Substitutions that map a type variable to different representations of the same type, a {@link
+   * GenericClassType} and the equivalent {@link InstantiatedType}, are equal and have the same hash
+   * code.
+   */
+  @Test
+  public void equalsComparesValuesByIdentityTest() {
+    TypeVariable s = GenericClassType.forClass(Siblings.class).getTypeParameters().get(0);
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    Substitution generic = new Substitution(s, listType);
+    Substitution instantiated = new Substitution(s, listType.toInstantiatedType());
+    assertTrue(generic.isConsistentWith(instantiated));
+    assertEquals(generic, instantiated);
+    assertEquals(instantiated, generic);
+    assertEquals(generic.hashCode(), instantiated.hashCode());
+  }
 }
