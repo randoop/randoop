@@ -405,11 +405,20 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         return captured.getMatchingSupertype(goalType);
       }
     }
+    // GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return the generic
+    // forms of the supertypes, which lose type arguments such as those of
+    // Outer<Integer>.GenericInner<String> for a generic class that extends it.
+    GenericClassType genericThis =
+        this instanceof GenericClassType ? (GenericClassType) this : null;
     // A supertype that is not an InstantiatedType, such as the raw or generic form of the goal
     // type's class (as for a raw type whose class extends the goal type's class), does not
     // instantiate the goal type.
     if (goalType.isInterface()) {
-      for (ClassOrInterfaceType interfaceType : this.getInterfaces()) {
+      List<ClassOrInterfaceType> interfaces =
+          genericThis != null
+              ? genericThis.getInterfaces(new Substitution())
+              : this.getInterfaces();
+      for (ClassOrInterfaceType interfaceType : interfaces) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
           // A member interface of a parameterized type, such as Outer<String>.Iface, is
           // parameterized but is not an InstantiatedType.
@@ -430,7 +439,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
     }
 
-    ClassOrInterfaceType superclass = this.getSuperclass();
+    ClassOrInterfaceType superclass =
+        genericThis != null ? genericThis.getSuperclass(new Substitution()) : this.getSuperclass();
     if (superclass != null
         && !superclass.isObject()
         && goalType.getRuntimeClass().isAssignableFrom(superclass.getRuntimeClass())) {
