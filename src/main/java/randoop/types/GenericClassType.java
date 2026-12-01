@@ -684,16 +684,23 @@ public class GenericClassType extends ParameterizedType {
         return true;
       }
       if (otherType instanceof InstantiatedType) {
-        boolean allWildcards = true;
-        for (TypeArgument argument : ((InstantiatedType) otherType).getTypeArguments()) {
-          if (!(argument instanceof WildcardArgument)) {
-            allWildcards = false;
-            break;
+        // C<F1,...,Fn> is a subtype of C<S1,...,Sn> if each Si contains Fi (JLS section 4.10.2).
+        // For example, Outer<T> is a subtype of Outer<?>, but not of Outer<? extends Number> if T
+        // is unbounded.
+        InstantiatedType otherInstantiatedType = (InstantiatedType) otherType;
+        List<TypeArgument> otherArguments = otherInstantiatedType.getTypeArguments();
+        List<TypeArgument> thisArguments = this.getTypeArguments();
+        assert otherArguments.size() == thisArguments.size();
+        for (int i = 0; i < thisArguments.size(); i++) {
+          if (!otherArguments.get(i).contains(thisArguments.get(i))) {
+            return false;
           }
         }
-        if (allWildcards) {
-          return true;
-        }
+        // For a member class, the enclosing types must be related too, as in
+        // InstantiatedType.isSubtypeOfOrEqualTo.
+        return !this.isMemberClass()
+            || !otherInstantiatedType.isMemberClass()
+            || this.enclosingType.isSubtypeOfOrEqualTo(otherInstantiatedType.enclosingType);
       }
     }
     return false;

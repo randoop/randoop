@@ -105,7 +105,7 @@ public class TypeInstantiator {
    *
    * <p>If the declaring type of {@code operation} is generic, the bounds of the type variables that
    * {@code context} instantiates are checked against the type arguments that this method chooses
-   * for the type parameters of the declaring type, and {@link #addTransitiveBoundTypeVariables(Set,
+   * for the type parameters of the declaring type, and {@link #addTransitiveVariablesInBounds(Set,
    * Substitution)} does not add those type parameters again.
    *
    * @param operation the generic operation to instantiate
@@ -237,7 +237,7 @@ public class TypeInstantiator {
       if (substitution == null) {
         return null;
       }
-      substitution = instantiateBoundOnlyVariables(operation, substitution);
+      substitution = instantiateVariablesOnlyInBounds(operation, substitution);
       if (substitution == null) {
         return null;
       }
@@ -282,37 +282,35 @@ public class TypeInstantiator {
    * @return an extension of {@code substitution} that satisfies the bounds of the type variables
    *     that it instantiates, or null if none was found
    */
-  private @Nullable Substitution instantiateBoundOnlyVariables(
+  private @Nullable Substitution instantiateVariablesOnlyInBounds(
       TypedClassOperation operation, Substitution substitution) {
-    Set<TypeVariable> boundVariables = new LinkedHashSet<>();
-    addTransitiveBoundTypeVariables(boundVariables, substitution);
+    Set<TypeVariable> variablesOnlyInBounds = new LinkedHashSet<>();
+    addTransitiveVariablesInBounds(variablesOnlyInBounds, substitution);
     List<TypeVariable> remaining = operation.substitute(substitution).getTypeParameters();
-    boundVariables.removeAll(remaining);
-    // If the bounds of an instantiated or bound-only type variable mention a type variable that
-    // remains in the operation, then checking them here would require choosing a type for that
-    // type variable without matching the input types, and could reject a goal that input
-    // matching satisfies.  Defer to instantiateInContext, which chooses the remaining type
-    // variables by matching the input types, chooses the bound-only type variables along with
-    // them, and checks all of these bounds.
+    variablesOnlyInBounds.removeAll(remaining);
+    // If the bounds of an instantiated type variable, or of a type variable that occurs only in
+    // bounds, mention a type variable that remains in the operation, then checking them here would
+    // require choosing a type for that type variable without matching the input types, and could
+    // reject a goal that input matching satisfies.  Defer to instantiateInContext, which chooses
+    // the remaining type variables by matching the input types, chooses the type variables that
+    // occur only in bounds along with them, and checks all of these bounds.
     Set<TypeVariable> checkedVariables = new LinkedHashSet<>(substitution.keySet());
-    checkedVariables.addAll(boundVariables);
+    checkedVariables.addAll(variablesOnlyInBounds);
     for (TypeVariable variable : checkedVariables) {
-      List<TypeVariable> variablesInBounds =
-          new ArrayList<>(variable.getLowerTypeBound().getTypeParameters());
-      variablesInBounds.addAll(variable.getUpperTypeBound().getTypeParameters());
-      for (TypeVariable variableInBound : variablesInBounds) {
+      for (TypeVariable variableInBound : variablesInBounds(variable)) {
         if (remaining.contains(variableInBound) && substitution.get(variableInBound) == null) {
           return substitution;
         }
       }
     }
-    if (boundVariables.isEmpty()) {
+    if (variablesOnlyInBounds.isEmpty()) {
       return satisfiesBounds(substitution) ? substitution : null;
     }
-    // No type variable is named:  the bound-only type variables do not occur in the operation.
+    // No type variable is named:  the type variables that occur only in bounds do not occur in the
+    // operation.
     Map<TypeVariable, List<ReferenceType>> candidatesByVariable =
         consistentCandidatesByVariable(
-            new ArrayList<>(boundVariables), substitution, Collections.emptyList());
+            new ArrayList<>(variablesOnlyInBounds), substitution, Collections.emptyList());
     if (candidatesByVariable == null) {
       return null;
     }
@@ -657,7 +655,7 @@ public class TypeInstantiator {
    * <p>The remaining type variables in step 2 also include each type variable that occurs in the
    * bounds of an instantiated or remaining type variable, such as {@code T} in {@code <T> void
    * copy(List<? super T>, List<? extends T>)}, where {@code T} occurs only in the bounds of the
-   * wildcards; see {@link #addTransitiveBoundTypeVariables(Set, Substitution)}. Checking the bounds
+   * wildcards; see {@link #addTransitiveVariablesInBounds(Set, Substitution)}. Checking the bounds
    * of the capture variables of the wildcards against the type chosen for {@code T} ensures that
    * the types chosen for the wildcards are consistent with one another.
    *
@@ -755,7 +753,7 @@ public class TypeInstantiator {
           }
         }
         typeParameters.removeAll(substitution.keySet());
-        addTransitiveBoundTypeVariables(typeParameters, substitution);
+        addTransitiveVariablesInBounds(typeParameters, substitution);
 
         if (typeParameters.isEmpty()) {
           // The substitution instantiates every type variable in the parameter and return types.
@@ -810,19 +808,16 @@ public class TypeInstantiator {
    *     method adds to it
    * @param substitution a substitution
    */
-  private static void addTransitiveBoundTypeVariables(
+  private static void addTransitiveVariablesInBounds(
       Set<TypeVariable> typeParameters, Substitution substitution) {
     Set<? extends TypeVariable> instantiated = substitution.keySet();
     Deque<TypeVariable> worklist = new ArrayDeque<>(instantiated);
     worklist.addAll(typeParameters);
     while (!worklist.isEmpty()) {
       TypeVariable variable = worklist.remove();
-      List<TypeVariable> boundVariables =
-          new ArrayList<>(variable.getLowerTypeBound().getTypeParameters());
-      boundVariables.addAll(variable.getUpperTypeBound().getTypeParameters());
-      for (TypeVariable boundVariable : boundVariables) {
-        if (!instantiated.contains(boundVariable) && typeParameters.add(boundVariable)) {
-          worklist.add(boundVariable);
+      for (TypeVariable variableInBounds : variablesInBounds(variable)) {
+        if (!instantiated.contains(variableInBounds) && typeParameters.add(variableInBounds)) {
+          worklist.add(variableInBounds);
         }
       }
     }
@@ -1127,13 +1122,11 @@ public class TypeInstantiator {
     Map<TypeVariable, List<TypeVariable>> result = new HashMap<>();
     for (TypeVariable variable : instantiated) {
       // The uninstantiated type variables in the bounds of `variable`.
-      Set<TypeVariable> boundVariables =
-          new LinkedHashSet<>(variable.getLowerTypeBound().getTypeParameters());
-      boundVariables.addAll(variable.getUpperTypeBound().getTypeParameters());
-      boundVariables.removeAll(instantiated);
-      if (!onlyX || boundVariables.size() == 1) {
-        for (TypeVariable boundVariable : boundVariables) {
-          result.computeIfAbsent(boundVariable, k -> new ArrayList<>()).add(variable);
+      Set<TypeVariable> variablesInBounds = new LinkedHashSet<>(variablesInBounds(variable));
+      variablesInBounds.removeAll(instantiated);
+      if (!onlyX || variablesInBounds.size() == 1) {
+        for (TypeVariable variableInBounds : variablesInBounds) {
+          result.computeIfAbsent(variableInBounds, k -> new ArrayList<>()).add(variable);
         }
       }
     }
@@ -1180,9 +1173,7 @@ public class TypeInstantiator {
     Set<TypeVariable> variables = new LinkedHashSet<>(substitution.keySet());
     variables.addAll(parameters);
     for (TypeVariable variable : variables) {
-      Set<TypeVariable> needed =
-          new LinkedHashSet<>(variable.getLowerTypeBound().getTypeParameters());
-      needed.addAll(variable.getUpperTypeBound().getTypeParameters());
+      Set<TypeVariable> needed = new LinkedHashSet<>(variablesInBounds(variable));
       needed.add(variable);
       int last = -1;
       for (TypeVariable neededVariable : needed) {
@@ -1339,7 +1330,7 @@ public class TypeInstantiator {
    * @param variable a type variable
    * @return the type variables that occur in the bounds of {@code variable}
    */
-  private static List<TypeVariable> boundVariables(TypeVariable variable) {
+  private static List<TypeVariable> variablesInBounds(TypeVariable variable) {
     List<TypeVariable> result = new ArrayList<>(variable.getLowerTypeBound().getTypeParameters());
     result.addAll(variable.getUpperTypeBound().getTypeParameters());
     return result;
@@ -1368,7 +1359,7 @@ public class TypeInstantiator {
    */
   private @Nullable Substitution selectSubstitution(
       List<TypeVariable> typeParameters, Substitution substitution) {
-    List<Substitution> substitutionList = allExtendingSubstitutions(typeParameters, substitution);
+    List<Substitution> substitutionList = extendingSubstitutions(typeParameters, substitution);
     if (substitutionList.isEmpty()) {
       return null;
     }
@@ -1394,7 +1385,7 @@ public class TypeInstantiator {
    *     parameter has no instantiating types
    */
   @SuppressWarnings("MixedMutabilityReturnType")
-  /*package*/ List<Substitution> allExtendingSubstitutions(
+  /*package*/ List<Substitution> extendingSubstitutions(
       List<TypeVariable> typeParameters, Substitution substitution) {
 
     // Partition parameters based on whether they might have independent bounds:
@@ -1521,7 +1512,7 @@ public class TypeInstantiator {
    */
   private static boolean occursInBounds(TypeVariable variable, List<TypeVariable> variables) {
     for (TypeVariable v : variables) {
-      if (boundVariables(v).contains(variable)) {
+      if (variablesInBounds(v).contains(variable)) {
         return true;
       }
     }
@@ -1629,8 +1620,8 @@ public class TypeInstantiator {
    */
   private static ParameterBound getUpperBound(TypeVariable parameter) {
     ParameterBound upperBound = parameter.getUpperTypeBound();
-    List<TypeVariable> boundVariables = upperBound.getTypeParameters();
-    if (boundVariables.stream().allMatch(parameter::equals)) {
+    List<TypeVariable> variablesInBound = upperBound.getTypeParameters();
+    if (variablesInBound.stream().allMatch(parameter::equals)) {
       return upperBound;
     }
     return ParameterBound.forType(JavaTypes.OBJECT_TYPE);
@@ -1647,8 +1638,8 @@ public class TypeInstantiator {
    */
   private static ParameterBound getLowerBound(TypeVariable parameter) {
     ParameterBound lowerBound = parameter.getLowerTypeBound();
-    List<TypeVariable> boundVariables = lowerBound.getTypeParameters();
-    if (boundVariables.stream().allMatch(parameter::equals)) {
+    List<TypeVariable> variablesInBound = lowerBound.getTypeParameters();
+    if (variablesInBound.stream().allMatch(parameter::equals)) {
       return lowerBound;
     }
     return ParameterBound.forType(JavaTypes.NULL_TYPE);
