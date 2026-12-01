@@ -404,6 +404,74 @@ public class OrderedTypeInstantiationTest {
   }
 
   /**
+   * A sorted set, with no ordered superclass, that naturally orders its elements and has a
+   * constructor that takes a comparator for a different type parameter, its labels.
+   */
+  public static class LabeledSortedSet<E, L> extends java.util.AbstractSet<E>
+      implements java.util.SortedSet<E> {
+    /** The set to which this delegates. */
+    private final TreeSet<E> delegate = new TreeSet<>();
+
+    public LabeledSortedSet() {}
+
+    public LabeledSortedSet(MyComparator<L> labelOrder) {}
+
+    @Override
+    public boolean add(E e) {
+      return delegate.add(e);
+    }
+
+    @Override
+    public java.util.Iterator<E> iterator() {
+      return delegate.iterator();
+    }
+
+    @Override
+    public int size() {
+      return delegate.size();
+    }
+
+    @Override
+    public java.util.Comparator<? super E> comparator() {
+      return delegate.comparator();
+    }
+
+    @Override
+    public java.util.SortedSet<E> subSet(E fromElement, E toElement) {
+      return delegate.subSet(fromElement, toElement);
+    }
+
+    @Override
+    public java.util.SortedSet<E> headSet(E toElement) {
+      return delegate.headSet(toElement);
+    }
+
+    @Override
+    public java.util.SortedSet<E> tailSet(E fromElement) {
+      return delegate.tailSet(fromElement);
+    }
+
+    @Override
+    public E first() {
+      return delegate.first();
+    }
+
+    @Override
+    public E last() {
+      return delegate.last();
+    }
+  }
+
+  /** A sorted map whose keys, threads, are not comparable. */
+  public static class ThreadIntegerTreeMap extends TreeMap<Thread, Integer> {
+    private static final long serialVersionUID = 20261130L;
+
+    public ThreadIntegerTreeMap() {
+      super(new MyThreadOrder());
+    }
+  }
+
+  /**
    * Returns the given classes and their supertypes.
    *
    * @param classes classes
@@ -924,6 +992,40 @@ public class OrderedTypeInstantiationTest {
         TypedOperation.forConstructor(DelegatingSortedSet.class.getConstructor()),
         1,
         JavaTypes.STRING_TYPE);
+  }
+
+  /**
+   * The inherited {@code SortedSet.comparator()} contract determines the ordered type parameter,
+   * not a constructor that takes a comparator for a different type parameter.
+   */
+  @Test
+  public void testInheritedOrderingContractOverridesComparatorConstructor()
+      throws NoSuchMethodException {
+    checkOrderedTypeArgument(
+        TypedOperation.forConstructor(LabeledSortedSet.class.getConstructor()),
+        0,
+        JavaTypes.STRING_TYPE);
+  }
+
+  /**
+   * If one choice for the value type of a sorted-map argument does not let the map be passed, the
+   * instantiation tries another: for {@code TreeMap(SortedMap<K, ? extends V>)} and a {@code
+   * SortedMap<Thread,Integer>}, {@code V} cannot be {@code Thread} but can be {@code Object}.
+   */
+  @Test
+  public void testOrderingInputRetriesValueType() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(TreeMap.class.getConstructor(java.util.SortedMap.class));
+    // No input type is comparable, so only the map can supply the key type.
+    List<List<Type>> instantiations =
+        instantiatedTypeArguments(constructor, typesFor(Thread.class, ThreadIntegerTreeMap.class));
+    assertEquals(TRIALS, instantiations.size());
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    for (List<Type> typeArguments : instantiations) {
+      assertEquals(
+          typeArguments.toString(), ReferenceType.forClass(Thread.class), typeArguments.get(0));
+      assertTrue(typeArguments.toString(), integerType.isSubtypeOfOrEqualTo(typeArguments.get(1)));
+    }
   }
 
   /** A constructor whose unordered type parameter is already instantiated can be instantiated. */

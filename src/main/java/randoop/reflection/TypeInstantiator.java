@@ -19,6 +19,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.CombinationIterator;
@@ -333,13 +334,18 @@ public class TypeInstantiator {
 
   /**
    * Returns the index of the type parameter whose values instances of the given class keep in
-   * order, or -1 if there is none. Such a type parameter is recognized by a constructor whose only
-   * formal parameter is a comparator for it (see {@link #isComparatorInterface}), in the class or
-   * in a generic superclass. If a generic superclass orders a type parameter of the class, that
-   * type parameter takes precedence. Examples are the {@code E} in {@code TreeSet<E>} and the
-   * {@code K} in {@code TreeMap<K,V>}. If there is no such constructor, a type parameter that a
-   * method {@code comparator()} compares (see {@link #comparatorMethodTypeParameterIndex}) is
-   * ordered, as in a class that implements {@code SortedSet<E>}.
+   * order, or -1 if there is none. In order of precedence, such a type parameter is:
+   *
+   * <ul>
+   *   <li>one that a generic superclass orders, as in {@code class MySet<E> extends TreeSet<E>};
+   *   <li>one that a method {@code comparator()}, possibly inherited, compares (see {@link
+   *       #comparatorMethodTypeParameterIndex}), as in a class that implements {@code
+   *       SortedSet<E>}; or
+   *   <li>one for which a constructor's only formal parameter is a comparator (see {@link
+   *       #isComparatorInterface}).
+   * </ul>
+   *
+   * Examples are the {@code E} in {@code TreeSet<E>} and the {@code K} in {@code TreeMap<K,V>}.
    *
    * @param c a class
    * @return the index of the ordered type parameter of {@code c}, or -1
@@ -383,6 +389,14 @@ public class TypeInstantiator {
         }
       }
     }
+    // A method comparator(), possibly inherited, states which type parameter the class orders, as
+    // in a class that implements SortedSet<E>.  It takes precedence over a constructor that takes
+    // a comparator for some other type parameter, as in `class Labels<E,L> implements
+    // SortedSet<E>` with a constructor `Labels(Comparator<L>)`.
+    int comparatorMethodIndex = comparatorMethodTypeParameterIndex(c);
+    if (comparatorMethodIndex != -1) {
+      return comparatorMethodIndex;
+    }
     for (Constructor<?> constructor : c.getDeclaredConstructors()) {
       java.lang.reflect.Type[] formals = constructor.getGenericParameterTypes();
       if (formals.length != 1) {
@@ -393,10 +407,7 @@ public class TypeInstantiator {
         return index;
       }
     }
-    // A class with no comparator constructor can still keep values in order, as does a class that
-    // implements SortedSet<E> by delegating to a TreeSet<E>.  Such a class uses the natural
-    // ordering.
-    return comparatorMethodTypeParameterIndex(c);
+    return -1;
   }
 
   /**
@@ -732,25 +743,39 @@ public class TypeInstantiator {
    */
   private @Nullable Substitution completeSubstitution(
       Substitution substitution, List<TypeVariable> typeParameters) {
+    return completeSubstitution(substitution, typeParameters, s -> true);
+  }
+
+  /**
+   * Extends the given substitution to the given type parameters, as {@link
+   * #completeSubstitution(Substitution, List)} does, but returns only a completed substitution that
+   * satisfies the given predicate. If one completion fails the predicate, this tries other
+   * completions.
+   *
+   * @param substitution a substitution for some of {@code typeParameters}
+   * @param typeParameters all the type parameters to instantiate
+   * @param accept a test that the completed substitution must pass
+   * @return an extension of {@code substitution} to {@code typeParameters} that satisfies the
+   *     bounds and {@code accept}, or null if none is found
+   */
+  private @Nullable Substitution completeSubstitution(
+      Substitution substitution,
+      List<TypeVariable> typeParameters,
+      Predicate<Substitution> accept) {
+    // The choice for the ordered type parameter ignored any bound that mentions another type
+    // parameter, as in `<K extends V, V>`, so check all the bounds of a completed substitution.
+    Predicate<Substitution> acceptCompleted = s -> satisfiesBounds(s) && accept.test(s);
     List<TypeVariable> otherParameters = new ArrayList<>(typeParameters);
     otherParameters.removeAll(substitution.keySet());
-    @Nullable Substitution result;
     if (otherParameters.isEmpty()) {
-      result = substitution;
-    } else {
-      Map<TypeVariable, List<ReferenceType>> candidatesByVariable =
-          consistentCandidatesByVariable(otherParameters, substitution);
-      result =
-          candidatesByVariable == null
-              ? null
-              : selectSubstitutionSatisfyingBounds(candidatesByVariable, substitution);
+      return acceptCompleted.test(substitution) ? substitution : null;
     }
-    // The choice for the ordered type parameter ignored any bound that mentions another type
-    // parameter, as in `<K extends V, V>`, so check all the bounds now.
-    if (result == null || !satisfiesBounds(result)) {
+    Map<TypeVariable, List<ReferenceType>> candidatesByVariable =
+        consistentCandidatesByVariable(otherParameters, substitution);
+    if (candidatesByVariable == null) {
       return null;
     }
-    return result;
+    return selectSubstitutionSatisfyingBounds(candidatesByVariable, substitution, acceptCompleted);
   }
 
   /**
@@ -829,14 +854,19 @@ public class TypeInstantiator {
         if (result == null) {
           continue;
         }
-        Substitution completed = completeSubstitution(result, classTypeParameters);
-        if (completed == null) {
-          continue;
-        }
         // orderingSubstitution does not check every type argument, such as a wildcard type
-        // argument of `formal`, as in SortedMap<K, ? extends Number>.
-        Type completedFormal = formal.substitute(completed);
-        if (completedFormal.isGeneric() || completedFormal.isAssignableFrom(candidate)) {
+        // argument of `formal`, as in SortedMap<K, ? extends Number>.  The completion must let
+        // `candidate` be passed for `formal`.  For example, for SortedMap<K, ? extends V> and
+        // a SortedMap<Thread,Integer>, if V=Thread fails then the completion tries V=Object.
+        Substitution completed =
+            completeSubstitution(
+                result,
+                classTypeParameters,
+                s -> {
+                  Type completedFormal = formal.substitute(s);
+                  return completedFormal.isGeneric() || completedFormal.isAssignableFrom(candidate);
+                });
+        if (completed != null) {
           return completed;
         }
       }
@@ -1695,6 +1725,25 @@ public class TypeInstantiator {
    */
   private static @Nullable Substitution selectSubstitutionSatisfyingBounds(
       Map<TypeVariable, List<ReferenceType>> candidatesByVariable, Substitution substitution) {
+    return selectSubstitutionSatisfyingBounds(candidatesByVariable, substitution, s -> true);
+  }
+
+  /**
+   * Returns a randomly selected substitution as {@link #selectSubstitutionSatisfyingBounds(Map,
+   * Substitution)} does, that also satisfies the given predicate. The search continues past a
+   * complete substitution that fails the predicate.
+   *
+   * @param candidatesByVariable a map from each type variable that {@code substitution} does not
+   *     instantiate, but that the result instantiates, to its candidate types, which are not empty
+   * @param substitution a substitution to extend
+   * @param accept a test that the complete substitution must pass
+   * @return an extending substitution that satisfies the bounds and {@code accept}, or null if none
+   *     was found
+   */
+  private static @Nullable Substitution selectSubstitutionSatisfyingBounds(
+      Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
+      Substitution substitution,
+      Predicate<Substitution> accept) {
     // The type variables to instantiate, in the order that the search instantiates them.
     List<TypeVariable> parameters = new ArrayList<>(candidatesByVariable.keySet());
     // The type variables whose bounds can be checked before the search instantiates any of
@@ -1730,7 +1779,8 @@ public class TypeInstantiator {
         combinationCount(candidatesByVariable) <= MAX_CHECKED_SUBSTITUTIONS
             ? Integer.MAX_VALUE
             : MAX_CHECKED_SUBSTITUTIONS;
-    return new BoundsSearch(candidatesByVariable, checkAfter, maxChecks).search(0, substitution);
+    return new BoundsSearch(candidatesByVariable, checkAfter, maxChecks, accept)
+        .search(0, substitution);
   }
 
   /**
@@ -1775,6 +1825,9 @@ public class TypeInstantiator {
     /** The number of partial substitutions that the search can still check. */
     private int remainingChecks;
 
+    /** A test that a complete substitution must pass to be the result. */
+    private final Predicate<Substitution> accept;
+
     /**
      * Creates a search.
      *
@@ -1783,11 +1836,14 @@ public class TypeInstantiator {
      * @param checkAfter the type variables to check after each key of {@code candidatesByVariable}
      *     is instantiated
      * @param maxChecks the maximum number of partial substitutions that the search checks
+     * @param accept a test that a complete substitution must pass to be the result
      */
     BoundsSearch(
         Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
         List<List<TypeVariable>> checkAfter,
-        int maxChecks) {
+        int maxChecks,
+        Predicate<Substitution> accept) {
+      this.accept = accept;
       this.parameters = new ArrayList<>(candidatesByVariable.keySet());
       this.candidates = new ArrayList<>(parameters.size());
       for (List<ReferenceType> variableCandidates : candidatesByVariable.values()) {
@@ -1800,15 +1856,16 @@ public class TypeInstantiator {
     /**
      * Returns a substitution that extends the given substitution by instantiating {@code
      * parameters.get(index)} and the parameters after it, and that satisfies the bounds checked
-     * after each of them.
+     * after each of them, and that passes {@link #accept}.
      *
      * @param index the index in {@link #parameters} of the next type variable to instantiate
      * @param substitution a substitution that instantiates the parameters before {@code index}
-     * @return an extending substitution that satisfies the bounds, or null if none was found
+     * @return an extending substitution that satisfies the bounds and passes {@link #accept}, or
+     *     null if none was found
      */
     @Nullable Substitution search(int index, Substitution substitution) {
       if (index == parameters.size()) {
-        return substitution;
+        return accept.test(substitution) ? substitution : null;
       }
       TypeVariable parameter = parameters.get(index);
       CandidateChooser untried = new CandidateChooser(candidates.get(index));
