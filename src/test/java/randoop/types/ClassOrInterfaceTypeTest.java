@@ -467,6 +467,9 @@ public class ClassOrInterfaceTypeTest {
   /** A field of type {@code Outer<String>.NonGenericSupertypeInner}. */
   public Outer<String>.NonGenericSupertypeInner nonGenericSupertypeInner;
 
+  /** A field of type {@code Outer<?>.NonGenericSupertypeInner}. */
+  public Outer<?>.NonGenericSupertypeInner nonGenericSupertypeInnerOfWildcardOuter;
+
   /** A field of type {@code Outer<? extends Number>.ArraySupertypeInner}. */
   public Outer<? extends Number>.ArraySupertypeInner arraySupertypeInnerOfWildcardOuter;
 
@@ -1032,6 +1035,24 @@ public class ClassOrInterfaceTypeTest {
       assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfString));
       assertTrue(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfWildcard));
       assertFalse(subclass.toString(), subclass.isSubtypeOfOrEqualTo(innerOfLong));
+    }
+  }
+
+  /**
+   * The supertypes of {@code Outer<?>.NonGenericSupertypeInner} use the same capture variable each
+   * time they are computed, so the type is a subtype of a superclass or interface computed earlier.
+   */
+  @Test
+  public void wildcardOwnerSupertypesStableTest() {
+    ClassOrInterfaceType inner = classFieldType("nonGenericSupertypeInnerOfWildcardOuter");
+    ClassOrInterfaceType superclass = inner.getSuperclass();
+    assertNotNull(superclass);
+    assertTrue(superclass.runtimeClassIs(HolderClass.class));
+    assertEquals(superclass, inner.getSuperclass());
+    assertEquals(inner.getInterfaces(), inner.getInterfaces());
+    assertTrue(inner.isSubtypeOfOrEqualTo(superclass));
+    for (ClassOrInterfaceType iface : inner.getInterfaces()) {
+      assertTrue(inner.isSubtypeOfOrEqualTo(iface));
     }
   }
 
