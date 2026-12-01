@@ -133,7 +133,10 @@ public class InstantiatedType extends ParameterizedType {
     List<TypeVariable> typeParameters = genericType.directTypeParameters();
     Substitution substitution = enclosingSubstitution.extend(typeParameters, convertedTypeList);
     for (int i = 0; i < convertedTypeList.size(); i++) {
-      if (convertedTypeList.get(i).isCaptureVariable()) {
+      // Convert only the capture variables created above.  A type argument that is already a
+      // capture variable, as in Map<?, CAP>, has been converted, and converting it again would
+      // change its bound.
+      if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
         captureVariable.convert(typeParameters.get(i), substitution);
       }
@@ -370,7 +373,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public boolean isInstantiationOf(ReferenceType otherType) {
-    if (super.isInstantiationOf(otherType) && !(otherType instanceof InstantiatedType)) {
+    if (!(otherType instanceof InstantiatedType) && super.isInstantiationOf(otherType)) {
       return true;
     }
     // 3 cases:  otherType is InstantiatedType, GenericClassType, or something else.
