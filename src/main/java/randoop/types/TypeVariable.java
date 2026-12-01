@@ -412,11 +412,10 @@ public abstract class TypeVariable extends ParameterType {
    * instantiate {@code T}. The instantiations also include the supertypes of {@code otherType} that
    * its supertypes imply for this variable, as determined by {@link
    * #upperBoundWitnesses(ReferenceType)}. For example, for {@code <K extends Comparable<K>, V
-   * extends K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<? extends
-   * CharSequence>>}, then a class that implements {@code Carrier<String>} can instantiate {@code
-   * V}, because {@code Carrier<? extends CharSequence>} can instantiate {@code K}. Each
-   * instantiation other than the lower bound is checked as by {@link
-   * #canBeInstantiatedBy(ReferenceType, Substitution)}.
+   * extends K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<? extends CharSequence>>},
+   * then a class that implements {@code Carrier<String>} can instantiate {@code V}, because {@code
+   * Carrier<? extends CharSequence>} can instantiate {@code K}. Each instantiation other than the
+   * lower bound is checked as by {@link #canBeInstantiatedBy(ReferenceType, Substitution)}.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
@@ -489,8 +488,8 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * Returns true if the first type is a supertype of, or equal to, the second type. The type
-   * arguments of a parameterized supertype are compared by containment, so {@code Carrier<?
-   * extends CharSequence>} is a supertype of a class that implements {@code Carrier<String>}.
+   * arguments of a parameterized supertype are compared by containment, so {@code Carrier<? extends
+   * CharSequence>} is a supertype of a class that implements {@code Carrier<String>}.
    *
    * @param supertype a possible supertype of {@code type}
    * @param type a class or interface type
