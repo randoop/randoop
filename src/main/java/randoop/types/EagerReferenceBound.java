@@ -121,7 +121,9 @@ class EagerReferenceBound extends ReferenceBound {
       boundSuperType = boundSuperType.applyCaptureConversion();
       return boundSuperType.isInstantiationOf(argClassType);
     }
-    // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
+    // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`.  The
+    // subtype test compares enclosing types, so it reports that `Outer<Integer>.Inner` is a lower
+    // bound for `Outer<? extends Number>.Inner`.
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
 
@@ -187,6 +189,8 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     // thisBoundType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
+    // The subtype test compares enclosing types, so it reports that `Outer<Integer>.Inner` is
+    // within the upper bound `Outer<? extends Number>.Inner`.
     return argType.isSubtypeOfOrEqualTo(thisBoundType);
   }
 }
