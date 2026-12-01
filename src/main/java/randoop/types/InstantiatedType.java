@@ -370,7 +370,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public boolean isInstantiationOf(ReferenceType otherType) {
-    if (super.isInstantiationOf(otherType) && !(otherType instanceof InstantiatedType)) {
+    if (!(otherType instanceof InstantiatedType) && super.isInstantiationOf(otherType)) {
       return true;
     }
     // 3 cases:  otherType is InstantiatedType, GenericClassType, or something else.
