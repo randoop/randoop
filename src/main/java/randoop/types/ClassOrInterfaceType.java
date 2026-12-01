@@ -475,10 +475,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return null;
     }
     ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
+    // The supertypes to match are those of the capture conversion of a type whose enclosing type
+    // has a wildcard argument, such as Outer<?>.StringInner where StringInner extends
+    // GenericInner<String>:  its supertype Outer<CAP>.GenericInner<String> binds the type variable
+    // of the enclosing goal type Outer<T> to CAP, but the supertype Outer<?>.GenericInner<String>
+    // of Outer<?>.StringInner binds nothing.
+    ClassOrInterfaceType source =
+        isMemberClass() && enclosingType.hasWildcardArgument() ? applyCaptureConversion() : this;
     // This type, or a supertype, whose class is the goal type's class; or null if there is none.
     ClassOrInterfaceType matchingType;
     if (goalType instanceof GenericClassType) {
-      matchingType = getMatchingSupertype((GenericClassType) goalType);
+      matchingType = source.getMatchingSupertype((GenericClassType) goalType);
       if (matchingType == null && goalType.runtimeClassIs(this.getRuntimeClass())) {
         // This type is the goal type's class itself, in generic form or as a rawtype.
         matchingType = this;
@@ -487,7 +494,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // The goal type is a member class of a generic class, such as Outer<E>.Inner; a
       // NonParameterizedType is generic only if it is such a type.  A member class is not an
       // interface, so only a superclass can match it.
-      matchingType = getSuperclassOfClass(goalType.getRuntimeClass());
+      matchingType = source.getSuperclassOfClass(goalType.getRuntimeClass());
     } else if (goalType.runtimeClassIs(this.getRuntimeClass())) {
       // InstantiatedType.getInstantiatingSubstitution matches the type arguments of an
       // InstantiatedType goal type of this type's class.
@@ -504,7 +511,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // type:  for Child extends Outer<Integer>.Parent<String> and Outer<X>.Parent<Y>, Y is bound
       // to String.  The superclass is also computed only once, so that both parts of the match
       // use the same capture variables of any wildcard in the enclosing type of this type.
-      ClassOrInterfaceType supertype = getSuperclassOfClass(goalType.getRuntimeClass());
+      ClassOrInterfaceType supertype = source.getSuperclassOfClass(goalType.getRuntimeClass());
       if (!(supertype instanceof InstantiatedType)) {
         // There is no such superclass, or it is raw, as for Child extends Outer.Parent.  A raw
         // superclass supplies no type arguments for those of the goal type, such as
