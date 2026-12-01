@@ -146,8 +146,8 @@ final class Subtyping {
   /**
    * Returns the given type, or for a {@link GenericClassType}, the equivalent {@link
    * InstantiatedType}. The supertypes of a {@link GenericClassType} are erased; those of the result
-   * are the ones that its class declares: for {@code class Job<T> implements Supplier<String>},
-   * the result has the supertype {@code Supplier<String>}, not the erased {@code Supplier}.
+   * are the ones that its class declares: for {@code class Job<T> implements Supplier<String>}, the
+   * result has the supertype {@code Supplier<String>}, not the erased {@code Supplier}.
    *
    * @param type a class or interface type
    * @return {@code type}, with the supertypes that its class declares

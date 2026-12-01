@@ -503,8 +503,7 @@ public class ClassOrInterfaceTypeTest {
   public void genericClassTypeDeclaredInterfaceTest() {
     GenericClassType job = GenericClassType.forClass(Job.class);
     Substitution empty = new Substitution();
-    assertTrue(
-        Subtyping.isSubtypeOrEqual(job, fieldType("supplierOfExtendsCharSequence"), empty));
+    assertTrue(Subtyping.isSubtypeOrEqual(job, fieldType("supplierOfExtendsCharSequence"), empty));
   }
 
   /**

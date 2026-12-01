@@ -559,9 +559,7 @@ public class InstantiatedType extends ParameterizedType {
   private static boolean bindingsSatisfyBounds(Substitution substitution) {
     for (TypeVariable variable : substitution.keySet()) {
       ReferenceType type = substitution.get(variable);
-      if (type != null
-          && !type.isGeneric()
-          && !variable.canBeInstantiatedBy(type, substitution)) {
+      if (type != null && !type.isGeneric() && !variable.canBeInstantiatedBy(type, substitution)) {
         return false;
       }
     }

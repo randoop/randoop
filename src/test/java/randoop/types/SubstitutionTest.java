@@ -139,10 +139,11 @@ public class SubstitutionTest {
 
   /**
    * Merging a self-mapping with a replacement does not make permanent the evidence of the entries
-   * that the merge keeps. For {@code [S := S, U := T, T := T]} and {@code [C := S]}, where {@code C}
-   * is a copy of {@code S} with other bounds, {@code T} is fixed in the result because it occurs in
-   * the replacement for {@code U}. Once {@code U} is replaced by {@code String}, {@code T} occurs in
-   * no replacement and is no longer fixed, as for a substitution built from the same mappings.
+   * that the merge keeps. For {@code [S := S, U := T, T := T]} and {@code [C := S]}, where {@code
+   * C} is a copy of {@code S} with other bounds, {@code T} is fixed in the result because it occurs
+   * in the replacement for {@code U}. Once {@code U} is replaced by {@code String}, {@code T}
+   * occurs in no replacement and is no longer fixed, as for a substitution built from the same
+   * mappings.
    */
   @Test
   public void extendDoesNotRetainSurvivingEvidenceTest() {

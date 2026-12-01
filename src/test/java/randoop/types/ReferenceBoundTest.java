@@ -406,8 +406,7 @@ public class ReferenceBoundTest {
         GenericClassType.forClass(NumberVariableLists.class).getTypeParameters();
     Substitution siblingInstantiated =
         new Substitution(parameters, parameters.get(0), JavaTypes.STRING_TYPE);
-    assertFalse(
-        new EagerReferenceBound(listOfInteger).isLowerBound(extendsF, siblingInstantiated));
+    assertFalse(new EagerReferenceBound(listOfInteger).isLowerBound(extendsF, siblingInstantiated));
     assertTrue(new EagerReferenceBound(listOfF).isLowerBound(extendsF, siblingInstantiated));
   }
 

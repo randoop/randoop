@@ -972,8 +972,7 @@ public class InstantiatedTypeTest {
     InstantiatedType goal =
         (InstantiatedType)
             Type.forType(
-                InstantiatedTypeTest.class
-                    .getDeclaredMethod("takePair", BoundPair.class)
+                InstantiatedTypeTest.class.getDeclaredMethod("takePair", BoundPair.class)
                     .getGenericParameterTypes()[0]);
     ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
     ReferenceType longType = JavaTypes.LONG_TYPE.toBoxedPrimitive();
