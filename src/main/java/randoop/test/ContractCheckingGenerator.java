@@ -207,9 +207,15 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
           if (superType == null) {
             return false;
           }
+          if (superType.hasWildcardArgument()) {
+            // A type argument of the supertype, or of an enclosing type, is a wildcard.  As when
+            // passing such a value to a generic method, apply capture conversion so that the type
+            // parameters are bound to capture variables.
+            superType = superType.applyCaptureConversion();
+          }
           Substitution subst = superType.getTypeSubstitution();
           if (subst == null) {
-            // A type argument of the supertype, or of an enclosing type, is a wildcard.
+            // Unreachable: capture conversion replaces every wildcard type argument.
             return false;
           }
           if (!substitution.isConsistentWith(subst)) {
