@@ -120,9 +120,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * For example, the result for {@code Outer<String>.Inner} is {@code Outer<String>}. Otherwise,
    * returns null, and the conversion uses the enclosing type of the class declaration.
    *
-   * <p>Unlike {@link ParameterBound#getParameterizedMemberOwnerType}, this returns null for an owner
-   * type in declaration form, such as {@code Outer<T>} where {@code T} is the type parameter of
-   * {@code Outer}, although that owner type mentions type variables.
+   * <p>Unlike {@link ParameterBound#getParameterizedMemberOwnerType}, this returns null for an
+   * owner type in declaration form, such as {@code Outer<T>} where {@code T} is the type parameter
+   * of {@code Outer}, although that owner type mentions type variables.
    *
    * @param type a parameterized type
    * @return the owner type to use as the enclosing type, or null

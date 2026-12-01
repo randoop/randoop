@@ -137,10 +137,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * as {@code Outer<String>.Inner}, the supertype is instantiated by the type arguments of the
    * enclosing types. If the substitution for the enclosing types maps each type variable to itself,
    * as for the generic form {@code Outer<T>.Inner}, the result is the type that {@link
-   * ClassOrInterfaceType#forType} returns: substituting would change only the representation of
-   * the generic-form enclosing type, making the result unequal to the canonical type. The test is
-   * not {@link #isGenericForm()}, which is also true if the enclosing type has a copy of {@code T}
-   * with other bounds; the substitution must put that copy in the result.
+   * ClassOrInterfaceType#forType} returns: substituting would change only the representation of the
+   * generic-form enclosing type, making the result unequal to the canonical type. The test is not
+   * {@link #isGenericForm()}, which is also true if the enclosing type has a copy of {@code T} with
+   * other bounds; the substitution must put that copy in the result.
    *
    * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
    *     or {@code getGenericInterfaces()}

@@ -698,8 +698,8 @@ class LazyParameterBound extends ParameterBound {
   }
 
   /**
-   * Returns this bound with the given substitution applied, which {@link #completeSubstitution}
-   * has extended to map every type variable in this bound. See {@link
+   * Returns this bound with the given substitution applied, which {@link #completeSubstitution} has
+   * extended to map every type variable in this bound. See {@link
    * #substituteWithUnknowns(Substitution)}.
    *
    * @param completeSubstitution a substitution returned by {@link #completeSubstitution}
