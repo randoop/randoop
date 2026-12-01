@@ -201,8 +201,8 @@ public class InstantiatedType extends ParameterizedType {
    * enclosing types if it is a member class, but {@link #argumentList} does not.
    *
    * <p>A type parameter of this class or of an enclosing class can be mapped to a wildcard, as for
-   * {@code Outer<?>.Inner<String>}. {@link GenericClassType#substituteIntoSupertype} applies such
-   * a substitution to a declared supertype by projecting it upward, as in {@link
+   * {@code Outer<?>.Inner<String>}. {@link GenericClassType#substituteIntoSupertype} applies such a
+   * substitution to a declared supertype by projecting it upward, as in {@link
    * NonParameterizedType}.
    *
    * @return the substitution to apply to the declared supertypes of the generic class of this type
