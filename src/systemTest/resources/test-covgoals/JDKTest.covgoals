@@ -139,7 +139,7 @@ java7.util7.TreeMap.rotateRight(java7.util7.TreeMap.Entry) exclude
 java7.util7.TreeMap.setColor(java7.util7.TreeMap.Entry, boolean) exclude
 java7.util7.TreeMap.subMap(java.lang.Object, boolean, java.lang.Object, boolean) exclude8
 java7.util7.TreeMap.subMap(java.lang.Object, java.lang.Object) ignore
-java7.util7.TreeMap.successor(java7.util7.TreeMap.Entry) exclude
+java7.util7.TreeMap.successor(java7.util7.TreeMap.Entry) exclude # measured: covered on JDK 11 only, not on 8, 17, 21, 25, or 27
 java7.util7.TreeMap.successor(java7.util7.TreeMap.Entry) include11
 java7.util7.TreeMap.tailMap(java.lang.Object) exclude8
 java7.util7.TreeMap.tailMap(java.lang.Object, boolean) exclude8
