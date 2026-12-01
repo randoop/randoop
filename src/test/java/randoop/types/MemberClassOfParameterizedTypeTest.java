@@ -430,8 +430,7 @@ public class MemberClassOfParameterizedTypeTest {
    * FreshOuter<String>.FreshInner<Integer>}.
    */
   @Test
-  public void testGenericFormOfReflectedMemberClassHasEnclosingType()
-      throws NoSuchMethodException {
+  public void testGenericFormOfReflectedMemberClassHasEnclosingType() throws NoSuchMethodException {
     InstantiatedType reflected =
         (InstantiatedType)
             Type.forType(FreshOuter.class.getDeclaredMethod("freshInner").getGenericReturnType());
