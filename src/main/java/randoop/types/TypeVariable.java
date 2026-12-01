@@ -814,11 +814,27 @@ public abstract class TypeVariable extends ParameterType {
    * enclosing type distinguishes the type from one with the same class and type arguments but no
    * enclosing type.
    *
+   * <p>An enclosing type is the generic form of its class only if its type variables have the
+   * bounds that the class declares. {@link ClassOrInterfaceType#isGenericForm()} compares type
+   * arguments with {@code equals}, which treats a copy of a type parameter with other bounds as the
+   * type parameter, so this method also compares the enclosing type structurally with the
+   * declaration of its class. For example, {@code Outer<Tcopy>}, where {@code Tcopy} is a copy of
+   * the type parameter {@code T} of {@code Outer} with upper bound {@code String}, is not the
+   * generic form.
+   *
    * @param type a class or interface type
    * @return true if {@code type} has an enclosing type that is not a generic form
    */
   private static boolean hasDistinguishingEnclosingType(ClassOrInterfaceType type) {
-    return type.isMemberClass() && !type.enclosingType.isGenericForm();
+    if (!type.isMemberClass()) {
+      return false;
+    }
+    ClassOrInterfaceType enclosing = type.enclosingType;
+    if (!enclosing.isGenericForm()) {
+      return true;
+    }
+    ClassOrInterfaceType declaration = ClassOrInterfaceType.forClass(enclosing.getRuntimeClass());
+    return !areIdentical(enclosing, declaration);
   }
 
   /**

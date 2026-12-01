@@ -359,6 +359,32 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
+   * A member class whose enclosing type mentions a copy of the enclosing class's type parameter
+   * with other bounds, as {@code Outer<Tcopy>.GenericMember<G>} with {@code Tcopy extends String},
+   * is not identical to the member class with no enclosing type. A member class whose enclosing
+   * type is the generic form of its class, with the declared bounds, is.
+   */
+  @Test
+  public void testEnclosingTypeWithCopiedTypeParameterIsDistinguishing() {
+    GenericClassType genericMember =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.GenericMember.class);
+    TypeVariable t = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
+    TypeVariable tCopy =
+        t.createCopyWithBounds(
+            t.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.STRING_TYPE));
+
+    ClassOrInterfaceType narrowed = genericMember.substitute(new Substitution(t, tCopy));
+    assertTrue(narrowed.isMemberClass());
+    assertFalse(
+        TypeVariable.areIdentical(narrowed, ((InstantiatedType) narrowed).getGenericClassType()));
+
+    ClassOrInterfaceType unchanged = genericMember.substitute(new Substitution());
+    assertTrue(unchanged.isMemberClass());
+    assertTrue(
+        TypeVariable.areIdentical(unchanged, ((InstantiatedType) unchanged).getGenericClassType()));
+  }
+
+  /**
    * The generic form {@code Sub<U>} is within the bound {@code Outer<K>.Inner}, where {@code K
    * extends CharSequence}, because the superclass that {@code Sub} declares, {@code
    * Outer<String>.Inner}, instantiates it.
