@@ -1369,7 +1369,8 @@ public class TypeInstantiatorTest {
    * T} must be a subtype of the type argument of the receiver type.
    */
   @Test
-  public void testReceiverTypeConstrainsMethodTypeParameter() throws NoSuchMethodException {
+  public void testReceiverTypeConstrainsMethodTypeParameter()
+      throws NoSuchMethodException, RandoopSpecificationError {
     GenericClassType boxType = GenericClassType.forClass(Box.class);
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(boxType.instantiate(JavaTypes.STRING_TYPE), inputTypes);
