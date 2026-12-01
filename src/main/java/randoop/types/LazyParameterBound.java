@@ -323,12 +323,12 @@ class LazyParameterBound extends ParameterBound {
     }
     for (ParameterBound bound :
         Arrays.asList(variable.getLowerTypeBound(), variable.getUpperTypeBound())) {
-      for (TypeVariable boundVariable : bound.getTypeParameters()) {
-        ReferenceType type = substitution.get(boundVariable);
-        if (type != null && !substitution.mapsToItself(boundVariable)) {
+      for (TypeVariable variableInBound : bound.getTypeParameters()) {
+        ReferenceType type = substitution.get(variableInBound);
+        if (type != null && !substitution.mapsToItself(variableInBound)) {
           return true;
         }
-        if (changesBounds(boundVariable, substitution, visited)) {
+        if (changesBounds(variableInBound, substitution, visited)) {
           return true;
         }
         if (type != null && changesBounds((TypeVariable) type, substitution, visited)) {
