@@ -906,10 +906,10 @@ public class TypeInstantiator {
    *       type that {@code substitution} gives to a type variable whose bounds mention {@code X},
    *       possibly among other uninstantiated type variables, or a supertype of that type, or a
    *       non-generic type argument, possibly nested, of that type or of a supertype of it; see
-   *       {@link #relatedTypes(ReferenceType, boolean)}; or, if {@code X} is the upper bound of that
-   *       type variable, a non-generic supertype of that type, such as {@code Object[]} for {@code
-   *       String[]}; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for {@code X}
-   *       that the type of that type variable implies through its bounds; see {@link
+   *       {@link #relatedTypes(ReferenceType, boolean)}; or, if {@code X} is the upper bound of
+   *       that type variable, a non-generic supertype of that type, such as {@code Object[]} for
+   *       {@code String[]}; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for
+   *       {@code X} that the type of that type variable implies through its bounds; see {@link
    *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. If {@code X} is in {@code
    *       namedVariables}, such a type must be an input type or a public type, and so must each
    *       supertype or type argument through which it is reached.
@@ -983,8 +983,9 @@ public class TypeInstantiator {
           }
           // If `parameter` is the upper bound of the type variable, as for `T extends U`, then the
           // supertypes of the type are candidates too, including those of an array type, such as
-          // Object[] for String[].  For example, for `<U, T extends U, S extends U>`, if T is String
-          // and S is Integer, then only a common supertype, such as Object, satisfies both bounds.
+          // Object[] for String[].  For example, for `<U, T extends U, S extends U>`, if T is
+          // String and S is Integer, then only a common supertype, such as Object, satisfies both
+          // bounds.
           if (isUpperBoundVariable(parameter, variable)) {
             for (ReferenceType supertype : nonGenericSupertypes(type)) {
               if (!named || isNameable(supertype)) {
