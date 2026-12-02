@@ -135,7 +135,7 @@ class LazyReferenceBound extends ReferenceBound {
    * bound. A class or interface type is a lower bound of the generic form of a class, such as
    * {@code List<E>} for the type parameter {@code E} of {@code List}, only if its supertype of that
    * class is the generic form itself, as for {@code ArrayList<E>}; see {@link
-   * #hasGenericFormAsSupertype}.
+   * #hasGenericFormAsSupertype}. An intersection is a lower bound if one of its components is.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
@@ -144,6 +144,16 @@ class LazyReferenceBound extends ReferenceBound {
     }
     if (lowerBound.isNullType(substitution)) {
       return true;
+    }
+    if (lowerBound instanceof IntersectionTypeBound) {
+      // An intersection is a subtype of each of its components, so it is a lower bound if one of
+      // its components is, as `ArrayList<T> & Serializable` is of `List<T>`.
+      for (ParameterBound component : ((IntersectionTypeBound) lowerBound).getBounds()) {
+        if (hasLowerBound(component, substitution)) {
+          return true;
+        }
+      }
+      return false;
     }
     ParameterBound b = lowerBound.substitute(substitution);
     if (!(b instanceof ReferenceBound)) {
@@ -157,7 +167,8 @@ class LazyReferenceBound extends ReferenceBound {
     // isSubtypeOfOrEqualTo treats every instantiation of a class as a subtype of the class's
     // generic form, such as `List<String>` of `List<E>`, which does not hold for every type that
     // instantiates `E`.  It does the same for the supertypes of a type, such as `List<String>` of
-    // `ArrayList<String>`.  So, a class or interface type is a lower bound of a generic form only if
+    // `ArrayList<String>`.  So, a class or interface type is a lower bound of a generic form only
+    // if
     // its supertype of the generic form's class is the generic form itself, as `List<E>` is of
     // `ArrayList<E>`.
     if (lowerType instanceof ClassOrInterfaceType

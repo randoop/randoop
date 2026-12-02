@@ -331,10 +331,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    *
    * <p>A member class is a subtype of a member class of the same class whose enclosing type is a
    * supertype of this type's enclosing type. For example, {@code Outer<String>.Inner} is a subtype
-   * of {@code Outer<? extends CharSequence>.Inner}, and {@code Outer<Integer>.Inner} is a subtype
-   * of {@code Outer<? extends Number>.Inner}, but not of {@code Outer<String>.Inner}. Likewise, a
-   * supertype of this type that is a member class of another class is compared by the subtyping of
-   * enclosing types.
+   * of {@code Outer<? extends CharSequence>.Inner}, but not of {@code Outer<Long>.Inner}; and
+   * {@code Outer<Integer>.Inner} is a subtype of {@code Outer<? extends Number>.Inner}, but not of
+   * {@code Outer<String>.Inner}. Likewise, a supertype of this type that is a member class of
+   * another class is compared by the subtyping of enclosing types.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
@@ -361,7 +361,8 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     // As in InstantiatedType.isSubtypeOfOrEqualTo, the enclosing types are of the same class, so
     // subtyping between them is containment of their type arguments.  An InstantiatedType of this
     // class, such as Outer<String>.GenericInner<Integer>, is not a supertype of a rawtype.
-    if (!(otherType instanceof NonParameterizedType
+    if (!(!this.isRawtype()
+        && otherType instanceof NonParameterizedType
         && this.isMemberClass()
         && otherClassType.isMemberClass())) {
       return false;
