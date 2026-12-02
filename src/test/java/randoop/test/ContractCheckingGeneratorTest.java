@@ -36,6 +36,14 @@ public class ContractCheckingGeneratorTest {
     }
   }
 
+  /** A class that is comparable to strings but not to itself. */
+  public static class ComparableToString implements Comparable<String> {
+    @Override
+    public int compareTo(String other) {
+      return 0;
+    }
+  }
+
   /** Methods whose results violate a compareTo contract. */
   public static class Producers {
 
@@ -73,6 +81,15 @@ public class ContractCheckingGeneratorTest {
      */
     public static Comparable<?> compareToThrowsWildcard() {
       return new CompareToThrows();
+    }
+
+    /**
+     * Returns a value that is comparable to strings but not to itself.
+     *
+     * @return a value that is comparable to strings but not to itself
+     */
+    public static ComparableToString comparableToString() {
+      return new ComparableToString();
     }
   }
 
@@ -119,8 +136,8 @@ public class ContractCheckingGeneratorTest {
   }
 
   /**
-   * Tests that {@link ContractCheckingGenerator} checks the compareTo-returns-normally contract on a
-   * value whose declared type is {@code Comparable<?>}, and that the generated code casts the
+   * Tests that {@link ContractCheckingGenerator} checks the compareTo-returns-normally contract on
+   * a value whose declared type is {@code Comparable<?>}, and that the generated code casts the
    * receiver to the raw type only for such a value.
    */
   @Test
@@ -132,5 +149,17 @@ public class ContractCheckingGeneratorTest {
     assertEquals(
         "((java.lang.Comparable) wildcardComparable0).compareTo(wildcardComparable0);",
         checkCode(CompareToReturnsNormally.getInstance(), "compareToThrowsWildcard"));
+  }
+
+  /**
+   * Tests that {@link ContractCheckingGenerator} does not check a compareTo contract on a value
+   * that is not an instance of the type argument of its Comparable supertype. For such a value, the
+   * contract code {@code x0.compareTo(x0)} would not compile.
+   */
+  @Test
+  public void testCompareToNotComparableToItself()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    assertEquals("", checkCode(CompareToReturnsNormally.getInstance(), "comparableToString"));
+    assertEquals("", checkCode(CompareToReflexive.getInstance(), "comparableToString"));
   }
 }
