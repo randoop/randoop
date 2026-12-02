@@ -54,8 +54,8 @@ public final class ObjectContractUtils {
    * compile, because the parameter of compareTo has a capture type, so the result is {@code
    * ((java.lang.Comparable) x0)}, a cast to the raw type, as {@link
    * CompareToReflexive#evaluate(Object...)} does. The cast leads to an unchecked warning, so the
-   * result is the cast only when it is needed. The class name is qualified so that it does not refer
-   * to a class named Comparable in the package of the generated test.
+   * result is the cast only when it is needed. The class name is qualified so that it does not
+   * refer to a class named Comparable in the package of the generated test.
    *
    * @param var a variable whose compareTo method contract code calls
    * @return the receiver to use in the code {@code x0.compareTo(x0)}

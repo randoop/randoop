@@ -695,7 +695,10 @@ public class TypeInstantiator {
             if (matches.isEmpty()) {
               if (Log.isLoggingOn()) {
                 failure =
-                    "no input type instantiates " + paramType + " consistently with " + substitution;
+                    "no input type instantiates "
+                        + paramType
+                        + " consistently with "
+                        + substitution;
               }
               allMatched = false;
               break;

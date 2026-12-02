@@ -67,8 +67,7 @@ public class ContractCheckingGeneratorTest {
     }
 
     /**
-     * Returns a value whose compareTo method throws an exception, as a wildcard-parameterized
-     * type.
+     * Returns a value whose compareTo method throws an exception, as a wildcard-parameterized type.
      *
      * @return a value whose compareTo method throws an exception
      */
@@ -102,8 +101,8 @@ public class ContractCheckingGeneratorTest {
   }
 
   /**
-   * Tests that the compareTo-reflexive contract is checked on a value whose declared type is
-   * {@code Comparable<?>}, and that the receiver is cast to the raw type only for such a value.
+   * Tests that the compareTo-reflexive contract is checked on a value whose declared type is {@code
+   * Comparable<?>}, and that the receiver is cast to the raw type only for such a value.
    */
   @Test
   public void testCompareToReflexive() throws NoSuchMethodException, RandoopSpecificationError {
