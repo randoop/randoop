@@ -4,6 +4,8 @@ import java.util.regex.Matcher;
 import org.checkerframework.checker.regex.qual.Regex;
 import randoop.ExecutionOutcome;
 import randoop.sequence.Variable;
+import randoop.types.ClassOrInterfaceType;
+import randoop.types.Type;
 import randoop.util.ObjectContractReflectionCode;
 import randoop.util.ReflectionCode;
 import randoop.util.ReflectionExecutor;
@@ -43,5 +45,26 @@ public final class ObjectContractUtils {
       str = str.replaceAll(pattern, Matcher.quoteReplacement(vars[i].getName()));
     }
     return str;
+  }
+
+  /**
+   * Returns the receiver to use in the code {@code x0.compareTo(x0)}, where {@code var} replaces
+   * "x0". The result is "x0", unless a type argument of the declared type of {@code var} is a
+   * wildcard, as in {@code Comparable<?>}. For such a type, {@code x0.compareTo(x0)} does not
+   * compile, because the parameter of compareTo has a capture type, so the result is {@code
+   * ((java.lang.Comparable) x0)}, a cast to the raw type, as {@link
+   * CompareToReflexive#evaluate(Object...)} does. The cast leads to an unchecked warning, so the
+   * result is the cast only when it is needed. The class name is qualified so that it does not refer
+   * to a class named Comparable in the package of the generated test.
+   *
+   * @param var a variable whose compareTo method contract code calls
+   * @return the receiver to use in the code {@code x0.compareTo(x0)}
+   */
+  /*package*/ static String compareToReceiver(Variable var) {
+    Type type = var.getType();
+    if (type.isClassOrInterfaceType() && ((ClassOrInterfaceType) type).hasWildcardArgument()) {
+      return "((java.lang.Comparable) x0)";
+    }
+    return "x0";
   }
 }
