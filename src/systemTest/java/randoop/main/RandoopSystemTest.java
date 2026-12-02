@@ -666,8 +666,6 @@ public class RandoopSystemTest {
    * <p>Uses collectiongen package in testInput. Expect that generated test will cover all methods
    * of collectiongen.InputClass as long as method input type is a test class. This will include the
    * enum Day and the class AnInputClass, but exclude the enum Season and the class ANonInputClass.
-   * Exception: on JDK 17, the generated tests do not cover {@code
-   * InputClass.checkMemberOfAnInputClassSet}.
    *
    * <p>Note: if this test is failing coverage for a generic method (the message says a parameter is
    * Object), make sure that there are no overloads of the generic method with more specific
@@ -693,13 +691,11 @@ public class RandoopSystemTest {
     CoverageChecker coverageChecker =
         new CoverageChecker(
             options,
-            // Most JDKs cover 26 methods; JDK 17 covers 24.
-            CoverageChecker.javaVersion == 17 ? 24 : 25,
+            25, // JDKs 17 and 25 cover 26 methods
             "collectiongen.AnInputClass.hashCode() ignore",
             "collectiongen.Day.$values() ignore",
             "collectiongen.Day.valueOf(java.lang.String) exclude",
-            "collectiongen.Day.values() ignore",
-            "collectiongen.InputClass.checkMemberOfAnInputClassSet(collectiongen.AnInputClass, java.util.Set) exclude17"
+            "collectiongen.Day.values() ignore"
             // end of list (line break to permit easier sorting)
             );
     ExpectedTests expectedRegressionTests = ExpectedTests.SOME;
