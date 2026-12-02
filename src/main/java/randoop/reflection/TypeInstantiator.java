@@ -1533,7 +1533,8 @@ public class TypeInstantiator {
             // selectSubstitution rejected every match, as above, another attempt would reject them
             // all again, so that case does not set choseAmongSeveral.
             choseAmongSeveral |= matches.size() > 1;
-            // selectSubstitution matched the selected type against origParamType with `substitution`
+            // selectSubstitution matched the selected type against origParamType with
+            // `substitution`
             // applied, so the result is consistent with the type variables that earlier parameters
             // instantiated, as for an enclosing type:  for parameters List<U> and Outer<U>.Inner,
             // once U is String, it does not select Outer<Integer>.Inner.  For an input type with a
