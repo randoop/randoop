@@ -93,7 +93,7 @@ public class TypeInstantiator {
    * @return an instantiated version of the operation, or null
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
-    return instantiateWithin(operation, new Substitution());
+    return instantiateWithin(operation, Substitution.EMPTY);
   }
 
   /**
@@ -494,7 +494,7 @@ public class TypeInstantiator {
    * @return a substitution instantiating the given type as an existing type; null if no such type
    */
   private @Nullable Substitution selectSubstitution(ClassOrInterfaceType type) {
-    return selectSubstitution(type, matchingInputTypes(type), new Substitution());
+    return selectSubstitution(type, matchingInputTypes(type), Substitution.EMPTY);
   }
 
   /**
@@ -572,7 +572,7 @@ public class TypeInstantiator {
       substitution =
           paramType.isGeneric()
               ? inputType.getInstantiatingSubstitution(paramType)
-              : new Substitution();
+              : Substitution.EMPTY;
     } catch (IllegalArgumentException e) {
       // The input type gives one type variable distinct types, as Map<? extends String, ? extends
       // Integer> does for T in Map<? extends T, ? extends T>.
@@ -757,7 +757,10 @@ public class TypeInstantiator {
             if (matches.isEmpty()) {
               if (Log.isLoggingOn()) {
                 failure =
-                    "no input type instantiates " + paramType + " consistently with " + substitution;
+                    "no input type instantiates "
+                        + paramType
+                        + " consistently with "
+                        + substitution;
               }
               allMatched = false;
               break;
@@ -1499,7 +1502,7 @@ public class TypeInstantiator {
    * @see #selectSubstitution(List, Substitution)
    */
   private @Nullable Substitution selectSubstitution(List<TypeVariable> typeParameters) {
-    return selectSubstitution(typeParameters, new Substitution());
+    return selectSubstitution(typeParameters, Substitution.EMPTY);
   }
 
   /**
