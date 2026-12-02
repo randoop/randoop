@@ -22,12 +22,12 @@ public class IntersectionTypeBoundTest {
 
     assertTrue(
         integerAndComparable.isLowerBound(
-            ReferenceType.forClass(Number.class), Substitution.EMPTY));
+            ReferenceType.forClass(Number.class), new Substitution()));
     assertTrue(
         integerAndComparable.isLowerBound(
             GenericClassType.forClass(Comparable.class).instantiate(integerType),
-            Substitution.EMPTY));
-    assertFalse(integerAndComparable.isLowerBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+            new Substitution()));
+    assertFalse(integerAndComparable.isLowerBound(JavaTypes.STRING_TYPE, new Substitution()));
   }
 
   /**
@@ -43,7 +43,7 @@ public class IntersectionTypeBoundTest {
                 new LazyParameterBound(
                     LazyHolder.class.getDeclaredMethod("comparable").getGenericReturnType())));
 
-    assertFalse(numberAndLazy.isLowerBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+    assertFalse(numberAndLazy.isLowerBound(JavaTypes.STRING_TYPE, new Substitution()));
   }
 
   /**

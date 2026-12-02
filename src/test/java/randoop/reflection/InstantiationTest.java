@@ -363,7 +363,7 @@ public class InstantiationTest {
       Randomness.setSeed(seed);
       Substitution substitution =
           instantiator.selectOperationSubstitution(
-              copy.applyCaptureConversion(), copy, Substitution.EMPTY);
+              copy.applyCaptureConversion(), copy, new Substitution());
       assertNotNull("no substitution for " + copy, substitution);
       assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(t));
     }
@@ -901,7 +901,7 @@ public class InstantiationTest {
       Randomness.setSeed(seed);
       Substitution substitution =
           instantiator.selectOperationSubstitution(
-              operation.applyCaptureConversion(), operation, Substitution.EMPTY);
+              operation.applyCaptureConversion(), operation, new Substitution());
       assertNotNull("no substitution for " + operation, substitution);
       assertEquals(JavaTypes.STRING_TYPE, substitution.get(s));
     }
@@ -1196,10 +1196,10 @@ public class InstantiationTest {
     TypeVariable t = (TypeVariable) TypedOperation.forMethod(m).getInputTypes().get(0);
     ParameterBound bound = ParameterBound.forType(t);
     assertTrue(
-        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerBase.class), Substitution.EMPTY));
+        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerBase.class), new Substitution()));
     assertTrue(
-        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerChild.class), Substitution.EMPTY));
-    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerChild.class), new Substitution()));
+    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, new Substitution()));
   }
 
   /**
@@ -1481,7 +1481,7 @@ public class InstantiationTest {
     TypeVariable k = boundVariables.get(0);
     ParameterBound bound = ParameterBound.forType(t);
     ClassOrInterfaceType stringInner = outerInnerType(JavaTypes.STRING_TYPE);
-    assertTrue(bound.isUpperBound(stringInner, Substitution.EMPTY));
+    assertTrue(bound.isUpperBound(stringInner, new Substitution()));
     Substitution kIsInteger =
         new Substitution(k, (ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive());
     assertFalse(bound.isUpperBound(stringInner, kIsInteger));

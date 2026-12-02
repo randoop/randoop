@@ -94,7 +94,7 @@ public class TypeInstantiator {
    * @return an instantiated version of the operation, or null
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
-    return instantiateWithin(operation, Substitution.EMPTY);
+    return instantiateWithin(operation, new Substitution());
   }
 
   /**
@@ -306,7 +306,7 @@ public class TypeInstantiator {
       ClassOrInterfaceType pattern, ClassOrInterfaceType instance) {
     Substitution substitution;
     if (!pattern.isGeneric()) {
-      substitution = Substitution.EMPTY;
+      substitution = new Substitution();
     } else if (pattern instanceof GenericClassType) {
       // A generic class type, such as Box<T>.
       if (!(instance instanceof InstantiatedType)) {
@@ -521,7 +521,7 @@ public class TypeInstantiator {
    * @return a substitution instantiating the given type as an existing type; null if no such type
    */
   private @Nullable Substitution selectSubstitution(ClassOrInterfaceType type) {
-    return selectSubstitution(type, matchingInputTypes(type), Substitution.EMPTY);
+    return selectSubstitution(type, matchingInputTypes(type), new Substitution());
   }
 
   /**
@@ -536,14 +536,8 @@ public class TypeInstantiator {
     Map<ReferenceType, Substitution> matches = new LinkedHashMap<>();
     for (Type inputType : inputTypes) {
       // An instantiation of a member class of a generic class, such as Outer<String>.Inner, need
-      // not be parameterized.  For a member class, isInstantiationOf compares only the enclosing
-      // types, so it is true for an unrelated member class such as Outer<String>.Other.  The
-      // runtime class check excludes such types.  It also excludes subclasses of the pattern's
-      // class, such as Sub that extends Owner.Base<String> for a pattern such as Owner.Base<T>, and
-      // a class Holder.RawChild that extends the raw type of Holder.Box<T>.  The input types are
-      // closed under supertypes, so they also contain the matching supertype, if any.
+      // not be parameterized.
       if (inputType.isClassOrInterfaceType()
-          && inputType.runtimeClassIs(patternType.getRuntimeClass())
           && ((ReferenceType) inputType).isInstantiationOf(patternType)) {
         // isInstantiationOf checks each type argument separately, so it accepts
         // Map<String, Integer> for Map<X, X>, which has no instantiating substitution.
@@ -605,7 +599,7 @@ public class TypeInstantiator {
       substitution =
           paramType.isGeneric()
               ? inputType.getInstantiatingSubstitution(paramType)
-              : Substitution.EMPTY;
+              : new Substitution();
     } catch (IllegalArgumentException e) {
       // The input type gives one type variable distinct types, as Map<? extends String, ? extends
       // Integer> does for T in Map<? extends T, ? extends T>.
@@ -1697,7 +1691,7 @@ public class TypeInstantiator {
    * @see #selectSubstitution(List, Substitution)
    */
   private @Nullable Substitution selectSubstitution(List<TypeVariable> typeParameters) {
-    return selectSubstitution(typeParameters, Substitution.EMPTY);
+    return selectSubstitution(typeParameters, new Substitution());
   }
 
   /**

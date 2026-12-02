@@ -178,7 +178,7 @@ public abstract class ReferenceBound extends ParameterBound {
     // A subtype of the type of this bound in which each type variable stands for itself, such as
     // ArrayList<T> for List<T>, is a subtype of every instantiation of it.  The empty substitution
     // makes no type variable an unknown.
-    return Subtyping.isSubtypeOrEqual(lowerType, boundType, Substitution.EMPTY);
+    return Subtyping.isSubtypeOrEqual(lowerType, boundType, new Substitution());
   }
 
   @Override

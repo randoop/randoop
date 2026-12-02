@@ -151,7 +151,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    */
   private ClassOrInterfaceType forSupertype(java.lang.reflect.Type supertype) {
     ClassOrInterfaceType result = forType(supertype);
-    Substitution substitution = getReferenceArgumentSubstitution();
+    Substitution substitution = getEnclosingTypeSubstitution();
     if (substitution.mapsEveryVariableToItself()) {
       return result;
     }
