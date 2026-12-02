@@ -302,7 +302,7 @@ public class TypeInstantiator {
       ClassOrInterfaceType pattern, ClassOrInterfaceType instance) {
     Substitution substitution;
     if (!pattern.isGeneric()) {
-      substitution = new Substitution();
+      substitution = Substitution.EMPTY;
     } else if (pattern instanceof GenericClassType) {
       // A generic class type, such as Box<T>.
       if (!(instance instanceof InstantiatedType)) {

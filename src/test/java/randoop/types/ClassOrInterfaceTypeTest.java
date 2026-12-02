@@ -1500,7 +1500,7 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType innerOfString = fieldType("innerOfString");
     ClassOrInterfaceType innerOfWildcard = fieldType("innerOfWildcard");
     ClassOrInterfaceType innerOfLong = fieldType("innerOfLong");
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     ReferenceType numberType = ReferenceType.forClass(Number.class);
 
     // Unrelated candidates are rejected.
