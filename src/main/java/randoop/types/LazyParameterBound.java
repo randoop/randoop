@@ -278,10 +278,16 @@ class LazyParameterBound extends ParameterBound {
     if (type instanceof GenericArrayType) {
       TypeArgument componentArgument =
           substitute(((GenericArrayType) type).getGenericComponentType(), substitution);
-      if (!(componentArgument instanceof ReferenceArgument)) {
+      ReferenceType componentType;
+      if (componentArgument instanceof ReferenceArgument) {
+        componentType = ((ReferenceArgument) componentArgument).getReferenceType();
+      } else if (componentArgument instanceof WildcardArgument) {
+        // The substitution maps a type variable component to a wildcard, as when a supertype is
+        // instantiated by a wildcard type argument.  ArrayType.ofComponentType accepts a wildcard.
+        componentType = ((WildcardArgument) componentArgument).getWildcardType();
+      } else {
         return null;
       }
-      ReferenceType componentType = ((ReferenceArgument) componentArgument).getReferenceType();
       return TypeArgument.forType(ArrayType.ofComponentType(componentType));
     }
 
