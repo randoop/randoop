@@ -766,7 +766,10 @@ public class TypeInstantiator {
             if (matches.isEmpty()) {
               if (Log.isLoggingOn()) {
                 failure =
-                    "no input type instantiates " + paramType + " consistently with " + substitution;
+                    "no input type instantiates "
+                        + paramType
+                        + " consistently with "
+                        + substitution;
               }
               allMatched = false;
               break;
@@ -1812,8 +1815,8 @@ public class TypeInstantiator {
   /**
    * A map from each type that {@link #isComparable} has examined to its result. {@link
    * #isComparable} examines each candidate type of a type variable each time {@link
-   * CandidateChooser} or {@link #randomIndexFavoringComparable} chooses among candidates, and the candidate
-   * types are input types, so most calls are for types that an earlier call has examined.
+   * CandidateChooser} or {@link #randomIndexFavoringComparable} chooses among candidates, and the
+   * candidate types are input types, so most calls are for types that an earlier call has examined.
    */
   private static final Map<ReferenceType, Boolean> isComparableCache = new HashMap<>();
 
