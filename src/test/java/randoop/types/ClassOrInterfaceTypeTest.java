@@ -871,7 +871,8 @@ public class ClassOrInterfaceTypeTest {
 
   @Test
   public void containmentRequiresSubtypeEnclosingTypeTest() {
-    InstantiatedType stringNumberInnerOfInteger = (InstantiatedType) fieldType("stringNumberInnerOfInteger");
+    InstantiatedType stringNumberInnerOfInteger =
+        (InstantiatedType) fieldType("stringNumberInnerOfInteger");
     InstantiatedType stringNumberInnerOfExtendsNumber =
         (InstantiatedType) fieldType("stringNumberInnerOfExtendsNumber");
     InstantiatedType numberNumberInnerOfExtendsNumber =
