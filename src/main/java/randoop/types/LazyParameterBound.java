@@ -603,7 +603,7 @@ class LazyParameterBound extends ParameterBound {
       // whole chain of enclosing types, as for O<String>.M<Integer>.I and O<Number>.M<Integer>.I.
       return argType.isReferenceType()
           && Subtyping.isSubtypeOrEqual(
-              ReferenceType.forType(boundType), (ReferenceType) argType, new Substitution());
+              ReferenceType.forType(boundType), (ReferenceType) argType, Substitution.EMPTY);
     }
     ParameterBound b = substituteWithUnknowns(substitution);
     // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without
@@ -639,7 +639,7 @@ class LazyParameterBound extends ParameterBound {
       // variable, as in Outer<K>.Inner, then the substitution is applied to it below.
       return argType.isReferenceType()
           && Subtyping.isSubtypeOrEqual(
-              (ReferenceType) argType, ReferenceType.forType(boundType), new Substitution());
+              (ReferenceType) argType, ReferenceType.forType(boundType), Substitution.EMPTY);
     }
     ParameterBound b = substituteWithUnknowns(substitution);
     // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without

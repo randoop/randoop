@@ -49,6 +49,7 @@ public class SubstitutionTest {
     assertFalse(once.isUnknown(u));
     assertTrue(once.isUnknown(r));
     // The classification survives copying.
+    @SuppressWarnings("deprecation") // Tests the copy constructor.
     Substitution copy = new Substitution(once);
     assertFalse(copy.isUnknown(t));
     assertFalse(copy.isUnknown(u));

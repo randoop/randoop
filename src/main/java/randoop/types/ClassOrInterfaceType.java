@@ -335,7 +335,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   /*package*/ final Substitution getEnclosingTypeSubstitution() {
     if (!isMemberClass()) {
-      return new Substitution();
+      return Substitution.EMPTY;
     }
     return enclosingType.getTypeArgumentSubstitution();
   }
@@ -542,7 +542,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
     assert goalType.isGeneric() : "goal type must be generic";
 
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     // True if this type or one of its supertypes matches the goal type.  If neither does, then no
     // substitution unifies them.
     boolean matched = false;
@@ -869,7 +869,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // O<String>.Plain is a subtype of O<?>.Plain.  Subtyping compares each enclosing type.
     if (otherRefType instanceof NonParameterizedType
         && otherRefType.isParameterized()
-        && Subtyping.isSubtypeOrEqual(this, otherRefType, new Substitution())) {
+        && Subtyping.isSubtypeOrEqual(this, otherRefType, Substitution.EMPTY)) {
       return true;
     }
     if (otherRefType.isInterface()) {

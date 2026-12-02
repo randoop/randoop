@@ -104,7 +104,7 @@ public class WildcardArgument extends TypeArgument {
    */
   @Override
   public boolean contains(TypeArgument argument) {
-    return Subtyping.contains(this, argument, new Substitution());
+    return Subtyping.contains(this, argument, Substitution.EMPTY);
   }
 
   /**
@@ -172,7 +172,7 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public @Nullable Substitution getInstantiatingSubstitution(TypeArgument goalType) {
     if (this.equals(goalType)) {
-      return new Substitution();
+      return Substitution.EMPTY;
     }
 
     if (goalType instanceof WildcardArgument) {
