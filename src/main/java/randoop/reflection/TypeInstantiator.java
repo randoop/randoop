@@ -108,9 +108,9 @@ public class TypeInstantiator {
   }
 
   /**
-   * Instantiate the given operation by choosing type arguments for its type parameters, such that
-   * the given substitution, extended by those choices, satisfies the bounds of the type variables
-   * that it maps.
+   * Returns an instantiation of {@code operation}, which chooses type arguments for the type
+   * parameters of {@code operation} such that {@code fixed}, extended by those choices, satisfies
+   * the bounds of the type variables that it maps.
    *
    * <p>{@code fixed} has already been applied to {@code operation}, so {@code operation} does not
    * mention its type variables. But their bounds can mention type variables of {@code operation}.
@@ -440,13 +440,13 @@ public class TypeInstantiator {
   }
 
   /**
-   * Extends the given substitution so that it instantiates {@code type} to one of the given
-   * existing types, chosen randomly.
+   * Returns {@code substitution} extended so that it instantiates {@code type} to one of the
+   * existing types in {@code matches}, chosen randomly.
    *
    * <p>The extended substitution instantiates each type variable within its bounds, for each type
    * variable whose bounds the extended substitution instantiates.
    *
-   * @param type the generic type for which an instantiation is to be found
+   * @param type a generic type to instantiate
    * @param matches existing types that instantiate {@code type}, such as the result of {@link
    *     #matchingInputTypes}; this method side-effects the map
    * @param substitution the substitution to extend
@@ -1205,7 +1205,7 @@ public class TypeInstantiator {
   }
 
   /**
-   * Returns the types for the given type variable that the given substitution's type for {@code
+   * Returns the types for {@code parameter} that {@code substitution}'s type for {@code
    * constrained} implies, through each member of the upper bound of {@code constrained} that is a
    * parameterized type that mentions {@code parameter}. For example, if {@code constrained} is
    * {@code T extends Comparable<U>}, {@code parameter} is {@code U}, and {@code substitution} maps
@@ -1225,7 +1225,7 @@ public class TypeInstantiator {
    * @param substitution a substitution
    * @return the non-generic types for {@code parameter} that make the substitution's type for
    *     {@code constrained} a subtype of a member of its upper bound, as determined by a supertype
-   *     of the substitution's type for {@code constrained}; may be empty
+   *     of the substitution's type for {@code constrained}; possibly empty
    */
   private static List<ReferenceType> boundWitnesses(
       TypeVariable parameter, TypeVariable constrained, Substitution substitution) {
