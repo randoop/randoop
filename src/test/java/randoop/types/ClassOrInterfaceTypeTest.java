@@ -842,7 +842,7 @@ public class ClassOrInterfaceTypeTest {
         ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
     assertTrue(capture.isCaptureVariable());
     ParameterBound upperBound = ((CaptureTypeVariable) capture).getUpperTypeBound();
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     assertTrue(upperBound.isUpperBound(integerType, substitution));
     assertFalse(upperBound.isUpperBound(JavaTypes.STRING_TYPE, substitution));
   }
@@ -928,7 +928,7 @@ public class ClassOrInterfaceTypeTest {
         ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
     assertTrue(capture.isCaptureVariable());
     ParameterBound upperBound = ((CaptureTypeVariable) capture).getUpperTypeBound();
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     assertTrue(upperBound.isUpperBound(stringType, substitution));
     assertFalse(upperBound.isUpperBound(integerType, substitution));
   }
