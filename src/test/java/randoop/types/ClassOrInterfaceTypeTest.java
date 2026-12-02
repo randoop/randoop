@@ -815,21 +815,6 @@ public class ClassOrInterfaceTypeTest {
     assertFalse(unboundedCollection.isSubtypeOfOrEqualTo(superStrings));
   }
 
-  /**
-   * Returns the type of the given field of this class.
-   *
-   * @param name the name of the field
-   * @return the type of the field
-   */
-  private static InstantiatedType fieldType(String name) {
-    try {
-      return (InstantiatedType)
-          Type.forType(ClassOrInterfaceTypeTest.class.getField(name).getGenericType());
-    } catch (NoSuchFieldException e) {
-      throw new Error(e);
-    }
-  }
-
   @Test
   public void genericMemberOfGenericClassTest() {
     // ClassOrInterfaceType.forClass gives the generic form of a member class of a generic class
@@ -841,7 +826,7 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType.forClass(Outer.NumberInner.class);
     ReferenceType integerType = ReferenceType.forClass(Integer.class);
 
-    InstantiatedType genericInnerOfInteger = fieldType("genericInnerOfInteger");
+    InstantiatedType genericInnerOfInteger = (InstantiatedType) fieldType("genericInnerOfInteger");
     assertEquals(
         ((GenericClassType) ClassOrInterfaceType.forClass(HolderClass.class))
             .instantiate(integerType),
@@ -851,12 +836,13 @@ public class ClassOrInterfaceTypeTest {
         genericInnerOfInteger.getInterfaces());
 
     // The capture variable has the bound of the type parameter of NumberInner, not of Outer.
-    InstantiatedType captured = fieldType("numberInnerOfWildcard").applyCaptureConversion();
+    InstantiatedType captured =
+        ((InstantiatedType) fieldType("numberInnerOfWildcard")).applyCaptureConversion();
     ReferenceType capture =
         ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
     assertTrue(capture.isCaptureVariable());
     ParameterBound upperBound = ((CaptureTypeVariable) capture).getUpperTypeBound();
-    Substitution substitution = Substitution.EMPTY;
+    Substitution substitution = new Substitution();
     assertTrue(upperBound.isUpperBound(integerType, substitution));
     assertFalse(upperBound.isUpperBound(JavaTypes.STRING_TYPE, substitution));
   }
@@ -864,7 +850,7 @@ public class ClassOrInterfaceTypeTest {
   @Test
   public void supertypeOfGenericMemberMentionsEnclosingParameterTest() {
     ReferenceType integerType = ReferenceType.forClass(Integer.class);
-    InstantiatedType pairInnerOfInteger = fieldType("pairInnerOfInteger");
+    InstantiatedType pairInnerOfInteger = (InstantiatedType) fieldType("pairInnerOfInteger");
 
     // Outer<String>.PairInner<Integer> extends Pair<String, Integer>.
     InstantiatedType pairOfStringInteger =
@@ -885,11 +871,11 @@ public class ClassOrInterfaceTypeTest {
 
   @Test
   public void containmentRequiresSubtypeEnclosingTypeTest() {
-    InstantiatedType stringNumberInnerOfInteger = fieldType("stringNumberInnerOfInteger");
+    InstantiatedType stringNumberInnerOfInteger = (InstantiatedType) fieldType("stringNumberInnerOfInteger");
     InstantiatedType stringNumberInnerOfExtendsNumber =
-        fieldType("stringNumberInnerOfExtendsNumber");
+        (InstantiatedType) fieldType("stringNumberInnerOfExtendsNumber");
     InstantiatedType numberNumberInnerOfExtendsNumber =
-        fieldType("numberNumberInnerOfExtendsNumber");
+        (InstantiatedType) fieldType("numberNumberInnerOfExtendsNumber");
 
     // Identical enclosing types:  containment of the type arguments suffices.
     assertTrue(stringNumberInnerOfInteger.isSubtypeOfOrEqualTo(stringNumberInnerOfExtendsNumber));
@@ -915,16 +901,17 @@ public class ClassOrInterfaceTypeTest {
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.GenericInner.class);
     List<TypeVariable> genericInnerParameters = genericInnerType.getTypeParameters();
     assertEquals(2, genericInnerParameters.size());
-    Substitution typeSubstitution = fieldType("genericInnerOfInteger").getTypeSubstitution();
+    Substitution typeSubstitution =
+        ((InstantiatedType) fieldType("genericInnerOfInteger")).getTypeSubstitution();
     assertNotNull(typeSubstitution);
     assertEquals(stringType, typeSubstitution.get(genericInnerParameters.get(0)));
     assertEquals(integerType, typeSubstitution.get(genericInnerParameters.get(1)));
 
     // There is no substitution for a wildcard type argument of the enclosing type.
-    assertNull(fieldType("genericInnerOfWildcardOuter").getTypeSubstitution());
+    assertNull(((InstantiatedType) fieldType("genericInnerOfWildcardOuter")).getTypeSubstitution());
 
     // The supertypes substitute the type argument of the enclosing type.
-    InstantiatedType enclosingSupertypeInner = fieldType("enclosingSupertypeInnerOfInteger");
+    ClassOrInterfaceType enclosingSupertypeInner = fieldType("enclosingSupertypeInnerOfInteger");
     assertEquals(holderType.instantiate(stringType), enclosingSupertypeInner.getSuperclass());
     assertEquals(
         Collections.singletonList(JavaTypes.COMPARABLE_TYPE.instantiate(integerType)),
@@ -934,12 +921,13 @@ public class ClassOrInterfaceTypeTest {
 
     // The bound of the capture variable substitutes the type argument of the enclosing type:  it
     // is Comparable<String>, not Comparable<T>.
-    InstantiatedType captured = fieldType("comparableInnerOfWildcard").applyCaptureConversion();
+    InstantiatedType captured =
+        ((InstantiatedType) fieldType("comparableInnerOfWildcard")).applyCaptureConversion();
     ReferenceType capture =
         ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
     assertTrue(capture.isCaptureVariable());
     ParameterBound upperBound = ((CaptureTypeVariable) capture).getUpperTypeBound();
-    Substitution substitution = Substitution.EMPTY;
+    Substitution substitution = new Substitution();
     assertTrue(upperBound.isUpperBound(stringType, substitution));
     assertFalse(upperBound.isUpperBound(integerType, substitution));
   }
@@ -1317,12 +1305,12 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * Returns the type of the given field of this class.
+   * Returns the type of the field of this class named {@code name}.
    *
-   * @param name the name of the field
-   * @return the type of the field
+   * @param name a field name
+   * @return the type of the field of this class named {@code name}
    */
-  private static ClassOrInterfaceType classFieldType(String name) {
+  private static ClassOrInterfaceType fieldType(String name) {
     try {
       return ClassOrInterfaceType.forType(
           ClassOrInterfaceTypeTest.class.getField(name).getGenericType());
@@ -1337,9 +1325,9 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void nonGenericMemberEnclosingTypeSubtypeTest() {
-    ClassOrInterfaceType innerOfString = classFieldType("innerOfString");
-    ClassOrInterfaceType innerOfWildcard = classFieldType("innerOfWildcard");
-    ClassOrInterfaceType innerOfLong = classFieldType("innerOfLong");
+    ClassOrInterfaceType innerOfString = fieldType("innerOfString");
+    ClassOrInterfaceType innerOfWildcard = fieldType("innerOfWildcard");
+    ClassOrInterfaceType innerOfLong = fieldType("innerOfLong");
     assertTrue(innerOfString.isSubtypeOfOrEqualTo(innerOfString));
     assertTrue(innerOfString.isSubtypeOfOrEqualTo(innerOfWildcard));
     assertFalse(innerOfString.isSubtypeOfOrEqualTo(innerOfLong));
@@ -1355,7 +1343,7 @@ public class ClassOrInterfaceTypeTest {
     /**
      * Creates an InnerSubclass.
      *
-     * @param outer the enclosing instance of the superclass
+     * @param outer an enclosing instance for the superclass
      */
     InnerSubclass(Outer<V> outer) {
       outer.super();
@@ -1367,7 +1355,7 @@ public class ClassOrInterfaceTypeTest {
     /**
      * Creates a StringInnerSubclassOfInner.
      *
-     * @param outer the enclosing instance of the superclass
+     * @param outer an enclosing instance for the superclass
      */
     StringInnerSubclassOfInner(Outer<String> outer) {
       outer.super();
@@ -1383,10 +1371,10 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void subclassOfNonGenericMemberSubtypeTest() {
-    ClassOrInterfaceType innerOfString = classFieldType("innerOfString");
-    ClassOrInterfaceType innerOfWildcard = classFieldType("innerOfWildcard");
-    ClassOrInterfaceType innerOfLong = classFieldType("innerOfLong");
-    ClassOrInterfaceType genericSubclass = classFieldType("innerSubclassOfString");
+    ClassOrInterfaceType innerOfString = fieldType("innerOfString");
+    ClassOrInterfaceType innerOfWildcard = fieldType("innerOfWildcard");
+    ClassOrInterfaceType innerOfLong = fieldType("innerOfLong");
+    ClassOrInterfaceType genericSubclass = fieldType("innerSubclassOfString");
     ClassOrInterfaceType nonGenericSubclass =
         ClassOrInterfaceType.forClass(StringInnerSubclassOfInner.class);
     for (ClassOrInterfaceType subclass : Arrays.asList(genericSubclass, nonGenericSubclass)) {
@@ -1403,15 +1391,15 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void wildcardOwnerSupertypesStableTest() {
-    checkSupertypesStable(classFieldType("nonGenericSupertypeInnerOfWildcardOuter"));
+    checkSupertypesStable(fieldType("nonGenericSupertypeInnerOfWildcardOuter"));
     // The supertypes HolderClass<? extends Number[]> and Comparable<? extends Number[]> have
     // wildcard type arguments with array bounds.
-    checkSupertypesStable(classFieldType("arraySupertypeInnerOfWildcardOuter"));
+    checkSupertypesStable(fieldType("arraySupertypeInnerOfWildcardOuter"));
   }
 
   /**
-   * Checks that the supertypes of the given type are the same each time they are computed, and that
-   * the type is a subtype of each of them.
+   * Fails the test, with an {@link AssertionError}, unless the supertypes of {@code inner} are the
+   * same each time they are computed and {@code inner} is a subtype of each of them.
    *
    * @param inner a member class of {@link Outer} whose superclass is a {@link HolderClass}
    */
@@ -1433,7 +1421,7 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void subtypeOfNonGenericMemberTest() {
-    ClassOrInterfaceType nonGenericSupertypeInner = classFieldType("nonGenericSupertypeInner");
+    ClassOrInterfaceType nonGenericSupertypeInner = fieldType("nonGenericSupertypeInner");
     assertTrue(nonGenericSupertypeInner.isParameterized());
     assertFalse(fieldType("genericInnerOfInteger").isSubtypeOfOrEqualTo(nonGenericSupertypeInner));
     assertFalse(
@@ -1451,7 +1439,7 @@ public class ClassOrInterfaceTypeTest {
     GenericClassType genericBase =
         (GenericClassType) ClassOrInterfaceType.forClass(NonGenericOuter.Base.class);
     InstantiatedType instantiated = genericBase.instantiate(JavaTypes.STRING_TYPE);
-    ClassOrInterfaceType baseOfString = classFieldType("baseOfString");
+    ClassOrInterfaceType baseOfString = fieldType("baseOfString");
     assertEquals(instantiated, baseOfString);
     assertEquals(instantiated.hashCode(), baseOfString.hashCode());
   }
@@ -1478,8 +1466,8 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void subclassOfMemberWithWildcardOwnerTest() {
-    ClassOrInterfaceType innerOfWildcard = classFieldType("innerOfWildcard");
-    ClassOrInterfaceType innerOfLong = classFieldType("innerOfLong");
+    ClassOrInterfaceType innerOfWildcard = fieldType("innerOfWildcard");
+    ClassOrInterfaceType innerOfLong = fieldType("innerOfLong");
     ClassOrInterfaceType nonGeneric = ClassOrInterfaceType.forClass(StringOuterInnerSubclass.class);
     assertTrue(nonGeneric.isSubtypeOfOrEqualTo(innerOfWildcard));
     assertFalse(nonGeneric.isSubtypeOfOrEqualTo(innerOfLong));
@@ -1508,10 +1496,10 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void memberClassBoundTest() {
-    ClassOrInterfaceType innerOfString = classFieldType("innerOfString");
-    ClassOrInterfaceType innerOfWildcard = classFieldType("innerOfWildcard");
-    ClassOrInterfaceType innerOfLong = classFieldType("innerOfLong");
-    Substitution empty = Substitution.EMPTY;
+    ClassOrInterfaceType innerOfString = fieldType("innerOfString");
+    ClassOrInterfaceType innerOfWildcard = fieldType("innerOfWildcard");
+    ClassOrInterfaceType innerOfLong = fieldType("innerOfLong");
+    Substitution empty = new Substitution();
     ReferenceType numberType = ReferenceType.forClass(Number.class);
 
     // Unrelated candidates are rejected.
@@ -1536,7 +1524,7 @@ public class ClassOrInterfaceTypeTest {
     GenericClassType numberInner =
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.NumberInner.class);
     ReferenceType integerType = ReferenceType.forClass(Integer.class);
-    ClassOrInterfaceType expected = classFieldType("stringNumberInnerOfInteger");
+    ClassOrInterfaceType expected = fieldType("stringNumberInnerOfInteger");
     assertEquals(expected, numberInner.instantiate(JavaTypes.STRING_TYPE, integerType));
     assertEquals(
         expected, numberInner.instantiate(Arrays.asList(JavaTypes.STRING_TYPE, integerType)));

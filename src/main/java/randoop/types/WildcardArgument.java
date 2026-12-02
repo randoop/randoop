@@ -165,7 +165,7 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public @Nullable Substitution getInstantiatingSubstitution(TypeArgument goalType) {
     if (this.equals(goalType)) {
-      return Substitution.EMPTY;
+      return new Substitution();
     }
 
     if (goalType instanceof WildcardArgument) {

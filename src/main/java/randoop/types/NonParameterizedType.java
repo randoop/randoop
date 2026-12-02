@@ -148,7 +148,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    */
   private ClassOrInterfaceType forSupertype(java.lang.reflect.Type supertype) {
     ClassOrInterfaceType result = forType(supertype);
-    Substitution substitution = getSupertypeSubstitution();
+    Substitution substitution = getEnclosingTypeSubstitution();
     // Substituting even an empty substitution can change the representation of a generic-form
     // enclosing type, making the result unequal to the canonical type.
     return substitution.isEmpty()

@@ -2,7 +2,6 @@ package randoop.types;
 
 import java.lang.reflect.Type;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,32 +17,26 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
 /**
  * A substitution maps type parameters/variables (including wildcards) to concrete types. It
  * represents the instantiation of a generic class to a parameterized type.
- *
- * <p>A substitution is immutable. A method that returns a substitution with other mappings, such as
- * {@link #extend(Substitution)}, returns a new substitution or this one.
  */
 public class Substitution {
 
   /** The map from type variables to concrete types. */
-  private final Map<TypeVariable, ReferenceType> map;
+  private Map<TypeVariable, ReferenceType> map;
 
   /**
    * Map on reflection types - used for testing bounds. Its keys are a subset of the keys of {@link
    * #map}: those that are type parameters as opposed to other type variables such as wildcards.
    */
-  private final Map<Type, ReferenceType> rawMap;
+  private Map<Type, ReferenceType> rawMap;
 
   /**
    * The keys of {@link #map} that it maps to themselves: that is, to the object that is the key,
    * not to a copy of it with other bounds. Used by {@link #mapsToItself}.
    */
-  private final Set<TypeVariable> selfMappedKeys;
+  private Set<TypeVariable> selfMappedKeys;
 
-  /** The substitution that maps no type variables. */
-  public static final Substitution EMPTY = new Substitution();
-
-  /** Create an empty substitution. Clients use {@link #EMPTY} instead. */
-  private Substitution() {
+  /** Create an empty substitution. */
+  public Substitution() {
     map = new LinkedHashMap<>();
     rawMap = new LinkedHashMap<>();
     selfMappedKeys = new HashSet<>();
@@ -287,12 +280,12 @@ public class Substitution {
   }
 
   /**
-   * Returns the type variables mapped from by this, as an unmodifiable set.
+   * Returns the type variables mapped from by this.
    *
    * @return the type variables mapped from by this
    */
   public Set<@KeyFor("this.map") TypeVariable> keySet() {
-    return Collections.unmodifiableSet(map.keySet());
+    return map.keySet();
   }
 
   /** Print the entries of this substitution to standard out on multiple lines. */
