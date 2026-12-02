@@ -953,8 +953,7 @@ public class TypeInstantiator {
    *       X} that the type of such a variable implies and that is an input type or a public type;
    *       see {@link #boundWitnesses(TypeVariable, TypeVariable, Substitution)}; or it is a type
    *       for {@code X} that a candidate type of another of {@code parameters}, whose bounds
-   *       mention {@code X}, implies; see {@link #addProvisionalBoundWitnesses(Map,
-   *       Substitution)}.
+   *       mention {@code X}, implies; see {@link #addProvisionalBoundWitnesses(Map, Substitution)}.
    *   <li>If {@code X} is in {@code namedVariables}, the type is an input type or a public type, so
    *       that a generated test can name it, and so is each supertype or type argument through
    *       which a related type is reached.
