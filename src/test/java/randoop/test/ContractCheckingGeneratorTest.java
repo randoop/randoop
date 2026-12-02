@@ -1,0 +1,136 @@
+package randoop.test;
+
+import static org.junit.Assert.assertEquals;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.Test;
+import randoop.DummyVisitor;
+import randoop.condition.RandoopSpecificationError;
+import randoop.contract.CompareToReflexive;
+import randoop.contract.CompareToReturnsNormally;
+import randoop.contract.ObjectContract;
+import randoop.operation.TypedOperation;
+import randoop.sequence.ExecutableSequence;
+import randoop.sequence.Sequence;
+
+/** Tests for {@link ContractCheckingGenerator}. */
+public class ContractCheckingGeneratorTest {
+
+  /** A class whose compareTo method is not reflexive and throws an exception for null. */
+  public static class NotReflexive implements Comparable<NotReflexive> {
+    @Override
+    public int compareTo(NotReflexive other) {
+      if (other == null) {
+        throw new NullPointerException();
+      }
+      return 1;
+    }
+  }
+
+  /** A class whose compareTo method throws an exception. */
+  public static class CompareToThrows implements Comparable<CompareToThrows> {
+    @Override
+    public int compareTo(CompareToThrows other) {
+      throw new IllegalStateException();
+    }
+  }
+
+  /** Methods whose results violate a compareTo contract. */
+  public static class Producers {
+
+    /**
+     * Returns a value whose compareTo method is not reflexive, as its class type.
+     *
+     * @return a value whose compareTo method is not reflexive
+     */
+    public static NotReflexive notReflexive() {
+      return new NotReflexive();
+    }
+
+    /**
+     * Returns a value whose compareTo method is not reflexive, as a wildcard-parameterized type.
+     *
+     * @return a value whose compareTo method is not reflexive
+     */
+    public static Comparable<?> notReflexiveWildcard() {
+      return new NotReflexive();
+    }
+
+    /**
+     * Returns a value whose compareTo method throws an exception, as its class type.
+     *
+     * @return a value whose compareTo method throws an exception
+     */
+    public static CompareToThrows compareToThrows() {
+      return new CompareToThrows();
+    }
+
+    /**
+     * Returns a value whose compareTo method throws an exception, as a wildcard-parameterized type.
+     *
+     * @return a value whose compareTo method throws an exception
+     */
+    public static Comparable<?> compareToThrowsWildcard() {
+      return new CompareToThrows();
+    }
+  }
+
+  /**
+   * Returns the code of the checks that {@code contract} yields for a sequence that calls the
+   * method of {@link Producers} named {@code methodName}.
+   *
+   * @param contract a contract to check
+   * @param methodName the name of a method of {@link Producers}
+   * @return the code of the checks, one per line
+   */
+  private static String checkCode(ObjectContract contract, String methodName)
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypedOperation op = TypedOperation.forMethod(Producers.class.getMethod(methodName));
+    Sequence sequence = new Sequence().extend(op, new ArrayList<>());
+    ExecutableSequence eseq = new ExecutableSequence(sequence);
+    eseq.execute(new DummyVisitor(), new DummyCheckGenerator());
+    ContractSet contracts = new ContractSet();
+    contracts.add(contract);
+    ContractCheckingGenerator gen = new ContractCheckingGenerator(contracts);
+    List<String> code = new ArrayList<>();
+    for (Check check : gen.generateTestChecks(eseq).checks()) {
+      code.add(check.toCodeStringPostStatement());
+    }
+    return String.join(System.lineSeparator(), code);
+  }
+
+  /**
+   * Tests that {@link ContractCheckingGenerator} checks the compareTo-reflexive contract on a value
+   * whose declared type is {@code Comparable<?>}, and that the generated code casts the receiver to
+   * the raw type only for such a value.
+   */
+  @Test
+  public void testCompareToReflexive() throws NoSuchMethodException, RandoopSpecificationError {
+    assertEquals(
+        "org.junit.Assert.assertTrue(\"Contract failed: compareTo-reflexive on notReflexive0\","
+            + " notReflexive0.compareTo(notReflexive0) == 0);",
+        checkCode(CompareToReflexive.getInstance(), "notReflexive"));
+    assertEquals(
+        "org.junit.Assert.assertTrue(\"Contract failed: compareTo-reflexive on"
+            + " wildcardComparable0\", ((java.lang.Comparable) wildcardComparable0)"
+            + ".compareTo(wildcardComparable0) == 0);",
+        checkCode(CompareToReflexive.getInstance(), "notReflexiveWildcard"));
+  }
+
+  /**
+   * Tests that {@link ContractCheckingGenerator} checks the compareTo-returns-normally contract on
+   * a value whose declared type is {@code Comparable<?>}, and that the generated code casts the
+   * receiver to the raw type only for such a value.
+   */
+  @Test
+  public void testCompareToReturnsNormally()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    assertEquals(
+        "compareToThrows0.compareTo(compareToThrows0);",
+        checkCode(CompareToReturnsNormally.getInstance(), "compareToThrows"));
+    assertEquals(
+        "((java.lang.Comparable) wildcardComparable0).compareTo(wildcardComparable0);",
+        checkCode(CompareToReturnsNormally.getInstance(), "compareToThrowsWildcard"));
+  }
+}

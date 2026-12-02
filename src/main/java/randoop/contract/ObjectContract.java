@@ -94,6 +94,18 @@ public abstract class ObjectContract {
    */
   public abstract String toCodeString();
 
+  /**
+   * Returns Java source code that evaluates this contract on {@code vars}. The result is the code
+   * that {@link #toCodeString()} returns, with the name of {@code vars[N]} in place of each "xN". A
+   * subclass overrides this method if its code depends on the declared types of the variables.
+   *
+   * @param vars an array of variables, one for each input of this contract
+   * @return Java source code that evaluates this contract on {@code vars}
+   */
+  public String toCodeString(Variable... vars) {
+    return ObjectContractUtils.localizeContractCode(toCodeString(), vars);
+  }
+
   // TODO: how is this different than toString, in terms of contract and in
   // terms of intended use?
   /**
