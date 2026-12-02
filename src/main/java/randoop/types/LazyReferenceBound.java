@@ -167,7 +167,8 @@ class LazyReferenceBound extends ReferenceBound {
     // isSubtypeOfOrEqualTo treats every instantiation of a class as a subtype of the class's
     // generic form, such as `List<String>` of `List<E>`, which does not hold for every type that
     // instantiates `E`.  It does the same for the supertypes of a type, such as `List<String>` of
-    // `ArrayList<String>`.  So, a class or interface type is a lower bound of a generic form only if
+    // `ArrayList<String>`.  So, a class or interface type is a lower bound of a generic form only
+    // if
     // its supertype of the generic form's class is the generic form itself, as `List<E>` is of
     // `ArrayList<E>`.
     if (lowerType instanceof ClassOrInterfaceType
