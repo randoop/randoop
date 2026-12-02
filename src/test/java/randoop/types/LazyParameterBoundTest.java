@@ -439,6 +439,31 @@ public class LazyParameterBoundTest {
         ((ReferenceBound) substitutedU.getUpperTypeBound()).getBoundType());
   }
 
+  /**
+   * A type parameter whose bound is a generic array type.
+   *
+   * @param <T> the component type
+   * @param <U> the type parameter with the bound
+   */
+  static class ArrayOfSiblingBound<T, U extends T[]> {}
+
+  @Test
+  public void testSubstituteWildcardForArrayComponent() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(ArrayOfSiblingBound.class).getTypeParameters();
+    TypeVariable t = parameters.get(0);
+    TypeVariable u = parameters.get(1);
+    ParameterBound bound = u.getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    // A substitution can map a type variable to a wildcard, as when a supertype is instantiated by
+    // a wildcard type argument.  The bound is materialized as an array of the wildcard.
+    WildcardType wildcard = new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true);
+    ParameterBound substituted = bound.substitute(new Substitution(t, wildcard));
+    assertTrue(substituted instanceof ReferenceBound);
+    assertEquals(
+        ArrayType.ofComponentType(wildcard), ((ReferenceBound) substituted).getBoundType());
+  }
+
   @Test
   public void testConcreteArrayTypeArgument() {
     TypeVariable t =
