@@ -94,7 +94,7 @@ public class TypeInstantiator {
    * @return an instantiated version of the operation, or null
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
-    return instantiateWithin(operation, Substitution.EMPTY);
+    return instantiateWithin(operation, new Substitution());
   }
 
   /**
@@ -495,7 +495,7 @@ public class TypeInstantiator {
    * @return a substitution instantiating the given type as an existing type; null if no such type
    */
   private @Nullable Substitution selectSubstitution(ClassOrInterfaceType type) {
-    return selectSubstitution(type, matchingInputTypes(type), Substitution.EMPTY);
+    return selectSubstitution(type, matchingInputTypes(type), new Substitution());
   }
 
   /**
@@ -510,10 +510,7 @@ public class TypeInstantiator {
     Map<ReferenceType, Substitution> matches = new LinkedHashMap<>();
     for (Type inputType : inputTypes) {
       // An instantiation of a member class of a generic class, such as Outer<String>.Inner, need
-      // not be parameterized.  isInstantiationOf requires the class of the pattern, so it excludes
-      // subclasses of the pattern's class, such as Sub that extends Owner.Base<String> for a
-      // pattern such as Owner.Base<T>.  The input types are closed under supertypes, so they also
-      // contain the matching supertype.
+      // not be parameterized.
       if (inputType.isClassOrInterfaceType()
           && ((ReferenceType) inputType).isInstantiationOf(patternType)) {
         // isInstantiationOf checks each type argument separately, so it accepts
@@ -576,7 +573,7 @@ public class TypeInstantiator {
       substitution =
           paramType.isGeneric()
               ? inputType.getInstantiatingSubstitution(paramType)
-              : Substitution.EMPTY;
+              : new Substitution();
     } catch (IllegalArgumentException e) {
       // The input type gives one type variable distinct types, as Map<? extends String, ? extends
       // Integer> does for T in Map<? extends T, ? extends T>.
@@ -762,10 +759,7 @@ public class TypeInstantiator {
             if (matches.isEmpty()) {
               if (Log.isLoggingOn()) {
                 failure =
-                    "no input type instantiates "
-                        + paramType
-                        + " consistently with "
-                        + substitution;
+                    "no input type instantiates " + paramType + " consistently with " + substitution;
               }
               allMatched = false;
               break;
@@ -1641,7 +1635,7 @@ public class TypeInstantiator {
    * @see #selectSubstitution(List, Substitution)
    */
   private @Nullable Substitution selectSubstitution(List<TypeVariable> typeParameters) {
-    return selectSubstitution(typeParameters, Substitution.EMPTY);
+    return selectSubstitution(typeParameters, new Substitution());
   }
 
   /**

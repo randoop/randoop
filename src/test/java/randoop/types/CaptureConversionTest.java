@@ -395,7 +395,7 @@ public class CaptureConversionTest {
     NonParameterizedType memberType = new NonParameterizedType(Outer.Plain.class);
     memberType.enclosingType = wildcardOuter;
 
-    NonParameterizedType substituted = memberType.substitute(Substitution.EMPTY);
+    NonParameterizedType substituted = memberType.substitute(new Substitution());
     NonParameterizedType capturedType = substituted.applyCaptureConversion();
 
     assertNotSame(memberType, capturedType);

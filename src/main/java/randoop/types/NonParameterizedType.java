@@ -154,7 +154,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (!isMemberClass() || enclosingType == null) {
       return result;
     }
-    Substitution substitution = getSupertypeSubstitution();
+    Substitution substitution = getEnclosingTypeSubstitution();
     if (substitution.mapsEveryVariableToItself()) {
       return result;
     }
@@ -198,8 +198,6 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       return superclass == null ? null : forClass(superclass);
     } else {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
-      // For a member class such as Outer<String>.Sub, whose superclass is Outer<T>.Base,
-      // forSupertype substitutes the type arguments of the enclosing types.
       return supertype == null ? null : forSupertype(supertype);
     }
   }
@@ -293,11 +291,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * {@code List<T>} for a type variable {@code T}; it is assignable to such a parameterized type
    * only by unchecked conversion.
    *
-   * <p>A member class that declares no type parameters is a subtype of the same member class whose
-   * enclosing type is a supertype of its enclosing type. For example, {@code Outer<String>.Inner}
-   * is a subtype of {@code Outer<?>.Inner} and of {@code Outer<? extends CharSequence>.Inner}, and
+   * <p>A member class is a subtype of a member class of the same class whose enclosing type is a
+   * supertype of this type's enclosing type. For example, {@code Outer<String>.Inner} is a subtype
+   * of {@code Outer<? extends CharSequence>.Inner}, but not of {@code Outer<Long>.Inner}; and
    * {@code Outer<Integer>.Inner} is a subtype of {@code Outer<? extends Number>.Inner}, but not of
-   * {@code Outer<Long>.Inner} or {@code Outer<String>.Inner}.
+   * {@code Outer<String>.Inner}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
@@ -317,9 +315,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (otherClassType.isGenericForm()) {
       return true;
     }
-    // A member class that declares no type parameters, such as Outer<String>.Inner, is a subtype
-    // of the same member class of a supertype of its enclosing type, such as Outer<?>.Inner.  As in
-    // InstantiatedType.isSubtypeOfOrEqualTo, the enclosing types are of the same class, so
+    // As in InstantiatedType.isSubtypeOfOrEqualTo, the enclosing types are of the same class, so
     // subtyping between them is containment of their type arguments.  An InstantiatedType of this
     // class, such as Outer<String>.GenericInner<Integer>, is not a supertype of a rawtype.
     if (this.isRawtype()

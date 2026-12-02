@@ -160,7 +160,7 @@ public abstract class ReferenceBound extends ParameterBound {
     // bind the type variables of this bound.  The null type is a subtype of every reference type,
     // including a type variable, so array covariance makes, for example, `NullType[]` a subtype of
     // `T[]`.
-    return Subtyping.isSubtypeOrEqual(lowerType, boundType, Substitution.EMPTY);
+    return Subtyping.isSubtypeOrEqual(lowerType, boundType, new Substitution());
   }
 
   @Override
