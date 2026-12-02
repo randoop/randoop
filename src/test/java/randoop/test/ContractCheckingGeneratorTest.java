@@ -119,8 +119,8 @@ public class ContractCheckingGeneratorTest {
   }
 
   /**
-   * Tests that {@link ContractCheckingGenerator} checks the compareTo-returns-normally contract on a
-   * value whose declared type is {@code Comparable<?>}, and that the generated code casts the
+   * Tests that {@link ContractCheckingGenerator} checks the compareTo-returns-normally contract on
+   * a value whose declared type is {@code Comparable<?>}, and that the generated code casts the
    * receiver to the raw type only for such a value.
    */
   @Test
