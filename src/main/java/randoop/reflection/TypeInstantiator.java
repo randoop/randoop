@@ -937,14 +937,14 @@ public class TypeInstantiator {
    *       it is the non-generic type that {@code substitution} gives to a type variable whose
    *       bounds mention {@code X} (whether or not they mention other uninstantiated type
    *       variables), or a supertype of that type, or a non-generic type argument, possibly nested,
-   *       of that type or of a supertype of it that is an input type or a public type; see {@link
-   *       #relatedTypes(ReferenceType)}; or, if {@code X} is the upper bound of that type variable,
-   *       a non-generic supertype of that type; see {@link #nonGenericSupertypes(ReferenceType)};
-   *       or it is a type for {@code X} that the type of such a variable implies and that is an
-   *       input type or a public type; see {@link #boundWitnesses(TypeVariable, TypeVariable,
-   *       Substitution)}.
+   *       of that type or of a supertype of it; see {@link #relatedTypes(ReferenceType, boolean)};
+   *       or, if {@code X} is the upper bound of that type variable, a non-generic supertype of
+   *       that type; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for {@code
+   *       X} that the type of such a variable implies and that is an input type or a public type;
+   *       see {@link #boundWitnesses(TypeVariable, TypeVariable, Substitution)}.
    *   <li>If {@code X} is in {@code namedVariables}, the type is an input type or a public type, so
-   *       that a generated test can name it.
+   *       that a generated test can name it, and so is each supertype or type argument through
+   *       which a related type is reached.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -993,11 +993,14 @@ public class TypeInstantiator {
       // Iterable<String> or to a class that implements Iterable<String>, then String is a
       // candidate for K.  This includes a type variable whose bounds mention other uninstantiated
       // type variables too:  for `<T extends Map<K, V>, K, V>`, if T is HashMap<String, Integer>,
-      // then String is a candidate for K and Integer for V.
+      // then String is a candidate for K and Integer for V.  If the generated test does not name
+      // the type of `parameter`, then a type that the test might not be able to name is a
+      // candidate too:  in the Node example above, if Key is a private class, then Key is still a
+      // candidate for K.
       for (TypeVariable variable : mentioning) {
         ReferenceType type = substitution.get(variable);
         if (type != null && !type.isGeneric()) {
-          for (ReferenceType related : relatedTypes(type)) {
+          for (ReferenceType related : relatedTypes(type, named)) {
             if (!candidates.contains(related)) {
               candidates.add(related);
             }
@@ -1079,18 +1082,21 @@ public class TypeInstantiator {
   /**
    * Returns the given type, followed by its non-generic supertypes and the type arguments, possibly
    * nested, of it and its supertypes and of their enclosing types, if it is a class or interface
-   * type. A supertype or type argument is included only if it is not generic and is an input type
-   * or a public type (see {@link #isPublicType}), so that a generated test can name it. For
-   * example, for a public class {@code Node} that extends {@code HashMap<Key, Node>}, where {@code
-   * Key} is a public class, the result contains {@code Node}, {@code HashMap<Key, Node>}, {@code
-   * Map<Key, Node>}, and {@code Key}, among others. For {@code Outer<String>.Inner}, the result
-   * contains {@code String}.
+   * type. A supertype or type argument is included only if it is not generic and, if {@code
+   * onlyNameable} is true, only if it is an input type or a public type (see {@link #isNameable}),
+   * so that a generated test can name it. For example, for a public class {@code Node} that extends
+   * {@code HashMap<Key, Node>}, the result contains {@code Node}, {@code HashMap<Key, Node>},
+   * {@code Map<Key, Node>}, and {@code Key}, among others; but if {@code Key} is a private class
+   * and {@code onlyNameable} is true, then the result does not contain {@code Key}. For {@code
+   * Outer<String>.Inner}, the result contains {@code String}.
    *
    * @param type a non-generic reference type
+   * @param onlyNameable if true, omit each supertype and type argument that a generated test might
+   *     not be able to name
    * @return the type, its supertypes, and the type arguments of it, its supertypes, and their
    *     enclosing types, without duplicates
    */
-  private Set<ReferenceType> relatedTypes(ReferenceType type) {
+  private Set<ReferenceType> relatedTypes(ReferenceType type, boolean onlyNameable) {
     Set<ReferenceType> result = new LinkedHashSet<>();
     result.add(type);
     if (type instanceof ClassOrInterfaceType) {
@@ -1104,17 +1110,17 @@ public class TypeInstantiator {
       }
       for (ClassOrInterfaceType supertype : classType.getSupertypesInclusive()) {
         // As for a type argument, omit a supertype that a generated test might not be able to
-        // name, such as a package-private superclass of a public class.
-        if (!supertype.isGeneric() && (inputTypes.contains(supertype) || isPublicType(supertype))) {
+        // name, such as a package-private superclass of a public class, if requested.
+        if (!supertype.isGeneric() && (!onlyNameable || isNameable(supertype))) {
           result.add(supertype);
         }
-        addTypeArgumentCandidates(supertype, result);
+        addTypeArgumentCandidates(supertype, result, onlyNameable);
         // The type arguments of the enclosing types of a member class, such as String in
         // Outer<String>.Inner, are also candidates.
         for (ClassOrInterfaceType enclosing = supertype.getEnclosingMemberType();
             enclosing != null;
             enclosing = enclosing.getEnclosingMemberType()) {
-          addTypeArgumentCandidates(enclosing, result);
+          addTypeArgumentCandidates(enclosing, result, onlyNameable);
         }
       }
     }
@@ -1306,19 +1312,21 @@ public class TypeInstantiator {
    * within them and within the enclosing types of member classes among them, to the given
    * collection of candidate types, as by {@link #addCandidate}. For example, for {@code Map<String,
    * List<Integer>>}, adds {@code String}, {@code List<Integer>}, and {@code Integer}; for {@code
-   * Iterable<Outer<String>.Inner>}, adds {@code Outer<String>.Inner} and {@code String}. Omits a
-   * type argument that a generated test might not be able to name: one that is neither an input
-   * type nor a public type, as determined by {@link #isPublicType}.
+   * Iterable<Outer<String>.Inner>}, adds {@code Outer<String>.Inner} and {@code String}. If {@code
+   * onlyNameable} is true, omits a type argument that a generated test might not be able to name:
+   * one that is neither an input type nor a public type; see {@link #isNameable}.
    *
    * @param type a class or interface type
    * @param candidates a collection of candidate types; side-effected
+   * @param onlyNameable if true, omit each type argument that a generated test might not be able to
+   *     name
    */
   private void addTypeArgumentCandidates(
-      ClassOrInterfaceType type, Collection<ReferenceType> candidates) {
+      ClassOrInterfaceType type, Collection<ReferenceType> candidates, boolean onlyNameable) {
     for (TypeArgument argument : type.getTypeArguments()) {
       if (argument instanceof ReferenceArgument) {
         ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
-        if (inputTypes.contains(argumentType) || isPublicType(argumentType)) {
+        if (!onlyNameable || isNameable(argumentType)) {
           addCandidate(argumentType, candidates);
         }
         // Also add the type arguments within the argument and within its enclosing types, such as
@@ -1327,11 +1335,22 @@ public class TypeInstantiator {
           for (ClassOrInterfaceType nested = (ClassOrInterfaceType) argumentType;
               nested != null;
               nested = nested.getEnclosingType()) {
-            addTypeArgumentCandidates(nested, candidates);
+            addTypeArgumentCandidates(nested, candidates, onlyNameable);
           }
         }
       }
     }
+  }
+
+  /**
+   * Returns true if a generated test can name the given type: it is an input type or a public type
+   * (see {@link #isPublicType}).
+   *
+   * @param type a reference type
+   * @return true if {@code type} is an input type or a public type
+   */
+  private boolean isNameable(ReferenceType type) {
+    return inputTypes.contains(type) || isPublicType(type);
   }
 
   /**
