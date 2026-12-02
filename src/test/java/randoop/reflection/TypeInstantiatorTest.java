@@ -417,6 +417,39 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /** A private key class, which a generated test might not be able to name. */
+  private static class PrivateKey {}
+
+  /** A map whose keys are of a private class and whose values are of the map's own type. */
+  private static class PrivateKeyNode extends HashMap<PrivateKey, PrivateKeyNode> {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261201;
+  }
+
+  /**
+   * Tests that a non-public type argument of a supertype is a candidate for a type variable whose
+   * type a generated test does not name. In {@code <K, V extends Map<K, V>> void
+   * kOnlyInBound(List<V> list)}, {@code K} does not occur in the output type, so {@code
+   * PrivateKey}, a type argument of {@code HashMap<PrivateKey, PrivateKeyNode>}, is a candidate for
+   * it.
+   */
+  @Test
+  public void testBoundMentionsUninstantiatedVariablePrivateKey()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType nodeType = ClassOrInterfaceType.forClass(PrivateKeyNode.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(GenericClassType.forClass(List.class).instantiate(nodeType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation kOnlyInBound =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("kOnlyInBound", List.class));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(kOnlyInBound);
+      assertNotNull("no instantiation of " + kOnlyInBound, operation);
+      assertEquals(nodeType, typeArgument(operation.getInputTypes().get(0), 0));
+    }
+  }
+
   /** An enum that is not an input type in {@link #testBoundVariableFromTypeArgument}. */
   private enum Color {
     /** The only constant. */

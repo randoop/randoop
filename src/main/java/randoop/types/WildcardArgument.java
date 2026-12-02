@@ -128,6 +128,15 @@ public class WildcardArgument extends TypeArgument {
   }
 
   /**
+   * Returns the wildcard type of this wildcard argument.
+   *
+   * @return the wildcard type of this wildcard argument
+   */
+  /*package*/ WildcardType getWildcardType() {
+    return argumentType;
+  }
+
+  /**
    * Returns the type of the upper/lower bound of this wildcard argument.
    *
    * @return the type of the bound of this wildcard argument
@@ -203,14 +212,5 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public boolean isVariable() {
     return false;
-  }
-
-  /**
-   * Returns the wildcard type of this argument.
-   *
-   * @return the wildcard type of this argument
-   */
-  /*package*/ WildcardType getWildcardType() {
-    return argumentType;
   }
 }

@@ -208,11 +208,14 @@ final class Subtyping {
       return argumentsContained(supertype, otherInstantiatedType, substitution);
     }
     if (otherType instanceof NonParameterizedType
-        && otherType.isParameterized()
+        && hasNonRawOwner((NonParameterizedType) otherType)
         && type instanceof ClassOrInterfaceType) {
       // A member class that declares no type parameters, of a parameterized type, such as
       // Outer<String>.Inner.  isSubtypeOfOrEqualTo would cast it to InstantiatedType, which it is
-      // not, so compare the enclosing types here.
+      // not, so compare the enclosing types here.  This includes a member class of the generic
+      // form of a class, such as Outer<T>.Inner, whose enclosing type can be a GenericClassType;
+      // isSubtypeOfOrEqualTo would treat every Outer<...>.Inner as a subtype of it, but here, T
+      // stands for itself.
       // As in findMatchingSupertype, search the supertypes of the identity instantiation of a
       // GenericClassType, whose own supertypes are those of its raw class:  for `Child<U> extends
       // Outer<Integer>.Inner`, they would contain Outer<T>.Inner rather than Outer<Integer>.Inner.
@@ -296,6 +299,31 @@ final class Subtyping {
       return type;
     }
     return type.applyCaptureConversion();
+  }
+
+  /**
+   * Returns true if {@code type} is a member class, and some type in its chain of enclosing types
+   * is a {@link ParameterizedType}: an instantiated type, such as {@code Outer<String>} in {@code
+   * Outer<String>.Inner}, or the generic form of a class, such as {@code Outer<T>} in {@code
+   * Outer<T>.Inner}. Returns false for a member class of a raw type, such as {@code Inner} in raw
+   * {@code Outer}.
+   *
+   * @param type a class or interface type
+   * @return true if an enclosing type of {@code type} is parameterized or generic
+   */
+  private static boolean hasNonRawOwner(ClassOrInterfaceType type) {
+    ClassOrInterfaceType current = type;
+    while (current.isMemberClass()) {
+      current = current.enclosingType;
+      if (current instanceof ParameterizedType) {
+        return true;
+      }
+      if (current.isRawtype()) {
+        // The member classes of a raw type are raw (JLS section 4.8).
+        return false;
+      }
+    }
+    return false;
   }
 
   /**
@@ -529,6 +557,11 @@ final class Subtyping {
       }
       return componentType.equals(otherComponentType);
     }
+    if (type instanceof GenericClassType) {
+      // As in isSubtypeOrEqual, compare the generic form of a class as an InstantiatedType, so that
+      // both representations of it give the same result.
+      type = ((GenericClassType) type).toInstantiatedType();
+    }
     if (type instanceof InstantiatedType && lowerType instanceof ClassOrInterfaceType) {
       // As in isSubtypeOrEqual, compute the supertypes from the capture conversion.  It leaves the
       // unknowns, which are not wildcards, unchanged.
@@ -539,7 +572,7 @@ final class Subtyping {
           && argumentsCanBeContained(supertype, (ClassOrInterfaceType) type, substitution);
     }
     if (type instanceof NonParameterizedType
-        && type.isParameterized()
+        && hasNonRawOwner((NonParameterizedType) type)
         && lowerType instanceof ClassOrInterfaceType) {
       // A member class that declares no type parameters, of a parameterized type, such as
       // Outer<String>.Inner; compare the enclosing types, as in isSubtypeOrEqual.
@@ -783,7 +816,13 @@ final class Subtyping {
    * @param otherType another type
    * @return true if the types are equal, including their enclosing types
    */
+  @SuppressWarnings("ReferenceEquality") // a shortcut for a type that shares structure with itself
   /*package*/ static boolean isIdentical(ReferenceType type, ReferenceType otherType) {
+    // Without this test, a type whose type arguments are a single shared object, such as
+    // Pair<P, P> where P is Pair<Q, Q>, would be traversed once per path through it.
+    if (type == otherType) {
+      return true;
+    }
     if (!type.equals(otherType)) {
       return false;
     }
@@ -829,7 +868,11 @@ final class Subtyping {
    * @param otherArgument another type argument
    * @return true if the type arguments are equal, including their enclosing types
    */
+  @SuppressWarnings("ReferenceEquality") // a shortcut, as in isIdentical(ReferenceType, ...)
   private static boolean isIdentical(TypeArgument argument, TypeArgument otherArgument) {
+    if (argument == otherArgument) {
+      return true;
+    }
     if (!argument.equals(otherArgument)) {
       return false;
     }
