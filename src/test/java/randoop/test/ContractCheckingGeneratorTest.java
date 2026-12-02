@@ -101,8 +101,9 @@ public class ContractCheckingGeneratorTest {
   }
 
   /**
-   * Tests that the compareTo-reflexive contract is checked on a value whose declared type is {@code
-   * Comparable<?>}, and that the receiver is cast to the raw type only for such a value.
+   * Tests that {@link ContractCheckingGenerator} checks the compareTo-reflexive contract on a value
+   * whose declared type is {@code Comparable<?>}, and that the generated code casts the receiver to
+   * the raw type only for such a value.
    */
   @Test
   public void testCompareToReflexive() throws NoSuchMethodException, RandoopSpecificationError {
@@ -118,8 +119,9 @@ public class ContractCheckingGeneratorTest {
   }
 
   /**
-   * Tests that the compareTo-returns-normally contract is checked on a value whose declared type is
-   * {@code Comparable<?>}, and that the receiver is cast to the raw type only for such a value.
+   * Tests that {@link ContractCheckingGenerator} checks the compareTo-returns-normally contract on a
+   * value whose declared type is {@code Comparable<?>}, and that the generated code casts the
+   * receiver to the raw type only for such a value.
    */
   @Test
   public void testCompareToReturnsNormally()

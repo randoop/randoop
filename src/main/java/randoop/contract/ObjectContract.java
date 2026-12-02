@@ -99,7 +99,7 @@ public abstract class ObjectContract {
    * that {@link #toCodeString()} returns, with the name of {@code vars[N]} in place of each "xN". A
    * subclass overrides this method if its code depends on the declared types of the variables.
    *
-   * @param vars the variables to which this contract is applied
+   * @param vars an array of variables, one for each input of this contract
    * @return Java source code that evaluates this contract on {@code vars}
    */
   public String toCodeString(Variable... vars) {

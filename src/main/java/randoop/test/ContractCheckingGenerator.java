@@ -11,6 +11,7 @@ import randoop.NotExecuted;
 import randoop.condition.RandoopSpecificationError;
 import randoop.contract.ObjectContract;
 import randoop.main.ExceptionBehaviorClassifier;
+import randoop.main.RandoopBug;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.ReferenceValue;
 import randoop.types.ClassOrInterfaceType;
@@ -215,8 +216,9 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
           }
           Substitution subst = superType.getTypeSubstitution();
           if (subst == null) {
-            // Unreachable: capture conversion replaces every wildcard type argument.
-            return false;
+            // Capture conversion replaces every wildcard type argument of superType and of its
+            // enclosing types, so getTypeSubstitution() does not return null.
+            throw new RandoopBug("No type substitution for captured type " + superType);
           }
           if (!substitution.isConsistentWith(subst)) {
             return false;

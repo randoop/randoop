@@ -49,15 +49,17 @@ public final class ObjectContractUtils {
 
   /**
    * Returns the receiver to use in the code {@code x0.compareTo(x0)}, where {@code var} replaces
-   * "x0". The result is "x0", unless a type argument of the declared type of {@code var} is a
-   * wildcard, as in {@code Comparable<?>}. For such a type, {@code x0.compareTo(x0)} does not
-   * compile, because the parameter of compareTo has a capture type, so the result is {@code
-   * ((java.lang.Comparable) x0)}, a cast to the raw type, as {@link
-   * CompareToReflexive#evaluate(Object...)} does. The cast leads to an unchecked warning, so the
-   * result is the cast only when it is needed. The class name is qualified so that it does not
+   * "x0". The result is "x0", unless a type argument of the declared type of {@code var}, or of an
+   * enclosing type, is a wildcard, as in {@code Comparable<?>}. For such a type, {@code
+   * x0.compareTo(x0)} usually does not compile, because the parameter of compareTo has a capture
+   * type, so the result is {@code ((java.lang.Comparable) x0)}, a cast to the raw type, as {@link
+   * CompareToReflexive#evaluate(Object...)} does. The cast leads to an unchecked warning, so this
+   * method returns the cast only for a type that has a wildcard type argument. Not every such type
+   * needs the cast: for {@code Foo<?>}, where {@code Foo<T>} implements {@code Comparable<Object>},
+   * {@code x0.compareTo(x0)} compiles. This method qualifies the class name so that it does not
    * refer to a class named Comparable in the package of the generated test.
    *
-   * @param var a variable whose compareTo method contract code calls
+   * @param var a variable whose compareTo method the contract code calls
    * @return the receiver to use in the code {@code x0.compareTo(x0)}
    */
   /*package*/ static String compareToReceiver(Variable var) {
