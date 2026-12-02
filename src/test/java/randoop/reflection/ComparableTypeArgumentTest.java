@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import org.junit.After;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedClassOperation;
@@ -29,6 +30,15 @@ public class ComparableTypeArgumentTest {
 
   /** How many times to instantiate an operation, since instantiation is random. */
   private static final int TRIALS = 200;
+
+  /**
+   * Resets the random seed, which some tests of this class set and then advance, so that the random
+   * choices of a later test do not depend on which tests of this class ran before it.
+   */
+  @After
+  public void resetSeed() {
+    Randomness.setSeed(0);
+  }
 
   @Test
   public void testComparableIsFavoredForClass() throws NoSuchMethodException {

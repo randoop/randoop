@@ -6,6 +6,7 @@ import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -437,7 +438,7 @@ public class TypeInstantiator {
     if (matches.isEmpty()) {
       return null;
     }
-    return Randomness.randomSetMember(matches.values());
+    return randomSubstitution(matches.values());
   }
 
   /**
@@ -696,7 +697,7 @@ public class TypeInstantiator {
               break;
             }
             choseAmongSeveral |= matches.size() > 1;
-            substitution = substitution.extend(Randomness.randomSetMember(matches.values()));
+            substitution = substitution.extend(randomSubstitution(matches.values()));
           } else {
             typeParameters.addAll(((ReferenceType) paramType).getTypeParameters());
           }
@@ -1201,7 +1202,7 @@ public class TypeInstantiator {
     if (substitutionList.isEmpty()) {
       return null;
     }
-    return Randomness.randomMember(substitutionList);
+    return randomSubstitution(substitutionList);
   }
 
   /**
@@ -1342,9 +1343,49 @@ public class TypeInstantiator {
 
   /**
    * The probability that {@link CandidateChooser#removeRandom()} chooses among the comparable
-   * candidates, rather than among all the candidates.
+   * candidates, rather than among all the candidates, and that {@link #randomSubstitution} chooses
+   * among the substitutions that map the most type variables to comparable types.
    */
   private static final double COMPARABLE_PROBABILITY = 0.5;
+
+  /**
+   * Returns a randomly chosen element of {@code substitutions}. With probability {@link
+   * #COMPARABLE_PROBABILITY}, the choice is uniform among the substitutions that map the most type
+   * variables to comparable types (see {@link #isComparable}). Otherwise, it is uniform among all
+   * of {@code substitutions}. For example, if {@code substitutions} maps {@code K} to {@code
+   * String} in some elements and to {@code Thread} in others, then the result maps {@code K} to
+   * {@code String} more often than a uniform choice would. So this method favors comparable types
+   * as {@link CandidateChooser} does, where the type variables are instantiated together rather
+   * than one at a time.
+   *
+   * @param substitutions a non-empty collection of substitutions
+   * @return an element of {@code substitutions}
+   */
+  private static Substitution randomSubstitution(Collection<Substitution> substitutions) {
+    if (substitutions.size() > 1 && Randomness.weightedCoinFlip(COMPARABLE_PROBABILITY)) {
+      // The elements of `substitutions` that map the most type variables to comparable types.
+      List<Substitution> mostComparable = new ArrayList<>();
+      int mostComparableCount = 0;
+      for (Substitution substitution : substitutions) {
+        int comparableCount = 0;
+        for (TypeVariable variable : substitution.keySet()) {
+          ReferenceType type = substitution.get(variable);
+          if (type != null && isComparable(type)) {
+            comparableCount++;
+          }
+        }
+        if (comparableCount > mostComparableCount) {
+          mostComparableCount = comparableCount;
+          mostComparable.clear();
+        }
+        if (comparableCount == mostComparableCount) {
+          mostComparable.add(substitution);
+        }
+      }
+      return Randomness.randomMember(mostComparable);
+    }
+    return Randomness.randomMember(substitutions);
+  }
 
   /**
    * Candidate types to instantiate a type variable, from which {@link #removeRandom()} chooses and
@@ -1363,7 +1404,7 @@ public class TypeInstantiator {
     /**
      * Creates a chooser whose remaining candidates are the given candidates.
      *
-     * @param candidates the candidate types
+     * @param candidates a list of candidate types
      */
     CandidateChooser(List<ReferenceType> candidates) {
       this.comparable = new ArrayList<>();
@@ -1441,6 +1482,25 @@ public class TypeInstantiator {
    * @return true if {@code type} is a subtype of {@code Comparable<? super type>}
    */
   /*package-private*/ static boolean isComparable(ReferenceType type) {
+    return isComparableCache.computeIfAbsent(type, TypeInstantiator::computeIsComparable);
+  }
+
+  /**
+   * A map from each type that {@link #isComparable} has examined to its result. {@link
+   * #isComparable} examines each candidate type of a type variable each time {@link
+   * CandidateChooser} or {@link #randomSubstitution} chooses among candidates, and the candidate
+   * types are input types, so most calls are for types that an earlier call has examined.
+   */
+  private static final Map<ReferenceType, Boolean> isComparableCache = new HashMap<>();
+
+  /**
+   * Returns true if values of the given type can be compared to one another. This is {@link
+   * #isComparable}, without the cache.
+   *
+   * @param type a type
+   * @return true if {@code type} is a subtype of {@code Comparable<? super type>}
+   */
+  private static boolean computeIsComparable(ReferenceType type) {
     if (!(type instanceof ClassOrInterfaceType)) {
       return false;
     }
