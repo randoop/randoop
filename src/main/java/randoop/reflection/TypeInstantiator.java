@@ -717,9 +717,17 @@ public class TypeInstantiator {
                 matches.putIfAbsent(entry.getKey(), entry.getValue());
               }
             }
+            // Discard each input type whose substitution maps a type variable to a different type
+            // than `substitution` does, so that extending `substitution` cannot fail.
+            Substitution instantiatedSoFar = substitution;
+            matches.values().removeIf(subst -> !instantiatedSoFar.isConsistentWith(subst));
             if (matches.isEmpty()) {
               if (Log.isLoggingOn()) {
-                failure = "no input type instantiates " + paramType;
+                failure =
+                    "no input type instantiates "
+                        + paramType
+                        + " consistently with "
+                        + substitution;
               }
               allMatched = false;
               break;
