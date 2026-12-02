@@ -280,6 +280,41 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     return isMemberClass() ? enclosingType.substitute(substitution) : enclosingType;
   }
 
+  /**
+   * Returns the substitution that maps the type parameters of the classes that enclose this member
+   * class to the type arguments of the enclosing types of this type. For example, for {@code
+   * Outer<Integer>.Inner<String>}, where {@code Outer} declares type parameter {@code T}, the
+   * result maps {@code T} to {@code Integer}. For {@code Outer<? extends Number>.Inner}, the result
+   * maps {@code T} to the wildcard {@code ? extends Number}. The result is empty if this type is
+   * not a member class.
+   *
+   * <p>Applying the result to a supertype that {@code Class.getGenericSuperclass()} or {@code
+   * Class.getGenericInterfaces()} returns for this type's class, with {@link
+   * GenericClassType#substituteIntoSupertype}, instantiates the uses of those type parameters in
+   * the supertype, including in its enclosing type.
+   *
+   * @return the substitution for the type parameters of the classes that enclose this type's class
+   */
+  /*package*/ final Substitution getEnclosingTypeSubstitution() {
+    if (!isMemberClass()) {
+      return new Substitution();
+    }
+    return enclosingType.getTypeArgumentSubstitution();
+  }
+
+  /**
+   * Returns the substitution that maps the type parameters of this type's class, and of the classes
+   * that enclose it, to the type arguments of this type and of its enclosing types. For example,
+   * for {@code Outer<Integer>.Inner<String>}, where {@code Outer} declares type parameter {@code T}
+   * and {@code Inner} declares type parameter {@code I}, the result maps {@code T} to {@code
+   * Integer} and {@code I} to {@code String}.
+   *
+   * @return the substitution for the type parameters of this type's class and its enclosing classes
+   */
+  /*package*/ Substitution getTypeArgumentSubstitution() {
+    return getEnclosingTypeSubstitution();
+  }
+
   @Override
   public abstract ClassOrInterfaceType applyCaptureConversion();
 
@@ -414,14 +449,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (goalType.isInterface()) {
       List<ClassOrInterfaceType> interfaces =
           genericThis != null
-              ? genericThis.getInterfaces(Substitution.EMPTY)
+              ? genericThis.getInterfaces(new Substitution())
               : this.getInterfaces();
       for (ClassOrInterfaceType interfaceType : interfaces) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
           if (interfaceType.isParameterized()) {
             InstantiatedType type = (InstantiatedType) interfaceType;
-            if (type.runtimeClassIs(goalType.getRuntimeClass())
-                && type.isInstantiationOf(goalType)) {
+            if (type.isInstantiationOf(goalType)) {
               return (InstantiatedType) interfaceType;
             }
             InstantiatedType result = type.getMatchingSupertype(goalType);
@@ -436,15 +470,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
 
     ClassOrInterfaceType superclass =
-        genericThis != null ? genericThis.getSuperclass(Substitution.EMPTY) : this.getSuperclass();
+        genericThis != null ? genericThis.getSuperclass(new Substitution()) : this.getSuperclass();
     if (superclass != null
         && !superclass.isObject()
         && goalType.getRuntimeClass().isAssignableFrom(superclass.getRuntimeClass())) {
 
-      // isInstantiationOf can be true for a member class of another class, if the enclosing types
-      // match, so also check the class.
-      if (superclass.runtimeClassIs(goalType.getRuntimeClass())
-          && superclass.isInstantiationOf(goalType)) {
+      if (superclass.isInstantiationOf(goalType)) {
         return (InstantiatedType) superclass;
       }
 
@@ -501,7 +532,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return null;
     }
 
-    Substitution substitution = Substitution.EMPTY;
+    Substitution substitution = new Substitution();
     // For a member class such as Outer<String>.Inner and a member class goal type such as
     // Outer<E>.Inner, the enclosing type of the matching type instantiates the enclosing type of
     // the goal type.  If this type's class is a strict subclass of the goal type's class, such as
@@ -558,7 +589,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // As in getMatchingSupertype, use the superclass with its type arguments.
       t =
           t instanceof GenericClassType
-              ? ((GenericClassType) t).getSuperclass(Substitution.EMPTY)
+              ? ((GenericClassType) t).getSuperclass(new Substitution())
               : t.getSuperclass();
     }
     return null;
@@ -969,46 +1000,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return enclosingType.getTypeParameters();
     }
     return new ArrayList<>(0);
-  }
-
-  /**
-   * Returns the substitution that maps the type parameters of this type's class, and of the classes
-   * that enclose it as a member class, to the corresponding type arguments of this type. For
-   * example, for {@code Outer<String>.Inner<Integer>}, where {@code Inner<U>} is a member class of
-   * {@code Outer<T>}, the result maps {@code T} to {@code String} and {@code U} to {@code Integer}.
-   * The result omits the type parameters of a generic form, such as {@code Outer<T>}. A wildcard
-   * type argument is mapped as in {@link InstantiatedType#getReferenceArguments()}.
-   *
-   * @return the substitution that maps the type parameters of this type's class and of its
-   *     enclosing classes to the type arguments of this type
-   */
-  /*package*/ Substitution getReferenceArgumentSubstitution() {
-    if (this.isMemberClass()) {
-      return enclosingType.getReferenceArgumentSubstitution();
-    }
-    return Substitution.EMPTY;
-  }
-
-  /**
-   * Returns the substitution to apply to the declared supertypes of this type's class. It is like
-   * {@link #getReferenceArgumentSubstitution()}: it maps the type parameters of this type's class
-   * and of the classes that enclose it to the type arguments of this type and of its enclosing
-   * types. For example, for {@code Outer<Integer>.Inner}, where {@code Inner} is a member class of
-   * {@code Outer<T>}, the result maps {@code T} to {@code Integer}. For {@code Outer<? extends
-   * Number>.Inner}, the result maps {@code T} to the wildcard {@code ? extends Number}.
-   *
-   * <p>Applying the result to a supertype that {@code Class.getGenericSuperclass()} or {@code
-   * Class.getGenericInterfaces()} returns for this type's class, with {@link
-   * GenericClassType#substituteIntoSupertype}, instantiates the uses of those type parameters in
-   * the supertype, including in its enclosing type.
-   *
-   * @return the substitution to apply to the declared supertypes of this type's class
-   */
-  /*package*/ Substitution getSupertypeSubstitution() {
-    if (this.isMemberClass()) {
-      return enclosingType.getReferenceArgumentSubstitution();
-    }
-    return Substitution.EMPTY;
   }
 
   @Override

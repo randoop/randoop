@@ -668,7 +668,7 @@ public class TypeInstantiatorTest {
     // Only T and U enter the joint enumeration:  every substitution has the same types for the
     // independent variables, and a distinct pair of types for T and U.
     List<Substitution> substitutions =
-        instantiator.extendingSubstitutions(parameters, Substitution.EMPTY);
+        instantiator.extendingSubstitutions(parameters, new Substitution());
     assertFalse("no substitution found", substitutions.isEmpty());
     Substitution first = substitutions.get(0);
     Set<List<ReferenceType>> relatedTypes = new HashSet<>();
@@ -1828,7 +1828,7 @@ public class TypeInstantiatorTest {
     // The capture variable is the only type parameter.
     assertEquals(
         Collections.emptyList(),
-        instantiator.extendingSubstitutions(captureVariables, Substitution.EMPTY));
+        instantiator.extendingSubstitutions(captureVariables, new Substitution()));
 
     // A type variable with candidates precedes the capture variable.
     List<TypeVariable> typeParameters =
@@ -1836,7 +1836,7 @@ public class TypeInstantiatorTest {
     typeParameters.addAll(captureVariables);
     assertEquals(
         Collections.emptyList(),
-        instantiator.extendingSubstitutions(typeParameters, Substitution.EMPTY));
+        instantiator.extendingSubstitutions(typeParameters, new Substitution()));
   }
 
   /**

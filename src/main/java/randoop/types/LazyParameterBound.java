@@ -256,7 +256,7 @@ class LazyParameterBound extends ParameterBound {
     if (type instanceof InstantiatedType) {
       List<TypeArgument> arguments = type.getTypeArguments();
       List<TypeVariable> parameters =
-          ((InstantiatedType) type).getGenericClassType().getDeclaredTypeParameters();
+          ((InstantiatedType) type).getGenericClassType().directTypeParameters();
       if (arguments.size() != parameters.size()) {
         return false;
       }
