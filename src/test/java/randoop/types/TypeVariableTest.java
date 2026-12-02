@@ -2552,6 +2552,49 @@ public class TypeVariableTest {
   }
 
   /**
+   * A generic interface that is comparable to its {@code CharSequence}-bounded wildcard
+   * parameterizations, so that {@code Carrier<? extends CharSequence>} is comparable to itself.
+   * Neither {@code Carrier<String>} nor its widening {@code Carrier<?>} is comparable to itself.
+   *
+   * @param <X> a type parameter
+   */
+  interface Carrier<X> extends Comparable<Carrier<? extends CharSequence>> {}
+
+  /**
+   * A class whose only supertype that is comparable to itself is {@code Carrier<? extends
+   * CharSequence>}.
+   */
+  abstract static class StringCarrier implements Carrier<String> {}
+
+  /** A field of type {@code Carrier<?>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  Carrier<?> unboundedCarrierField;
+
+  /** A field of type {@code Carrier<? extends CharSequence>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  Carrier<? extends CharSequence> charSequenceCarrierField;
+
+  /**
+   * A wildcard-parameterized supertype of a type that a supertype of the type implies can
+   * instantiate a type variable that is a bound, even if widening the type to {@code C<?>} does
+   * not.
+   */
+  @Test
+  public void testVariableBoundIsWildcardSupertype() throws NoSuchFieldException {
+    TypeVariable k = typeParameter(BoundedBySelfComparable.class, 0);
+    TypeVariable v = typeParameter(BoundedBySelfComparable.class, 1);
+    ReferenceType stringCarrier = ClassOrInterfaceType.forClass(StringCarrier.class);
+    // K cannot be StringCarrier, Carrier<String>, or Carrier<?>, but it can be
+    // Carrier<? extends CharSequence>, a supertype of StringCarrier.
+    assertFalse(k.canBeInstantiatedBy(stringCarrier));
+    assertFalse(k.canBeInstantiatedBy(ownFieldType("unboundedCarrierField")));
+    assertTrue(k.canBeInstantiatedBy(ownFieldType("charSequenceCarrierField")));
+    assertTrue(v.canBeInstantiatedBy(stringCarrier));
+    assertTrue(new EagerReferenceBound(k).isUpperBound(stringCarrier, new Substitution()));
+    assertTrue(new LazyReferenceBound(k).isUpperBound(stringCarrier, new Substitution()));
+  }
+
+  /**
    * A generic class that is comparable to any instantiation of itself.
    *
    * @param <X> a type parameter
@@ -2703,6 +2746,37 @@ public class TypeVariableTest {
             Type.forType(
                 TypeVariableTest.class.getDeclaredField("wildcardSubArrayField").getGenericType());
     assertFalse(u.canBeSupertypeOf(wildcardSubArray, new Substitution()));
+  }
+
+  /**
+   * A generic class whose superclass has an array of its type parameter as type argument, and that
+   * is comparable to an unrelated class.
+   *
+   * @param <T> a type parameter
+   */
+  abstract static class ComparableArrayArgumentSub<T> extends ArrayArgumentBase<T[]>
+      implements Comparable<String> {}
+
+  /** A field whose type has a wildcard argument. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  ComparableArrayArgumentSub<?> comparableWildcardSubField;
+
+  /**
+   * A type argument of a supertype that is unrelated to the given type is not a witness, and
+   * checking it does not compute the supertypes of a type with a wildcard argument, which would
+   * create an array type of a wildcard.
+   */
+  @Test
+  public void testUnrelatedWitnessOfWildcardType() throws NoSuchFieldException {
+    // T extends Comparable<T>
+    TypeVariable t = typeParameter(SelfComparableBound.class, 0);
+    ReferenceType wildcardSub =
+        (ReferenceType)
+            Type.forType(
+                TypeVariableTest.class
+                    .getDeclaredField("comparableWildcardSubField")
+                    .getGenericType());
+    assertFalse(t.canBeSupertypeOf(wildcardSub, new Substitution()));
   }
 
   /**
