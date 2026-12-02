@@ -209,7 +209,7 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
           }
           Substitution subst = superType.getTypeSubstitution();
           if (subst == null) {
-            // The matching supertype has a wildcard argument, or its enclosing type does.
+            // The matching supertype has a wildcard argument.
             return false;
           }
           if (!substitution.isConsistentWith(subst)) {
