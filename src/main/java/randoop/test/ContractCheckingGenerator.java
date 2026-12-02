@@ -194,7 +194,7 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
       return false;
     }
 
-    Substitution substitution = Substitution.EMPTY;
+    Substitution substitution = new Substitution();
     int i = 0;
     while (i < inputTypes.size()) {
       Type inputType = inputTypes.get(i);
@@ -207,15 +207,9 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
           if (superType == null) {
             return false;
           }
-          if (superType.hasWildcardArgument()) {
-            // A type argument of the supertype, or of an enclosing type, is a wildcard.  As when
-            // passing such a value to a generic method, apply capture conversion so that the type
-            // parameters are bound to capture variables.
-            superType = superType.applyCaptureConversion();
-          }
           Substitution subst = superType.getTypeSubstitution();
           if (subst == null) {
-            // Unreachable: capture conversion replaces every wildcard type argument.
+            // A type argument of the supertype, or of an enclosing type, is a wildcard.
             return false;
           }
           if (!substitution.isConsistentWith(subst)) {

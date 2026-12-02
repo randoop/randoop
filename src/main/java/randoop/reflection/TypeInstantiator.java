@@ -93,7 +93,7 @@ public class TypeInstantiator {
    * @return an instantiated version of the operation, or null
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
-    return instantiateInContext(operation, Substitution.EMPTY);
+    return instantiateInContext(operation, new Substitution());
   }
 
   /**
@@ -452,13 +452,8 @@ public class TypeInstantiator {
     Map<ReferenceType, Substitution> matches = new LinkedHashMap<>();
     for (Type inputType : inputTypes) {
       // An instantiation of a member class of a generic class, such as Outer<String>.Inner, need
-      // not be parameterized.  For a member class, isInstantiationOf compares only the enclosing
-      // types, so it is true for an unrelated member class such as Outer<String>.Other.  The
-      // runtime class check excludes such types.  It also excludes subclasses of the pattern's
-      // class, such as Sub that extends Owner.Base<String> for a pattern such as Owner.Base<T>.
-      // The input types are closed under supertypes, so they also contain the matching supertype.
+      // not be parameterized.
       if (inputType.isClassOrInterfaceType()
-          && inputType.runtimeClassIs(patternType.getRuntimeClass())
           && ((ReferenceType) inputType).isInstantiationOf(patternType)) {
         // isInstantiationOf checks each type argument separately, so it accepts
         // Map<String, Integer> for Map<X, X>, which has no instantiating substitution.
@@ -520,7 +515,7 @@ public class TypeInstantiator {
       substitution =
           paramType.isGeneric()
               ? inputType.getInstantiatingSubstitution(paramType)
-              : Substitution.EMPTY;
+              : new Substitution();
     } catch (IllegalArgumentException e) {
       // The input type gives one type variable distinct types, as Map<? extends String, ? extends
       // Integer> does for T in Map<? extends T, ? extends T>.
@@ -693,30 +688,20 @@ public class TypeInstantiator {
                 matches.putIfAbsent(entry.getKey(), entry.getValue());
               }
             }
+            // Discard each input type whose substitution maps a type variable to a different type
+            // than `substitution` does, so that extending `substitution` cannot fail.
+            Substitution instantiatedSoFar = substitution;
+            matches.values().removeIf(subst -> !instantiatedSoFar.isConsistentWith(subst));
             if (matches.isEmpty()) {
               if (Log.isLoggingOn()) {
-                failure = "no input type instantiates " + paramType;
+                failure =
+                    "no input type instantiates " + paramType + " consistently with " + substitution;
               }
               allMatched = false;
               break;
             }
             choseAmongSeveral |= matches.size() > 1;
-            Map.Entry<ReferenceType, Substitution> selected =
-                Randomness.randomSetMember(matches.entrySet());
-            ReferenceType selectedType = selected.getKey();
-            Substitution subst = selected.getValue();
-            // The selected type need not be consistent with the type variables instantiated for
-            // earlier parameters, as for an enclosing type:  for parameters List<U> and
-            // Outer<U>.Inner, U might already be String while the selected type is
-            // Outer<Integer>.Inner.
-            if (!substitution.isConsistentWith(subst)) {
-              if (Log.isLoggingOn()) {
-                failure = selectedType + " is inconsistent with " + substitution;
-              }
-              allMatched = false;
-              break;
-            }
-            substitution = substitution.extend(subst);
+            substitution = substitution.extend(Randomness.randomSetMember(matches.values()));
           } else {
             typeParameters.addAll(((ReferenceType) paramType).getTypeParameters());
           }
@@ -1205,7 +1190,7 @@ public class TypeInstantiator {
    * @see #selectSubstitution(List, Substitution)
    */
   private @Nullable Substitution selectSubstitution(List<TypeVariable> typeParameters) {
-    Substitution substitution = Substitution.EMPTY;
+    Substitution substitution = new Substitution();
     return selectSubstitution(typeParameters, substitution);
   }
 
