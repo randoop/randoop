@@ -259,26 +259,23 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
-   * Creates the type substitution of the type arguments of this type for the type variables of the
-   * instantiated class, if the type arguments are reference types. If any type argument is a
-   * wildcard, then null is returned.
+   * Returns the substitution that maps each type parameter of the generic class to the
+   * corresponding type argument of this type. If the generic class is a member class, the
+   * substitution also maps each type parameter of each enclosing class to the corresponding type
+   * argument of the enclosing type. For example, for {@code Outer<String>.Inner<Integer>}, where
+   * {@code Inner<U>} is a member class of {@code Outer<T>}, the result maps {@code T} to {@code
+   * String} and {@code U} to {@code Integer}. Returns null if any of those type arguments is a
+   * wildcard.
    *
-   * @return the type substitution of the type arguments of this class for the type variables of the
-   *     instantiated type
+   * @return the substitution from the type parameters of the generic class and of its enclosing
+   *     classes to the type arguments of this type and of its enclosing types, or null if any of
+   *     those type arguments is a wildcard
    */
   public @Nullable Substitution getTypeSubstitution() {
-    List<TypeArgument> typeArgs = this.getTypeArguments();
-    List<ReferenceType> arguments = new ArrayList<>(typeArgs.size());
-    for (TypeArgument arg : typeArgs) {
-      if (!arg.isWildcard()) {
-        arguments.add(((ReferenceArgument) arg).getReferenceType());
-      }
+    if (hasWildcardArgument()) {
+      return null;
     }
-    Substitution substitution = null;
-    if (arguments.size() == this.getTypeArguments().size()) {
-      substitution = new Substitution(genericType.directTypeParameters(), arguments);
-    }
-    return substitution;
+    return getTypeArgumentSubstitution();
   }
 
   @Override
