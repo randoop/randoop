@@ -206,22 +206,6 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * A generic subclass of {@code Outer<String>.GenericInner<Integer>}.
-   *
-   * @param <X> the type parameter
-   */
-  static class GenericInnerSubclass<X> extends Outer<String>.GenericInner<Integer> {
-    /**
-     * Creates a GenericInnerSubclass.
-     *
-     * @param outer the enclosing instance of the superclass
-     */
-    GenericInnerSubclass(Outer<String> outer) {
-      outer.super();
-    }
-  }
-
-  /**
    * A generic subclass of {@code Outer<Integer>.GenericInner<String>}.
    *
    * @param <X> the type parameter
@@ -413,7 +397,7 @@ public class ClassOrInterfaceTypeTest {
 
     abstract Holder<List<? extends Number>> holderOfWildcardList();
 
-    abstract Outer<String>.GenericInner<?> stringOuterWildcardGenericInner();
+    abstract Outer<Integer>.GenericInner<?> integerOuterWildcardGenericInner();
 
     abstract Outer<Long>.GenericInner<?> longOuterWildcardGenericInner();
 
@@ -779,15 +763,15 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * Tests that a generic class is a subtype of a member class with a wildcard only if the enclosing
-   * types match. {@code GenericInnerSubclass<X>} extends {@code
-   * Outer<String>.GenericInner<Integer>}, so it is a subtype of {@code
-   * Outer<String>.GenericInner<?>} but not of {@code Outer<Long>.GenericInner<?>}.
+   * types match. {@code GenericInnerGenericSubclass<X>} extends {@code
+   * Outer<Integer>.GenericInner<String>}, so it is a subtype of {@code
+   * Outer<Integer>.GenericInner<?>} but not of {@code Outer<Long>.GenericInner<?>}.
    */
   @Test
   public void genericSubclassOfMemberClassWithWildcardTest() throws NoSuchMethodException {
-    ClassOrInterfaceType sub = ClassOrInterfaceType.forClass(GenericInnerSubclass.class);
+    ClassOrInterfaceType sub = ClassOrInterfaceType.forClass(GenericInnerGenericSubclass.class);
     assertTrue(
-        sub.isSubtypeOfOrEqualTo(wildcardHolderReturnType("stringOuterWildcardGenericInner")));
+        sub.isSubtypeOfOrEqualTo(wildcardHolderReturnType("integerOuterWildcardGenericInner")));
     assertFalse(
         sub.isSubtypeOfOrEqualTo(wildcardHolderReturnType("longOuterWildcardGenericInner")));
   }
