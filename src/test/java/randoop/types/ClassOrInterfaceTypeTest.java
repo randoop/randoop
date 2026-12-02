@@ -1113,7 +1113,7 @@ public class ClassOrInterfaceTypeTest {
     assertNull(stringInteger.getInstantiatingSubstitution(wildcardOwner));
   }
 
-  /** Methods whose return types {@link #memberOfWildcardTypeHasWildcardTest} uses. */
+  /** Methods whose return types the tests use. */
   @SuppressWarnings("unused")
   abstract static class WildcardHolder {
     abstract Outer<?> wildcardOuter();
@@ -1129,6 +1129,10 @@ public class ClassOrInterfaceTypeTest {
     abstract Holder<List<? extends Number>> holderOfWildcardList();
 
     abstract Collection<? extends CharSequence> collectionOfExtendsCharSequence();
+
+    abstract Outer<Integer>.GenericInner<?> integerOuterWildcardGenericInner();
+
+    abstract Outer<Long>.GenericInner<?> longOuterWildcardGenericInner();
 
     abstract Holder<? extends Number[]> holderOfWildcardArray();
 
@@ -2424,6 +2428,21 @@ public class ClassOrInterfaceTypeTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> numberInner.instantiate(Arrays.asList(integerType, JavaTypes.STRING_TYPE)));
+  }
+
+  /**
+   * Tests that a generic class is a subtype of a member class with a wildcard only if the enclosing
+   * types match. {@code GenericInnerGenericSubclass<X>} extends {@code
+   * Outer<Integer>.GenericInner<String>}, so it is a subtype of {@code
+   * Outer<Integer>.GenericInner<?>} but not of {@code Outer<Long>.GenericInner<?>}.
+   */
+  @Test
+  public void genericSubclassOfMemberClassWithWildcardTest() throws NoSuchMethodException {
+    ClassOrInterfaceType sub = ClassOrInterfaceType.forClass(GenericInnerGenericSubclass.class);
+    assertTrue(
+        sub.isSubtypeOfOrEqualTo(wildcardHolderReturnType("integerOuterWildcardGenericInner")));
+    assertFalse(
+        sub.isSubtypeOfOrEqualTo(wildcardHolderReturnType("longOuterWildcardGenericInner")));
   }
 
   /** Tests that a member class has a wildcard if its enclosing type does. */
