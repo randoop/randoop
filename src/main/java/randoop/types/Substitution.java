@@ -37,12 +37,6 @@ public class Substitution {
   private final Map<Type, ReferenceType> rawMap;
 
   /**
-   * The keys of {@link #map} that it maps to themselves: that is, to the object that is the key,
-   * not to a copy of it with other bounds. Used by {@link #mapsToItself}.
-   */
-  private final Set<TypeVariable> selfMappedKeys;
-
-  /**
    * The type variables that occur in a type that this substitution maps a different type variable
    * to, and those in {@link #fixedVariables}; null if not yet computed, or if they can change
    * because they include a capture variable whose bounds are incomplete (see {@link
@@ -57,6 +51,12 @@ public class Substitution {
    * #getInstantiatedDeclarations()} instead of reading this field.
    */
   private @Nullable Set<GenericDeclaration> instantiatedDeclarations = null;
+
+  /**
+   * The keys of {@link #map} that it maps to themselves: that is, to the object that is the key,
+   * not to a copy of it with other bounds. Used by {@link #mapsToItself}.
+   */
+  private final Set<TypeVariable> selfMappedKeys;
 
   /**
    * Type variables that stand for themselves, in addition to those that occur in a replacement. Set
@@ -718,12 +718,12 @@ public class Substitution {
     // entry pair `typeParameter` with `type`, as given.
     map.remove(typeParameter);
     map.put(typeParameter, type);
+    replacementVariables = null;
+    instantiatedDeclarations = null;
     selfMappedKeys.remove(typeParameter);
     if (randoop.types.Type.sameType(typeParameter, type)) {
       selfMappedKeys.add(typeParameter);
     }
-    replacementVariables = null;
-    instantiatedDeclarations = null;
     if (typeParameter instanceof ExplicitTypeVariable) {
       rawMap.put(((ExplicitTypeVariable) typeParameter).getReflectionTypeVariable(), type);
     }
