@@ -548,15 +548,16 @@ public abstract class TypeVariable extends ParameterType {
    * of it, if it is within the upper bound of this variable; and, if this variable is a type
    * parameter, {@code otherType} itself, each type in the upper bound of this variable, with the
    * substitution applied, that is a supertype of {@code otherType} and has no type variables, such
-   * as {@code Tag<?>} for {@code Tag<Integer>}, each of the strict supertypes of {@code otherType}
-   * that {@link #strictSupertypes(ReferenceType)} returns, such as {@code Object}, and the
-   * supertypes of {@code otherType} that its supertypes imply for this variable, as determined by
-   * {@link #upperBoundWitnesses(ReferenceType)}. A capture variable stands for a particular type,
-   * which is known only to be a supertype of its lower bound. For example, for {@code <T extends
-   * Comparable<T>, V extends T>}, {@code java.sql.Date} can instantiate {@code V}, because {@code
-   * java.util.Date} can instantiate {@code T}; and for {@code <K extends Comparable<K>, V extends
-   * K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<? extends CharSequence>>}, then a
-   * class that implements {@code Carrier<String>} can instantiate {@code V}, because {@code
+   * as {@code Tag<?>} for {@code Tag<Integer>}, and each of the strict supertypes of {@code
+   * otherType} that {@link #strictSupertypes(ReferenceType)} returns, such as {@code Object}. A
+   * capture variable stands for a particular type, which is known only to be a supertype of its
+   * lower bound. For example, for {@code <T extends Comparable<T>, V extends T>}, {@code
+   * java.sql.Date} can instantiate {@code V}, because {@code java.util.Date} can instantiate {@code
+   * T}. If this variable is a type parameter, the instantiations also include the supertypes of
+   * {@code otherType} that its supertypes imply for this variable, as determined by {@link
+   * #upperBoundWitnesses(ReferenceType)}. For example, for {@code <K extends Comparable<K>, V
+   * extends K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<? extends CharSequence>>},
+   * then a class that implements {@code Carrier<String>} can instantiate {@code V}, because {@code
    * Carrier<? extends CharSequence>} can instantiate {@code K}. Each instantiation other than the
    * lower bound is checked as by {@link #canBeInstantiatedBy(ReferenceType, Substitution)}.
    *

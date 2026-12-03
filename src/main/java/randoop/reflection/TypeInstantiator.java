@@ -546,14 +546,8 @@ public class TypeInstantiator {
     Map<ReferenceType, Substitution> matches = new LinkedHashMap<>();
     for (Type inputType : inputTypes) {
       // An instantiation of a member class of a generic class, such as Outer<String>.Inner, need
-      // not be parameterized.  For a member class, isInstantiationOf compares only the enclosing
-      // types, so it is true for an unrelated member class such as Outer<String>.Other.  The
-      // runtime class check excludes such types.  It also excludes subclasses of the pattern's
-      // class, such as Sub that extends Owner.Base<String> for a pattern such as Owner.Base<T>, and
-      // a class Holder.RawChild that extends the raw type of Holder.Box<T>.  The input types are
-      // closed under supertypes, so they also contain the matching supertype, if any.
+      // not be parameterized.
       if (inputType.isClassOrInterfaceType()
-          && inputType.runtimeClassIs(patternType.getRuntimeClass())
           && ((ReferenceType) inputType).isInstantiationOf(patternType)) {
         // isInstantiationOf checks each type argument separately, so it accepts
         // Map<String, Integer> for Map<X, X>, which has no instantiating substitution.

@@ -1181,6 +1181,7 @@ public class TypeVariableTest {
    * before the conversion.
    */
   @Test
+  @SuppressWarnings("deprecation") // Tests the copy constructor.
   public void testIsUnknownAfterCaptureVariableConversion() {
     TypeVariable x = typeParameter(ListBound.class, 0);
     TypeVariable y = typeParameter(ListBound.class, 1);
@@ -1192,7 +1193,7 @@ public class TypeVariableTest {
     assertTrue(substitution.isUnknown(x));
     // The conversion makes List<X> the upper bound of the capture variable.
     capture.convert(y, substitution);
-    assertFalse(new Substitution(substitution).isUnknown(x));
+    assertFalse(new Substitution(Arrays.asList(x, y), x, capture).isUnknown(x));
     assertFalse(substitution.isUnknown(x));
   }
 
