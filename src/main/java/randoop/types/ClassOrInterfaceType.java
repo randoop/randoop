@@ -452,8 +452,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
           // parameterized but is not an InstantiatedType.
           if (interfaceType instanceof InstantiatedType) {
             InstantiatedType type = (InstantiatedType) interfaceType;
-            if (type.runtimeClassIs(goalType.getRuntimeClass())
-                && type.isInstantiationOf(goalType)) {
+            if (type.isInstantiationOf(goalType)) {
               return (InstantiatedType) interfaceType;
             }
             InstantiatedType result = type.getMatchingSupertype(goalType);
@@ -473,12 +472,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         && !superclass.isObject()
         && goalType.getRuntimeClass().isAssignableFrom(superclass.getRuntimeClass())) {
 
-      // isInstantiationOf can be true for a member class of another class, if the enclosing types
-      // match, so also check the class.  It can also be true for a raw nested class, whose
-      // enclosing type matches; a raw type is not a parameterized match.
-      if (superclass instanceof InstantiatedType
-          && superclass.runtimeClassIs(goalType.getRuntimeClass())
-          && superclass.isInstantiationOf(goalType)) {
+      // isInstantiationOf can be true for a raw nested class, whose enclosing type matches; a raw
+      // type is not a parameterized match.
+      if (superclass instanceof InstantiatedType && superclass.isInstantiationOf(goalType)) {
         return (InstantiatedType) superclass;
       }
 
