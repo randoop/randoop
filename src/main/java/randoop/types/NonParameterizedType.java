@@ -157,7 +157,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (!isMemberClass() || enclosingType.isGenericForm()) {
       return null;
     }
-    Substitution result = new Substitution();
+    Substitution result = Substitution.EMPTY;
     // A type parameter can be mapped to a wildcard.  Substituting the wildcard directly would put
     // it where it does not belong, as in Holder<List<? extends Number>> for a class that implements
     // Holder<List<T>>, or would fail, as for one that implements Holder<T[]>; so

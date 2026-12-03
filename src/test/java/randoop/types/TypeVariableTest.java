@@ -168,9 +168,9 @@ public class TypeVariableTest {
     ParameterBound bound = new LazyReferenceBound(capture);
     // String is the lower bound of the capture of `? super String`.
     assertTrue(
-        new EagerReferenceBound(JavaTypes.STRING_TYPE).isLowerBound(bound, new Substitution()));
+        new EagerReferenceBound(JavaTypes.STRING_TYPE).isLowerBound(bound, Substitution.EMPTY));
     assertFalse(
-        new EagerReferenceBound(JavaTypes.OBJECT_TYPE).isLowerBound(bound, new Substitution()));
+        new EagerReferenceBound(JavaTypes.OBJECT_TYPE).isLowerBound(bound, Substitution.EMPTY));
   }
 
   @Test
@@ -180,10 +180,10 @@ public class TypeVariableTest {
     // The supplied bound is compared, not the receiver.
     assertFalse(
         numberBound.isUpperBound(
-            new EagerReferenceBound(JavaTypes.OBJECT_TYPE), new Substitution()));
+            new EagerReferenceBound(JavaTypes.OBJECT_TYPE), Substitution.EMPTY));
     assertTrue(
         numberBound.isUpperBound(
-            new EagerReferenceBound(JavaTypes.INT_TYPE.toBoxedPrimitive()), new Substitution()));
+            new EagerReferenceBound(JavaTypes.INT_TYPE.toBoxedPrimitive()), Substitution.EMPTY));
   }
 
   @Test
@@ -291,7 +291,7 @@ public class TypeVariableTest {
     assertTrue(otherCapture.isInstantiationOf(capture));
     // A lazy bound U also has U as a lower bound.
     ParameterBound lazyU = new LazyReferenceBound(typeParameter(SuperWildcardField.class, 0));
-    assertTrue(lazyU.isLowerBound(lazyU, new Substitution()));
+    assertTrue(lazyU.isLowerBound(lazyU, Substitution.EMPTY));
   }
 
   @Test
@@ -595,12 +595,12 @@ public class TypeVariableTest {
                 new WildcardType(
                     new EagerReferenceBound(ClassOrInterfaceType.forClass(Number.class)), false)));
     ArrayType stringArray = ArrayType.ofComponentType(JavaTypes.STRING_TYPE);
-    assertFalse(superNumber.canBeSupertypeOf(stringArray, new Substitution()));
-    assertFalse(superNumber.canBeSupertypeOf(JavaTypes.STRING_TYPE, new Substitution()));
+    assertFalse(superNumber.canBeSupertypeOf(stringArray, Substitution.EMPTY));
+    assertFalse(superNumber.canBeSupertypeOf(JavaTypes.STRING_TYPE, Substitution.EMPTY));
     assertTrue(
-        superNumber.canBeSupertypeOf(JavaTypes.INT_TYPE.toBoxedPrimitive(), new Substitution()));
+        superNumber.canBeSupertypeOf(JavaTypes.INT_TYPE.toBoxedPrimitive(), Substitution.EMPTY));
     // The capture variable might be Object, which can instantiate it, but it might be Number.
-    assertFalse(superNumber.canBeSupertypeOf(JavaTypes.OBJECT_TYPE, new Substitution()));
+    assertFalse(superNumber.canBeSupertypeOf(JavaTypes.OBJECT_TYPE, Substitution.EMPTY));
 
     // An upper bound of Number leaves no supertype of String[] to instantiate the capture variable.
     CaptureTypeVariable extendsNumber =
@@ -608,7 +608,7 @@ public class TypeVariableTest {
             new WildcardArgument(
                 new WildcardType(
                     new EagerReferenceBound(ClassOrInterfaceType.forClass(Number.class)), true)));
-    assertFalse(extendsNumber.canBeSupertypeOf(stringArray, new Substitution()));
+    assertFalse(extendsNumber.canBeSupertypeOf(stringArray, Substitution.EMPTY));
   }
 
   @Test
@@ -659,8 +659,8 @@ public class TypeVariableTest {
   @Test
   public void testLazyReferenceBoundToUnmappedVariable() {
     LazyReferenceBound bound = new LazyReferenceBound(typeParameter(SelfComparableBound.class, 0));
-    assertTrue(bound.isUpperBound(JavaTypes.STRING_TYPE, new Substitution()));
-    assertFalse(bound.isUpperBound(JavaTypes.OBJECT_TYPE, new Substitution()));
+    assertTrue(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+    assertFalse(bound.isUpperBound(JavaTypes.OBJECT_TYPE, Substitution.EMPTY));
   }
 
   @Test
@@ -669,8 +669,8 @@ public class TypeVariableTest {
     // within the bound if it can instantiate T.  Object cannot, because Object is not a
     // Comparable<Object>.
     LazyReferenceBound bound = new LazyReferenceBound(typeParameter(SelfComparableBound.class, 0));
-    assertTrue(bound.isLowerBound(JavaTypes.STRING_TYPE, new Substitution()));
-    assertFalse(bound.isLowerBound(JavaTypes.OBJECT_TYPE, new Substitution()));
+    assertTrue(bound.isLowerBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+    assertFalse(bound.isLowerBound(JavaTypes.OBJECT_TYPE, Substitution.EMPTY));
   }
 
   /**
@@ -1816,7 +1816,7 @@ public class TypeVariableTest {
   public void testLowerBoundOfIntersection() {
     ParameterBound intersection = typeParameter(NumberRunnableBound.class, 0).getUpperTypeBound();
     assertTrue(intersection instanceof IntersectionTypeBound);
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     ReferenceBound runnableNumber =
         new EagerReferenceBound(ClassOrInterfaceType.forClass(RunnableNumber.class));
     assertTrue(runnableNumber.isLowerBound(intersection, substitution));
@@ -2128,7 +2128,7 @@ public class TypeVariableTest {
     assertFalse(captureOfSuperNumber.canBeInstantiatedBy(stringArray));
     // Object can instantiate the capture variable, and it is a supertype of String[], but the
     // capture variable could be Number, and String[] is not known to be a subtype of it.
-    assertFalse(captureOfSuperNumber.canBeSupertypeOf(stringArray, new Substitution()));
+    assertFalse(captureOfSuperNumber.canBeSupertypeOf(stringArray, Substitution.EMPTY));
     // The upper bound of the second capture variable is the first one.
     TypeVariable second = typeArgument(capturedFieldType("superNumberUnboundedField"), 1);
     assertFalse(second.canBeInstantiatedBy(stringArray));
@@ -2145,7 +2145,7 @@ public class TypeVariableTest {
         typeArgument(capturedFieldType("comparableSuperNumberField"), 0);
     assertFalse(captureOfSuperNumber.canBeInstantiatedBy(integer));
     assertTrue(
-        new EagerReferenceBound(captureOfSuperNumber).isUpperBound(integer, new Substitution()));
+        new EagerReferenceBound(captureOfSuperNumber).isUpperBound(integer, Substitution.EMPTY));
     // Integer <: Number <: the capture variable for the first argument.
     TypeVariable second = typeArgument(capturedFieldType("superNumberField"), 1);
     assertTrue(second.canBeInstantiatedBy(integer));
@@ -2435,7 +2435,7 @@ public class TypeVariableTest {
     assertFalse(first.canBeInstantiatedBy(integerArray));
     // The capture of `? super String[]` could be Object, but Integer[] is not known to be a
     // subtype of it.
-    assertFalse(first.canBeSupertypeOf(integerArray, new Substitution()));
+    assertFalse(first.canBeSupertypeOf(integerArray, Substitution.EMPTY));
     assertFalse(second.canBeInstantiatedBy(integerArray));
   }
 
@@ -2461,7 +2461,7 @@ public class TypeVariableTest {
     assertTrue(capture.canBeInstantiatedBy(ArrayType.forClass(Number[].class)));
     // U[] <: Number[], which is within both bounds of the capture variable, but the capture
     // variable could be Integer[], and U[] is not known to be a subtype of it.
-    assertFalse(capture.canBeSupertypeOf(uArray, new Substitution()));
+    assertFalse(capture.canBeSupertypeOf(uArray, Substitution.EMPTY));
   }
 
   /**
@@ -2479,7 +2479,7 @@ public class TypeVariableTest {
     assertFalse(capture.canBeInstantiatedBy(runnable));
     // The capture of `? super Number` could be Object, but Runnable is not known to be a subtype
     // of it.
-    assertFalse(capture.canBeSupertypeOf(runnable, new Substitution()));
+    assertFalse(capture.canBeSupertypeOf(runnable, Substitution.EMPTY));
   }
 
   /**
@@ -2511,13 +2511,13 @@ public class TypeVariableTest {
     // K cannot be ComparableSub, but it can be ComparableBase, a supertype of ComparableSub.
     assertFalse(k.canBeInstantiatedBy(sub));
     assertTrue(v.canBeInstantiatedBy(sub));
-    assertTrue(new EagerReferenceBound(k).isUpperBound(sub, new Substitution()));
-    assertTrue(new LazyReferenceBound(k).isUpperBound(sub, new Substitution()));
+    assertTrue(new EagerReferenceBound(k).isUpperBound(sub, Substitution.EMPTY));
+    assertTrue(new LazyReferenceBound(k).isUpperBound(sub, Substitution.EMPTY));
     // No supertype of ComparableToOther is comparable to itself.
     ReferenceType other = ClassOrInterfaceType.forClass(ComparableToOther.class);
     assertFalse(v.canBeInstantiatedBy(other));
-    assertFalse(new EagerReferenceBound(k).isUpperBound(other, new Substitution()));
-    assertFalse(new LazyReferenceBound(k).isUpperBound(other, new Substitution()));
+    assertFalse(new EagerReferenceBound(k).isUpperBound(other, Substitution.EMPTY));
+    assertFalse(new LazyReferenceBound(k).isUpperBound(other, Substitution.EMPTY));
   }
 
   /**
@@ -2547,8 +2547,51 @@ public class TypeVariableTest {
     InstantiatedType subOfX = GenericClassType.forClass(GenericComparableSub.class).instantiate(x);
     assertFalse(k.canBeInstantiatedBy(subOfX));
     assertTrue(v.canBeInstantiatedBy(subOfX));
-    assertTrue(new EagerReferenceBound(k).isUpperBound(subOfX, new Substitution()));
-    assertTrue(new LazyReferenceBound(k).isUpperBound(subOfX, new Substitution()));
+    assertTrue(new EagerReferenceBound(k).isUpperBound(subOfX, Substitution.EMPTY));
+    assertTrue(new LazyReferenceBound(k).isUpperBound(subOfX, Substitution.EMPTY));
+  }
+
+  /**
+   * A generic interface that is comparable to its {@code CharSequence}-bounded wildcard
+   * parameterizations, so that {@code Carrier<? extends CharSequence>} is comparable to itself.
+   * Neither {@code Carrier<String>} nor its widening {@code Carrier<?>} is comparable to itself.
+   *
+   * @param <X> a type parameter
+   */
+  interface Carrier<X> extends Comparable<Carrier<? extends CharSequence>> {}
+
+  /**
+   * A class whose only supertype that is comparable to itself is {@code Carrier<? extends
+   * CharSequence>}.
+   */
+  abstract static class StringCarrier implements Carrier<String> {}
+
+  /** A field of type {@code Carrier<?>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  Carrier<?> unboundedCarrierField;
+
+  /** A field of type {@code Carrier<? extends CharSequence>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  Carrier<? extends CharSequence> charSequenceCarrierField;
+
+  /**
+   * A wildcard-parameterized supertype of a type that a supertype of the type implies can
+   * instantiate a type variable that is a bound, even if widening the type to {@code C<?>} does
+   * not.
+   */
+  @Test
+  public void testVariableBoundIsWildcardSupertype() throws NoSuchFieldException {
+    TypeVariable k = typeParameter(BoundedBySelfComparable.class, 0);
+    TypeVariable v = typeParameter(BoundedBySelfComparable.class, 1);
+    ReferenceType stringCarrier = ClassOrInterfaceType.forClass(StringCarrier.class);
+    // K cannot be StringCarrier, Carrier<String>, or Carrier<?>, but it can be
+    // Carrier<? extends CharSequence>, a supertype of StringCarrier.
+    assertFalse(k.canBeInstantiatedBy(stringCarrier));
+    assertFalse(k.canBeInstantiatedBy(ownFieldType("unboundedCarrierField")));
+    assertTrue(k.canBeInstantiatedBy(ownFieldType("charSequenceCarrierField")));
+    assertTrue(v.canBeInstantiatedBy(stringCarrier));
+    assertTrue(new EagerReferenceBound(k).isUpperBound(stringCarrier, Substitution.EMPTY));
+    assertTrue(new LazyReferenceBound(k).isUpperBound(stringCarrier, Substitution.EMPTY));
   }
 
   /**
@@ -2571,8 +2614,8 @@ public class TypeVariableTest {
     // K cannot be ComparableToWildcard<String>, but it can be ComparableToWildcard<?>.
     assertFalse(k.canBeInstantiatedBy(ofString));
     assertTrue(v.canBeInstantiatedBy(ofString));
-    assertTrue(new EagerReferenceBound(k).isUpperBound(ofString, new Substitution()));
-    assertTrue(new LazyReferenceBound(k).isUpperBound(ofString, new Substitution()));
+    assertTrue(new EagerReferenceBound(k).isUpperBound(ofString, Substitution.EMPTY));
+    assertTrue(new LazyReferenceBound(k).isUpperBound(ofString, Substitution.EMPTY));
   }
 
   /**
@@ -2588,8 +2631,8 @@ public class TypeVariableTest {
     TypeVariable u = typeParameter(NumberAndRunnableBound.class, 0);
     ReferenceType number = ClassOrInterfaceType.forClass(Number.class);
     assertFalse(u.canBeInstantiatedBy(number));
-    assertTrue(u.canBeSubtypeOf(number, new Substitution()));
-    assertFalse(u.canBeSubtypeOf(JavaTypes.STRING_TYPE, new Substitution()));
+    assertTrue(u.canBeSubtypeOf(number, Substitution.EMPTY));
+    assertFalse(u.canBeSubtypeOf(JavaTypes.STRING_TYPE, Substitution.EMPTY));
   }
 
   /** A field whose type has a wildcard bounded below by a class. */
@@ -2702,7 +2745,38 @@ public class TypeVariableTest {
         (ReferenceType)
             Type.forType(
                 TypeVariableTest.class.getDeclaredField("wildcardSubArrayField").getGenericType());
-    assertFalse(u.canBeSupertypeOf(wildcardSubArray, new Substitution()));
+    assertFalse(u.canBeSupertypeOf(wildcardSubArray, Substitution.EMPTY));
+  }
+
+  /**
+   * A generic class whose superclass has an array of its type parameter as type argument, and that
+   * is comparable to an unrelated class.
+   *
+   * @param <T> a type parameter
+   */
+  abstract static class ComparableArrayArgumentSub<T> extends ArrayArgumentBase<T[]>
+      implements Comparable<String> {}
+
+  /** A field whose type has a wildcard argument. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  ComparableArrayArgumentSub<?> comparableWildcardSubField;
+
+  /**
+   * A type argument of a supertype that is unrelated to the given type is not a witness, and
+   * checking it does not compute the supertypes of a type with a wildcard argument, which would
+   * create an array type of a wildcard.
+   */
+  @Test
+  public void testUnrelatedWitnessOfWildcardType() throws NoSuchFieldException {
+    // T extends Comparable<T>
+    TypeVariable t = typeParameter(SelfComparableBound.class, 0);
+    ReferenceType wildcardSub =
+        (ReferenceType)
+            Type.forType(
+                TypeVariableTest.class
+                    .getDeclaredField("comparableWildcardSubField")
+                    .getGenericType());
+    assertFalse(t.canBeSupertypeOf(wildcardSub, Substitution.EMPTY));
   }
 
   /**

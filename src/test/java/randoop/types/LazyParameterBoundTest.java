@@ -82,9 +82,9 @@ public class LazyParameterBoundTest {
     ArrayType arrayOfList =
         ArrayType.ofComponentType(
             GenericClassType.forClass(List.class).instantiate(JavaTypes.STRING_TYPE));
-    assertEquals(new EagerReferenceBound(arrayOfList), bound.substitute(new Substitution()));
-    assertTrue(bound.isUpperBound(arrayOfList, new Substitution()));
-    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, new Substitution()));
+    assertEquals(new EagerReferenceBound(arrayOfList), bound.substitute(Substitution.EMPTY));
+    assertTrue(bound.isUpperBound(arrayOfList, Substitution.EMPTY));
+    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
   }
 
   @Test
