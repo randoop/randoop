@@ -58,8 +58,13 @@ public class Substitution {
   /** The substitution that maps no type variables. */
   public static final Substitution EMPTY = new Substitution();
 
-  /** Create an empty substitution. Clients use {@link #EMPTY} instead. */
-  private Substitution() {
+  /**
+   * Create an empty substitution.
+   *
+   * @deprecated use {@link #EMPTY}, which is equal to the result
+   */
+  @Deprecated // Public only for compatibility with clients that predate EMPTY.
+  public Substitution() {
     map = new LinkedHashMap<>();
     rawMap = new LinkedHashMap<>();
     selfMappedKeys = new HashSet<>();
@@ -69,7 +74,10 @@ public class Substitution {
    * Make a copy of the given substitution.
    *
    * @param substitution the substitution to copy
+   * @deprecated a substitution is immutable, so use {@code substitution} itself, which is equal to
+   *     the result
    */
+  @Deprecated // Public only for compatibility; this class uses it to build a modified copy.
   public Substitution(Substitution substitution) {
     map = new LinkedHashMap<>(substitution.map);
     rawMap = new LinkedHashMap<>(substitution.rawMap);
