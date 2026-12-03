@@ -121,9 +121,7 @@ class EagerReferenceBound extends ReferenceBound {
       if (boundSuperType == null) {
         return false;
       }
-      // isInstantiationOf does not compare enclosing types, so compare them too.
-      if (!(boundSuperType.isInstantiationOf(argClassType)
-          && ClassOrInterfaceType.enclosingTypesInstantiate(boundSuperType, argClassType))) {
+      if (!boundSuperType.isInstantiationOf(argClassType)) {
         return !argType.hasWildcard()
             && !boundSuperType.isMemberClass()
             && unknownsInstantiate(boundSuperType, argClassType, subst);
@@ -289,10 +287,9 @@ class EagerReferenceBound extends ReferenceBound {
         if (argSuperType == null) {
           return false;
         }
-        // isInstantiationOf does not compare enclosing types, so compare them too:  for the bound
+        // isInstantiationOf compares enclosing types too:  for the bound
         // Outer<String>.Inner<Integer>, Outer<Number>.Inner<Integer> is not within the bound.
-        if (!(argSuperType.isInstantiationOf(boundClassType)
-            && ClassOrInterfaceType.enclosingTypesInstantiate(argSuperType, boundClassType))) {
+        if (!argSuperType.isInstantiationOf(boundClassType)) {
           return false;
         }
         // isInstantiationOf can bind every type variable in this bound, but a type variable that
