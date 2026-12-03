@@ -925,15 +925,21 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         && otherType instanceof NonParameterizedType
         && !this.isRawtype()
         && !otherType.isRawtype()
+        && this.runtimeClassIs(otherType.getRuntimeClass())
         && this.isMemberClass()
-        && otherType.isMemberClass()
-        && this.runtimeClassIs(otherType.getRuntimeClass()))) {
+        && otherType.isMemberClass())) {
       return false;
     }
+    // isMemberClass ensures that the enclosing types are non-null.  The Nullness Checker does not
+    // know that they are still non-null after a call to a method that is not @Pure, such as
+    // runtimeClassIs or isGenericForm, so those are called before isMemberClass or after the
+    // enclosing types are read.
+    ClassOrInterfaceType thisEnclosingType = this.enclosingType;
+    ClassOrInterfaceType otherEnclosingType = otherType.enclosingType;
     if (this.isGenericForm()) {
-      return hasOnlyUnboundedWildcardArguments(otherType.enclosingType);
+      return hasOnlyUnboundedWildcardArguments(otherEnclosingType);
     }
-    return this.enclosingType.isSubtypeOfOrEqualTo(otherType.enclosingType);
+    return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
   }
 
   /**
