@@ -171,11 +171,12 @@ class LazyParameterBound extends ParameterBound {
       // ClassOrInterfaceType.forType preserves the owner type, such as `Outer<String>`, whose type
       // arguments the substitution may change.  The owner type is converted here, rather than by
       // ClassOrInterfaceType.forType, so that type variables in it are treated as in type
-      // arguments.  The result is unchanged if the owner type has no type variable.
+      // arguments.
       ParameterizedType parameterizedType = (ParameterizedType) type;
       ParameterizedType owner = getParameterizedMemberOwnerType(parameterizedType);
       if (owner == null) {
-        return TypeArgument.forType(ClassOrInterfaceType.forType(type).substitute(substitution));
+        // The owner type has no type arguments, so the type mentions no type variable.
+        return TypeArgument.forType(ClassOrInterfaceType.forType(type));
       }
       // An owner type in declaration form, as Outer<K, A> for `class Outer<K, A extends K>`, is
       // converted here too, rather than by GenericClassType.substitute, which does not apply the
@@ -225,7 +226,7 @@ class LazyParameterBound extends ParameterBound {
           ClassOrInterfaceType.getPreservedOwnerType(parameterizedType);
       // An owner in declaration form, such as Outer<A> where A is the type parameter of Outer, is
       // not preserved by ParameterizedType.forType.  But the substitution can change it, as when it
-      // maps A to String, and then the substituted owner must be kept.
+      // maps A to String or changes the bounds of A, and then the substituted owner must be kept.
       java.lang.reflect.Type reflectiveOwner = parameterizedType.getOwnerType();
       boolean isDeclarationFormOwner =
           preservedOwner == null
@@ -482,14 +483,12 @@ class LazyParameterBound extends ParameterBound {
       return owner != null && instantiatesAny(owner, substitution, visited);
     }
     if (type instanceof ParameterizedType) {
-      ParameterizedType parameterizedType = (ParameterizedType) type;
-      for (java.lang.reflect.Type argType : parameterizedType.getActualTypeArguments()) {
+      for (java.lang.reflect.Type argType : ((ParameterizedType) type).getActualTypeArguments()) {
         if (instantiatesAny(argType, substitution, visited)) {
           return true;
         }
       }
-      // The substitution can change an owner type even in declaration form, as substitute() does.
-      java.lang.reflect.Type ownerType = parameterizedType.getOwnerType();
+      ParameterizedType ownerType = getParameterizedMemberOwnerType((ParameterizedType) type);
       return ownerType != null && instantiatesAny(ownerType, substitution, visited);
     }
     if (type instanceof GenericArrayType) {
@@ -556,7 +555,7 @@ class LazyParameterBound extends ParameterBound {
       }
       // The owner type of a member class, as in Outer<T>.Middle<Integer>, can contain type
       // variables too.
-      java.lang.reflect.Type ownerType = pt.getOwnerType();
+      ParameterizedType ownerType = getParameterizedMemberOwnerType(pt);
       if (ownerType != null) {
         variableList.addAll(getTypeParameters(ownerType));
       }

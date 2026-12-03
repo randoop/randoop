@@ -319,7 +319,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     // subtyping between them is containment of their type arguments.  An InstantiatedType of this
     // class, such as Outer<String>.GenericInner<Integer>, is not a supertype of a rawtype.
     if (this.isRawtype()
-        || !(otherType instanceof NonParameterizedType
+        || !(otherClassType instanceof NonParameterizedType
             && this.isMemberClass()
             && otherClassType.isMemberClass())) {
       return false;
