@@ -71,9 +71,7 @@ public final class CompareToReflexive extends ObjectContract {
     b.append("\"Contract failed: ");
     b.append(toCommentString());
     b.append("\", ");
-    // Cast to the raw type, as evaluate() does, so that the code compiles even when the declared
-    // type of x0 is a wildcard-parameterized type such as Comparable<?>.
-    b.append("((Comparable) x0).compareTo(x0) == 0");
+    b.append("x0.compareTo(x0) == 0");
     b.append(");");
     return b.toString();
   }
