@@ -125,12 +125,6 @@ public abstract class ReferenceBound extends ParameterBound {
    * List<T>}, but {@code List<T>} and {@code ArrayList<T>} are. If the type of this bound is a
    * capture variable, then {@code lowerBound} is compared with it as with a type, which accounts
    * for the lower bound of the capture variable, as for a capture of {@code ? super String}.
-   * Otherwise, if the type of this bound contains type variables, returns true only if {@code
-   * lowerBound} is the null type; or is an intersection, some member of which passes this test; or,
-   * after the substitution is applied to it, is the type of this bound; or is an array type whose
-   * element type is the null type and that is a subtype of the type of this bound, as {@code
-   * NullType[]} is of {@code T[]}; or is a subtype of the type of this bound when each type
-   * variable stands for itself, as {@code ArrayList<T>} is of {@code List<T>}.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
@@ -142,8 +136,7 @@ public abstract class ReferenceBound extends ParameterBound {
       return true;
     }
     if (lowerBound instanceof IntersectionTypeBound) {
-      // An intersection is a subtype of a type if any of its members is, as AbstractList<T> &
-      // Serializable is a subtype of List<T>.
+      // An intersection is a subtype of a type if any of its members is.
       for (ParameterBound member : ((IntersectionTypeBound) lowerBound).getBounds()) {
         if (hasLowerBound(member, substitution)) {
           return true;
@@ -158,26 +151,15 @@ public abstract class ReferenceBound extends ParameterBound {
             ((ReferenceBound) lowerBound).getBoundType().substitute(substitution), boundType)) {
       return true;
     }
-    ParameterBound b = lowerBound.substitute(substitution);
-    if (b instanceof LazyParameterBound) {
-      // The substitution did not instantiate the lower bound.  Convert it, keeping each of its
-      // remaining type variables, so that it can be compared with the type of this bound.
-      b = ((LazyParameterBound) b).toReferenceBound();
-    }
-    if (!(b instanceof ReferenceBound)) {
+    ReferenceType lowerType = asReferenceType(lowerBound.substitute(substitution));
+    if (lowerType == null) {
       return false;
     }
-    ReferenceType lowerType = ((ReferenceBound) b).getBoundType();
-    // The null type is a subtype of every reference type, including a type variable, so array
-    // covariance makes, for example, `NullType[]` a subtype of `T[]`.
-    if (lowerType.isArray()
-        && ((ArrayType) lowerType).getElementType().equals(JavaTypes.NULL_TYPE)
-        && lowerType.isSubtypeOfOrEqualTo(boundType)) {
-      return true;
-    }
-    // A subtype of the type of this bound in which each type variable stands for itself, such as
-    // ArrayList<T> for List<T>, is a subtype of every instantiation of it.  The empty substitution
-    // makes no type variable an unknown.
+    // A substitution with no unknowns makes each type variable stand for itself, so that
+    // ArrayList<T> is a subtype of List<T> but List<String> is not, and isInstantiationOf does not
+    // bind the type variables of this bound.  The null type is a subtype of every reference type,
+    // including a type variable, so array covariance makes, for example, `NullType[]` a subtype of
+    // `T[]`.
     return Subtyping.isSubtypeOrEqual(lowerType, boundType, Substitution.EMPTY);
   }
 

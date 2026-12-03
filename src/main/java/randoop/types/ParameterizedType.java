@@ -86,27 +86,23 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     // java.lang.reflect.ParameterizedType interface.
     GenericClassType genericClass = forClass((Class<?>) rawType);
     InstantiatedType result = new InstantiatedType(genericClass, typeArguments);
-    // For a member class, record the enclosing type, as GenericClassType.substitute does.
-    // Otherwise, a reflected member type would not equal the same type constructed by
-    // substitution.  For a member class such as Outer<String>.Middle<Integer>, keep the owner type
-    // as written.
+    // For a member class such as Outer<String>.Middle<Integer>, keep the owner type as written.
     java.lang.reflect.ParameterizedType ownerType = ClassOrInterfaceType.getPreservedOwnerType(t);
     if (ownerType != null) {
       result.enclosingType = ClassOrInterfaceType.forType(ownerType);
-    } else if (t.getOwnerType() instanceof java.lang.reflect.ParameterizedType
+    } else if (t.getOwnerType() != null
         && !java.lang.reflect.Modifier.isStatic(((Class<?>) rawType).getModifiers())) {
       // For a member class whose owner type is the type that the declaration of the enclosing
       // class denotes, such as Outer<E>.Inner<Integer> within Outer, use that declaration, as
       // ClassOrInterfaceType.forType does.  Its type parameters, such as E, are those of the type.
+      // The owner type of a member class of a non-generic class, such as Plain.Inner<String>, is
+      // a Class; use its declaration too, as GenericClassType.substitute does.
+      Type owner = t.getOwnerType();
       Class<?> enclosingClass =
-          (Class<?>) ((java.lang.reflect.ParameterizedType) t.getOwnerType()).getRawType();
+          owner instanceof java.lang.reflect.ParameterizedType
+              ? (Class<?>) ((java.lang.reflect.ParameterizedType) owner).getRawType()
+              : (Class<?>) owner;
       result.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
-    } else if (t.getOwnerType() instanceof Class<?>
-        && !java.lang.reflect.Modifier.isStatic(((Class<?>) rawType).getModifiers())) {
-      // The owner type supplies no type arguments, as for NonGenericOuter.Base<String> or
-      // Plain.Inner<String>.  Set the enclosing type as GenericClassType#substitute does for a
-      // member class, so that the two representations of the type are equal.
-      result.enclosingType = ClassOrInterfaceType.forClass((Class<?>) t.getOwnerType());
     }
     return result;
   }
