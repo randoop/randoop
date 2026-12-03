@@ -1350,6 +1350,33 @@ public class ParameterBoundTest {
     assertFalse(bound.isUpperBound(stringOuter, new Substitution(x, integerType)));
   }
 
+  /**
+   * A class whose third type parameter is bounded by a non-generic member class whose owner type
+   * mentions the second, which is bounded by the first.
+   *
+   * @param <L> the upper bound of {@code K}
+   * @param <K> a type parameter bounded by {@code L}
+   * @param <V> a type parameter bounded by {@code GenericOuter<K>.NonGenericInner}
+   */
+  @SuppressWarnings("unused")
+  private static class OwnerSiblingBound<
+      L, K extends L, V extends GenericOuter<K>.NonGenericInner> {}
+
+  @Test
+  public void testNonGenericMemberClassBoundWithBoundedVariableInOwnerType() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(OwnerSiblingBound.class).getTypeParameters();
+    TypeVariable l = parameters.get(0);
+    ParameterBound bound = parameters.get(2).getUpperTypeBound();
+    Substitution lIsString = new Substitution(l, JavaTypes.STRING_TYPE);
+    Type stringOuter =
+        Type.forType(fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter"));
+    Type integerOuter = Type.forType(fieldType(ParameterBoundTest.class, "integerOwnerInner"));
+    assertTrue(bound.isUpperBound(stringOuter, lIsString));
+    // K would have to be Integer, which is not within its bound L, which is String.
+    assertFalse(bound.isUpperBound(integerOuter, lIsString));
+  }
+
   @Test
   public void testCompareWithFixedOwnerMemberClassBound() {
     // ParameterBound.forType creates an eager bound for a member class whose owner type has no type

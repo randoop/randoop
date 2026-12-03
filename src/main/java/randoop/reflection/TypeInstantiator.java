@@ -792,6 +792,14 @@ public class TypeInstantiator {
     for (int attempt = 0; attempt < MAX_INSTANTIATION_ATTEMPTS; attempt++) {
       // answer question: what type instantiation would allow a call to this operation?
       Set<TypeVariable> typeParameters = new LinkedHashSet<>();
+      // The type variables whose types a generated test names:  those that occur in the output
+      // type,
+      // which is the type of the variable that holds the result, and those that occur in a
+      // parameter type that is deferred to step 2, such as `R` or `T[]`, which is the type of the
+      // declaration of a null input.  A type variable that occurs only in the bounds of such a type
+      // variable is not named:  for `<K, R extends Iterable<K>> R make()`, the test names the type
+      // chosen for R, not the one chosen for K.
+      List<TypeVariable> namedTypeParameters = new ArrayList<>();
       Substitution substitution = fixed;
       // True if an input type was chosen for some parameter type while other unrejected input types
       // remained, so that another attempt could choose differently.
@@ -860,7 +868,10 @@ public class TypeInstantiator {
             choseAmongSeveral |= matches.size() > 1;
             substitution = extended;
           } else {
-            typeParameters.addAll(((ReferenceType) paramType).getTypeParameters());
+            ReferenceType deferredParamType = (ReferenceType) paramType;
+            List<TypeVariable> deferredTypeParameters = deferredParamType.getTypeParameters();
+            typeParameters.addAll(deferredTypeParameters);
+            addMentionedVariables(deferredParamType, deferredTypeParameters, namedTypeParameters);
           }
         }
       }
@@ -868,11 +879,6 @@ public class TypeInstantiator {
       if (allMatched) {
         // return types don't have to exist, but do need to have their type parameters instantiated
         Type outputType = operation.getOutputType();
-        // The type variables that occur in the output type, which a generated test names in the
-        // declaration of the variable that holds the result.  A type variable that occurs only in
-        // the bounds of such a type variable is not named:  for `<K, R extends Iterable<K>> R
-        // make()`, the test names the type chosen for R, not the one chosen for K.
-        List<TypeVariable> outputTypeParameters = new ArrayList<>();
         if (outputType.isReferenceType()) {
           Type paramType = outputType.substitute(substitution);
           if (paramType.isGeneric()) {
@@ -880,12 +886,8 @@ public class TypeInstantiator {
             // Includes the type variables in bounds, which the substitution must also instantiate.
             List<TypeVariable> allOutputTypeParameters = outputReferenceType.getTypeParameters();
             typeParameters.addAll(allOutputTypeParameters);
-            for (TypeVariable variable : allOutputTypeParameters) {
-              if (GenericClassType.mentionsAny(
-                  outputReferenceType, Collections.singleton(variable))) {
-                outputTypeParameters.add(variable);
-              }
-            }
+            addMentionedVariables(
+                outputReferenceType, allOutputTypeParameters, namedTypeParameters);
           }
         }
         typeParameters.removeAll(substitution.keySet());
@@ -902,7 +904,7 @@ public class TypeInstantiator {
         } else {
           List<TypeVariable> parameters = new ArrayList<>(typeParameters);
           Map<TypeVariable, List<ReferenceType>> candidatesByVariable =
-              consistentCandidatesByVariable(parameters, substitution, outputTypeParameters);
+              consistentCandidatesByVariable(parameters, substitution, namedTypeParameters);
           if (candidatesByVariable == null) {
             if (Log.isLoggingOn()) {
               failure = "some type variable in " + parameters + " has no candidate types";
@@ -962,6 +964,27 @@ public class TypeInstantiator {
   }
 
   /**
+   * Adds to the given list each of the given type variables that occurs in the given type, other
+   * than only in the bounds of a type variable in it, and that the list does not already contain;
+   * see {@link GenericClassType#mentionsAny(ReferenceType, Set)}.
+   *
+   * @param type a type
+   * @param variables type variables, such as those that {@link ReferenceType#getTypeParameters()}
+   *     returns for {@code type}
+   * @param result the list to which to add the type variables that occur in {@code type};
+   *     side-effected
+   */
+  private static void addMentionedVariables(
+      ReferenceType type, List<TypeVariable> variables, List<TypeVariable> result) {
+    for (TypeVariable variable : variables) {
+      if (!result.contains(variable)
+          && GenericClassType.mentionsAny(type, Collections.singleton(variable))) {
+        result.add(variable);
+      }
+    }
+  }
+
+  /**
    * Returns a map from each of the given type variables to its candidate types that are consistent
    * with the given substitution.
    *
@@ -998,7 +1021,8 @@ public class TypeInstantiator {
    * @param parameters type variables that {@code substitution} does not instantiate
    * @param substitution a substitution
    * @param namedVariables type variables whose types a generated test names, such as those in the
-   *     output type of an operation, which is the type of a variable declaration
+   *     output type of an operation, which is the type of a variable declaration, and those in a
+   *     parameter type such as {@code T}, which is the type of the declaration of a null input
    * @return a map, whose keys are in the order of {@code parameters}, from each element of {@code
    *     parameters} to its consistent candidate types, which are not empty; or null if some element
    *     of {@code parameters} has no consistent candidate types
