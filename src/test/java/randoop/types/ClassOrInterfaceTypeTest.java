@@ -215,7 +215,7 @@ public class ClassOrInterfaceTypeTest {
     Substitution substitution = integerLong.getInstantiatingSubstitution(baseType);
     assertNotNull(substitution);
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerType.getTypeParameters().get(0)));
-    assertEquals(longType, substitution.get(baseType.getDeclaredTypeParameters().get(0)));
+    assertEquals(longType, substitution.get(baseType.directTypeParameters().get(0)));
   }
 
   @Test
