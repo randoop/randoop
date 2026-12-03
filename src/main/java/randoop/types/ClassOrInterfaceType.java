@@ -1098,32 +1098,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
-   * Returns true if, at each level at which both of the given types are member classes, the
-   * enclosing type of {@code type} instantiates the enclosing type of {@code goalType}, as
-   * determined by {@link #isInstantiationOf(ReferenceType)}. {@link
-   * InstantiatedType#isInstantiationOf(ReferenceType)} compares only the type arguments of the
-   * types themselves, not those of their enclosing types.
-   *
-   * @param type a type
-   * @param goalType a type, which may be generic
-   * @return true if each enclosing type of {@code type} instantiates the corresponding enclosing
-   *     type of {@code goalType}
-   */
-  /*package*/ static boolean enclosingTypesInstantiate(
-      ClassOrInterfaceType type, ClassOrInterfaceType goalType) {
-    ClassOrInterfaceType current = type;
-    ClassOrInterfaceType goalCurrent = goalType;
-    while (current.isMemberClass() && goalCurrent.isMemberClass()) {
-      current = current.enclosingType;
-      goalCurrent = goalCurrent.enclosingType;
-      if (!current.isInstantiationOf(goalCurrent)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /**
    * {@inheritDoc}
    *
    * <p>For a member class, this includes wildcards in the enclosing type, as in {@code
