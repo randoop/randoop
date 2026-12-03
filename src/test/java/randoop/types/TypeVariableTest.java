@@ -1165,7 +1165,7 @@ public class TypeVariableTest {
     assertTrue(substitution.isUnknown(x));
     // The conversion makes List<X> the upper bound of the capture variable.
     capture.convert(y, substitution);
-    assertFalse(new Substitution(substitution).isUnknown(x));
+    assertFalse(new Substitution(Arrays.asList(x, y), x, capture).isUnknown(x));
     assertFalse(substitution.isUnknown(x));
   }
 

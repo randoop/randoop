@@ -149,26 +149,25 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
 
-    // The type arguments of this type correspond to the type parameters that its class declares.
-    // GenericClassType.getTypeParameters() can also include those of the enclosing classes.
-    Substitution substitution =
-        new Substitution(genericType.getDeclaredTypeParameters(), convertedTypeList);
-    // The bound of a type parameter of a member class can mention a type parameter of an enclosing
-    // class, as in `class Inner<U extends T>` declared in `Outer<T>`.  For Outer<String>.Inner<?>,
-    // the bound of the capture variable is then String, so the substitution also maps the type
-    // parameters of the enclosing classes, to the type arguments of the converted enclosing types.
+    // Pair the type arguments with the type parameters that this class declares, not including
+    // those of an enclosing class, which the converted enclosing type instantiates.  The type
+    // parameters of the enclosing classes, which can occur in the bounds of those of this class,
+    // as in Outer<T>.Inner<U extends T>, are mapped to the type arguments of the enclosing type
+    // with capture conversion applied.  For example, the bound of the capture variable for
+    // Outer<String>.Inner<?> is String.
+    List<TypeVariable> typeParameters = genericType.directTypeParameters();
+    Substitution substitution = new Substitution(typeParameters, convertedTypeList);
     if (convertedEnclosingType != null) {
-      substitution = convertedEnclosingType.getReferenceArgumentSubstitution().extend(substitution);
+      substitution = convertedEnclosingType.getTypeArgumentSubstitution().extend(substitution);
     }
     for (int i = 0; i < convertedTypeList.size(); i++) {
       // Convert only the capture variables that this call created.  A type argument can already be
-      // a capture variable, as in Map<?, CAP> or in Outer<?>.Inner<CAP>, which this conversion
-      // captures because of the wildcard in the enclosing type.  It has been converted, and
-      // converting it again would change its bounds in place, which would also change every other
-      // type that contains it.
+      // a capture variable, as in Map<?, CAP>, or as in Outer<?>.Inner<CAP>, which this conversion
+      // captures because of the wildcard in the enclosing type.  Converting it again would change
+      // its bounds in place, which would also change every other type that contains it.
       if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
-        captureVariable.convert(genericType.getDeclaredTypeParameters().get(i), substitution);
+        captureVariable.convert(typeParameters.get(i), substitution);
       }
     }
 
@@ -176,7 +175,9 @@ public class InstantiatedType extends ParameterizedType {
         CollectionsPlume.mapList(TypeArgument::forType, convertedTypeList);
 
     InstantiatedType result = new InstantiatedType(genericType, convertedArgumentList);
-    result.enclosingType = convertedEnclosingType;
+    if (convertedEnclosingType != null) {
+      result.enclosingType = convertedEnclosingType;
+    }
     return result;
   }
 
@@ -189,8 +190,20 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public List<ClassOrInterfaceType> getInterfaces() {
-    Substitution substitution = getSupertypeSubstitution();
-    return genericType.getInterfaces(substitution);
+    return genericType.getInterfaces(getTypeArgumentSubstitution());
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>The result maps the type parameters that this class declares to the type arguments of this
+   * type, and those of the enclosing classes to the type arguments of the enclosing type, as for
+   * {@code Outer<String>.Inner<Integer>}.
+   */
+  @Override
+  /*package*/ Substitution getTypeArgumentSubstitution() {
+    return getEnclosingTypeSubstitution()
+        .extend(genericType.directTypeParameters(), getReferenceArguments());
   }
 
   @Override
@@ -211,9 +224,7 @@ public class InstantiatedType extends ParameterizedType {
       return this.applyCaptureConversion().getMatchingSupertype(goalType);
     }
     */
-    // isInstantiationOf can be true for a member class of another class, if the enclosing types
-    // match, so also check the class.
-    if (this.runtimeClassIs(goalType.getRuntimeClass()) && this.isInstantiationOf(goalType)) {
+    if (this.isInstantiationOf(goalType)) {
       return this;
     }
     return super.getMatchingSupertype(goalType);
@@ -247,15 +258,13 @@ public class InstantiatedType extends ParameterizedType {
    * the supertype of the generic class {@code B<F1,...,Fk>}, and then apply the substitution {@code
    * [ Fi := Ti]} using the method {@link GenericClassType#getSuperclass(Substitution)}. For a
    * member class, such as {@code Outer<String>.Inner<Integer>}, the substitution also maps the type
-   * parameters of the enclosing classes to the type arguments of the enclosing types; see {@link
-   * #getSupertypeSubstitution()}.
+   * parameters of the enclosing classes to the type arguments of the enclosing types of this type.
    *
    * @return the superclass type for this parameterized type
    */
   @Override
   public ClassOrInterfaceType getSuperclass() {
-    Substitution substitution = getSupertypeSubstitution();
-    return this.getGenericClassType().getSuperclass(substitution);
+    return this.getGenericClassType().getSuperclass(getTypeArgumentSubstitution());
   }
 
   /**
@@ -278,18 +287,6 @@ public class InstantiatedType extends ParameterizedType {
     return new ArrayList<>(paramSet);
   }
 
-  @Override
-  /*package*/ Substitution getReferenceArgumentSubstitution() {
-    return super.getReferenceArgumentSubstitution()
-        .extend(genericType.getDeclaredTypeParameters(), getReferenceArguments());
-  }
-
-  @Override
-  /*package*/ Substitution getSupertypeSubstitution() {
-    return super.getSupertypeSubstitution()
-        .extend(genericType.getDeclaredTypeParameters(), getReferenceArguments());
-  }
-
   /**
    * Returns the substitution that maps each type parameter of the generic class to the
    * corresponding type argument of this type. If the generic class is a member class, the
@@ -307,7 +304,7 @@ public class InstantiatedType extends ParameterizedType {
     if (hasWildcardArgument()) {
       return null;
     }
-    return getReferenceArgumentSubstitution();
+    return getTypeArgumentSubstitution();
   }
 
   @Override
@@ -561,13 +558,7 @@ public class InstantiatedType extends ParameterizedType {
       if (subst == null || !substitution.isConsistentWith(subst)) {
         return null;
       }
-      try {
-        substitution = substitution.extend(subst);
-      } catch (IllegalArgumentException e) {
-        // The bindings map a type variable to distinct types, as for
-        // Outer<String>.GenericInner<Integer> and Outer<X>.GenericInner<X>.
-        return null;
-      }
+      substitution = substitution.extend(subst);
     }
     return substitution;
   }

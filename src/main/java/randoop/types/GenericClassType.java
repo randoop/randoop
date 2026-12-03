@@ -24,8 +24,7 @@ public class GenericClassType extends ParameterizedType {
    * The type parameters that the generic class declares, not including those of an enclosing class.
    * Null until first needed: computing them computes their bounds, which may refer to this class,
    * as in {@code Builder<T extends Builder<?>>}. Computing them in the constructor would recurse
-   * infinitely for such a class. Use {@link #getDeclaredTypeParameters()} instead of reading this
-   * field.
+   * infinitely for such a class. Use {@link #directTypeParameters()} instead of reading this field.
    */
   // Volatile so that a thread that reads a non-null value also sees the contents of the list.
   private volatile @Nullable List<TypeVariable> directTypeParameters = null;
@@ -51,12 +50,11 @@ public class GenericClassType extends ParameterizedType {
   /**
    * Returns the type parameters that this generic class declares, computing them if necessary.
    * Unlike {@link #getTypeParameters()}, the result omits the type parameters of enclosing classes.
-   * For example, for {@code Outer<T>.Inner<U>}, the result is {@code [U]}. The result corresponds
-   * to the type arguments of an instantiation of this class.
+   * For example, for {@code Outer<T>.Inner<U>}, the result is {@code [U]}.
    *
    * @return the type parameters that this generic class declares
    */
-  /*package*/ List<TypeVariable> getDeclaredTypeParameters() {
+  /*package*/ List<TypeVariable> directTypeParameters() {
     List<TypeVariable> result = directTypeParameters;
     if (result == null) {
       result = CollectionsPlume.mapList(TypeVariable::forType, rawType.getTypeParameters());
@@ -103,7 +101,7 @@ public class GenericClassType extends ParameterizedType {
         CollectionsPlume.mapList(
             (TypeVariable variable) ->
                 TypeArgument.forType(substitution.getOrDefault(variable, variable)),
-            getDeclaredTypeParameters());
+            directTypeParameters());
     return (InstantiatedType)
         substitute(substitution, new InstantiatedType(new GenericClassType(rawType), argumentList));
   }
@@ -534,7 +532,7 @@ public class GenericClassType extends ParameterizedType {
           }
         }
       } else if (classType instanceof GenericClassType) {
-        for (TypeVariable variable : ((GenericClassType) classType).getDeclaredTypeParameters()) {
+        for (TypeVariable variable : ((GenericClassType) classType).directTypeParameters()) {
           if (variables.contains(variable)) {
             return true;
           }
@@ -549,7 +547,7 @@ public class GenericClassType extends ParameterizedType {
   // ParameterizedType to InstantiatedType?
   @Override
   public List<TypeArgument> getTypeArguments() {
-    return CollectionsPlume.mapList(TypeArgument::forType, getDeclaredTypeParameters());
+    return CollectionsPlume.mapList(TypeArgument::forType, directTypeParameters());
   }
 
   /**
@@ -559,7 +557,7 @@ public class GenericClassType extends ParameterizedType {
    */
   @Override
   public List<TypeVariable> getTypeParameters() {
-    return CollectionsPlume.concatenate(super.getTypeParameters(), getDeclaredTypeParameters());
+    return CollectionsPlume.concatenate(super.getTypeParameters(), directTypeParameters());
   }
 
   /**

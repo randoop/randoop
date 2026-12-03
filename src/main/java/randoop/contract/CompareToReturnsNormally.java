@@ -69,8 +69,6 @@ public final class CompareToReturnsNormally extends ObjectContract {
 
   @Override
   public String toCodeString() {
-    // Cast to the raw type, as evaluate() does, so that the code compiles even when the declared
-    // type of x0 is a wildcard-parameterized type such as Comparable<?>.
-    return "((Comparable) x0).compareTo(x0);";
+    return "x0.compareTo(x0);";
   }
 }
