@@ -111,6 +111,13 @@ public class InstantiatedType extends ParameterizedType {
       return this;
     }
 
+    // Convert the enclosing type first, so that the bounds of the capture variables of this type
+    // use its type arguments.  For example, for Outer<T>.Inner<U extends T>, the capture variable
+    // of the wildcard in Outer<Number>.Inner<?> has upper bound Number, and the one in
+    // Outer<?>.Inner<?> has as its upper bound the capture variable of the enclosing type.
+    @Nullable ClassOrInterfaceType convertedEnclosingType =
+        isMemberClass() ? enclosingType.applyCaptureConversion() : null;
+
     List<ReferenceType> convertedTypeList = new ArrayList<>(argumentList.size());
     for (TypeArgument argument : argumentList) {
       if (argument.isWildcard()) {
@@ -121,13 +128,12 @@ public class InstantiatedType extends ParameterizedType {
     }
 
     // Pair the type arguments with the type parameters that this class declares, not including
-    // those of an enclosing class.
+    // those of an enclosing class, which the converted enclosing type instantiates.  The type
+    // parameters of the enclosing classes, which can occur in the bounds of those of this class,
+    // are mapped to the type arguments of the enclosing type with capture conversion applied.
     List<TypeVariable> typeParameters = genericType.directTypeParameters();
     Substitution substitution = new Substitution(typeParameters, convertedTypeList);
-    // A bound of a type parameter can mention a type parameter of an enclosing class.
-    ClassOrInterfaceType convertedEnclosingType = null;
-    if (isMemberClass()) {
-      convertedEnclosingType = enclosingType.applyCaptureConversion();
+    if (convertedEnclosingType != null) {
       substitution = convertedEnclosingType.getTypeArgumentSubstitution().extend(substitution);
     }
     for (int i = 0; i < convertedTypeList.size(); i++) {
@@ -146,7 +152,9 @@ public class InstantiatedType extends ParameterizedType {
         CollectionsPlume.mapList(TypeArgument::forType, convertedTypeList);
 
     InstantiatedType result = new InstantiatedType(genericType, convertedArgumentList);
-    result.enclosingType = convertedEnclosingType;
+    if (convertedEnclosingType != null) {
+      result.enclosingType = convertedEnclosingType;
+    }
     return result;
   }
 

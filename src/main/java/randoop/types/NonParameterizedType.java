@@ -151,6 +151,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    */
   private ClassOrInterfaceType forSupertype(java.lang.reflect.Type supertype) {
     ClassOrInterfaceType result = forType(supertype);
+    if (!isMemberClass() || enclosingType == null) {
+      return result;
+    }
     Substitution substitution = getEnclosingTypeSubstitution();
     if (substitution.mapsEveryVariableToItself()) {
       return result;
@@ -195,8 +198,6 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       return superclass == null ? null : forClass(superclass);
     } else {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
-      // For a member class such as Outer<String>.Sub, whose superclass is Outer<T>.Base,
-      // forSupertype substitutes the type arguments of the enclosing types.
       return supertype == null ? null : forSupertype(supertype);
     }
   }
@@ -292,7 +293,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    *
    * <p>A member class is a subtype of a member class of the same class whose enclosing type is a
    * supertype of this type's enclosing type. For example, {@code Outer<String>.Inner} is a subtype
-   * of {@code Outer<? extends CharSequence>.Inner}, but not of {@code Outer<Long>.Inner}.
+   * of {@code Outer<? extends CharSequence>.Inner}, but not of {@code Outer<Long>.Inner}; and
+   * {@code Outer<Integer>.Inner} is a subtype of {@code Outer<? extends Number>.Inner}, but not of
+   * {@code Outer<String>.Inner}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
