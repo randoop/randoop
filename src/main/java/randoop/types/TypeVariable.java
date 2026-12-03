@@ -580,12 +580,15 @@ public abstract class TypeVariable extends ParameterType {
       return true;
     }
     // A type in the upper bound of this variable can be a supertype of otherType that is not a
-    // declared supertype, as Tag<?> is of Tag<Integer>.
+    // declared supertype, as Tag<?> is of Tag<Integer>, and Tag<? extends CharSequence> is of a
+    // class that implements Tag<StringBuilder>.
     for (ReferenceType boundType : getUpperBoundTypes(getUpperTypeBound())) {
       ReferenceType witness = boundType.substitute(context);
       if (!witness.isVariable()
           && !witness.isGeneric(/* ignoreWildcards= */ true)
-          && otherType.isSubtypeOfOrEqualTo(witness)
+          && (otherType instanceof ClassOrInterfaceType
+              ? isSupertypeOrEqual(witness, (ClassOrInterfaceType) otherType)
+              : otherType.isSubtypeOfOrEqualTo(witness))
           && canBeInstantiatedBy(witness, context)) {
         return true;
       }
