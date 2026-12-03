@@ -237,11 +237,49 @@ class EagerReferenceBound extends ReferenceBound {
       }
       for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
         if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
-            && supertype.isInstantiationOf(thisBoundType)) {
+            && supertype.isInstantiationOf(thisBoundType)
+            && ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {
           return true;
         }
       }
     }
     return false;
+  }
+
+  /**
+   * Returns true if each type that the given type gives to a type variable of the given bound type
+   * can instantiate that type variable, when the other type variables are instantiated as by the
+   * given substitution and by the other such types.
+   *
+   * <p>{@link ClassOrInterfaceType#isInstantiationOf(ReferenceType)} checks the bounds of such a
+   * type variable without the caller's substitution, so it treats the type variables in those
+   * bounds as unknown. For example, for {@code <L, K extends L, V extends Outer<K>.Inner>}, if the
+   * substitution maps {@code L} to {@code String}, then {@code Outer<Integer>.Inner} instantiates
+   * {@code Outer<K>.Inner}, but {@code Integer} cannot instantiate {@code K}.
+   *
+   * @param type a type that instantiates {@code boundType}
+   * @param boundType a bound type, after substitution, that mentions type variables in its owner
+   *     type
+   * @param subst a substitution for the other type variables
+   * @return true if the type variables of {@code boundType} can be instantiated as {@code type}
+   *     instantiates them
+   */
+  private static boolean ownerBindingsAreWithinBounds(
+      ClassOrInterfaceType type, ReferenceType boundType, Substitution subst) {
+    Substitution bindings = type.getInstantiatingSubstitution(boundType);
+    if (bindings == null) {
+      // isInstantiationOf found the bindings consistent, and they cannot be checked further.
+      return true;
+    }
+    Substitution context = subst.isConsistentWith(bindings) ? subst.extend(bindings) : subst;
+    for (TypeVariable variable : bindings.keySet()) {
+      ReferenceType bindingType = bindings.get(variable);
+      if (bindingType != null
+          && !bindingType.isVariable()
+          && !variable.canBeInstantiatedBy(bindingType, context)) {
+        return false;
+      }
+    }
+    return true;
   }
 }
