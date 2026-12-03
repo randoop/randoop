@@ -1074,8 +1074,8 @@ public class TypeInstantiator {
    *       argument, possibly nested, of that type or of a supertype of it; see {@link
    *       #relatedTypes(ReferenceType, boolean)}; or, if {@code X} is the upper bound of that type
    *       variable, a non-generic supertype of that type, such as {@code Object[]} for {@code
-   *       String[]}; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for {@code X}
-   *       that the type of that type variable implies through its bounds; see {@link
+   *       String[]}; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for {@code
+   *       X} that the type of that type variable implies through its bounds; see {@link
    *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. If {@code X} is in {@code
    *       namedVariables}, such a type must be an input type or a public type, and so must each
    *       supertype or type argument through which it is reached.
@@ -1147,8 +1147,8 @@ public class TypeInstantiator {
             // The bounds of `variable` mention other uninstantiated type variables besides
             // `parameter`, so they cannot be checked until all of those type variables are chosen;
             // selectSubstitutionSatisfyingBounds checks the complete combinations.  Each related
-            // type must still satisfy the bounds of `parameter` itself, as candidateTypes checks, so
-            // that types that cannot be chosen do not enlarge the combinations.
+            // type must still satisfy the bounds of `parameter` itself, as candidateTypes
+            // checks, so that types that cannot be chosen do not enlarge the combinations.
             relatedTypes = candidateTypes(parameter, relatedTypes);
           }
           for (ReferenceType related : relatedTypes) {
