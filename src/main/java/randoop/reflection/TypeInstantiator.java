@@ -719,7 +719,8 @@ public class TypeInstantiator {
     for (int attempt = 0; attempt < MAX_INSTANTIATION_ATTEMPTS; attempt++) {
       // answer question: what type instantiation would allow a call to this operation?
       Set<TypeVariable> typeParameters = new LinkedHashSet<>();
-      // The type variables whose types a generated test names:  those that occur in the output type,
+      // The type variables whose types a generated test names:  those that occur in the output
+      // type,
       // which is the type of the variable that holds the result, and those that occur in a
       // parameter type that is deferred to step 2, such as `R` or `T[]`, which is the type of the
       // declaration of a null input.  A type variable that occurs only in the bounds of such a type
