@@ -4496,4 +4496,43 @@ public class TypeVariableTest {
     assertEquals(Collections.singletonList(comparableOfString), inner.getInterfaces());
     assertTrue(inner.isSubtypeOfOrEqualTo(comparableOfString));
   }
+
+  /**
+   * A generic interface for {@link #testWildcardUpperBoundIsSupertypeOfNonGenericClass()}.
+   *
+   * @param <X> a type parameter
+   */
+  interface WildcardTag<X> {}
+
+  /** A non-generic class that implements {@code WildcardTag<StringBuilder>}. */
+  static class StringBuilderTag implements WildcardTag<StringBuilder> {}
+
+  /** A non-generic class that implements {@code WildcardTag<String>}. */
+  static class StringTag implements WildcardTag<String> {}
+
+  /**
+   * A class whose type parameter is bounded by a wildcard parameterization.
+   *
+   * @param <T> a type parameter bounded by {@code WildcardTag<? extends CharSequence>}
+   */
+  static class WildcardTagHolder<T extends WildcardTag<? extends CharSequence>> {}
+
+  /** A field whose type has a wildcard bounded below by {@code StringTag}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  WildcardTagHolder<? super StringTag> superStringTagField;
+
+  /**
+   * The upper bound of a variable, {@code WildcardTag<? extends CharSequence>}, can instantiate it
+   * as a supertype of a non-generic class that implements {@code WildcardTag<StringBuilder>}, by
+   * containment of the type arguments.
+   */
+  @Test
+  public void testWildcardUpperBoundIsSupertypeOfNonGenericClass() throws NoSuchFieldException {
+    // A capture variable with lower bound StringTag and upper bound
+    // WildcardTag<? extends CharSequence>.
+    TypeVariable capture = typeArgument(capturedFieldType("superStringTagField"), 0);
+    ReferenceType stringBuilderTag = ClassOrInterfaceType.forClass(StringBuilderTag.class);
+    assertFalse(capture.canBeInstantiatedBy(stringBuilderTag));
+    assertTrue(capture.canBeSupertypeOf(stringBuilderTag, Substitution.EMPTY));
+  }
 }
