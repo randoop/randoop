@@ -982,9 +982,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return true;
     }
 
-    // InstantiatedType.equals ignores enclosing types, so compare them too:  a class that
-    // extends Outer<String>.Inner<Integer> is not a subclass of Outer<Number>.Inner<Integer>.
-    if (isSameWithEnclosingTypes(this, otherClass)) {
+    if (this.equals(otherClass)) {
       return true;
     }
     // The superclass of a GenericClassType is that of its erased class, which has lost the type
@@ -996,7 +994,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     for (ClassOrInterfaceType current = declared.getSuperclass();
         current != null;
         current = current.getSuperclass()) {
-      if (isSameWithEnclosingTypes(current, otherClass)) {
+      if (current.equals(otherClass)) {
         return true;
       }
       // A strict superclass of the same class as otherClass can be a subtype of otherClass without
@@ -1009,37 +1007,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
     }
     return false;
-  }
-
-  /**
-   * Returns true if the given types are equal, and so are their enclosing types at each level at
-   * which both are member classes. {@link InstantiatedType#equals(Object)} does not compare
-   * enclosing types, so it treats {@code Outer<String>.Inner<Integer>} and {@code
-   * Outer<Number>.Inner<Integer>} as equal.
-   *
-   * <p>A type that is not a member class matches any enclosing type. A conversion of a reflection
-   * type whose owner type is in declaration form, such as {@code Outer<T>.Inner<Integer>}, records
-   * no enclosing type, but stands for the same class as one that does.
-   *
-   * @param type a type
-   * @param otherType another type
-   * @return true if the types are equal, including their enclosing types where both have one
-   */
-  /*package*/ static boolean isSameWithEnclosingTypes(
-      ClassOrInterfaceType type, ClassOrInterfaceType otherType) {
-    ClassOrInterfaceType current = type;
-    ClassOrInterfaceType otherCurrent = otherType;
-    if (!current.equals(otherCurrent)) {
-      return false;
-    }
-    while (current.isMemberClass() && otherCurrent.isMemberClass()) {
-      current = current.enclosingType;
-      otherCurrent = otherCurrent.enclosingType;
-      if (!current.equals(otherCurrent)) {
-        return false;
-      }
-    }
-    return true;
   }
 
   /**
