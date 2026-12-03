@@ -163,7 +163,7 @@ public class ParameterBoundTest {
     java.lang.reflect.Type arrayType = fieldType(ParameterBoundTest.class, "concreteGenericArray");
     ParameterBound bound = ParameterBound.forType(Collections.emptySet(), arrayType);
     Type argType = Type.forType(arrayType);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(bound.isUpperBound(argType, empty));
     assertTrue(bound.isLowerBound(argType, empty));
   }
@@ -253,7 +253,7 @@ public class ParameterBoundTest {
     java.lang.reflect.Type arrayType = fieldType(Outer.class, "innerArray");
     ParameterBound bound = ParameterBound.forType(Collections.emptySet(), arrayType);
     Type argType = Type.forType(arrayType);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(bound.isUpperBound(argType, empty));
     assertTrue(bound.isLowerBound(argType, empty));
 
@@ -396,7 +396,7 @@ public class ParameterBoundTest {
     ParameterBound memberBound = ParameterBound.forType(Collections.emptySet(), innerType);
     assertTrue(memberBound instanceof EagerReferenceBound);
     ReferenceBound sameBound = new EagerReferenceBound(ReferenceType.forType(innerType));
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(sameBound.isLowerBound(memberBound, empty));
     assertTrue(sameBound.isUpperBound(memberBound, empty));
 
@@ -418,7 +418,7 @@ public class ParameterBoundTest {
     java.lang.reflect.Type arrayType = fieldType(ParameterBoundTest.class, "nonGenericInnerArray");
     ParameterBound bound = ParameterBound.forType(Collections.emptySet(), arrayType);
     Type argType = Type.forType(arrayType);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(bound.isUpperBound(argType, empty));
     assertTrue(bound.isLowerBound(argType, empty));
     ArrayType stringArray = ArrayType.ofComponentType(JavaTypes.STRING_TYPE);

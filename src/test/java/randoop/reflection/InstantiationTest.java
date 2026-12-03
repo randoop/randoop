@@ -1219,8 +1219,8 @@ public class InstantiationTest {
   public void testMemberTypeBound() {
     ClassOrInterfaceType stringInner = outerInnerType(JavaTypes.STRING_TYPE);
     ParameterBound bound = ParameterBound.forType(stringInner);
-    assertTrue(bound.isLowerBound(stringInner, new Substitution()));
-    assertTrue(bound.isUpperBound(stringInner, new Substitution()));
+    assertTrue(bound.isLowerBound(stringInner, Substitution.EMPTY));
+    assertTrue(bound.isUpperBound(stringInner, Substitution.EMPTY));
   }
 
   /**
@@ -1291,10 +1291,10 @@ public class InstantiationTest {
     TypeVariable t = (TypeVariable) TypedOperation.forMethod(m).getInputTypes().get(0);
     ParameterBound bound = ParameterBound.forType(t);
     assertTrue(
-        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerBase.class), new Substitution()));
+        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerBase.class), Substitution.EMPTY));
     assertTrue(
-        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerChild.class), new Substitution()));
-    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, new Substitution()));
+        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerChild.class), Substitution.EMPTY));
+    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
   }
 
   /** A class with a member class that extends {@code Outer<String>.Inner}. */
@@ -1368,11 +1368,11 @@ public class InstantiationTest {
     assertTrue(upperBound.toString(), upperBound.getTypeParameters().isEmpty());
     assertTrue(
         upperBound.toString(),
-        upperBound.isUpperBound(ReferenceType.forClass(Integer.class), new Substitution()));
+        upperBound.isUpperBound(ReferenceType.forClass(Integer.class), Substitution.EMPTY));
     // The declaration-level bound Number would accept Long.
     assertFalse(
         upperBound.toString(),
-        upperBound.isUpperBound(ReferenceType.forClass(Long.class), new Substitution()));
+        upperBound.isUpperBound(ReferenceType.forClass(Long.class), Substitution.EMPTY));
   }
 
   /**
@@ -1419,7 +1419,7 @@ public class InstantiationTest {
     Method inner = InstantiationTest.class.getDeclaredMethod("boundedByInner", Outer.Inner.class);
     TypeVariable t = (TypeVariable) TypedOperation.forMethod(inner).getInputTypes().get(0);
     ClassOrInterfaceType stringInner = outerInnerType(JavaTypes.STRING_TYPE);
-    assertTrue(t.getUpperTypeBound().isUpperBound(stringInner, new Substitution()));
+    assertTrue(t.getUpperTypeBound().isUpperBound(stringInner, Substitution.EMPTY));
 
     Method recursive =
         InstantiationTest.class.getDeclaredMethod("boundedByRecursiveOwner", Outer.Holder.class);

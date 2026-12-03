@@ -99,7 +99,7 @@ public class TypeInstantiator {
    * @return an instantiated version of the operation, or null
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
-    return instantiateWithin(operation, new Substitution());
+    return instantiateWithin(operation, Substitution.EMPTY);
   }
 
   /**
@@ -982,7 +982,7 @@ public class TypeInstantiator {
       TypeVariable typeParameter,
       ReferenceType orderedType,
       List<TypeVariable> classTypeParameters) {
-    Substitution result = new Substitution();
+    Substitution result = Substitution.EMPTY;
     // The enclosing type of a member type, such as Owner<V> in Owner<V>.Source<K>, binds type
     // variables as the enclosing type of the input type instantiates it.
     ClassOrInterfaceType formalOwner = formal.getEnclosingType();
@@ -1240,7 +1240,7 @@ public class TypeInstantiator {
    * @return a substitution instantiating the given type as an existing type; null if no such type
    */
   private @Nullable Substitution selectSubstitution(ClassOrInterfaceType type) {
-    return selectSubstitution(type, matchingInputTypes(type), new Substitution());
+    return selectSubstitution(type, matchingInputTypes(type), Substitution.EMPTY);
   }
 
   /**
@@ -1265,7 +1265,7 @@ public class TypeInstantiator {
         Substitution substitution =
             patternType.isGeneric()
                 ? ((ReferenceType) inputType).getInstantiatingSubstitution(patternType)
-                : new Substitution();
+                : Substitution.EMPTY;
         if (substitution != null) {
           matches.put((ReferenceType) inputType, substitution);
         }
@@ -1322,7 +1322,7 @@ public class TypeInstantiator {
       substitution =
           paramType.isGeneric()
               ? inputType.getInstantiatingSubstitution(paramType)
-              : new Substitution();
+              : Substitution.EMPTY;
     } catch (IllegalArgumentException e) {
       // The input type gives one type variable distinct types, as Map<? extends String, ? extends
       // Integer> does for T in Map<? extends T, ? extends T>.
@@ -2283,7 +2283,7 @@ public class TypeInstantiator {
    * @see #selectSubstitution(List, Substitution)
    */
   private @Nullable Substitution selectSubstitution(List<TypeVariable> typeParameters) {
-    return selectSubstitution(typeParameters, new Substitution());
+    return selectSubstitution(typeParameters, Substitution.EMPTY);
   }
 
   /**
