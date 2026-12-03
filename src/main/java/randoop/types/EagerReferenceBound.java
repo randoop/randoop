@@ -127,7 +127,7 @@ class EagerReferenceBound extends ReferenceBound {
       // `Outer<Integer>.Inner` is a lower bound for `Outer<? extends Number>.Inner`.  The type
       // variables in argType, which the substitution does not apply to, stand for themselves.
       return Subtyping.isSubtypeOrEqual(
-          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, new Substitution());
+          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, Substitution.EMPTY);
     }
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
@@ -242,7 +242,7 @@ class EagerReferenceBound extends ReferenceBound {
    */
   private static ReferenceType withDeclaredSupertypes(ReferenceType type) {
     if (type instanceof GenericClassType) {
-      return ((GenericClassType) type).substitute(new Substitution());
+      return ((GenericClassType) type).substitute(Substitution.EMPTY);
     }
     return type;
   }

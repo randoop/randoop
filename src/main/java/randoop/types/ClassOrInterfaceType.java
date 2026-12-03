@@ -284,7 +284,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   /*package*/ final Substitution getEnclosingTypeSubstitution() {
     if (!isMemberClass()) {
-      return new Substitution();
+      return Substitution.EMPTY;
     }
     return enclosingType.getTypeArgumentSubstitution();
   }
@@ -441,7 +441,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (goalType.isInterface()) {
       List<ClassOrInterfaceType> interfaces =
           genericThis != null
-              ? genericThis.getInterfaces(new Substitution())
+              ? genericThis.getInterfaces(Substitution.EMPTY)
               : this.getInterfaces();
       for (ClassOrInterfaceType interfaceType : interfaces) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
@@ -462,7 +462,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
 
     ClassOrInterfaceType superclass =
-        genericThis != null ? genericThis.getSuperclass(new Substitution()) : this.getSuperclass();
+        genericThis != null ? genericThis.getSuperclass(Substitution.EMPTY) : this.getSuperclass();
     if (superclass != null
         && !superclass.isObject()
         && goalType.getRuntimeClass().isAssignableFrom(superclass.getRuntimeClass())) {
@@ -539,7 +539,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return null;
     }
 
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     // For a member class such as Outer<String>.Inner and a member class goal type such as
     // Outer<E>.Inner, the enclosing type of the matching type instantiates the enclosing type of
     // the goal type.  If this type's class is a strict subclass of the goal type's class, such as
@@ -598,7 +598,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // As in getMatchingSupertype, use the superclass with its type arguments.
       t =
           t instanceof GenericClassType
-              ? ((GenericClassType) t).getSuperclass(new Substitution())
+              ? ((GenericClassType) t).getSuperclass(Substitution.EMPTY)
               : t.getSuperclass();
     }
     return null;

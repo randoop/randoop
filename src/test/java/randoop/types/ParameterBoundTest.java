@@ -213,7 +213,7 @@ public class ParameterBoundTest {
     assertTrue(eagerBound instanceof EagerReferenceBound);
     ParameterBound lazyBound = new LazyParameterBound(arrayType);
     Type argType = Type.forType(arrayType);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     for (ParameterBound bound : Arrays.asList(eagerBound, lazyBound)) {
       assertTrue(bound.toString(), bound.isUpperBound(argType, empty));
       assertTrue(bound.toString(), bound.isLowerBound(argType, empty));
@@ -228,15 +228,15 @@ public class ParameterBoundTest {
                 numberBound, ParameterBound.forType(ReferenceType.forClass(Serializable.class))));
 
     assertTrue(selfComparableBound instanceof LazyParameterBound);
-    assertTrue(nullBound.isLowerBound(intersection, new Substitution()));
-    assertTrue(nullBound.isLowerBound(selfComparableBound, new Substitution()));
-    assertTrue(integerBound.isLowerBound(intersection, new Substitution()));
-    assertFalse(stringBound.isLowerBound(intersection, new Substitution()));
-    assertFalse(integerBound.isLowerBound(selfComparableBound, new Substitution()));
+    assertTrue(nullBound.isLowerBound(intersection, Substitution.EMPTY));
+    assertTrue(nullBound.isLowerBound(selfComparableBound, Substitution.EMPTY));
+    assertTrue(integerBound.isLowerBound(intersection, Substitution.EMPTY));
+    assertFalse(stringBound.isLowerBound(intersection, Substitution.EMPTY));
+    assertFalse(integerBound.isLowerBound(selfComparableBound, Substitution.EMPTY));
     // An intersection is a lower bound of a type if any of its members is.
-    assertTrue(intersection.isLowerBound(numberBound, new Substitution()));
-    assertFalse(intersection.isLowerBound(integerBound, new Substitution()));
-    assertFalse(intersection.isLowerBound(stringBound, new Substitution()));
+    assertTrue(intersection.isLowerBound(numberBound, Substitution.EMPTY));
+    assertFalse(intersection.isLowerBound(integerBound, Substitution.EMPTY));
+    assertFalse(intersection.isLowerBound(stringBound, Substitution.EMPTY));
   }
 
   /**
@@ -246,7 +246,7 @@ public class ParameterBoundTest {
   @Test
   public void testUninstantiatedLazyParameterBoundAsLowerBound() {
     Substitution unrelated = new Substitution(arrayHolderVariable, JavaTypes.STRING_TYPE);
-    for (Substitution substitution : Arrays.asList(new Substitution(), unrelated)) {
+    for (Substitution substitution : Arrays.asList(Substitution.EMPTY, unrelated)) {
       assertFalse(selfComparableBound.isLowerBound(nullBound, substitution));
       assertFalse(selfComparableBound.isLowerBound(integerBound, substitution));
       // The substitution leaves T unchanged on both sides, so each side is Comparable<T> for the
@@ -257,7 +257,7 @@ public class ParameterBoundTest {
         new Substitution(
             GenericClassType.forClass(SelfComparable.class).getTypeParameters().get(0),
             JavaTypes.STRING_TYPE);
-    assertFalse(arrayBound.isLowerBound(nullBound, new Substitution()));
+    assertFalse(arrayBound.isLowerBound(nullBound, Substitution.EMPTY));
     assertFalse(arrayBound.isLowerBound(nullBound, noArrayVariable));
   }
 
@@ -316,8 +316,8 @@ public class ParameterBoundTest {
     ParameterBound stringListBound =
         ParameterBound.forType(listType.instantiate(JavaTypes.STRING_TYPE));
 
-    assertFalse(stringListBound.isLowerBound(lazyListBound, new Substitution()));
-    assertTrue(nullBound.isLowerBound(lazyListBound, new Substitution()));
+    assertFalse(stringListBound.isLowerBound(lazyListBound, Substitution.EMPTY));
+    assertTrue(nullBound.isLowerBound(lazyListBound, Substitution.EMPTY));
   }
 
   /**
@@ -335,9 +335,9 @@ public class ParameterBoundTest {
     ParameterBound stringArrayListBound =
         new EagerReferenceBound(
             GenericClassType.forClass(ArrayList.class).instantiate(JavaTypes.STRING_TYPE));
-    assertTrue(arrayListBound.isLowerBound(lazyListBound, new Substitution()));
-    assertFalse(stringArrayListBound.isLowerBound(lazyListBound, new Substitution()));
-    assertFalse(lazyListBound.isLowerBound(arrayListBound, new Substitution()));
+    assertTrue(arrayListBound.isLowerBound(lazyListBound, Substitution.EMPTY));
+    assertFalse(stringArrayListBound.isLowerBound(lazyListBound, Substitution.EMPTY));
+    assertFalse(lazyListBound.isLowerBound(arrayListBound, Substitution.EMPTY));
   }
 
   /** A {@link LazyReferenceBound} is a lower bound of itself, but not of another type variable. */
@@ -350,8 +350,8 @@ public class ParameterBoundTest {
         new LazyReferenceBound(listType.instantiate(arrayHolderVariable));
     ParameterBound otherLazyListBound =
         new LazyReferenceBound(listType.instantiate(selfComparableVariable));
-    assertTrue(lazyListBound.isLowerBound(lazyListBound, new Substitution()));
-    assertFalse(otherLazyListBound.isLowerBound(lazyListBound, new Substitution()));
+    assertTrue(lazyListBound.isLowerBound(lazyListBound, Substitution.EMPTY));
+    assertFalse(otherLazyListBound.isLowerBound(lazyListBound, Substitution.EMPTY));
   }
 
   /** The substitution is applied to the lower bound when the other bound is lazy. */
@@ -377,12 +377,12 @@ public class ParameterBoundTest {
                 ParameterBound.forType(
                     GenericClassType.forClass(Comparable.class).instantiate(integerType))));
 
-    assertTrue(integerAndComparable.isLowerBound(numberBound, new Substitution()));
+    assertTrue(integerAndComparable.isLowerBound(numberBound, Substitution.EMPTY));
     assertTrue(
         integerAndComparable.isLowerBound(
-            ReferenceType.forClass(Number.class), new Substitution()));
-    assertFalse(integerAndComparable.isLowerBound(stringBound, new Substitution()));
-    assertFalse(integerAndComparable.isLowerBound(selfComparableBound, new Substitution()));
+            ReferenceType.forClass(Number.class), Substitution.EMPTY));
+    assertFalse(integerAndComparable.isLowerBound(stringBound, Substitution.EMPTY));
+    assertFalse(integerAndComparable.isLowerBound(selfComparableBound, Substitution.EMPTY));
   }
 
   /**
@@ -536,7 +536,7 @@ public class ParameterBoundTest {
     // The conversion retains the owner type, Outer<T>, so T is a type parameter of the result.
     TypeVariable t = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
     assertTrue(((ReferenceType) argType).getTypeParameters().contains(t));
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(bound.isUpperBound(argType, empty));
     assertTrue(bound.isLowerBound(argType, empty));
 
@@ -590,7 +590,7 @@ public class ParameterBoundTest {
     java.lang.reflect.Type type = fieldType(ParameterBoundTest.class, "stringInner");
     ParameterBound bound = ParameterBound.forType(Collections.emptySet(), type);
     Type argType = Type.forType(type);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(bound.isUpperBound(argType, empty));
     assertTrue(bound.isLowerBound(argType, empty));
     assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, empty));
@@ -601,7 +601,7 @@ public class ParameterBoundTest {
     java.lang.reflect.Type type = fieldType(ParameterBoundTest.class, "stringInnerArray");
     ParameterBound bound = ParameterBound.forType(Collections.emptySet(), type);
     Type argType = Type.forType(type);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(bound.isUpperBound(argType, empty));
     assertTrue(bound.isLowerBound(argType, empty));
     assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, empty));
@@ -622,13 +622,13 @@ public class ParameterBoundTest {
     // directly.  A substitution that does not instantiate T leaves the bound lazy.
     java.lang.reflect.Type type = fieldType(GenericOuter.class, "innerArray");
     ParameterBound bound = new LazyParameterBound(type);
-    assertSame(bound, bound.substitute(new Substitution()));
+    assertSame(bound, bound.substitute(Substitution.EMPTY));
     TypeVariable t = GenericClassType.forClass(GenericOuter.class).getTypeParameters().get(0);
     assertEquals(Collections.singletonList(t), bound.getTypeParameters());
     // With T standing for itself, the bound is the generic form of its class.
     ParameterBound converted = ((LazyParameterBound) bound).toReferenceBound();
     assertNotNull(converted);
-    assertTrue(converted.isUpperBound(Type.forType(type), new Substitution()));
+    assertTrue(converted.isUpperBound(Type.forType(type), Substitution.EMPTY));
     ParameterBound substituted = bound.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
     assertTrue(substituted instanceof ReferenceBound);
     Type stringInnerArray = Type.forType(fieldType(ParameterBoundTest.class, "stringInnerArray"));
@@ -738,7 +738,7 @@ public class ParameterBoundTest {
     // ParameterBound.forType would create an eager bound for this type, which has no type variable.
     ParameterBound lazyBound = new LazyParameterBound(innerType);
     ReferenceBound sameBound = new EagerReferenceBound(ReferenceType.forType(innerType));
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(sameBound.isLowerBound(lazyBound, empty));
     assertTrue(sameBound.isUpperBound(lazyBound, empty));
 
@@ -909,8 +909,8 @@ public class ParameterBoundTest {
     ParameterBound bound =
         new LazyParameterBound(
             NonGenericMemberClassBound.class.getTypeParameters()[0].getBounds()[0]);
-    assertTrue(nullBound.isLowerBound(bound, new Substitution()));
-    assertFalse(stringBound.isLowerBound(bound, new Substitution()));
+    assertTrue(nullBound.isLowerBound(bound, Substitution.EMPTY));
+    assertFalse(stringBound.isLowerBound(bound, Substitution.EMPTY));
   }
 
   /**
@@ -934,14 +934,14 @@ public class ParameterBoundTest {
         new EagerReferenceBound(ArrayType.ofComponentType(JavaTypes.NULL_TYPE));
     ParameterBound stringArrayBound =
         new EagerReferenceBound(ArrayType.ofComponentType(JavaTypes.STRING_TYPE));
-    assertTrue(nullArrayBound.isLowerBound(lazyArrayBound, new Substitution()));
-    assertFalse(stringArrayBound.isLowerBound(lazyArrayBound, new Substitution()));
+    assertTrue(nullArrayBound.isLowerBound(lazyArrayBound, Substitution.EMPTY));
+    assertFalse(stringArrayBound.isLowerBound(lazyArrayBound, Substitution.EMPTY));
     // NullType[][] is not a subtype of T[] for every T, because NullType[] is not a subtype of T
     // if T is String.
     ParameterBound nullArray2Bound =
         new EagerReferenceBound(
             ArrayType.ofComponentType(ArrayType.ofComponentType(JavaTypes.NULL_TYPE)));
-    assertFalse(nullArray2Bound.isLowerBound(lazyArrayBound, new Substitution()));
+    assertFalse(nullArray2Bound.isLowerBound(lazyArrayBound, Substitution.EMPTY));
 
     // U[] is a subtype of T[] for <T, U extends T>.
     List<TypeVariable> parameters =
@@ -950,11 +950,11 @@ public class ParameterBoundTest {
         new LazyReferenceBound(ArrayType.ofComponentType(parameters.get(0)));
     ParameterBound uArrayBound =
         new EagerReferenceBound(ArrayType.ofComponentType(parameters.get(1)));
-    assertTrue(uArrayBound.isLowerBound(lazyTArrayBound, new Substitution()));
-    assertFalse(stringArrayBound.isLowerBound(lazyTArrayBound, new Substitution()));
+    assertTrue(uArrayBound.isLowerBound(lazyTArrayBound, Substitution.EMPTY));
+    assertFalse(stringArrayBound.isLowerBound(lazyTArrayBound, Substitution.EMPTY));
     assertFalse(
         new EagerReferenceBound(ArrayType.ofComponentType(parameters.get(0)))
-            .isLowerBound(lazyArrayBound, new Substitution()));
+            .isLowerBound(lazyArrayBound, Substitution.EMPTY));
   }
 
   /** A type variable bounded by {@code T} is a lower bound of {@code T}; other types are not. */
@@ -964,12 +964,12 @@ public class ParameterBoundTest {
         GenericClassType.forClass(SecondBoundedByFirst.class).getTypeParameters();
     ParameterBound lazyTBound = new LazyReferenceBound(parameters.get(0));
     ParameterBound lazyUBound = new LazyReferenceBound(parameters.get(1));
-    assertTrue(lazyUBound.isLowerBound(lazyTBound, new Substitution()));
-    assertTrue(lazyTBound.isLowerBound(lazyTBound, new Substitution()));
+    assertTrue(lazyUBound.isLowerBound(lazyTBound, Substitution.EMPTY));
+    assertTrue(lazyTBound.isLowerBound(lazyTBound, Substitution.EMPTY));
     // T is not a subtype of U.
-    assertFalse(lazyTBound.isLowerBound(lazyUBound, new Substitution()));
+    assertFalse(lazyTBound.isLowerBound(lazyUBound, Substitution.EMPTY));
     // A type variable bounded by Object is not a subtype of T.
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertFalse(new EagerReferenceBound(arrayHolderVariable).isLowerBound(lazyTBound, empty));
     assertFalse(new EagerReferenceBound(JavaTypes.STRING_TYPE).isLowerBound(lazyTBound, empty));
   }
@@ -980,7 +980,7 @@ public class ParameterBoundTest {
    */
   @Test
   public void testDeclaredSubtypeLowerBoundOfLazyClassBound() {
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     GenericClassType listType = GenericClassType.forClass(List.class);
     GenericClassType arrayListType = GenericClassType.forClass(ArrayList.class);
     ParameterBound lazyListBound =
@@ -1144,7 +1144,7 @@ public class ParameterBoundTest {
     ReferenceBound objectBound = new EagerReferenceBound(JavaTypes.OBJECT_TYPE);
     ReferenceBound stringOuterBound = new EagerReferenceBound(stringOuter);
     ReferenceBound integerOuterBound = new EagerReferenceBound(integerOuter);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
 
     assertTrue(objectBound.isUpperBound(memberBound, empty));
     assertTrue(stringOuterBound.isUpperBound(memberBound, empty));

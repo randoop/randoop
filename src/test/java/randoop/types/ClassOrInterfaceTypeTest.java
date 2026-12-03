@@ -217,8 +217,8 @@ public class ClassOrInterfaceTypeTest {
     // A bound is a lower bound of another only if their enclosing types match.
     ParameterBound stringBound = new EagerReferenceBound(stringString);
     ParameterBound integerBound = new EagerReferenceBound(integerString);
-    assertTrue(stringBound.isLowerBound(stringBound, new Substitution()));
-    assertFalse(integerBound.isLowerBound(stringBound, new Substitution()));
+    assertTrue(stringBound.isLowerBound(stringBound, Substitution.EMPTY));
+    assertFalse(integerBound.isLowerBound(stringBound, Substitution.EMPTY));
   }
 
   @Test
@@ -232,10 +232,10 @@ public class ClassOrInterfaceTypeTest {
     // Outer<String>.Inner is parameterized, but is not an InstantiatedType.
     assertTrue(innerOfString.isParameterized());
     ParameterBound bound = new EagerReferenceBound(innerOfString);
-    assertTrue(bound.isUpperBound(innerOfString, new Substitution()));
-    assertTrue(bound.isLowerBound(innerOfString, new Substitution()));
-    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, new Substitution()));
-    assertFalse(bound.isLowerBound(JavaTypes.STRING_TYPE, new Substitution()));
+    assertTrue(bound.isUpperBound(innerOfString, Substitution.EMPTY));
+    assertTrue(bound.isLowerBound(innerOfString, Substitution.EMPTY));
+    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+    assertFalse(bound.isLowerBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
   }
 
   /** Declares methods whose parameter types are used in tests. */
@@ -512,7 +512,7 @@ public class ClassOrInterfaceTypeTest {
   @Test
   public void captureBeforeSupertypeTest() {
     InstantiatedType listComparable = (InstantiatedType) fieldType("listComparableOfWildcard");
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertFalse(
         Subtyping.isSubtypeOrEqual(listComparable, fieldType("comparableOfListOfWildcard"), empty));
     assertTrue(
@@ -529,7 +529,7 @@ public class ClassOrInterfaceTypeTest {
     GenericClassType listType = GenericClassType.forClass(List.class);
     InstantiatedType listOfE = listType.toInstantiatedType();
     InstantiatedType listOfString = listType.instantiate(JavaTypes.STRING_TYPE);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertFalse(Subtyping.isSubtypeOrEqual(listOfString, listOfE, empty));
     assertFalse(Subtyping.isSubtypeOrEqual(listOfString, listType, empty));
     assertTrue(Subtyping.isSubtypeOrEqual(listOfE, listType, empty));
@@ -545,7 +545,7 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(((ClassOrInterfaceType) declarationForm).isMemberClass());
     ClassOrInterfaceType stringInteger =
         genericInnerType(JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(Subtyping.isSubtypeOrEqual(declarationForm, declarationForm, empty));
     assertFalse(Subtyping.isSubtypeOrEqual(stringInteger, declarationForm, empty));
     assertFalse(Subtyping.isSubtypeOrEqual(declarationForm, stringInteger, empty));
@@ -1291,7 +1291,7 @@ public class ClassOrInterfaceTypeTest {
         ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
     assertTrue(capture.isCaptureVariable());
     ParameterBound upperBound = ((CaptureTypeVariable) capture).getUpperTypeBound();
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     assertTrue(upperBound.isUpperBound(integerType, substitution));
     assertFalse(upperBound.isUpperBound(JavaTypes.STRING_TYPE, substitution));
   }
@@ -1335,7 +1335,7 @@ public class ClassOrInterfaceTypeTest {
         ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
     assertTrue(capture.isCaptureVariable());
     ParameterBound upperBound = ((CaptureTypeVariable) capture).getUpperTypeBound();
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     assertTrue(upperBound.isUpperBound(stringType, substitution));
     assertFalse(upperBound.isUpperBound(integerType, substitution));
   }
