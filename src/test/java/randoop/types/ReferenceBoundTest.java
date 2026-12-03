@@ -136,11 +136,11 @@ public class ReferenceBoundTest {
         new EagerReferenceBound(ClassOrInterfaceType.forClass(SuperCycleImpl.class));
     ReferenceType superCycle =
         (ReferenceType) Type.forType(method("superCycle").getGenericReturnType());
-    assertTrue(bound.isLowerBound(superCycle, new Substitution()));
+    assertTrue(bound.isLowerBound(superCycle, Substitution.EMPTY));
     assertFalse(
         bound.isLowerBound(
             GenericClassType.forClass(SuperCycle.class).instantiate(JavaTypes.STRING_TYPE),
-            new Substitution()));
+            Substitution.EMPTY));
   }
 
   @Test
