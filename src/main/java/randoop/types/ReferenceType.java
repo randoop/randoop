@@ -185,7 +185,7 @@ public abstract class ReferenceType extends Type {
   public static @Nullable Substitution getInstantiatingSubstitutionforTypeVariable(
       ReferenceType instantiatedType, ReferenceType goalType) {
     if (instantiatedType.equals(goalType)) {
-      return new Substitution();
+      return Substitution.EMPTY;
     }
     if (goalType.isVariable()) {
       TypeVariable variable = (TypeVariable) goalType;
