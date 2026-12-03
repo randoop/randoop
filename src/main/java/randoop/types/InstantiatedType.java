@@ -125,7 +125,7 @@ public class InstantiatedType extends ParameterizedType {
     // in the bounds of those of this class, are mapped to the type arguments of the enclosing type
     // with capture conversion applied.
     ClassOrInterfaceType capturedEnclosingType = null;
-    Substitution enclosingSubstitution = new Substitution();
+    Substitution enclosingSubstitution = Substitution.EMPTY;
     if (isMemberClass()) {
       capturedEnclosingType = enclosingType.applyCaptureConversion();
       enclosingSubstitution = capturedEnclosingType.getTypeArgumentSubstitution();
@@ -384,7 +384,7 @@ public class InstantiatedType extends ParameterizedType {
       // The substitution that the enclosing type and the type arguments so far induce.  They must
       // induce consistent substitutions:  Map<String, Integer> is not an instantiation of
       // Map<X, X>, and Outer<String>.Inner<Integer> is not an instantiation of Outer<X>.Inner<X>.
-      Substitution substitution = new Substitution();
+      Substitution substitution = Substitution.EMPTY;
       // For a member class, such as Outer<String>.Inner<Integer>, the enclosing type must also be
       // an instantiation.
       if (this.isMemberClass() && otherInstType.isMemberClass()) {
