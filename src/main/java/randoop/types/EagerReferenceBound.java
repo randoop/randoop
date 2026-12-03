@@ -148,6 +148,7 @@ class EagerReferenceBound extends ReferenceBound {
               (ReferenceType) argType,
               subst.withFixed(explicitTypeVariables((ReferenceType) argType)));
     }
+    // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
     if (isMemberOfParameterizedType(argType)) {
       // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
       // `Outer<Integer>.Inner` is a lower bound for `Outer<? extends Number>.Inner`.  The type
@@ -311,6 +312,7 @@ class EagerReferenceBound extends ReferenceBound {
         inProgress.remove(check);
       }
     }
+    // thisBoundType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
     if (isMemberOfParameterizedType(thisBoundType) && argType.isReferenceType()) {
       ReferenceType argReferenceType = withDeclaredSupertypes((ReferenceType) argType);
       if (!thisBoundType.getTypeParameters().isEmpty()

@@ -170,11 +170,6 @@ public abstract class ReferenceBound extends ParameterBound {
       return true;
     }
     ParameterBound b = lowerBound.substitute(substitution);
-    if (b instanceof LazyParameterBound) {
-      // The substitution did not instantiate the lower bound.  Convert it, keeping each of its
-      // remaining type variables, so that it can be compared with the type of this bound.
-      b = ((LazyParameterBound) b).toReferenceBound();
-    }
     if (b instanceof IntersectionTypeBound) {
       // An intersection is a subtype of each of its members, such as List<T> & Serializable of
       // List<T>.  The substitution has already been applied to the members.
@@ -185,13 +180,13 @@ public abstract class ReferenceBound extends ParameterBound {
       }
       return false;
     }
-    if (!(b instanceof ReferenceBound)) {
+    ReferenceType lowerType = asReferenceType(b);
+    if (lowerType == null) {
       return false;
     }
-    ReferenceType lowerType = ((ReferenceBound) b).getBoundType();
-    // The substitution is not applied to the type of this bound, in which each type variable
-    // stands for itself.  So, a subtype of it is a subtype of each instantiation of it, as
-    // ArrayList<T>[] is of List<T>[].  The null type is a subtype of every reference type,
+    // A substitution with no unknowns makes each type variable stand for itself, so that
+    // ArrayList<T> is a subtype of List<T> but List<String> is not, and isInstantiationOf does not
+    // bind the type variables of this bound.  The null type is a subtype of every reference type,
     // including a type variable, so array covariance makes, for example, `NullType[]` a subtype of
     // `T[]`.  Subtyping does not treat a type as a subtype of the generic form of its class, as
     // `isSubtypeOfOrEqualTo` does; for example, List<String>[] is not a subtype of each

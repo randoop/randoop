@@ -110,12 +110,10 @@ final class Subtyping {
     if (otherType instanceof InstantiatedType && type instanceof ClassOrInterfaceType) {
       InstantiatedType otherInstantiatedType = (InstantiatedType) otherType;
       // A type with wildcard arguments is a subtype of whatever its capture is a subtype of (JLS
-      // section 4.10.2).  The type is captured before its supertype is found:  if C<T> implements
-      // Supplier<List<T>>, then the supertype of C<?> is Supplier<List<CAP>>, which is not a
-      // subtype of Supplier<List<?>>.  Finding the supertype of C<?> itself would substitute the
-      // wildcard for T, giving Supplier<List<?>>, whose nested wildcard capture conversion would
-      // not convert.  The supertype is captured too, because its declaration can have wildcard
-      // arguments.
+      // section 4.10.2).  Capture this type before finding its supertype:  for
+      // `C<T> implements Comparable<List<T>>`, the supertype of C<?> is Comparable<List<CAP>>, not
+      // Comparable<List<?>>, whose nested wildcard capture conversion would not convert.  The
+      // supertype is captured too, because its declaration can have wildcard arguments.
       InstantiatedType supertype;
       try {
         ClassOrInterfaceType capturedType =

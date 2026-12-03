@@ -503,6 +503,7 @@ public class InstantiatedType extends ParameterizedType {
     }
     Substitution substitution = super.getInstantiatingSubstitution(goalType);
     if (substitution == null) {
+      // For example, the enclosing type of this member class does not match that of `goalType`.
       return null;
     }
     // For any other goal type, such as a GenericClassType or a member class of a superclass of this

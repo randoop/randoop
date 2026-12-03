@@ -887,7 +887,8 @@ public abstract class TypeVariable extends ParameterType {
    * Returns true if this type variable and the given one are the same type variable with identical
    * bounds. Unlike {@link #equals(Object)}, which treats copies of a type variable as equal even if
    * their bounds differ, this compares the bounds, including the bounds of the type variables in
-   * them.
+   * them. This applies to capture variables too, whose bounds can refer to the capture variable
+   * itself; a comparison that recurs to the same pair of type variables is assumed to succeed.
    *
    * @param other a type variable
    * @return true if {@code other} is this type variable with identical bounds
