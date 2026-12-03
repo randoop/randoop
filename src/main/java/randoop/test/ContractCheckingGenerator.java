@@ -194,7 +194,7 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
       return false;
     }
 
-    Substitution substitution = new Substitution();
+    Substitution substitution = Substitution.EMPTY;
     int i = 0;
     while (i < inputTypes.size()) {
       Type inputType = inputTypes.get(i);
@@ -208,8 +208,11 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
             return false;
           }
           Substitution subst = superType.getTypeSubstitution();
-          // The substitution is null if the type, or an enclosing type, has a wildcard argument.
-          if (subst == null || !substitution.isConsistentWith(subst)) {
+          if (subst == null) {
+            // A type argument of the supertype, or of an enclosing type, is a wildcard.
+            return false;
+          }
+          if (!substitution.isConsistentWith(subst)) {
             return false;
           }
           substitution = substitution.extend(subst);

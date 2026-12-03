@@ -175,7 +175,7 @@ public class MemberClassOfParameterizedTypeTest {
   public void testEagerBoundOfMemberClassOfParameterizedType() throws NoSuchMethodException {
     ReferenceType inner = returnType("innerType");
     ReferenceType sub = returnType("subType");
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
 
     EagerReferenceBound innerBound = new EagerReferenceBound(inner);
     assertTrue(innerBound.isUpperBound(sub, empty));
@@ -251,7 +251,7 @@ public class MemberClassOfParameterizedTypeTest {
     assertFalse(inner instanceof InstantiatedType);
 
     ReferenceType integerList = returnType("integerList");
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
 
     assertFalse(new EagerReferenceBound(integerList).isLowerBound(inner, empty));
     assertFalse(new EagerReferenceBound(inner).isUpperBound(integerList, empty));
@@ -279,7 +279,7 @@ public class MemberClassOfParameterizedTypeTest {
     assertFalse(wildcardInner.isSubtypeOfOrEqualTo(inner));
     assertFalse(returnType("integerInnerType").isSubtypeOfOrEqualTo(wildcardInner));
 
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(new EagerReferenceBound(wildcardInner).isUpperBound(inner, empty));
     assertTrue(new EagerReferenceBound(inner).isLowerBound(wildcardInner, empty));
   }
@@ -378,7 +378,7 @@ public class MemberClassOfParameterizedTypeTest {
     assertFalse(
         TypeVariable.areIdentical(narrowed, ((InstantiatedType) narrowed).getGenericClassType()));
 
-    ClassOrInterfaceType unchanged = genericMember.substitute(new Substitution());
+    ClassOrInterfaceType unchanged = genericMember.substitute(Substitution.EMPTY);
     assertTrue(unchanged.isMemberClass());
     assertTrue(
         TypeVariable.areIdentical(unchanged, ((InstantiatedType) unchanged).getGenericClassType()));
@@ -396,7 +396,7 @@ public class MemberClassOfParameterizedTypeTest {
     ClassOrInterfaceType boundedOwnerInner =
         genericInner.substitute(new Substitution(genericInner.getTypeParameters(), k));
     ParameterBound bound = new EagerReferenceBound(boundedOwnerInner);
-    assertTrue(bound.isUpperBound(ClassOrInterfaceType.forClass(Sub.class), new Substitution()));
+    assertTrue(bound.isUpperBound(ClassOrInterfaceType.forClass(Sub.class), Substitution.EMPTY));
   }
 
   /**
