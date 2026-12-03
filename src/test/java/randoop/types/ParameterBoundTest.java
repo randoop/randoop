@@ -164,7 +164,7 @@ public class ParameterBoundTest {
     java.lang.reflect.Type arrayType = fieldType(ParameterBoundTest.class, "concreteGenericArray");
     ParameterBound bound = ParameterBound.forType(Collections.emptySet(), arrayType);
     Type argType = Type.forType(arrayType);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(bound.isUpperBound(argType, empty));
     assertTrue(bound.isLowerBound(argType, empty));
   }
@@ -254,7 +254,7 @@ public class ParameterBoundTest {
     java.lang.reflect.Type arrayType = fieldType(Outer.class, "innerArray");
     ParameterBound bound = ParameterBound.forType(Collections.emptySet(), arrayType);
     Type argType = Type.forType(arrayType);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(bound.isUpperBound(argType, empty));
     assertTrue(bound.isLowerBound(argType, empty));
 
@@ -396,7 +396,7 @@ public class ParameterBoundTest {
     // ParameterBound.forType would create an eager bound for this type, which has no type variable.
     ParameterBound lazyBound = new LazyParameterBound(innerType);
     ReferenceBound sameBound = new EagerReferenceBound(ReferenceType.forType(innerType));
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(sameBound.isLowerBound(lazyBound, empty));
     assertTrue(sameBound.isUpperBound(lazyBound, empty));
 
@@ -418,7 +418,7 @@ public class ParameterBoundTest {
     java.lang.reflect.Type arrayType = fieldType(ParameterBoundTest.class, "nonGenericInnerArray");
     ParameterBound bound = ParameterBound.forType(Collections.emptySet(), arrayType);
     Type argType = Type.forType(arrayType);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
     assertTrue(bound.isUpperBound(argType, empty));
     assertTrue(bound.isLowerBound(argType, empty));
     ArrayType stringArray = ArrayType.ofComponentType(JavaTypes.STRING_TYPE);
@@ -534,7 +534,7 @@ public class ParameterBoundTest {
     ReferenceBound objectBound = new EagerReferenceBound(JavaTypes.OBJECT_TYPE);
     ReferenceBound stringOuterBound = new EagerReferenceBound(stringOuter);
     ReferenceBound integerOuterBound = new EagerReferenceBound(integerOuter);
-    Substitution empty = new Substitution();
+    Substitution empty = Substitution.EMPTY;
 
     assertTrue(objectBound.isUpperBound(memberBound, empty));
     assertTrue(stringOuterBound.isUpperBound(memberBound, empty));
