@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CombinationIterator;
 import org.plumelib.util.StringsPlume;
@@ -427,19 +428,37 @@ public class TypeInstantiator {
     // Comparable<Integer> cannot instantiate T.
     ReferenceType pattern = type.substitute(substitution);
     List<TypeVariable> typeParameters = type.getTypeParameters();
-    // Try the matches in a random order that favors comparable types (see
-    // randomIndexFavoringComparable).  Choosing from an indexed list, rather than from the key set,
-    // avoids walking the set to a random position for each rejected match.
-    List<ReferenceType> candidates = new ArrayList<>(matches.size());
-    // Element i is the substitution with which `candidates.get(i)` matched.
-    List<Substitution> candidateSubstitutions = new ArrayList<>(matches.size());
+    // Try the matches in a random order that favors comparable types, as
+    // randomIndexFavoringComparable does.  Each match is scored once (see comparableCount), and the
+    // matches are grouped by score, so that a rejected match is removed without rescoring the
+    // remaining ones.
+    TreeMap<Integer, List<ReferenceType>> matchesByScore =
+        new TreeMap<>(Collections.reverseOrder());
     for (Map.Entry<ReferenceType, Substitution> entry : matches.entrySet()) {
-      candidates.add(entry.getKey());
-      candidateSubstitutions.add(entry.getValue());
+      matchesByScore
+          .computeIfAbsent(comparableCount(entry.getValue()), k -> new ArrayList<>())
+          .add(entry.getKey());
     }
-    while (!candidates.isEmpty()) {
-      int index = randomIndexFavoringComparable(candidateSubstitutions);
-      ReferenceType selectedType = candidates.get(index);
+    // The non-empty groups of remaining matches, from the highest score to the lowest.
+    List<List<ReferenceType>> buckets = new ArrayList<>(matchesByScore.values());
+    // The number of remaining matches, in all the buckets.
+    int remaining = matches.size();
+    while (remaining > 0) {
+      int bucketIndex = 0;
+      int index;
+      if (remaining > 1 && Randomness.weightedCoinFlip(COMPARABLE_PROBABILITY)) {
+        // Choose uniformly among the matches with the highest score.
+        index = Randomness.nextRandomInt(buckets.get(0).size());
+      } else {
+        // Choose uniformly among all the remaining matches.
+        index = Randomness.nextRandomInt(remaining);
+        while (index >= buckets.get(bucketIndex).size()) {
+          index -= buckets.get(bucketIndex).size();
+          bucketIndex++;
+        }
+      }
+      List<ReferenceType> bucket = buckets.get(bucketIndex);
+      ReferenceType selectedType = bucket.get(index);
       Substitution selected =
           withOriginalKeys(selectedType.getInstantiatingSubstitution(pattern), typeParameters);
       if (selected == null) {
@@ -457,12 +476,11 @@ public class TypeInstantiator {
         }
       }
       matches.remove(selectedType);
-      // Remove the rejected match by moving the last candidate into its position.
-      int lastIndex = candidates.size() - 1;
-      candidates.set(index, candidates.get(lastIndex));
-      candidates.remove(lastIndex);
-      candidateSubstitutions.set(index, candidateSubstitutions.get(lastIndex));
-      candidateSubstitutions.remove(lastIndex);
+      CandidateChooser.swapRemove(bucket, index);
+      if (bucket.isEmpty()) {
+        buckets.remove(bucketIndex);
+      }
+      remaining--;
     }
     return null;
   }
@@ -1693,14 +1711,7 @@ public class TypeInstantiator {
       List<Integer> mostComparable = new ArrayList<>();
       int mostComparableCount = 0;
       for (int i = 0; i < substitutions.size(); i++) {
-        Substitution substitution = substitutions.get(i);
-        int comparableCount = 0;
-        for (TypeVariable variable : substitution.keySet()) {
-          ReferenceType type = substitution.get(variable);
-          if (type != null && isComparable(type)) {
-            comparableCount++;
-          }
-        }
+        int comparableCount = comparableCount(substitutions.get(i));
         if (comparableCount > mostComparableCount) {
           mostComparableCount = comparableCount;
           mostComparable.clear();
@@ -1712,6 +1723,24 @@ public class TypeInstantiator {
       return mostComparable.get(Randomness.nextRandomInt(mostComparable.size()));
     }
     return Randomness.nextRandomInt(substitutions.size());
+  }
+
+  /**
+   * Returns the number of type variables that the given substitution maps to comparable types (see
+   * {@link #isComparable}).
+   *
+   * @param substitution a substitution
+   * @return the number of type variables that {@code substitution} maps to comparable types
+   */
+  private static int comparableCount(Substitution substitution) {
+    int result = 0;
+    for (TypeVariable variable : substitution.keySet()) {
+      ReferenceType type = substitution.get(variable);
+      if (type != null && isComparable(type)) {
+        result++;
+      }
+    }
+    return result;
   }
 
   /**
@@ -1832,7 +1861,8 @@ public class TypeInstantiator {
       return false;
     }
     ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
-    if (classType.hasWildcardArgument()) {
+    boolean hasWildcard = classType.hasWildcardArgument();
+    if (hasWildcard) {
       // Computing a supertype of a type with a wildcard argument would substitute the wildcard for
       // a type parameter, which fails if the type parameter is the component type of an array type
       // in the supertype, as for `C<T> implements Comparable<T[]>`.  The subtype test below
@@ -1844,9 +1874,20 @@ public class TypeInstantiator {
     if (comparableSupertype == null) {
       return false;
     }
-    TypeArgument comparedType = comparableSupertype.getTypeArguments().get(0);
-    return comparedType instanceof ReferenceArgument
-        && classType.isSubtypeOfOrEqualTo(((ReferenceArgument) comparedType).getReferenceType());
+    TypeArgument comparedArgument = comparableSupertype.getTypeArguments().get(0);
+    if (!(comparedArgument instanceof ReferenceArgument)) {
+      return false;
+    }
+    ReferenceType comparedType = ((ReferenceArgument) comparedArgument).getReferenceType();
+    // One capture of a wildcard type does not show that two values of the wildcard type are
+    // comparable to one another.  For `Ranked<T> implements Comparable<Ranked<T>>`, a Ranked<CAP>
+    // is comparable to a Ranked<CAP>, but a Ranked<?> can be a Ranked<Integer> or a
+    // Ranked<String>, which need not be comparable to one another.  If the compared type does not
+    // mention a capture variable, then it is the same for every value of the wildcard type.
+    if (hasWildcard && comparedType.hasCaptureVariable()) {
+      return false;
+    }
+    return classType.isSubtypeOfOrEqualTo(comparedType);
   }
 
   /**

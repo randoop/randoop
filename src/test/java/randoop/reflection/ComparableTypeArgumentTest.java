@@ -184,9 +184,49 @@ public class ComparableTypeArgumentTest {
   public static void takesListOfWildcardArraySub(List<ArraySub<?>> list) {}
 
   /**
+   * A class whose instances are comparable to instances with the same type argument.
+   *
+   * @param <T> a type parameter
+   */
+  public static class Ranked<T> implements Comparable<Ranked<T>> {
+    @Override
+    public int compareTo(Ranked<T> other) {
+      return 0;
+    }
+  }
+
+  /**
+   * Has a parameter of type {@code List<Ranked<?>>}, from which tests obtain that type.
+   *
+   * @param list a list
+   */
+  public static void takesListOfWildcardRanked(List<Ranked<?>> list) {}
+
+  /**
+   * Tests that {@link TypeInstantiator#isComparable} does not treat a type with a wildcard argument
+   * as comparable merely because one capture of it is comparable to itself: a {@code Ranked<?>} can
+   * be a {@code Ranked<Integer>} or a {@code Ranked<String>}.
+   */
+  @Test
+  public void testIsComparableWildcard() throws NoSuchMethodException {
+    ClassOrInterfaceType listOfWildcardRanked =
+        ClassOrInterfaceType.forType(
+            ComparableTypeArgumentTest.class.getMethod("takesListOfWildcardRanked", List.class)
+                .getGenericParameterTypes()[0]);
+    ReferenceType wildcardRanked =
+        ((ReferenceArgument) ((InstantiatedType) listOfWildcardRanked).getTypeArguments().get(0))
+            .getReferenceType();
+    assertFalse(TypeInstantiator.isComparable(wildcardRanked));
+    assertTrue(
+        TypeInstantiator.isComparable(
+            GenericClassType.forClass(Ranked.class).instantiate(JavaTypes.STRING_TYPE)));
+  }
+
+  /**
    * Tests {@link TypeInstantiator#isComparable} on a type with a wildcard argument whose type
    * parameter is the component type of an array type in a supertype, and tests instantiating an
-   * operation for which that type is a candidate type argument.
+   * operation for which that type is a candidate type argument. The type is not comparable, because
+   * the type that it is comparable to depends on the wildcard.
    */
   @Test
   public void testIsComparableWildcardArraySupertype()
@@ -198,7 +238,7 @@ public class ComparableTypeArgumentTest {
     ReferenceType wildcardArraySub =
         ((ReferenceArgument) ((InstantiatedType) listOfWildcardArraySub).getTypeArguments().get(0))
             .getReferenceType();
-    assertTrue(TypeInstantiator.isComparable(wildcardArraySub));
+    assertFalse(TypeInstantiator.isComparable(wildcardArraySub));
 
     Randomness.setSeed(0);
     Set<Type> inputTypes = new LinkedHashSet<>(listOfWildcardArraySub.getSupertypesInclusive());
