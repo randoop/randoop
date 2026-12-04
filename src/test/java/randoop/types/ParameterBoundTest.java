@@ -856,16 +856,36 @@ public class ParameterBoundTest {
   private static class MemberClassArrayArgument<
       T extends Map<T, GenericOuter<String>.NonGenericInner[]>> {}
 
-  /** A lazy bound converts a non-generic member class that occurs in a type argument. */
+  /** A field whose type is the bound of {@link MemberClassArgument}, with String for T. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Map<String, GenericOuter<String>.NonGenericInner> memberClassArgumentOfString;
+
+  /** A field whose type is the bound of {@link MemberClassArrayArgument}, with String for T. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Map<String, GenericOuter<String>.NonGenericInner[]> memberClassArrayArgumentOfString;
+
+  /**
+   * A lazy bound converts a non-generic member class that occurs in a type argument, keeping its
+   * owner type, also in an array component type.
+   */
   @Test
   public void testNonGenericMemberClassInTypeArgument() {
-    for (Class<?> c : Arrays.asList(MemberClassArgument.class, MemberClassArrayArgument.class)) {
-      TypeVariable t = GenericClassType.forClass(c).getTypeParameters().get(0);
+    List<Class<?>> classes = Arrays.asList(MemberClassArgument.class, MemberClassArrayArgument.class);
+    List<String> expectedFields =
+        Arrays.asList("memberClassArgumentOfString", "memberClassArrayArgumentOfString");
+    for (int i = 0; i < classes.size(); i++) {
+      TypeVariable t = GenericClassType.forClass(classes.get(i)).getTypeParameters().get(0);
       ParameterBound bound = t.getUpperTypeBound();
       assertTrue(bound instanceof LazyParameterBound);
       ParameterBound substituted = bound.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
       assertTrue(substituted instanceof ReferenceBound);
       assertNotNull(((LazyParameterBound) bound).toReferenceBound());
+      // InstantiatedType.equals does not compare the enclosing types, so compare by isIdentical,
+      // which detects the loss of the owner type GenericOuter<String>.
+      ReferenceType expected =
+          (ReferenceType) Type.forType(fieldType(ParameterBoundTest.class, expectedFields.get(i)));
+      ReferenceType actual = ((ReferenceBound) substituted).getBoundType();
+      assertTrue(expected + " vs. " + actual, Subtyping.isIdentical(expected, actual));
     }
   }
 
