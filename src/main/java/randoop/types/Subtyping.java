@@ -240,7 +240,8 @@ final class Subtyping {
       } else {
         // As in findMatchingSupertype, search the supertypes of the identity instantiation of a
         // GenericClassType, whose own supertypes are those of its raw class:  for `Child<U> extends
-        // Outer<Integer>.Inner`, they would contain Outer<T>.Inner rather than Outer<Integer>.Inner.
+        // Outer<Integer>.Inner`, they would contain Outer<T>.Inner rather than
+        // Outer<Integer>.Inner.
         ClassOrInterfaceType capturedType =
             captureWildcardArguments(identityInstantiation((ClassOrInterfaceType) type));
         supertype = findSupertypeOfClass(capturedType, otherType.getRuntimeClass());
