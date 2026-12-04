@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import org.junit.Test;
 import randoop.DummyVisitor;
@@ -89,6 +90,16 @@ public class ContractCheckingGeneratorTest {
     public static Collection<?> wildcardCollection() {
       return new ArrayList<>();
     }
+
+    /**
+     * Returns its argument, as an {@code Object}.
+     *
+     * @param c a value
+     * @return {@code c}
+     */
+    public static Object identity(Comparable<?> c) {
+      return c;
+    }
   }
 
   /**
@@ -123,7 +134,17 @@ public class ContractCheckingGeneratorTest {
   private static String checkCode(ObjectContract contract, String methodName)
       throws NoSuchMethodException, RandoopSpecificationError {
     TypedOperation op = TypedOperation.forMethod(Producers.class.getMethod(methodName));
-    Sequence sequence = new Sequence().extend(op, new ArrayList<>());
+    return checkCode(contract, new Sequence().extend(op, new ArrayList<>()));
+  }
+
+  /**
+   * Returns the code of the checks that {@code contract} yields for the given sequence.
+   *
+   * @param contract a contract to check
+   * @param sequence a sequence
+   * @return the code of the checks, one per line
+   */
+  private static String checkCode(ObjectContract contract, Sequence sequence) {
     ExecutableSequence eseq = new ExecutableSequence(sequence);
     eseq.execute(new DummyVisitor(), new DummyCheckGenerator());
     ContractSet contracts = new ContractSet();
@@ -168,6 +189,35 @@ public class ContractCheckingGeneratorTest {
     assertEquals(
         "((java.lang.Comparable) wildcardComparable0).compareTo(wildcardComparable0);",
         checkCode(CompareToReturnsNormally.getInstance(), "compareToThrowsWildcard"));
+  }
+
+  /**
+   * Tests that the generated code casts the receiver of compareTo to the raw type if the variable
+   * that holds the value is an alias whose declared type, {@code Object}, does not declare
+   * compareTo, though the contract was checked on an alias of type {@code Comparable<?>}.
+   */
+  @Test
+  public void testCompareToReflexiveObjectAlias()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Sequence sequence =
+        new Sequence()
+            .extend(
+                TypedOperation.forMethod(Producers.class.getMethod("notReflexiveWildcard")),
+                new ArrayList<>());
+    sequence =
+        sequence.extend(
+            TypedOperation.forMethod(Producers.class.getMethod("identity", Comparable.class)),
+            Collections.singletonList(sequence.getLastVariable()));
+    String objName = sequence.getLastVariable().getName();
+    assertEquals(
+        "org.junit.Assert.assertTrue(\"Contract failed: compareTo-reflexive on "
+            + objName
+            + "\", ((java.lang.Comparable) "
+            + objName
+            + ").compareTo("
+            + objName
+            + ") == 0);",
+        checkCode(CompareToReflexive.getInstance(), sequence));
   }
 
   /**
