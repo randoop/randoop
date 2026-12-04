@@ -159,31 +159,56 @@ class LazyReferenceBound extends ReferenceBound {
     if (!(b instanceof ReferenceBound)) {
       return false;
     }
-    ReferenceType lowerType = ((ReferenceBound) b).getBoundType();
+    return isSubtypeForEveryInstantiation(((ReferenceBound) b).getBoundType(), getBoundType());
+  }
+
+  /**
+   * Returns true if the first type is a subtype of the second whatever types instantiate the type
+   * variables in them, as described in {@link #hasLowerBound(ParameterBound, Substitution)}. Array
+   * types are compared by their component types, so {@code List<E>[]} is a subtype of itself, but
+   * {@code List<String>[]} is not a subtype of {@code List<E>[]}.
+   *
+   * @param lowerType a possible subtype of {@code boundType}
+   * @param boundType a type
+   * @return true if {@code lowerType} is a subtype of {@code boundType} whatever types instantiate
+   *     the type variables in them
+   */
+  private static boolean isSubtypeForEveryInstantiation(
+      ReferenceType lowerType, ReferenceType boundType) {
     // A type is a subtype of itself.
-    if (TypeVariable.areIdentical(lowerType, getBoundType())) {
+    if (TypeVariable.areIdentical(lowerType, boundType)) {
       return true;
+    }
+    // Arrays are covariant, so an array type is a subtype of another if its component type is a
+    // subtype of the other's component type.  The component types are compared by the rules of
+    // this method, so that the restriction below for a generic form applies to them too.
+    if (lowerType instanceof ArrayType && boundType instanceof ArrayType) {
+      Type lowerComponent = ((ArrayType) lowerType).getComponentType();
+      Type boundComponent = ((ArrayType) boundType).getComponentType();
+      if (lowerComponent.isReferenceType() && boundComponent.isReferenceType()) {
+        return isSubtypeForEveryInstantiation(
+            (ReferenceType) lowerComponent, (ReferenceType) boundComponent);
+      }
+      return lowerType.isSubtypeOfOrEqualTo(boundType);
     }
     // isSubtypeOfOrEqualTo treats every instantiation of a class as a subtype of the class's
     // generic form, such as `List<String>` of `List<E>`, which does not hold for every type that
     // instantiates `E`.  It does the same for the supertypes of a type, such as `List<String>` of
     // `ArrayList<String>`.  So, a class or interface type is a lower bound of a generic form only
-    // if
-    // its supertype of the generic form's class is the generic form itself, as `List<E>` is of
+    // if its supertype of the generic form's class is the generic form itself, as `List<E>` is of
     // `ArrayList<E>`.
     if (lowerType instanceof ClassOrInterfaceType
-        && getBoundType() instanceof ClassOrInterfaceType
-        && ((ClassOrInterfaceType) getBoundType()).isGenericForm()) {
+        && boundType instanceof ClassOrInterfaceType
+        && ((ClassOrInterfaceType) boundType).isGenericForm()) {
       return hasGenericFormAsSupertype(
-          (ClassOrInterfaceType) lowerType, (ClassOrInterfaceType) getBoundType());
+          (ClassOrInterfaceType) lowerType, (ClassOrInterfaceType) boundType);
     }
     // Subtyping that holds with the type variables standing for themselves holds for every type
     // that instantiates them.  A type variable is a subtype of its upper bound, so `U` is a subtype
-    // of `T` for `U extends T`, whatever type instantiates `T`.  Array covariance makes, for
-    // example, `NullType[]` a subtype of `T[]`, because the null type is a subtype of every
-    // reference type, including a type variable.  Likewise, `U[]` is a subtype of `T[]` for
-    // `U extends T`, and a declared supertype makes `ArrayList<T>` a subtype of `List<T>`.
-    return lowerType.isSubtypeOfOrEqualTo(getBoundType());
+    // of `T` for `U extends T`, whatever type instantiates `T`.  The null type is a subtype of
+    // every reference type, including a type variable, so `NullType[]` is a subtype of `T[]`.  A
+    // declared supertype makes `ArrayList<T>` a subtype of `List<T>`.
+    return lowerType.isSubtypeOfOrEqualTo(boundType);
   }
 
   /**
@@ -195,8 +220,11 @@ class LazyReferenceBound extends ReferenceBound {
    * itself, such as {@code List<String>}, and for a supertype with other type arguments, as for
    * {@code ArrayList<String>}.
    *
-   * <p>Conservatively returns false if {@code genericForm} is not a parameterized type, as for a
-   * member class {@code Outer<T>.Inner} that has no type parameters of its own.
+   * <p>{@code genericForm} can be a member class that has no type parameters of its own, as {@code
+   * O<T>.Base} for {@code class O<T> { class Base {} class Sub extends Base {} }}. Then the result
+   * is true for {@code O<T>.Sub}, whose superclass is {@code O<T>.Base}, but false for {@code
+   * O<String>.Sub} and {@code O<String>.Base}. The result is false for a raw type and for a member
+   * class of a raw type, whose supertypes are erased.
    *
    * @param type a class or interface type
    * @param genericForm the generic form of a class (see {@link
@@ -209,12 +237,44 @@ class LazyReferenceBound extends ReferenceBound {
     if (TypeVariable.areIdentical(type, genericForm)) {
       return true;
     }
-    if (!(genericForm instanceof ParameterizedType)
-        || type.runtimeClassIs(genericForm.getRuntimeClass())) {
+    if (type.runtimeClassIs(genericForm.getRuntimeClass())) {
       return false;
     }
-    InstantiatedType supertype =
-        type.getMatchingSupertype(((ParameterizedType) genericForm).getGenericClassType());
-    return supertype != null && TypeVariable.areIdentical(supertype, genericForm);
+    if (genericForm instanceof ParameterizedType) {
+      InstantiatedType supertype =
+          type.getMatchingSupertype(((ParameterizedType) genericForm).getGenericClassType());
+      return supertype != null && TypeVariable.areIdentical(supertype, genericForm);
+    }
+    // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form are the
+    // ones that its class declares.
+    ClassOrInterfaceType searched =
+        type instanceof GenericClassType ? ((GenericClassType) type).toInstantiatedType() : type;
+    if (isRawOrMemberOfRaw(searched)) {
+      return false;
+    }
+    for (ClassOrInterfaceType supertype : searched.getSupertypesStrict()) {
+      if (supertype.runtimeClassIs(genericForm.getRuntimeClass())) {
+        return TypeVariable.areIdentical(supertype, genericForm);
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns true if the given type is a raw type or a member class of a raw type, as raw {@code O}
+   * is for {@code O.Sub}.
+   *
+   * @param type a class or interface type
+   * @return true if {@code type} or one of its enclosing types is a raw type
+   */
+  private static boolean isRawOrMemberOfRaw(ClassOrInterfaceType type) {
+    @Nullable ClassOrInterfaceType t = type;
+    while (t != null) {
+      if (t.isRawtype()) {
+        return true;
+      }
+      t = t.isMemberClass() ? t.enclosingType : null;
+    }
+    return false;
   }
 }

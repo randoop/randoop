@@ -888,6 +888,67 @@ public class ParameterBoundTest {
   }
 
   /**
+   * {@code List<String>[]} is not a lower bound of {@code List<E>[]}, where {@code E} is the type
+   * parameter of {@code List}, because {@code List<String>} is not a subtype of {@code List<E>} for
+   * every {@code E}. {@code List<E>[]} and {@code ArrayList<E>[]} are.
+   */
+  @Test
+  public void testArrayOfGenericFormLowerBound() {
+    Substitution empty = Substitution.EMPTY;
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    GenericClassType arrayListType = GenericClassType.forClass(ArrayList.class);
+    TypeVariable listParameter = listType.getTypeParameters().get(0);
+    ParameterBound lazyGenericListArrayBound =
+        new LazyReferenceBound(ArrayType.ofComponentType(listType));
+    assertTrue(lazyGenericListArrayBound.isLowerBound(lazyGenericListArrayBound, empty));
+    assertTrue(
+        new LazyReferenceBound(ArrayType.ofComponentType(arrayListType.instantiate(listParameter)))
+            .isLowerBound(lazyGenericListArrayBound, empty));
+    assertFalse(
+        new EagerReferenceBound(
+                ArrayType.ofComponentType(listType.instantiate(JavaTypes.STRING_TYPE)))
+            .isLowerBound(lazyGenericListArrayBound, empty));
+  }
+
+  /**
+   * A generic class with member classes that have no type parameters of their own.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class OwnerOnlyGenericForm<T> {
+    /** A member class. */
+    class Base {}
+
+    /** A member class whose superclass is {@link Base}. */
+    class Sub extends Base {}
+  }
+
+  /**
+   * {@code O<T>.Sub} is a lower bound of {@code O<T>.Base} for every {@code T}, but {@code
+   * O<String>.Sub} and {@code O<String>.Base} are not.
+   */
+  @Test
+  public void testOwnerOnlyGenericFormLowerBound() {
+    Substitution empty = Substitution.EMPTY;
+    TypeVariable t =
+        GenericClassType.forClass(OwnerOnlyGenericForm.class).getTypeParameters().get(0);
+    Substitution tIsString = new Substitution(t, JavaTypes.STRING_TYPE);
+    ClassOrInterfaceType base = ClassOrInterfaceType.forClass(OwnerOnlyGenericForm.Base.class);
+    ClassOrInterfaceType sub = ClassOrInterfaceType.forClass(OwnerOnlyGenericForm.Sub.class);
+    assertTrue(base.isGenericForm());
+    ParameterBound lazyBaseBound = new LazyReferenceBound(base);
+    assertTrue(lazyBaseBound.isLowerBound(lazyBaseBound, empty));
+    assertTrue(new LazyReferenceBound(sub).isLowerBound(lazyBaseBound, empty));
+    assertFalse(
+        new EagerReferenceBound(sub.substitute(tIsString)).isLowerBound(lazyBaseBound, empty));
+    assertFalse(
+        new EagerReferenceBound(base.substitute(tIsString)).isLowerBound(lazyBaseBound, empty));
+    // O<T>.Base is not a subtype of O<T>.Sub.
+    assertFalse(lazyBaseBound.isLowerBound(new LazyReferenceBound(sub), empty));
+  }
+
+  /**
    * A class whose type parameter occurs in its bound only in an owner type.
    *
    * @param <T> a type parameter bounded by {@code Outer<T>.Inner<String>}

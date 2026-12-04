@@ -909,7 +909,7 @@ public abstract class TypeVariable extends ParameterType {
    * @param type a class or interface type
    * @return true if {@code type} has an enclosing type that is not a generic form
    */
-  private static boolean hasDistinguishingEnclosingType(ClassOrInterfaceType type) {
+  /*package*/ static boolean hasDistinguishingEnclosingType(ClassOrInterfaceType type) {
     if (!type.isMemberClass()) {
       return false;
     }
