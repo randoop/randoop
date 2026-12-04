@@ -224,19 +224,27 @@ final class Subtyping {
       // not, so compare the enclosing types here.  This includes a member class of the generic
       // form of a class, such as Outer<T>.Inner, whose enclosing type can be a GenericClassType;
       // isSubtypeOfOrEqualTo would treat every Outer<...>.Inner as a subtype of it, but here, T
-      // stands for itself.  A raw type is not a subtype:  its supertypes are erased (JLS section
-      // 4.8), so raw Sub, where Sub<U> extends Outer<String>.Inner, is assignable to
-      // Outer<String>.Inner or Outer<?>.Inner only by unchecked conversion.
+      // stands for itself.
+      ClassOrInterfaceType supertype;
       if (type.isRawtype()) {
-        return false;
+        // The supertypes of a raw type are erased (JLS section 4.8), so raw Sub, where Sub<U>
+        // extends Outer<String>.Inner, is assignable to Outer<String>.Inner or Outer<?>.Inner only
+        // by unchecked conversion.  But the erasure of a non-generic superclass, such as Bridge in
+        // Sub<U> extends Bridge, has the superclass that Bridge declares, such as
+        // Outer<String>.Inner.  As in ClassOrInterfaceType.isSubtypeOfOrEqualTo, use only a
+        // superclass that erasure did not produce.  (A member class that declares no type
+        // parameters, like otherType, is never raw, and it is a class, not an interface.)  A raw
+        // type has no wildcard arguments to capture.
+        supertype =
+            ((ClassOrInterfaceType) type).getUnerasedSuperclassOfClass(otherType.getRuntimeClass());
+      } else {
+        // As in findMatchingSupertype, search the supertypes of the identity instantiation of a
+        // GenericClassType, whose own supertypes are those of its raw class:  for `Child<U> extends
+        // Outer<Integer>.Inner`, they would contain Outer<T>.Inner rather than Outer<Integer>.Inner.
+        ClassOrInterfaceType capturedType =
+            captureWildcardArguments(identityInstantiation((ClassOrInterfaceType) type));
+        supertype = findSupertypeOfClass(capturedType, otherType.getRuntimeClass());
       }
-      // As in findMatchingSupertype, search the supertypes of the identity instantiation of a
-      // GenericClassType, whose own supertypes are those of its raw class:  for `Child<U> extends
-      // Outer<Integer>.Inner`, they would contain Outer<T>.Inner rather than Outer<Integer>.Inner.
-      ClassOrInterfaceType capturedType =
-          captureWildcardArguments(identityInstantiation((ClassOrInterfaceType) type));
-      ClassOrInterfaceType supertype =
-          findSupertypeOfClass(capturedType, otherType.getRuntimeClass());
       if (supertype == null) {
         return false;
       }

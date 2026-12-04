@@ -125,6 +125,24 @@ public class MemberClassOfParameterizedTypeTest {
     }
   }
 
+  /**
+   * A generic subclass of a non-generic class that extends a member class of a parameterized type.
+   * The erasure of its superclass {@link NonGenericSub} is {@link NonGenericSub} itself, whose
+   * superclass is {@code Outer<String>.Inner}.
+   *
+   * @param <U> the type parameter
+   */
+  static class BridgedSub<U> extends NonGenericSub {
+    /**
+     * Creates a BridgedSub.
+     *
+     * @param outer an enclosing instance for the superclass
+     */
+    BridgedSub(Outer<String> outer) {
+      super(outer);
+    }
+  }
+
   /** Methods whose return types are used in the tests. */
   @SuppressWarnings("unused")
   abstract static class TypeHolder {
@@ -314,6 +332,38 @@ public class MemberClassOfParameterizedTypeTest {
     EagerReferenceBound rawSubBound = new EagerReferenceBound(rawSub);
     assertFalse(rawSubBound.isLowerBound(wildcardInner, empty));
     assertTrue(new EagerReferenceBound(sub).isLowerBound(wildcardInner, empty));
+  }
+
+  /**
+   * Erasure applies to the direct supertypes of a raw type, not to the declared supertypes of a
+   * non-generic superclass. Raw {@code BridgedSub}, where {@code BridgedSub<U> extends
+   * NonGenericSub} and {@code NonGenericSub extends Outer<String>.Inner}, is a subtype of {@code
+   * Outer<String>.Inner} and of {@code Outer<?>.Inner}, but not of {@code Outer<Long>.Inner}.
+   */
+  @Test
+  public void testRawSubclassThroughNonGenericSuperclass() throws NoSuchMethodException {
+    ReferenceType rawBridgedSub = NonParameterizedType.forClass(BridgedSub.class);
+    assertTrue(rawBridgedSub.isRawtype());
+    ReferenceType wildcardInner = returnType("wildcardInnerType");
+    assertTrue(rawBridgedSub.isSubtypeOfOrEqualTo(returnType("innerType")));
+    assertTrue(rawBridgedSub.isSubtypeOfOrEqualTo(wildcardInner));
+    assertFalse(rawBridgedSub.isSubtypeOfOrEqualTo(returnType("longInnerType")));
+    assertTrue(
+        new EagerReferenceBound(wildcardInner).isUpperBound(rawBridgedSub, Substitution.EMPTY));
+  }
+
+  /**
+   * The generic form {@code Sub<U>}, a {@link GenericClassType}, is a subtype of the superclass
+   * that its class declares, {@code Outer<String>.Inner}, and of {@code Outer<?>.Inner}, but not of
+   * {@code Outer<Long>.Inner}.
+   */
+  @Test
+  public void testGenericFormSubtypeOfDeclaredMemberSuperclass() throws NoSuchMethodException {
+    ClassOrInterfaceType genericSub = ClassOrInterfaceType.forClass(Sub.class);
+    assertTrue(genericSub instanceof GenericClassType);
+    assertTrue(genericSub.isSubtypeOfOrEqualTo(returnType("innerType")));
+    assertTrue(genericSub.isSubtypeOfOrEqualTo(returnType("wildcardInnerType")));
+    assertFalse(genericSub.isSubtypeOfOrEqualTo(returnType("longInnerType")));
   }
 
   @Test

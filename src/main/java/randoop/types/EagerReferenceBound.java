@@ -269,10 +269,13 @@ class EagerReferenceBound extends ReferenceBound {
     // The owner type of such a member class can contain type variables that the substitution does
     // not instantiate, as in Outer<K>.Inner.  As for an InstantiatedType above, such a type
     // variable stands for an unknown type, so argType is within this bound if a supertype of it
-    // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.
+    // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.  But a type
+    // variable that the substitution put in place of another, as T for K when it maps K to T, is
+    // fixed, not unknown; the containment test above has compared argType with it as it is.
     if (thisBoundType instanceof NonParameterizedType
         && thisBoundType.isGeneric()
-        && argType instanceof ClassOrInterfaceType) {
+        && argType instanceof ClassOrInterfaceType
+        && !mentionsReplacementVariable(thisBoundType, subst)) {
       ClassOrInterfaceType argClassType = (ClassOrInterfaceType) argType;
       if (argClassType instanceof GenericClassType) {
         // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form are
@@ -293,6 +296,27 @@ class EagerReferenceBound extends ReferenceBound {
             && ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {
           return true;
         }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns true if the given type mentions a type variable that the given substitution puts in
+   * place of a different type variable; see {@link Substitution#isReplacementVariable}. Such a type
+   * variable is fixed: no type is chosen for it. A type variable that occurs only in the bounds of
+   * a type variable in {@code type} is not mentioned; see {@link
+   * GenericClassType#mentionsAny(ReferenceType, Set)}.
+   *
+   * @param type a type
+   * @param subst a substitution
+   * @return true if {@code type} mentions a replacement variable of {@code subst}
+   */
+  private static boolean mentionsReplacementVariable(ReferenceType type, Substitution subst) {
+    for (TypeVariable variable : type.getTypeParameters()) {
+      if (subst.isReplacementVariable(variable)
+          && GenericClassType.mentionsAny(type, Collections.singleton(variable))) {
+        return true;
       }
     }
     return false;

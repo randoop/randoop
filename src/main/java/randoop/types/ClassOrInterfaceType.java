@@ -677,6 +677,68 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
+   * Returns this type, or the direct or indirect superclass of this type, whose class is the given
+   * class, unless erasure produced it. Returns null if there is no such type, or if a raw type in
+   * the superclass chain erased it.
+   *
+   * <p>The direct supertypes of a raw type are erased (JLS section 4.8). The erasure of a class
+   * that is generic, or that is a member class of a generic class, is raw, so its own supertypes
+   * are erased too. The erasure of any other class is the class itself, whose supertypes are the
+   * ones that it declares. For example, if {@code Sub<U> extends Outer<String>.Inner}, then the
+   * superclass of raw {@code Sub} is the erasure {@code Outer.Inner}, so the result for raw {@code
+   * Sub} and {@code Inner} is null. But if {@code Sub<U> extends Bridge} and {@code Bridge extends
+   * Outer<String>.Inner}, then the superclass of raw {@code Sub} is {@code Bridge}, whose
+   * superclass is {@code Outer<String>.Inner}, which is the result.
+   *
+   * <p>As in {@code getDeclaredSuperclass}, the superclass of a {@link GenericClassType} that is
+   * not the erasure of a supertype of a raw type is the one that its class declares, with its type
+   * arguments.
+   *
+   * @param c a class
+   * @return this type or its superclass whose class is {@code c}, or null if there is none or a raw
+   *     type erased it
+   */
+  /*package*/ final @Nullable ClassOrInterfaceType getUnerasedSuperclassOfClass(Class<?> c) {
+    if (!c.isAssignableFrom(this.getRuntimeClass())) {
+      return null;
+    }
+    @Nullable ClassOrInterfaceType t = this;
+    // True if the supertypes of t are erased.
+    boolean erased = t.isRawtype();
+    while (t != null && !t.runtimeClassIs(c)) {
+      ClassOrInterfaceType superclass =
+          !erased && t instanceof GenericClassType
+              ? ((GenericClassType) t).getSuperclass(Substitution.EMPTY)
+              : t.getSuperclass();
+      if (superclass != null) {
+        erased =
+            erased ? hasGenericDeclaration(superclass.getRuntimeClass()) : superclass.isRawtype();
+      }
+      t = superclass;
+    }
+    return erased ? null : t;
+  }
+
+  /**
+   * Returns true if the given class, or a class that encloses it as a member class (not a static
+   * nested class), declares type parameters. The erasure of a type of such a class is raw.
+   *
+   * @param c a class
+   * @return true if {@code c} or a class that encloses it as a member class is generic
+   */
+  private static boolean hasGenericDeclaration(Class<?> c) {
+    for (Class<?> k = c; k != null; k = k.getEnclosingClass()) {
+      if (k.getTypeParameters().length > 0) {
+        return true;
+      }
+      if (java.lang.reflect.Modifier.isStatic(k.getModifiers())) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Returns the type for the superclass for this class. Returns null if this type has no superclass
    * (it is the Object type or an interface type).
    *
@@ -888,12 +950,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // A member class that declares no type parameters, of a parameterized type, such as
     // Outer<? extends Number>.Inner:  its enclosing type can contain the enclosing type of a
     // supertype of this type, as Outer<? extends Number> contains Outer<Integer>.  The supertype
-    // search below compares enclosing types by equality instead.  A raw type is excluded:  its
-    // supertypes are erased, so raw Sub, where Sub<U> extends Outer<String>.Inner, has the
-    // supertype Outer<T>.Inner, but raw Sub is assignable to Outer<?>.Inner only by unchecked
-    // conversion.
-    if (!this.isRawtype()
-        && otherType instanceof NonParameterizedType
+    // search below compares enclosing types by equality instead.  For a raw type,
+    // Subtyping.isSubtypeOrEqual excludes a superclass that erasure produced:  raw Sub, where
+    // Sub<U> extends Outer<String>.Inner, has the erased superclass Outer.Inner, so raw Sub is
+    // assignable to Outer<?>.Inner only by unchecked conversion.  But if Sub<U> extends Bridge,
+    // which extends Outer<String>.Inner, then raw Sub is a subtype of Outer<?>.Inner.
+    if (otherType instanceof NonParameterizedType
         && otherType.isParameterized()
         // Skip the supertype search for an unrelated class, which is not a subclass below either.
         && otherType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
@@ -998,18 +1060,16 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // subtype of otherClass without being equal to it, because their enclosing types can differ:
       // for example, Outer<String>.Inner is a subtype of Outer<T>.Inner and of
       // Outer<? extends CharSequence>.Inner.  (This test is not applied to this type itself,
-      // because isSubtypeOfOrEqualTo calls this method.)  A raw type is excluded:  its supertypes
-      // are erased, so raw Sub, where Sub<U> extends Outer<String>.Inner, has the superclass
-      // Outer<T>.Inner, but raw Sub is assignable to Outer<?>.Inner only by unchecked conversion.
-      if (!this.isRawtype()
-          && otherClass.isMemberClass()
-          && current.runtimeClassIs(otherClass.getRuntimeClass())) {
+      // because isSubtypeOfOrEqualTo calls this method.)  A superclass that erasure produced is
+      // excluded:  raw Sub, where Sub<U> extends Outer<String>.Inner, has the erased superclass
+      // Outer.Inner, so raw Sub is assignable to Outer<?>.Inner only by unchecked conversion.  But
+      // the erasure of a non-generic class, such as Bridge in Sub<U> extends Bridge, has the
+      // superclass that the class declares; see getUnerasedSuperclassOfClass.
+      if (otherClass.isMemberClass() && current.runtimeClassIs(otherClass.getRuntimeClass())) {
         // Not `current`, which lacks the type arguments of the superclass of a generic-form type:
         // for GSub<X> extends Outer<String>.Base<Integer>, it is the generic form Outer<T>.Base<U>.
-        ClassOrInterfaceType superclass = getDeclaredSuperclass(this);
-        while (superclass != null && !superclass.runtimeClassIs(otherClass.getRuntimeClass())) {
-          superclass = getDeclaredSuperclass(superclass);
-        }
+        ClassOrInterfaceType superclass =
+            getUnerasedSuperclassOfClass(otherClass.getRuntimeClass());
         return superclass != null && superclass.isSubtypeOfOrEqualTo(otherClass);
       }
     }
