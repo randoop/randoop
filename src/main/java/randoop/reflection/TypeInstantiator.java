@@ -255,7 +255,8 @@ public class TypeInstantiator {
         // substitution makes Outer<String>.Inner equal to Outer<?>.Inner.  No substitution maps a
         // type variable to a wildcard, either, but an instantiation of the operation can still be
         // assignable to a goal type with a wildcard:  for <T> List<T> copyOf(List<T>) and the goal
-        // type List<? extends Number>, List<T> is not assignable to the goal type, but List<Integer>
+        // type List<? extends Number>, List<T> is not assignable to the goal type, but
+        // List<Integer>
         // is.  The check below rejects an instantiation that is not, such as List<String>.
         result =
             goalType.isAssignableFrom(outputType) || goalType.hasWildcard()
