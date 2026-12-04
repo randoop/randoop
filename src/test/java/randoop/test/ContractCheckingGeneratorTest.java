@@ -1,17 +1,23 @@
 package randoop.test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import org.junit.Test;
 import randoop.DummyVisitor;
 import randoop.condition.RandoopSpecificationError;
+import randoop.contract.CompareToAntiSymmetric;
 import randoop.contract.CompareToReflexive;
 import randoop.contract.CompareToReturnsNormally;
 import randoop.contract.ObjectContract;
+import randoop.contract.SizeToArrayLength;
 import randoop.operation.TypedOperation;
 import randoop.sequence.ExecutableSequence;
+import randoop.sequence.ReferenceValue;
 import randoop.sequence.Sequence;
 
 /** Tests for {@link ContractCheckingGenerator}. */
@@ -91,6 +97,36 @@ public class ContractCheckingGeneratorTest {
     public static ComparableToString comparableToString() {
       return new ComparableToString();
     }
+
+    /**
+     * Returns an empty collection, as a wildcard-parameterized type.
+     *
+     * @return an empty collection
+     */
+    public static Collection<?> wildcardCollection() {
+      return new ArrayList<>();
+    }
+  }
+
+  /**
+   * Returns the values that a sequence computes, where the sequence calls each method of {@link
+   * Producers} that {@code methodNames} names, in order.
+   *
+   * @param methodNames the names of methods of {@link Producers}
+   * @return the values that the sequence computes, one per call
+   */
+  private static List<ReferenceValue> values(String... methodNames)
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Sequence sequence = new Sequence();
+    for (String methodName : methodNames) {
+      TypedOperation op = TypedOperation.forMethod(Producers.class.getMethod(methodName));
+      sequence = sequence.extend(op, new ArrayList<>());
+    }
+    ExecutableSequence eseq = new ExecutableSequence(sequence);
+    eseq.execute(new DummyVisitor(), new DummyCheckGenerator());
+    List<ReferenceValue> result = eseq.getAllValues();
+    assertEquals(methodNames.length, result.size());
+    return result;
   }
 
   /**
@@ -161,5 +197,37 @@ public class ContractCheckingGeneratorTest {
       throws NoSuchMethodException, RandoopSpecificationError {
     assertEquals("", checkCode(CompareToReturnsNormally.getInstance(), "comparableToString"));
     assertEquals("", checkCode(CompareToReflexive.getInstance(), "comparableToString"));
+  }
+
+  /**
+   * Tests that {@link ContractCheckingGenerator#typesMatch} rejects two values of declared type
+   * {@code Comparable<?>} for a binary compareTo contract, because capture conversion binds the
+   * type parameter of {@code Comparable} to a different capture variable for each value, and that
+   * it accepts two values of the same class type.
+   */
+  @Test
+  public void testTypesMatchTwoWildcardComparables()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    assertFalse(
+        ContractCheckingGenerator.typesMatch(
+            CompareToAntiSymmetric.getInstance().getInputTypes(),
+            values("notReflexiveWildcard", "compareToThrowsWildcard")));
+    assertTrue(
+        ContractCheckingGenerator.typesMatch(
+            CompareToAntiSymmetric.getInstance().getInputTypes(),
+            values("notReflexive", "notReflexive")));
+  }
+
+  /**
+   * Tests that {@link ContractCheckingGenerator#typesMatch} accepts a value of declared type {@code
+   * Collection<?>} for the contract {@link SizeToArrayLength}, whose input type is {@code
+   * Collection<T>}.
+   */
+  @Test
+  public void testTypesMatchWildcardCollection()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    assertTrue(
+        ContractCheckingGenerator.typesMatch(
+            SizeToArrayLength.getInstance().getInputTypes(), values("wildcardCollection")));
   }
 }
