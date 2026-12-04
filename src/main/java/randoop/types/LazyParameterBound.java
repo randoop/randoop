@@ -295,6 +295,10 @@ class LazyParameterBound extends ParameterBound {
     // ClassOrInterfaceType.forType preserves the owner type, such as `Outer<String>`, whose type
     // arguments the substitution may change.  The owner type is converted here, rather than by
     // ClassOrInterfaceType.forType, so that type variables in it are treated as in type arguments.
+    // That includes an owner type in declaration form, as in `Outer<Y, X>.Inner` for
+    // `class Outer<Y, X extends Y>`:  the substitution may change the bounds of a type variable in
+    // it that it maps to itself, as it changes the bound of `X` if it maps `Y` to `Number`.
+    // GenericClassType.substitute would not apply the substitution to those bounds.
     // Substituting into the owner type also substitutes into the bounds of the type variables in
     // it that the substitution does not map, as for B in Outer<A, B extends List<A>>.
     TypeArgument ownerArgument = substitute(owner, substitution);
@@ -799,6 +803,11 @@ class LazyParameterBound extends ParameterBound {
    */
   @Override
   boolean isLowerBound(ParameterBound bound, Substitution substitution) {
+    // A bound that cannot be converted, such as a wildcard, is not one that substituteWithUnknowns
+    // handles.
+    if (toReferenceBound() == null) {
+      return false;
+    }
     ParameterBound b = substituteWithUnknowns(substitution);
     // The comparison applies its substitution to b, which already has the substitution applied.
     // Compare with a substitution that leaves b unchanged, so that a type variable that the

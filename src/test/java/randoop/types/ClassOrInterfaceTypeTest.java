@@ -558,6 +558,9 @@ public class ClassOrInterfaceTypeTest {
   /** A field whose type is {@code Comparable<? extends List<?>>}. */
   public Comparable<? extends List<?>> comparableOfExtendsListOfWildcard;
 
+  /** A field whose type is {@code List<?>}. */
+  public List<?> listOfWildcard;
+
   /**
    * A top-level class that inherits a non-generic member class of a parameterized type determines
    * the type argument of the enclosing type.
@@ -634,6 +637,36 @@ public class ClassOrInterfaceTypeTest {
     assertFalse(Subtyping.isSubtypeOrEqual(listOfString, listType, empty));
     assertTrue(Subtyping.isSubtypeOrEqual(listOfE, listType, empty));
     assertTrue(Subtyping.isSubtypeOrEqual(listType, listType, empty));
+    // As a subtype, the generic form also compares the same in both representations.
+    ClassOrInterfaceType listOfWildcard = fieldType("listOfWildcard");
+    assertTrue(Subtyping.isSubtypeOrEqual(listOfE, listOfWildcard, empty));
+    assertTrue(Subtyping.isSubtypeOrEqual(listType, listOfWildcard, empty));
+    assertTrue(Subtyping.isSubtypeOrEqual(listType, listOfE, empty));
+  }
+
+  /**
+   * A member class whose enclosing type is the generic form of its class, {@code Outer<T>.Inner},
+   * is the same type whether the enclosing type is represented as a {@link GenericClassType} or as
+   * an {@link InstantiatedType}.
+   */
+  @Test
+  public void genericFormEnclosingTypeRepresentationsTest() {
+    NonParameterizedType innerOfGenericClassType = new NonParameterizedType(Outer.Inner.class);
+    assertTrue(innerOfGenericClassType.getEnclosingType() instanceof GenericClassType);
+    NonParameterizedType innerOfInstantiatedType = new NonParameterizedType(Outer.Inner.class);
+    innerOfInstantiatedType.enclosingType =
+        GenericClassType.forClass(Outer.class).toInstantiatedType();
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    assertTrue(
+        Subtyping.isSubtypeOrEqual(
+            listType.instantiate(innerOfGenericClassType),
+            listType.instantiate(innerOfInstantiatedType),
+            Substitution.EMPTY));
+    assertTrue(
+        Subtyping.isSubtypeOrEqual(
+            listType.instantiate(innerOfInstantiatedType),
+            listType.instantiate(innerOfGenericClassType),
+            Substitution.EMPTY));
   }
 
   /** The type parameter in a declaration-form owner stands for itself. */
@@ -925,6 +958,31 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType genericInnermost =
         ClassOrInterfaceType.forClass(Outer.Middle.Innermost.class);
     assertTrue(genericInnermost.isGenericForm());
+  }
+
+  /**
+   * The supertypes of a member class whose enclosing type has as its type argument a copy of the
+   * type parameter with other bounds, as {@code Outer<Tcopy>.ListOfT} with {@code Tcopy extends
+   * String}, mention the copy, not the declared type parameter.
+   */
+  @Test
+  public void testSupertypesOfMemberClassOfNarrowedTypeParameter() {
+    TypeVariable t = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
+    TypeVariable tCopy =
+        t.createCopyWithBounds(
+            t.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.STRING_TYPE));
+    ClassOrInterfaceType genericForm = ClassOrInterfaceType.forClass(Outer.ListOfT.class);
+    ClassOrInterfaceType narrowed = genericForm.substitute(new Substitution(t, tCopy));
+
+    ReferenceType narrowedArgument =
+        ((InstantiatedType) narrowed.getInterfaces().get(0)).getReferenceArguments().get(0);
+    assertTrue(TypeVariable.areIdentical(tCopy, narrowedArgument));
+    assertFalse(TypeVariable.areIdentical(t, narrowedArgument));
+
+    // The generic form keeps the declared type parameter.
+    ReferenceType genericArgument =
+        ((InstantiatedType) genericForm.getInterfaces().get(0)).getReferenceArguments().get(0);
+    assertTrue(TypeVariable.areIdentical(t, genericArgument));
   }
 
   /** Declares methods whose parameter types are member classes of {@link Outer}. */
@@ -1403,13 +1461,10 @@ public class ClassOrInterfaceTypeTest {
 
   @Test
   public void genericMemberOfGenericClassTest() {
-    // ClassOrInterfaceType.forClass gives the generic form of a member class of a generic class
-    // an enclosing type, so the generic form has the type parameters of the enclosing class as
-    // well as its own, such as [T, U] for Outer<T>.GenericInner<U>.  A type argument, such as
-    // Integer in Outer<String>.GenericInner<Integer>, corresponds to a type parameter that the
-    // member class declares, such as U.
-    ClassOrInterfaceType.forClass(Outer.GenericInner.class);
-    ClassOrInterfaceType.forClass(Outer.NumberInner.class);
+    // The generic form of a member class of a generic class has the type parameters of the
+    // enclosing class as well as its own, such as [T, U] for Outer<T>.GenericInner<U>.  A type
+    // argument, such as Integer in Outer<String>.GenericInner<Integer>, corresponds to a type
+    // parameter that the member class declares, such as U.
     ReferenceType integerType = ReferenceType.forClass(Integer.class);
 
     InstantiatedType genericInnerOfInteger = (InstantiatedType) fieldType("genericInnerOfInteger");

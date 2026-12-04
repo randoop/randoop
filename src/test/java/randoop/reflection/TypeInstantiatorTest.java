@@ -1294,6 +1294,61 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /** A class that is comparable to arrays of strings. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class ArrayRanked implements Comparable<String[]> {
+    @Override
+    public int compareTo(String[] other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose return type mentions only a type variable whose bound mentions another type
+   * variable as the component type of an array type, which occurs nowhere else.
+   *
+   * @param <T> the result element type
+   * @param <U> the component type of the arrays that the elements are comparable to
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T extends Comparable<U[]>, U> List<T> arrayComparableList() {
+    return Collections.emptyList();
+  }
+
+  /**
+   * Tests that instantiating an operation for a goal type derives the type of a type variable that
+   * occurs only in bounds, as the component type of an array type. For the goal type {@code
+   * List<ArrayRanked>}, {@code <T extends Comparable<U[]>, U> List<T> arrayComparableList()} is
+   * instantiated with {@code String} for {@code U}, because {@code ArrayRanked} is a {@code
+   * Comparable<String[]>}. For the goal type {@code List<Ranked>}, there is no instantiation,
+   * because {@code String} is not an array type.
+   */
+  @Test
+  public void testGoalTypeImpliesArrayComponentOnlyInBounds()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation arrayComparableList =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("arrayComparableList"));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType listOfArrayRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(ArrayRanked.class));
+    InstantiatedType listOfRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(Ranked.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation =
+          instantiator.instantiate(arrayComparableList, listOfArrayRanked);
+      assertNotNull(operation);
+      assertEquals(listOfArrayRanked, operation.getOutputType());
+      assertNull(instantiator.instantiate(arrayComparableList, listOfRanked));
+    }
+  }
+
   /** A serializable class that is comparable to strings. */
   @SuppressWarnings({
     "ComparableType", // comparable to another type, to test bounds
