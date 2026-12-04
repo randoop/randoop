@@ -385,6 +385,43 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * Tests instantiating a generic method for a goal type with a wildcard when several input types
+   * could instantiate the method. For {@code <T> List<T> copyOf(List<T>)} and the input types
+   * {@code List<Integer>} and {@code List<String>}, each instantiation for the goal type {@code
+   * List<? extends Number>} chooses {@code Integer} for {@code T}, never {@code String}, and each
+   * instantiation for the goal type {@code List<? extends CharSequence>} chooses {@code String}.
+   */
+  @Test
+  public void testWildcardGoalChoosesAssignableInstantiation()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    ClassOrInterfaceType numberWildcardListType = fieldType("numberWildcardList");
+    ClassOrInterfaceType charSequenceWildcardListType = fieldType("charSequenceWildcardList");
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType integerListType = listType.instantiate(INTEGER_TYPE);
+    InstantiatedType stringListType = listType.instantiate(JavaTypes.STRING_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(integerListType, inputTypes);
+    addTypes(stringListType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation copyOf =
+        TypedOperation.forMethod(TypeInstantiatorTest.class.getMethod("copyOf", List.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation numberOperation =
+          instantiator.instantiate(copyOf, numberWildcardListType);
+      assertNotNull(
+          "no instantiation of " + copyOf + " for " + numberWildcardListType, numberOperation);
+      assertEquals(integerListType, numberOperation.getOutputType());
+      TypedClassOperation charSequenceOperation =
+          instantiator.instantiate(copyOf, charSequenceWildcardListType);
+      assertNotNull(
+          "no instantiation of " + copyOf + " for " + charSequenceWildcardListType,
+          charSequenceOperation);
+      assertEquals(stringListType, charSequenceOperation.getOutputType());
+    }
+  }
+
+  /**
    * Tests that an input type with a wildcard matches a parameter type with the same wildcard. The
    * parameter type of {@code new TreeMap<String, Integer>(Comparator<? super K>)} is {@code
    * Comparator<? super String>}, and so is the only comparator input type.

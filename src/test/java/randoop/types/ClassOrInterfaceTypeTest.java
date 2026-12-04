@@ -2073,6 +2073,34 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * {@code GenericInner<Integer>} with no enclosing type equals {@code
+   * Outer<T>.GenericInner<Integer>}, so the two have the same supertypes: neither is a subtype of
+   * {@code Outer<String>.GenericInner<Integer>}, because {@code Outer<T>} is not a subtype of
+   * {@code Outer<String>}.
+   */
+  @Test
+  public void genericFormOwnerSubtypingTest() {
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    InstantiatedType noOwner =
+        new InstantiatedType(
+            new GenericClassType(Outer.GenericInner.class),
+            Collections.singletonList(TypeArgument.forType(integerType)));
+    ClassOrInterfaceType genericForm = ClassOrInterfaceType.forClass(Outer.GenericInner.class);
+    List<TypeVariable> parameters = genericForm.getTypeParameters();
+    // The type parameters are those of Outer, then that of Outer.GenericInner.
+    ClassOrInterfaceType genericFormOwner =
+        genericForm.substitute(
+            new Substitution(parameters, Arrays.asList(parameters.get(0), integerType)));
+    assertEquals(genericFormOwner, noOwner);
+    ClassOrInterfaceType stringOwner = genericInnerType(JavaTypes.STRING_TYPE, integerType);
+    assertFalse(genericFormOwner.isSubtypeOfOrEqualTo(stringOwner));
+    assertFalse(noOwner.isSubtypeOfOrEqualTo(stringOwner));
+    // A concrete enclosing type is a subtype of the generic form of the enclosing class.
+    assertTrue(stringOwner.isSubtypeOfOrEqualTo(noOwner));
+    assertTrue(stringOwner.isSubtypeOfOrEqualTo(genericFormOwner));
+  }
+
+  /**
    * A member class that declares no type parameters but has a parameterized enclosing type is
    * parameterized, but is not an {@link InstantiatedType}. Comparing an unrelated parameterized
    * type with it returns false.
