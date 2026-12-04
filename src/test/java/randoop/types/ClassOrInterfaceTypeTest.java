@@ -1304,8 +1304,8 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * A member class of a raw type, such as {@code Outer.ListOfT} for raw {@code Outer}, is raw, so
-   * its supertypes are erased: it is not a subtype of {@code Supplier<?>}, as raw {@code
-   * ArrayList} is not a subtype of {@code List<?>}. {@code Outer<String>.ListOfT} is.
+   * its supertypes are erased: it is not a subtype of {@code Supplier<?>}, as raw {@code ArrayList}
+   * is not a subtype of {@code List<?>}. {@code Outer<String>.ListOfT} is.
    */
   @Test
   public void memberOfRawTypeIsNotSubtypeOfWildcardTypeTest() throws NoSuchMethodException {
