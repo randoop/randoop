@@ -337,9 +337,9 @@ public class MemberClassOfParameterizedTypeTest {
   /**
    * A type variable in the owner type of a bound stands for an unknown if the substitution makes it
    * one. For sibling type parameters {@code U} and {@code S} and the substitution {@code [U := U, S
-   * := String]}, {@code Outer<U>.Inner} is a lower bound of {@code Outer<? super Integer>.Inner}, by
-   * choosing {@code Integer} for {@code U}. With no substitution, {@code U} stands for itself, and
-   * {@code Outer<U>.Inner} is not a lower bound of {@code Outer<? super Integer>.Inner}.
+   * := String]}, {@code Outer<U>.Inner} is a lower bound of {@code Outer<? super Integer>.Inner},
+   * by choosing {@code Integer} for {@code U}. With no substitution, {@code U} stands for itself,
+   * and {@code Outer<U>.Inner} is not a lower bound of {@code Outer<? super Integer>.Inner}.
    */
   @Test
   public void testUnknownInOwnerOfLowerBound() throws NoSuchMethodException {

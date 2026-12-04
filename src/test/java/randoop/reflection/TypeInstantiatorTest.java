@@ -1502,7 +1502,8 @@ public class TypeInstantiatorTest {
    * <p>For the goal type {@code List<SerializableListRanked>}, there is no instantiation: {@code
    * SerializableListRanked} implements {@code Comparable<List<String>>}, and although {@code
    * List<String>} is a subtype of {@code List<? extends String>}, type arguments are invariant, so
-   * {@code Comparable<List<String>>} is not {@code Comparable<List<? extends U>>} for any {@code U}.
+   * {@code Comparable<List<String>>} is not {@code Comparable<List<? extends U>>} for any {@code
+   * U}.
    */
   @Test
   public void testGoalTypeInfersWildcardBoundThroughIntersectionBound()
