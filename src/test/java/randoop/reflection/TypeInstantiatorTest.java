@@ -337,6 +337,54 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * A generic method whose return type is a parameterized type of the class of its parameter type.
+   *
+   * @param <T> the element type
+   * @param list a list
+   * @return {@code list}
+   */
+  public static <T> List<T> copyOf(List<T> list) {
+    return list;
+  }
+
+  /** A field of type {@code List<? extends Number>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static List<? extends Number> numberWildcardList;
+
+  /** A field of type {@code List<? extends CharSequence>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static List<? extends CharSequence> charSequenceWildcardList;
+
+  /**
+   * Tests instantiating a generic method for a goal type with a wildcard. No substitution makes the
+   * return type {@code List<T>} of {@code <T> List<T> copyOf(List<T>)} equal to {@code List<?
+   * extends Number>}, and {@code List<T>} is not assignable to it, but the instantiation {@code
+   * List<Integer> copyOf(List<Integer>)} is. No instantiation of the method is assignable to {@code
+   * List<? extends CharSequence>}, because the only list in the input types is {@code
+   * List<Integer>}.
+   */
+  @Test
+  public void testOutputTypeInstantiationAssignableToWildcardGoal()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    ClassOrInterfaceType numberWildcardListType = fieldType("numberWildcardList");
+    ClassOrInterfaceType charSequenceWildcardListType = fieldType("charSequenceWildcardList");
+    InstantiatedType integerListType =
+        GenericClassType.forClass(List.class).instantiate(INTEGER_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(integerListType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation copyOf =
+        TypedOperation.forMethod(TypeInstantiatorTest.class.getMethod("copyOf", List.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(copyOf, numberWildcardListType);
+      assertNotNull("no instantiation of " + copyOf, operation);
+      assertEquals(integerListType, operation.getOutputType());
+      assertNull(instantiator.instantiate(copyOf, charSequenceWildcardListType));
+    }
+  }
+
+  /**
    * Tests that an input type with a wildcard matches a parameter type with the same wildcard. The
    * parameter type of {@code new TreeMap<String, Integer>(Comparator<? super K>)} is {@code
    * Comparator<? super String>}, and so is the only comparator input type.
