@@ -73,7 +73,7 @@ public final class CompareToReflexive extends ObjectContract {
   @Override
   public String toCodeString(Variable... vars) {
     return ObjectContractUtils.localizeContractCode(
-        codeWithReceiver(ObjectContractUtils.compareToReceiver(vars[0])), vars);
+        codeWithReceiver(ObjectContractUtils.compareToReceivers(vars)[0]), vars);
   }
 
   /**
