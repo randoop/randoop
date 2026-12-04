@@ -1,5 +1,7 @@
 package randoop.types;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
@@ -204,7 +206,14 @@ public abstract class ReferenceBound extends ParameterBound {
       // supertypes, as LazyParameterBound#isUpperBound(Type, Substitution) also uses.
       type = ((GenericClassType) type).substitute(Substitution.EMPTY);
     }
-    return Subtyping.isSubtypeOrEqual(type, upperBound, substitution);
+    // Only the type variables in upperBound can stand for unknown types.  A type variable that
+    // occurs only in this bound stands for itself, even if the substitution would make it an
+    // unknown:  for sibling type parameters U and S and the substitution [U := U, S := Integer],
+    // List<? super String> is not an upper bound of List<? super U>, though containment, through
+    // the lower bound U of the capture of `? super U`, could choose String for U.
+    List<TypeVariable> candidateVariables = new ArrayList<>(type.getTypeParameters());
+    candidateVariables.removeAll(upperBound.getTypeParameters());
+    return Subtyping.isSubtypeOrEqual(type, upperBound, substitution.withFixed(candidateVariables));
   }
 
   /**

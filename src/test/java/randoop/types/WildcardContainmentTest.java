@@ -625,4 +625,101 @@ public class WildcardContainmentTest {
     // With B := String, Pair<?, String> is a subtype of Base<? extends List<?>, String>.
     assertTrue(Subtyping.contains(superPair, wildcard, substitution));
   }
+
+  /**
+   * A class whose first type parameter is an unknown when only the second is instantiated.
+   *
+   * @param <X> the type parameter that is an unknown
+   * @param <S> the type parameter that is instantiated
+   */
+  @SuppressWarnings("unused")
+  public static class SiblingHolder<X, S> {
+    /** A list whose wildcard has a lower bound with a wildcard bounded by {@code X}. */
+    List<? super ArrayList<? extends X>> superArrayListOfX;
+
+    /** A list whose wildcard has the lower bound {@code X}. */
+    List<? super X> superX;
+  }
+
+  /** A field whose type is a list with an upper-bounded wildcard. */
+  @SuppressWarnings("unused")
+  public static List<? extends String> extendsStringList;
+
+  /** A field whose type is a list of strings. */
+  @SuppressWarnings("unused")
+  public static List<String> stringList;
+
+  /** A field whose type is a list with a wildcard bounded below by {@code String}. */
+  @SuppressWarnings("unused")
+  public static List<? super String> superStringList;
+
+  /** A field whose type is a list with a wildcard bounded below by {@code Object}. */
+  @SuppressWarnings("unused")
+  public static List<? super Object> superObjectList;
+
+  /**
+   * Returns the substitution that instantiates the second type parameter of {@link SiblingHolder},
+   * so that the first one, {@code X}, is an unknown.
+   *
+   * @return a substitution in which {@code X} is an unknown
+   */
+  private static Substitution unknownXSubstitution() {
+    List<TypeVariable> holderParameters =
+        GenericClassType.forClass(SiblingHolder.class).getTypeParameters();
+    return new Substitution(holderParameters.get(1), JavaTypes.STRING_TYPE)
+        .extendWithIdentity(Collections.singletonList(holderParameters.get(0)));
+  }
+
+  /**
+   * Containment with an unknown in the bound of a wildcard that a supertype forwards unchanged. The
+   * supertype of {@code ArrayList<? extends X>} is {@code List<? extends X>}, which contains {@code
+   * List<? extends String>} by choosing {@code String} for {@code X}; so {@code ? super
+   * ArrayList<? extends X>} contains {@code List<? extends String>}. The capture of {@code
+   * ArrayList<? extends X>}, whose supertype is {@code List<CAP>}, does not show that. No choice
+   * of {@code X} makes {@code ? super ArrayList<? extends X>} contain {@code List<String>}.
+   */
+  @Test
+  public void unknownInForwardedWildcardBoundTest() throws Exception {
+    Substitution substitution = unknownXSubstitution();
+    TypeArgument superArrayListOfX =
+        ((InstantiatedType)
+                Type.forType(
+                    SiblingHolder.class.getDeclaredField("superArrayListOfX").getGenericType()))
+            .getTypeArguments()
+            .get(0);
+    TypeArgument extendsString =
+        TypeArgument.forType(
+            WildcardContainmentTest.class.getDeclaredField("extendsStringList").getGenericType());
+    TypeArgument string =
+        TypeArgument.forType(
+            WildcardContainmentTest.class.getDeclaredField("stringList").getGenericType());
+    assertTrue(Subtyping.contains(superArrayListOfX, extendsString, substitution));
+    assertFalse(Subtyping.contains(superArrayListOfX, extendsString, Substitution.EMPTY));
+    assertFalse(Subtyping.contains(superArrayListOfX, string, substitution));
+  }
+
+  /**
+   * A type variable that occurs only in the bound whose upper bound is checked stands for itself,
+   * even if the substitution makes it an unknown. {@code List<? super String>} is not an upper bound
+   * of {@code List<? super X>}, though choosing {@code String} for {@code X} would make it one.
+   */
+  @Test
+  public void candidateVariableStandsForItselfTest() throws Exception {
+    Substitution substitution = unknownXSubstitution();
+    ReferenceType superX =
+        (ReferenceType)
+            Type.forType(SiblingHolder.class.getDeclaredField("superX").getGenericType());
+    ReferenceType superString =
+        (ReferenceType)
+            Type.forType(
+                WildcardContainmentTest.class.getDeclaredField("superStringList").getGenericType());
+    ReferenceType superObject =
+        (ReferenceType)
+            Type.forType(
+                WildcardContainmentTest.class.getDeclaredField("superObjectList").getGenericType());
+    ParameterBound upperBound = new EagerReferenceBound(superString);
+    assertFalse(upperBound.isUpperBound(new EagerReferenceBound(superX), substitution));
+    assertTrue(upperBound.isUpperBound(new EagerReferenceBound(superString), substitution));
+    assertTrue(upperBound.isUpperBound(new EagerReferenceBound(superObject), substitution));
+  }
 }

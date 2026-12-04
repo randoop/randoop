@@ -426,8 +426,32 @@ final class Subtyping {
       } catch (LazyBoundException e) {
         return false;
       }
-      return supertype != null
-          && argumentsCanBeContained(supertype, (ClassOrInterfaceType) type, substitution);
+      if (supertype != null
+          && argumentsCanBeContained(supertype, (ClassOrInterfaceType) type, substitution)) {
+        return true;
+      }
+      // Capture conversion also hides an unknown in the bound of a wildcard that a supertype
+      // forwards unchanged:  the supertype of ArrayList<? extends X> is List<CAP>, where CAP is a
+      // type variable bounded by X that stands for itself, but the supertype of the type itself is
+      // List<? extends X>, which can contain List<? extends String> by choosing String for X.
+      // Without capture conversion, a wildcard in a compound type argument of a supertype, as in
+      // Base<List<P>, Q>, becomes a wildcard bounded by an upward projection, as
+      // GenericClassType#substituteIntoSupertype describes; the result is still a supertype.
+      ClassOrInterfaceType uncapturedLowerType = (ClassOrInterfaceType) lowerType;
+      if (uncapturedLowerType.runtimeClassIs(goalType.getRuntimeClass())
+          || !uncapturedLowerType.hasWildcardArgument()) {
+        // Capture conversion was not applied, or changed nothing.
+        return false;
+      }
+      InstantiatedType uncapturedSupertype;
+      try {
+        uncapturedSupertype = uncapturedLowerType.getMatchingSupertype(goalType);
+      } catch (LazyBoundException e) {
+        return false;
+      }
+      return uncapturedSupertype != null
+          && argumentsCanBeContained(
+              uncapturedSupertype, (ClassOrInterfaceType) type, substitution);
     }
     if (type instanceof NonParameterizedType
         && hasNonRawOwner((NonParameterizedType) type)
