@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -378,11 +379,11 @@ public class Substitution {
         && !randoop.types.Type.sameType(argument, parameter)) {
       Set<TypeVariable> oldReplacementVariables = replacementVariables;
       if (oldReplacementVariables != null) {
-        List<TypeVariable> argumentVariables = argument.getTypeParameters();
-        // As in getReplacementVariables, check the variables before the set deduplicates them.
-        if (areConverted(argumentVariables)) {
-          Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
-          newReplacementVariables.addAll(argumentVariables);
+        // The cached set has only type variables with complete bounds.  addVariables checks those
+        // of `argument` as it finds them, before a set can drop a capture variable that is equal to
+        // a copy of it.
+        Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
+        if (addVariables(argument, newReplacementVariables)) {
           result.replacementVariables = newReplacementVariables;
         }
       }
@@ -565,17 +566,15 @@ public class Substitution {
     Set<TypeVariable> result = replacementVariables;
     if (result == null) {
       result = new HashSet<>(fixedVariables);
-      // True if no capture variable in the result has incomplete bounds.  It is computed before the
-      // set deduplicates the variables:  a copy of a capture variable is equal to it, so a copy
-      // that has complete bounds can stand, in the set, for a capture variable that does not.
+      // True if no capture variable in the result has incomplete bounds.
       boolean converted = areConverted(fixedVariables);
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         // A copy of the key with other bounds is a replacement, as are the type variables in its
         // bounds.
         if (!isSelfMapping(entry)) {
-          List<TypeVariable> variables = entry.getValue().getTypeParameters();
-          converted = converted && areConverted(variables);
-          result.addAll(variables);
+          // The call comes first, so that it runs for every replacement:  `result` needs all their
+          // variables, even if it is not cached.
+          converted = addVariables(entry.getValue(), result) && converted;
         }
       }
       if (converted) {
@@ -583,6 +582,120 @@ public class Substitution {
       }
     }
     return result;
+  }
+
+  /**
+   * Adds to {@code variables} the type variables that occur in the given type, including those in
+   * the bounds of each type variable that occurs in it. Unlike {@link
+   * ReferenceType#getTypeParameters()}, this visits every occurrence of a type variable. That
+   * method keeps only one of a capture variable and a copy of it with other bounds, because they
+   * are equal, as in {@code Map<Ccopy, C>}; then it can omit the type variables in the bounds of
+   * the other, and the incompleteness of the bounds of the other (see {@link
+   * CaptureTypeVariable#isConverted()}).
+   *
+   * @param type a type
+   * @param variables the set to add the type variables to
+   * @return true if each capture variable that occurs in {@code type} has complete bounds
+   */
+  private static boolean addVariables(ReferenceType type, Set<TypeVariable> variables) {
+    return addVariables(type, variables, Collections.newSetFromMap(new IdentityHashMap<>()));
+  }
+
+  /**
+   * Adds to {@code variables} the type variables that occur in the given type; see {@link
+   * #addVariables(ReferenceType, Set)}.
+   *
+   * @param type a type
+   * @param variables the set to add the type variables to
+   * @param visited the types already visited, compared by identity; a type variable can occur in
+   *     its own bounds, and a type can share structure with itself
+   * @return true if each capture variable that occurs in {@code type} has complete bounds
+   */
+  private static boolean addVariables(
+      ReferenceType type, Set<TypeVariable> variables, Set<Object> visited) {
+    if (!visited.add(type)) {
+      // The first visit determined the result for this type.
+      return true;
+    }
+    // Each recursive call is the left operand of `&&`, so that the traversal adds every type
+    // variable, even after it finds an incomplete capture variable.
+    if (type instanceof ParameterType) {
+      // A type variable or a wildcard.
+      boolean converted = true;
+      if (type instanceof TypeVariable) {
+        variables.add((TypeVariable) type);
+        converted =
+            !(type instanceof CaptureTypeVariable) || ((CaptureTypeVariable) type).isConverted();
+      }
+      ParameterType parameterType = (ParameterType) type;
+      converted = addVariables(parameterType.getLowerTypeBound(), variables, visited) && converted;
+      return addVariables(parameterType.getUpperTypeBound(), variables, visited) && converted;
+    }
+    if (type instanceof ArrayType) {
+      randoop.types.Type componentType = ((ArrayType) type).getComponentType();
+      return !componentType.isReferenceType()
+          || addVariables((ReferenceType) componentType, variables, visited);
+    }
+    if (type instanceof InstantiatedType || type instanceof NonParameterizedType) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      boolean converted = true;
+      for (TypeArgument argument : classType.getTypeArguments()) {
+        if (argument instanceof ReferenceArgument) {
+          converted =
+              addVariables(((ReferenceArgument) argument).getReferenceType(), variables, visited)
+                  && converted;
+        } else if (argument instanceof WildcardArgument) {
+          converted =
+              addVariables(((WildcardArgument) argument).getTypeBound(), variables, visited)
+                  && converted;
+        } else {
+          converted = addAll(argument.getTypeParameters(), variables) && converted;
+        }
+      }
+      if (classType.isMemberClass() && classType.enclosingType != null) {
+        converted = addVariables(classType.enclosingType, variables, visited) && converted;
+      }
+      return converted;
+    }
+    // A generic class or the null type, which contain no capture variable.
+    return addAll(type.getTypeParameters(), variables);
+  }
+
+  /**
+   * Adds to {@code variables} the type variables that occur in the given bound; see {@link
+   * #addVariables(ReferenceType, Set)}.
+   *
+   * @param bound a type bound
+   * @param variables the set to add the type variables to
+   * @param visited the types already visited, compared by identity
+   * @return true if each capture variable that occurs in {@code bound} has complete bounds
+   */
+  private static boolean addVariables(
+      ParameterBound bound, Set<TypeVariable> variables, Set<Object> visited) {
+    if (bound instanceof ReferenceBound) {
+      return addVariables(((ReferenceBound) bound).getBoundType(), variables, visited);
+    }
+    if (bound instanceof IntersectionTypeBound) {
+      boolean converted = true;
+      for (ParameterBound member : ((IntersectionTypeBound) bound).getBounds()) {
+        converted = addVariables(member, variables, visited) && converted;
+      }
+      return converted;
+    }
+    // A lazy bound, whose type variables are type parameters, not capture variables.
+    return addAll(bound.getTypeParameters(), variables);
+  }
+
+  /**
+   * Adds the given type variables to {@code variables}.
+   *
+   * @param newVariables the type variables to add
+   * @param variables the set to add them to
+   * @return true if each capture variable among {@code newVariables} has complete bounds
+   */
+  private static boolean addAll(List<TypeVariable> newVariables, Set<TypeVariable> variables) {
+    variables.addAll(newVariables);
+    return areConverted(newVariables);
   }
 
   /**

@@ -337,6 +337,54 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * A generic method whose return type is a parameterized type of the class of its parameter type.
+   *
+   * @param <T> the element type
+   * @param list a list
+   * @return {@code list}
+   */
+  public static <T> List<T> copyOf(List<T> list) {
+    return list;
+  }
+
+  /** A field of type {@code List<? extends Number>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static List<? extends Number> numberWildcardList;
+
+  /** A field of type {@code List<? extends CharSequence>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static List<? extends CharSequence> charSequenceWildcardList;
+
+  /**
+   * Tests instantiating a generic method for a goal type with a wildcard. No substitution makes the
+   * return type {@code List<T>} of {@code <T> List<T> copyOf(List<T>)} equal to {@code List<?
+   * extends Number>}, and {@code List<T>} is not assignable to it, but the instantiation {@code
+   * List<Integer> copyOf(List<Integer>)} is. No instantiation of the method is assignable to {@code
+   * List<? extends CharSequence>}, because the only list in the input types is {@code
+   * List<Integer>}.
+   */
+  @Test
+  public void testOutputTypeInstantiationAssignableToWildcardGoal()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    ClassOrInterfaceType numberWildcardListType = fieldType("numberWildcardList");
+    ClassOrInterfaceType charSequenceWildcardListType = fieldType("charSequenceWildcardList");
+    InstantiatedType integerListType =
+        GenericClassType.forClass(List.class).instantiate(INTEGER_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(integerListType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation copyOf =
+        TypedOperation.forMethod(TypeInstantiatorTest.class.getMethod("copyOf", List.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(copyOf, numberWildcardListType);
+      assertNotNull("no instantiation of " + copyOf, operation);
+      assertEquals(integerListType, operation.getOutputType());
+      assertNull(instantiator.instantiate(copyOf, charSequenceWildcardListType));
+    }
+  }
+
+  /**
    * Tests that an input type with a wildcard matches a parameter type with the same wildcard. The
    * parameter type of {@code new TreeMap<String, Integer>(Comparator<? super K>)} is {@code
    * Comparator<? super String>}, and so is the only comparator input type.
@@ -1600,6 +1648,61 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /** A class that is comparable to arrays of strings. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class ArrayRanked implements Comparable<String[]> {
+    @Override
+    public int compareTo(String[] other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose return type mentions only a type variable whose bound mentions another type
+   * variable as the component type of an array type, which occurs nowhere else.
+   *
+   * @param <T> the result element type
+   * @param <U> the component type of the arrays that the elements are comparable to
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T extends Comparable<U[]>, U> List<T> arrayComparableList() {
+    return Collections.emptyList();
+  }
+
+  /**
+   * Tests that instantiating an operation for a goal type derives the type of a type variable that
+   * occurs only in bounds, as the component type of an array type. For the goal type {@code
+   * List<ArrayRanked>}, {@code <T extends Comparable<U[]>, U> List<T> arrayComparableList()} is
+   * instantiated with {@code String} for {@code U}, because {@code ArrayRanked} is a {@code
+   * Comparable<String[]>}. For the goal type {@code List<Ranked>}, there is no instantiation,
+   * because {@code String} is not an array type.
+   */
+  @Test
+  public void testGoalTypeImpliesArrayComponentOnlyInBounds()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation arrayComparableList =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("arrayComparableList"));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType listOfArrayRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(ArrayRanked.class));
+    InstantiatedType listOfRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(Ranked.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation =
+          instantiator.instantiate(arrayComparableList, listOfArrayRanked);
+      assertNotNull(operation);
+      assertEquals(listOfArrayRanked, operation.getOutputType());
+      assertNull(instantiator.instantiate(arrayComparableList, listOfRanked));
+    }
+  }
+
   /** A serializable class that is comparable to strings. */
   @SuppressWarnings({
     "ComparableType", // comparable to another type, to test bounds
@@ -1760,6 +1863,12 @@ public class TypeInstantiatorTest {
    * SerializableWildcardListRanked} include {@code List<? extends String>} but not {@code String},
    * the bound of a wildcard; only matching the member {@code Comparable<List<? extends U>>} of the
    * bound of {@code T} with the supertype {@code Comparable<List<? extends String>>} yields it.
+   *
+   * <p>For the goal type {@code List<SerializableListRanked>}, there is no instantiation: {@code
+   * SerializableListRanked} implements {@code Comparable<List<String>>}, and although {@code
+   * List<String>} is a subtype of {@code List<? extends String>}, type arguments are invariant, so
+   * {@code Comparable<List<String>>} is not {@code Comparable<List<? extends U>>} for any {@code
+   * U}.
    */
   @Test
   public void testGoalTypeInfersWildcardBoundThroughIntersectionBound()
@@ -1768,14 +1877,17 @@ public class TypeInstantiatorTest {
     TypedClassOperation operation =
         TypedOperation.forMethod(
             TypeInstantiatorTest.class.getDeclaredMethod("serializableWildcardListComparableList"));
+    GenericClassType listType = GenericClassType.forClass(List.class);
     InstantiatedType goalType =
-        GenericClassType.forClass(List.class)
-            .instantiate(ClassOrInterfaceType.forClass(SerializableWildcardListRanked.class));
+        listType.instantiate(ClassOrInterfaceType.forClass(SerializableWildcardListRanked.class));
+    InstantiatedType listOfSerializableListRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(SerializableListRanked.class));
 
     for (int i = 0; i < ATTEMPTS; i++) {
       TypedClassOperation instance = instantiator.instantiate(operation, goalType);
       assertNotNull(instance);
       assertEquals(goalType, instance.getOutputType());
+      assertNull(instantiator.instantiate(operation, listOfSerializableListRanked));
     }
   }
 

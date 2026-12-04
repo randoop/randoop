@@ -257,13 +257,26 @@ public class TypeInstantiator {
         // is not generic.  Otherwise, instantiate(TypedClassOperation) would fail to instantiate
         // the declaring type.
         Substitution classSubstitution = ((InstantiatedType) goalType).getTypeSubstitution();
-        substitution = classSubstitution == null ? null : substitution.extend(classSubstitution);
+        // The substitutions can conflict, as when they map a type variable to copies of a type
+        // variable with different bounds; then extend would throw an exception.
+        substitution =
+            classSubstitution == null || !substitution.isConsistentWith(classSubstitution)
+                ? null
+                : substitution.extend(classSubstitution);
       }
       if (substitution == null) {
         // The output type does not instantiate the goal type, but it can still be assignable to
         // it:  for <T> Outer<String>.Inner make(T) and the goal type Outer<?>.Inner, no
-        // substitution makes Outer<String>.Inner equal to Outer<?>.Inner.
-        result = goalType.isAssignableFrom(outputType) ? instantiate(operation) : null;
+        // substitution makes Outer<String>.Inner equal to Outer<?>.Inner.  No substitution maps a
+        // type variable to a wildcard, either, but an instantiation of the operation can still be
+        // assignable to a goal type with a wildcard:  for <T> List<T> copyOf(List<T>) and the goal
+        // type List<? extends Number>, List<T> is not assignable to the goal type, but
+        // List<Integer>
+        // is.  The check below rejects an instantiation that is not, such as List<String>.
+        result =
+            goalType.isAssignableFrom(outputType) || goalType.hasWildcard()
+                ? instantiate(operation)
+                : null;
       } else {
         // This check is partial when the bound of a type variable that the substitution maps
         // mentions a type variable that it does not map, such as U in `<T extends Comparable<U>,
@@ -962,11 +975,10 @@ public class TypeInstantiator {
    *       of that type or of a supertype of it; see {@link #relatedTypes(ReferenceType, boolean)};
    *       or, if {@code X} is the upper bound of that type variable, a non-generic supertype of
    *       that type; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for {@code
-   *       X} that the type of such a variable implies and that is an input type or a public type;
-   *       see {@link #boundWitnesses(TypeVariable, TypeVariable, Substitution)}; or it is a type
-   *       for {@code X} that a candidate type of another of {@code parameters}, whose bounds
-   *       mention {@code X}, implies; see {@link #addProvisionalBoundWitnesses(Map, Substitution,
-   *       Collection)}.
+   *       X} that the type of such a variable implies; see {@link #boundWitnesses(TypeVariable,
+   *       TypeVariable, Substitution)}; or it is a type for {@code X} that a candidate type of
+   *       another of {@code parameters}, whose bounds mention {@code X}, implies; see {@link
+   *       #addProvisionalBoundWitnesses(Map, Substitution, Collection)}.
    *   <li>If {@code X} is in {@code namedVariables}, the type is an input type or a public type, so
    *       that a generated test can name it, and so is each supertype or type argument through
    *       which a related type is reached.
@@ -1047,9 +1059,13 @@ public class TypeInstantiator {
         }
         // A type for `parameter` that the type of `variable` implies through its bounds is also a
         // candidate, even if those bounds mention other uninstantiated type variables, as for `T
-        // extends Map<K, V>`; see boundWitnesses.
+        // extends Map<K, V>`; see boundWitnesses.  As for the related types, a witness that a
+        // generated test might not be able to name is a candidate if the test does not name the
+        // type of `parameter`, as when `parameter` occurs only in a bound:  for `<T extends
+        // Comparable<U>, U> List<T> make()` and a goal element type that implements
+        // Comparable<Hidden>, where Hidden is a private class, Hidden is the only choice for U.
         for (ReferenceType witness : boundWitnesses(parameter, variable, substitution)) {
-          if ((inputTypes.contains(witness) || isPublicType(witness))
+          if ((!named || inputTypes.contains(witness) || isPublicType(witness))
               && !candidates.contains(witness)) {
             candidates.add(witness);
           }
@@ -1325,11 +1341,76 @@ public class TypeInstantiator {
       return null;
     }
     Substitution matching = supertype.getInstantiatingSubstitution(boundType);
-    if (matching == null) {
+    ReferenceType witness = matching == null ? null : matching.get(parameter);
+    if (witness == null) {
+      // getInstantiatingSubstitution does not match an array type with an array type whose
+      // component type is a type variable:  for the bound Comparable<U[]>, it does not match
+      // Comparable<String[]>.  The caller checks the bounds of the type variables, so a witness
+      // that does not satisfy them is rejected.
+      witness = structuralWitness(parameter, supertype, boundType);
+    }
+    return witness == null || witness.isGeneric() ? null : witness;
+  }
+
+  /**
+   * Returns the part of {@code type} at a position where {@code pattern} has {@code parameter}, by
+   * comparing the structure of the two types: the type arguments that are not wildcards, the
+   * enclosing types, and the component types of array types. For example, for {@code U}, {@code
+   * Comparable<String[]>}, and {@code Comparable<U[]>}, returns {@code String}. Returns null if no
+   * such position is found, as when the classes of the types differ.
+   *
+   * <p>The result is only a candidate: this method does not check that the rest of {@code type}
+   * matches {@code pattern}, nor the bounds of {@code parameter}.
+   *
+   * @param parameter a type variable
+   * @param type a type
+   * @param pattern a type that can mention {@code parameter}
+   * @return the type in {@code type} at a position of {@code parameter} in {@code pattern}, or null
+   */
+  private static @Nullable ReferenceType structuralWitness(
+      TypeVariable parameter, ReferenceType type, ReferenceType pattern) {
+    if (pattern.equals(parameter)) {
+      return type;
+    }
+    if (pattern instanceof ArrayType && type instanceof ArrayType) {
+      Type patternComponent = ((ArrayType) pattern).getComponentType();
+      Type component = ((ArrayType) type).getComponentType();
+      if (!(patternComponent.isReferenceType() && component.isReferenceType())) {
+        return null;
+      }
+      return structuralWitness(
+          parameter, (ReferenceType) component, (ReferenceType) patternComponent);
+    }
+    if (!(pattern instanceof ClassOrInterfaceType
+        && type instanceof ClassOrInterfaceType
+        && pattern.runtimeClassIs(type.getRuntimeClass()))) {
       return null;
     }
-    ReferenceType witness = matching.get(parameter);
-    return witness == null || witness.isGeneric() ? null : witness;
+    ClassOrInterfaceType patternClassType = (ClassOrInterfaceType) pattern;
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    List<TypeArgument> patternArguments = patternClassType.getTypeArguments();
+    List<TypeArgument> arguments = classType.getTypeArguments();
+    if (patternArguments.size() == arguments.size()) {
+      for (int i = 0; i < arguments.size(); i++) {
+        TypeArgument patternArgument = patternArguments.get(i);
+        TypeArgument argument = arguments.get(i);
+        if (patternArgument instanceof ReferenceArgument && argument instanceof ReferenceArgument) {
+          ReferenceType witness =
+              structuralWitness(
+                  parameter,
+                  ((ReferenceArgument) argument).getReferenceType(),
+                  ((ReferenceArgument) patternArgument).getReferenceType());
+          if (witness != null) {
+            return witness;
+          }
+        }
+      }
+    }
+    ClassOrInterfaceType patternEnclosingType = patternClassType.getEnclosingType();
+    ClassOrInterfaceType enclosingType = classType.getEnclosingType();
+    return patternEnclosingType != null && enclosingType != null
+        ? structuralWitness(parameter, enclosingType, patternEnclosingType)
+        : null;
   }
 
   /**

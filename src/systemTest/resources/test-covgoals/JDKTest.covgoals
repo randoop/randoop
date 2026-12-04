@@ -123,7 +123,7 @@ java7.util7.TreeMap.fixAfterDeletion(java7.util7.TreeMap.Entry) exclude
 java7.util7.TreeMap.fixAfterInsertion(java7.util7.TreeMap.Entry) exclude
 java7.util7.TreeMap.get(java.lang.Object) ignore
 java7.util7.TreeMap.getPrecedingEntry(java.lang.Object) exclude
-java7.util7.TreeMap.headMap(java.lang.Object) exclude11-
+java7.util7.TreeMap.headMap(java.lang.Object) exclude16-
 java7.util7.TreeMap.headMap(java.lang.Object) ignore17+ # calls headMap(Object, boolean)
 java7.util7.TreeMap.headMap(java.lang.Object, boolean) exclude11- # headMap(Object) calls it
 java7.util7.TreeMap.headMap(java.lang.Object, boolean) ignore17+

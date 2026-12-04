@@ -54,7 +54,11 @@ final class Subtyping {
         return true;
       }
       if (type instanceof ClassOrInterfaceType) {
-        for (ClassOrInterfaceType supertype : ((ClassOrInterfaceType) type).getSupertypesStrict()) {
+        // The supertypes of a GenericClassType are erased, so use the ones that its class declares:
+        // for Child<U> that extends Self<String>, a supertype of Child<U> is Self<String>, not the
+        // generic class Self.
+        ClassOrInterfaceType classType = withDeclaredSupertypes((ClassOrInterfaceType) type);
+        for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
           if (satisfiesBound(supertype, unknown, substitution)) {
             return true;
           }
@@ -97,6 +101,14 @@ final class Subtyping {
       // that is not an unknown does.  (A GenericClassType that equals otherType is identical to it,
       // as tested above.)
       otherType = ((GenericClassType) otherType).toInstantiatedType();
+    }
+    if (type instanceof GenericClassType) {
+      // Likewise, compare the generic form of a class as an InstantiatedType, whose supertypes are
+      // the ones that its class declares.  getMatchingSupertype, below, searches only the strict
+      // supertypes of a GenericClassType, so List<E> would not be a subtype of List<?>.  A raw type
+      // is a NonParameterizedType, not a GenericClassType, so it remains distinct from the generic
+      // form.
+      type = ((GenericClassType) type).toInstantiatedType();
     }
     if (type.isArray() && otherType.isArray()) {
       Type componentType = ((ArrayType) type).getComponentType();
@@ -310,7 +322,8 @@ final class Subtyping {
    * {@code type} itself, the lower bound of {@code type} if it is a type variable, or the unknown's
    * upper bound. If the unknown's upper bound is an intersection, returns true if some member of it
    * is a subtype of {@code type}, since every type within the intersection is. If {@code lowerType}
-   * contains unknowns, as {@code List<B>} does, compares its components with those of {@code type}.
+   * contains unknowns, as {@code List<B>} does, compares its components with those of {@code type},
+   * or, if {@code type} is a type variable, with those of the lower bound of {@code type}.
    *
    * @param lowerType the possible subtype, which may be or contain unknowns
    * @param type the possible supertype
@@ -324,8 +337,25 @@ final class Subtyping {
         return true;
       }
       // isSubtypeOrEqual recognizes unknowns only in its second argument.
-      return hasUnknown(lowerType, substitution)
-          && compoundCanBeSubtype(lowerType, type, substitution);
+      if (!hasUnknown(lowerType, substitution)) {
+        return false;
+      }
+      if (compoundCanBeSubtype(lowerType, type, substitution)) {
+        return true;
+      }
+      // A type variable that stands for itself, such as a capture variable, is a supertype of its
+      // lower bound.  For the capture CAP of `? super List<String>`, List<X> can be a subtype of
+      // CAP by choosing String for X, since List<String> is a subtype of CAP.  Its upper bound is
+      // no such evidence.
+      if (type.isVariable()) {
+        ParameterBound lowerBound = ((TypeVariable) type).getResolvedLowerTypeBound();
+        if (lowerBound instanceof ReferenceBound) {
+          ReferenceType lowerBoundType = ((ReferenceBound) lowerBound).getBoundType();
+          return !lowerBoundType.equals(JavaTypes.NULL_TYPE)
+              && canBeSubtype(lowerType, lowerBoundType, substitution);
+        }
+      }
+      return false;
     }
     TypeVariable unknown = (TypeVariable) lowerType;
     if (satisfiesBound(type, unknown, substitution)) {
@@ -598,7 +628,10 @@ final class Subtyping {
       return false;
     }
     // A generic class declaration, such as List<E>, is the same type as its instantiation by its
-    // own type parameters, which can be represented as an InstantiatedType.
+    // own type parameters, which can be represented as an InstantiatedType, as an enclosing type
+    // can be.  Compare both representations as InstantiatedTypes, by their type arguments, as
+    // isSubtypeOrEqual does.  A raw type is a NonParameterizedType, so it remains distinct from the
+    // generic form.
     if (type instanceof GenericClassType) {
       type = ((GenericClassType) type).toInstantiatedType();
     }

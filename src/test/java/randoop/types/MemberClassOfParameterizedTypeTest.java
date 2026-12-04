@@ -160,6 +160,20 @@ public class MemberClassOfParameterizedTypeTest {
     abstract java.util.function.Supplier<?> wildcardSupplier();
 
     abstract Comparable<?> wildcardComparable();
+
+    abstract Outer<? super Integer>.Inner superIntegerInnerType();
+  }
+
+  /**
+   * A class with a method whose return type is a member class of a parameterized type that mentions
+   * a type parameter of the class.
+   *
+   * @param <U> a type parameter
+   * @param <S> a sibling of {@code U}
+   */
+  @SuppressWarnings("unused")
+  abstract static class SiblingHolder<U, S> {
+    abstract Outer<U>.Inner siblingInner();
   }
 
   /**
@@ -321,6 +335,29 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
+   * A type variable in the owner type of a bound stands for an unknown if the substitution makes it
+   * one. For sibling type parameters {@code U} and {@code S} and the substitution {@code [U := U, S
+   * := String]}, {@code Outer<U>.Inner} is a lower bound of {@code Outer<? super Integer>.Inner},
+   * by choosing {@code Integer} for {@code U}. With no substitution, {@code U} stands for itself,
+   * and {@code Outer<U>.Inner} is not a lower bound of {@code Outer<? super Integer>.Inner}.
+   */
+  @Test
+  public void testUnknownInOwnerOfLowerBound() throws NoSuchMethodException {
+    ReferenceType siblingInner =
+        (ReferenceType)
+            Type.forType(
+                SiblingHolder.class.getDeclaredMethod("siblingInner").getGenericReturnType());
+    ReferenceType superIntegerInner = returnType("superIntegerInnerType");
+    TypeVariable u = TypeVariable.forType(SiblingHolder.class.getTypeParameters()[0]);
+    TypeVariable s = TypeVariable.forType(SiblingHolder.class.getTypeParameters()[1]);
+    Substitution siblingSubstitution =
+        new Substitution(Arrays.asList(u, s), Arrays.asList(u, JavaTypes.STRING_TYPE));
+    EagerReferenceBound bound = new EagerReferenceBound(siblingInner);
+    assertTrue(bound.isLowerBound(superIntegerInner, siblingSubstitution));
+    assertFalse(bound.isLowerBound(superIntegerInner, Substitution.EMPTY));
+  }
+
+  /**
    * A subclass of {@code Outer<String>.Inner} has a substitution that instantiates the generic form
    * {@code Outer<T>.Inner}, and it is a subtype of each type that {@code Outer<String>.Inner} is a
    * subtype of.
@@ -423,16 +460,21 @@ public class MemberClassOfParameterizedTypeTest {
   /**
    * The generic form {@code Sub<U>} is within the bound {@code Outer<K>.Inner}, where {@code K
    * extends CharSequence}, because the superclass that {@code Sub} declares, {@code
-   * Outer<String>.Inner}, instantiates it.
+   * Outer<String>.Inner}, instantiates it. So is {@code Sub<Integer>}. But raw {@code Sub}, whose
+   * superclass is erased, is not.
    */
   @Test
-  public void testGenericFormWithinBoundOfMemberClass() {
+  public void testGenericFormWithinBoundOfMemberClass() throws NoSuchMethodException {
     ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
     TypeVariable k = TypeVariable.forType(CharSequenceHolder.class.getTypeParameters()[0]);
     ClassOrInterfaceType boundedOwnerInner =
         genericInner.substitute(new Substitution(genericInner.getTypeParameters(), k));
     ParameterBound bound = new EagerReferenceBound(boundedOwnerInner);
     assertTrue(bound.isUpperBound(ClassOrInterfaceType.forClass(Sub.class), Substitution.EMPTY));
+    assertTrue(bound.isUpperBound(returnType("subType"), Substitution.EMPTY));
+    ReferenceType rawSub = NonParameterizedType.forClass(Sub.class);
+    assertTrue(rawSub.isRawtype());
+    assertFalse(bound.isUpperBound(rawSub, Substitution.EMPTY));
   }
 
   /**
