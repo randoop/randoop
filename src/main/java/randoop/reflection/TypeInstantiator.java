@@ -25,6 +25,7 @@ import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.CombinationIterator;
 import org.plumelib.util.StringsPlume;
 import randoop.main.GenInputsAbstract;
+import randoop.operation.ConstructorCall;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.types.ArrayType;
@@ -134,7 +135,7 @@ public class TypeInstantiator {
       if (operation.isConstructorCall()) {
         // A constructor creates objects of its declaring type, so it may create a new
         // instantiation.
-        int orderedIndex = orderedTypeParameterIndex(declaringType.getRuntimeClass());
+        int orderedIndex = orderedTypeParameterIndex(operation);
         if (orderedIndex != -1) {
           substitution = instantiateOrderedType(operation, orderedIndex);
         } else {
@@ -308,7 +309,7 @@ public class TypeInstantiator {
     return substitution;
   }
 
-  /** Memoizes {@link #orderedTypeParameterIndex}. */
+  /** Memoizes {@link #orderedTypeParameterIndex(Class)}. */
   private static final Map<Class<?>, Integer> orderedTypeParameterIndexCache = new HashMap<>();
 
   /**
@@ -340,12 +341,108 @@ public class TypeInstantiator {
   }
 
   /**
-   * Computes the result of {@link #orderedTypeParameterIndex}.
+   * Computes the result of {@link #orderedTypeParameterIndex(Class)}.
    *
    * @param c a class
    * @return the index of the ordered type parameter of {@code c}, or -1
    */
   private static int computeOrderedTypeParameterIndex(Class<?> c) {
+    int inheritedIndex = inheritedOrderedTypeParameterIndex(c);
+    if (inheritedIndex != -1) {
+      return inheritedIndex;
+    }
+    List<java.lang.reflect.TypeVariable<?>> classTypeParameters =
+        Arrays.asList(c.getTypeParameters());
+    for (Constructor<?> constructor : c.getDeclaredConstructors()) {
+      int index = constructorComparedTypeParameterIndex(constructor, classTypeParameters);
+      if (index != -1) {
+        return index;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Returns the index of the type parameter whose values the objects that the given constructor
+   * creates keep in order, or -1 if there is none. This is {@link
+   * #orderedTypeParameterIndex(Class)} for the declaring class of the constructor, except that if
+   * neither a superclass nor a method {@code comparator()} determines the ordered type parameter,
+   * then a comparator that is the constructor's only formal parameter does. Overloaded constructors
+   * can take comparators for different type parameters, as in a class {@code PairStore<K,V>} with
+   * constructors {@code PairStore(Comparator<K>)} and {@code PairStore(ValueOrder<V>)}.
+   *
+   * @param constructor a constructor of a generic class
+   * @return the index of the ordered type parameter of the declaring class of {@code constructor},
+   *     or -1
+   */
+  private static int orderedTypeParameterIndex(TypedClassOperation constructor) {
+    Class<?> c = constructor.getDeclaringType().getRuntimeClass();
+    int inheritedIndex = inheritedOrderedTypeParameterIndex(c);
+    if (inheritedIndex != -1) {
+      return inheritedIndex;
+    }
+    if (constructor.getOperation() instanceof ConstructorCall) {
+      int index =
+          constructorComparedTypeParameterIndex(
+              ((ConstructorCall) constructor.getOperation()).getConstructor(),
+              Arrays.asList(c.getTypeParameters()));
+      if (index != -1) {
+        return index;
+      }
+    }
+    return orderedTypeParameterIndex(c);
+  }
+
+  /**
+   * If the given constructor's only formal parameter is a comparator for one of the given type
+   * parameters (see {@link #comparedTypeParameterIndex}), returns the index of that type parameter.
+   * Otherwise, returns -1.
+   *
+   * @param constructor a constructor
+   * @param classTypeParameters the type parameters of the declaring class of {@code constructor}
+   * @return the index in {@code classTypeParameters} of the type that the only formal parameter of
+   *     {@code constructor} compares, or -1
+   */
+  private static int constructorComparedTypeParameterIndex(
+      Constructor<?> constructor, List<java.lang.reflect.TypeVariable<?>> classTypeParameters) {
+    java.lang.reflect.Type[] formals = constructor.getGenericParameterTypes();
+    if (formals.length != 1) {
+      return -1;
+    }
+    return comparedTypeParameterIndex(formals[0], classTypeParameters);
+  }
+
+  /** Memoizes {@link #inheritedOrderedTypeParameterIndex}. */
+  private static final Map<Class<?>, Integer> inheritedOrderedTypeParameterIndexCache =
+      new HashMap<>();
+
+  /**
+   * Returns the index of the type parameter of the given class that a generic superclass or a
+   * method {@code comparator()} orders, or -1 if there is none. These are the first two cases of
+   * {@link #orderedTypeParameterIndex(Class)}, which apply to every constructor of the class.
+   *
+   * @param c a class
+   * @return the index of the type parameter of {@code c} that a superclass or a method {@code
+   *     comparator()} orders, or -1
+   */
+  private static int inheritedOrderedTypeParameterIndex(Class<?> c) {
+    // Not computeIfAbsent, because the computation is recursive and would modify the map.
+    Integer result = inheritedOrderedTypeParameterIndexCache.get(c);
+    if (result == null) {
+      result = computeInheritedOrderedTypeParameterIndex(c);
+      inheritedOrderedTypeParameterIndexCache.put(c, result);
+    }
+    return result;
+  }
+
+  /**
+   * Computes the result of {@link #inheritedOrderedTypeParameterIndex}.
+   *
+   * @param c a class
+   * @return the index of the type parameter of {@code c} that a superclass or a method {@code
+   *     comparator()} orders, or -1
+   */
+  private static int computeInheritedOrderedTypeParameterIndex(Class<?> c) {
     List<java.lang.reflect.TypeVariable<?>> classTypeParameters =
         Arrays.asList(c.getTypeParameters());
     if (classTypeParameters.isEmpty()) {
@@ -372,21 +469,7 @@ public class TypeInstantiator {
     // in a class that implements SortedSet<E>.  It takes precedence over a constructor that takes
     // a comparator for some other type parameter, as in `class Labels<E,L> implements
     // SortedSet<E>` with a constructor `Labels(Comparator<L>)`.
-    int comparatorMethodIndex = comparatorMethodTypeParameterIndex(c);
-    if (comparatorMethodIndex != -1) {
-      return comparatorMethodIndex;
-    }
-    for (Constructor<?> constructor : c.getDeclaredConstructors()) {
-      java.lang.reflect.Type[] formals = constructor.getGenericParameterTypes();
-      if (formals.length != 1) {
-        continue;
-      }
-      int index = comparedTypeParameterIndex(formals[0], classTypeParameters);
-      if (index != -1) {
-        return index;
-      }
-    }
-    return -1;
+    return comparatorMethodTypeParameterIndex(c);
   }
 
   /**
@@ -463,6 +546,10 @@ public class TypeInstantiator {
    * SortedSet<E>}, which orders {@code E} (index 0), and {@code SortedMap<K,V>}, which orders
    * {@code K} (index 0).
    *
+   * <p>Unlike {@link #orderedTypeParameterIndex(Class)}, this does not use the constructors of the
+   * class: a constructor that takes a comparator need not retain it, so it does not show that
+   * values of the type carry an ordering.
+   *
    * @param type a type
    * @return the index of the type parameter that {@code type}'s {@code comparator()} method
    *     compares, or -1
@@ -471,13 +558,7 @@ public class TypeInstantiator {
     if (!type.isParameterized()) {
       return -1;
     }
-    Class<?> c = type.getRuntimeClass();
-    int index = comparatorMethodTypeParameterIndex(c);
-    if (index != -1) {
-      return index;
-    }
-    // Use the constructors to determine the ordered type parameter.
-    return orderedTypeParameterIndex(c);
+    return comparatorMethodTypeParameterIndex(type.getRuntimeClass());
   }
 
   /**
@@ -623,7 +704,7 @@ public class TypeInstantiator {
    *
    * @param operation a constructor to be instantiated
    * @param orderedIndex the index of the ordered type parameter {@code T}; see {@link
-   *     #orderedTypeParameterIndex}
+   *     #orderedTypeParameterIndex(TypedClassOperation)}
    * @return the substitution to instantiate the declaring type of the constructor, or null if none
    *     is found
    */
@@ -811,13 +892,15 @@ public class TypeInstantiator {
 
   /**
    * Returns true if the given type argument, which is the type argument that a comparator or sorted
-   * collection orders, is the given type variable or a wildcard bounded by it, such as {@code ?
+   * collection orders, is the given type variable or a wildcard whose lower bound is it, {@code ?
    * super T}. A wildcard whose bound merely contains the type variable, such as {@code ? super
-   * List<T>}, does not order values of {@code T}.
+   * List<T>}, does not order values of {@code T}. Nor does a wildcard whose upper bound is the type
+   * variable, {@code ? extends T}: such a comparator compares values of some unknown subtype of
+   * {@code T}, not arbitrary values of {@code T}.
    *
    * @param argument a type argument
    * @param variable a type variable
-   * @return true if {@code argument} is {@code variable} or a wildcard whose bound is {@code
+   * @return true if {@code argument} is {@code variable} or a wildcard whose lower bound is {@code
    *     variable}
    */
   private static boolean comparesTypeVariable(TypeArgument argument, TypeVariable variable) {
@@ -827,7 +910,11 @@ public class TypeInstantiator {
     if (!(argument instanceof WildcardArgument)) {
       return false;
     }
-    ParameterBound bound = ((WildcardArgument) argument).getTypeBound();
+    WildcardArgument wildcard = (WildcardArgument) argument;
+    if (wildcard.hasUpperBound()) {
+      return false;
+    }
+    ParameterBound bound = wildcard.getTypeBound();
     return bound instanceof ReferenceBound
         && ((ReferenceBound) bound).getBoundType().equals(variable);
   }
@@ -894,8 +981,25 @@ public class TypeInstantiator {
                 result,
                 classTypeParameters,
                 s -> {
-                  Type completedFormal = formal.substitute(s);
-                  return completedFormal.isGeneric() || completedFormal.isAssignableFrom(candidate);
+                  ParameterizedType completedFormal = formal.substitute(s);
+                  if (!completedFormal.isGeneric()) {
+                    return completedFormal.isAssignableFrom(candidate);
+                  }
+                  // The formal parameter type still contains type variables, such as those of the
+                  // constructor, which a later choice binds.  Reject the candidate if it binds them
+                  // in violation of their bounds:  for `<X extends Number> Copy(SortedMap<K,X>)`, a
+                  // SortedMap<Thread,String> cannot be passed, but a SortedMap<BitSet,Integer> can.
+                  Substitution laterBindings =
+                      projected.getInstantiatingSubstitution(completedFormal);
+                  if (laterBindings == null) {
+                    // getInstantiatingSubstitution returns null if a binding violates a bound, but
+                    // also if `completedFormal` has a wildcard, such as in SortedMap<K, ? extends
+                    // X>, because it does not match a wildcard with a type.  Then a later choice
+                    // checks the candidate.
+                    return completedFormal.hasWildcard();
+                  }
+                  return s.isConsistentWith(laterBindings)
+                      && satisfiesBounds(s.extend(laterBindings));
                 });
         if (completed != null) {
           return completed;
@@ -1089,13 +1193,43 @@ public class TypeInstantiator {
    * Comparable<Number>} but not a {@code Number} subtype that implements it, then the result does
    * not contain {@code Number}, because not every {@code Number} is comparable.
    *
+   * <p>The result also contains the type argument {@code T} of an input type {@code Comparable<T>},
+   * if {@code T} is comparable and within the bounds, even if {@code T} is not an input type. For
+   * example, if the input types contain {@code Comparable<String>} but not {@code String}, then the
+   * result contains {@code String}.
+   *
    * @param typeParameter the type parameter to create an instantiation for
    * @return the comparable candidate types for {@code typeParameter}; a fresh list that the caller
    *     can modify
    */
   private List<ReferenceType> comparableCandidates(TypeVariable typeParameter) {
-    return new ArrayList<>(
-        CollectionsPlume.filter(candidateTypes(typeParameter), TypeInstantiator::isComparable));
+    List<ReferenceType> result =
+        new ArrayList<>(
+            CollectionsPlume.filter(candidateTypes(typeParameter), TypeInstantiator::isComparable));
+    ParameterBound lowerBound = getLowerBound(typeParameter);
+    ParameterBound upperBound = getUpperBound(typeParameter);
+    for (Type inputType : inputTypes) {
+      if (!(inputType instanceof InstantiatedType)
+          || !((InstantiatedType) inputType)
+              .getGenericClassType()
+              .equals(JavaTypes.COMPARABLE_TYPE)) {
+        continue;
+      }
+      TypeArgument argument = ((InstantiatedType) inputType).getTypeArguments().get(0);
+      if (!(argument instanceof ReferenceArgument)) {
+        continue;
+      }
+      ReferenceType comparedType = ((ReferenceArgument) argument).getReferenceType();
+      // Check the bounds as candidateTypes does.
+      Substitution substitution = new Substitution(typeParameter, comparedType);
+      if (!result.contains(comparedType)
+          && isComparable(comparedType)
+          && lowerBound.isLowerBound(comparedType, substitution)
+          && upperBound.isUpperBound(comparedType, substitution)) {
+        result.add(comparedType);
+      }
+    }
+    return result;
   }
 
   /**
