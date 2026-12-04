@@ -679,6 +679,23 @@ public class TypeVariableTest {
   }
 
   /**
+   * Wildcards bounded by the two representations of the generic form of a class are identical if
+   * they have the same direction.
+   */
+  @Test
+  public void testWildcardsOfGenericFormRepresentationsAreIdentical() {
+    GenericClassType list = JDKTypes.LIST_TYPE;
+    InstantiatedType listOfE = list.toInstantiatedType();
+    WildcardType extendsList = new WildcardType(new EagerReferenceBound(list), true);
+    WildcardType extendsListOfE = new WildcardType(new EagerReferenceBound(listOfE), true);
+    WildcardType superListOfE = new WildcardType(new EagerReferenceBound(listOfE), false);
+    WildcardType extendsSet = new WildcardType(new EagerReferenceBound(JDKTypes.SET_TYPE), true);
+    assertTrue(TypeVariable.areIdentical(extendsList, extendsListOfE));
+    assertFalse(TypeVariable.areIdentical(extendsList, superListOfE));
+    assertFalse(TypeVariable.areIdentical(extendsList, extendsSet));
+  }
+
+  /**
    * Arrays of the two representations of the generic form of a class, a {@link GenericClassType}
    * and an {@link InstantiatedType}, are identical, as the representations themselves are.
    */
@@ -1146,6 +1163,32 @@ public class TypeVariableTest {
     // The conversion makes List<X> the upper bound of the capture variable.
     capture.convert(y, substitution);
     assertFalse(substitution.isUnknown(x));
+  }
+
+  /**
+   * As in {@link #testIsUnknownAfterCaptureVariableConversionWithCopy()}, but a single replacement,
+   * {@code Map<copy, capture>}, contains both the copy and the capture variable. They are equal, so
+   * the type parameters of the replacement include only the copy, which comes first; neither the
+   * capture variable's incomplete bounds nor the type variables that its conversion adds to them
+   * may be overlooked.
+   */
+  @Test
+  public void testIsUnknownAfterCaptureVariableConversionWithCopyInOneReplacement() {
+    TypeVariable x = typeParameter(ListBound.class, 0);
+    TypeVariable y = typeParameter(ListBound.class, 1);
+    CaptureTypeVariable capture =
+        new CaptureTypeVariable(
+            new WildcardArgument(
+                new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
+    TypeVariable copy =
+        capture.createCopyWithBounds(capture.getLowerTypeBound(), capture.getUpperTypeBound());
+    InstantiatedType map = GenericClassType.forClass(Map.class).instantiate(copy, capture);
+    Substitution substitution = new Substitution(Arrays.asList(x, y), x, map);
+    assertTrue(substitution.isUnknown(x));
+    // The conversion makes List<X> the upper bound of the capture variable.
+    capture.convert(y, substitution);
+    assertFalse(substitution.isUnknown(x));
+    assertFalse(new Substitution(Arrays.asList(x, y), x, map).isUnknown(x));
   }
 
   /**

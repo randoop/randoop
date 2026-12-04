@@ -759,13 +759,14 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
   /**
    * Returns the enclosing type of this member class, such as {@code Outer<String>} for {@code
-   * Outer<String>.Inner}.
+   * Outer<String>.Inner}. Returns null for a local or anonymous class, which has an enclosing class
+   * but is not a member of it.
    *
    * @return the enclosing type of this type, or null if this type is not a member class
    */
   @Pure
   public @Nullable ClassOrInterfaceType getEnclosingType() {
-    return isMemberClass() ? enclosingType : null;
+    return isMemberClass() && getRuntimeClass().isMemberClass() ? enclosingType : null;
   }
 
   /**

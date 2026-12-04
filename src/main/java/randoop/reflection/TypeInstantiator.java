@@ -250,7 +250,12 @@ public class TypeInstantiator {
         // is not generic.  Otherwise, instantiate(TypedClassOperation) would fail to instantiate
         // the declaring type.
         Substitution classSubstitution = goalInstantiatedType.getTypeSubstitution();
-        substitution = classSubstitution == null ? null : substitution.extend(classSubstitution);
+        // The substitutions can conflict, as when they map a type variable to copies of a type
+        // variable with different bounds; then extend would throw an exception.
+        substitution =
+            classSubstitution == null || !substitution.isConsistentWith(classSubstitution)
+                ? null
+                : substitution.extend(classSubstitution);
       }
     } else if (goalType instanceof NonParameterizedType
         && goalType.isParameterized()
