@@ -549,6 +549,58 @@ public class ParameterBoundTest {
   }
 
   /**
+   * A generic class with two type parameters and a non-generic member class.
+   *
+   * @param <A> a type parameter
+   * @param <B> a type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class TwoParameterOuter<A, B> {
+    /** A non-generic member class. */
+    class Inner {}
+  }
+
+  /**
+   * A class whose third type parameter is bounded by a non-generic member class whose owner type
+   * mentions the first two, the second of which is bounded by the first.
+   *
+   * @param <L> the upper bound of {@code K}
+   * @param <K> a type parameter bounded by {@code L}
+   * @param <V> a type parameter bounded by {@code TwoParameterOuter<L, K>.Inner}
+   */
+  @SuppressWarnings("unused")
+  private static class TwoOwnerArgumentsBound<
+      L, K extends L, V extends TwoParameterOuter<L, K>.Inner> {}
+
+  /** A field of type {@code TwoParameterOuter<String, Integer>.Inner}. */
+  @SuppressWarnings("unused")
+  private static TwoParameterOuter<String, Integer>.Inner stringIntegerInner;
+
+  /** A field of type {@code TwoParameterOuter<String, String>.Inner}. */
+  @SuppressWarnings("unused")
+  private static TwoParameterOuter<String, String>.Inner stringStringInner;
+
+  /**
+   * A type variable that the substitution maps to itself stands for an unknown type, which the
+   * owner type of the argument chooses: {@code TwoParameterOuter<String, Integer>.Inner} chooses
+   * {@code String} for {@code L}, so {@code Integer} is not within the bound of {@code K}.
+   */
+  @Test
+  public void testOwnerBindingOfSelfMappedVariable() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(TwoOwnerArgumentsBound.class).getTypeParameters();
+    TypeVariable l = parameters.get(0);
+    ParameterBound bound = parameters.get(2).getUpperTypeBound();
+    Type stringIntegerOuter =
+        Type.forType(fieldType(ParameterBoundTest.class, "stringIntegerInner"));
+    Type stringStringOuter = Type.forType(fieldType(ParameterBoundTest.class, "stringStringInner"));
+    for (Substitution substitution : Arrays.asList(Substitution.EMPTY, new Substitution(l, l))) {
+      assertTrue(bound.isUpperBound(stringStringOuter, substitution));
+      assertFalse(bound.isUpperBound(stringIntegerOuter, substitution));
+    }
+  }
+
+  /**
    * A class with fields whose types are a non-generic member class whose owner type has a type
    * variable as its type argument.
    *
