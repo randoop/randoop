@@ -458,6 +458,9 @@ public class ClassOrInterfaceTypeTest {
   /** A field whose type is {@code Comparable<? extends List<?>>}. */
   public Comparable<? extends List<?>> comparableOfExtendsListOfWildcard;
 
+  /** A field whose type is {@code List<?>}. */
+  public List<?> listOfWildcard;
+
   /**
    * A top-level class that inherits a non-generic member class of a parameterized type determines
    * the type argument of the enclosing type.
@@ -534,6 +537,36 @@ public class ClassOrInterfaceTypeTest {
     assertFalse(Subtyping.isSubtypeOrEqual(listOfString, listType, empty));
     assertTrue(Subtyping.isSubtypeOrEqual(listOfE, listType, empty));
     assertTrue(Subtyping.isSubtypeOrEqual(listType, listType, empty));
+    // As a subtype, the generic form also compares the same in both representations.
+    ClassOrInterfaceType listOfWildcard = fieldType("listOfWildcard");
+    assertTrue(Subtyping.isSubtypeOrEqual(listOfE, listOfWildcard, empty));
+    assertTrue(Subtyping.isSubtypeOrEqual(listType, listOfWildcard, empty));
+    assertTrue(Subtyping.isSubtypeOrEqual(listType, listOfE, empty));
+  }
+
+  /**
+   * A member class whose enclosing type is the generic form of its class, {@code Outer<T>.Inner},
+   * is the same type whether the enclosing type is represented as a {@link GenericClassType} or as
+   * an {@link InstantiatedType}.
+   */
+  @Test
+  public void genericFormEnclosingTypeRepresentationsTest() {
+    NonParameterizedType innerOfGenericClassType = new NonParameterizedType(Outer.Inner.class);
+    assertTrue(innerOfGenericClassType.getEnclosingType() instanceof GenericClassType);
+    NonParameterizedType innerOfInstantiatedType = new NonParameterizedType(Outer.Inner.class);
+    innerOfInstantiatedType.enclosingType =
+        GenericClassType.forClass(Outer.class).toInstantiatedType();
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    assertTrue(
+        Subtyping.isSubtypeOrEqual(
+            listType.instantiate(innerOfGenericClassType),
+            listType.instantiate(innerOfInstantiatedType),
+            Substitution.EMPTY));
+    assertTrue(
+        Subtyping.isSubtypeOrEqual(
+            listType.instantiate(innerOfInstantiatedType),
+            listType.instantiate(innerOfGenericClassType),
+            Substitution.EMPTY));
   }
 
   /** The type parameter in a declaration-form owner stands for itself. */
