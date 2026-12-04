@@ -425,10 +425,10 @@ public class Substitution {
   /**
    * Adds to {@code variables} the type variables that occur in the given type, including those in
    * the bounds of each type variable that occurs in it. Unlike {@link
-   * ReferenceType#getTypeParameters()}, this visits every occurrence of a type variable. That method
-   * keeps only one of a capture variable and a copy of it with other bounds, because they are
-   * equal, as in {@code Map<Ccopy, C>}; then it can omit the type variables in the bounds of the
-   * other, and the incompleteness of the bounds of the other (see {@link
+   * ReferenceType#getTypeParameters()}, this visits every occurrence of a type variable. That
+   * method keeps only one of a capture variable and a copy of it with other bounds, because they
+   * are equal, as in {@code Map<Ccopy, C>}; then it can omit the type variables in the bounds of
+   * the other, and the incompleteness of the bounds of the other (see {@link
    * CaptureTypeVariable#isConverted()}).
    *
    * @param type a type

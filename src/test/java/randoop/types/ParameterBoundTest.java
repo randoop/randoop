@@ -831,7 +831,8 @@ public class ParameterBoundTest {
    */
   @Test
   public void testNonGenericMemberClassInTypeArgument() {
-    List<Class<?>> classes = Arrays.asList(MemberClassArgument.class, MemberClassArrayArgument.class);
+    List<Class<?>> classes =
+        Arrays.asList(MemberClassArgument.class, MemberClassArrayArgument.class);
     List<String> expectedFields =
         Arrays.asList("memberClassArgumentOfString", "memberClassArrayArgumentOfString");
     for (int i = 0; i < classes.size(); i++) {
