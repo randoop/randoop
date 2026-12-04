@@ -31,6 +31,7 @@ import randoop.types.JDKTypes;
 import randoop.types.JavaTypes;
 import randoop.types.ParameterBound;
 import randoop.types.ParameterizedType;
+import randoop.types.ReferenceArgument;
 import randoop.types.ReferenceType;
 import randoop.types.Substitution;
 import randoop.types.Type;
@@ -335,27 +336,38 @@ public class InstantiationTest {
   }
 
   /**
-   * Tests the instantiation of {@code <T extends Object & Comparable<? super T>> T max(Collection<?
-   * extends T>)}, in which the upper bound of the capture variable of the wildcard is a type
-   * variable whose bound mentions that type variable.
+   * Tests that a type variable that occurs only in wildcard bounds can be instantiated by a type
+   * argument of an input type, even if that type argument is not itself an input type.
    */
   @Test
-  public void testRecursivelyBoundedCaptureInstantiation()
+  public void testInferredTypeArgumentInstantiation()
       throws NoSuchMethodException, RandoopSpecificationError {
     Set<Type> inputTypes = new LinkedHashSet<>();
-    addTypes(JavaTypes.STRING_TYPE, inputTypes);
-    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(JavaTypes.STRING_TYPE), inputTypes);
+    // The input types include List<Integer>, but not Integer.
+    addTypes(
+        GenericClassType.forClass(List.class).instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive()),
+        inputTypes);
+    assertFalse(inputTypes.contains(JavaTypes.INT_TYPE.toBoxedPrimitive()));
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
-    TypedClassOperation max =
-        TypedOperation.forMethod(Collections.class.getMethod("max", Collection.class));
-
-    TypedClassOperation instance = instantiator.instantiate(max);
-    assertNotNull("instantiation failed for " + max, instance);
-    assertEquals(JavaTypes.STRING_TYPE, instance.getOutputType());
-    // The capture variable for the wildcard is instantiated, too.
-    assertEquals(
-        GenericClassType.forClass(Collection.class).instantiate(JavaTypes.STRING_TYPE),
-        instance.getInputTypes().get(0));
+    // <T> void copy(List<? super T>, List<? extends T>)
+    Method copyMethod = Collections.class.getMethod("copy", List.class, List.class);
+    TypedClassOperation copy = TypedOperation.forMethod(copyMethod);
+    TypeVariable t = TypeVariable.forType(copyMethod.getTypeParameters()[0]);
+    for (int seed = 0; seed < 10; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation copyInstance = instantiator.instantiate(copy);
+      assertNotNull("instantiation failed for " + copy, copyInstance);
+      assertFalse(copyInstance.isGeneric(/* ignoreWildcards= */ true));
+      // The parameter types do not show whether T is instantiated, because T occurs only in the
+      // bounds of the wildcards, so check the substitution.
+      Randomness.setSeed(seed);
+      Substitution substitution =
+          instantiator.selectOperationSubstitution(
+              copy.applyCaptureConversion(), copy, Substitution.EMPTY);
+      assertNotNull("no substitution for " + copy, substitution);
+      assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(t));
+    }
+    Randomness.setSeed(0);
   }
 
   /**
@@ -380,6 +392,212 @@ public class InstantiationTest {
       assertNull(instantiator.instantiate(sameKeyAndValue));
     }
     Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests the instantiation of a type variable that is instantiated by matching a parameterized
+   * parameter type, and whose bound mentions two type variables that remain to be instantiated: the
+   * instantiation satisfies that bound, whatever the random choices.
+   */
+  @Test
+  public void testMatchedVariableBoundInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    InstantiatedType mapType =
+        JDKTypes.HASH_MAP_TYPE.instantiate(
+            JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    InstantiatedType listOfMaps = JDKTypes.ARRAY_LIST_TYPE.instantiate(mapType);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JavaTypes.INT_TYPE.toBoxedPrimitive(), inputTypes);
+    addTypes(listOfMaps, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    // <K, V, M extends Map<K, V>> Map<K, V> someMap(Collection<M>)
+    TypedClassOperation someMap =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("someMap", Collection.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(someMap);
+      assertNotNull("instantiation failed for " + someMap, instance);
+      // M := HashMap<String, Integer> satisfies M extends Map<K, V> only if K := String and
+      // V := Integer.
+      assertEquals(JDKTypes.COLLECTION_TYPE.instantiate(mapType), instance.getInputTypes().get(0));
+      assertEquals(
+          JDKTypes.MAP_TYPE.instantiate(
+              JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive()),
+          instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests the instantiation of type variables that occur in the bound of a type variable that is
+   * instantiated by matching a parameterized parameter type, when that bound mentions two of them
+   * and the only suitable types are type arguments of the matched type, which are not input types.
+   */
+  @Test
+  public void testMatchedVariableBoundArgumentInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    InstantiatedType mapType =
+        JDKTypes.HASH_MAP_TYPE.instantiate(
+            JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    InstantiatedType listOfMaps = JDKTypes.ARRAY_LIST_TYPE.instantiate(mapType);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    // The input types include ArrayList<HashMap<String, Integer>>, but not String or Integer.
+    addTypes(listOfMaps, inputTypes);
+    assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
+    assertFalse(inputTypes.contains(JavaTypes.INT_TYPE.toBoxedPrimitive()));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    // <K, V, M extends Map<K, V>> Map<K, V> someMap(Collection<M>)
+    TypedClassOperation someMap =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("someMap", Collection.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(someMap);
+      assertNotNull("instantiation failed for " + someMap, instance);
+      assertEquals(
+          JDKTypes.MAP_TYPE.instantiate(
+              JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive()),
+          instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests the instantiation of a type variable that occurs only in the bound of a type variable
+   * that is instantiated by matching a parameterized parameter type, when the only suitable type is
+   * a type argument of a supertype of the matched type, and is not an input type.
+   */
+  @Test
+  public void testBoundArgumentInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType nodeType = ClassOrInterfaceType.forClass(RelatedBoundsCase.Node.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(nodeType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    // <K, V extends Map<K, V>> K selfMapKey(List<V>)
+    TypedClassOperation selfMapKey =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("selfMapKey", List.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(selfMapKey);
+      assertNotNull("instantiation failed for " + selfMapKey, instance);
+      // V := Node satisfies V extends Map<K, V> only if K := Key.
+      assertEquals(JDKTypes.LIST_TYPE.instantiate(nodeType), instance.getInputTypes().get(0));
+      assertEquals(
+          ClassOrInterfaceType.forClass(RelatedBoundsCase.Key.class), instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests the instantiation of a type variable whose upper bound is a type variable that must be
+   * instantiated by a proper supertype of the type of the first type variable.
+   */
+  @Test
+  public void testSupertypeBoundInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType derivedType =
+        ClassOrInterfaceType.forClass(RelatedBoundsCase.Derived.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(derivedType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    // <T extends Comparable<T>, V extends T> T comparableSupertype(List<V>)
+    TypedClassOperation comparableSupertype =
+        TypedOperation.forMethod(
+            RelatedBoundsCase.class.getMethod("comparableSupertype", List.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(comparableSupertype);
+      assertNotNull("instantiation failed for " + comparableSupertype, instance);
+      // Derived is not Comparable<Derived>, so T := Base.
+      assertEquals(JDKTypes.LIST_TYPE.instantiate(derivedType), instance.getInputTypes().get(0));
+      assertEquals(
+          ClassOrInterfaceType.forClass(RelatedBoundsCase.Base.class), instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests that a type variable whose upper bound is a type variable is not instantiated by a
+   * supertype that a generated test cannot name. For {@code <T extends Comparable<T>, V extends T>
+   * T comparableSupertype(List<V>)} and the input type {@code List<PublicLeaf>}, only {@code
+   * HiddenBase}, which is not public, satisfies the bound of {@code T}.
+   */
+  @Test
+  public void testHiddenSupertypeIsNotCandidate()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType leafType =
+        ClassOrInterfaceType.forClass(RelatedBoundsCase.PublicLeaf.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(leafType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation comparableSupertype =
+        TypedOperation.forMethod(
+            RelatedBoundsCase.class.getMethod("comparableSupertype", List.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      assertNull(instantiator.instantiate(comparableSupertype));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests that a type argument of a supertype of the type of another type variable is not a
+   * candidate for a type variable in the result type, if a generated test cannot name it. For
+   * {@code <K, V, M extends Map<K, V>> K someKey(Collection<M>)} and the input type {@code
+   * List<HiddenMap>}, where {@code HiddenMap} extends {@code HashMap<HiddenMap, String>} and is not
+   * public, only {@code HiddenMap} satisfies the bound of {@code M} as the type of {@code K}.
+   */
+  @Test
+  public void testHiddenRelatedTypeIsNotResultType()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType hiddenMap =
+        ClassOrInterfaceType.forClass(RelatedBoundsCase.HiddenMap.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(hiddenMap), inputTypes);
+    assertFalse(inputTypes.contains(hiddenMap));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation someKey =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("someKey", Collection.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      assertNull(instantiator.instantiate(someKey));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests the instantiation of {@code <T extends Object & Comparable<? super T>> T max(Collection<?
+   * extends T>)}, in which the upper bound of the capture variable of the wildcard is a type
+   * variable whose bound mentions that type variable.
+   */
+  @Test
+  public void testRecursivelyBoundedCaptureInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(JavaTypes.STRING_TYPE), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation max =
+        TypedOperation.forMethod(Collections.class.getMethod("max", Collection.class));
+
+    TypedClassOperation instance = instantiator.instantiate(max);
+    assertNotNull("instantiation failed for " + max, instance);
+    assertEquals(JavaTypes.STRING_TYPE, instance.getOutputType());
+    // The capture variable for the wildcard is instantiated, too.
+    assertEquals(
+        GenericClassType.forClass(Collection.class).instantiate(JavaTypes.STRING_TYPE),
+        instance.getInputTypes().get(0));
   }
 
   /**
@@ -419,6 +637,67 @@ public class InstantiationTest {
       TypedClassOperation instance = instantiator.instantiate(sameKeyAndValue);
       assertNotNull("seed " + seed, instance);
       assertEquals(stringToString, instance.getInputTypes().get(0));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests that goal-directed instantiation of {@code <T, S extends T> List<S> narrow(List<T>)} with
+   * goal type {@code List<String>} chooses a type for {@code T} that satisfies {@code S extends T},
+   * even though {@code S} does not occur in the operation once it is instantiated by the goal type.
+   */
+  @Test
+  public void testGoalInstantiationKeepsBoundOfMatchedVariable()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JavaTypes.INT_TYPE.toBoxedPrimitive(), inputTypes);
+    addTypes(JDKTypes.LIST_TYPE.instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive()), inputTypes);
+    addTypes(JDKTypes.LIST_TYPE.instantiate(JavaTypes.STRING_TYPE), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation narrow =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("narrow", List.class));
+    InstantiatedType goalType = JDKTypes.LIST_TYPE.instantiate(JavaTypes.STRING_TYPE);
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(narrow, goalType);
+      assertNotNull("instantiation failed for " + narrow, instance);
+      assertEquals(goalType, instance.getOutputType());
+      ReferenceType t =
+          ((ReferenceArgument)
+                  ((InstantiatedType) instance.getInputTypes().get(0)).getTypeArguments().get(0))
+              .getReferenceType();
+      assertTrue(
+          "String should be a subtype of " + t, JavaTypes.STRING_TYPE.isSubtypeOfOrEqualTo(t));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests that goal-directed instantiation of {@code <K, V, M extends Map<K, V>> List<M>
+   * makeMaps()} with goal type {@code List<Map<String, Integer>>} succeeds even if neither {@code
+   * String} nor {@code Integer} is an input type: the type arguments of the type of {@code M} are
+   * candidates for {@code K} and {@code V}.
+   */
+  @Test
+  public void testGoalInstantiationOfVariablesInBoundWithSeveralUnknowns()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    inputTypes.add(JavaTypes.OBJECT_TYPE);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation makeMaps =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("makeMaps"));
+    InstantiatedType goalType =
+        JDKTypes.LIST_TYPE.instantiate(
+            JDKTypes.MAP_TYPE.instantiate(
+                JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive()));
+
+    for (int seed = 0; seed < 10; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(makeMaps, goalType);
+      assertNotNull("instantiation failed for " + makeMaps, instance);
+      assertEquals(goalType, instance.getOutputType());
     }
     Randomness.setSeed(0);
   }
@@ -553,6 +832,9 @@ public class InstantiationTest {
     /** Another member class with no type parameters of its own, unrelated to {@link Inner}. */
     class Other {}
 
+    /** A member class whose superclass mentions the type parameter of the enclosing class. */
+    abstract class ListInner extends java.util.AbstractList<E> {}
+
     /**
      * A method whose parameter type is the generic form of a member class.
      *
@@ -574,6 +856,57 @@ public class InstantiationTest {
     "PMD.UnusedFormalParameter"
   }) // used via reflection
   private static <E> void innerParameter(Outer<E>.Inner inner) {}
+
+  /**
+   * A method in which the enclosing type of the bound of {@code M} mentions {@code S}, which occurs
+   * nowhere else.
+   *
+   * @param <S> the type argument of the enclosing type of the bound of {@code M}
+   * @param <M> the type of the members
+   * @param members a list of inner objects
+   */
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
+  private static <S, M extends Outer<S>.Inner> void consumeMember(List<M> members) {}
+
+  /**
+   * In {@code <S, M extends Outer<S>.Inner> void consumeMember(List<M>)}, once {@code M} is
+   * instantiated to {@code Outer<String>.Inner}, {@code S} can be instantiated to {@code String},
+   * the type argument of the enclosing type, even though {@code String} is not an input type.
+   */
+  @Test
+  public void testEnclosingTypeArgumentInstantiation() throws Exception {
+    Method m = InstantiationTest.class.getDeclaredMethod("consumeMember", List.class);
+    TypedClassOperation operation = TypedOperation.forMethod(m);
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable outerParameter = GenericClassType.forClass(Outer.class).getTypeParameters().get(0);
+    ClassOrInterfaceType stringInner =
+        genericInner.substitute(new Substitution(outerParameter, JavaTypes.STRING_TYPE));
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    inputTypes.add(JavaTypes.OBJECT_TYPE);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(stringInner), inputTypes);
+    assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypeVariable s = TypeVariable.forType(m.getTypeParameters()[0]);
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(operation);
+      assertNotNull("instantiation failed for " + operation, instance);
+      assertEquals(JDKTypes.LIST_TYPE.instantiate(stringInner), instance.getInputTypes().get(0));
+      // The parameter types do not show whether S is instantiated, because S occurs only in the
+      // bound of M, so check the substitution.
+      Randomness.setSeed(seed);
+      Substitution substitution =
+          instantiator.selectOperationSubstitution(
+              operation.applyCaptureConversion(), operation, Substitution.EMPTY);
+      assertNotNull("no substitution for " + operation, substitution);
+      assertEquals(JavaTypes.STRING_TYPE, substitution.get(s));
+    }
+    Randomness.setSeed(0);
+  }
 
   /**
    * In {@code <E> void innerParameter(Outer<E>.Inner inner)}, the parameter type is a member class
@@ -705,10 +1038,37 @@ public class InstantiationTest {
     ClassOrInterfaceType stringInner =
         ClassOrInterfaceType.forClass(Outer.Inner.class)
             .substitute(new Substitution(outerParameter, JavaTypes.STRING_TYPE));
-    Substitution substitution = stringInner.getInstantiatingSubstitution(t);
-    assertTrue(
-        "unexpected substitution " + substitution,
-        substitution == null || substitution.get(t) == null);
+    assertNull(stringInner.getInstantiatingSubstitution(t));
+  }
+
+  /**
+   * The superclass of {@code Outer<String>.ListInner} is {@code AbstractList<String>}: the type
+   * argument of the enclosing type is applied to the superclass in the declaration.
+   */
+  @Test
+  public void testMemberClassSuperclassUsesEnclosingTypeArguments() {
+    TypeVariable outerParameter = GenericClassType.forClass(Outer.class).getTypeParameters().get(0);
+    ClassOrInterfaceType stringListInner =
+        ClassOrInterfaceType.forClass(Outer.ListInner.class)
+            .substitute(new Substitution(outerParameter, JavaTypes.STRING_TYPE));
+    assertEquals(
+        GenericClassType.forClass(java.util.AbstractList.class).instantiate(JavaTypes.STRING_TYPE),
+        stringListInner.getSuperclass());
+  }
+
+  /**
+   * A class whose type parameter's bound mentions the type parameter only in the owner type of a
+   * member class.
+   *
+   * @param <T> the type parameter
+   */
+  private static class OwnerBound<T extends List<Outer<T>.Inner>> {}
+
+  /** Converting a type variable whose bound mentions it only in an owner type terminates. */
+  @Test
+  public void testTypeVariableInOwnerTypeOfBound() {
+    TypeVariable t = TypeVariable.forType(OwnerBound.class.getTypeParameters()[0]);
+    assertNotNull(t.getUpperTypeBound());
   }
 
   /**
@@ -757,6 +1117,28 @@ public class InstantiationTest {
   }
 
   /**
+   * Tests that {@code MemberTypeOuter<String>.Inner2<Integer>} is not an instantiation of {@code
+   * MemberTypeOuter<T>.Inner2<T>}, because the enclosing type and the type argument bind {@code T}
+   * to different types, but {@code MemberTypeOuter<Integer>.Inner2<Integer>} is.
+   */
+  @Test
+  public void testMemberTypeInstantiationIsConsistent() {
+    GenericClassType genericInner2 =
+        (GenericClassType) ClassOrInterfaceType.forClass(MemberTypeOuter.Inner2.class);
+    // The type parameters of MemberTypeOuter<T>.Inner2<V> are T and V, in that order.
+    List<TypeVariable> parameters = genericInner2.getTypeParameters();
+    TypeVariable t = parameters.get(0);
+    TypeVariable v = parameters.get(1);
+    InstantiatedType sameArgument = genericInner2.substitute(new Substitution(v, t));
+    assertTrue(sameArgument.isGeneric());
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    InstantiatedType stringInteger = genericInner2.instantiate(JavaTypes.STRING_TYPE, integerType);
+    InstantiatedType integerInteger = genericInner2.instantiate(integerType, integerType);
+    assertFalse(stringInteger.isInstantiationOf(sameArgument));
+    assertTrue(integerInteger.isInstantiationOf(sameArgument));
+  }
+
+  /**
    * Tests that the instantiation of {@code <U> U get(MemberTypeOuter<U>.Inner)} instantiates the
    * return type consistently with the parameter type.
    */
@@ -776,6 +1158,72 @@ public class InstantiationTest {
     assertNotNull("instantiation failed for " + get, instance);
     assertEquals(stringInner, instance.getInputTypes().get(0));
     assertEquals(JavaTypes.STRING_TYPE, instance.getOutputType());
+  }
+
+  /**
+   * An interface whose type argument is a type that implements it.
+   *
+   * @param <T> the type parameter
+   */
+  private interface Marker<T> {}
+
+  /** A class that implements {@link Marker} for itself. */
+  private static class MarkerBase implements Marker<MarkerBase> {}
+
+  /** A subclass of {@link MarkerBase}, which is a {@code Marker<MarkerBase>}. */
+  private static class MarkerChild extends MarkerBase {}
+
+  /**
+   * A method whose type parameter has a bound that mentions it.
+   *
+   * @param <T> the type parameter
+   * @param t a value
+   */
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
+  private static <T extends Marker<T>> void marked(T t) {}
+
+  /**
+   * {@code MarkerChild} is within the bound {@code T} of {@code <T extends Marker<T>>}, because
+   * {@code T} can be its supertype {@code MarkerBase}, though not {@code MarkerChild} itself.
+   */
+  @Test
+  public void testSelfBoundedVariableBound() throws Exception {
+    Method m = InstantiationTest.class.getDeclaredMethod("marked", Marker.class);
+    TypeVariable t = (TypeVariable) TypedOperation.forMethod(m).getInputTypes().get(0);
+    ParameterBound bound = ParameterBound.forType(t);
+    assertTrue(
+        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerBase.class), Substitution.EMPTY));
+    assertTrue(
+        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerChild.class), Substitution.EMPTY));
+    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+  }
+
+  /**
+   * Tests that goal-directed instantiation of {@code <U> MemberTypeOuter<U>.Inner
+   * echo(MemberTypeOuter<U>.Inner)} for the goal type {@code MemberTypeOuter<String>.Inner} infers
+   * {@code U} from the goal type, though neither the output type nor the goal type is a
+   * parameterized type.
+   */
+  @Test
+  public void testMemberTypeGoalInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType stringInner = memberInnerType(JavaTypes.STRING_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JavaTypes.INT_TYPE.toBoxedPrimitive(), inputTypes);
+    // The pool does not contain stringInner, so only the goal type can supply U.
+    TypedClassOperation echo =
+        TypedOperation.forMethod(
+            MemberTypeCase.class.getMethod("echo", MemberTypeOuter.Inner.class));
+
+    TypedClassOperation instance = new TypeInstantiator(inputTypes).instantiate(echo, stringInner);
+    assertNotNull("instantiation failed for " + echo, instance);
+    assertEquals(stringInner, instance.getInputTypes().get(0));
+    assertEquals(stringInner, instance.getOutputType());
   }
 
   /**
@@ -938,21 +1386,77 @@ public class InstantiationTest {
   }
 
   /**
-   * An interface whose type argument is a type that implements it.
+   * A method whose parameter type is a member type whose enclosing type has a bounded wildcard.
    *
-   * @param <T> the type parameter
+   * @param inner an inner object
    */
-  private interface Marker<T> {}
-
-  /** A class that implements {@link Marker} for itself. */
-  private static class MarkerBase implements Marker<MarkerBase> {}
-
-  /** A subclass of {@link MarkerBase}, which is a {@code Marker<MarkerBase>}. */
-  private static class MarkerChild extends MarkerBase {}
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
+  private static void boundedWildcardOwner(Outer<? extends Number>.Inner inner) {}
 
   /**
-   * A method whose type parameter has a bound that mentions it.
+   * {@code Outer<Integer>.Inner} is a subtype of {@code Outer<? extends Number>.Inner}, because the
+   * type argument of its enclosing type is contained by the wildcard, but {@code
+   * Outer<String>.Inner} is not.
+   */
+  @Test
+  public void testMemberTypeOfWildcardOwnerSubtype() throws Exception {
+    Method m = InstantiationTest.class.getDeclaredMethod("boundedWildcardOwner", Outer.Inner.class);
+    ClassOrInterfaceType wildcardInner =
+        ClassOrInterfaceType.forType(m.getGenericParameterTypes()[0]);
+    ClassOrInterfaceType integerInner =
+        outerInnerType((ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive());
+    assertTrue(integerInner.isSubtypeOfOrEqualTo(wildcardInner));
+    assertFalse(outerInnerType(JavaTypes.STRING_TYPE).isSubtypeOfOrEqualTo(wildcardInner));
+  }
+
+  /**
+   * A method whose type parameters are bounded by member types whose enclosing types are fixed.
    *
+   * @param <T> a type parameter
+   * @param <U> a type parameter with the same bound as {@code T}
+   * @param <W> a type parameter whose bound has another enclosing type
+   * @param t a value
+   * @param u a value
+   * @param w a value
+   */
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
+  private static <
+          T extends Outer<String>.Inner,
+          U extends Outer<String>.Inner,
+          W extends Outer<Integer>.Inner>
+      void fixedOwnerBounds(T t, U u, W w) {}
+
+  /**
+   * Comparing type variables whose bounds are lazy, because they are member types of parameterized
+   * types, does not throw: a type variable with the same bound instantiates another, and one with a
+   * bound whose enclosing type differs does not.
+   */
+  @Test
+  public void testFixedOwnerBoundInstantiation() throws Exception {
+    Method m =
+        InstantiationTest.class.getDeclaredMethod(
+            "fixedOwnerBounds", Outer.Inner.class, Outer.Inner.class, Outer.Inner.class);
+    TypeTuple inputTypes = TypedOperation.forMethod(m).getInputTypes();
+    TypeVariable t = (TypeVariable) inputTypes.get(0);
+    TypeVariable u = (TypeVariable) inputTypes.get(1);
+    TypeVariable w = (TypeVariable) inputTypes.get(2);
+    assertTrue(u.isInstantiationOf(t));
+    assertFalse(w.isInstantiationOf(t));
+  }
+
+  /**
+   * A method whose type parameter is bounded by a member type whose enclosing type mentions another
+   * type parameter.
+   *
+   * @param <K> the type argument of the enclosing type
    * @param <T> the type parameter
    * @param t a value
    */
@@ -961,21 +1465,25 @@ public class InstantiationTest {
     "PMD.UnusedPrivateMethod",
     "PMD.UnusedFormalParameter"
   }) // used via reflection
-  private static <T extends Marker<T>> void marked(T t) {}
+  private static <K, T extends Outer<K>.Inner> void unknownOwnerBound(T t) {}
 
   /**
-   * {@code MarkerChild} is within the bound {@code T} of {@code <T extends Marker<T>>}, because
-   * {@code T} can be its supertype {@code MarkerBase}, though not {@code MarkerChild} itself.
+   * {@code Outer<String>.Inner} is within the bound {@code Outer<K>.Inner} of {@code T} if {@code
+   * K} is not yet instantiated, because {@code K} can be {@code String}, but not if {@code K} is
+   * {@code Integer}.
    */
   @Test
-  public void testSelfBoundedVariableBound() throws Exception {
-    Method m = InstantiationTest.class.getDeclaredMethod("marked", Marker.class);
+  public void testUnknownOwnerArgumentBound() throws Exception {
+    Method m = InstantiationTest.class.getDeclaredMethod("unknownOwnerBound", Outer.Inner.class);
     TypeVariable t = (TypeVariable) TypedOperation.forMethod(m).getInputTypes().get(0);
+    List<TypeVariable> boundVariables = t.getUpperTypeBound().getTypeParameters();
+    assertEquals(1, boundVariables.size());
+    TypeVariable k = boundVariables.get(0);
     ParameterBound bound = ParameterBound.forType(t);
-    assertTrue(
-        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerBase.class), Substitution.EMPTY));
-    assertTrue(
-        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerChild.class), Substitution.EMPTY));
-    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+    ClassOrInterfaceType stringInner = outerInnerType(JavaTypes.STRING_TYPE);
+    assertTrue(bound.isUpperBound(stringInner, Substitution.EMPTY));
+    Substitution kIsInteger =
+        new Substitution(k, (ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive());
+    assertFalse(bound.isUpperBound(stringInner, kIsInteger));
   }
 }

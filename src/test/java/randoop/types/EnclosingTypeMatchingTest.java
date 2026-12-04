@@ -1,0 +1,180 @@
+package randoop.types;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.lang.reflect.Method;
+import org.junit.Test;
+
+/**
+ * Tests {@link ClassOrInterfaceType#getInstantiatingSubstitution(ReferenceType)} for member classes
+ * whose enclosing types have wildcard arguments or type variables.
+ */
+public class EnclosingTypeMatchingTest {
+
+  /**
+   * A generic class with a generic member class.
+   *
+   * @param <T> the type parameter
+   */
+  public static class Target<T> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> the type parameter
+     */
+    public class Base<U> {}
+  }
+
+  /**
+   * A generic class whose member classes extend member classes.
+   *
+   * @param <T> the type parameter
+   */
+  public static class Outer<T> {
+    /** A member class whose superclass is a member class of another parameterized type. */
+    public class Derived extends Target<String>.Base<T> {
+      /**
+       * Creates a Derived.
+       *
+       * @param target the enclosing instance of the superclass
+       */
+      public Derived(Target<String> target) {
+        target.super();
+      }
+    }
+
+    /** A member class that declares no type parameters. */
+    public class Plain {}
+
+    /** A member class that declares no type parameters, whose superclass is {@link Plain}. */
+    public class PlainSub extends Plain {}
+  }
+
+  /**
+   * Fields whose types are used in the tests.
+   *
+   * @param <X> a type parameter
+   */
+  @SuppressWarnings("unused") // the fields are read reflectively
+  public static class Fields<X> {
+    /** A member class of a type with a wildcard argument. */
+    Outer<?>.Derived wildcardDerived;
+
+    /** A member class of a type with a wildcard argument. */
+    Outer<?>.PlainSub wildcardPlainSub;
+
+    /** A goal type whose own type argument is a wildcard. */
+    Target<X>.Base<?> wildcardGoal;
+  }
+
+  /**
+   * Returns the type of the given field of {@link Fields}.
+   *
+   * @param name the name of a field of {@link Fields}
+   * @return the type of the field
+   * @throws NoSuchFieldException if there is no such field
+   */
+  private static ClassOrInterfaceType fieldType(String name) throws NoSuchFieldException {
+    return (ClassOrInterfaceType)
+        Type.forType(Fields.class.getDeclaredField(name).getGenericType());
+  }
+
+  /**
+   * The superclass of {@code Outer<?>.Derived} is {@code Target<String>.Base<?>}, which matches the
+   * goal type {@code Target<X>.Base<?>} with {@code X := String}. The superclass of the capture
+   * conversion, {@code Target<String>.Base<CAP>}, does not match it, because a capture variable is
+   * not the wildcard.
+   */
+  @Test
+  public void testWildcardMatchesUncapturedSupertype() throws NoSuchFieldException {
+    ClassOrInterfaceType wildcardDerived = fieldType("wildcardDerived");
+    ClassOrInterfaceType goal = fieldType("wildcardGoal");
+    TypeVariable x = TypeVariable.forType(Fields.class.getTypeParameters()[0]);
+    Substitution substitution = wildcardDerived.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(x));
+  }
+
+  /**
+   * The superclass of the capture conversion of {@code Outer<?>.PlainSub} is {@code
+   * Outer<CAP>.Plain}, which binds {@code T} to {@code CAP} in the generic form {@code
+   * Outer<T>.Plain}.
+   */
+  @Test
+  public void testNonGenericMemberSuperclassOfCapture() throws NoSuchFieldException {
+    ClassOrInterfaceType wildcardPlainSub = fieldType("wildcardPlainSub");
+    ClassOrInterfaceType goal = ClassOrInterfaceType.forClass(Outer.Plain.class);
+    TypeVariable t = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
+    Substitution substitution = wildcardPlainSub.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertTrue(String.valueOf(substitution), substitution.get(t) instanceof CaptureTypeVariable);
+  }
+
+  /**
+   * A generic class with a generic member class, and methods whose return types are member classes
+   * of instantiations of the class that mention its first type parameter.
+   *
+   * @param <A> a type parameter
+   * @param <B> a type parameter
+   */
+  @SuppressWarnings("unused") // the members are read reflectively
+  public abstract static class OwnerPair<A, B> {
+    /**
+     * A generic member class.
+     *
+     * @param <I> the type parameter
+     */
+    public class Inner<I> {}
+
+    /** A field whose type is {@code OwnerPair<A, String>.Inner<Integer>}. */
+    OwnerPair<A, String>.Inner<Integer> field;
+
+    /**
+     * Returns a type whose type argument is the first type argument of its enclosing type.
+     *
+     * @param <Y> a type parameter
+     * @return a value of type {@code OwnerPair<A, Y>.Inner<A>}
+     */
+    abstract <Y> OwnerPair<A, Y>.Inner<A> fixedGoal();
+
+    /**
+     * Returns a type whose type arguments are type variables of this method.
+     *
+     * @param <Y> a type parameter
+     * @param <Z> a type parameter
+     * @return a value of type {@code OwnerPair<A, Y>.Inner<Z>}
+     */
+    abstract <Y, Z> OwnerPair<A, Y>.Inner<Z> freeGoal();
+  }
+
+  /**
+   * Matching the enclosing types {@code OwnerPair<A, String>} and {@code OwnerPair<A, Y>} binds
+   * {@code Y} but not {@code A}, which is matched with itself, so {@code A} may not be bound to
+   * another type: {@code OwnerPair<A, String>.Inner<Integer>} does not instantiate {@code
+   * OwnerPair<A, Y>.Inner<A>}, which would make the enclosing type {@code OwnerPair<Integer,
+   * String>}. It instantiates {@code OwnerPair<A, Y>.Inner<Z>}.
+   */
+  @Test
+  public void testOwnerArgumentMatchedWithItselfIsFixed()
+      throws NoSuchFieldException, NoSuchMethodException {
+    ClassOrInterfaceType type =
+        (ClassOrInterfaceType)
+            Type.forType(OwnerPair.class.getDeclaredField("field").getGenericType());
+    Method fixedGoal = OwnerPair.class.getDeclaredMethod("fixedGoal");
+    Method freeGoal = OwnerPair.class.getDeclaredMethod("freeGoal");
+    assertNull(
+        type.getInstantiatingSubstitution(
+            (ReferenceType) Type.forType(fixedGoal.getGenericReturnType())));
+    Substitution substitution =
+        type.getInstantiatingSubstitution(
+            (ReferenceType) Type.forType(freeGoal.getGenericReturnType()));
+    assertNotNull(substitution);
+    TypeVariable y = TypeVariable.forType(freeGoal.getTypeParameters()[0]);
+    TypeVariable z = TypeVariable.forType(freeGoal.getTypeParameters()[1]);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(y));
+    assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(z));
+  }
+}
