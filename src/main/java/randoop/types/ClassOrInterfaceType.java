@@ -779,17 +779,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   /*package*/ final List<TypeVariable> getFixedEnclosingTypeParameters(ReferenceType goalType) {
     if (!(goalType instanceof ClassOrInterfaceType)) {
-      return Collections.emptyList();
+      return new ArrayList<>(0);
     }
     ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
     if (!goalClassType.isMemberClass()
         || !goalClassType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
-      return Collections.emptyList();
+      return new ArrayList<>(0);
     }
     ClassOrInterfaceType enclosingGoalType = goalClassType.enclosingType;
     ClassOrInterfaceType thisEnclosingType = getEnclosingTypeFor(goalClassType);
     if (thisEnclosingType == null) {
-      return Collections.emptyList();
+      return new ArrayList<>(0);
     }
     if (enclosingGoalType.equals(thisEnclosingType)) {
       return enclosingGoalType.getTypeParameters();
