@@ -341,7 +341,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }
-    if (!isRawtype() && otherType instanceof InstantiatedType) {
+    // A member class of a raw type, such as `Outer.Inner` for raw `Outer`, is raw (JLS section
+    // 4.8), though isRawtype() is false for it if it declares no type parameters.  Its supertypes
+    // are erased, so they are not compared by containment of type arguments.
+    boolean isRawOrMemberOfRaw = isRawOrMemberOfRaw();
+    if (!isRawOrMemberOfRaw && otherType instanceof InstantiatedType) {
       // The superclass and interface search in super.isSubtypeOfOrEqualTo compares parameterized
       // supertypes by equality.
       InstantiatedType superType =
@@ -352,7 +356,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     }
     if (!(otherType instanceof ClassOrInterfaceType) || !otherType.runtimeClassIs(runtimeType)) {
       // otherType can be a member class of another class that is a supertype of this type's class.
-      return !isRawtype() && isSubtypeOfMemberClass(otherType);
+      return !isRawOrMemberOfRaw && isSubtypeOfMemberClass(otherType);
     }
     ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
     if (otherClassType.isGenericForm()) {
@@ -377,6 +381,23 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       enclosing = ((GenericClassType) enclosing).toInstantiatedType();
     }
     return enclosing.isSubtypeOfOrEqualTo(otherEnclosing);
+  }
+
+  /**
+   * Returns true if this type is a raw type or a member class of a raw type, as {@code Outer.Inner}
+   * is for raw {@code Outer}.
+   *
+   * @return true if this type or one of its enclosing types is a raw type
+   */
+  private boolean isRawOrMemberOfRaw() {
+    @Nullable ClassOrInterfaceType type = this;
+    while (type != null) {
+      if (type.isRawtype()) {
+        return true;
+      }
+      type = type.isMemberClass() ? type.enclosingType : null;
+    }
+    return false;
   }
 
   /**

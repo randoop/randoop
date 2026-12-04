@@ -1278,6 +1278,27 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * A member class of a raw type, such as {@code Outer.ListOfT} for raw {@code Outer}, is raw, so
+   * its supertypes are erased: it is not a subtype of {@code Supplier<?>}, as raw {@code
+   * ArrayList} is not a subtype of {@code List<?>}. {@code Outer<String>.ListOfT} is.
+   */
+  @Test
+  public void memberOfRawTypeIsNotSubtypeOfWildcardTypeTest() throws NoSuchMethodException {
+    InstantiatedType suppliers = (InstantiatedType) subtypeHolderParameterTypes()[0];
+    TypeArgument wildcard = suppliers.getTypeArguments().get(0);
+    ReferenceType supplierOfWildcard =
+        ReferenceBound.asReferenceType(((WildcardArgument) wildcard).getTypeBound());
+    ClassOrInterfaceType genericForm = ClassOrInterfaceType.forClass(Outer.ListOfT.class);
+    ClassOrInterfaceType memberOfRaw = genericForm.getRawtype();
+    assertFalse(memberOfRaw.isRawtype());
+    assertFalse(memberOfRaw.isSubtypeOfOrEqualTo(supplierOfWildcard));
+    TypeVariable t = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
+    ClassOrInterfaceType memberOfString =
+        genericForm.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
+    assertTrue(memberOfString.isSubtypeOfOrEqualTo(supplierOfWildcard));
+  }
+
+  /**
    * A non-generic member class of a parameterized type is a subtype of the same member class of a
    * parameterized type whose type arguments contain those of its enclosing type.
    */
