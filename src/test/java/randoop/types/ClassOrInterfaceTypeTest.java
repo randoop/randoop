@@ -2102,6 +2102,21 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * Tests that a generic class is a subtype of a member class with a wildcard only if the enclosing
+   * types match. {@code GenericInnerGenericSubclass<X>} extends {@code
+   * Outer<Integer>.GenericInner<String>}, so it is a subtype of {@code
+   * Outer<Integer>.GenericInner<?>} but not of {@code Outer<Long>.GenericInner<?>}.
+   */
+  @Test
+  public void genericSubclassOfMemberClassWithWildcardTest() throws NoSuchMethodException {
+    ClassOrInterfaceType sub = ClassOrInterfaceType.forClass(GenericInnerGenericSubclass.class);
+    assertTrue(
+        sub.isSubtypeOfOrEqualTo(wildcardHolderReturnType("integerOuterWildcardGenericInner")));
+    assertFalse(
+        sub.isSubtypeOfOrEqualTo(wildcardHolderReturnType("longOuterWildcardGenericInner")));
+  }
+
+  /**
    * Returns the type of the field of this class named {@code name}.
    *
    * @param name a field name

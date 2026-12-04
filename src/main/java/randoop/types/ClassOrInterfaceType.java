@@ -1003,7 +1003,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // superclasses of current are of other classes.  (This test is not applied to this type
       // itself, because isSubtypeOfOrEqualTo calls this method.)
       if (current.runtimeClassIs(otherClass.getRuntimeClass())) {
-        return current.isSubtypeOfOrEqualTo(otherClass);
+        // Not `current`, which lacks the type arguments of the superclass of a generic-form type:
+        // for GSub<X> extends Outer<String>.Base<Integer>, it is the generic form Outer<T>.Base<U>.
+        ClassOrInterfaceType superclass = getSuperclassOfClass(otherClass.getRuntimeClass());
+        return superclass != null && superclass.isSubtypeOfOrEqualTo(otherClass);
       }
     }
     return false;
