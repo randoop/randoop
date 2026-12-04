@@ -1107,21 +1107,21 @@ public class TypeInstantiator {
    * the type variables implies, through the bounds of that other type variable; see {@link
    * #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. As in {@link
    * #consistentCandidatesByVariable}, if a generated test names the type of the type variable, then
-   * such a type must be an input type or a public type, so that the test can name it; otherwise,
-   * as when the type variable occurs only in bounds, such a type need not be one. For example, in
-   * the chain below, if {@code Middle} implements {@code Comparable<Hidden>} for a private class
-   * {@code Hidden}, then {@code Hidden} is a candidate for {@code V}, if the test does not name the
-   * type of {@code V}. If the type variable is the upper bound of the other type variable,
-   * as {@code V} is for {@code A extends V}, the implied types are the candidate type and its
-   * non-generic supertypes; see {@link #nonGenericSupertypes(ReferenceType)}. Repeats until no
-   * candidate type is added, or for at most {@link #MAX_PROVISIONAL_WITNESS_ROUNDS} rounds, so that
-   * a chain of bounds propagates the types. For example, for {@code <V, U extends Comparable<V>, T
-   * extends Comparable<U>>}, if {@code substitution} maps {@code T} to {@code Top}, which
-   * implements {@code Comparable<Middle>}, then {@code Middle} is a candidate for {@code U}; and if
-   * {@code Middle} implements {@code Comparable<String>}, then this adds {@code String} to the
-   * candidates for {@code V}. A chain can visit a type variable more than once, as for {@code <A
-   * extends Comparable<B>, B extends Comparable<C>, C extends Comparable<A>>}, so more rounds than
-   * there are type variables can add candidate types.
+   * such a type must be an input type or a public type, so that the test can name it; otherwise, as
+   * when the type variable occurs only in bounds, such a type need not be one. For example, in the
+   * chain below, if {@code Middle} implements {@code Comparable<Hidden>} for a private class {@code
+   * Hidden}, then {@code Hidden} is a candidate for {@code V}, if the test does not name the type
+   * of {@code V}. If the type variable is the upper bound of the other type variable, as {@code V}
+   * is for {@code A extends V}, the implied types are the candidate type and its non-generic
+   * supertypes; see {@link #nonGenericSupertypes(ReferenceType)}. Repeats until no candidate type
+   * is added, or for at most {@link #MAX_PROVISIONAL_WITNESS_ROUNDS} rounds, so that a chain of
+   * bounds propagates the types. For example, for {@code <V, U extends Comparable<V>, T extends
+   * Comparable<U>>}, if {@code substitution} maps {@code T} to {@code Top}, which implements {@code
+   * Comparable<Middle>}, then {@code Middle} is a candidate for {@code U}; and if {@code Middle}
+   * implements {@code Comparable<String>}, then this adds {@code String} to the candidates for
+   * {@code V}. A chain can visit a type variable more than once, as for {@code <A extends
+   * Comparable<B>, B extends Comparable<C>, C extends Comparable<A>>}, so more rounds than there
+   * are type variables can add candidate types.
    *
    * <p>A candidate type is only provisional: the bounds are checked when the substitution is
    * completed, so that conflicting candidate types are rejected.
@@ -1170,7 +1170,8 @@ public class TypeInstantiator {
             }
             // If a generated test names the type of `boundVariable`, then a witness that the test
             // might not be able to name is not a candidate.  Such a witness can be a supertype,
-            // such as a private superclass of a public candidate, which need not be nameable either.
+            // such as a private superclass of a public candidate, which need not be nameable
+            // either.
             if (namedVariables.contains(boundVariable)) {
               witnesses.removeIf(
                   witness -> !inputTypes.contains(witness) && !isPublicType(witness));
