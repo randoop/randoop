@@ -209,6 +209,13 @@ class EagerReferenceBound extends ReferenceBound {
         // Outer<String>.Inner`.
         argClassType = ((GenericClassType) argClassType).toInstantiatedType();
       }
+      if (argClassType.isRawtype()) {
+        // The supertypes of a raw type are erased (JLS section 4.8):  for raw Sub, where Sub<U>
+        // extends Outer<String>.Inner, the superclass is the erasure of Outer<String>.Inner, which
+        // the search below would see as the generic form Outer<T>.Inner and match against
+        // Outer<K>.Inner.  Raw Sub is assignable to such a type only by unchecked conversion.
+        return false;
+      }
       for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
         if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
             && supertype.isInstantiationOf(thisBoundType)
