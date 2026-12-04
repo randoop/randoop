@@ -1360,6 +1360,58 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /** A private class, which a generated test cannot name. */
+  private static class Hidden {}
+
+  /** A class that is comparable to {@link Hidden}, and to which {@link HiddenTop} is comparable. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  public static class HiddenMiddle implements Comparable<Hidden> {
+    @Override
+    public int compareTo(Hidden other) {
+      return 0;
+    }
+  }
+
+  /** A class that is comparable to {@link HiddenMiddle}. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class HiddenTop implements Comparable<HiddenMiddle> {
+    @Override
+    public int compareTo(HiddenMiddle other) {
+      return 0;
+    }
+  }
+
+  /**
+   * Tests that a type that a generated test cannot name propagates along a chain of bounds to a
+   * type variable that occurs only in bounds, whose type the test does not name. For the goal type
+   * {@code List<HiddenTop>}, {@code <V, U extends Comparable<V>, T extends Comparable<U>> List<T>
+   * chainedComparableList()} is instantiated with {@code HiddenMiddle} for {@code U} and with the
+   * private class {@code Hidden} for {@code V}.
+   */
+  @Test
+  public void testUnnameableTypePropagatesThroughChainedBounds()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation chainedComparableList =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("chainedComparableList"));
+    InstantiatedType listOfHiddenTop =
+        GenericClassType.forClass(List.class)
+            .instantiate(ClassOrInterfaceType.forClass(HiddenTop.class));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation =
+          instantiator.instantiate(chainedComparableList, listOfHiddenTop);
+      assertNotNull(operation);
+      assertEquals(listOfHiddenTop, operation.getOutputType());
+    }
+  }
+
   /**
    * A method whose type variables have bounds that form a cycle.
    *

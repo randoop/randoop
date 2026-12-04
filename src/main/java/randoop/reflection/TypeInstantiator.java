@@ -63,10 +63,10 @@ public class TypeInstantiator {
   private static final int MAX_CHECKED_SUBSTITUTIONS = 1000;
 
   /**
-   * The maximum number of rounds in which {@link #addProvisionalBoundWitnesses(Map, Substitution)}
-   * propagates candidate types along the bounds of type variables. Bounds that form a cycle, as in
-   * {@code <A extends Comparable<B>, B extends Comparable<C>, C extends Comparable<A>>}, can imply
-   * ever larger types, as when {@code Growing<X>} implements {@code
+   * The maximum number of rounds in which {@link #addProvisionalBoundWitnesses(Map, Substitution,
+   * Collection)} propagates candidate types along the bounds of type variables. Bounds that form a
+   * cycle, as in {@code <A extends Comparable<B>, B extends Comparable<C>, C extends
+   * Comparable<A>>}, can imply ever larger types, as when {@code Growing<X>} implements {@code
    * Comparable<Growing<Growing<X>>>}, so propagating until no candidate type is added might not
    * terminate.
    */
@@ -965,7 +965,8 @@ public class TypeInstantiator {
    *       X} that the type of such a variable implies and that is an input type or a public type;
    *       see {@link #boundWitnesses(TypeVariable, TypeVariable, Substitution)}; or it is a type
    *       for {@code X} that a candidate type of another of {@code parameters}, whose bounds
-   *       mention {@code X}, implies; see {@link #addProvisionalBoundWitnesses(Map, Substitution)}.
+   *       mention {@code X}, implies; see {@link #addProvisionalBoundWitnesses(Map, Substitution,
+   *       Collection)}.
    *   <li>If {@code X} is in {@code namedVariables}, the type is an input type or a public type, so
    *       that a generated test can name it, and so is each supertype or type argument through
    *       which a related type is reached.
@@ -1057,13 +1058,13 @@ public class TypeInstantiator {
       // If the generated test names the type of `parameter`, then a type that the test might not
       // be able to name, such as a private class that is neither an input type nor public, is not
       // a candidate, whichever of the sources above supplied it.  (addProvisionalBoundWitnesses
-      // adds only types that a test can name.)
+      // adds to the candidates of such a type variable only types that a test can name.)
       if (named) {
         candidates.removeIf(type -> !inputTypes.contains(type) && !isPublicType(type));
       }
       result.put(parameter, candidates);
     }
-    addProvisionalBoundWitnesses(result, substitution);
+    addProvisionalBoundWitnesses(result, substitution, namedVariables);
     for (TypeVariable parameter : parameters) {
       List<TypeVariable> constrained =
           constrainedVariables.getOrDefault(parameter, Collections.emptyList());
@@ -1089,8 +1090,12 @@ public class TypeInstantiator {
    * Adds to the candidate types of each type variable the types that a candidate type of another of
    * the type variables implies, through the bounds of that other type variable; see {@link
    * #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. As in {@link
-   * #consistentCandidatesByVariable}, such a type must be an input type or a public type, so that a
-   * generated test can name it. If the type variable is the upper bound of the other type variable,
+   * #consistentCandidatesByVariable}, if a generated test names the type of the type variable, then
+   * such a type must be an input type or a public type, so that the test can name it; otherwise,
+   * as when the type variable occurs only in bounds, such a type need not be one. For example, in
+   * the chain below, if {@code Middle} implements {@code Comparable<Hidden>} for a private class
+   * {@code Hidden}, then {@code Hidden} is a candidate for {@code V}, if the test does not name the
+   * type of {@code V}. If the type variable is the upper bound of the other type variable,
    * as {@code V} is for {@code A extends V}, the implied types are the candidate type and its
    * non-generic supertypes; see {@link #nonGenericSupertypes(ReferenceType)}. Repeats until no
    * candidate type is added, or for at most {@link #MAX_PROVISIONAL_WITNESS_ROUNDS} rounds, so that
@@ -1108,9 +1113,13 @@ public class TypeInstantiator {
    * @param candidatesByVariable a map from each type variable that {@code substitution} does not
    *     instantiate to its candidate types; this method adds to the values
    * @param substitution a substitution
+   * @param namedVariables type variables whose types a generated test names; see {@link
+   *     #consistentCandidatesByVariable}
    */
   private void addProvisionalBoundWitnesses(
-      Map<TypeVariable, List<ReferenceType>> candidatesByVariable, Substitution substitution) {
+      Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
+      Substitution substitution,
+      Collection<TypeVariable> namedVariables) {
     Set<TypeVariable> parameters = candidatesByVariable.keySet();
     boolean changed = true;
     for (int round = 0; changed && round < MAX_PROVISIONAL_WITNESS_ROUNDS; round++) {
@@ -1143,9 +1152,13 @@ public class TypeInstantiator {
               witnesses.add(candidate);
               witnesses.addAll(nonGenericSupertypes(candidate));
             }
-            // A supertype, such as a private superclass of a public candidate, need not be
-            // nameable either.
-            witnesses.removeIf(witness -> !inputTypes.contains(witness) && !isPublicType(witness));
+            // If a generated test names the type of `boundVariable`, then a witness that the test
+            // might not be able to name is not a candidate.  Such a witness can be a supertype,
+            // such as a private superclass of a public candidate, which need not be nameable either.
+            if (namedVariables.contains(boundVariable)) {
+              witnesses.removeIf(
+                  witness -> !inputTypes.contains(witness) && !isPublicType(witness));
+            }
             for (ReferenceType witness : witnesses) {
               if (!boundCandidates.contains(witness)) {
                 boundCandidates.add(witness);
