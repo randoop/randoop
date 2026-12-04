@@ -292,7 +292,12 @@ public class TypeInstantiator {
         // is not generic.  Otherwise, instantiate(TypedClassOperation) would fail to instantiate
         // the declaring type.
         Substitution classSubstitution = goalInstantiatedType.getTypeSubstitution();
-        substitution = classSubstitution == null ? null : substitution.extend(classSubstitution);
+        // The substitutions can conflict, as when they map a type variable to copies of a type
+        // variable with different bounds; then extend would throw an exception.
+        substitution =
+            classSubstitution == null || !substitution.isConsistentWith(classSubstitution)
+                ? null
+                : substitution.extend(classSubstitution);
       }
       // This check is partial when the bound of a type variable that the substitution maps
       // mentions a type variable that it does not map, such as U in `<T extends Comparable<U>, U>`.
@@ -1255,11 +1260,76 @@ public class TypeInstantiator {
       return null;
     }
     Substitution matching = supertype.getInstantiatingSubstitution(pattern);
-    if (matching == null) {
+    ReferenceType witness = matching == null ? null : matching.get(parameter);
+    if (witness == null) {
+      // getInstantiatingSubstitution does not match an array type with an array type whose
+      // component type is a type variable:  for the bound Comparable<U[]>, it does not match
+      // Comparable<String[]>.  The caller checks the bounds of the type variables, so a witness
+      // that does not satisfy them is rejected.
+      witness = structuralWitness(parameter, supertype, pattern);
+    }
+    return witness == null || witness.isGeneric() ? null : witness;
+  }
+
+  /**
+   * Returns the part of {@code type} at a position where {@code pattern} has {@code parameter}, by
+   * comparing the structure of the two types: the type arguments that are not wildcards, the
+   * enclosing types, and the component types of array types. For example, for {@code U}, {@code
+   * Comparable<String[]>}, and {@code Comparable<U[]>}, returns {@code String}. Returns null if no
+   * such position is found, as when the classes of the types differ.
+   *
+   * <p>The result is only a candidate: this method does not check that the rest of {@code type}
+   * matches {@code pattern}, nor the bounds of {@code parameter}.
+   *
+   * @param parameter a type variable
+   * @param type a type
+   * @param pattern a type that can mention {@code parameter}
+   * @return the type in {@code type} at a position of {@code parameter} in {@code pattern}, or null
+   */
+  private static @Nullable ReferenceType structuralWitness(
+      TypeVariable parameter, ReferenceType type, ReferenceType pattern) {
+    if (pattern.equals(parameter)) {
+      return type;
+    }
+    if (pattern instanceof ArrayType && type instanceof ArrayType) {
+      Type patternComponent = ((ArrayType) pattern).getComponentType();
+      Type component = ((ArrayType) type).getComponentType();
+      if (!(patternComponent.isReferenceType() && component.isReferenceType())) {
+        return null;
+      }
+      return structuralWitness(
+          parameter, (ReferenceType) component, (ReferenceType) patternComponent);
+    }
+    if (!(pattern instanceof ClassOrInterfaceType
+        && type instanceof ClassOrInterfaceType
+        && pattern.runtimeClassIs(type.getRuntimeClass()))) {
       return null;
     }
-    ReferenceType witness = matching.get(parameter);
-    return witness == null || witness.isGeneric() ? null : witness;
+    ClassOrInterfaceType patternClassType = (ClassOrInterfaceType) pattern;
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    List<TypeArgument> patternArguments = patternClassType.getTypeArguments();
+    List<TypeArgument> arguments = classType.getTypeArguments();
+    if (patternArguments.size() == arguments.size()) {
+      for (int i = 0; i < arguments.size(); i++) {
+        TypeArgument patternArgument = patternArguments.get(i);
+        TypeArgument argument = arguments.get(i);
+        if (patternArgument instanceof ReferenceArgument && argument instanceof ReferenceArgument) {
+          ReferenceType witness =
+              structuralWitness(
+                  parameter,
+                  ((ReferenceArgument) argument).getReferenceType(),
+                  ((ReferenceArgument) patternArgument).getReferenceType());
+          if (witness != null) {
+            return witness;
+          }
+        }
+      }
+    }
+    ClassOrInterfaceType patternEnclosingType = patternClassType.getEnclosingType();
+    ClassOrInterfaceType enclosingType = classType.getEnclosingType();
+    return patternEnclosingType != null && enclosingType != null
+        ? structuralWitness(parameter, enclosingType, patternEnclosingType)
+        : null;
   }
 
   /**

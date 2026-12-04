@@ -171,7 +171,10 @@ class LazyParameterBound extends ParameterBound {
       // ClassOrInterfaceType.forType preserves the owner type, such as `Outer<String>`, whose type
       // arguments the substitution may change.  The owner type is converted here, rather than by
       // ClassOrInterfaceType.forType, so that type variables in it are treated as in type
-      // arguments.
+      // arguments.  That includes an owner type in declaration form, as in `Outer<Y, X>.Inner`
+      // for `class Outer<Y, X extends Y>`:  the substitution may change the bounds of a type
+      // variable in it that it maps to itself, as it changes the bound of `X` if it maps `Y` to
+      // `Number`.  GenericClassType.substitute would not apply the substitution to those bounds.
       ParameterizedType parameterizedType = (ParameterizedType) type;
       ParameterizedType owner = getParameterizedMemberOwnerType(parameterizedType);
       if (owner == null) {

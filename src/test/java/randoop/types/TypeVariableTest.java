@@ -688,6 +688,23 @@ public class TypeVariableTest {
   }
 
   /**
+   * Wildcards bounded by the two representations of the generic form of a class are identical if
+   * they have the same direction.
+   */
+  @Test
+  public void testWildcardsOfGenericFormRepresentationsAreIdentical() {
+    GenericClassType list = JDKTypes.LIST_TYPE;
+    InstantiatedType listOfE = list.toInstantiatedType();
+    WildcardType extendsList = new WildcardType(new EagerReferenceBound(list), true);
+    WildcardType extendsListOfE = new WildcardType(new EagerReferenceBound(listOfE), true);
+    WildcardType superListOfE = new WildcardType(new EagerReferenceBound(listOfE), false);
+    WildcardType extendsSet = new WildcardType(new EagerReferenceBound(JDKTypes.SET_TYPE), true);
+    assertTrue(TypeVariable.areIdentical(extendsList, extendsListOfE));
+    assertFalse(TypeVariable.areIdentical(extendsList, superListOfE));
+    assertFalse(TypeVariable.areIdentical(extendsList, extendsSet));
+  }
+
+  /**
    * Arrays of the two representations of the generic form of a class, a {@link GenericClassType}
    * and an {@link InstantiatedType}, are identical, as the representations themselves are.
    */
@@ -1155,6 +1172,32 @@ public class TypeVariableTest {
     // The conversion makes List<X> the upper bound of the capture variable.
     capture.convert(y, substitution);
     assertFalse(substitution.isUnknown(x));
+  }
+
+  /**
+   * As in {@link #testIsUnknownAfterCaptureVariableConversionWithCopy()}, but a single replacement,
+   * {@code Map<copy, capture>}, contains both the copy and the capture variable. They are equal, so
+   * the type parameters of the replacement include only the copy, which comes first; neither the
+   * capture variable's incomplete bounds nor the type variables that its conversion adds to them
+   * may be overlooked.
+   */
+  @Test
+  public void testIsUnknownAfterCaptureVariableConversionWithCopyInOneReplacement() {
+    TypeVariable x = typeParameter(ListBound.class, 0);
+    TypeVariable y = typeParameter(ListBound.class, 1);
+    CaptureTypeVariable capture =
+        new CaptureTypeVariable(
+            new WildcardArgument(
+                new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
+    TypeVariable copy =
+        capture.createCopyWithBounds(capture.getLowerTypeBound(), capture.getUpperTypeBound());
+    InstantiatedType map = GenericClassType.forClass(Map.class).instantiate(copy, capture);
+    Substitution substitution = new Substitution(Arrays.asList(x, y), x, map);
+    assertTrue(substitution.isUnknown(x));
+    // The conversion makes List<X> the upper bound of the capture variable.
+    capture.convert(y, substitution);
+    assertFalse(substitution.isUnknown(x));
+    assertFalse(new Substitution(Arrays.asList(x, y), x, map).isUnknown(x));
   }
 
   /**
@@ -4542,5 +4585,60 @@ public class TypeVariableTest {
     assertTrue(capture.canBeSupertypeOf(stringTag, Substitution.EMPTY));
     TypeVariable t = typeParameter(WildcardTagHolder.class);
     assertTrue(t.canBeSupertypeOf(stringBuilderTag, Substitution.EMPTY));
+  }
+
+  /**
+   * A class with a field whose type has a wildcard bounded below by a parameterized type that
+   * mentions a type parameter.
+   *
+   * @param <X> a type parameter
+   * @param <S> a sibling of {@code X}
+   */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  static class SuperListHolder<X, S> {
+    /** A wildcard type whose lower bound mentions {@code X}. */
+    Comparable<? super List<X>> superListOfX;
+  }
+
+  /** Fields whose types are compared with that of {@link SuperListHolder#superListOfX}. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  static class SuperListFields {
+    /** A wildcard type whose lower bound is {@code List<String>}. */
+    Comparable<? super List<String>> superListOfString;
+
+    /** A wildcard type whose lower bound is {@code ArrayList<String>}. */
+    Comparable<? super ArrayList<String>> superArrayListOfString;
+  }
+
+  /**
+   * A type that contains an unknown can be a subtype of a capture variable through the lower bound
+   * of the capture variable. For sibling type parameters {@code X} and {@code S} and the
+   * substitution {@code [X := X, S := Integer]}, {@code Comparable<? super List<String>>} is a
+   * subtype of {@code Comparable<? super List<X>>}, by choosing {@code String} for {@code X}: the
+   * capture of {@code ? super List<String>} is a supertype of {@code List<String>}. It is not a
+   * subtype of {@code Comparable<? super List<X>>} with no substitution, nor is {@code Comparable<?
+   * super ArrayList<String>>} for either substitution.
+   */
+  @Test
+  public void testUnknownIsSubtypeOfCaptureThroughLowerBound() throws NoSuchFieldException {
+    ReferenceType superListOfX =
+        (ReferenceType)
+            Type.forType(SuperListHolder.class.getDeclaredField("superListOfX").getGenericType());
+    ReferenceType superListOfString =
+        (ReferenceType)
+            Type.forType(
+                SuperListFields.class.getDeclaredField("superListOfString").getGenericType());
+    ReferenceType superArrayListOfString =
+        (ReferenceType)
+            Type.forType(
+                SuperListFields.class.getDeclaredField("superArrayListOfString").getGenericType());
+    TypeVariable x = typeParameter(SuperListHolder.class, 0);
+    TypeVariable s = typeParameter(SuperListHolder.class, 1);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    Substitution substitution =
+        new Substitution(Arrays.asList(x, s), Arrays.asList(x, integerType));
+    assertTrue(Subtyping.isSubtypeOrEqual(superListOfString, superListOfX, substitution));
+    assertFalse(Subtyping.isSubtypeOrEqual(superListOfString, superListOfX, Substitution.EMPTY));
+    assertFalse(Subtyping.isSubtypeOrEqual(superArrayListOfString, superListOfX, substitution));
   }
 }
