@@ -1065,6 +1065,39 @@ public class ParameterBoundTest {
     assertFalse(bound.isUpperBound(integerOuter, lIsString));
   }
 
+  /**
+   * A class with fields whose types are a non-generic member class whose owner type has a type
+   * variable as its type argument.
+   *
+   * @param <N> a type parameter bounded by {@code Number}
+   * @param <C> a type parameter bounded by {@code CharSequence}
+   */
+  @SuppressWarnings("unused")
+  private static class VariableOwnerInners<N extends Number, C extends CharSequence> {
+    /** A member class whose owner type is instantiated by a type variable bounded by Number. */
+    GenericOuter<N>.NonGenericInner numberVariableOwnerInner;
+
+    /** A member class whose owner type's argument is a type variable bounded by CharSequence. */
+    GenericOuter<C>.NonGenericInner charSequenceVariableOwnerInner;
+  }
+
+  @Test
+  public void testNonGenericMemberClassBoundWithVariableOwnerArgument() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(OwnerSiblingBound.class).getTypeParameters();
+    TypeVariable l = parameters.get(0);
+    ParameterBound bound = parameters.get(2).getUpperTypeBound();
+    Substitution lIsCharSequence = new Substitution(l, ReferenceType.forClass(CharSequence.class));
+    Type charSequenceVariableOuter =
+        Type.forType(fieldType(VariableOwnerInners.class, "charSequenceVariableOwnerInner"));
+    Type numberVariableOuter =
+        Type.forType(fieldType(VariableOwnerInners.class, "numberVariableOwnerInner"));
+    assertTrue(bound.isUpperBound(charSequenceVariableOuter, lIsCharSequence));
+    // K would have to be N, which extends Number, so it is not within its bound L, which is
+    // CharSequence.
+    assertFalse(bound.isUpperBound(numberVariableOuter, lIsCharSequence));
+  }
+
   @Test
   public void testCompareWithFixedOwnerMemberClassBound() {
     // ParameterBound.forType creates an eager bound for a member class whose owner type has no type

@@ -1,5 +1,6 @@
 package randoop.types;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -255,10 +256,56 @@ class EagerReferenceBound extends ReferenceBound {
     Substitution context = subst.isConsistentWith(bindings) ? subst.extend(bindings) : subst;
     for (TypeVariable variable : bindings.keySet()) {
       ReferenceType bindingType = bindings.get(variable);
-      if (bindingType != null
-          && !bindingType.isVariable()
-          && !variable.canBeInstantiatedBy(bindingType, context)) {
+      if (bindingType == null) {
+        continue;
+      }
+      if (bindingType.isVariable()) {
+        if (!variable.equals(bindingType)
+            && !isWithinGroundUpperBounds((TypeVariable) bindingType, variable, context)) {
+          return false;
+        }
+      } else if (!variable.canBeInstantiatedBy(bindingType, context)) {
         return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns true if the given type variable is a subtype of each type in the upper bound of the
+   * given bounded variable, after the given substitution is applied, that has no type variables.
+   *
+   * <p>A type variable that a type gives to a bounded variable, as {@code Outer<U>.Inner} gives
+   * {@code U} to {@code K} in {@code Outer<K>.Inner}, stands for a type that is known only to be
+   * within its own bounds, so it is within the upper bound of the bounded variable only if it is a
+   * subtype of that bound whatever it is. For example, for {@code K extends L} where the
+   * substitution maps {@code L} to {@code String}, {@code U extends Number} is not within the bound
+   * of {@code K}. This method does not compare the type variable with a type in the bound that
+   * still has type variables after substitution, such as {@code Comparable<U>} for {@code K
+   * extends Comparable<K>}: it treats the type variable as within such a type, because {@link
+   * ClassOrInterfaceType#isInstantiationOf(ReferenceType)} has already compared the bounds with the
+   * type variables in them unknown, and a comparison here could recur through the bounds or reject
+   * a type variable that is within them.
+   *
+   * @param typeVariable a type variable that a type gives to {@code boundedVariable}
+   * @param boundedVariable a type variable of a bound type
+   * @param context a substitution for the type variables, including {@code boundedVariable}
+   * @return false if {@code typeVariable} is not a subtype of a type in the upper bound of {@code
+   *     boundedVariable} that has no type variables after substitution
+   */
+  private static boolean isWithinGroundUpperBounds(
+      TypeVariable typeVariable, TypeVariable boundedVariable, Substitution context) {
+    ParameterBound upperBound = boundedVariable.getUpperTypeBound().substitute(context);
+    List<ParameterBound> members =
+        upperBound instanceof IntersectionTypeBound
+            ? ((IntersectionTypeBound) upperBound).getBounds()
+            : Collections.singletonList(upperBound);
+    for (ParameterBound member : members) {
+      if (member instanceof ReferenceBound) {
+        ReferenceType memberType = ((ReferenceBound) member).getBoundType();
+        if (!memberType.isGeneric() && !typeVariable.isSubtypeOfOrEqualTo(memberType)) {
+          return false;
+        }
       }
     }
     return true;

@@ -817,6 +817,14 @@ public abstract class TypeVariable extends ParameterType {
       }
       return component1.equals(component2);
     }
+    if (type1 instanceof WildcardType && type2 instanceof WildcardType) {
+      // As for array types, compare the bounds before testing equality, because WildcardType.equals
+      // compares them with equals.
+      WildcardType wildcard1 = (WildcardType) type1;
+      WildcardType wildcard2 = (WildcardType) type2;
+      return wildcard1.hasUpperBound() == wildcard2.hasUpperBound()
+          && areIdentical(wildcard1.getTypeBound(), wildcard2.getTypeBound());
+    }
     if (!type1.equals(type2)) {
       return false;
     }
@@ -824,7 +832,6 @@ public abstract class TypeVariable extends ParameterType {
       return ((TypeVariable) type1).isIdenticalTo((TypeVariable) type2);
     }
     if (type1 instanceof ParameterType && type2 instanceof ParameterType) {
-      // For example, a wildcard type.
       ParameterType parameterType1 = (ParameterType) type1;
       ParameterType parameterType2 = (ParameterType) type2;
       return areIdentical(parameterType1.getLowerTypeBound(), parameterType2.getLowerTypeBound())
