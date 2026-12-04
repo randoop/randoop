@@ -1450,6 +1450,11 @@ public class TypeInstantiatorTest {
    * SerializableWildcardListRanked} include {@code List<? extends String>} but not {@code String},
    * the bound of a wildcard; only matching the member {@code Comparable<List<? extends U>>} of the
    * bound of {@code T} with the supertype {@code Comparable<List<? extends String>>} yields it.
+   *
+   * <p>For the goal type {@code List<SerializableListRanked>}, there is no instantiation: {@code
+   * SerializableListRanked} implements {@code Comparable<List<String>>}, and although {@code
+   * List<String>} is a subtype of {@code List<? extends String>}, type arguments are invariant, so
+   * {@code Comparable<List<String>>} is not {@code Comparable<List<? extends U>>} for any {@code U}.
    */
   @Test
   public void testGoalTypeInfersWildcardBoundThroughIntersectionBound()
@@ -1458,14 +1463,17 @@ public class TypeInstantiatorTest {
     TypedClassOperation operation =
         TypedOperation.forMethod(
             TypeInstantiatorTest.class.getDeclaredMethod("serializableWildcardListComparableList"));
+    GenericClassType listType = GenericClassType.forClass(List.class);
     InstantiatedType goalType =
-        GenericClassType.forClass(List.class)
-            .instantiate(ClassOrInterfaceType.forClass(SerializableWildcardListRanked.class));
+        listType.instantiate(ClassOrInterfaceType.forClass(SerializableWildcardListRanked.class));
+    InstantiatedType listOfSerializableListRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(SerializableListRanked.class));
 
     for (int i = 0; i < ATTEMPTS; i++) {
       TypedClassOperation instance = instantiator.instantiate(operation, goalType);
       assertNotNull(instance);
       assertEquals(goalType, instance.getOutputType());
+      assertNull(instantiator.instantiate(operation, listOfSerializableListRanked));
     }
   }
 

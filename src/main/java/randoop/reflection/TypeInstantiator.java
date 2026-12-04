@@ -952,8 +952,8 @@ public class TypeInstantiator {
    *       of that type or of a supertype of it; see {@link #relatedTypes(ReferenceType, boolean)};
    *       or, if {@code X} is the upper bound of that type variable, a non-generic supertype of
    *       that type; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for {@code
-   *       X} that the type of such a variable implies and that is an input type or a public type;
-   *       see {@link #boundWitnesses(TypeVariable, TypeVariable, Substitution)}.
+   *       X} that the type of such a variable implies; see {@link #boundWitnesses(TypeVariable,
+   *       TypeVariable, Substitution)}.
    *   <li>If {@code X} is in {@code namedVariables}, the type is an input type or a public type, so
    *       that a generated test can name it, and so is each supertype or type argument through
    *       which a related type is reached.
@@ -1036,9 +1036,13 @@ public class TypeInstantiator {
         }
         // A type for `parameter` that the type of `variable` implies through its bounds is also a
         // candidate, even if those bounds mention other uninstantiated type variables, as for `T
-        // extends Map<K, V>`; see boundWitnesses.
+        // extends Map<K, V>`; see boundWitnesses.  As for the related types, a witness that a
+        // generated test might not be able to name is a candidate if the test does not name the
+        // type of `parameter`, as when `parameter` occurs only in a bound:  for `<T extends
+        // Comparable<U>, U> List<T> make()` and a goal element type that implements
+        // Comparable<Hidden>, where Hidden is a private class, Hidden is the only choice for U.
         for (ReferenceType witness : boundWitnesses(parameter, variable, substitution)) {
-          if ((inputTypes.contains(witness) || isPublicType(witness))
+          if ((!named || inputTypes.contains(witness) || isPublicType(witness))
               && !candidates.contains(witness)) {
             candidates.add(witness);
           }

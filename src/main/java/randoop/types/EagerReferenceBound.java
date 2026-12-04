@@ -150,10 +150,16 @@ class EagerReferenceBound extends ReferenceBound {
     // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
     if (isMemberOfParameterizedType(argType)) {
       // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
-      // `Outer<Integer>.Inner` is a lower bound for `Outer<? extends Number>.Inner`.  The type
-      // variables in argType, which the substitution does not apply to, stand for themselves.
+      // `Outer<Integer>.Inner` is a lower bound for `Outer<? extends Number>.Inner`.  As in the
+      // InstantiatedType case above, the type parameters in argType, which the substitution does
+      // not apply to, stand for themselves, and a type variable of this bound stands for an
+      // unknown if the substitution makes it one:  for sibling type parameters U and S and the
+      // substitution [U := U, S := String], Outer<U>.Inner is a lower bound of
+      // Outer<? super Integer>.Inner, by choosing Integer for U.
       return Subtyping.isSubtypeOrEqual(
-          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, Substitution.EMPTY);
+          withDeclaredSupertypes(thisBoundType),
+          (ReferenceType) argType,
+          subst.withFixed(explicitTypeVariables((ReferenceType) argType)));
     }
     if (thisBoundType.isArray() && argType.isArray()) {
       // A component type of this bound can be an unknown, as T in the bound T[] when the

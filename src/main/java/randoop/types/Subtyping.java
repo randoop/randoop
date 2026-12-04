@@ -53,7 +53,11 @@ final class Subtyping {
         return true;
       }
       if (type instanceof ClassOrInterfaceType) {
-        for (ClassOrInterfaceType supertype : ((ClassOrInterfaceType) type).getSupertypesStrict()) {
+        // The supertypes of a GenericClassType are erased, so use the ones that its class declares:
+        // for Child<U> that extends Self<String>, a supertype of Child<U> is Self<String>, not the
+        // generic class Self.
+        ClassOrInterfaceType classType = withDeclaredSupertypes((ClassOrInterfaceType) type);
+        for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
           if (satisfiesBound(supertype, unknown, substitution)) {
             return true;
           }
