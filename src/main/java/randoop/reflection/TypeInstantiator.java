@@ -670,8 +670,9 @@ public class TypeInstantiator {
     }
     List<java.lang.reflect.Type> directSupertypes =
         new ArrayList<>(Arrays.asList(subtype.getGenericInterfaces()));
-    if (subtype.getGenericSuperclass() != null) {
-      directSupertypes.add(subtype.getGenericSuperclass());
+    java.lang.reflect.Type superclass = subtype.getGenericSuperclass();
+    if (superclass != null) {
+      directSupertypes.add(superclass);
     }
     List<java.lang.reflect.TypeVariable<?>> subtypeParameters =
         Arrays.asList(subtype.getTypeParameters());

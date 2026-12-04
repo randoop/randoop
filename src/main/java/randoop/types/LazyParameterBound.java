@@ -209,7 +209,7 @@ class LazyParameterBound extends ParameterBound {
       ParameterizedType type, Substitution substitution) {
     Class<?> rawType = (Class<?>) type.getRawType();
     // The enclosing type of the result, or null if the raw type is not a member class.
-    @Nullable ClassOrInterfaceType ownerClassType = null;
+    ClassOrInterfaceType ownerClassType = null;
     java.lang.reflect.Type ownerType = type.getOwnerType();
     if (!java.lang.reflect.Modifier.isStatic(rawType.getModifiers())) {
       if (ownerType instanceof ParameterizedType) {
