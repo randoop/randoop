@@ -143,6 +143,31 @@ class WildcardType extends ParameterType {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    if (hasUpperBound) {
+      if (this.getUpperTypeBound().isObject()) {
+        return "?";
+      }
+      return "? extends " + orderingName(this.getUpperTypeBound());
+    }
+    return "? super " + orderingName(this.getLowerTypeBound());
+  }
+
+  /**
+   * Returns the ordering name of the given wildcard bound, as {@link Type#getOrderingName()} does
+   * for a type.
+   *
+   * @param bound a wildcard bound
+   * @return the ordering name of the bound
+   */
+  private static String orderingName(ParameterBound bound) {
+    if (bound instanceof ReferenceBound) {
+      return ((ReferenceBound) bound).getBoundType().getOrderingName();
+    }
+    return bound.toString();
+  }
+
+  @Override
   public String getSimpleName() {
     return toString();
   }

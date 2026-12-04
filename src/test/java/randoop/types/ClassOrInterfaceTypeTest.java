@@ -1194,6 +1194,38 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * {@code Outer<T>.GenericInner<String>} and {@code GenericInner<String>} with no enclosing type
+   * are equal, so they compare as equal, too. Different concrete enclosing types still compare as
+   * different.
+   */
+  @Test
+  public void genericFormOwnerOrderingTest() throws NoSuchFieldException {
+    ClassOrInterfaceType fromField =
+        ClassOrInterfaceType.forType(
+            Outer.class.getField("ownGenericInnerOfString").getGenericType());
+    InstantiatedType noOwner =
+        new InstantiatedType(
+            new GenericClassType(Outer.GenericInner.class),
+            Collections.singletonList(TypeArgument.forType(JavaTypes.STRING_TYPE)));
+    assertFalse(noOwner.isNestedClass());
+    assertEquals(fromField, noOwner);
+    assertEquals(0, fromField.compareTo(noOwner));
+    assertEquals(0, noOwner.compareTo(fromField));
+    // The same holds within a type argument.
+    InstantiatedType listOfFromField = JDKTypes.LIST_TYPE.instantiate(fromField);
+    InstantiatedType listOfNoOwner = JDKTypes.LIST_TYPE.instantiate(noOwner);
+    assertEquals(listOfFromField, listOfNoOwner);
+    assertEquals(0, listOfFromField.compareTo(listOfNoOwner));
+
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    ClassOrInterfaceType stringOwner =
+        genericInnerType(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    ClassOrInterfaceType integerOwner = genericInnerType(integerType, JavaTypes.STRING_TYPE);
+    assertTrue(stringOwner.compareTo(integerOwner) != 0);
+    assertTrue(stringOwner.compareTo(noOwner) != 0);
+  }
+
+  /**
    * A member class that declares no type parameters but has a parameterized enclosing type is
    * parameterized, but is not an {@link InstantiatedType}. Comparing an unrelated parameterized
    * type with it returns false.
