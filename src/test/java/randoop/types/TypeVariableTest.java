@@ -4436,4 +4436,59 @@ public class TypeVariableTest {
     TypeVariable t = typeParameter(WildcardTagHolder.class);
     assertTrue(t.canBeSupertypeOf(stringBuilderTag, Substitution.EMPTY));
   }
+
+  /**
+   * A class with a field whose type has a wildcard bounded below by a parameterized type that
+   * mentions a type parameter.
+   *
+   * @param <X> a type parameter
+   * @param <S> a sibling of {@code X}
+   */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  static class SuperListHolder<X, S> {
+    /** A wildcard type whose lower bound mentions {@code X}. */
+    Comparable<? super List<X>> superListOfX;
+  }
+
+  /** Fields whose types are compared with that of {@link SuperListHolder#superListOfX}. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  static class SuperListFields {
+    /** A wildcard type whose lower bound is {@code List<String>}. */
+    Comparable<? super List<String>> superListOfString;
+
+    /** A wildcard type whose lower bound is {@code ArrayList<String>}. */
+    Comparable<? super ArrayList<String>> superArrayListOfString;
+  }
+
+  /**
+   * A type that contains an unknown can be a subtype of a capture variable through the lower bound
+   * of the capture variable. For sibling type parameters {@code X} and {@code S} and the
+   * substitution {@code [X := X, S := Integer]}, {@code Comparable<? super List<String>>} is a
+   * subtype of {@code Comparable<? super List<X>>}, by choosing {@code String} for {@code X}: the
+   * capture of {@code ? super List<String>} is a supertype of {@code List<String>}. It is not a
+   * subtype of {@code Comparable<? super List<X>>} with no substitution, nor is {@code Comparable<?
+   * super ArrayList<String>>} for either substitution.
+   */
+  @Test
+  public void testUnknownIsSubtypeOfCaptureThroughLowerBound() throws NoSuchFieldException {
+    ReferenceType superListOfX =
+        (ReferenceType)
+            Type.forType(SuperListHolder.class.getDeclaredField("superListOfX").getGenericType());
+    ReferenceType superListOfString =
+        (ReferenceType)
+            Type.forType(
+                SuperListFields.class.getDeclaredField("superListOfString").getGenericType());
+    ReferenceType superArrayListOfString =
+        (ReferenceType)
+            Type.forType(
+                SuperListFields.class.getDeclaredField("superArrayListOfString").getGenericType());
+    TypeVariable x = typeParameter(SuperListHolder.class, 0);
+    TypeVariable s = typeParameter(SuperListHolder.class, 1);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    Substitution substitution =
+        new Substitution(Arrays.asList(x, s), Arrays.asList(x, integerType));
+    assertTrue(Subtyping.isSubtypeOrEqual(superListOfString, superListOfX, substitution));
+    assertFalse(Subtyping.isSubtypeOrEqual(superListOfString, superListOfX, Substitution.EMPTY));
+    assertFalse(Subtyping.isSubtypeOrEqual(superArrayListOfString, superListOfX, substitution));
+  }
 }
