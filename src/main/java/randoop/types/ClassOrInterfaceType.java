@@ -412,6 +412,21 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     return getRuntimeClass().getName();
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Like {@link #getBinaryName()}, but includes the enclosing type only if it constrains this
+   * type, as {@link #equals} does.
+   */
+  @Override
+  /*package*/ String getOrderingName() {
+    ClassOrInterfaceType enclosing = constrainingEnclosingType();
+    if (enclosing == null) {
+      return getRuntimeClass().getName();
+    }
+    return enclosing.getOrderingName() + "$" + this.getSimpleName();
+  }
+
   @Override
   public String getUnqualifiedBinaryName() {
     String prefix = "";
