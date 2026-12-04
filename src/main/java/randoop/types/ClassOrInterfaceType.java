@@ -417,6 +417,21 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     return getRuntimeClass().getName();
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Like {@link #getBinaryName()}, but includes the enclosing type only if it constrains this
+   * type, as {@link #equals} does.
+   */
+  @Override
+  /*package*/ String getOrderingName() {
+    ClassOrInterfaceType enclosing = constrainingEnclosingType();
+    if (enclosing == null) {
+      return getRuntimeClass().getName();
+    }
+    return enclosing.getOrderingName() + "$" + this.getSimpleName();
+  }
+
   @Override
   public String getUnqualifiedBinaryName() {
     String prefix = "";
@@ -757,9 +772,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * that of the same computation for the enclosing type of this type's view and the enclosing type
    * of {@code goalType}, so that an enclosing type further out can fix type variables too: {@code
    * Outer<T>.Middle<String>.Inner<String>} does not instantiate {@code
-   * Outer<T>.Middle<U>.Inner<T>}. The result then also contains each type variable of the
-   * enclosing type of {@code goalType} that matching the enclosing types leaves unbound, because
-   * it is matched with itself: {@code Outer<A, String>.Inner<Integer>} does not instantiate {@code
+   * Outer<T>.Middle<U>.Inner<T>}. The result then also contains each type variable of the enclosing
+   * type of {@code goalType} that matching the enclosing types leaves unbound, because it is
+   * matched with itself: {@code Outer<A, String>.Inner<Integer>} does not instantiate {@code
    * Outer<A, Y>.Inner<A>}. Otherwise, returns the empty list.
    *
    * @param goalType the goal type of a match
@@ -767,17 +782,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   /*package*/ final List<TypeVariable> getFixedEnclosingTypeParameters(ReferenceType goalType) {
     if (!(goalType instanceof ClassOrInterfaceType)) {
-      return Collections.emptyList();
+      return new ArrayList<>(0);
     }
     ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
     if (!goalClassType.isMemberClass()
         || !goalClassType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
-      return Collections.emptyList();
+      return new ArrayList<>(0);
     }
     ClassOrInterfaceType enclosingGoalType = goalClassType.enclosingType;
     ClassOrInterfaceType thisEnclosingType = getEnclosingTypeFor(goalClassType);
     if (thisEnclosingType == null) {
-      return Collections.emptyList();
+      return new ArrayList<>(0);
     }
     if (enclosingGoalType.equals(thisEnclosingType)) {
       return enclosingGoalType.getTypeParameters();
@@ -944,12 +959,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
   /**
    * Returns the enclosing type of this member class, such as {@code Outer<String>} for {@code
-   * Outer<String>.Inner}.
+   * Outer<String>.Inner}. Returns null for a local or anonymous class, which has an enclosing class
+   * but is not a member of it.
    *
    * @return the enclosing type of this type, or null if this type is not a member class
    */
   public @Nullable ClassOrInterfaceType getEnclosingType() {
-    return isMemberClass() ? enclosingType : null;
+    return isMemberClass() && getRuntimeClass().isMemberClass() ? enclosingType : null;
   }
 
   /**

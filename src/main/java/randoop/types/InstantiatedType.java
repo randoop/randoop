@@ -528,14 +528,20 @@ public class InstantiatedType extends ParameterizedType {
       // matches Outer<String>.GenericSub<Integer> against Outer<String>.GenericInner<U>, but
       // List<Outer<String>.GenericSub<Integer>> does not instantiate
       // List<Outer<String>.GenericInner<U>>.
-      if (!thisTArg.isInstantiationOfTypeArgument(otherTArg)) {
-        return null;
-      }
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
       // The substitution from the enclosing type, or from an earlier type argument, can map a type
       // variable to a different type, as for Outer<String>.Inner<Integer> and Outer<E>.Inner<E>,
       // or for Map<String, Integer> and Map<X, X>.  Then no substitution instantiates the goal.
       if (subst == null || !substitution.isConsistentWith(subst)) {
+        return null;
+      }
+      // If applying `subst` to the goal's type argument yields this type's argument, then this
+      // type's argument instantiates it.  Only otherwise is isInstantiationOfTypeArgument called:
+      // it computes the substitution again for each nested type argument, so calling it for every
+      // type argument would take time exponential in the depth of nesting, as for
+      // List<List<...<String>>> and List<List<...<T>>>.
+      if (!thisTArg.equals(otherTArg.substitute(subst))
+          && !thisTArg.isInstantiationOfTypeArgument(otherTArg)) {
         return null;
       }
       substitution = substitution.extend(subst);

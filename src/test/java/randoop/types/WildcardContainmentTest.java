@@ -673,10 +673,10 @@ public class WildcardContainmentTest {
   /**
    * Containment with an unknown in the bound of a wildcard that a supertype forwards unchanged. The
    * supertype of {@code ArrayList<? extends X>} is {@code List<? extends X>}, which contains {@code
-   * List<? extends String>} by choosing {@code String} for {@code X}; so {@code ? super
-   * ArrayList<? extends X>} contains {@code List<? extends String>}. The capture of {@code
-   * ArrayList<? extends X>}, whose supertype is {@code List<CAP>}, does not show that. No choice
-   * of {@code X} makes {@code ? super ArrayList<? extends X>} contain {@code List<String>}.
+   * List<? extends String>} by choosing {@code String} for {@code X}; so {@code ? super ArrayList<?
+   * extends X>} contains {@code List<? extends String>}. The capture of {@code ArrayList<? extends
+   * X>}, whose supertype is {@code List<CAP>}, does not show that. No choice of {@code X} makes
+   * {@code ? super ArrayList<? extends X>} contain {@code List<String>}.
    */
   @Test
   public void unknownInForwardedWildcardBoundTest() throws Exception {
@@ -700,8 +700,9 @@ public class WildcardContainmentTest {
 
   /**
    * A type variable that occurs only in the bound whose upper bound is checked stands for itself,
-   * even if the substitution makes it an unknown. {@code List<? super String>} is not an upper bound
-   * of {@code List<? super X>}, though choosing {@code String} for {@code X} would make it one.
+   * even if the substitution makes it an unknown. {@code List<? super String>} is not an upper
+   * bound of {@code List<? super X>}, though choosing {@code String} for {@code X} would make it
+   * one.
    */
   @Test
   public void candidateVariableStandsForItselfTest() throws Exception {
