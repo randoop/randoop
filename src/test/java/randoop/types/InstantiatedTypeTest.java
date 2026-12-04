@@ -170,8 +170,6 @@ public class InstantiatedTypeTest {
 
   @Test
   public void captureConversionOfWildcardOwnerTest() throws NoSuchFieldException {
-    // Sets the enclosing type of the cached generic class.
-    ClassOrInterfaceType.forClass(Outer.Inner.class);
     ClassOrInterfaceType reflected =
         ClassOrInterfaceType.forType(
             InstantiatedTypeTest.class.getDeclaredField("reflectedWildcardOwner").getGenericType());
