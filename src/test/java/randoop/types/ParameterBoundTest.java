@@ -584,8 +584,7 @@ public class ParameterBoundTest {
     java.lang.reflect.Type innerType =
         DeclarationFormOwner.class.getDeclaredField("inner").getGenericType();
     assertTrue(innerType instanceof java.lang.reflect.ParameterizedType);
-    java.lang.reflect.TypeVariable<?>[] parameters =
-        DeclarationFormOwner.class.getTypeParameters();
+    java.lang.reflect.TypeVariable<?>[] parameters = DeclarationFormOwner.class.getTypeParameters();
     TypeVariable y = TypeVariable.forType(parameters[0]);
     TypeVariable x = TypeVariable.forType(parameters[1]);
     ReferenceType numberType = ClassOrInterfaceType.forClass(Number.class);
@@ -971,9 +970,9 @@ public class ParameterBoundTest {
       X extends Comparable<X>, Y extends ArrayList<X> & Serializable> {}
 
   /**
-   * An intersection bound is a lower bound of {@code List<X>} if one of its members is, even if that
-   * member is a {@link LazyParameterBound}, such as {@code ArrayList<X>} in {@code ArrayList<X> &
-   * Serializable}, which an empty substitution does not change.
+   * An intersection bound is a lower bound of {@code List<X>} if one of its members is, even if
+   * that member is a {@link LazyParameterBound}, such as {@code ArrayList<X>} in {@code
+   * ArrayList<X> & Serializable}, which an empty substitution does not change.
    */
   @Test
   public void testLazyIntersectionMemberLowerBound() {

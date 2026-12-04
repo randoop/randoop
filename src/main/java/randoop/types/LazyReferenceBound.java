@@ -158,7 +158,8 @@ class LazyReferenceBound extends ReferenceBound {
     ParameterBound b;
     if (lowerBound instanceof LazyParameterBound) {
       // A lazy bound, such as `ArrayList<X>` in `Y extends ArrayList<X> & Serializable` for
-      // `X extends Comparable<X>`, is unchanged by a substitution that instantiates none of its type
+      // `X extends Comparable<X>`, is unchanged by a substitution that instantiates none of its
+      // type
       // variables.  So, as in LazyParameterBound.hasLowerBound, materialize it with each type
       // variable that the substitution does not instantiate standing for itself.  A bound that
       // cannot be converted, such as a wildcard, is not one that substituteWithUnknowns handles.
