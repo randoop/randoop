@@ -18,7 +18,9 @@ class EagerReferenceBound extends ReferenceBound {
    * check captures the bound, and a capture variable's upper bound can be the bound itself, as for
    * {@code T extends Builder<?>} in {@code Builder<T extends Builder<?>>}. Checking that the
    * argument instantiates the capture variable then repeats the same check. The repeated check
-   * returns true: it succeeds if the rest of the original check succeeds.
+   * returns true: it succeeds if the rest of the original check succeeds. Likewise, a check that an
+   * argument is within a member class of a parameterized type, such as {@code Outer<K>.Inner},
+   * checks the bounds of {@code K}, which can mention the bound again.
    *
    * <p>Checks are compared by {@code equals}, which ignores the bounds of a type variable. They
    * cannot be compared by identity: when a bound mentions a type variable, as in {@code D<T, S
@@ -31,8 +33,8 @@ class EagerReferenceBound extends ReferenceBound {
 
   /**
    * A check, by {@link #isUpperBound(Type, Substitution)}, that an argument type is within a
-   * parameterized bound type. Two checks are equal if their bound types are equal and their
-   * argument types are equal.
+   * parameterized bound type or a member class of a parameterized type. Two checks are equal if
+   * their bound types are equal and their argument types are equal.
    */
   private static final class UpperBoundCheck {
 
@@ -227,12 +229,25 @@ class EagerReferenceBound extends ReferenceBound {
         // Outer<K>.Inner.  Raw Sub is assignable to such a type only by unchecked conversion.
         return false;
       }
-      for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
-        if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
-            && supertype.isInstantiationOf(thisBoundType)
-            && ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {
-          return true;
+      // Checking the bindings checks the bounds of the type variables in the owner type, which can
+      // mention this bound type and so repeat this check.
+      UpperBoundCheck check = new UpperBoundCheck(thisBoundType, argType);
+      Set<UpperBoundCheck> inProgress = upperBoundChecksInProgress.get();
+      if (!inProgress.add(check)) {
+        // This check depends on itself, so assume it holds. Any other condition still holds or
+        // fails on its own.
+        return true;
+      }
+      try {
+        for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
+          if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
+              && supertype.isInstantiationOf(thisBoundType)
+              && ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {
+            return true;
+          }
         }
+      } finally {
+        inProgress.remove(check);
       }
     }
     return false;
@@ -269,9 +284,9 @@ class EagerReferenceBound extends ReferenceBound {
   }
 
   /**
-   * Returns true if each type that the given type gives to a type variable of the given bound type
-   * can instantiate that type variable, when the other type variables are instantiated as by the
-   * given substitution and by the other such types.
+   * Returns true if each type that {@code type} gives to a type variable of {@code boundType} can
+   * instantiate that type variable, when the other type variables are instantiated as by {@code
+   * subst} and by the other such types.
    *
    * <p>{@link ClassOrInterfaceType#isInstantiationOf(ReferenceType)} checks the bounds of such a
    * type variable without the caller's substitution, so it treats the type variables in those
@@ -332,8 +347,8 @@ class EagerReferenceBound extends ReferenceBound {
   }
 
   /**
-   * Returns true if the given type variable is a subtype of each type in the upper bound of the
-   * given bounded variable, after the given substitution is applied, that has no type variables.
+   * Returns true if {@code typeVariable} is a subtype of each type in the upper bound of {@code
+   * boundedVariable}, after {@code context} is applied, that has no type variables.
    *
    * <p>A type variable that a type gives to a bounded variable, as {@code Outer<U>.Inner} gives
    * {@code U} to {@code K} in {@code Outer<K>.Inner}, stands for a type that is known only to be
@@ -350,7 +365,7 @@ class EagerReferenceBound extends ReferenceBound {
    * @param typeVariable a type variable that a type gives to {@code boundedVariable}
    * @param boundedVariable a type variable of a bound type
    * @param context a substitution for the type variables, including {@code boundedVariable}
-   * @return false if {@code typeVariable} is not a subtype of a type in the upper bound of {@code
+   * @return true if {@code typeVariable} is a subtype of each type in the upper bound of {@code
    *     boundedVariable} that has no type variables after substitution
    */
   private static boolean isWithinGroundUpperBounds(
