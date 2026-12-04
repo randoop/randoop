@@ -61,15 +61,25 @@ public final class ObjectContractUtils {
    * {@code x0.compareTo(x0)} compiles. This method qualifies the class name so that it does not
    * refer to a class named Comparable in the package of the generated test.
    *
+   * <p>The result is also the cast if the declared type of {@code var} does not implement {@code
+   * Comparable}. That happens if {@code var} is an alias, such as a variable of type {@code
+   * Object}, of the value on which the contract was checked: the contract code uses the first
+   * variable that holds the value (see {@link ObjectContract#checkContract}), which need not be the
+   * one whose type matched the contract's input type.
+   *
    * @param var a variable whose compareTo method the contract code calls
    * @return the receiver of compareTo in the contract code {@code x0.compareTo(x0)}, in terms of
    *     "x0"
    */
   /*package*/ static String compareToReceiver(Variable var) {
     Type type = var.getType();
-    if (type.isClassOrInterfaceType() && ((ClassOrInterfaceType) type).hasWildcardArgument()) {
-      return "((java.lang.Comparable) x0)";
+    if (type.isClassOrInterfaceType()) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      if (Comparable.class.isAssignableFrom(classType.getRuntimeClass())
+          && !classType.hasWildcardArgument()) {
+        return "x0";
+      }
     }
-    return "x0";
+    return "((java.lang.Comparable) x0)";
   }
 }
