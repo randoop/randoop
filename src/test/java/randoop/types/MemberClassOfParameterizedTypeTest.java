@@ -528,16 +528,21 @@ public class MemberClassOfParameterizedTypeTest {
   /**
    * The generic form {@code Sub<U>} is within the bound {@code Outer<K>.Inner}, where {@code K
    * extends CharSequence}, because the superclass that {@code Sub} declares, {@code
-   * Outer<String>.Inner}, instantiates it.
+   * Outer<String>.Inner}, instantiates it. So is {@code Sub<Integer>}. But raw {@code Sub}, whose
+   * superclass is erased, is not.
    */
   @Test
-  public void testGenericFormWithinBoundOfMemberClass() {
+  public void testGenericFormWithinBoundOfMemberClass() throws NoSuchMethodException {
     ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
     TypeVariable k = TypeVariable.forType(CharSequenceHolder.class.getTypeParameters()[0]);
     ClassOrInterfaceType boundedOwnerInner =
         genericInner.substitute(new Substitution(genericInner.getTypeParameters(), k));
     ParameterBound bound = new EagerReferenceBound(boundedOwnerInner);
     assertTrue(bound.isUpperBound(ClassOrInterfaceType.forClass(Sub.class), Substitution.EMPTY));
+    assertTrue(bound.isUpperBound(returnType("subType"), Substitution.EMPTY));
+    ReferenceType rawSub = NonParameterizedType.forClass(Sub.class);
+    assertTrue(rawSub.isRawtype());
+    assertFalse(bound.isUpperBound(rawSub, Substitution.EMPTY));
   }
 
   /**

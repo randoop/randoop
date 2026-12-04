@@ -525,6 +525,9 @@ public class ParameterizedTypeTest {
     /** A list with a lower-bounded wildcard. */
     List<? super String> superString;
 
+    /** A list with a lower-bounded wildcard whose bound is a subtype of {@code Number}. */
+    List<? super Integer> superInteger;
+
     /** A list with an upper-bounded wildcard. */
     List<? extends Number> extendsNumber;
   }
@@ -575,6 +578,10 @@ public class ParameterizedTypeTest {
     // `? extends Number` does not contain `?` or `? super String`.
     assertFalse(Subtyping.contains(extendsNumber, unbounded, substitution));
     assertFalse(Subtyping.contains(extendsNumber, superString, substitution));
+    // `? extends Number` does not contain `? super Integer`, though Integer is a subtype of Number:
+    // `? super Integer` permits Object.  Comparing only the bound types would not reveal that.
+    assertFalse(
+        Subtyping.contains(extendsNumber, wildcardFieldArgument("superInteger"), substitution));
   }
 
   /**

@@ -185,6 +185,14 @@ final class Subtyping {
       // as tested above.)
       otherType = ((GenericClassType) otherType).toInstantiatedType();
     }
+    if (type instanceof GenericClassType) {
+      // Likewise, compare the generic form of a class as an InstantiatedType, whose supertypes are
+      // the ones that its class declares.  getMatchingSupertype, below, searches only the strict
+      // supertypes of a GenericClassType, so List<E> would not be a subtype of List<?>.  A raw type
+      // is a NonParameterizedType, not a GenericClassType, so it remains distinct from the generic
+      // form.
+      type = ((GenericClassType) type).toInstantiatedType();
+    }
     if (type.isArray() && otherType.isArray()) {
       Type componentType = ((ArrayType) type).getComponentType();
       Type otherComponentType = ((ArrayType) otherType).getComponentType();
@@ -466,7 +474,8 @@ final class Subtyping {
    * upper bound or a member of it, if it is an intersection. The result is also true if the
    * unknown's upper bound is an intersection that has a member that is a subtype of {@code type},
    * since every choice for the unknown is a subtype of that member. If {@code lowerType} contains
-   * unknowns, as {@code List<B>} does, compares its components with those of {@code type}.
+   * unknowns, as {@code List<B>} does, compares its components with those of {@code type}, or, if
+   * {@code type} is a type variable, with those of the lower bound of {@code type}.
    *
    * @param lowerType the possible subtype, which may be or contain unknowns
    * @param type the possible supertype

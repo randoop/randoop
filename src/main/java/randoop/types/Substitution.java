@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -351,13 +352,15 @@ public class Substitution {
     // type variable by a different type (or by a distinct copy of it), and the result does.
     if (!oldIsReplacement && !isIdentityEntry(parameter, argument)) {
       Set<TypeVariable> oldReplacementVariables = replacementVariables;
-      // As in getReplacementVariables, the cache is not kept for a replacement that contains a
-      // capture variable, whose bounds can change.
-      List<TypeVariable> argumentVariables = argument.getTypeParameters();
-      if (oldReplacementVariables != null && !hasCaptureVariable(argumentVariables)) {
+      if (oldReplacementVariables != null) {
+        // As in getReplacementVariables, the cache is not kept for a replacement that contains a
+        // capture variable, whose bounds can change.  addVariables checks for one as it finds the
+        // type variables of `argument`, before a set can drop a capture variable that is equal to
+        // a copy of it.
         Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
-        newReplacementVariables.addAll(argumentVariables);
-        result.replacementVariables = newReplacementVariables;
+        if (addVariables(argument, newReplacementVariables)) {
+          result.replacementVariables = newReplacementVariables;
+        }
       }
       Set<GenericDeclaration> oldInstantiatedDeclarations = instantiatedDeclarations;
       if (oldInstantiatedDeclarations != null) {
@@ -502,11 +505,9 @@ public class Substitution {
       boolean cacheable = true;
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         if (!isIdentityEntry(entry.getKey(), entry.getValue())) {
-          List<TypeVariable> variables = entry.getValue().getTypeParameters();
-          result.addAll(variables);
-          if (hasCaptureVariable(variables)) {
-            cacheable = false;
-          }
+          // The call comes first, so that it runs for every replacement:  `result` needs all their
+          // variables, even if it is not cached.
+          cacheable = addVariables(entry.getValue(), result) && cacheable;
         }
       }
       if (cacheable) {
@@ -514,6 +515,118 @@ public class Substitution {
       }
     }
     return result;
+  }
+
+  /**
+   * Adds to {@code variables} the type variables that occur in the given type, including those in
+   * the bounds of each type variable that occurs in it. Unlike {@link
+   * ReferenceType#getTypeParameters()}, this visits every occurrence of a type variable. That
+   * method keeps only one of a capture variable and a copy of it with other bounds, because they
+   * are equal, as in {@code Map<Ccopy, C>}; then it can omit the type variables in the bounds of
+   * the other.
+   *
+   * @param type a type
+   * @param variables the set to add the type variables to
+   * @return true if no capture variable occurs in {@code type}
+   */
+  private static boolean addVariables(ReferenceType type, Set<TypeVariable> variables) {
+    return addVariables(type, variables, Collections.newSetFromMap(new IdentityHashMap<>()));
+  }
+
+  /**
+   * Adds to {@code variables} the type variables that occur in the given type; see {@link
+   * #addVariables(ReferenceType, Set)}.
+   *
+   * @param type a type
+   * @param variables the set to add the type variables to
+   * @param visited the types already visited, compared by identity; a type variable can occur in
+   *     its own bounds, and a type can share structure with itself
+   * @return true if no capture variable occurs in {@code type}
+   */
+  private static boolean addVariables(
+      ReferenceType type, Set<TypeVariable> variables, Set<Object> visited) {
+    if (!visited.add(type)) {
+      // The first visit determined the result for this type.
+      return true;
+    }
+    // Each recursive call is the left operand of `&&`, so that the traversal adds every type
+    // variable, even after it finds a capture variable.
+    if (type instanceof ParameterType) {
+      // A type variable or a wildcard.
+      boolean noCapture = true;
+      if (type instanceof TypeVariable) {
+        variables.add((TypeVariable) type);
+        noCapture = !(type instanceof CaptureTypeVariable);
+      }
+      ParameterType parameterType = (ParameterType) type;
+      noCapture = addVariables(parameterType.getLowerTypeBound(), variables, visited) && noCapture;
+      return addVariables(parameterType.getUpperTypeBound(), variables, visited) && noCapture;
+    }
+    if (type instanceof ArrayType) {
+      randoop.types.Type componentType = ((ArrayType) type).getComponentType();
+      return !componentType.isReferenceType()
+          || addVariables((ReferenceType) componentType, variables, visited);
+    }
+    if (type instanceof InstantiatedType || type instanceof NonParameterizedType) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      boolean noCapture = true;
+      for (TypeArgument argument : classType.getTypeArguments()) {
+        if (argument instanceof ReferenceArgument) {
+          noCapture =
+              addVariables(((ReferenceArgument) argument).getReferenceType(), variables, visited)
+                  && noCapture;
+        } else if (argument instanceof WildcardArgument) {
+          noCapture =
+              addVariables(((WildcardArgument) argument).getTypeBound(), variables, visited)
+                  && noCapture;
+        } else {
+          noCapture = addAll(argument.getTypeParameters(), variables) && noCapture;
+        }
+      }
+      if (classType.isMemberClass() && classType.enclosingType != null) {
+        noCapture = addVariables(classType.enclosingType, variables, visited) && noCapture;
+      }
+      return noCapture;
+    }
+    // A generic class or the null type, which contain no capture variable.
+    return addAll(type.getTypeParameters(), variables);
+  }
+
+  /**
+   * Adds to {@code variables} the type variables that occur in the given bound; see {@link
+   * #addVariables(ReferenceType, Set)}.
+   *
+   * @param bound a type bound
+   * @param variables the set to add the type variables to
+   * @param visited the types already visited, compared by identity
+   * @return true if no capture variable occurs in {@code bound}
+   */
+  private static boolean addVariables(
+      ParameterBound bound, Set<TypeVariable> variables, Set<Object> visited) {
+    if (bound instanceof ReferenceBound) {
+      return addVariables(((ReferenceBound) bound).getBoundType(), variables, visited);
+    }
+    if (bound instanceof IntersectionTypeBound) {
+      boolean noCapture = true;
+      for (ParameterBound member : ((IntersectionTypeBound) bound).getBounds()) {
+        noCapture = addVariables(member, variables, visited) && noCapture;
+      }
+      return noCapture;
+    }
+    // A lazy bound, whose type variables are type parameters, not capture variables.
+    return addAll(bound.getTypeParameters(), variables);
+  }
+
+  /**
+   * Adds the given type variables to {@code variables}.
+   *
+   * @param newVariables the type variables to add
+   * @param variables the set to add them to
+   * @return true if no capture variable is among {@code newVariables}
+   */
+  private static boolean addAll(List<TypeVariable> newVariables, Set<TypeVariable> variables) {
+    variables.addAll(newVariables);
+    return !hasCaptureVariable(newVariables);
   }
 
   /**
