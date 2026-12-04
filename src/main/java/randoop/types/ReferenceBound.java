@@ -147,25 +147,16 @@ public abstract class ReferenceBound extends ParameterBound {
       }
       return false;
     }
-    // With an empty substitution, no type variable stands for an unknown type.  The comparison
-    // includes enclosing types, which InstantiatedType.equals ignores:  Outer<Integer>.Inner<X> is
-    // not Outer<Number>.Inner<X>.
-    if (lowerBound instanceof ReferenceBound
-        && Subtyping.isSubtypeOrEqual(
-            ((ReferenceBound) lowerBound).getBoundType().substitute(substitution),
-            boundType,
-            Substitution.EMPTY)) {
-      return true;
-    }
     ReferenceType lowerType = asReferenceType(lowerBound.substitute(substitution));
     if (lowerType == null) {
       return false;
     }
     // A substitution with no unknowns makes each type variable stand for itself, so that
     // ArrayList<T> is a subtype of List<T> but List<String> is not, and isInstantiationOf does not
-    // bind the type variables of this bound.  The null type is a subtype of every reference type,
-    // including a type variable, so array covariance makes, for example, `NullType[]` a subtype of
-    // `T[]`.
+    // bind the type variables of this bound.  The comparison includes enclosing types, which
+    // InstantiatedType.equals ignores:  Outer<Integer>.Inner<X> is not Outer<Number>.Inner<X>.  The
+    // null type is a subtype of every reference type, including a type variable, so array
+    // covariance makes, for example, `NullType[]` a subtype of `T[]`.
     return Subtyping.isSubtypeOrEqual(lowerType, boundType, Substitution.EMPTY);
   }
 

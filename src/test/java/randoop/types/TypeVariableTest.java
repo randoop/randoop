@@ -3538,6 +3538,25 @@ public class TypeVariableTest {
     assertTrue(t.canBeInstantiatedBy(integerInner, kIsInteger));
   }
 
+  /**
+   * A type variable that a substitution puts in place of {@code K} in the bound {@code
+   * NonGenericInnerOuter<K>.Inner} is fixed, so {@code NonGenericInnerOuter<String>.Inner} is not
+   * within the bound unless that type variable is {@code String}. Without a type for {@code K},
+   * {@code K} stands for an unknown type, which {@code String} can be.
+   */
+  @Test
+  public void testMemberClassBoundWithReplacementVariableInOwner() {
+    TypeVariable k = typeParameter(MemberClassOfVariableBound.class, 0);
+    TypeVariable t = typeParameter(MemberClassOfVariableBound.class, 1);
+    // An unbounded type parameter of another declaration.
+    TypeVariable other = typeParameter(MemberClassOfMapField.class, 2);
+    ReferenceType stringInner = memberClassFieldType("stringInner");
+    ParameterBound bound = t.getUpperTypeBound();
+    assertFalse(bound.isUpperBound(stringInner, new Substitution(k, other)));
+    assertTrue(bound.isUpperBound(stringInner, new Substitution(k, JavaTypes.STRING_TYPE)));
+    assertTrue(bound.isUpperBound(stringInner, Substitution.EMPTY));
+  }
+
   /** A field whose type has a wildcard bounded below by an array type. */
   @SuppressWarnings("UnusedVariable") // the field is read reflectively
   SecondBoundedByFirst<? super String[], ?> superStringArrayField;
