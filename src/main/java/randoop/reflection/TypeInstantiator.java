@@ -725,8 +725,7 @@ public class TypeInstantiator {
       // answer question: what type instantiation would allow a call to this operation?
       Set<TypeVariable> typeParameters = new LinkedHashSet<>();
       // The type variables whose types a generated test names:  those that occur in the output
-      // type,
-      // which is the type of the variable that holds the result, and those that occur in a
+      // type, which is the type of the variable that holds the result, and those that occur in a
       // parameter type that is deferred to step 2, such as `R` or `T[]`, which is the type of the
       // declaration of a null input.  A type variable that occurs only in the bounds of such a type
       // variable is not named:  for `<K, R extends Iterable<K>> R make()`, the test names the type
@@ -896,9 +895,9 @@ public class TypeInstantiator {
   }
 
   /**
-   * Adds to the given list each of the given type variables that occurs in the given type, other
-   * than only in the bounds of a type variable in it, and that the list does not already contain;
-   * see {@link GenericClassType#mentionsAny(ReferenceType, Set)}.
+   * Adds to {@code result} each of {@code variables} that occurs in {@code type}, other than only
+   * in the bounds of a type variable in it, and that {@code result} does not already contain; see
+   * {@link GenericClassType#mentionsAny(ReferenceType, Set)}.
    *
    * @param type a type
    * @param variables type variables, such as those that {@link ReferenceType#getTypeParameters()}
@@ -1087,8 +1086,8 @@ public class TypeInstantiator {
    * Outer<String>.Inner}, the result contains {@code String}.
    *
    * @param type a non-generic reference type
-   * @param onlyNameable if true, omit each supertype and type argument that a generated test might
-   *     not be able to name
+   * @param onlyNameable true if the result should omit each supertype and type argument that a
+   *     generated test might not be able to name
    * @return the type, its supertypes, and the type arguments of it, its supertypes, and their
    *     enclosing types, without duplicates
    */
@@ -1353,8 +1352,8 @@ public class TypeInstantiator {
    *
    * @param type a class or interface type
    * @param candidates a collection of candidate types; side-effected
-   * @param onlyNameable if true, omit each type argument that a generated test might not be able to
-   *     name
+   * @param onlyNameable true if this method should omit each type argument that a generated test
+   *     might not be able to name
    */
   private void addTypeArgumentCandidates(
       ClassOrInterfaceType type, Collection<ReferenceType> candidates, boolean onlyNameable) {
@@ -1466,8 +1465,8 @@ public class TypeInstantiator {
    * than {@code X}; see {@link #constrainedVariables(Substitution)}.
    *
    * @param substitution a substitution
-   * @param onlySole if true, include only type variables whose bounds mention exactly one
-   *     uninstantiated type variable
+   * @param onlySole true if the result should include only type variables whose bounds mention
+   *     exactly one uninstantiated type variable
    * @return a map from each uninstantiated type variable to the instantiated type variables whose
    *     bounds mention it
    */
