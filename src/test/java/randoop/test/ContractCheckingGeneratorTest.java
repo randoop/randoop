@@ -144,7 +144,8 @@ public class ContractCheckingGeneratorTest {
    * @param sequence a sequence
    * @return the code of the checks, one per line
    */
-  private static String checkCode(ObjectContract contract, Sequence sequence) {
+  private static String checkCode(ObjectContract contract, Sequence sequence)
+      throws RandoopSpecificationError {
     ExecutableSequence eseq = new ExecutableSequence(sequence);
     eseq.execute(new DummyVisitor(), new DummyCheckGenerator());
     ContractSet contracts = new ContractSet();
