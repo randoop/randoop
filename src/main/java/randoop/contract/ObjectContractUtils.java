@@ -58,8 +58,11 @@ public final class ObjectContractUtils {
    * CompareToReflexive#evaluate(Object...)} does. The cast leads to an unchecked warning, so this
    * method returns the cast only for a type that has a wildcard type argument. Not every such type
    * needs the cast: for {@code Foo<?>}, where {@code Foo<T>} implements {@code Comparable<Object>},
-   * {@code x0.compareTo(x0)} compiles. This method qualifies the class name so that it does not
-   * refer to a class named Comparable in the package of the generated test.
+   * {@code x0.compareTo(x0)} compiles. A type that implements Comparable but is not comparable to
+   * itself, such as {@code Foo<String>} where {@code Foo<T>} implements {@code Comparable<T>},
+   * would need the cast too, but {@link randoop.test.ContractCheckingGenerator#typesMatch} does not
+   * match a value of such a type to a compareTo contract. This method qualifies the class name so
+   * that it does not refer to a class named Comparable in the package of the generated test.
    *
    * <p>The result is also the cast if the declared type of {@code var} does not implement {@code
    * Comparable}. That happens if {@code var} is an alias, such as a variable of type {@code
