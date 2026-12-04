@@ -343,8 +343,8 @@ public class MemberClassOfParameterizedTypeTest {
 
   /**
    * The generic form {@code Sub<U>}, a {@link GenericClassType}, is a subtype of the superclass
-   * that its class declares, {@code Outer<String>.Inner}, and of {@code Outer<?>.Inner}, but not
-   * of {@code Outer<Long>.Inner}.
+   * that its class declares, {@code Outer<String>.Inner}, and of {@code Outer<?>.Inner}, but not of
+   * {@code Outer<Long>.Inner}.
    */
   @Test
   public void testGenericFormSubtypeOfDeclaredMemberSuperclass() throws NoSuchMethodException {

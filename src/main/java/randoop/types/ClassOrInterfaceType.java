@@ -611,13 +611,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * the superclass chain erased it.
    *
    * <p>The direct supertypes of a raw type are erased (JLS section 4.8). The erasure of a class
-   * that is generic, or that is a member class of a generic class, is raw, so its own supertypes are
-   * erased too. The erasure of any other class is the class itself, whose supertypes are the ones
-   * that it declares. For example, if {@code Sub<U> extends Outer<String>.Inner}, then the
+   * that is generic, or that is a member class of a generic class, is raw, so its own supertypes
+   * are erased too. The erasure of any other class is the class itself, whose supertypes are the
+   * ones that it declares. For example, if {@code Sub<U> extends Outer<String>.Inner}, then the
    * superclass of raw {@code Sub} is the erasure {@code Outer.Inner}, so the result for raw {@code
    * Sub} and {@code Inner} is null. But if {@code Sub<U> extends Bridge} and {@code Bridge extends
-   * Outer<String>.Inner}, then the superclass of raw {@code Sub} is {@code Bridge}, whose superclass
-   * is {@code Outer<String>.Inner}, which is the result.
+   * Outer<String>.Inner}, then the superclass of raw {@code Sub} is {@code Bridge}, whose
+   * superclass is {@code Outer<String>.Inner}, which is the result.
    *
    * <p>As in {@code getSuperclassOfClass}, the superclass of a {@link GenericClassType} that is not
    * the erasure of a supertype of a raw type is the one that its class declares, with its type
@@ -641,9 +641,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
               : t.getSuperclass();
       if (superclass != null) {
         erased =
-            erased
-                ? hasGenericDeclaration(superclass.getRuntimeClass())
-                : superclass.isRawtype();
+            erased ? hasGenericDeclaration(superclass.getRuntimeClass()) : superclass.isRawtype();
       }
       t = superclass;
     }
@@ -892,8 +890,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         && otherRefType.isMemberClass()
         && !this.runtimeClassIs(otherRefType.getRuntimeClass())
         && otherRefType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
-      ClassOrInterfaceType supertype =
-          getUnerasedSuperclassOfClass(otherRefType.getRuntimeClass());
+      ClassOrInterfaceType supertype = getUnerasedSuperclassOfClass(otherRefType.getRuntimeClass());
       if (supertype != null && supertype.isSubtypeOfOrEqualTo(otherRefType)) {
         return true;
       }
