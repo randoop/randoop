@@ -948,7 +948,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   /**
    * Returns true if every type argument of the given type, and of the types that enclose it as a
    * member class, is the unbounded wildcard {@code ?}, as for {@code Outer<?>} and {@code
-   * Outer<?>.Middle}.
+   * Outer<?>.Middle}. A rawtype, such as the raw {@code GenericMiddle} that encloses the rawtype of
+   * {@code Outer<T>.GenericMiddle<M>.Inner}, has no type arguments, and erases the type arguments
+   * of the types that enclose it (JLS section 4.8), so the check stops there.
    *
    * @param type a class or interface type
    * @return true if every type argument of {@code type} and of its enclosing types is {@code ?}
@@ -959,7 +961,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         return false;
       }
     }
-    return !type.isMemberClass() || hasOnlyUnboundedWildcardArguments(type.enclosingType);
+    return type.isRawtype()
+        || !type.isMemberClass()
+        || hasOnlyUnboundedWildcardArguments(type.enclosingType);
   }
 
   /**

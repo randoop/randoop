@@ -1172,6 +1172,18 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * The generic form {@code Outer<T>.GenericMiddle<M>.Inner} is a subtype of its rawtype, whose
+   * enclosing type is the raw {@code GenericMiddle}.
+   */
+  @Test
+  public void genericFormMemberOfGenericMemberSubtypeOfRawtypeTest() {
+    ClassOrInterfaceType inner = ClassOrInterfaceType.forClass(Outer.GenericMiddle.Inner.class);
+    assertTrue(inner.isGenericForm());
+    NonParameterizedType rawInner = inner.getRawtype();
+    assertTrue(inner.isSubtypeOfOrEqualTo(rawInner));
+  }
+
+  /**
    * A subclass of {@code Outer<V>.Inner}.
    *
    * @param <V> the type parameter
