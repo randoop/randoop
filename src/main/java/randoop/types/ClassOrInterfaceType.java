@@ -185,7 +185,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    *
    * @return the enclosing type of this type, or null if it does not constrain this type
    */
-  private @Nullable ClassOrInterfaceType constrainingEnclosingType() {
+  /*package*/ @Nullable ClassOrInterfaceType constrainingEnclosingType() {
     if (enclosingType == null || enclosingType.isGenericForm()) {
       return null;
     }

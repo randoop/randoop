@@ -255,12 +255,18 @@ public class TypeInstantiator {
         // type variable to a wildcard, either, but an instantiation of the operation can still be
         // assignable to a goal type with a wildcard:  for <T> List<T> copyOf(List<T>) and the goal
         // type List<? extends Number>, List<T> is not assignable to the goal type, but
-        // List<Integer>
-        // is.  The check below rejects an instantiation that is not, such as List<String>.
+        // List<Integer> is.
         result =
-            goalType.isAssignableFrom(outputType) || goalType.hasWildcard()
-                ? instantiate(operation)
+            goalType.hasWildcard()
+                ? instantiateForAssignableInputType(operation, goalClassType)
                 : null;
+        if (result == null && (goalType.isAssignableFrom(outputType) || goalType.hasWildcard())) {
+          // instantiate(TypedClassOperation) chooses type arguments without regard to the goal
+          // type.  The check below rejects an instantiation that is not assignable to the goal
+          // type, such as List<String> copyOf(List<String>) for the goal type
+          // List<? extends Number>.
+          result = instantiate(operation);
+        }
       } else {
         // This check is partial when the bound of a type variable that the substitution maps
         // mentions a type variable that it does not map, such as U in `<T extends Comparable<U>,
@@ -295,9 +301,48 @@ public class TypeInstantiator {
   }
 
   /**
-   * Returns the substitution that, applied to the given class or interface type, yields the given
-   * type. For example, for {@code Box<T>} and {@code Box<MarkerImpl>}, returns the substitution
-   * that maps {@code T} to {@code MarkerImpl}, and for {@code Outer<E>.Inner} and {@code
+   * Returns an instantiation of {@code operation} whose output type is an input type that is
+   * assignable to {@code goalType}. For example, for {@code <T> List<T> copyOf(List<T>)}, the goal
+   * type {@code List<? extends Number>}, and the input types {@code List<Integer>} and {@code
+   * List<String>}, returns {@code List<Integer> copyOf(List<Integer>)}. If several input types
+   * qualify, this method tries them in random order.
+   *
+   * @param operation a generic operation whose output type has the class of {@code goalType}
+   * @param goalType a type that has a wildcard
+   * @return an instantiation of {@code operation} whose output type is an input type that is
+   *     assignable to {@code goalType}, or null if there is none
+   */
+  private @Nullable TypedClassOperation instantiateForAssignableInputType(
+      TypedClassOperation operation, ClassOrInterfaceType goalType) {
+    ClassOrInterfaceType outputType = (ClassOrInterfaceType) operation.getOutputType();
+    // Each input type that can be the output type of an instantiation of the operation and that is
+    // assignable to the goal type.  None has a wildcard, so instantiate(operation, goal) below does
+    // not call this method again.
+    List<ClassOrInterfaceType> goals = new ArrayList<>();
+    for (Type inputType : inputTypes) {
+      if (inputType instanceof ClassOrInterfaceType
+          && !inputType.hasWildcard()
+          && !inputType.isGeneric()
+          && inputType.runtimeClassIs(goalType.getRuntimeClass())
+          && goalType.isAssignableFrom(inputType)
+          && matchingSubstitution(outputType, (ClassOrInterfaceType) inputType) != null) {
+        goals.add((ClassOrInterfaceType) inputType);
+      }
+    }
+    while (!goals.isEmpty()) {
+      ClassOrInterfaceType goal = goals.remove(Randomness.nextRandomInt(goals.size()));
+      TypedClassOperation result = instantiate(operation, goal);
+      if (result != null) {
+        return result;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns the substitution that, applied to {@code pattern}, yields {@code instance}. For
+   * example, for {@code Box<T>} and {@code Box<MarkerImpl>}, returns the substitution that maps
+   * {@code T} to {@code MarkerImpl}, and for {@code Outer<E>.Inner} and {@code
    * Outer<String>.Inner}, returns the substitution that maps {@code E} to {@code String}.
    *
    * @param pattern a class or interface type that can contain type variables, such as {@code
