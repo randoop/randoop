@@ -2949,17 +2949,24 @@ public class TypeVariableTest {
   WildcardTagHolder<? super StringTag> superStringTagField;
 
   /**
-   * The upper bound of a variable, {@code WildcardTag<? extends CharSequence>}, can instantiate it
-   * as a supertype of a non-generic class that implements {@code WildcardTag<StringBuilder>}, by
-   * containment of the type arguments.
+   * The upper bound of a type parameter, {@code WildcardTag<? extends CharSequence>}, is a
+   * supertype of a non-generic class that implements {@code WildcardTag<StringBuilder>}, by
+   * containment of the type arguments. A capture variable with that upper bound stands for a
+   * particular type, which is known only to be a supertype of its lower bound, so it is not known
+   * to be a supertype of the class.
    */
   @Test
   public void testWildcardUpperBoundIsSupertypeOfNonGenericClass() throws NoSuchFieldException {
-    // A capture variable with lower bound StringTag and upper bound
-    // WildcardTag<? extends CharSequence>.
-    TypeVariable capture = typeArgument(capturedFieldType("superStringTagField"), 0);
     ReferenceType stringBuilderTag = ClassOrInterfaceType.forClass(StringBuilderTag.class);
+
+    // The type parameter T, with upper bound WildcardTag<? extends CharSequence>.
+    TypeVariable parameter = TypeVariable.forType(WildcardTagHolder.class.getTypeParameters()[0]);
+    assertTrue(parameter.canBeSupertypeOf(stringBuilderTag, Substitution.EMPTY));
+
+    // A capture variable with lower bound StringTag and upper bound
+    // WildcardTag<? extends CharSequence>.  StringBuilderTag is not a subtype of StringTag.
+    TypeVariable capture = typeArgument(capturedFieldType("superStringTagField"), 0);
     assertFalse(capture.canBeInstantiatedBy(stringBuilderTag));
-    assertTrue(capture.canBeSupertypeOf(stringBuilderTag, Substitution.EMPTY));
+    assertFalse(capture.canBeSupertypeOf(stringBuilderTag, Substitution.EMPTY));
   }
 }
