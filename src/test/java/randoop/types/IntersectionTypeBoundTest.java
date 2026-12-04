@@ -13,21 +13,21 @@ public class IntersectionTypeBoundTest {
   @Test
   public void testIsLowerBound() {
     ReferenceType integerType = ReferenceType.forClass(Integer.class);
-    ParameterBound integerAndComparable =
+    // Each positive assertion below holds by one member only:  Number is not a Comparable.
+    ParameterBound numberAndComparable =
         new IntersectionTypeBound(
             Arrays.asList(
-                ParameterBound.forType(integerType),
+                ParameterBound.forType(ReferenceType.forClass(Number.class)),
                 ParameterBound.forType(
                     GenericClassType.forClass(Comparable.class).instantiate(integerType))));
 
     assertTrue(
-        integerAndComparable.isLowerBound(
-            ReferenceType.forClass(Number.class), Substitution.EMPTY));
+        numberAndComparable.isLowerBound(ReferenceType.forClass(Number.class), Substitution.EMPTY));
     assertTrue(
-        integerAndComparable.isLowerBound(
+        numberAndComparable.isLowerBound(
             GenericClassType.forClass(Comparable.class).instantiate(integerType),
             Substitution.EMPTY));
-    assertFalse(integerAndComparable.isLowerBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+    assertFalse(numberAndComparable.isLowerBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
   }
 
   /**

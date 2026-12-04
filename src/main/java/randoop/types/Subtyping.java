@@ -97,6 +97,14 @@ final class Subtyping {
       // as tested above.)
       otherType = ((GenericClassType) otherType).toInstantiatedType();
     }
+    if (type instanceof GenericClassType) {
+      // Likewise, compare the generic form of a class as an InstantiatedType, whose supertypes are
+      // the ones that its class declares.  getMatchingSupertype, below, searches only the strict
+      // supertypes of a GenericClassType, so List<E> would not be a subtype of List<?>.  A raw type
+      // is a NonParameterizedType, not a GenericClassType, so it remains distinct from the generic
+      // form.
+      type = ((GenericClassType) type).toInstantiatedType();
+    }
     if (type.isArray() && otherType.isArray()) {
       Type componentType = ((ArrayType) type).getComponentType();
       Type otherComponentType = ((ArrayType) otherType).getComponentType();
@@ -565,6 +573,16 @@ final class Subtyping {
     }
     if (!(type instanceof ClassOrInterfaceType && otherType instanceof ClassOrInterfaceType)) {
       return false;
+    }
+    // The generic form of a class, such as Outer<T>, can be represented as a GenericClassType or as
+    // an InstantiatedType, as an enclosing type can be.  Compare both representations as
+    // InstantiatedTypes, by their type arguments, as isSubtypeOrEqual does.  A raw type is a
+    // NonParameterizedType, so it remains distinct from the generic form.
+    if (type instanceof GenericClassType) {
+      type = ((GenericClassType) type).toInstantiatedType();
+    }
+    if (otherType instanceof GenericClassType) {
+      otherType = ((GenericClassType) otherType).toInstantiatedType();
     }
     ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
     ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
