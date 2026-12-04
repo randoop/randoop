@@ -725,10 +725,24 @@ public class ParameterBoundTest {
     InstantiatedType listType = (InstantiatedType) ((ReferenceBound) substituted).getBoundType();
     WildcardType wildcard =
         ((WildcardArgument) listType.getTypeArguments().get(0)).getWildcardType();
+    // The wildcard is still `? super U`, not `? extends U`.
+    assertFalse(wildcard.hasUpperBound());
     TypeVariable lowerBoundVariable =
         (TypeVariable) ((ReferenceBound) wildcard.getTypeBound()).getBoundType();
     ParameterBound uBound = lowerBoundVariable.getUpperTypeBound();
-    assertTrue(uBound.toString(), uBound.toString().contains("java.lang.String"));
+    // The bound of U is Map<String, List<U>>:  String replaces K, and List<U> is unchanged.
+    assertTrue(uBound.toString(), uBound instanceof ReferenceBound);
+    InstantiatedType mapType = (InstantiatedType) ((ReferenceBound) uBound).getBoundType();
+    assertTrue(mapType.toString(), mapType.runtimeClassIs(Map.class));
+    List<TypeArgument> mapArguments = mapType.getTypeArguments();
+    assertEquals(
+        JavaTypes.STRING_TYPE, ((ReferenceArgument) mapArguments.get(0)).getReferenceType());
+    InstantiatedType listOfU =
+        (InstantiatedType) ((ReferenceArgument) mapArguments.get(1)).getReferenceType();
+    assertTrue(listOfU.toString(), listOfU.runtimeClassIs(List.class));
+    assertTrue(
+        listOfU.toString(),
+        ((ReferenceArgument) listOfU.getTypeArguments().get(0)).getReferenceType().isVariable());
   }
 
   /**
