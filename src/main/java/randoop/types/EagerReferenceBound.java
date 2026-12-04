@@ -301,8 +301,8 @@ class EagerReferenceBound extends ReferenceBound {
    * subtype of that bound whatever it is. For example, for {@code K extends L} where the
    * substitution maps {@code L} to {@code String}, {@code U extends Number} is not within the bound
    * of {@code K}. This method does not compare the type variable with a type in the bound that
-   * still has type variables after substitution, such as {@code Comparable<U>} for {@code K
-   * extends Comparable<K>}: it treats the type variable as within such a type, because {@link
+   * still has type variables after substitution, such as {@code Comparable<U>} for {@code K extends
+   * Comparable<K>}: it treats the type variable as within such a type, because {@link
    * ClassOrInterfaceType#isInstantiationOf(ReferenceType)} has already compared the bounds with the
    * type variables in them unknown, and a comparison here could recur through the bounds or reject
    * a type variable that is within them.
