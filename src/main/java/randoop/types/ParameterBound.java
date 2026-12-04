@@ -137,11 +137,11 @@ public abstract class ParameterBound {
   }
 
   /**
-   * Returns the owner type of the given parameterized type, if {@link
-   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} uses it as the enclosing type of the
-   * result: that is, if the owner type is itself a parameterized type, as in {@code Outer<T>} for
-   * {@code Outer<T>.Inner<String>}, and the class has an enclosing class and is not static.
-   * Otherwise, returns null.
+   * Returns the owner type of {@code type}, if {@link
+   * ParameterizedType#forType(java.lang.reflect.Type)} uses it as the enclosing type of the result:
+   * that is, if the class has an enclosing class and is not static. The owner type is a
+   * parameterized type, as {@code Outer<T>} is for {@code Outer<T>.Inner<String>}, or a class, as
+   * {@code NonGenericOuter} is for {@code NonGenericOuter.Inner<String>}. Otherwise, returns null.
    *
    * @param type a reflection parameterized type
    * @return the owner type of {@code type} that its conversion uses, or null
@@ -150,7 +150,7 @@ public abstract class ParameterBound {
       java.lang.reflect.ParameterizedType type) {
     java.lang.reflect.Type ownerType = type.getOwnerType();
     Class<?> rawType = (Class<?>) type.getRawType();
-    if (ownerType instanceof java.lang.reflect.ParameterizedType
+    if (ownerType != null
         && rawType.getEnclosingClass() != null
         && !Modifier.isStatic(rawType.getModifiers())) {
       return ownerType;
