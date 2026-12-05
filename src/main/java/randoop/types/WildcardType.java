@@ -171,12 +171,12 @@ class WildcardType extends ParameterType {
   /**
    * Returns true if this wildcard contains the given one, following <a
    * href="https://docs.oracle.com/javase/specs/jls/se17/html/jls-4.html#jls-4.5.1">JLS section
-   * 4.5.1</a>:
+   * 4.5.1</a>, as determined by {@link WildcardArgument#contains(TypeArgument)}:
    *
    * <ul>
    *   <li>{@code ? extends T} contains {@code ? extends S} if {@code S} is a subtype of {@code T}.
    *       This includes {@code ?}, which is {@code ? extends Object}.
-   *   <li>{@code ?} contains {@code ? super S}
+   *   <li>{@code ?} contains every wildcard, including {@code ? super S}
    *   <li>{@code ? super T} contains {@code ? super S} if {@code T} is a subtype of {@code S}
    * </ul>
    *
@@ -192,26 +192,7 @@ class WildcardType extends ParameterType {
    * @return true if this type contains the other type, false otherwise
    */
   public boolean contains(WildcardType otherType) {
-    ReferenceType thisBound = ReferenceBound.asReferenceType(this.getTypeBound());
-    if (thisBound == null) {
-      return false;
-    }
-    // `?`, which is `? extends Object`, contains every wildcard, including every `? super S`.
-    if (this.hasUpperBound && thisBound.isObject()) {
-      return true;
-    }
-    if (this.hasUpperBound != otherType.hasUpperBound) {
-      return false;
-    }
-    ReferenceType otherBound = ReferenceBound.asReferenceType(otherType.getTypeBound());
-    if (otherBound == null) {
-      return false;
-    }
-    if (this.hasUpperBound) {
-      return otherBound.isSubtypeOfOrEqualTo(thisBound);
-    } else {
-      return thisBound.isSubtypeOfOrEqualTo(otherBound);
-    }
+    return new WildcardArgument(this).contains(new WildcardArgument(otherType));
   }
 
   /**
