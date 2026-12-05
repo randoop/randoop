@@ -124,9 +124,14 @@ class EagerReferenceBound extends ReferenceBound {
       boundSuperType = boundSuperType.applyCaptureConversion();
       return boundSuperType.isInstantiationOf(argClassType);
     }
-    // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`.  The
-    // subtype test compares enclosing types, so it reports that `Outer<Integer>.Inner` is a lower
-    // bound for `Outer<? extends Number>.Inner`.
+    // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
+    if (isMemberOfParameterizedType(argType)) {
+      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
+      // `Outer<Integer>.Inner` is a lower bound for `Outer<? extends Number>.Inner`.  The type
+      // variables in argType, which the substitution does not apply to, stand for themselves.
+      return Subtyping.isSubtypeOrEqual(
+          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, Substitution.EMPTY);
+    }
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
 
@@ -193,9 +198,14 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     // thisBoundType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
-    // The subtype test compares enclosing types, so it reports that `Outer<Integer>.Inner` is
-    // within the upper bound `Outer<? extends Number>.Inner`.
-    if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
+    if (isMemberOfParameterizedType(thisBoundType) && argType.isReferenceType()) {
+      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
+      // `Outer<Integer>.Inner` is within the upper bound `Outer<? extends Number>.Inner`.
+      if (Subtyping.isSubtypeOrEqual(
+          withDeclaredSupertypes((ReferenceType) argType), thisBoundType, subst)) {
+        return true;
+      }
+    } else if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
       return true;
     }
     // The owner type of such a member class can contain type variables that the substitution does
@@ -241,6 +251,36 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     return false;
+  }
+
+  /**
+   * Returns a type equal to the given type whose supertypes are its declared supertypes. The
+   * supertypes of a {@link GenericClassType} are those of its erased class, which lose the type
+   * arguments of the enclosing types in the declared supertypes: for {@code Child<U> extends
+   * Outer<String>.Inner}, the superclass would be {@code Outer<T>.Inner}. The instantiation of the
+   * class by its own type parameters has the declared supertypes.
+   *
+   * @param type a type
+   * @return the instantiation of {@code type} by its own type parameters, if {@code type} is a
+   *     {@link GenericClassType}; otherwise {@code type}
+   */
+  private static ReferenceType withDeclaredSupertypes(ReferenceType type) {
+    if (type instanceof GenericClassType) {
+      return ((GenericClassType) type).substitute(Substitution.EMPTY);
+    }
+    return type;
+  }
+
+  /**
+   * Returns true if the given type is a member class that declares no type parameters, of a
+   * parameterized type, such as {@code Outer<String>.Inner}. Such a type is parameterized, but is
+   * not an {@link InstantiatedType}.
+   *
+   * @param type a type
+   * @return true if {@code type} is a non-generic member class of a parameterized type
+   */
+  private static boolean isMemberOfParameterizedType(Type type) {
+    return type instanceof NonParameterizedType && type.isParameterized();
   }
 
   /**

@@ -77,8 +77,11 @@ public class InstantiatedType extends ParameterizedType {
    * <p>An enclosing type that is the generic form of its class, as {@code NonGenericOuter} for
    * {@code NonGenericOuter.Inner<Integer>} or {@code Outer<T>} for {@code Outer<T>.Inner<Integer>}
    * where {@code T} is the type parameter of {@code Outer}, is equivalent to no enclosing type.
-   * Different ways of creating a type can represent such an enclosing type differently, and the
-   * representations are not equal. For example, for {@code Outer<T>.Inner<U>}, {@link
+   * Some constructions of a type omit such an enclosing type, but others, such as {@link
+   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} for an owner type in declaration form and
+   * {@link GenericClassType#instantiate(ReferenceType...)}, keep it. Different ways of creating a
+   * type can also represent such an enclosing type differently, and the representations are not
+   * equal. For example, for {@code Outer<T>.Inner<U>}, {@link
    * ClassOrInterfaceType#forType(java.lang.reflect.Type)} represents the enclosing type {@code
    * Outer<T>} as an {@link InstantiatedType}, but {@code GenericClassType.toInstantiatedType()}
    * represents it as the {@link GenericClassType} of {@code Outer}.
@@ -139,7 +142,7 @@ public class InstantiatedType extends ParameterizedType {
     // use its type arguments.  For example, for Outer<T>.Inner<U extends T>, the capture variable
     // of the wildcard in Outer<Number>.Inner<?> has upper bound Number, and the one in
     // Outer<?>.Inner<?> has as its upper bound the capture variable of the enclosing type.
-    ClassOrInterfaceType convertedEnclosingType =
+    @Nullable ClassOrInterfaceType convertedEnclosingType =
         isMemberClass() ? enclosingType.applyCaptureConversion() : null;
 
     List<ReferenceType> convertedTypeList = new ArrayList<>(argumentList.size());
@@ -507,12 +510,17 @@ public class InstantiatedType extends ParameterizedType {
     // For any other goal type, such as a GenericClassType or a member class of a superclass of this
     // type's class, super.getInstantiatingSubstitution has matched the goal type against this type
     // or a supertype of this type.
-    if (!(goalType instanceof InstantiatedType)
-        || !this.getGenericClassType()
-            .equals(((InstantiatedType) goalType).getGenericClassType())) {
+    if (!(goalType instanceof InstantiatedType)) {
       return substitution;
     }
     InstantiatedType otherInstType = (InstantiatedType) goalType;
+    if (!this.getGenericClassType().equals(otherInstType.getGenericClassType())) {
+      // The goal type is a member class that this type instantiates through a supertype, as
+      // Child<C> extends Outer<Integer>.Parent<String> instantiates Outer<X>.Parent<Y>.  The
+      // superclass method matched the goal type against that supertype, and it returns null if
+      // that supertype is raw, as for Child<C> extends Outer.Parent.
+      return substitution;
+    }
     for (int i = 0; i < this.argumentList.size(); i++) {
       TypeArgument thisTArg = this.argumentList.get(i);
       TypeArgument otherTArg = otherInstType.argumentList.get(i);
@@ -614,9 +622,19 @@ public class InstantiatedType extends ParameterizedType {
         // Outer<String>.Inner<Integer>, the enclosing types must also be related:  it is not a
         // subtype of Outer<Long>.Inner<Integer>.  The enclosing types are of the same class, so
         // subtyping between them is containment of their type arguments.
-        boolean enclosingTypesRelated =
-            !(this.isMemberClass() && otherInstantiatedType.isMemberClass())
-                || this.enclosingType.isSubtypeOfOrEqualTo(otherInstantiatedType.enclosingType);
+        boolean enclosingTypesRelated = true;
+        if (this.isMemberClass() && otherInstantiatedType.isMemberClass()) {
+          ClassOrInterfaceType thisEnclosingType = this.enclosingType;
+          // An enclosing type in declaration form, such as Outer<T> in Outer<T>.Inner<String>, is a
+          // GenericClassType if it comes from reflection, and GenericClassType.isSubtypeOfOrEqualTo
+          // treats it as a raw type, which is a subtype of Outer<? extends Number>.  Compare its
+          // type arguments instead, as for the InstantiatedType Outer<T> that substitution gives.
+          if (thisEnclosingType instanceof GenericClassType) {
+            thisEnclosingType = ((GenericClassType) thisEnclosingType).toInstantiatedType();
+          }
+          enclosingTypesRelated =
+              thisEnclosingType.isSubtypeOfOrEqualTo(otherInstantiatedType.enclosingType);
+        }
         // As for the rawtype (see NonParameterizedType.isSubtypeOfOrEqualTo), a parameterized type
         // is also a subtype of the generic form of its class.
         return (i == thisTypeArguments.size() && enclosingTypesRelated)

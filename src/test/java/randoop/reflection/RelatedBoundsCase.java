@@ -36,6 +36,17 @@ public class RelatedBoundsCase {
   }
 
   /**
+   * Returns the size of the given map.
+   *
+   * @param <X> the key and value type
+   * @param map a map whose keys and values have the same type
+   * @return the size of {@code map}
+   */
+  public static <X> int sameKeyAndValue(java.util.Map<X, X> map) {
+    return map.size();
+  }
+
+  /**
    * Returns null. The parameter type is parameterized, so {@code M} is instantiated by matching an
    * input type, and the bound of {@code M} mentions {@code K} and {@code V}, which remain to be
    * instantiated.
@@ -115,7 +126,7 @@ public class RelatedBoundsCase {
    * A class that is comparable to itself. It exists to test the {@code Comparable<Base>} type
    * relationship, not the behavior of {@code equals} or {@code hashCode}.
    */
-  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // only its type is used
   public static class Base implements Comparable<Base> {
     @Override
     public int compareTo(Base other) {
@@ -125,15 +136,4 @@ public class RelatedBoundsCase {
 
   /** A subclass of a comparable class. It is comparable only to {@link Base}, not to itself. */
   public static class Derived extends Base {}
-
-  /**
-   * Returns the size of the given map.
-   *
-   * @param <X> the key and value type
-   * @param map a map whose keys and values have the same type
-   * @return the size of {@code map}
-   */
-  public static <X> int sameKeyAndValue(java.util.Map<X, X> map) {
-    return map.size();
-  }
 }
