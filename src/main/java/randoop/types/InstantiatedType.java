@@ -1,5 +1,6 @@
 package randoop.types;
 
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -751,19 +752,17 @@ public class InstantiatedType extends ParameterizedType {
     // Subtyping.argumentsContained.
     ClassOrInterfaceType enclosing = this;
     ClassOrInterfaceType otherEnclosing = otherType;
-    while (enclosing.isMemberClass() && otherEnclosing.isMemberClass()) {
-      enclosing = enclosing.enclosingType;
-      otherEnclosing = otherEnclosing.enclosingType;
+    // The two types have the same class, and so do their enclosing types.
+    Class<?> runtimeClass = getRuntimeClass();
+    while (runtimeClass.isMemberClass() && !Modifier.isStatic(runtimeClass.getModifiers())) {
+      runtimeClass = runtimeClass.getDeclaringClass();
+      assert runtimeClass != null
+          : "@AssumeAssertion(nullness): a member class has a declaring class";
       // An owner type in declaration form, as Outer<T> in Outer<T>.Inner<Integer>, has type
-      // arguments too:  its own type parameters, which stand for themselves.  If either owner type
-      // is in declaration form and the other is not, their type arguments are compared.  If both
-      // are, they are the same, and the loop proceeds to their enclosing types.
-      if (enclosing instanceof InstantiatedType && otherEnclosing instanceof GenericClassType) {
-        otherEnclosing = declarationForm((GenericClassType) otherEnclosing);
-      } else if (enclosing instanceof GenericClassType
-          && otherEnclosing instanceof InstantiatedType) {
-        enclosing = declarationForm((GenericClassType) enclosing);
-      }
+      // arguments too:  its own type parameters, which stand for themselves.  A missing enclosing
+      // type is equivalent to the declaration form, as in equals.
+      enclosing = declarationFormOwner(enclosing.enclosingType, runtimeClass);
+      otherEnclosing = declarationFormOwner(otherEnclosing.enclosingType, runtimeClass);
       if (enclosing instanceof InstantiatedType && otherEnclosing instanceof InstantiatedType) {
         return ((InstantiatedType) enclosing)
             .typeArgumentsAreContainedBy((InstantiatedType) otherEnclosing);
@@ -773,15 +772,27 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
-   * Returns the given generic class as an instantiated type whose type arguments are its own type
-   * parameters, as {@code Outer<T>} for an owner type in declaration form.
+   * Returns {@code enclosingType}, or the generic form of {@code enclosingClass} if {@code
+   * enclosingType} is null. Returns a {@link GenericClassType} as an instantiated type whose type
+   * arguments are its own type parameters, as {@code Outer<T>} for an owner type in declaration
+   * form.
    *
-   * @param genericClass a generic class
-   * @return {@code genericClass} instantiated by its own type parameters
+   * @param enclosingType the enclosing type of a member class, or null if it is not recorded
+   * @param enclosingClass the class of {@code enclosingType}
+   * @return {@code enclosingType}, or the generic form of {@code enclosingClass}, as an {@link
+   *     InstantiatedType} if it is generic
    */
-  private static InstantiatedType declarationForm(GenericClassType genericClass) {
-    InstantiatedType result = new InstantiatedType(genericClass, genericClass.getTypeArguments());
-    result.enclosingType = genericClass.enclosingType;
+  private static ClassOrInterfaceType declarationFormOwner(
+      @Nullable ClassOrInterfaceType enclosingType, Class<?> enclosingClass) {
+    ClassOrInterfaceType result =
+        enclosingType != null ? enclosingType : ClassOrInterfaceType.forClass(enclosingClass);
+    if (result instanceof GenericClassType) {
+      GenericClassType genericClass = (GenericClassType) result;
+      InstantiatedType declarationForm =
+          new InstantiatedType(genericClass, genericClass.getTypeArguments());
+      declarationForm.enclosingType = genericClass.enclosingType;
+      return declarationForm;
+    }
     return result;
   }
 
