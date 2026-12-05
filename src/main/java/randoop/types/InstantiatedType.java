@@ -605,7 +605,10 @@ public class InstantiatedType extends ParameterizedType {
         // The enclosing type is part of the parameterization:  for example,
         // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Number>.Inner<Integer>`.
         if (!this.enclosingTypeIsSubtypeOf(otherInstantiatedType)) {
-          return false;
+          // As for the rawtype (see NonParameterizedType.isSubtypeOfOrEqualTo), a parameterized
+          // type is a subtype of the generic form of its class, as Outer<String>.Inner<Integer> is
+          // of Outer<T>.Inner<E>.
+          return otherInstantiatedType.isGenericForm();
         }
         if (this.typeArgumentsAreContainedBy(otherInstantiatedType)) {
           return true;
@@ -660,27 +663,43 @@ public class InstantiatedType extends ParameterizedType {
 
   /**
    * Returns true if the enclosing type of this type is a subtype of the enclosing type of {@code
-   * otherType}. A missing enclosing type places no constraint on a type, and neither does the
-   * generic form of the enclosing class, such as {@code Outer<T>}. So this method returns true if
-   * the enclosing type of {@code otherType} is missing or is in generic form, and it treats a
-   * missing enclosing type of this type as the generic form.
+   * otherType}, or if this type's class is not an inner class. A missing enclosing type is
+   * equivalent to the generic form of the enclosing class, such as {@code Outer<T>}. The type
+   * parameter {@code T} of a generic-form enclosing type stands for itself, as in Java: {@code
+   * Outer<String>} is not a subtype of it, so {@code Outer<String>.Inner<Integer>} is not a subtype
+   * of {@code Outer<T>.Inner<Integer>}.
    *
    * @param otherType an instantiation of the same generic class as this type
-   * @return true if the enclosing type of this type is a subtype of that of {@code otherType}
+   * @return true if the enclosing type of this type is a subtype of that of {@code otherType}, or
+   *     if this type's class is not an inner class
    */
   private boolean enclosingTypeIsSubtypeOf(InstantiatedType otherType) {
-    ClassOrInterfaceType otherEnclosingType = otherType.enclosingType;
-    if (otherEnclosingType == null || otherEnclosingType.isGenericForm()) {
+    Class<?> runtimeClass = getRuntimeClass();
+    if (!runtimeClass.isMemberClass() || isStatic()) {
       return true;
     }
     ClassOrInterfaceType thisEnclosingType = this.enclosingType;
-    if (thisEnclosingType == null) {
-      // otherType has an enclosing type, and it has the same class as this type, so this type's
-      // class has an enclosing class.
-      Class<?> enclosingClass = getRuntimeClass().getEnclosingClass();
-      assert enclosingClass != null : "@AssumeAssertion(nullness): otherType has an enclosing type";
-      thisEnclosingType = ClassOrInterfaceType.forClass(enclosingClass);
+    ClassOrInterfaceType otherEnclosingType = otherType.enclosingType;
+    boolean thisIsGenericForm = thisEnclosingType == null || thisEnclosingType.isGenericForm();
+    if (otherEnclosingType == null || otherEnclosingType.isGenericForm()) {
+      // The two enclosing types have the same class, and the generic form of that class is a
+      // subtype only of itself.  isSubtypeOfOrEqualTo, by contrast, treats the generic form as a
+      // supertype of each parameterized type of its class.
+      return thisIsGenericForm;
     }
+    if (thisIsGenericForm) {
+      // Compare the type arguments of the generic form, which are its own type parameters, as for
+      // Outer<T> and Outer<?>.  GenericClassType.isSubtypeOfOrEqualTo would treat Outer<T> as a
+      // raw type.
+      Class<?> enclosingClass = runtimeClass.getDeclaringClass();
+      assert enclosingClass != null : "@AssumeAssertion(nullness): a member class has one";
+      ClassOrInterfaceType genericForm = ClassOrInterfaceType.forClass(enclosingClass);
+      thisEnclosingType =
+          genericForm instanceof GenericClassType
+              ? ((GenericClassType) genericForm).toInstantiatedType()
+              : genericForm;
+    }
+    assert thisEnclosingType != null : "@AssumeAssertion(nullness): set above if null";
     return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
   }
 

@@ -1242,8 +1242,10 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * {@code GenericInner<Integer>} with no enclosing type and {@code Outer<T>.GenericInner<Integer>}
-   * have the same supertypes: neither is a subtype of {@code Outer<String>.GenericInner<Integer>},
-   * because {@code Outer<T>} is not a subtype of {@code Outer<String>}.
+   * have the same supertypes and subtypes. The type parameter {@code T} stands for itself, so
+   * neither is a subtype of {@code Outer<String>.GenericInner<Integer>}, and {@code
+   * Outer<String>.GenericInner<Integer>} is a subtype of neither. It is a subtype of the generic
+   * form {@code Outer<T>.GenericInner<E>}.
    */
   @Test
   public void genericFormOwnerSubtypingTest() {
@@ -1261,9 +1263,9 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType stringOwner = genericInnerType(JavaTypes.STRING_TYPE, integerType);
     assertFalse(genericFormOwner.isSubtypeOfOrEqualTo(stringOwner));
     assertFalse(noOwner.isSubtypeOfOrEqualTo(stringOwner));
-    // A concrete enclosing type is a subtype of the generic form of the enclosing class.
-    assertTrue(stringOwner.isSubtypeOfOrEqualTo(noOwner));
-    assertTrue(stringOwner.isSubtypeOfOrEqualTo(genericFormOwner));
+    assertFalse(stringOwner.isSubtypeOfOrEqualTo(noOwner));
+    assertFalse(stringOwner.isSubtypeOfOrEqualTo(genericFormOwner));
+    assertTrue(stringOwner.isSubtypeOfOrEqualTo(genericForm));
   }
 
   /**
