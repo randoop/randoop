@@ -46,8 +46,8 @@ public class InstantiationTest {
 
   /**
    * Resets the random seed, which some tests of this class set and then advance, so that the random
-   * choices of a later test do not depend on which tests of this class ran before it, even if a test
-   * fails.
+   * choices of a later test do not depend on which tests of this class ran before it, even if a
+   * test fails.
    */
   @After
   public void resetSeed() {
