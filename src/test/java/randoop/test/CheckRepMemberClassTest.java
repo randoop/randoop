@@ -67,6 +67,25 @@ public class CheckRepMemberClassTest {
     }
 
     /**
+     * Returns an inner object of a raw {@code Outer}.
+     *
+     * @return an inner object of a raw {@code Outer}
+     */
+    @SuppressWarnings("rawtypes") // tests a raw type
+    public static Outer.Inner rawInner() {
+      return new Outer().new Inner();
+    }
+
+    /**
+     * Returns an inner object of an {@code Outer<?>}.
+     *
+     * @return an inner object of an {@code Outer<?>}
+     */
+    public static Outer<?>.Inner wildcardInner() {
+      return stringInner();
+    }
+
+    /**
      * Returns an {@code Outer<String>}, which is not an inner object.
      *
      * @return an {@code Outer<String>}
@@ -94,10 +113,10 @@ public class CheckRepMemberClassTest {
   }
 
   /**
-   * Returns {@code sequence} after executing it.
+   * Returns a new {@link ExecutableSequence} for {@code sequence}, after executing it.
    *
    * @param sequence a sequence
-   * @return {@code sequence}, executed
+   * @return a new {@link ExecutableSequence} for {@code sequence}, after executing it
    */
   private static ExecutableSequence execute(Sequence sequence) throws RandoopSpecificationError {
     ExecutableSequence eseq = new ExecutableSequence(sequence);
@@ -117,22 +136,29 @@ public class CheckRepMemberClassTest {
 
   /**
    * Tests that {@link ContractCheckingGenerator#typesMatch} matches an instantiation of {@code
-   * Outer<T>.Inner}, for any type argument, and does not match a value of type {@code
-   * Outer<String>}.
+   * Outer<T>.Inner}, for any type argument. Also tests that it does not match a value of type
+   * {@code Outer<String>}, nor a value of the raw type {@code Outer.Inner}, nor a value of type
+   * {@code Outer<?>.Inner}, which {@link ContractCheckingGenerator#typesMatch} also does not match
+   * for a generic class.
    */
   @Test
   public void testTypesMatch() throws NoSuchMethodException, RandoopSpecificationError {
     TypeTuple inputTypes = innerContract().getInputTypes();
     assertTrue(inputTypes.get(0).isGeneric());
     List<ReferenceValue> values =
-        execute(sequence("stringInner", "integerInner", "outer")).getAllValues();
-    assertEquals(3, values.size());
+        execute(sequence("stringInner", "integerInner", "outer", "rawInner", "wildcardInner"))
+            .getAllValues();
+    assertEquals(5, values.size());
     assertTrue(
         ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(0))));
     assertTrue(
         ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(1))));
     assertFalse(
         ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(2))));
+    assertFalse(
+        ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(3))));
+    assertFalse(
+        ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(4))));
   }
 
   /**
