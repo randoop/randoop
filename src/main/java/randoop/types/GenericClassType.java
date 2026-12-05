@@ -25,7 +25,8 @@ public class GenericClassType extends ParameterizedType {
    * The type parameters that the generic class declares, not including those of an enclosing class.
    * Null until first needed: computing them computes their bounds, which may refer to this class,
    * as in {@code Builder<T extends Builder<?>>}. Computing them in the constructor would recurse
-   * infinitely for such a class.
+   * infinitely for such a class. The lazy initialization is not synchronized, because Randoop uses
+   * the type model from a single thread.
    */
   private @MonotonicNonNull List<TypeVariable> directTypeParameters;
 
@@ -37,6 +38,10 @@ public class GenericClassType extends ParameterizedType {
   /*package*/ GenericClassType(Class<?> rawType) {
     super();
     this.rawType = rawType;
+    Class<?> enclosingClass = rawType.getEnclosingClass();
+    if (enclosingClass != null) {
+      this.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
+    }
   }
 
   /**
@@ -150,7 +155,7 @@ public class GenericClassType extends ParameterizedType {
    */
   /*package*/ InstantiatedType toInstantiatedType() {
     InstantiatedType result = new InstantiatedType(this, getTypeArguments());
-    result.enclosingType = enclosingType;
+    result.setEnclosingType(enclosingType);
     return result;
   }
 
@@ -270,8 +275,8 @@ public class GenericClassType extends ParameterizedType {
       return type.substitute(substitution);
     }
     if (type.isMemberClass()) {
-      result.enclosingType =
-          projectUpward(type.enclosingType, substitution, variables, boundsInProgress);
+      result.setEnclosingType(
+          projectUpward(type.enclosingType, substitution, variables, boundsInProgress));
     }
     return result;
   }

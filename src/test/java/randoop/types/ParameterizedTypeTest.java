@@ -242,7 +242,7 @@ public class ParameterizedTypeTest {
         "randoop.types.ExampleClassesForTests$GenericWithInnerClass<java.lang.String>$GenericNestedClass<java.lang.Integer>",
         instantiatedGenericNestedType.getBinaryName());
     assertEquals(
-        "GenericWithInnerClass<java.lang.String>$GenericNestedClass<java.lang.Integer>",
+        "ExampleClassesForTests$GenericWithInnerClass<java.lang.String>$GenericNestedClass<java.lang.Integer>",
         instantiatedGenericNestedType.getUnqualifiedBinaryName());
     assertEquals(
         "randoop.types.ExampleClassesForTests.GenericWithInnerClass.GenericNestedClass",

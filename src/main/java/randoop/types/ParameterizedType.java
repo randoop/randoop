@@ -31,7 +31,10 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
    * @param typeClass the class type
    * @return a generic class type for the given type
    */
-  public static GenericClassType forClass(Class<?> typeClass) {
+  public static synchronized GenericClassType forClass(Class<?> typeClass) {
+    // This method is synchronized only to protect the cache.  The lock does not make the
+    // GenericClassType thread-safe:  GenericClassType computes its type parameters lazily, without
+    // synchronization, because Randoop uses the type model from a single thread.
     if (typeClass.getTypeParameters().length == 0) {
       throw new IllegalArgumentException(
           "class must be a generic type, have " + typeClass.getName());
@@ -44,14 +47,6 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     if (cached == null) {
       cached = new GenericClassType(typeClass);
       cache.put(typeClass, cached);
-      // Set the enclosing type, as ClassOrInterfaceType.forClass does, so that the generic form of
-      // a nested class has it even if it is first reached through forType, as for a reflected
-      // Outer<String>.Inner<Integer>.  The type is cached first, so a recursive call for this class
-      // finds it.  Computing the enclosing type does not compute any type parameters.
-      Class<?> enclosingClass = typeClass.getEnclosingClass();
-      if (enclosingClass != null) {
-        cached.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
-      }
     }
     return cached;
   }
@@ -86,7 +81,7 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     // same type constructed by substitution.
     Type ownerType = ParameterBound.getConvertedOwnerType(t);
     if (ownerType != null) {
-      result.enclosingType = ClassOrInterfaceType.forType(ownerType);
+      result.setEnclosingType(ClassOrInterfaceType.forType(ownerType));
     }
     return result;
   }

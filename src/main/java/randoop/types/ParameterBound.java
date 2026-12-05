@@ -230,8 +230,11 @@ public abstract class ParameterBound {
    * <p>The owner type of a parameterized type is examined if the conversion of a reflection type to
    * a {@link ReferenceType} uses it, as determined by {@link #getConvertedOwnerType}. The
    * conversion keeps such an owner type as written, as in {@code Outer<String>} for {@code
-   * Outer<String>.Inner<Integer>}, so a type variable in it, as in {@code T extends
-   * Outer<T>.Inner<String>}, would also make an eager bound recursive.
+   * Outer<String>.Inner<Integer>}, and also in declaration form, as in {@code Outer<T>} for {@code
+   * Outer<T>.Inner} and for {@code Outer<T>.GenericInner<String>} (see {@link
+   * ClassOrInterfaceType#enclosingOwnerType}). That conversion converts the type variables in the
+   * owner type, so a type variable in it would make an eager bound recursive: an eager bound {@code
+   * Comparable<Outer<T>.Inner>} or {@code Outer<T>.Inner<String>} for {@code T} would be recursive.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type

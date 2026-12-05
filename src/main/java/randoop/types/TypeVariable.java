@@ -685,7 +685,7 @@ public abstract class TypeVariable extends ParameterType {
     InstantiatedType widened =
         new InstantiatedType(instantiatedType.getGenericClassType(), wildcards);
     if (instantiatedType.isMemberClass()) {
-      widened.enclosingType = instantiatedType.enclosingType;
+      widened.setEnclosingType(instantiatedType.enclosingType);
     }
     if (allowedVariables.containsAll(widened.getTypeParameters())) {
       result.add(widened);
@@ -698,7 +698,7 @@ public abstract class TypeVariable extends ParameterType {
    * @param argument a type argument
    * @return true if {@code argument} is {@code ?}
    */
-  private static boolean isUnboundedWildcard(TypeArgument argument) {
+  /*package*/ static boolean isUnboundedWildcard(TypeArgument argument) {
     if (!(argument instanceof WildcardArgument)) {
       return false;
     }

@@ -76,14 +76,15 @@ public class TypeVariableTest {
   }
 
   /**
-   * Returns the type parameter at the given index of the given generic class.
+   * Returns the type parameter at {@code index} among those that {@code c} declares, not counting
+   * those of its enclosing classes.
    *
    * @param c a generic class
    * @param index the index of the type parameter
-   * @return the type parameter of {@code c} at {@code index}
+   * @return the type parameter that {@code c} declares at {@code index}
    */
   private static TypeVariable typeParameter(Class<?> c, int index) {
-    return GenericClassType.forClass(c).getTypeParameters().get(index);
+    return GenericClassType.forClass(c).directTypeParameters().get(index);
   }
 
   /**
@@ -1238,6 +1239,12 @@ public class TypeVariableTest {
     assertFalse(u.isInstantiationOf(t));
   }
 
+  @Test
+  public void testVariableWithNumberBoundIsNotSubtypeOfGenericClass() {
+    TypeVariable u = typeParameter(NumberBound.class, 0);
+    assertFalse(u.isSubtypeOfOrEqualTo(GenericClassType.forClass(List.class)));
+  }
+
   /**
    * A class whose type parameter's bound is the type parameter's own interface.
    *
@@ -1913,6 +1920,39 @@ public class TypeVariableTest {
         TypeArgument.forType(ArrayType.ofComponentType(JavaTypes.STRING_TYPE));
     assertFalse(firstTypeArgument("extendsStringListArrayListField").contains(stringArray));
     assertFalse(firstTypeArgument("superStringListArrayListField").contains(stringArray));
+  }
+
+  /** A field of type {@code List<? extends Outer<String>.Inner<String>[]>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  List<? extends Outer<String>.Inner<String>[]> extendsStringOuterInnerArrayListField;
+
+  /** A field of type {@code List<? extends Outer<Object>.Inner<String>[]>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  List<? extends Outer<Object>.Inner<String>[]> extendsObjectOuterInnerArrayListField;
+
+  /** A field of type {@code Outer<String>.Inner<String>[]}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  Outer<String>.Inner<String>[] stringOuterInnerArrayField;
+
+  /** A field of type {@code Outer<Object>.Inner<String>[]}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  Outer<Object>.Inner<String>[] objectOuterInnerArrayField;
+
+  /** A generic array bound retains the owner type of its component type. */
+  @Test
+  public void testWildcardWithMemberClassGenericArrayBound() throws NoSuchFieldException {
+    TypeArgument stringOuter =
+        TypeArgument.forType(
+            TypeVariableTest.class.getDeclaredField("stringOuterInnerArrayField").getGenericType());
+    TypeArgument objectOuter =
+        TypeArgument.forType(
+            TypeVariableTest.class.getDeclaredField("objectOuterInnerArrayField").getGenericType());
+    TypeArgument extendsStringOuter = firstTypeArgument("extendsStringOuterInnerArrayListField");
+    TypeArgument extendsObjectOuter = firstTypeArgument("extendsObjectOuterInnerArrayListField");
+    assertTrue(extendsStringOuter.contains(stringOuter));
+    assertFalse(extendsStringOuter.contains(objectOuter));
+    assertTrue(extendsObjectOuter.contains(objectOuter));
+    assertFalse(extendsObjectOuter.contains(stringOuter));
   }
 
   /** A field of type {@code List<? extends Collection<?>>}. */
@@ -2728,6 +2768,55 @@ public class TypeVariableTest {
     // The upper bound of the capture variable, Comparable<? super T>, mentions T, which the
     // subtype test does not substitute.
     assertTrue(comparableList.applyCaptureConversion().isSubtypeOfOrEqualTo(comparableList));
+  }
+
+  /**
+   * A class whose type parameter occurs more than once in its bound.
+   *
+   * @param <T> a type parameter whose bound mentions it twice
+   */
+  static class RepeatedVariableBound<T extends Map<T, T>> {}
+
+  @Test
+  public void testSubtypeWithBoundThatMentionsVariableTwice() {
+    TypeVariable t = typeParameter(RepeatedVariableBound.class, 0);
+    // The subtype test substitutes the other type for each occurrence of T in the bound.
+    assertFalse(t.isSubtypeOfOrEqualTo(JavaTypes.STRING_TYPE));
+    assertTrue(t.isSubtypeOfOrEqualTo(JavaTypes.OBJECT_TYPE));
+  }
+
+  /**
+   * A generic class with a non-generic member class.
+   *
+   * @param <E> a type parameter
+   */
+  @SuppressWarnings({"ClassCanBeStatic", "UnusedTypeParameter"}) // the member class is an inner
+  static class OuterOfComparable<E> {
+    /** A non-generic member class that is comparable to strings. */
+    @SuppressWarnings("ComparableType") // comparable to another type, to test bounds
+    abstract class ComparableMember implements Comparable<String> {}
+  }
+
+  /**
+   * A class whose type parameters are bounded by a non-generic member class and by an interface
+   * that it implements.
+   *
+   * @param <T> a type parameter bounded by a non-generic member class
+   * @param <U> a type parameter bounded by {@code Comparable<String>}
+   */
+  @SuppressWarnings("UnusedTypeParameter") // the type parameters are used via reflection
+  static class MemberClassBound<
+      T extends OuterOfComparable<String>.ComparableMember, U extends Comparable<String>> {}
+
+  /**
+   * A type variable whose bound is a non-generic member class of a generic class is an
+   * instantiation of a type variable whose bound is an interface that the member class implements.
+   */
+  @Test
+  public void testNonGenericMemberClassBoundIsInstantiation() {
+    TypeVariable t = typeParameter(MemberClassBound.class, 0);
+    TypeVariable u = typeParameter(MemberClassBound.class, 1);
+    assertTrue(t.isInstantiationOf(u));
   }
 
   /**
