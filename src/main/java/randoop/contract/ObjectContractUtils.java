@@ -49,23 +49,21 @@ public final class ObjectContractUtils {
 
   /**
    * Returns the receiver of compareTo in the contract code {@code x0.compareTo(x0)}, as an
-   * expression in terms of the dummy variable name "x0", which stands for {@code var}. The caller
-   * replaces "x0" by the name of {@code var}, as {@link #localizeContractCode} does. The result is
-   * "x0", unless a type argument of the declared type of {@code var}, or of an enclosing type, is a
-   * wildcard, as in {@code Comparable<?>}. For such a type, {@code x0.compareTo(x0)} usually does
-   * not compile, because the parameter of compareTo has a capture type, so the result is {@code
-   * ((java.lang.Comparable) x0)}, a cast to the raw type, as {@link
-   * CompareToReflexive#evaluate(Object...)} does. The cast leads to an unchecked warning, so this
-   * method returns the cast only for a type that has a wildcard type argument. Not every such type
-   * needs the cast: for {@code Foo<?>}, where {@code Foo<T>} implements {@code Comparable<Object>},
-   * {@code x0.compareTo(x0)} compiles. This method qualifies the class name so that it does not
-   * refer to a class named Comparable in the package of the generated test.
+   * expression in terms of the dummy variable name "x0", which stands for {@code var}. The result
+   * is always "x0" or "((java.lang.Comparable) x0)". Is is the latter when a type argument of the
+   * declared type of {@code var}, or of an enclosing type, is a wildcard, as in {@code
+   * Comparable<?>}. For such a type, {@code x0.compareTo(x0)} usually does not compile.
    *
-   * <p>The result is also the cast if the declared type of {@code var} does not implement {@code
-   * Comparable}. That happens if {@code var} is an alias, such as a variable of type {@code
-   * Object}, of the value on which the contract was checked: the contract code uses the first
-   * variable that holds the value (see {@link ObjectContract#checkContract}), which need not be the
-   * one whose type matched the contract's input type.
+   * <p>Not every such type needs the cast: for {@code Foo<?>}, where {@code Foo<T>} implements
+   * {@code Comparable<Object>}, {@code x0.compareTo(x0)} compiles. This method qualifies the class
+   * name so that it does not refer to a class named Comparable in the package of the generated
+   * test.
+   *
+   * <p>The result is also "((java.lang.Comparable) x0)" if the declared type of {@code var} does
+   * not implement {@code Comparable}. That happens if {@code var} is an alias, such as a variable
+   * of type {@code Object}, of the value on which the contract was checked: the contract code uses
+   * the first variable that holds the value (see {@link ObjectContract#checkContract}), which need
+   * not be the one whose type matched the contract's input type.
    *
    * @param var a variable whose compareTo method the contract code calls
    * @return the receiver of compareTo in the contract code {@code x0.compareTo(x0)}, in terms of
