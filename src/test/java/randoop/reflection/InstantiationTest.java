@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.checkerframework.checker.signature.qual.ClassGetName;
+import org.junit.After;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
 import randoop.main.ClassNameErrorHandler;
@@ -42,6 +43,16 @@ import randoop.util.Randomness;
 
 /** Tests instantiation of type parameters by OperationModel. */
 public class InstantiationTest {
+
+  /**
+   * Resets the random seed, which some tests of this class set and then advance, so that the random
+   * choices of a later test do not depend on which tests of this class ran before it, even if a
+   * test fails.
+   */
+  @After
+  public void resetSeed() {
+    Randomness.setSeed(0);
+  }
 
   @SuppressWarnings("signature:argument") // string concatenation
   @Test
