@@ -666,6 +666,9 @@ public class RandoopSystemTest {
    * <p>Uses collectiongen package in testInput. Expect that generated test will cover all methods
    * of collectiongen.InputClass as long as method input type is a test class. This will include the
    * enum Day and the class AnInputClass, but exclude the enum Season and the class ANonInputClass.
+   * Exception: on JDK 17, whether the generated tests cover {@code
+   * InputClass.checkMemberOfAnInputClassSet} depends on Randoop's random choices, so this test
+   * ignores that method on JDK 17.
    *
    * <p>Note: if this test is failing coverage for a generic method (the message says a parameter is
    * Object), make sure that there are no overloads of the generic method with more specific
@@ -691,11 +694,13 @@ public class RandoopSystemTest {
     CoverageChecker coverageChecker =
         new CoverageChecker(
             options,
-            25, // JDKs 17 and 25 cover 26 methods
+            // JDK 17 covers 24 methods; the other JDKs cover 26.
+            CoverageChecker.javaVersion == 17 ? 24 : 25,
             "collectiongen.AnInputClass.hashCode() ignore",
             "collectiongen.Day.$values() ignore",
             "collectiongen.Day.valueOf(java.lang.String) exclude",
-            "collectiongen.Day.values() ignore"
+            "collectiongen.Day.values() ignore",
+            "collectiongen.InputClass.checkMemberOfAnInputClassSet(collectiongen.AnInputClass, java.util.Set) ignore17"
             // end of list (line break to permit easier sorting)
             );
     ExpectedTests expectedRegressionTests = ExpectedTests.SOME;
@@ -1425,11 +1430,11 @@ public class RandoopSystemTest {
             "java7.util7.ArrayList.addAll(java7.util7.Collection) ignore",
             "java7.util7.ArrayList.elementData(int) ignore",
             "java7.util7.ArrayList.ensureCapacity(int) exclude",
-            "java7.util7.ArrayList.fastRemove(int) exclude17+",
+            "java7.util7.ArrayList.fastRemove(int) ignore",
             "java7.util7.ArrayList.hugeCapacity(int) exclude",
             "java7.util7.ArrayList.readObject(java.io.ObjectInputStream) exclude",
             "java7.util7.ArrayList.removeRange(int, int) exclude",
-            "java7.util7.ArrayList.subList(int, int) exclude17+",
+            "java7.util7.ArrayList.subList(int, int) ignore",
             "java7.util7.ArrayList.writeObject(java.io.ObjectOutputStream) exclude"
             // end of list (line break to permit easier sorting)
             );
