@@ -1023,8 +1023,9 @@ public class TypeInstantiator {
    *       String[]}; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for {@code
    *       X} that the type of that type variable implies through its bounds; see {@link
    *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. If {@code X} is in {@code
-   *       namedVariables}, such a type must be an input type or a public type, and so must each
-   *       supertype or type argument through which it is reached.
+   *       namedVariables}, such a type must be an input type or a public type. A supertype or type
+   *       argument through which it is reached need not be, because a generated test names only the
+   *       type itself.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -1182,9 +1183,9 @@ public class TypeInstantiator {
     if (type instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
       if (classType.hasWildcardArgument()) {
-        // Computing the supertypes of a type with a wildcard argument would substitute the
-        // wildcard for a type parameter, which fails if the type parameter is the component type
-        // of an array type in a supertype, as for `C<T> extends Base<T[]>`.  A supertype or type
+        // The supertypes of a type with a wildcard argument are those of its capture (JLS
+        // 4.10.2).  Substituting the wildcard itself for a type parameter would give types that
+        // are not Java types, such as Base<?[]> for `C<T> extends Base<T[]>`.  A supertype or type
         // argument that mentions a capture variable is generic, so it is not included.
         classType = classType.applyCaptureConversion();
       }
@@ -1384,9 +1385,9 @@ public class TypeInstantiator {
     if (type instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
       if (classType.hasWildcardArgument()) {
-        // Computing the supertypes of a type with a wildcard argument would substitute the wildcard
-        // for a type parameter, which fails if the type parameter is the component type of an
-        // array type in a supertype, as for `C<T> extends Base<T[]>`.  A supertype that mentions a
+        // The supertypes of a type with a wildcard argument are those of its capture (JLS 4.10.2).
+        // Substituting the wildcard itself for a type parameter would give types that are not
+        // Java types, such as Base<?[]> for `C<T> extends Base<T[]>`.  A supertype that mentions a
         // capture variable is generic, so it is omitted below.
         classType = classType.applyCaptureConversion();
       }
