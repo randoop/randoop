@@ -321,8 +321,8 @@ class EagerReferenceBound extends ReferenceBound {
           // Outer<K>.Inner.  Raw Sub is assignable to such a type only by unchecked conversion.
           return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, subst);
         }
-        // Checking the bindings checks the bounds of the type variables in the owner type, which can
-        // mention this bound type and so repeat this check.
+        // Checking the bindings checks the bounds of the type variables in the owner type, which
+        // can mention this bound type and so repeat this check.
         UpperBoundCheck check = new UpperBoundCheck(thisBoundType, argType);
         Set<UpperBoundCheck> inProgress = upperBoundChecksInProgress.get();
         if (!inProgress.add(check)) {

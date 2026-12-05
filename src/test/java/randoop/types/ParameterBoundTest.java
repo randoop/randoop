@@ -1699,15 +1699,18 @@ public class ParameterBoundTest {
   }
 
   /**
-   * A generic class with two type parameters and a non-generic member class.
+   * A generic class with two type parameters and two non-generic member classes.
    *
    * @param <A> a type parameter
    * @param <B> a type parameter
    */
-  @SuppressWarnings("unused")
+  @SuppressWarnings({"unused", "ClassCanBeStatic"})
   private static class TwoParameterOuter<A, B> {
     /** A non-generic member class. */
     class Inner {}
+
+    /** A non-generic member class of a generic class. */
+    class Plain {}
   }
 
   /**
@@ -1937,18 +1940,6 @@ public class ParameterBoundTest {
             .get(0);
     assertTrue(
         t.canBeInstantiatedBy(ClassOrInterfaceType.forClass(ConcreteGenericArrayList.class)));
-  }
-
-  /**
-   * A generic class with two type parameters and a non-generic member class.
-   *
-   * @param <A> a type parameter
-   * @param <B> a type parameter
-   */
-  @SuppressWarnings({"unused", "ClassCanBeStatic"})
-  private static class TwoParameterOuter<A, B> {
-    /** A non-generic member class of a generic class. */
-    class Plain {}
   }
 
   /**
