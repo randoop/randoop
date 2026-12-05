@@ -1,5 +1,6 @@
 package randoop.types;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -12,6 +13,20 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * directly. Contrast with {@link LazyReferenceBound}.
  */
 class EagerReferenceBound extends ReferenceBound {
+
+  /**
+   * The (bound type, argument type) pairs whose {@link #isLowerBound(Type, Substitution)} check of
+   * a parameterized argument type is executing on the current thread. The check captures the
+   * argument type, and a capture variable's lower bound can lead back to the same check. For
+   * example, checking that {@code C} is a lower bound of {@code G<? super C>}, where {@code C}
+   * implements {@code G<G<? super C>>}, checks that {@code G<? super C>} is within the bounds of
+   * the capture variable of {@code ? super C}, which checks that {@code C} is a lower bound of
+   * {@code G<? super C>} again. The repeated check returns true: it succeeds if the rest of the
+   * original check succeeds.
+   */
+  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
+  private static final ThreadLocal<Set<List<Type>>> lowerBoundChecksInProgress =
+      ThreadLocal.withInitial(HashSet::new);
 
   /**
    * The upper-bound checks of a parameterized bound that are executing on the current thread. The
@@ -114,15 +129,26 @@ class EagerReferenceBound extends ReferenceBound {
       if (!(thisBoundType instanceof ClassOrInterfaceType)) {
         return false;
       }
-      InstantiatedType argClassType = ((InstantiatedType) argType).applyCaptureConversion();
-      InstantiatedType boundSuperType =
-          ((ClassOrInterfaceType) thisBoundType)
-              .getMatchingSupertype(argClassType.getGenericClassType());
-      if (boundSuperType == null) {
-        return false;
+      List<Type> check = Arrays.asList(thisBoundType, argType);
+      Set<List<Type>> inProgress = lowerBoundChecksInProgress.get();
+      if (!inProgress.add(check)) {
+        // This check depends on itself, so assume it holds. Any other condition still holds or
+        // fails on its own.
+        return true;
       }
-      boundSuperType = boundSuperType.applyCaptureConversion();
-      return boundSuperType.isInstantiationOf(argClassType);
+      try {
+        InstantiatedType argClassType = ((InstantiatedType) argType).applyCaptureConversion();
+        InstantiatedType boundSuperType =
+            ((ClassOrInterfaceType) thisBoundType)
+                .getMatchingSupertype(argClassType.getGenericClassType());
+        if (boundSuperType == null) {
+          return false;
+        }
+        boundSuperType = boundSuperType.applyCaptureConversion();
+        return boundSuperType.isInstantiationOf(argClassType);
+      } finally {
+        inProgress.remove(check);
+      }
     }
     // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`.  The
     // subtype test compares enclosing types, so it reports that `Outer<Integer>.Inner` is a lower
