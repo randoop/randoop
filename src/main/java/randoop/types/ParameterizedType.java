@@ -114,6 +114,16 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    return super.getOrderingName()
+        + "<"
+        + getTypeArguments().stream()
+            .map(TypeArgument::getOrderingName)
+            .collect(Collectors.joining(","))
+        + ">";
+  }
+
+  @Override
   public String getUnqualifiedBinaryName() {
     return super.getUnqualifiedBinaryName()
         + "<"

@@ -91,7 +91,7 @@ class LazyParameterBound extends ParameterBound {
       // Type variables that the substitution does not map to a type remain type variables, so a
       // partial substitution is preserved rather than discarded.
       TypeArgument typeArgument = substitute(boundType, substitution);
-      if (typeArgument == null) {
+      if (!(typeArgument instanceof ReferenceArgument)) {
         return this;
       }
       return ReferenceBound.forTypeLazyIfGeneric(
@@ -163,7 +163,8 @@ class LazyParameterBound extends ParameterBound {
     }
 
     if (type instanceof ParameterizedType) {
-      java.lang.reflect.Type[] actualTypeArgs = ((ParameterizedType) type).getActualTypeArguments();
+      ParameterizedType parameterizedType = (ParameterizedType) type;
+      java.lang.reflect.Type[] actualTypeArgs = parameterizedType.getActualTypeArguments();
       List<TypeArgument> argumentList = new ArrayList<>(actualTypeArgs.length);
       for (java.lang.reflect.Type parameter : actualTypeArgs) {
         TypeArgument typeArgument = substitute(parameter, substitution);
@@ -173,13 +174,16 @@ class LazyParameterBound extends ParameterBound {
         argumentList.add(typeArgument);
       }
 
-      Class<?> rawType = (Class<?>) ((ParameterizedType) type).getRawType();
+      Class<?> rawType = (Class<?>) parameterizedType.getRawType();
       GenericClassType classType = GenericClassType.forClass(rawType);
       InstantiatedType instantiatedType = new InstantiatedType(classType, argumentList);
       // For a member class, keep the owner type, with the substitution applied, as
       // ParameterizedType.forType does.  Otherwise, the result would not equal the same type
-      // converted from reflection, such as Outer<String>.Inner<Integer>.
-      java.lang.reflect.Type ownerType = ((ParameterizedType) type).getOwnerType();
+      // converted from reflection, such as Outer<String>.Inner<Integer>.  The result retains an
+      // owner type that is the generic form of its class, such as Outer<T>, so that a later
+      // substitution for T applies to it.  Equality treats such an enclosing type like no enclosing
+      // type.
+      java.lang.reflect.Type ownerType = parameterizedType.getOwnerType();
       if (ownerType != null && rawType.getEnclosingClass() != null && !classType.isStatic()) {
         ClassOrInterfaceType enclosing;
         if (ownerType instanceof Class) {

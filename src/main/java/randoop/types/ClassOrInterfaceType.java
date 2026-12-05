@@ -93,7 +93,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // give it.
       Class<?> rawType = (Class<?>) t.getRawType();
       if (rawType.getTypeParameters().length > 0) {
-        // ParameterizedType.forType records the owner type as the enclosing type.
+        // ParameterizedType.forType converts the owner type, such as Outer<E> in
+        // Outer<E>.Inner<String>, to the enclosing type of the result.
         return ParameterizedType.forType(t);
       }
       return forNonGenericMemberClass(rawType, t.getOwnerType());
@@ -165,14 +166,30 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return false;
     }
     ClassOrInterfaceType otherType = (ClassOrInterfaceType) obj;
-    ClassOrInterfaceType enclosingThis = this.enclosingType;
-    ClassOrInterfaceType enclosingOther = otherType.enclosingType;
-    return Objects.equals(enclosingThis, enclosingOther);
+    return Objects.equals(this.constrainingEnclosingType(), otherType.constrainingEnclosingType());
   }
 
   @Override
   public int hashCode() {
-    return Objects.hashCode(enclosingType);
+    return Objects.hashCode(constrainingEnclosingType());
+  }
+
+  /**
+   * Returns the enclosing type of this type, or null if this type has no enclosing type or its
+   * enclosing type is the generic form of its class. Equality and hashing use this rather than the
+   * enclosing type itself. A generic-form enclosing type, such as {@code Outer<T>} in {@code
+   * Outer<T>.Inner<String>}, places no constraint on the type, so it is equivalent to no enclosing
+   * type. Different construction paths yield either representation: for example, the {@link
+   * GenericClassType} that {@link ParameterizedType#forClass(Class)} returns has no enclosing type,
+   * but substitution into a generic member class retains its generic-form enclosing type.
+   *
+   * @return the enclosing type of this type, or null if it does not constrain this type
+   */
+  /*package*/ @Nullable ClassOrInterfaceType constrainingEnclosingType() {
+    if (enclosingType == null || enclosingType.isGenericForm()) {
+      return null;
+    }
+    return enclosingType;
   }
 
   /**
@@ -306,6 +323,25 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return enclosingType.getBinaryName() + "$" + this.getSimpleName();
     }
     return getRuntimeClass().getName();
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Like {@link #getBinaryName()}, but includes the enclosing type only if it constrains this
+   * type, as {@link #equals} does. A "." rather than a "$" precedes the simple name after an
+   * enclosing type, so that the result differs from that of the same class with no constraining
+   * enclosing type even when the enclosing type is raw. For example, the ordering name of the
+   * rawtype of {@code Outer<String>.Inner}, whose enclosing type is the raw type {@code Outer}, is
+   * {@code Outer.Inner}, and that of {@code Outer<T>.Inner} is {@code Outer$Inner}.
+   */
+  @Override
+  /*package*/ String getOrderingName() {
+    ClassOrInterfaceType enclosing = constrainingEnclosingType();
+    if (enclosing == null) {
+      return getRuntimeClass().getName();
+    }
+    return enclosing.getOrderingName() + "." + this.getSimpleName();
   }
 
   @Override
@@ -767,6 +803,15 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       if (iface.equals(otherInterface)) {
         return true;
       }
+      // An interface of the same class as otherInterface can be a subtype of otherInterface without
+      // being equal to it, as Collection<String> is a subtype of Collection<? extends
+      // CharSequence>.  The call does not recurse back here for an InstantiatedType iface, and for
+      // a NonParameterizedType iface it examines only the strict superinterfaces of iface, which
+      // are of other classes.
+      if (iface.runtimeClassIs(otherInterface.getRuntimeClass())
+          && iface.isSubtypeOfOrEqualTo(otherInterface)) {
+        return true;
+      }
       // TODO: Use iteration rather than recursion, for efficiency?
       if (iface.isSubinterfaceOf(otherInterface)) {
         if (debug) {
@@ -817,12 +862,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       if (current.equals(otherClass)) {
         return true;
       }
-      // A strict superclass of this type whose class is that of a member class otherClass can be a
-      // subtype of otherClass without being equal to it, because their enclosing types can differ:
-      // for example, Outer<String>.Inner is a subtype of Outer<T>.Inner and of
-      // Outer<? extends CharSequence>.Inner.  (This test is not applied to this type itself,
-      // because isSubtypeOfOrEqualTo calls this method.)
-      if (otherClass.isMemberClass() && current.runtimeClassIs(otherClass.getRuntimeClass())) {
+      // A strict superclass of the same class as otherClass can be a subtype of otherClass without
+      // being equal to it, as Outer<String>.Inner is a subtype of Outer<T>.Inner and of
+      // Outer<?>.Inner.  The recursive call does not recurse further, because the strict
+      // superclasses of current are of other classes.  (This test is not applied to this type
+      // itself, because isSubtypeOfOrEqualTo calls this method.)
+      if (current.runtimeClassIs(otherClass.getRuntimeClass())) {
         // Not `current`, which lacks the type arguments of the superclass of a generic-form type:
         // for GSub<X> extends Outer<String>.Base<Integer>, it is the generic form Outer<T>.Base<U>.
         ClassOrInterfaceType superclass = getSuperclassOfClass(otherClass.getRuntimeClass());
