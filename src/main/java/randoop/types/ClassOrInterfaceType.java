@@ -36,8 +36,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   private static boolean debug = false;
 
   /**
-   * The enclosing type. Non-null only if this is a nested type (either a member type or a nested
-   * static type).
+   * The enclosing type. Non-null if and only if this is a nested type (either a member type or a
+   * nested static type). Each constructor of a subclass sets it to the type of the enclosing class,
+   * as {@link #forClass} returns it. For a generic enclosing class, that is the generic form of the
+   * enclosing class, such as {@code Outer<T>} for {@code Outer<T>.Inner}. Other code replaces it by
+   * a type with type arguments, such as {@code Outer<String>}. So each type has a single
+   * representation, and {@link #equals} can compare the enclosing types. Code other than those
+   * constructors sets it with {@link #setEnclosingType}.
    */
   protected @Nullable ClassOrInterfaceType enclosingType = null;
 
@@ -60,17 +65,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       throw new IllegalArgumentException("type must be a class or interface, got " + classType);
     }
 
-    ClassOrInterfaceType type;
     if (classType.getTypeParameters().length > 0) {
-      type = ParameterizedType.forClass(classType);
+      return ParameterizedType.forClass(classType);
     } else {
-      type = NonParameterizedType.forClass(classType);
+      return NonParameterizedType.forClass(classType);
     }
-    Class<?> enclosingClass = classType.getEnclosingClass();
-    if (enclosingClass != null) {
-      type.enclosingType = forClass(enclosingClass);
-    }
-    return type;
   }
 
   /**
@@ -217,8 +216,25 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       Class<?> memberClass, ClassOrInterfaceType enclosingType) {
     // Do not use NonParameterizedType.forClass, which returns a shared cached object.
     NonParameterizedType result = new NonParameterizedType(memberClass);
-    result.enclosingType = enclosingType;
+    result.setEnclosingType(enclosingType);
     return result;
+  }
+
+  /**
+   * Sets the enclosing type of this type to {@code enclosingType}, but to the {@link
+   * GenericClassType} of its class if {@code enclosingType} is an {@link InstantiatedType} that is
+   * the generic form of its class. An example is {@code Outer<T>}, whose type argument is the type
+   * parameter of {@code Outer}, as {@link ClassOrInterfaceType#forType} and substitution can
+   * create. The {@link GenericClassType} is the enclosing type that the constructors set, so that
+   * the generic form has a single representation.
+   *
+   * @param enclosingType the enclosing type of this type, or null if this type is not nested
+   */
+  /*package*/ final void setEnclosingType(@Nullable ClassOrInterfaceType enclosingType) {
+    if (enclosingType instanceof InstantiatedType && enclosingType.isGenericForm()) {
+      enclosingType = GenericClassType.forClass(enclosingType.getRuntimeClass());
+    }
+    this.enclosingType = enclosingType;
   }
 
   // This implementation is for an abstract class; subclasses do the real work.
@@ -231,30 +247,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return false;
     }
     ClassOrInterfaceType otherType = (ClassOrInterfaceType) obj;
-    return Objects.equals(this.constrainingEnclosingType(), otherType.constrainingEnclosingType());
+    return Objects.equals(this.enclosingType, otherType.enclosingType);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hashCode(constrainingEnclosingType());
-  }
-
-  /**
-   * Returns the enclosing type of this type, or null if this type has no enclosing type or its
-   * enclosing type is the generic form of its class. Equality and hashing use this rather than the
-   * enclosing type itself. A generic-form enclosing type, such as {@code Outer<T>} in {@code
-   * Outer<T>.Inner<String>}, places no constraint on the type, so it is equivalent to no enclosing
-   * type. Different construction paths yield either representation: for example, the {@link
-   * GenericClassType} that {@link ParameterizedType#forClass(Class)} returns has no enclosing type,
-   * but substitution into a generic member class retains its generic-form enclosing type.
-   *
-   * @return the enclosing type of this type, or null if it does not constrain this type
-   */
-  /*package*/ @Nullable ClassOrInterfaceType constrainingEnclosingType() {
-    if (enclosingType == null || enclosingType.isGenericForm()) {
-      return null;
-    }
-    return enclosingType;
+    return Objects.hashCode(enclosingType);
   }
 
   /**
@@ -277,7 +275,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   /*package*/ final ClassOrInterfaceType substitute(
       Substitution substitution, ClassOrInterfaceType type) {
     if (this.isMemberClass()) {
-      type.enclosingType = enclosingType.substitute(substitution);
+      type.setEnclosingType(enclosingType.substitute(substitution));
     }
     return type;
   }
@@ -344,7 +342,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   /*package*/ final ClassOrInterfaceType applyCaptureConversion(ClassOrInterfaceType type) {
     if (this.isMemberClass()) {
-      type.enclosingType = enclosingType.applyCaptureConversion();
+      type.setEnclosingType(enclosingType.applyCaptureConversion());
     }
     return type;
   }
@@ -388,21 +386,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return enclosingType.getBinaryName() + "$" + this.getSimpleName();
     }
     return getRuntimeClass().getName();
-  }
-
-  /**
-   * {@inheritDoc}
-   *
-   * <p>Like {@link #getBinaryName()}, but includes the enclosing type only if it constrains this
-   * type, as {@link #equals} does.
-   */
-  @Override
-  /*package*/ String getOrderingName() {
-    ClassOrInterfaceType enclosing = constrainingEnclosingType();
-    if (enclosing == null) {
-      return getRuntimeClass().getName();
-    }
-    return enclosing.getOrderingName() + "$" + this.getSimpleName();
   }
 
   @Override

@@ -584,7 +584,7 @@ public abstract class TypeVariable extends ParameterType {
         GenericClassType genericType = (GenericClassType) classType;
         InstantiatedType instantiated =
             new InstantiatedType(genericType, genericType.getTypeArguments());
-        instantiated.enclosingType = genericType.enclosingType;
+        instantiated.setEnclosingType(genericType.enclosingType);
         classType = instantiated;
         typeToWiden = instantiated;
       } else if (classType.hasWildcardArgument()) {
@@ -664,7 +664,7 @@ public abstract class TypeVariable extends ParameterType {
     InstantiatedType widened =
         new InstantiatedType(instantiatedType.getGenericClassType(), wildcards);
     if (instantiatedType.isMemberClass()) {
-      widened.enclosingType = instantiatedType.enclosingType;
+      widened.setEnclosingType(instantiatedType.enclosingType);
     }
     if (allowedVariables.containsAll(widened.getTypeParameters())) {
       result.add(widened);

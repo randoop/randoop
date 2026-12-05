@@ -1256,7 +1256,7 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * {@code ClassOrInterfaceType.forType} and substitution into the generic form of a member class
-   * both yield {@code Outer<T>.GenericInner<String>}, and the two representations are equal.
+   * both yield {@code Outer<T>.GenericInner<String>}, and the results are equal.
    */
   @Test
   public void genericFormOwnerEqualityTest() throws NoSuchFieldException {
@@ -1276,8 +1276,10 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * {@code Outer<T>.GenericInner<String>} and {@code GenericInner<String>} with no enclosing type
-   * are equal, so they compare as equal, too. Different concrete enclosing types still compare as
+   * {@code Outer<T>.GenericInner<String>} converted from reflection and {@code
+   * GenericInner<String>} constructed without an enclosing type are the same type: the
+   * constructor gives the second one the enclosing type {@code Outer<T>}. So the two are equal,
+   * behave the same, and compare as equal. Different concrete enclosing types still compare as
    * different.
    */
   @Test
@@ -1289,8 +1291,17 @@ public class ClassOrInterfaceTypeTest {
         new InstantiatedType(
             new GenericClassType(Outer.GenericInner.class),
             Collections.singletonList(TypeArgument.forType(JavaTypes.STRING_TYPE)));
-    assertFalse(noOwner.isNestedClass());
+    assertTrue(noOwner.isMemberClass());
     assertEquals(fromField, noOwner);
+    assertEquals(fromField.hashCode(), noOwner.hashCode());
+    assertEquals(fromField.toString(), noOwner.toString());
+    assertEquals(fromField.isGeneric(), noOwner.isGeneric());
+    TypeVariable outerParameter = fromField.getTypeParameters().get(0);
+    Substitution integerForOuterParameter =
+        new Substitution(outerParameter, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    assertEquals(
+        fromField.substitute(integerForOuterParameter),
+        noOwner.substitute(integerForOuterParameter));
     assertEquals(0, fromField.compareTo(noOwner));
     assertEquals(0, noOwner.compareTo(fromField));
     // The same holds within a type argument.
@@ -1308,7 +1319,7 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * {@code GenericInner<Integer>} with no enclosing type equals {@code
+   * {@code GenericInner<Integer>} constructed without an enclosing type equals {@code
    * Outer<T>.GenericInner<Integer>}, so the two have the same supertypes: neither is a subtype of
    * {@code Outer<String>.GenericInner<Integer>}, because {@code Outer<T>} is not a subtype of
    * {@code Outer<String>}.

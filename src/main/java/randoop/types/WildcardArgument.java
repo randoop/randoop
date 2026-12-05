@@ -76,11 +76,6 @@ public class WildcardArgument extends TypeArgument {
   }
 
   @Override
-  /*package*/ String getOrderingName() {
-    return argumentType.getOrderingName();
-  }
-
-  @Override
   public String toString() {
     return argumentType.toString();
   }

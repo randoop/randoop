@@ -192,8 +192,8 @@ class LazyParameterBound extends ParameterBound {
       // converted from reflection, such as Outer<String>.Inner<Integer>.  That includes an owner
       // type in declaration form, as in Outer<T>.GenericInner<String>.  The result retains an
       // owner type that is the generic form of its class, such as Outer<T>, so that a later
-      // substitution for T applies to it.  Equality treats such an enclosing type like no enclosing
-      // type.
+      // substitution for T applies to it.  The InstantiatedType constructor gives the result the
+      // same enclosing type.
       java.lang.reflect.Type ownerType = parameterizedType.getOwnerType();
       if (ownerType != null && rawType.getEnclosingClass() != null && !classType.isStatic()) {
         ClassOrInterfaceType enclosing;
@@ -206,7 +206,7 @@ class LazyParameterBound extends ParameterBound {
           }
           enclosing = (ClassOrInterfaceType) ((ReferenceArgument) ownerArgument).getReferenceType();
         }
-        instantiatedType.enclosingType = enclosing;
+        instantiatedType.setEnclosingType(enclosing);
       }
       return TypeArgument.forType(instantiatedType);
     }

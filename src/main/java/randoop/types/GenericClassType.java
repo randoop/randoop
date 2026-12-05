@@ -38,6 +38,10 @@ public class GenericClassType extends ParameterizedType {
   /*package*/ GenericClassType(Class<?> rawType) {
     super();
     this.rawType = rawType;
+    Class<?> enclosingClass = rawType.getEnclosingClass();
+    if (enclosingClass != null) {
+      this.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
+    }
   }
 
   /**
@@ -256,8 +260,8 @@ public class GenericClassType extends ParameterizedType {
       return type.substitute(substitution);
     }
     if (type.isMemberClass()) {
-      result.enclosingType =
-          projectUpward(type.enclosingType, substitution, variables, boundsInProgress);
+      result.setEnclosingType(
+          projectUpward(type.enclosingType, substitution, variables, boundsInProgress));
     }
     return result;
   }

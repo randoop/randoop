@@ -76,14 +76,15 @@ public class TypeVariableTest {
   }
 
   /**
-   * Returns the type parameter at the given index of the given generic class.
+   * Returns the type parameter at {@code index} among those that {@code c} declares, not counting
+   * those of its enclosing classes.
    *
    * @param c a generic class
    * @param index the index of the type parameter
-   * @return the type parameter of {@code c} at {@code index}
+   * @return the type parameter that {@code c} declares at {@code index}
    */
   private static TypeVariable typeParameter(Class<?> c, int index) {
-    return GenericClassType.forClass(c).getTypeParameters().get(index);
+    return GenericClassType.forClass(c).directTypeParameters().get(index);
   }
 
   /**

@@ -40,6 +40,9 @@ public class InstantiatedType extends ParameterizedType {
 
     this.genericType = genericType;
     this.argumentList = argumentList;
+    // The caller replaces this generic-form enclosing type, such as Outer<T>, if the type has a
+    // different one, such as Outer<String>.
+    this.enclosingType = genericType.enclosingType;
   }
 
   /**
@@ -79,7 +82,7 @@ public class InstantiatedType extends ParameterizedType {
     }
     InstantiatedType result = new InstantiatedType(genericType, argumentList);
     if (isMemberClass()) {
-      result.enclosingType = enclosing;
+      result.setEnclosingType(enclosing);
     }
     return result;
   }
@@ -148,7 +151,7 @@ public class InstantiatedType extends ParameterizedType {
 
     InstantiatedType result = new InstantiatedType(genericType, convertedArgumentList);
     if (isMemberClass()) {
-      result.enclosingType = capturedEnclosingType;
+      result.setEnclosingType(capturedEnclosingType);
     }
     return result;
   }
@@ -616,27 +619,21 @@ public class InstantiatedType extends ParameterizedType {
 
   /**
    * Returns true if the enclosing type of this type is a subtype of the enclosing type of {@code
-   * otherType}. As in {@link #equals}, a missing enclosing type is equivalent to the generic form
-   * of the enclosing class, such as {@code Outer<T>}. So this method returns true if the enclosing
-   * type of {@code otherType} is missing or is in generic form, and it treats a missing enclosing
-   * type of this type as the generic form.
+   * otherType}, or if {@code otherType} has no enclosing type or has the generic form of the
+   * enclosing class, such as {@code Outer<T>}, as its enclosing type.
    *
    * @param otherType an instantiation of the same generic class as this type
-   * @return true if the enclosing type of this type is a subtype of that of {@code otherType}
+   * @return true if the enclosing type of this type is a subtype of that of {@code otherType}, or
+   *     if the enclosing type of {@code otherType} is null or in generic form
    */
   private boolean enclosingTypeIsSubtypeOf(InstantiatedType otherType) {
-    ClassOrInterfaceType otherEnclosingType = otherType.constrainingEnclosingType();
-    if (otherEnclosingType == null) {
+    ClassOrInterfaceType otherEnclosingType = otherType.enclosingType;
+    if (otherEnclosingType == null || otherEnclosingType.isGenericForm()) {
       return true;
     }
+    // otherType has the same class as this type, so this type has an enclosing type, too.
     ClassOrInterfaceType thisEnclosingType = this.enclosingType;
-    if (thisEnclosingType == null) {
-      // otherType has an enclosing type, and it has the same class as this type, so this type's
-      // class has an enclosing class.
-      Class<?> enclosingClass = getRuntimeClass().getEnclosingClass();
-      assert enclosingClass != null : "@AssumeAssertion(nullness): otherType has an enclosing type";
-      thisEnclosingType = ClassOrInterfaceType.forClass(enclosingClass);
-    }
+    assert thisEnclosingType != null : "@AssumeAssertion(nullness): otherType has an enclosing type";
     return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
   }
 

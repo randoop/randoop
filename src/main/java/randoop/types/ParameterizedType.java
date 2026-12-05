@@ -83,7 +83,7 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     if (ownerType != null
         && ((Class<?>) rawType).getEnclosingClass() != null
         && !genericClass.isStatic()) {
-      result.enclosingType = ClassOrInterfaceType.forType(ownerType);
+      result.setEnclosingType(ClassOrInterfaceType.forType(ownerType));
     }
     return result;
   }
@@ -112,16 +112,6 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
         + "<"
         + getTypeArguments().stream()
             .map(TypeArgument::getBinaryName)
-            .collect(Collectors.joining(","))
-        + ">";
-  }
-
-  @Override
-  /*package*/ String getOrderingName() {
-    return super.getOrderingName()
-        + "<"
-        + getTypeArguments().stream()
-            .map(TypeArgument::getOrderingName)
             .collect(Collectors.joining(","))
         + ">";
   }

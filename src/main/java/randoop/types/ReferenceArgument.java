@@ -72,11 +72,6 @@ public final class ReferenceArgument extends TypeArgument {
   }
 
   @Override
-  /*package*/ String getOrderingName() {
-    return referenceType.getOrderingName();
-  }
-
-  @Override
   public String toString() {
     return referenceType.toString();
   }

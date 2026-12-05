@@ -87,7 +87,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     }
     NonParameterizedType result = new NonParameterizedType(this.runtimeType);
     if (isMemberClass()) {
-      result.enclosingType = enclosing;
+      result.setEnclosingType(enclosing);
     }
     return result;
   }
@@ -109,7 +109,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       return this;
     }
     NonParameterizedType result = new NonParameterizedType(this.runtimeType);
-    result.enclosingType = convertedEnclosingType;
+    result.setEnclosingType(convertedEnclosingType);
     return result;
   }
 
@@ -164,7 +164,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       NonParameterizedType rawEnclosingType = enclosingType.getRawtype();
       if (!enclosingType.equals(rawEnclosingType)) {
         NonParameterizedType rawType = new NonParameterizedType(runtimeType);
-        rawType.enclosingType = rawEnclosingType;
+        rawType.setEnclosingType(rawEnclosingType);
         return rawType;
       }
     }
