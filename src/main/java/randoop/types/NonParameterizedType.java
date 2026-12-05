@@ -31,7 +31,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * @param runtimeType the runtime class for the type
    * @return a NonParameterizedType for the argument
    */
-  @SuppressWarnings("LockOnNonEnclosingClassLiteral") // ParameterizedType.forClass's lock; see below
+  @SuppressWarnings("LockOnNonEnclosingClassLiteral") // ParameterizedType.forClass's lock
   public static NonParameterizedType forClass(Class<?> runtimeType) {
     // This cannot be
     //   return cache.computeIfAbsent(runtimeType, NonParameterizedType::new);

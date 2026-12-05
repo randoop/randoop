@@ -135,7 +135,8 @@ class LazyReferenceBound extends ReferenceBound {
    * bound. A class or interface type is a lower bound of the generic form of a class, such as
    * {@code List<E>} for the type parameter {@code E} of {@code List}, only if its supertype of that
    * class is the generic form itself, as for {@code ArrayList<E>}; see {@link
-   * #hasGenericFormAsSupertype}. An intersection is a lower bound if one of its components is.
+   * #hasGenericFormAsSupertype}. An intersection is a lower bound if one of its components is. In
+   * each case, the type of this bound is compared after the substitution is applied to it.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
@@ -173,7 +174,8 @@ class LazyReferenceBound extends ReferenceBound {
     if (!(b instanceof ReferenceBound)) {
       return false;
     }
-    return isSubtypeForEveryInstantiation(((ReferenceBound) b).getBoundType(), getBoundType());
+    return isSubtypeForEveryInstantiation(
+        ((ReferenceBound) b).getBoundType(), getBoundType().substitute(substitution));
   }
 
   /**
