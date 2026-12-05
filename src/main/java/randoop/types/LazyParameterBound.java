@@ -181,7 +181,7 @@ class LazyParameterBound extends ParameterBound {
       // A non-generic member class of a generic class, as in `Outer<String>.Inner`, has no type
       // arguments of its own, and GenericClassType.forClass rejects its raw type.
       // ClassOrInterfaceType.forType preserves the owner type, such as `Outer<String>`, whose type
-      // arguments the substitution may change.  The owner type is converted here, rather than by
+      // arguments the substitution can change.  The owner type is converted here, rather than by
       // ClassOrInterfaceType.forType, so that type variables in it are treated as in type
       // arguments.  That includes an owner type in declaration form, as in `Outer<Y, X>.Inner`
       // for `class Outer<Y, X extends Y>`:  the substitution may change the bounds of a type
@@ -221,8 +221,10 @@ class LazyParameterBound extends ParameterBound {
       // As ClassOrInterfaceType.forType does, preserve the owner type of a generic member class, as
       // in `Outer<String>.Middle<Integer>`.  An owner type in declaration form, as in
       // `Outer<X>.Middle<Integer>`, is preserved too:  its type variables are type parameters of
-      // this type, and the substitution may instantiate them or change their bounds.
-      ParameterizedType ownerType = getParameterizedMemberOwnerType(parameterizedType);
+      // this type, and the substitution may instantiate them or change their bounds.  An owner type
+      // that is a class, as in `NonGenericOuter.Inner<String>`, is preserved too, as
+      // ParameterizedType.forType does.
+      java.lang.reflect.Type ownerType = getConvertedOwnerType(parameterizedType);
       if (ownerType != null) {
         TypeArgument ownerArgument = substitute(ownerType, substitution);
         if (!(ownerArgument instanceof ReferenceArgument)) {

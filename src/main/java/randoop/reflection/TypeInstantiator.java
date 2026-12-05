@@ -725,8 +725,7 @@ public class TypeInstantiator {
       // answer question: what type instantiation would allow a call to this operation?
       Set<TypeVariable> typeParameters = new LinkedHashSet<>();
       // The type variables whose types a generated test names:  those that occur in the output
-      // type,
-      // which is the type of the variable that holds the result, and those that occur in a
+      // type, which is the type of the variable that holds the result, and those that occur in a
       // parameter type that is deferred to step 2, such as `R` or `T[]`, which is the type of the
       // declaration of a null input.  A type variable that occurs only in the bounds of such a type
       // variable is not named:  for `<K, R extends Iterable<K>> R make()`, the test names the type
@@ -896,9 +895,9 @@ public class TypeInstantiator {
   }
 
   /**
-   * Adds to the given list each of the given type variables that occurs in the given type, other
-   * than only in the bounds of a type variable in it, and that the list does not already contain;
-   * see {@link GenericClassType#mentionsAny(ReferenceType, Set)}.
+   * Adds to {@code result} each of {@code variables} that occurs in {@code type}, other than only
+   * in the bounds of a type variable in it, and that {@code result} does not already contain; see
+   * {@link GenericClassType#mentionsAny(ReferenceType, Set)}.
    *
    * @param type a type
    * @param variables type variables, such as those that {@link ReferenceType#getTypeParameters()}
@@ -939,8 +938,9 @@ public class TypeInstantiator {
    *       {@code String[]}; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for
    *       {@code X} that the type of that type variable implies through its bounds; see {@link
    *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. If {@code X} is in {@code
-   *       namedVariables}, such a type must be an input type or a public type, and so must each
-   *       supertype or type argument through which it is reached.
+   *       namedVariables}, such a type must be an input type or a public type. A supertype or type
+   *       argument through which it is reached need not be, because a generated test names only the
+   *       type itself.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -1087,8 +1087,8 @@ public class TypeInstantiator {
    * Outer<String>.Inner}, the result contains {@code String}.
    *
    * @param type a non-generic reference type
-   * @param onlyNameable if true, omit each supertype and type argument that a generated test might
-   *     not be able to name
+   * @param onlyNameable true if the result should omit each supertype and type argument that a
+   *     generated test might not be able to name
    * @return the type, its supertypes, and the type arguments of it, its supertypes, and their
    *     enclosing types, without duplicates
    */
@@ -1098,9 +1098,9 @@ public class TypeInstantiator {
     if (type instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
       if (classType.hasWildcardArgument()) {
-        // Computing the supertypes of a type with a wildcard argument would substitute the
-        // wildcard for a type parameter, which fails if the type parameter is the component type
-        // of an array type in a supertype, as for `C<T> extends Base<T[]>`.  A supertype or type
+        // The supertypes of a type with a wildcard argument are those of its capture (JLS
+        // 4.10.2).  Substituting the wildcard itself for a type parameter would give types that
+        // are not Java types, such as Base<?[]> for `C<T> extends Base<T[]>`.  A supertype or type
         // argument that mentions a capture variable is generic, so it is not included.
         classType = classType.applyCaptureConversion();
       }
@@ -1195,10 +1195,10 @@ public class TypeInstantiator {
     Substitution matching = supertype.getInstantiatingSubstitution(pattern);
     ReferenceType witness = matching == null ? null : matching.get(parameter);
     if (witness == null) {
-      // getInstantiatingSubstitution does not match an array type with an array type whose
-      // component type is a type variable:  for the bound Comparable<U[]>, it does not match
-      // Comparable<String[]>.  The caller checks the bounds of the type variables, so a witness
-      // that does not satisfy them is rejected.
+      // getInstantiatingSubstitution checks the bounds of each type variable that it maps with only
+      // its own mappings, so it can reject a witness whose bounds mention other type variables.
+      // The caller checks the bounds of the type variables with the whole substitution, so a
+      // witness that does not satisfy them is rejected there.
       witness = structuralWitness(parameter, supertype, pattern);
     }
     return witness == null || witness.isGeneric() ? null : witness;
@@ -1300,9 +1300,9 @@ public class TypeInstantiator {
     if (type instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
       if (classType.hasWildcardArgument()) {
-        // Computing the supertypes of a type with a wildcard argument would substitute the wildcard
-        // for a type parameter, which fails if the type parameter is the component type of an
-        // array type in a supertype, as for `C<T> extends Base<T[]>`.  A supertype that mentions a
+        // The supertypes of a type with a wildcard argument are those of its capture (JLS 4.10.2).
+        // Substituting the wildcard itself for a type parameter would give types that are not
+        // Java types, such as Base<?[]> for `C<T> extends Base<T[]>`.  A supertype that mentions a
         // capture variable is generic, so it is omitted below.
         classType = classType.applyCaptureConversion();
       }
@@ -1353,8 +1353,8 @@ public class TypeInstantiator {
    *
    * @param type a class or interface type
    * @param candidates a collection of candidate types; side-effected
-   * @param onlyNameable if true, omit each type argument that a generated test might not be able to
-   *     name
+   * @param onlyNameable true if this method should omit each type argument that a generated test
+   *     might not be able to name
    */
   private void addTypeArgumentCandidates(
       ClassOrInterfaceType type, Collection<ReferenceType> candidates, boolean onlyNameable) {
@@ -1466,8 +1466,8 @@ public class TypeInstantiator {
    * than {@code X}; see {@link #constrainedVariables(Substitution)}.
    *
    * @param substitution a substitution
-   * @param onlySole if true, include only type variables whose bounds mention exactly one
-   *     uninstantiated type variable
+   * @param onlySole true if the result should include only type variables whose bounds mention
+   *     exactly one uninstantiated type variable
    * @return a map from each uninstantiated type variable to the instantiated type variables whose
    *     bounds mention it
    */

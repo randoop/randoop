@@ -91,10 +91,8 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     // For a member class, such as Outer<String>.Inner<Integer>, record the enclosing type, as
     // GenericClassType.substitute does.  Otherwise, a reflected member type would not equal the
     // same type constructed by substitution.
-    Type ownerType = t.getOwnerType();
-    if (ownerType != null
-        && ((Class<?>) rawType).getEnclosingClass() != null
-        && !genericClass.isStatic()) {
+    Type ownerType = ParameterBound.getConvertedOwnerType(t);
+    if (ownerType != null) {
       result.enclosingType = ClassOrInterfaceType.forType(ownerType);
     }
     return result;

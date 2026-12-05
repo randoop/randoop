@@ -831,12 +831,6 @@ public abstract class TypeVariable extends ParameterType {
     if (type1 instanceof TypeVariable && type2 instanceof TypeVariable) {
       return ((TypeVariable) type1).isIdenticalTo((TypeVariable) type2);
     }
-    if (type1 instanceof ParameterType && type2 instanceof ParameterType) {
-      ParameterType parameterType1 = (ParameterType) type1;
-      ParameterType parameterType2 = (ParameterType) type2;
-      return areIdentical(parameterType1.getLowerTypeBound(), parameterType2.getLowerTypeBound())
-          && areIdentical(parameterType1.getUpperTypeBound(), parameterType2.getUpperTypeBound());
-    }
     return areIdentical(type1.getTypeParameters(), type2.getTypeParameters());
   }
 
