@@ -103,7 +103,12 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public boolean contains(TypeArgument argument) {
     if (argument.isWildcard()) {
-      return argumentType.contains(((WildcardArgument) argument).argumentType);
+      WildcardType otherWildcard = ((WildcardArgument) argument).argumentType;
+      if (argumentType.equals(otherWildcard)) {
+        return true;
+      }
+      // WildcardType.contains converts lazy bounds.
+      return argumentType.contains(otherWildcard);
     } else {
       return argumentType.containsType(((ReferenceArgument) argument).getReferenceType());
     }

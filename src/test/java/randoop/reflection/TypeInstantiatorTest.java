@@ -541,8 +541,8 @@ public class TypeInstantiatorTest {
     }
     assertTrue("no instantiation of " + kOnlyInBound, instantiated > 0);
 
-    // Without String among the input types, K can still be String, which is a type argument of
-    // HashMap<String, Node>, a supertype of Node.
+    // Even without String among the input types, String is a candidate for K, because it is a type
+    // argument of HashMap<String, Node> and Map<String, Node>, supertypes of Node.
     Set<Type> inputTypesWithoutKey = new LinkedHashSet<>();
     addTypes(listType.instantiate(nodeType), inputTypesWithoutKey);
     TypeInstantiator instantiatorWithoutKey = new TypeInstantiator(inputTypesWithoutKey);
@@ -551,6 +551,84 @@ public class TypeInstantiatorTest {
       assertNotNull("no instantiation of " + kOnlyInBound, operation);
       assertEquals(nodeType, typeArgument(operation.getInputTypes().get(0), 0));
     }
+  }
+
+  /** A private key class, which a generated test might not be able to name. */
+  private static class PrivateKey {}
+
+  /** A map whose keys are of a private class and whose values are of the map's own type. */
+  private static class PrivateKeyNode extends HashMap<PrivateKey, PrivateKeyNode> {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261201;
+  }
+
+  /**
+   * Tests that a non-public type argument of a supertype is a candidate for a type variable whose
+   * type a generated test does not name. In {@code <K, V extends Map<K, V>> void
+   * kOnlyInBound(List<V> list)}, {@code K} does not occur in the output type, so {@code
+   * PrivateKey}, a type argument of {@code HashMap<PrivateKey, PrivateKeyNode>}, is a candidate for
+   * it.
+   */
+  @Test
+  public void testBoundMentionsUninstantiatedVariablePrivateKey()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType nodeType = ClassOrInterfaceType.forClass(PrivateKeyNode.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(GenericClassType.forClass(List.class).instantiate(nodeType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation kOnlyInBound =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("kOnlyInBound", List.class));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(kOnlyInBound);
+      assertNotNull("no instantiation of " + kOnlyInBound, operation);
+      assertEquals(nodeType, typeArgument(operation.getInputTypes().get(0), 0));
+    }
+  }
+
+  /** An enum that is not an input type in {@link #testBoundVariableFromTypeArgument}. */
+  private enum Color {
+    /** The only constant. */
+    RED
+  }
+
+  /**
+   * A method whose type parameter {@code E} occurs only in the bounds of other type parameters.
+   *
+   * @param <E> an enum type
+   * @param <T> the element type
+   * @param list a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <E extends Enum<E>, T extends E> void consumeEnum(List<? super T> list) {}
+
+  /**
+   * Tests a type variable that occurs only in bounds, whose only possible type is a type argument
+   * of an input type rather than an input type itself. {@code <E extends Enum<E>, T extends E> void
+   * consumeEnum(List<? super T>)} can be instantiated with a {@code List<Color>}, by choosing
+   * {@code Color} for {@code E} and {@code T}, though {@code Color} is not an input type.
+   */
+  @Test
+  public void testBoundVariableFromTypeArgument()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    ClassOrInterfaceType colorType = ClassOrInterfaceType.forClass(Color.class);
+    addTypes(GenericClassType.forClass(List.class).instantiate(colorType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation consumeEnum =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("consumeEnum", List.class));
+
+    int instantiated = 0;
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(consumeEnum);
+      if (operation == null) {
+        continue;
+      }
+      instantiated++;
+      assertEquals(colorType, typeArgument(operation.getInputTypes().get(0), 0));
+    }
+    assertTrue("no instantiation of " + consumeEnum, instantiated > 0);
   }
 
   /**
@@ -1283,6 +1361,61 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /** A class that is comparable to arrays of strings. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class ArrayRanked implements Comparable<String[]> {
+    @Override
+    public int compareTo(String[] other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose return type mentions only a type variable whose bound mentions another type
+   * variable as the component type of an array type, which occurs nowhere else.
+   *
+   * @param <T> the result element type
+   * @param <U> the component type of the arrays that the elements are comparable to
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T extends Comparable<U[]>, U> List<T> arrayComparableList() {
+    return Collections.emptyList();
+  }
+
+  /**
+   * Tests that instantiating an operation for a goal type derives the type of a type variable that
+   * occurs only in bounds, as the component type of an array type. For the goal type {@code
+   * List<ArrayRanked>}, {@code <T extends Comparable<U[]>, U> List<T> arrayComparableList()} is
+   * instantiated with {@code String} for {@code U}, because {@code ArrayRanked} is a {@code
+   * Comparable<String[]>}. For the goal type {@code List<Ranked>}, there is no instantiation,
+   * because {@code String} is not an array type.
+   */
+  @Test
+  public void testGoalTypeImpliesArrayComponentOnlyInBounds()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation arrayComparableList =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("arrayComparableList"));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType listOfArrayRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(ArrayRanked.class));
+    InstantiatedType listOfRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(Ranked.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation =
+          instantiator.instantiate(arrayComparableList, listOfArrayRanked);
+      assertNotNull(operation);
+      assertEquals(listOfArrayRanked, operation.getOutputType());
+      assertNull(instantiator.instantiate(arrayComparableList, listOfRanked));
+    }
+  }
+
   /** A serializable class that is comparable to strings. */
   @SuppressWarnings({
     "ComparableType", // comparable to another type, to test bounds
@@ -1760,6 +1893,71 @@ public class TypeInstantiatorTest {
       assertNotNull("no instantiation of " + fromList + " for " + stringsList, operation);
       assertEquals(stringsList, operation.getOutputType());
       assertEquals(JavaTypes.STRING_TYPE, typeArgument(operation.getInputTypes().get(0), 0));
+    }
+  }
+
+  /** A comparable class, which is the type argument of the input type in {@link #makeChain}. */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
+  public static class Base implements Comparable<Base> {
+    @Override
+    public int compareTo(Base other) {
+      return 0;
+    }
+  }
+
+  /** A subclass of {@link Base}, which is not itself {@code Comparable<Derived>}. */
+  public static class Derived extends Base {}
+
+  /** A list of {@link Derived}, which is an {@code Iterable<Derived>}. */
+  public static class Deriveds extends ArrayList<Derived> {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261130;
+  }
+
+  /**
+   * A method in which {@code U} occurs only in the bound of {@code S}, and whose bound mentions
+   * {@code T}, which occurs in the parameter type.
+   *
+   * @param <T> the element type of the argument
+   * @param <U> the element type of {@code S}
+   * @param <S> the element type of the result
+   * @param xs a list
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T extends Comparable<T>, U extends T, S extends Iterable<U>> List<S> makeChain(
+      List<T> xs) {
+    return new ArrayList<>();
+  }
+
+  /**
+   * Tests that goal-directed instantiation does not require a candidate for a type variable that
+   * occurs in a parameter type before matching the input types. In {@code <T extends Comparable<T>,
+   * U extends T, S extends Iterable<U>> List<S> makeChain(List<T>)}, for the goal type {@code
+   * List<Deriveds>}, matching the input type {@code List<Base>} gives {@code T = Base}, {@code U =
+   * Derived}, and {@code S = Deriveds}, though neither {@code Base} nor {@code Derived} is an input
+   * type. (These classes are public so that {@code Derived}, a type argument of a supertype of
+   * {@code Deriveds}, is a candidate for {@code U}.)
+   */
+  @Test
+  public void testGoalBoundChainMentionsParameterTypeVariable()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation makeChain =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("makeChain", List.class));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType derivedsList =
+        listType.instantiate(ClassOrInterfaceType.forClass(Deriveds.class));
+    ClassOrInterfaceType baseType = ClassOrInterfaceType.forClass(Base.class);
+
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(listType.instantiate(baseType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(makeChain, derivedsList);
+      assertNotNull("no instantiation of " + makeChain + " for " + derivedsList, operation);
+      assertEquals(derivedsList, operation.getOutputType());
+      assertEquals(baseType, typeArgument(operation.getInputTypes().get(0), 0));
     }
   }
 

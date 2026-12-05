@@ -132,6 +132,16 @@ public class ClassOrInterfaceTypeTest {
         Collection<Comparable<String>> comparables,
         List<? super String> superStrings,
         Collection<? extends Iterable<Comparable<String>>> iterables) {}
+
+    /**
+     * A method whose parameter types are member classes of non-generic member classes of
+     * parameterized types.
+     *
+     * @param <U> a type parameter
+     * @param ofString an {@code Outer<String>.Middle.Deepest}
+     * @param ofU an {@code Outer<U>.Middle.Deepest}
+     */
+    static <U> void deep(Outer<String>.Middle.Deepest ofString, Outer<U>.Middle.Deepest ofU) {}
   }
 
   /**
@@ -150,10 +160,13 @@ public class ClassOrInterfaceTypeTest {
     /** An inner class whose enclosing type is generic. */
     class Inner {}
 
-    /** An inner class that declares no type parameters and has an inner class. */
+    /** An inner class that declares no type parameters and has inner classes. */
     class Middle {
       /** An inner class whose enclosing types are generic only through {@link Outer}. */
       class Inner {}
+
+      /** An inner class of an inner class whose enclosing type is generic. */
+      class Deepest {}
     }
 
     /**
@@ -510,6 +523,37 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType stringInteger = genericInnerType(JavaTypes.STRING_TYPE, integerType);
     assertFalse(stringInteger.isInstantiationOf(wildcardOwner));
     assertNull(stringInteger.getInstantiatingSubstitution(wildcardOwner));
+  }
+
+  /**
+   * A member class of a parameterized type matches a goal type that is a superclass of it, but not
+   * within an invariant type argument: {@code List<Outer<String>.GenericSub<Integer>>} does not
+   * instantiate {@code List<Outer<String>.GenericInner<U>>}.
+   */
+  @Test
+  public void memberClassSubclassInTypeArgumentTest() throws NoSuchMethodException {
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    ClassOrInterfaceType fixedOwner = memberParameterType("fixedOwner", Outer.GenericInner.class);
+    TypeVariable u = fixedOwner.getTypeParameters().get(0);
+    ClassOrInterfaceType stringIntegerSub =
+        outerMemberType(Outer.GenericSub.class, JavaTypes.STRING_TYPE, integerType);
+
+    // Outer<String>.GenericSub<Integer> matches its superclass Outer<String>.GenericInner<U>.
+    Substitution substitution = stringIntegerSub.getInstantiatingSubstitution(fixedOwner);
+    assertNotNull(substitution);
+    assertEquals(integerType, substitution.get(u));
+
+    InstantiatedType listOfFixedOwner = JDKTypes.LIST_TYPE.instantiate(fixedOwner);
+    assertNull(
+        JDKTypes.LIST_TYPE
+            .instantiate(stringIntegerSub)
+            .getInstantiatingSubstitution(listOfFixedOwner));
+    substitution =
+        JDKTypes.LIST_TYPE
+            .instantiate(genericInnerType(JavaTypes.STRING_TYPE, integerType))
+            .getInstantiatingSubstitution(listOfFixedOwner);
+    assertNotNull(substitution);
+    assertEquals(integerType, substitution.get(u));
   }
 
   /** Methods whose return types the tests use. */
@@ -967,6 +1011,33 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * A member class of a non-generic member class of a parameterized type keeps the type arguments
+   * of the outermost owner type.
+   */
+  @Test
+  public void twoLevelMemberOfParameterizedTypeTest() throws NoSuchMethodException {
+    java.lang.reflect.Type[] parameterTypes =
+        TypeVariableHolder.class
+            .getDeclaredMethod("deep", Outer.Middle.Deepest.class, Outer.Middle.Deepest.class)
+            .getGenericParameterTypes();
+    ClassOrInterfaceType ofString = ClassOrInterfaceType.forType(parameterTypes[0]);
+    assertFalse(ofString.isGeneric());
+    assertTrue(ofString.getTypeParameters().isEmpty());
+    assertEquals(Outer.Middle.class, ofString.enclosingType.getRuntimeClass());
+    ClassOrInterfaceType outerOfString = ofString.enclosingType.enclosingType;
+    assertEquals(Outer.class, outerOfString.getRuntimeClass());
+    assertEquals(
+        java.util.Collections.singletonList(TypeArgument.forType(JavaTypes.STRING_TYPE)),
+        outerOfString.getTypeArguments());
+
+    ClassOrInterfaceType ofU = ClassOrInterfaceType.forType(parameterTypes[1]);
+    assertTrue(ofU.isGeneric());
+    assertFalse(ofU.isGenericForm());
+    assertEquals(1, ofU.getTypeParameters().size());
+    assertEquals("U", ofU.getTypeParameters().get(0).getSimpleName());
+  }
+
+  /**
    * The supertype of {@code StringInnerSubclass} that matches {@code Outer.GenericInner} is {@code
    * Outer<Integer>.GenericInner<String>}, not its superclass {@code Outer<Integer>.StringInner},
    * whose enclosing type instantiates that of {@code Outer.GenericInner}.
@@ -1171,8 +1242,10 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * {@code GenericInner<Integer>} with no enclosing type and {@code Outer<T>.GenericInner<Integer>}
-   * have the same supertypes: neither is a subtype of {@code Outer<String>.GenericInner<Integer>},
-   * because {@code Outer<T>} is not a subtype of {@code Outer<String>}.
+   * have the same supertypes and subtypes. The type parameter {@code T} stands for itself, so
+   * neither is a subtype of {@code Outer<String>.GenericInner<Integer>}, and {@code
+   * Outer<String>.GenericInner<Integer>} is a subtype of neither. It is a subtype of the generic
+   * form {@code Outer<T>.GenericInner<E>}.
    */
   @Test
   public void genericFormOwnerSubtypingTest() {
@@ -1190,9 +1263,9 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType stringOwner = genericInnerType(JavaTypes.STRING_TYPE, integerType);
     assertFalse(genericFormOwner.isSubtypeOfOrEqualTo(stringOwner));
     assertFalse(noOwner.isSubtypeOfOrEqualTo(stringOwner));
-    // A concrete enclosing type is a subtype of the generic form of the enclosing class.
-    assertTrue(stringOwner.isSubtypeOfOrEqualTo(noOwner));
-    assertTrue(stringOwner.isSubtypeOfOrEqualTo(genericFormOwner));
+    assertFalse(stringOwner.isSubtypeOfOrEqualTo(noOwner));
+    assertFalse(stringOwner.isSubtypeOfOrEqualTo(genericFormOwner));
+    assertTrue(stringOwner.isSubtypeOfOrEqualTo(genericForm));
   }
 
   /**
