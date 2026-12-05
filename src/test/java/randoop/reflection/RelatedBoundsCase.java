@@ -1,5 +1,6 @@
 package randoop.reflection;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -36,6 +37,17 @@ public class RelatedBoundsCase {
   }
 
   /**
+   * Returns the size of the given map.
+   *
+   * @param <X> the key and value type
+   * @param map a map whose keys and values have the same type
+   * @return the size of {@code map}
+   */
+  public static <X> int sameKeyAndValue(java.util.Map<X, X> map) {
+    return map.size();
+  }
+
+  /**
    * Returns null. The parameter type is parameterized, so {@code M} is instantiated by matching an
    * input type, and the bound of {@code M} mentions {@code K} and {@code V}, which remain to be
    * instantiated.
@@ -69,6 +81,32 @@ public class RelatedBoundsCase {
   /** A map from keys to nodes. */
   @SuppressWarnings("serial")
   public static class Node extends HashMap<Key, Node> {}
+
+  /**
+   * A generic class with a member class.
+   *
+   * @param <E> the type parameter
+   */
+  public static class Outer<E> {
+    /** A member class that declares no type parameters. */
+    public class Inner {}
+  }
+
+  /** A list whose elements are of a member class of a parameterized type. */
+  public static @Nullable ArrayList<Outer<Key>.Inner> innerList = null;
+
+  /**
+   * Returns null. {@code V} is instantiated by matching an input type, and {@code K} occurs only in
+   * the enclosing type in the bound of {@code V}.
+   *
+   * @param <K> the result type
+   * @param <V> the type of the elements
+   * @param elements a list of elements
+   * @return null
+   */
+  public static <K, V extends Outer<K>.Inner> @Nullable K ownerKey(List<V> elements) {
+    return null;
+  }
 
   /**
    * Returns null. {@code V} is instantiated by matching an input type, and {@code T} must then be a
@@ -115,7 +153,7 @@ public class RelatedBoundsCase {
    * A class that is comparable to itself. It exists to test the {@code Comparable<Base>} type
    * relationship, not the behavior of {@code equals} or {@code hashCode}.
    */
-  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // only its type is used
   public static class Base implements Comparable<Base> {
     @Override
     public int compareTo(Base other) {
@@ -125,15 +163,4 @@ public class RelatedBoundsCase {
 
   /** A subclass of a comparable class. It is comparable only to {@link Base}, not to itself. */
   public static class Derived extends Base {}
-
-  /**
-   * Returns the size of the given map.
-   *
-   * @param <X> the key and value type
-   * @param map a map whose keys and values have the same type
-   * @return the size of {@code map}
-   */
-  public static <X> int sameKeyAndValue(java.util.Map<X, X> map) {
-    return map.size();
-  }
 }

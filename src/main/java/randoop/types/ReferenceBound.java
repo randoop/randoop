@@ -21,15 +21,15 @@ public abstract class ReferenceBound extends ParameterBound {
 
   /**
    * Returns a bound whose type is the given type. The bound is a {@link LazyReferenceBound} if the
-   * type contains a type variable, as in {@code Map<T, String>}. The bound is an {@link
-   * EagerReferenceBound} otherwise. Other code also creates an {@link EagerReferenceBound} whose
-   * type contains a type variable, so not every bound that contains a type variable is a {@link
-   * LazyReferenceBound}.
+   * type contains a type variable, as in {@code Map<T, String>}, because the bounds of that type
+   * variable might refer back to the type. The bound is an {@link EagerReferenceBound} otherwise.
+   * Other code also creates an {@link EagerReferenceBound} whose type contains a type variable, so
+   * not every bound that contains a type variable is a {@link LazyReferenceBound}.
    *
    * @param boundType a reference type
    * @return a bound whose type is {@code boundType}
    */
-  static ReferenceBound forTypeLazyIfGeneric(ReferenceType boundType) {
+  static EagerReferenceBound forTypeLazyIfGeneric(ReferenceType boundType) {
     if (boundType.isGeneric()) {
       return new LazyReferenceBound(boundType);
     }
@@ -82,41 +82,6 @@ public abstract class ReferenceBound extends ParameterBound {
   @Override
   public abstract ReferenceBound substitute(Substitution substitution);
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>A reference bound is within this bound if its type is, as determined by {@link
-   * #isUpperBound(Type, Substitution)}. An intersection bound is within this bound if one of its
-   * components is, since the intersection is a subtype of each of its components. A {@link
-   * LazyParameterBound} is compared after the substitution is applied to it; a type variable in it
-   * that the substitution does not instantiate stands for an unknown type. Returns false for any
-   * other kind of bound.
-   */
-  /*package*/
-  @Override
-  boolean isUpperBound(ParameterBound bound, Substitution substitution) {
-    if (bound instanceof ReferenceBound) {
-      // An eager bound can also contain type variables, as in T[], where T is not recursive.
-      return isUpperBound(
-          ((ReferenceBound) bound).getBoundType().substitute(substitution), substitution);
-    }
-    if (bound instanceof IntersectionTypeBound) {
-      for (ParameterBound component : ((IntersectionTypeBound) bound).getBounds()) {
-        if (isUpperBound(component, substitution)) {
-          return true;
-        }
-      }
-      return false;
-    }
-    if (bound instanceof LazyParameterBound) {
-      // The substitution has already been applied to the type, so do not apply it again by
-      // calling isUpperBound(ParameterBound, Substitution).
-      ReferenceType type = asReferenceType(bound, substitution);
-      return type != null && isUpperBound(type, substitution);
-    }
-    return false;
-  }
-
   /*package*/
   @Override
   public boolean hasCaptureVariable() {
@@ -138,75 +103,132 @@ public abstract class ReferenceBound extends ParameterBound {
     return boundType.isVariable();
   }
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>If {@code bound} is an {@link IntersectionTypeBound}, returns true if this is a lower bound
-   * on every one of its members, since a type is a subtype of the intersection if and only if it is
-   * a subtype of each member. A {@link LazyParameterBound} is compared after the substitution is
-   * applied to it; a type variable in it that the substitution does not instantiate stands for an
-   * unknown type. Returns false if {@code bound} is a {@link LazyParameterBound} that contains a
-   * kind of type that it cannot convert to a {@link ReferenceBound}.
-   */
+  /*package*/
   @Override
-  boolean isLowerBound(ParameterBound bound, Substitution substitution) {
-    if (bound instanceof IntersectionTypeBound) {
-      for (ParameterBound member : ((IntersectionTypeBound) bound).getBounds()) {
-        if (!isLowerBound(member, substitution)) {
-          return false;
-        }
-      }
-      return true;
-    }
-    ReferenceType type = asReferenceType(bound, substitution);
-    return type != null && isLowerBound(type, substitution);
+  boolean isUpperBound(ParameterBound bound, Substitution substitution) {
+    // Mapping each type variable that the substitution does not replace to itself makes it an
+    // unknown.
+    Substitution completeSubstitution = substitution.extendWithIdentity(getTypeParameters());
+    return bound.hasUpperBound(boundType.substitute(completeSubstitution), completeSubstitution);
   }
 
   /**
-   * Returns the type of the given bound, with the given substitution applied, if it is a {@link
-   * ReferenceBound}. If it is a {@link LazyParameterBound}, returns its type with the given
-   * substitution applied, in which a type variable that the substitution does not instantiate
-   * stands for an unknown type; a non-generic member class of a generic class, as in {@code
-   * Outer<String>.Inner}, which the substitution does not change, is converted with {@link
-   * LazyParameterBound#toReferenceBound()}. Otherwise, or if the {@link LazyParameterBound} cannot
-   * be converted to a {@link ReferenceBound}, returns null.
+   * {@inheritDoc}
    *
-   * @param bound a bound
-   * @param substitution a type substitution
-   * @return the type of {@code bound}, or null
+   * <p>The substitution is applied only to {@code lowerBound}. A type variable in this bound, which
+   * an eager bound can also contain, as in {@code T[]} or {@code List<T>}, stands for itself. So,
+   * with {@code T := String}, the bound {@code String[]} is not a lower bound of {@code T[]}, but
+   * {@code T[]} is a lower bound of {@code String[]}. The null type is a lower bound of every
+   * bound, and an intersection is a lower bound if any of its members is. Only a {@link
+   * LazyReferenceBound} whose type is a type variable is compared by {@link
+   * ParameterBound#isLowerBound(Type, Substitution)}, which lets that type variable be chosen.
+   *
+   * <p>Each type variable in the type of this bound stands for itself, so the type of this bound
+   * stands for every instantiation of them: {@code List<String>} is not a lower bound of {@code
+   * List<T>}, though {@link EagerReferenceBound#isLowerBound(Type, Substitution)} would accept it,
+   * because {@code List<String>} is an instantiation of {@code List<T>}; but {@code List<T>} and
+   * {@code ArrayList<T>} are. If the type of this bound is a capture variable, then {@code
+   * lowerBound} is compared with it as with a type, which accounts for the lower bound of the
+   * capture variable, as for a capture of {@code ? super String}. The comparison includes enclosing
+   * types, so {@code Outer<Integer>.Inner<T>} is not a lower bound of {@code
+   * Outer<Number>.Inner<T>}.
    */
-  private static @Nullable ReferenceType asReferenceType(
-      ParameterBound bound, Substitution substitution) {
+  @Override
+  boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
+    // A lazy bound that cannot be converted, such as a wildcard, is not one that
+    // substituteWithUnknowns handles.
+    if (lowerBound instanceof LazyParameterBound
+        && ((LazyParameterBound) lowerBound).toReferenceBound() == null) {
+      return false;
+    }
+    if (boundType.isGeneric() && !(boundType instanceof CaptureTypeVariable)) {
+      if (lowerBound.isNullType(substitution)) {
+        return true;
+      }
+      // With an empty substitution, no type variable stands for an unknown type.  The comparison
+      // includes enclosing types, which InstantiatedType.equals ignores:  Outer<Integer>.Inner<X>
+      // is not Outer<Number>.Inner<X>.
+      if (lowerBound instanceof ReferenceBound
+          && Subtyping.isSubtypeOrEqual(
+              ((ReferenceBound) lowerBound).getBoundType().substitute(substitution),
+              boundType,
+              Substitution.EMPTY)) {
+        return true;
+      }
+    }
+    ParameterBound substituted = lowerBound.substitute(substitution);
+    // A type is a subtype of itself, as is a copy of it with identical bounds.
+    if (substituted instanceof ReferenceBound
+        && TypeVariable.areIdentical(((ReferenceBound) substituted).getBoundType(), boundType)) {
+      return true;
+    }
+    // The substitution applies to lowerBound but not to this bound.  An eager bound can contain
+    // type variables, as in T[], where T is not recursive; they stand for themselves.  So
+    // ArrayList<T> is a subtype of List<T> but List<String> is not.  The null type is a subtype of
+    // every reference type, including a type variable, so array covariance makes, for example,
+    // `NullType[]` a subtype of `T[]`.  For target T with T := Number, Integer is not known to be a
+    // subtype of T.
+    if (lowerBound instanceof IntersectionTypeBound) {
+      // An intersection type is a subtype of each supertype of one of its members.  Each member is
+      // compared by this method, so that this bound stays fixed:  `List<String> & Serializable` is
+      // not a lower bound of `List<T>`, though `List<String>` is an instantiation of `List<T>`.
+      for (ParameterBound member : ((IntersectionTypeBound) lowerBound).getBounds()) {
+        if (hasLowerBound(member, substitution)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    // A lazy bound whose type is compound, such as ArrayList<T>, is compared as an eager one:  the
+    // type variables of this bound are fixed, so they must not be inferred.  Only a lazy bound
+    // whose type is a type variable is compared by isLowerBound, which lets the variable be chosen.
+    if (lowerBound instanceof LazyReferenceBound
+        && ((LazyReferenceBound) lowerBound).getBoundType().isVariable()) {
+      return lowerBound.isLowerBound(boundType, substitution);
+    }
+    return isSubtypeOfFixed(substituted, boundType);
+  }
+
+  /**
+   * Returns true if the type of the given bound is a subtype of, or equal to, the given type, in
+   * which every type variable stands for itself. An intersection bound is a subtype of the type if
+   * any of its members is. A {@link LazyParameterBound} is converted to the equivalent {@link
+   * ReferenceBound}.
+   *
+   * @param bound a bound, to which a substitution has already been applied
+   * @param type a type whose type variables stand for themselves
+   * @return true if the type of {@code bound} is a subtype of, or equal to, {@code type}
+   */
+  static boolean isSubtypeOfFixed(ParameterBound bound, ReferenceType type) {
     if (bound instanceof LazyParameterBound) {
-      LazyParameterBound lazyBound = (LazyParameterBound) bound;
-      // A bound that cannot be converted, such as a wildcard, is not one that
-      // substituteWithUnknowns handles.
-      ReferenceBound referenceBound = lazyBound.toReferenceBound();
-      if (referenceBound == null) {
-        return null;
+      ReferenceBound converted = ((LazyParameterBound) bound).toReferenceBound();
+      return converted != null && isSubtypeOfFixed(converted, type);
+    }
+    if (bound instanceof IntersectionTypeBound) {
+      for (ParameterBound member : ((IntersectionTypeBound) bound).getBounds()) {
+        if (isSubtypeOfFixed(member, type)) {
+          return true;
+        }
       }
-      ParameterBound converted = lazyBound.substituteWithUnknowns(substitution);
-      if (converted == null) {
-        // The bound is a non-generic member class of a generic class whose owner type contains no
-        // type variable, as in Outer<String>.Inner, which substituteWithUnknowns cannot convert
-        // and which substitution does not change.  Apply the substitution to the converted bound,
-        // as for an eager bound.
-        return referenceBound.getBoundType().substitute(substitution);
-      }
-      return converted instanceof ReferenceBound
-          ? ((ReferenceBound) converted).getBoundType()
-          : null;
+      return false;
     }
     if (bound instanceof ReferenceBound) {
-      // An eager bound can also contain type variables, as in T[], where T is not recursive.
-      return ((ReferenceBound) bound).getBoundType().substitute(substitution);
+      // A substitution with no unknowns makes each type variable stand for itself.
+      return Subtyping.isSubtypeOrEqual(
+          ((ReferenceBound) bound).getBoundType(), type, Substitution.EMPTY);
     }
-    return null;
+    return false;
+  }
+
+  @Override
+  boolean hasUpperBound(ReferenceType upperBound, Substitution substitution) {
+    return Subtyping.isSubtypeOrEqual(boundType, upperBound, substitution);
   }
 
   /**
    * Returns the type of the given bound, if it is a {@link ReferenceBound} or a {@link
-   * LazyParameterBound} that can be converted to a {@link ReferenceBound}. Otherwise, returns null.
+   * LazyParameterBound} that can be converted to a {@link ReferenceBound}, in which each type
+   * variable remains a type variable. Otherwise, returns null.
    *
    * @param bound a bound
    * @return the type of {@code bound}, or null

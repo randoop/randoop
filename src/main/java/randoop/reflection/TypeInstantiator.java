@@ -28,6 +28,7 @@ import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
 import randoop.types.JDKTypes;
 import randoop.types.JavaTypes;
+import randoop.types.NonParameterizedType;
 import randoop.types.ParameterBound;
 import randoop.types.ParameterizedType;
 import randoop.types.ReferenceArgument;
@@ -106,7 +107,9 @@ public class TypeInstantiator {
    * mention its type variables. But their bounds can mention type variables of {@code operation}.
    * For example, if {@code operation} was {@code <T extends Comparable<U>, U> Box<T> make(List<U>)}
    * and {@code fixed} maps {@code T} to {@code String}, then the type chosen for {@code U} must be
-   * {@code String}.
+   * {@code String}. Likewise, if {@code operation} was {@code <X, Y extends X> Box<Y> make(X)} and
+   * {@code fixed} maps {@code Y} to {@code String}, then the type chosen for {@code X} must be a
+   * supertype of {@code String}.
    *
    * @param operation the generic operation to instantiate
    * @param fixed a substitution that was already applied to {@code operation}, whose type variables
@@ -207,9 +210,21 @@ public class TypeInstantiator {
    * parameterized type of the same generic class, then the output type of the result is {@code
    * goalType}. For example, if {@code operation} is {@code static <T extends Marker> Box<T> of(T)}
    * and {@code goalType} is {@code Box<MarkerImpl>}, this method returns {@code static
-   * Box<MarkerImpl> of(MarkerImpl)}. This method chooses type arguments for the remaining type
-   * parameters, such as those that occur only in the parameter types of {@code operation}, as
-   * {@link #instantiate(TypedClassOperation)} does.
+   * Box<MarkerImpl> of(MarkerImpl)}. Likewise, if {@code goalType} is a member class that declares
+   * no type parameters, of a parameterized type, such as {@code Outer<String>.Inner}, and the
+   * output type of {@code operation} is the same class with generic enclosing types, such as {@code
+   * Outer<X>.Inner}, then the output type of the result is {@code goalType}. If no substitution
+   * makes the output type equal to a {@code goalType} that has a wildcard, such as {@code Outer<?
+   * extends Number>.Inner}, this method instantiates {@code operation} as {@link
+   * #instantiate(TypedClassOperation)} does and checks that the result is assignable. This method
+   * chooses type arguments for the remaining type parameters, such as those that occur only in the
+   * parameter types of {@code operation}, as {@link #instantiate(TypedClassOperation)} does.
+   *
+   * <p>The receiver type of an instance method of a generic class is chosen from the input types.
+   * Until it is chosen, the type parameters of the class are not fixed: for {@code Box<U>.<T
+   * extends Comparable<U>> List<T> make()} and the goal type {@code List<String>}, this method can
+   * choose the receiver type {@code Box<String>}, though {@code String} is not a {@code
+   * Comparable<U>} for the type parameter {@code U} of {@code Box}.
    *
    * @param operation a generic operation
    * @param goalType a type
@@ -220,19 +235,69 @@ public class TypeInstantiator {
     assert operation.isGeneric() || operation.hasWildcardTypes()
         : "operation " + operation + " must be generic or have wildcards";
 
+    TypedClassOperation result = instantiateForGoal(operation, goalType);
+    if (result != null) {
+      return result;
+    }
+    ClassOrInterfaceType declaringType = operation.getDeclaringType();
+    if (operation.isStatic() || operation.isConstructorCall() || !declaringType.isGeneric()) {
+      return null;
+    }
+    // Matching the goal type treats the type parameters of the declaring class as fixed, because
+    // they are not type parameters of the operation.  So choose the receiver type first, which
+    // instantiates them, and then match the goal type again.  Try the receiver types in random
+    // order.
+    List<Substitution> classSubstitutions =
+        new ArrayList<>(matchingInputTypes(declaringType).values());
+    while (!classSubstitutions.isEmpty()) {
+      Substitution classSubstitution =
+          classSubstitutions.remove(Randomness.nextRandomInt(classSubstitutions.size()));
+      TypedClassOperation withReceiver = operation.substitute(classSubstitution);
+      if (!withReceiver.isGeneric() && !withReceiver.hasWildcardTypes()) {
+        // The receiver type instantiates every type variable of the operation, as Box<String> does
+        // for Box<U>.values(), which returns List<U>.
+        if (goalType.isAssignableFrom(withReceiver.getOutputType())) {
+          return withReceiver;
+        }
+        continue;
+      }
+      result = instantiateForGoal(withReceiver, goalType);
+      if (result != null) {
+        return result;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Instantiate the given operation so that its output type is assignable to the given type, as
+   * {@link #instantiate(TypedClassOperation, Type)} does, but treating the type parameters of the
+   * declaring class of {@code operation} as fixed while matching the goal type.
+   *
+   * @param operation a generic operation
+   * @param goalType a type
+   * @return an instantiated version of {@code operation} whose output type is assignable to {@code
+   *     goalType}, or null if none was found
+   */
+  private @Nullable TypedClassOperation instantiateForGoal(
+      TypedClassOperation operation, Type goalType) {
     Type outputType = operation.getOutputType();
     // The instantiated operation, or null if none was found.
     TypedClassOperation result;
+    // True if the output type is matched against the goal type, to choose the substitution.
+    boolean matchGoal = false;
+    // The substitution that makes the output type of the operation equal to the goal type, or null
+    // if there is none.
+    Substitution substitution = null;
     if (goalType instanceof InstantiatedType
         && outputType instanceof ParameterizedType
         && ((ParameterizedType) outputType)
             .getGenericClassType()
             .equals(((InstantiatedType) goalType).getGenericClassType())) {
+      matchGoal = true;
       InstantiatedType goalInstantiatedType = (InstantiatedType) goalType;
-      // The substitution that makes the output type of the operation equal to the goal type.  The
-      // output type of a constructor is a generic class type, such as Box<T>.
-      Substitution substitution =
-          matchingSubstitution((ParameterizedType) outputType, goalInstantiatedType);
+      // The output type of a constructor is a generic class type, such as Box<T>.
+      substitution = matchingSubstitution((ParameterizedType) outputType, goalInstantiatedType);
       if (substitution != null
           && operation.getDeclaringType().equals(goalInstantiatedType.getGenericClassType())) {
         // A static method does not use the type parameters of its class, such as T in Box<T>.
@@ -247,6 +312,51 @@ public class TypeInstantiator {
                 ? null
                 : substitution.extend(classSubstitution);
       }
+    } else if (goalType instanceof NonParameterizedType
+        && goalType.isParameterized()
+        && outputType instanceof ClassOrInterfaceType
+        && outputType.isGeneric()
+        && outputType.runtimeClassIs(goalType.getRuntimeClass())) {
+      // A member class that declares no type parameters, of a parameterized type, such as
+      // Outer<String>.Inner.  Its type arguments are those of its enclosing types, so an output
+      // type such as Outer<X>.Inner is not assignable to it until X is chosen.
+      matchGoal = true;
+      substitution =
+          matchingMemberSubstitution(
+              (ClassOrInterfaceType) outputType, (NonParameterizedType) goalType);
+      ClassOrInterfaceType enclosingGoalType = ((NonParameterizedType) goalType).getEnclosingType();
+      if (substitution != null
+          && operation.isStatic()
+          && enclosingGoalType instanceof InstantiatedType
+          && operation
+              .getDeclaringType()
+              .equals(((InstantiatedType) enclosingGoalType).getGenericClassType())) {
+        // As above, a static method, such as `static <X> Outer<X>.Inner make(X)` in Outer<T>, does
+        // not use the type parameters of its class.  Instantiate them as in the enclosing type of
+        // the goal type, so that no existing instantiation of the declaring type is needed.  An
+        // instance method still needs a receiver, so its declaring type is selected as usual.
+        Substitution classSubstitution =
+            ((InstantiatedType) enclosingGoalType).getTypeSubstitution();
+        if (classSubstitution != null && substitution.isConsistentWith(classSubstitution)) {
+          substitution = substitution.extend(classSubstitution);
+        }
+      }
+    }
+    if (matchGoal && substitution == null && goalType.isAssignableFrom(outputType)) {
+      // No substitution makes the output type equal to the goal type, as for the output type
+      // Outer<X>.Inner and the goal type Outer<?>.Inner.  An ordinary instantiation, such as
+      // Outer<Object>.Inner, can still be assignable to the goal type; the check below ensures it.
+      matchGoal = false;
+    }
+    if (matchGoal
+        && substitution == null
+        && goalType instanceof ClassOrInterfaceType
+        && ((ClassOrInterfaceType) goalType).hasWildcard()) {
+      // No substitution makes the output type equal to a goal type with a wildcard, such as
+      // Outer<? extends Number>.Inner for Outer<X>.Inner, but an instantiation, such as by
+      // X := Integer, can make it assignable.  The check below tests assignability.
+      result = instantiate(operation);
+    } else if (matchGoal) {
       // This check is partial when the bound of a type variable that the substitution maps
       // mentions a type variable that it does not map, such as U in `<T extends Comparable<U>, U>`.
       // Instantiating the substituted operation checks such a bound again, once it chooses U.
@@ -299,6 +409,27 @@ public class TypeInstantiator {
     } else {
       return null;
     }
+    if (substitution == null || !pattern.substitute(substitution).equals(instance)) {
+      return null;
+    }
+    return substitution;
+  }
+
+  /**
+   * Returns the substitution that, applied to the given member class type, yields the given member
+   * class type, whose type arguments come from its enclosing types. For example, for {@code
+   * Outer<X>.Inner} and {@code Outer<String>.Inner}, returns the substitution that maps {@code X}
+   * to {@code String}.
+   *
+   * @param pattern a class type that can contain type variables, such as {@code Outer<X>.Inner}
+   * @param instance a member class that declares no type parameters, of a parameterized type, such
+   *     as {@code Outer<String>.Inner}, of the same class as {@code pattern}
+   * @return the substitution {@code s} such that {@code pattern.substitute(s)} equals {@code
+   *     instance}, or null if there is no such substitution
+   */
+  private static @Nullable Substitution matchingMemberSubstitution(
+      ClassOrInterfaceType pattern, NonParameterizedType instance) {
+    Substitution substitution = instance.getInstantiatingSubstitution(pattern);
     if (substitution == null || !pattern.substitute(substitution).equals(instance)) {
       return null;
     }
@@ -515,8 +646,11 @@ public class TypeInstantiator {
     Map<ReferenceType, Substitution> matches = new LinkedHashMap<>();
     for (Type inputType : inputTypes) {
       // An instantiation of a member class of a generic class, such as Outer<String>.Inner, need
-      // not be parameterized.
+      // not be parameterized.  For a nested class, isInstantiationOf can be true for a raw type,
+      // such as Holder.Box for Holder.Box<T>, but a raw type yields no substitution for the type
+      // variables.
       if (inputType.isClassOrInterfaceType()
+          && !inputType.isRawtype()
           && ((ReferenceType) inputType).isInstantiationOf(patternType)) {
         // isInstantiationOf checks each type argument separately, so it accepts
         // Map<String, Integer> for Map<X, X>, which has no instantiating substitution.
@@ -697,17 +831,21 @@ public class TypeInstantiator {
    * of the capture variables of the wildcards against the type chosen for {@code T} ensures that
    * the types chosen for the wildcards are consistent with one another.
    *
-   * <p>If an attempt fails, and step 1 chose an input type for some parameter type while other
-   * input types that it had not rejected remained, this makes another attempt, up to {@link
-   * #MAX_INSTANTIATION_ATTEMPTS} attempts in all. Otherwise, another attempt would make the same
-   * choices and fail the same way, so this returns null.
+   * <p>If an attempt fails, this makes another attempt, up to {@link #MAX_INSTANTIATION_ATTEMPTS}
+   * attempts in all, if step 1 chose an input type for some parameter type while other input types
+   * that it had not rejected remained, or if the search in step 2 was not exhaustive because there
+   * were more than {@link #MAX_CHECKED_SUBSTITUTIONS} combinations of candidate types. Otherwise,
+   * another attempt would make the same choices, or search the same combinations exhaustively, and
+   * fail the same way, so this returns null.
    *
    * <p>Because the result extends {@code fixed}, the bounds of the type variables that {@code
    * fixed} maps are checked too, once the type variables in them are instantiated. For example,
    * suppose that {@code fixed} maps {@code T} to {@code String} in {@code <T extends Comparable<U>,
    * U> Box<T> make(List<U>)}, and {@code operation} is {@code Box<String> make(List<U>)}. Then the
    * result does not map {@code U} to {@code Integer}, because {@code String} is not a {@code
-   * Comparable<Integer>}.
+   * Comparable<Integer>}. Likewise, for {@code <X, Y extends X> Outer<Y>.Inner make(X)}, if {@code
+   * fixed} maps {@code Y} to {@code String}, then the type chosen for {@code X} must be a supertype
+   * of {@code String}.
    *
    * @param operation an operation, after capture conversion
    * @param uncaptured the operation before capture conversion
@@ -733,7 +871,8 @@ public class TypeInstantiator {
       List<TypeVariable> namedTypeParameters = new ArrayList<>();
       Substitution substitution = fixed;
       // True if an input type was chosen for some parameter type while other unrejected input types
-      // remained, so that another attempt could choose differently.
+      // remained, or if the search in step 2 was not exhaustive, so that another attempt could
+      // choose differently.
       boolean choseAmongSeveral = false;
       // True if each parameterized parameter type matched an input type.  If false, this attempt
       // fails without instantiating the remaining type variables.
@@ -848,6 +987,9 @@ public class TypeInstantiator {
             if (result != null && satisfiesBounds(result)) {
               return result;
             }
+            // A search that checks only some of the combinations of candidate types tries them in
+            // random order, so another attempt can find a combination that this one did not.
+            choseAmongSeveral |= combinationCount(candidatesByVariable) > MAX_CHECKED_SUBSTITUTIONS;
             if (Log.isLoggingOn()) {
               failure = "no extension of " + substitution + " satisfies the bounds";
             }
@@ -922,8 +1064,8 @@ public class TypeInstantiator {
    * <p>Let {@code X} be one of the given type variables. A type variable that {@code substitution}
    * instantiates is <i>constrained by</i> {@code X} if its bounds mention {@code X} and no other
    * type variable that {@code substitution} does not instantiate; see {@link
-   * #variablesWithBoundsMentioning(Substitution, boolean)}. The map's value for {@code X} contains
-   * each type that satisfies both of these conditions:
+   * #constrainedVariables(Substitution)}. The map's value for {@code X} contains each type that
+   * satisfies both of these conditions:
    *
    * <ul>
    *   <li>The type is one of the {@link #candidateTypes(TypeVariable)} of {@code X}; or it is one
@@ -931,12 +1073,13 @@ public class TypeInstantiator {
    *       {@code X} (such a type need not be an input type: it can be a type argument of one), and
    *       that is a public type if {@code X} is in {@code namedVariables}; or it is the non-generic
    *       type that {@code substitution} gives to a type variable whose bounds mention {@code X},
-   *       possibly among other uninstantiated type variables, or a supertype of that type, or a
-   *       non-generic type argument, possibly nested, of that type or of a supertype of it; see
-   *       {@link #relatedTypes(ReferenceType, boolean)}; or, if {@code X} is the upper bound of
-   *       that type variable, a non-generic supertype of that type, such as {@code Object[]} for
-   *       {@code String[]}; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for
-   *       {@code X} that the type of that type variable implies through its bounds; see {@link
+   *       possibly among other uninstantiated type variables (see {@link
+   *       #boundingVariables(Substitution)}), or a supertype of that type, or a non-generic type
+   *       argument, possibly nested, of that type or of a supertype of it; see {@link
+   *       #relatedTypes(ReferenceType, boolean)}; or, if {@code X} is the upper bound of that type
+   *       variable, a non-generic supertype of that type, such as {@code Object[]} for {@code
+   *       String[]}; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for {@code
+   *       X} that the type of that type variable implies through its bounds; see {@link
    *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. If {@code X} is in {@code
    *       namedVariables}, such a type must be an input type or a public type. A supertype or type
    *       argument through which it is reached need not be, because a generated test names only the
@@ -962,10 +1105,8 @@ public class TypeInstantiator {
       List<TypeVariable> parameters,
       Substitution substitution,
       Collection<TypeVariable> namedVariables) {
-    Map<TypeVariable, List<TypeVariable>> constrainedVariables =
-        variablesWithBoundsMentioning(substitution, true);
-    Map<TypeVariable, List<TypeVariable>> mentioningVariables =
-        variablesWithBoundsMentioning(substitution, false);
+    Map<TypeVariable, List<TypeVariable>> boundingVariables = boundingVariables(substitution);
+    Map<TypeVariable, List<TypeVariable>> constrainedVariables = constrainedVariables(substitution);
     List<ReferenceType> inferredTypes = inferredTypes(substitution);
     Map<TypeVariable, List<ReferenceType>> result = new LinkedHashMap<>();
     for (TypeVariable parameter : parameters) {
@@ -995,17 +1136,27 @@ public class TypeInstantiator {
       // consume(List<V>)`, if V is instantiated to Node, which extends HashMap<Key, Node>, then
       // Key is a candidate for K.  Likewise, for `<K, S extends Iterable<K>>`, if S is
       // instantiated to Iterable<String> or to a class that implements Iterable<String>, then
-      // String is a candidate for K.  This holds even if the bound mentions other uninstantiated
-      // type variables:  for `<K, V, M extends Map<K, V>>`, if M is instantiated to
-      // Map<String, Integer>, then String and Integer are candidates for both K and V.  As for an
-      // inferred type, if the generated test names the type of `parameter`, then a type that the
-      // test might not be able to name is not a candidate.  Otherwise, it is a candidate:  in the
-      // example above, if Key is a private class, then Key is still a candidate for K.
+      // String is a candidate for K.  This holds also for a bound that mentions several
+      // uninstantiated type variables:  for `<K, V, M extends Map<K, V>> void
+      // consume(Collection<M>)`, if M is instantiated to HashMap<String, Integer>, then String is a
+      // candidate for K and Integer for V.  As for an inferred type, if the generated test names
+      // the type of `parameter`, then a type that the test might not be able to name is not a
+      // candidate.  Otherwise, it is a candidate:  in the example above, if Key is a private class,
+      // then Key is still a candidate for K.
       for (TypeVariable variable :
-          mentioningVariables.getOrDefault(parameter, Collections.emptyList())) {
+          boundingVariables.getOrDefault(parameter, Collections.emptyList())) {
         ReferenceType type = substitution.get(variable);
         if (type != null && !type.isGeneric()) {
-          for (ReferenceType related : relatedTypes(type, named)) {
+          Collection<ReferenceType> relatedTypes = relatedTypes(type, named);
+          if (!constrained.contains(variable)) {
+            // The bounds of `variable` mention other uninstantiated type variables besides
+            // `parameter`, so they cannot be checked until all of those type variables are chosen;
+            // selectSubstitutionSatisfyingBounds checks the complete combinations.  Each related
+            // type must still satisfy the bounds of `parameter` itself, as candidateTypes
+            // checks, so that types that cannot be chosen do not enlarge the combinations.
+            relatedTypes = candidateTypes(parameter, relatedTypes);
+          }
+          for (ReferenceType related : relatedTypes) {
             if (!named || isNameable(related)) {
               addCandidate(related, candidates);
             }
@@ -1032,10 +1183,10 @@ public class TypeInstantiator {
           }
         }
       }
+      // The bounds of a type variable that mention `parameter` and no other uninstantiated type
+      // variable can be checked now.  Bounds that mention several are checked once all of them are
+      // instantiated, by selectSubstitutionSatisfyingBounds.
       if (!constrained.isEmpty()) {
-        // The bounds of the constrained type variables mention no other uninstantiated type
-        // variable, so they can be checked now.  Other bounds are checked when the substitution is
-        // completed.
         candidates.removeIf(
             candidate ->
                 !satisfiesBounds(
@@ -1058,9 +1209,12 @@ public class TypeInstantiator {
    * because the input types contain {@code List<Integer>}, then {@code T} can be {@code Integer}
    * even if {@code Integer} is not an input type.
    *
+   * <p>The result does not contain the null type, which has no values other than null, or an array
+   * type whose element type is the null type, which has no runtime class for creating an array.
+   *
    * @param substitution a substitution
-   * @return the non-generic types in the range of {@code substitution}, other than the null type,
-   *     that are not input types
+   * @return the non-generic types in the range of {@code substitution}, other than the null type
+   *     and arrays of it, that are not input types
    */
   private List<ReferenceType> inferredTypes(Substitution substitution) {
     Set<ReferenceType> result = new LinkedHashSet<>();
@@ -1068,12 +1222,24 @@ public class TypeInstantiator {
       ReferenceType type = substitution.get(variable);
       if (type != null
           && !type.isGeneric()
-          && !type.equals(JavaTypes.NULL_TYPE)
+          && !isNullTypeOrArrayOfNullType(type)
           && !inputTypes.contains(type)) {
         result.add(type);
       }
     }
     return new ArrayList<>(result);
+  }
+
+  /**
+   * Returns true if the given type is the null type or an array type whose element type is the null
+   * type.
+   *
+   * @param type a type
+   * @return true if {@code type} is the null type or an array of it
+   */
+  private static boolean isNullTypeOrArrayOfNullType(ReferenceType type) {
+    Type elementType = type.isArray() ? ((ArrayType) type).getElementType() : type;
+    return elementType.equals(JavaTypes.NULL_TYPE);
   }
 
   /**
@@ -1185,6 +1351,17 @@ public class TypeInstantiator {
       return null;
     }
     ReferenceType boundType = ((ReferenceBound) bound).getBoundType();
+    if (boundType instanceof NonParameterizedType && boundType.isGeneric()) {
+      // A member class that declares no type parameters, of a generic type, such as
+      // Outer<U>.Inner.  Its type arguments are those of its enclosing types, so the enclosing type
+      // of the supertype of `type` that is of the bound's class determines `parameter`.
+      Substitution matching = type.getInstantiatingSubstitution(boundType);
+      if (matching == null) {
+        return null;
+      }
+      ReferenceType witness = matching.get(parameter);
+      return witness == null || witness.isGeneric() ? null : witness;
+    }
     if (!(boundType instanceof InstantiatedType) || !boundType.isGeneric()) {
       return null;
     }
@@ -1313,16 +1490,17 @@ public class TypeInstantiator {
         }
       }
     } else if (type.isArray()) {
-      result.add(JavaTypes.CLONEABLE_TYPE);
-      result.add(JavaTypes.SERIALIZABLE_TYPE);
+      // Arrays are covariant:  the arrays of the supertypes of a reference component type, such as
+      // Object[] for String[], are supertypes too.
       Type componentType = ((ArrayType) type).getComponentType();
       if (componentType.isReferenceType()) {
-        // Arrays are covariant:  if A is a subtype of B, then A[] is a subtype of B[].
         for (ReferenceType componentSupertype :
             nonGenericSupertypes((ReferenceType) componentType)) {
           result.add(ArrayType.ofComponentType(componentSupertype));
         }
       }
+      result.add(JavaTypes.CLONEABLE_TYPE);
+      result.add(JavaTypes.SERIALIZABLE_TYPE);
     }
     if (!type.isObject() && !result.contains(JavaTypes.OBJECT_TYPE)) {
       result.add(JavaTypes.OBJECT_TYPE);
@@ -1446,31 +1624,69 @@ public class TypeInstantiator {
 
   /**
    * Returns a map from each uninstantiated type variable {@code X} to the type variables that the
-   * given substitution instantiates and whose bounds mention {@code X}. If {@code onlyX} is true,
-   * the map's values contain only the type variables whose bounds mention no other uninstantiated
-   * type variable; once {@code X} is instantiated, the bounds of those type variables can be
+   * given substitution instantiates and whose bounds mention {@code X} and no other uninstantiated
+   * type variable. Once {@code X} is instantiated, the bounds of those type variables can be
    * checked. For example, if {@code substitution} instantiates the capture of {@code ? extends K}
    * but not {@code K}, then the value for {@code K} contains the capture variable.
    *
    * @param substitution a substitution
-   * @param onlyX true if the result should omit each type variable whose bounds mention more than
-   *     one uninstantiated type variable
    * @return a map from each uninstantiated type variable to the instantiated type variables whose
-   *     bounds mention it (and, if {@code onlyX} is true, no other uninstantiated type variable)
+   *     bounds mention it and no other uninstantiated type variable
    */
-  private static Map<TypeVariable, List<TypeVariable>> variablesWithBoundsMentioning(
-      Substitution substitution, boolean onlyX) {
-    Set<TypeVariable> instantiated = new LinkedHashSet<>(substitution.keySet());
+  private static Map<TypeVariable, List<TypeVariable>> constrainedVariables(
+      Substitution substitution) {
     Map<TypeVariable, List<TypeVariable>> result = new HashMap<>();
+    for (Map.Entry<TypeVariable, Set<TypeVariable>> entry :
+        uninstantiatedBoundVariables(substitution).entrySet()) {
+      Set<TypeVariable> boundVariables = entry.getValue();
+      if (boundVariables.size() == 1) {
+        TypeVariable boundVariable = boundVariables.iterator().next();
+        result.computeIfAbsent(boundVariable, k -> new ArrayList<>()).add(entry.getKey());
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns a map from each uninstantiated type variable {@code X} to the type variables that the
+   * given substitution instantiates and whose bounds mention {@code X}, possibly along with other
+   * uninstantiated type variables. For example, for {@code <K, V, M extends Map<K, V>>}, if {@code
+   * substitution} instantiates {@code M} but not {@code K} or {@code V}, then the values for both
+   * {@code K} and {@code V} contain {@code M}. Each value of {@link
+   * #constrainedVariables(Substitution)} is a subset of the corresponding value of this map.
+   *
+   * @param substitution a substitution
+   * @return a map from each uninstantiated type variable to the instantiated type variables whose
+   *     bounds mention it
+   */
+  private static Map<TypeVariable, List<TypeVariable>> boundingVariables(
+      Substitution substitution) {
+    Map<TypeVariable, List<TypeVariable>> result = new HashMap<>();
+    for (Map.Entry<TypeVariable, Set<TypeVariable>> entry :
+        uninstantiatedBoundVariables(substitution).entrySet()) {
+      for (TypeVariable boundVariable : entry.getValue()) {
+        result.computeIfAbsent(boundVariable, k -> new ArrayList<>()).add(entry.getKey());
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns a map from each type variable that the given substitution instantiates to the
+   * uninstantiated type variables in its bounds.
+   *
+   * @param substitution a substitution
+   * @return a map, whose keys are in the order of {@code substitution.keySet()}, from each
+   *     instantiated type variable to the uninstantiated type variables in its bounds
+   */
+  private static Map<TypeVariable, Set<TypeVariable>> uninstantiatedBoundVariables(
+      Substitution substitution) {
+    Set<TypeVariable> instantiated = new LinkedHashSet<>(substitution.keySet());
+    Map<TypeVariable, Set<TypeVariable>> result = new LinkedHashMap<>();
     for (TypeVariable variable : instantiated) {
-      // The uninstantiated type variables in the bounds of `variable`.
       Set<TypeVariable> variablesInBounds = new LinkedHashSet<>(variablesInBounds(variable));
       variablesInBounds.removeAll(instantiated);
-      if (!onlyX || variablesInBounds.size() == 1) {
-        for (TypeVariable variableInBounds : variablesInBounds) {
-          result.computeIfAbsent(variableInBounds, k -> new ArrayList<>()).add(variable);
-        }
-      }
+      result.put(variable, variablesInBounds);
     }
     return result;
   }
@@ -1954,8 +2170,8 @@ public class TypeInstantiator {
   }
 
   /**
-   * Returns the given types that potentially satisfy the bounds on the given type variable, as in
-   * {@link #candidateTypes(TypeVariable)}.
+   * Returns the elements of the given types that are within the bounds of the given type variable,
+   * as in {@link #candidateTypes(TypeVariable)}.
    *
    * @param parameter a type variable
    * @param types the types to choose from
