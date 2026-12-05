@@ -638,7 +638,7 @@ public class InstantiatedType extends ParameterizedType {
         // The enclosing type is part of the parameterization:  for example,
         // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Number>.Inner<Integer>`.
         if (!this.enclosingTypeIsSubtypeOf(otherInstantiatedType)) {
-          return otherInstantiatedType.isGenericForm();
+          return false;
         }
         if (this.typeArgumentsAreContainedBy(otherInstantiatedType)) {
           return true;
@@ -729,9 +729,10 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
-   * Returns true if each type argument of the given type contains the corresponding type argument
-   * of this type, including the type arguments of the enclosing types of member classes, if both
-   * are recorded. The given type must be an instantiation of the same generic class as this type.
+   * Returns true if each type argument of {@code otherType} contains the corresponding type
+   * argument of this type, including the type arguments of the enclosing types of member classes,
+   * if both are recorded. {@code otherType} must be an instantiation of the same generic class as
+   * this type.
    *
    * @param otherType an instantiation of the same generic class as this type
    * @return true if each type argument of {@code otherType} contains that of this type
