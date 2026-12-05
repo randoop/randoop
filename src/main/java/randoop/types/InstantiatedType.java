@@ -336,13 +336,19 @@ public class InstantiatedType extends ParameterizedType {
     return otherType.isRawtype() && otherType.runtimeClassIs(this.getRuntimeClass());
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Compares each type argument with the reflection object for the corresponding type parameter
+   * of the class, so this method does not create the type parameters or compute their bounds. So,
+   * {@link #equals(Object)} and {@link #hashCode()}, which call this method on an enclosing type,
+   * can run while those bounds are being computed, as for {@code Outer<String>.Inner<Integer>} in
+   * {@code class Outer<T extends Comparable<Outer<String>.Inner<Integer>>>}. Like {@link
+   * ExplicitTypeVariable#equals(Object)}, this method treats a copy of a type parameter whose
+   * bounds differ as the type parameter.
+   */
   @Override
   public boolean isGenericForm() {
-    // Compare to the reflective type parameters of the class, rather than to
-    // genericType.getTypeArguments(), which computes the bounds of the type parameters.  This
-    // method can be called while those bounds are being computed, as for `Outer<?>.Inner` in
-    // `class Outer<T extends Comparable<Outer<?>.Inner>>`, and computing them would recurse
-    // infinitely.
     java.lang.reflect.TypeVariable<?>[] typeParameters = getRuntimeClass().getTypeParameters();
     if (argumentList.size() != typeParameters.length) {
       return false;
