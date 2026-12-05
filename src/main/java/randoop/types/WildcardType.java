@@ -154,8 +154,7 @@ class WildcardType extends ParameterType {
   }
 
   /**
-   * Returns the ordering name of the given wildcard bound, as {@link Type#getOrderingName()} does
-   * for a type.
+   * Returns the ordering name of {@code bound}, as {@link Type#getOrderingName()} does for a type.
    *
    * @param bound a wildcard bound
    * @return the ordering name of the bound
@@ -194,7 +193,7 @@ class WildcardType extends ParameterType {
   }
 
   /**
-   * Returns true if this wildcard contains the given wildcard, as defined in <a
+   * Returns true if this wildcard contains {@code otherType}, as defined in <a
    * href="https://docs.oracle.com/javase/specs/jls/se17/html/jls-4.html#jls-4.5.1">JLS section
    * 4.5.1</a>:
    *
@@ -249,7 +248,7 @@ class WildcardType extends ParameterType {
   }
 
   /**
-   * Returns true if this wildcard contains the given type, as defined in <a
+   * Returns true if this wildcard contains {@code type}, as defined in <a
    * href="https://docs.oracle.com/javase/specs/jls/se17/html/jls-4.html#jls-4.5.1">JLS section
    * 4.5.1</a>: {@code ? extends T} contains the subtypes of {@code T}, and {@code ? super T}
    * contains the supertypes of {@code T}.
