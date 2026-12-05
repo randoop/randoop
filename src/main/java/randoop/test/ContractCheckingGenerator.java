@@ -11,6 +11,7 @@ import randoop.NotExecuted;
 import randoop.condition.RandoopSpecificationError;
 import randoop.contract.ObjectContract;
 import randoop.main.ExceptionBehaviorClassifier;
+import randoop.main.RandoopBug;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.ReferenceValue;
 import randoop.types.ClassOrInterfaceType;
@@ -199,7 +200,7 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
     while (i < inputTypes.size()) {
       Type inputType = inputTypes.get(i);
       ReferenceType valueType = valueTuple.get(i).getType();
-      if (inputType.isGeneric()) { // check substitutions
+      if (inputType instanceof GenericClassType) { // check substitutions
         if (valueType instanceof ClassOrInterfaceType) {
           ClassOrInterfaceType classType = (ClassOrInterfaceType) valueType;
           InstantiatedType superType =
@@ -207,10 +208,16 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
           if (superType == null) {
             return false;
           }
+          // If a type argument of the supertype, or of an enclosing type, is a wildcard, then as
+          // when passing such a value to a generic method, apply capture conversion so that the
+          // type parameters are bound to capture variables.  Otherwise, applyCaptureConversion
+          // returns its receiver.
+          superType = superType.applyCaptureConversion();
           Substitution subst = superType.getTypeSubstitution();
           if (subst == null) {
-            // A type argument of the supertype, or of an enclosing type, is a wildcard.
-            return false;
+            // Capture conversion replaces every wildcard type argument of superType and of its
+            // enclosing types, so getTypeSubstitution() does not return null.
+            throw new RandoopBug("No type substitution for captured type " + superType);
           }
           if (!substitution.isConsistentWith(subst)) {
             return false;
@@ -219,6 +226,25 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
         } else { // have generic input type, and non-class value
           return false;
         }
+      } else if (inputType.isGeneric()) {
+        // The input type is generic but is not a generic class.  An example is Outer<T>.Inner, a
+        // non-generic member class of a generic class, which is the receiver type of a
+        // CheckRepContract for a method of Inner.  A value of type Outer<String>.Inner matches it,
+        // binding T to String.  As in the GenericClassType case, a value of a raw type does not
+        // match, nor does a value whose type has a wildcard, such as Outer<?>.Inner.  Randoop
+        // represents the raw type Outer.Inner as the generic type Outer<T>.Inner, which this test
+        // rejects.  A wildcard is not a type variable, so a value of type Outer<?>.Inner or
+        // Outer<List<?>>.Inner passes this test.  For the former, getInstantiatingSubstitution
+        // returns null because a type argument of Outer is a wildcard.  The latter matches,
+        // binding T to List<?>.
+        if (valueType.isGeneric()) {
+          return false;
+        }
+        Substitution subst = valueType.getInstantiatingSubstitution((ReferenceType) inputType);
+        if (subst == null || !substitution.isConsistentWith(subst)) {
+          return false;
+        }
+        substitution = substitution.extend(subst);
       } else if (!inputType.isAssignableFrom(valueType)) {
         return false;
       }
