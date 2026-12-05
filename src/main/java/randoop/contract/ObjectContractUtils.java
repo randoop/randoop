@@ -51,35 +51,28 @@ public final class ObjectContractUtils {
    * Returns the receivers of compareTo in contract code that calls compareTo on {@code vars}, such
    * as {@code x0.compareTo(x1)}, as expressions in terms of the dummy variable names "x0", "x1",
    * and so on, which stand for the elements of {@code vars}. Element i of the result is the
-   * receiver for "xi". The caller replaces each dummy name by the name of the corresponding
-   * variable, as {@link #localizeContractCode} does.
+   * receiver for "xi".
    *
-   * <p>Each element of the result is the dummy name, unless the code {@code xi.compareTo(xj)} might
-   * not compile for some variable among {@code vars}; then each element is a cast of the dummy name
-   * to the raw type, as in {@code ((java.lang.Comparable) x0)}, as {@link
-   * CompareToReflexive#evaluate(Object...)} does. The cast leads to an unchecked warning, so this
-   * method returns casts only if some variable among {@code vars} needs one:
+   * <p>Each element of the result is usually the dummy name. Each element is a cast of the dummy
+   * name to the raw type, as in {@code ((java.lang.Comparable) x0)}, if some variable among {@code
+   * vars} needs a cast. A variable needs a cast if either of the following holds:
    *
    * <ul>
-   *   <li>A variable needs a cast if a type argument of its declared type, or of an enclosing type,
-   *       is a wildcard, as in {@code Comparable<?>}. For such a type, {@code x0.compareTo(x0)}
-   *       usually does not compile, because the parameter of compareTo has a capture type. Not
-   *       every such type needs the cast: for {@code Foo<?>}, where {@code Foo<T>} implements
-   *       {@code Comparable<Object>}, {@code x0.compareTo(x0)} compiles.
-   *   <li>A variable needs a cast if its declared type does not implement {@code Comparable}. That
-   *       happens if the variable is an alias, such as a variable of type {@code Object}, of a
-   *       value on which the contract was checked: the contract code uses the first variable that
-   *       holds the value (see {@link ObjectContract#checkContract}), which need not be the one
-   *       whose type matched the contract's input type.
+   *   <li>A type argument of its declared type, or of an enclosing type, is a wildcard, as in
+   *       {@code Comparable<?>}. For such a type, {@code x0.compareTo(x0)} usually does not
+   *       compile. Not every such type needs the cast: for {@code Foo<?>}, where {@code Foo<T>}
+   *       implements {@code Comparable<Object>}, {@code x0.compareTo(x0)} compiles.
+   *   <li>Its declared type does not implement {@code Comparable}. That happens if the variable is
+   *       an alias, such as a variable of type {@code Object}, of a value on which the contract was
+   *       checked. (The contract code uses the first variable that holds the value (see {@link
+   *       ObjectContract#checkContract}), which need not be the one whose type matched the
+   *       contract's input type.)
    * </ul>
    *
    * <p>If any variable needs a cast, then every receiver gets one, because the compareTo method of
    * a receiver that needs no cast need not accept an argument whose declared type needs one. For
    * example, if {@code x0} has type {@code C}, which implements {@code Comparable<C>}, and {@code
    * x1} has type {@code Object}, then {@code x0.compareTo(x1)} does not compile.
-   *
-   * <p>This method qualifies the class name so that it does not refer to a class named Comparable
-   * in the package of the generated test.
    *
    * @param vars the variables on which the contract code calls compareTo, in the order of their
    *     dummy names
@@ -94,6 +87,8 @@ public final class ObjectContractUtils {
         break;
       }
     }
+    // Use fully qualified "java.lang.Comparable" in case the package of the generated test contains
+    // a class named Comparable.
     String[] result = new String[vars.length];
     for (int i = 0; i < vars.length; i++) {
       result[i] = needsCast ? "((java.lang.Comparable) x" + i + ")" : "x" + i;
