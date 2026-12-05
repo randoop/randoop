@@ -1372,10 +1372,10 @@ public class TypeInstantiator {
     Substitution matching = supertype.getInstantiatingSubstitution(pattern);
     ReferenceType witness = matching == null ? null : matching.get(parameter);
     if (witness == null) {
-      // getInstantiatingSubstitution does not match an array type with an array type whose
-      // component type is a type variable:  for the bound Comparable<U[]>, it does not match
-      // Comparable<String[]>.  The caller checks the bounds of the type variables, so a witness
-      // that does not satisfy them is rejected.
+      // getInstantiatingSubstitution checks the bounds of each type variable that it maps with only
+      // its own mappings, so it can reject a witness whose bounds mention other type variables.
+      // The caller checks the bounds of the type variables with the whole substitution, so a
+      // witness that does not satisfy them is rejected there.
       witness = structuralWitness(parameter, supertype, pattern);
     }
     return witness == null || witness.isGeneric() ? null : witness;
