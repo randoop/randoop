@@ -157,8 +157,20 @@ class LazyParameterBound extends ParameterBound {
       // arguments of its own, and GenericClassType.forClass rejects its raw type.  Convert it as
       // isUpperBound and isLowerBound do, and as any argument type that it is compared with is
       // converted:  ClassOrInterfaceType.forType preserves the owner type, such as Outer<String>,
-      // whose type arguments the substitution can change.
-      return TypeArgument.forType(ClassOrInterfaceType.forType(type).substitute(substitution));
+      // whose type arguments the substitution can change, as in Outer<K>.Inner.  The result is
+      // not equal to Outer<Integer>.Inner, and it is unchanged if the owner type has no type
+      // variable.
+      ClassOrInterfaceType memberType = ClassOrInterfaceType.forType(type).substitute(substitution);
+      if (memberType.isGenericForm() && hasDeclaredTypeParameters(memberType)) {
+        // The substitution leaves an owner type in declaration form, as in Outer<T>.Inner, but
+        // changes its representation.  Use the representation that ClassOrInterfaceType.forType
+        // gives the generic form, so that the result equals the type converted from reflection.
+        // Do not do so if a type argument of an owner type is a copy of the declared type
+        // parameter with different bounds, which the generic form would discard.
+        memberType =
+            ClassOrInterfaceType.forClass((Class<?>) ((ParameterizedType) type).getRawType());
+      }
+      return TypeArgument.forType(memberType);
     }
 
     if (type instanceof ParameterizedType) {
@@ -177,9 +189,10 @@ class LazyParameterBound extends ParameterBound {
           GenericClassType.forClass((Class<?>) parameterizedType.getRawType());
       InstantiatedType instantiatedType = new InstantiatedType(classType, argumentList);
       // As in ParameterizedType.forType, keep the owner type as written, as in Owner<String> for
-      // Owner<String>.Member<V>, with the substitution applied.  Keep it even if it is the generic
-      // form of its class, as in Owner<T>.Member<V>:  its type variables are type parameters of
-      // this type, and the substitution can change their bounds.
+      // Owner<String>.Member<V>, with the substitution applied.  Otherwise, the result would not
+      // equal the same type converted from reflection.  Keep it even if it is the generic form of
+      // its class (in declaration form), as in Owner<T>.Member<V>:  its type variables are type
+      // parameters of this type, and the substitution can change their bounds.
       java.lang.reflect.Type ownerType = getConvertedOwnerType(parameterizedType);
       if (ownerType != null) {
         TypeArgument ownerArgument = substitute(ownerType, substitution);
@@ -224,6 +237,39 @@ class LazyParameterBound extends ParameterBound {
     }
 
     return null;
+  }
+
+  /**
+   * Returns true if each type argument of the given type and of the types that enclose it as a
+   * member class is identical, as determined by {@link TypeVariable#isIdenticalTo(TypeVariable)},
+   * to the corresponding type parameter declared by its class. This is false if some type argument
+   * is a copy of the declared type parameter whose bounds differ from the declared bounds.
+   *
+   * @param type a type that is in generic form (see {@link ClassOrInterfaceType#isGenericForm()})
+   * @return true if the type arguments of {@code type} and of its enclosing types are the declared
+   *     type parameters, with their declared bounds
+   */
+  private static boolean hasDeclaredTypeParameters(ClassOrInterfaceType type) {
+    if (type instanceof InstantiatedType) {
+      List<TypeArgument> arguments = type.getTypeArguments();
+      List<TypeVariable> parameters =
+          ((InstantiatedType) type).getGenericClassType().directTypeParameters();
+      if (arguments.size() != parameters.size()) {
+        return false;
+      }
+      for (int i = 0; i < arguments.size(); i++) {
+        TypeArgument argument = arguments.get(i);
+        if (!(argument instanceof ReferenceArgument)) {
+          return false;
+        }
+        ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
+        if (!(argumentType instanceof TypeVariable)
+            || !((TypeVariable) argumentType).isIdenticalTo(parameters.get(i))) {
+          return false;
+        }
+      }
+    }
+    return !type.isMemberClass() || hasDeclaredTypeParameters(type.enclosingType);
   }
 
   /**
