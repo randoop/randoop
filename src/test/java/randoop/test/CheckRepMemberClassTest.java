@@ -146,10 +146,10 @@ public class CheckRepMemberClassTest {
 
   /**
    * Tests that {@link ContractCheckingGenerator#typesMatch} matches an instantiation of {@code
-   * Outer<T>.Inner}, for any type argument, including {@code List<?>}. Also tests that it does not match a value of type
-   * {@code Outer<String>}, nor a value of the raw type {@code Outer.Inner}, nor a value of type
-   * {@code Outer<?>.Inner}, which {@link ContractCheckingGenerator#typesMatch} also does not match
-   * for a generic class.
+   * Outer<T>.Inner}, for any type argument, including {@code List<?>}. Also tests that it does not
+   * match a value of type {@code Outer<String>}, nor a value of the raw type {@code Outer.Inner},
+   * nor a value of type {@code Outer<?>.Inner}, which {@link ContractCheckingGenerator#typesMatch}
+   * also does not match for a generic class.
    */
   @Test
   public void testTypesMatch() throws NoSuchMethodException, RandoopSpecificationError {
