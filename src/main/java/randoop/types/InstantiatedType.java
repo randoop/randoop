@@ -345,9 +345,8 @@ public class InstantiatedType extends ParameterizedType {
    * of the class, so this method does not create the type parameters or compute their bounds. So,
    * {@link ClassOrInterfaceType#setEnclosingType}, which calls this method on an enclosing type,
    * can run while those bounds are being computed, as for {@code Outer<?>.Inner} in {@code class
-   * Outer<T extends Comparable<Outer<?>.Inner>>}. Like {@link
-   * ExplicitTypeVariable#equals(Object)}, this method treats a copy of a type parameter whose
-   * bounds differ as the type parameter.
+   * Outer<T extends Comparable<Outer<?>.Inner>>}. Like {@link ExplicitTypeVariable#equals(Object)},
+   * this method treats a copy of a type parameter whose bounds differ as the type parameter.
    */
   @Override
   public boolean isGenericForm() {
@@ -660,7 +659,8 @@ public class InstantiatedType extends ParameterizedType {
     }
     // otherType has the same class as this type, so this type has an enclosing type, too.
     ClassOrInterfaceType thisEnclosingType = this.enclosingType;
-    assert thisEnclosingType != null : "@AssumeAssertion(nullness): otherType has an enclosing type";
+    assert thisEnclosingType != null
+        : "@AssumeAssertion(nullness): otherType has an enclosing type";
     return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
   }
 

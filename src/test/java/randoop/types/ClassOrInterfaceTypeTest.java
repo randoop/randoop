@@ -1348,10 +1348,9 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * {@code Outer<T>.GenericInner<String>} converted from reflection and {@code
-   * GenericInner<String>} constructed without an enclosing type are the same type: the
-   * constructor gives the second one the enclosing type {@code Outer<T>}. So the two are equal,
-   * behave the same, and compare as equal. Different concrete enclosing types still compare as
-   * different.
+   * GenericInner<String>} constructed without an enclosing type are the same type: the constructor
+   * gives the second one the enclosing type {@code Outer<T>}. So the two are equal, behave the
+   * same, and compare as equal. Different concrete enclosing types still compare as different.
    */
   @Test
   public void genericFormOwnerOrderingTest() throws NoSuchFieldException {
