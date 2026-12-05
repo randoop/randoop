@@ -86,6 +86,16 @@ public class CheckRepMemberClassTest {
     }
 
     /**
+     * Returns an inner object of an {@code Outer<List<?>>}. The wildcard is nested within a type
+     * argument, so {@code T} is {@code List<?>}.
+     *
+     * @return an inner object of an {@code Outer<List<?>>}
+     */
+    public static Outer<List<?>>.Inner nestedWildcardInner() {
+      return new Outer<List<?>>().new Inner();
+    }
+
+    /**
      * Returns an {@code Outer<String>}, which is not an inner object.
      *
      * @return an {@code Outer<String>}
@@ -136,7 +146,7 @@ public class CheckRepMemberClassTest {
 
   /**
    * Tests that {@link ContractCheckingGenerator#typesMatch} matches an instantiation of {@code
-   * Outer<T>.Inner}, for any type argument. Also tests that it does not match a value of type
+   * Outer<T>.Inner}, for any type argument, including {@code List<?>}. Also tests that it does not match a value of type
    * {@code Outer<String>}, nor a value of the raw type {@code Outer.Inner}, nor a value of type
    * {@code Outer<?>.Inner}, which {@link ContractCheckingGenerator#typesMatch} also does not match
    * for a generic class.
@@ -146,9 +156,16 @@ public class CheckRepMemberClassTest {
     TypeTuple inputTypes = innerContract().getInputTypes();
     assertTrue(inputTypes.get(0).isGeneric());
     List<ReferenceValue> values =
-        execute(sequence("stringInner", "integerInner", "outer", "rawInner", "wildcardInner"))
+        execute(
+                sequence(
+                    "stringInner",
+                    "integerInner",
+                    "outer",
+                    "rawInner",
+                    "wildcardInner",
+                    "nestedWildcardInner"))
             .getAllValues();
-    assertEquals(5, values.size());
+    assertEquals(6, values.size());
     assertTrue(
         ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(0))));
     assertTrue(
@@ -159,6 +176,8 @@ public class CheckRepMemberClassTest {
         ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(3))));
     assertFalse(
         ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(4))));
+    assertTrue(
+        ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(5))));
   }
 
   /**

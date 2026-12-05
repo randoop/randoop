@@ -225,7 +225,11 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
         // CheckRepContract for a method of Inner.  A value of type Outer<String>.Inner matches it,
         // binding T to String.  As in the GenericClassType case, a value of a raw type does not
         // match, nor does a value whose type has a wildcard, such as Outer<?>.Inner.  Randoop
-        // represents the raw type Outer.Inner as the generic type Outer<T>.Inner.
+        // represents the raw type Outer.Inner as the generic type Outer<T>.Inner, which this test
+        // rejects.  A wildcard is not a type variable, so a value of type Outer<?>.Inner or
+        // Outer<List<?>>.Inner passes this test.  For the former, getInstantiatingSubstitution
+        // returns null because a type argument of Outer is a wildcard.  The latter matches,
+        // binding T to List<?>.
         if (valueType.isGeneric()) {
           return false;
         }
