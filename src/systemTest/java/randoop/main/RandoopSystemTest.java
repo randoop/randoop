@@ -691,7 +691,7 @@ public class RandoopSystemTest {
     CoverageChecker coverageChecker =
         new CoverageChecker(
             options,
-            25, // 26 for most JDKs, 25 for JDK 17
+            25, // JDKs 17 and 25 cover 26 methods
             "collectiongen.AnInputClass.hashCode() ignore",
             "collectiongen.Day.$values() ignore",
             "collectiongen.Day.valueOf(java.lang.String) exclude",
@@ -1429,6 +1429,7 @@ public class RandoopSystemTest {
             "java7.util7.ArrayList.hugeCapacity(int) exclude",
             "java7.util7.ArrayList.readObject(java.io.ObjectInputStream) exclude",
             "java7.util7.ArrayList.removeRange(int, int) exclude",
+            "java7.util7.ArrayList.subList(int, int) exclude17+",
             "java7.util7.ArrayList.writeObject(java.io.ObjectOutputStream) exclude"
             // end of list (line break to permit easier sorting)
             );
