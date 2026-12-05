@@ -537,8 +537,10 @@ class EagerReferenceBound extends ReferenceBound {
       ClassOrInterfaceType type, ReferenceType boundType, Substitution subst) {
     Substitution bindings = type.getInstantiatingSubstitution(boundType);
     if (bindings == null) {
-      // isInstantiationOf found the bindings consistent, and they cannot be checked further.
-      return true;
+      // The caller has found that `type` instantiates `boundType`, but there are no bindings to
+      // check against `subst`.  Rather than accept bindings that might violate the bounds, reject
+      // the type.
+      return false;
     }
     Substitution context = subst;
     for (TypeVariable variable : bindings.keySet()) {
