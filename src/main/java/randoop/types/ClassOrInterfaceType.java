@@ -187,16 +187,23 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   /**
    * Sets the enclosing type of this type to {@code enclosingType}, but to the {@link
    * GenericClassType} of its class if {@code enclosingType} is an {@link InstantiatedType} that is
-   * the generic form of its class. An example is {@code Outer<T>}, whose type argument is the type
-   * parameter of {@code Outer}, as {@link ClassOrInterfaceType#forType} and substitution can
-   * create. The {@link GenericClassType} is the enclosing type that the constructors set, so that
-   * the generic form has a single representation.
+   * the generic form of its class, with the declared bounds. An example is {@code Outer<T>}, whose
+   * type argument is the type parameter of {@code Outer}, as {@link ClassOrInterfaceType#forType}
+   * and substitution can create. The {@link GenericClassType} is the enclosing type that the
+   * constructors set, so that the generic form has a single representation. {@link
+   * #isGenericForm()} treats a copy of a type parameter with other bounds as the type parameter,
+   * but such a copy distinguishes the type, so this method keeps an enclosing type that contains
+   * one, such as {@code Outer<Tcopy>} where {@code Tcopy} is a copy of {@code T} whose upper bound
+   * is {@code String}.
    *
    * @param enclosingType the enclosing type of this type, or null if this type is not nested
    */
   /*package*/ final void setEnclosingType(@Nullable ClassOrInterfaceType enclosingType) {
     if (enclosingType instanceof InstantiatedType && enclosingType.isGenericForm()) {
-      enclosingType = GenericClassType.forClass(enclosingType.getRuntimeClass());
+      GenericClassType genericForm = GenericClassType.forClass(enclosingType.getRuntimeClass());
+      if (TypeVariable.areIdentical(enclosingType, genericForm)) {
+        enclosingType = genericForm;
+      }
     }
     this.enclosingType = enclosingType;
   }
