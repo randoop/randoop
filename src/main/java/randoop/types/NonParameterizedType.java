@@ -19,7 +19,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   /** The runtime class of this simple type. */
   private final Class<?> runtimeType;
 
-  /** A cache of all NonParameterizedTypes that have been created. */
+  /**
+   * A cache of all NonParameterizedTypes that have been created. Accessed only while holding the
+   * lock on {@code ParameterizedType.class}; see {@link #forClass}.
+   */
   private static final Map<Class<?>, NonParameterizedType> cache = new HashMap<>();
 
   /**
@@ -28,18 +31,23 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * @param runtimeType the runtime class for the type
    * @return a NonParameterizedType for the argument
    */
+  @SuppressWarnings("LockOnNonEnclosingClassLiteral") // ParameterizedType.forClass's lock
   public static NonParameterizedType forClass(Class<?> runtimeType) {
     // This cannot be
     //   return cache.computeIfAbsent(runtimeType, NonParameterizedType::new);
     // because NonParameterizedType::new side-effects `cache`.  It does so by calling
     // ClassOrInterfaceType.forClass which may call back into NonParameterizedType.
 
-    NonParameterizedType cached = cache.get(runtimeType);
-    if (cached == null) {
-      cached = new NonParameterizedType(runtimeType);
-      cache.put(runtimeType, cached);
+    // This holds the lock of ParameterizedType.forClass, not a lock of its own, because each of
+    // the two methods can call the other while holding its lock:  two locks could deadlock.
+    synchronized (ParameterizedType.class) {
+      NonParameterizedType cached = cache.get(runtimeType);
+      if (cached == null) {
+        cached = new NonParameterizedType(runtimeType);
+        cache.put(runtimeType, cached);
+      }
+      return cached;
     }
-    return cached;
   }
 
   /**
@@ -161,28 +169,20 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (!TypeVariable.hasDistinguishingEnclosingType(this)) {
       return null;
     }
-    Substitution result = Substitution.EMPTY;
     // A type parameter can be mapped to a wildcard.  Substituting the wildcard directly would put
     // it where it does not belong, as in Holder<List<? extends Number>> for a class that implements
     // Holder<List<T>>, or would fail, as for one that implements Holder<T[]>; so
     // substituteEnclosing projects the supertype upward instead.
-    @Nullable ClassOrInterfaceType enclosing = enclosingType;
-    while (enclosing != null) {
-      if (enclosing instanceof InstantiatedType) {
-        List<TypeVariable> parameters =
-            CollectionsPlume.mapList(
-                TypeVariable::forType, enclosing.getRuntimeClass().getTypeParameters());
-        result = result.extend(parameters, ((InstantiatedType) enclosing).getReferenceArguments());
-      }
-      enclosing = enclosing.isMemberClass() ? enclosing.enclosingType : null;
-    }
+    Substitution result =
+        InstantiatedType.extendWithEnclosingArguments(Substitution.EMPTY, enclosingType);
     return result.isEmpty() ? null : result;
   }
 
   /**
-   * Applies the given substitution, if any, to a declared supertype of this type.
+   * Returns {@code supertype} with {@code substitution} applied, or {@code supertype} itself if
+   * {@code substitution} is null.
    *
-   * @param supertype a declared supertype of this type
+   * @param supertype a declared supertype of a member class
    * @param substitution the result of {@link #getEnclosingSubstitution()}
    * @return {@code supertype} with {@code substitution} applied as by {@link
    *     GenericClassType#substituteIntoSupertype}, or {@code supertype} itself if {@code

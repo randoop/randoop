@@ -321,12 +321,10 @@ public abstract class ParameterBound {
 
   /**
    * Returns true if this bound, after applying the substitution to it, is a lower bound on the type
-   * of the given bound. The substitution is not applied to the given bound, unless it is a {@link
-   * LazyParameterBound}, which stands for a reflection type whose type variables the substitution
-   * instantiates; see {@link #hasLowerBound}.
+   * of the given bound, after applying the substitution to it too; see {@link #hasLowerBound}.
    *
    * @param bound the other bound
-   * @param substitution the type substitution to apply to this bound
+   * @param substitution the type substitution to apply to both bounds
    * @return true iff this bound is a lower bound on the type of the given bound
    */
   /*package*/ boolean isLowerBound(ParameterBound bound, Substitution substitution) {
@@ -335,16 +333,15 @@ public abstract class ParameterBound {
 
   /**
    * Returns true if the given bound, after applying the substitution to it, is a lower bound on the
-   * type of this bound. The substitution is not applied to this bound, except by {@link
-   * LazyParameterBound#hasLowerBound}: a {@link LazyParameterBound} stands for a reflection type
-   * whose type variables the substitution instantiates, so it applies the substitution to itself
-   * before comparing. For example, with {@code X := String}, the lazy bound {@code
-   * GenericOuter<X>.NonGenericInner} has the lower bound {@code
-   * GenericOuter<String>.NonGenericInner}. {@code b.hasLowerBound(lowerBound, substitution)} is
-   * equivalent to {@code lowerBound.isLowerBound(b, substitution)}.
+   * type of this bound, after applying the substitution to this bound too, as {@link
+   * #isUpperBound(ParameterBound, Substitution)} applies it to both bounds. For example, with
+   * {@code E := String}, the bound {@code E[]} has the lower bound {@code String[]}, and with
+   * {@code X := String}, the bound {@code GenericOuter<X>.NonGenericInner} has the lower bound
+   * {@code GenericOuter<String>.NonGenericInner}. {@code b.hasLowerBound(lowerBound, substitution)}
+   * is equivalent to {@code lowerBound.isLowerBound(b, substitution)}.
    *
    * @param lowerBound the possible lower bound
-   * @param substitution the type substitution to apply to {@code lowerBound}
+   * @param substitution the type substitution to apply to both bounds
    * @return true if {@code lowerBound} is a lower bound on the type of this bound
    */
   abstract boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution);

@@ -240,18 +240,22 @@ public class ParameterBoundTest {
   }
 
   /**
-   * The substitution is applied to the possible lower bound, but not to the bound that it is
-   * compared with, even if that bound is an eager bound that contains a type variable.
+   * The substitution is applied both to the possible lower bound and to the bound that it is
+   * compared with, even if that bound is an eager bound that contains a type variable, as {@link
+   * ParameterBound#isUpperBound(ParameterBound, Substitution)} applies it to both bounds.
    */
   @Test
-  public void testLowerBoundDoesNotSubstituteTarget() {
+  public void testLowerBoundSubstitutesTarget() {
     TypeVariable e = GenericClassType.forClass(List.class).getTypeParameters().get(0);
     ParameterBound eArrayBound = new EagerReferenceBound(ArrayType.ofComponentType(e));
     ParameterBound stringArrayBound =
         new EagerReferenceBound(ArrayType.ofComponentType(JavaTypes.STRING_TYPE));
     Substitution substitution = new Substitution(e, JavaTypes.STRING_TYPE);
-    // E[] is not substituted when it is the bound compared with.
-    assertFalse(stringArrayBound.isLowerBound(eArrayBound, substitution));
+    // E[] becomes String[] when it is the bound compared with.
+    assertTrue(stringArrayBound.isLowerBound(eArrayBound, substitution));
+    assertFalse(
+        new EagerReferenceBound(ArrayType.ofComponentType(ReferenceType.forClass(Integer.class)))
+            .isLowerBound(eArrayBound, substitution));
     // E[] becomes String[] when it is the possible lower bound.
     assertTrue(eArrayBound.isLowerBound(stringArrayBound, substitution));
     assertTrue(stringArrayBound.isLowerBound(stringArrayBound, substitution));
@@ -1329,12 +1333,9 @@ public class ParameterBoundTest {
     for (ParameterBound memberBound : Arrays.asList(eagerBound, lazyBound)) {
       assertTrue(stringOuterBound.isUpperBound(memberBound, stringSubstitution));
       assertFalse(stringOuterBound.isUpperBound(memberBound, integerSubstitution));
+      assertTrue(stringOuterBound.isLowerBound(memberBound, stringSubstitution));
+      assertFalse(stringOuterBound.isLowerBound(memberBound, integerSubstitution));
     }
-    // isLowerBound applies the substitution to a lazy bound that it is compared with, but not to
-    // an eager one, whose type variables stand for themselves; see
-    // testLowerBoundDoesNotSubstituteTarget.
-    assertTrue(stringOuterBound.isLowerBound(lazyBound, stringSubstitution));
-    assertFalse(stringOuterBound.isLowerBound(lazyBound, integerSubstitution));
   }
 
   @Test

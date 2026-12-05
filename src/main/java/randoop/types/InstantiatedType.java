@@ -159,7 +159,7 @@ public class InstantiatedType extends ParameterizedType {
     // enclosing type, as the cached object from ClassOrInterfaceType.forClass does.  The type
     // parameters of the enclosing classes, which the bounds of the declared type parameters can
     // mention, map to the type arguments of the converted enclosing type.
-    List<TypeVariable> parameters = declaredTypeParameters(getRuntimeClass());
+    List<TypeVariable> parameters = genericType.directTypeParameters();
     Substitution substitution =
         extendWithEnclosingArguments(
             new Substitution(parameters, convertedTypeList), convertedEnclosingType);
@@ -206,8 +206,10 @@ public class InstantiatedType extends ParameterizedType {
    * Outer<String>.Middle<Integer>}, it maps the type parameter of {@code Middle} to {@code Integer}
    * and the type parameter of {@code Outer} to {@code String}.
    *
-   * <p>The type parameters of {@link #genericType} are not used, because they include those of its
-   * enclosing types if it is a member class, but {@link #argumentList} does not.
+   * <p>The substitution uses {@link GenericClassType#directTypeParameters()}, not {@link
+   * GenericClassType#getTypeParameters()}, which for a member class also includes the type
+   * parameters of the enclosing classes, whose type arguments {@link #argumentList} does not
+   * include.
    *
    * <p>A type parameter of this class or of an enclosing class can be mapped to a wildcard, as for
    * {@code Outer<?>.Inner<String>}. {@link GenericClassType#substituteIntoSupertype} applies such a
@@ -218,7 +220,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   private Substitution getSupertypeSubstitution() {
     Substitution substitution =
-        new Substitution(declaredTypeParameters(getRuntimeClass()), getReferenceArguments());
+        new Substitution(genericType.directTypeParameters(), getReferenceArguments());
     if (!isMemberClass()) {
       return substitution;
     }
@@ -226,37 +228,28 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
-   * Extends the given substitution to map the type parameters declared by each parameterized class
-   * among the given enclosing type and its own enclosing types to the type arguments of that type.
+   * Returns {@code substitution} extended to map the type parameters declared by each parameterized
+   * class among {@code enclosing} and its own enclosing types to the type arguments of that type.
+   * Does not side-effect {@code substitution}.
    *
    * @param substitution a substitution
    * @param enclosing the enclosing type of a member class, or null
    * @return {@code substitution} extended with the mappings for the type parameters of the
    *     enclosing classes
    */
-  private static Substitution extendWithEnclosingArguments(
+  /*package*/ static Substitution extendWithEnclosingArguments(
       Substitution substitution, @Nullable ClassOrInterfaceType enclosing) {
     while (enclosing != null) {
       if (enclosing instanceof InstantiatedType) {
+        InstantiatedType instantiatedEnclosing = (InstantiatedType) enclosing;
         substitution =
             substitution.extend(
-                declaredTypeParameters(enclosing.getRuntimeClass()),
-                ((InstantiatedType) enclosing).getReferenceArguments());
+                instantiatedEnclosing.genericType.directTypeParameters(),
+                instantiatedEnclosing.getReferenceArguments());
       }
       enclosing = enclosing.isMemberClass() ? enclosing.enclosingType : null;
     }
     return substitution;
-  }
-
-  /**
-   * Returns the type parameters that the given class declares, not including those of its enclosing
-   * classes.
-   *
-   * @param c a class
-   * @return the type parameters declared by {@code c}
-   */
-  private static List<TypeVariable> declaredTypeParameters(Class<?> c) {
-    return CollectionsPlume.mapList(TypeVariable::forType, c.getTypeParameters());
   }
 
   @Override
@@ -360,7 +353,7 @@ public class InstantiatedType extends ParameterizedType {
     // The type parameters of genericType include those of its enclosing classes if genericType has
     // an enclosing type, but argumentList does not include their type arguments.
     Substitution substitution =
-        new Substitution(declaredTypeParameters(getRuntimeClass()), getReferenceArguments());
+        new Substitution(genericType.directTypeParameters(), getReferenceArguments());
     if (!isMemberClass()) {
       return substitution;
     }
