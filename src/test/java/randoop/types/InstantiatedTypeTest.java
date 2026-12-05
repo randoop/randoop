@@ -99,9 +99,9 @@ public class InstantiatedTypeTest {
 
   /**
    * The superclass of {@code Outer<?>.ArrayParentInner<String>} can be computed, although the
-   * wildcard cannot be substituted for {@code T} in {@code ArrayParent<T[]>}: the type argument of
-   * the superclass is projected upward, giving {@code ArrayParent<? extends Object[]>}. The
-   * superclass of {@code Outer<String>.ArrayParentInner<Integer>} is {@code ArrayParent<String[]>}.
+   * wildcard cannot be substituted for {@code T} in {@code ArrayParent<T[]>}: it is the upward
+   * projection {@code ArrayParent<? extends Object[]>}. The superclass of {@code
+   * Outer<String>.ArrayParentInner<Integer>} is {@code ArrayParent<String[]>}.
    */
   @Test
   public void superclassOfWildcardOwnerWithArrayTest() throws NoSuchFieldException {
@@ -110,11 +110,12 @@ public class InstantiatedTypeTest {
     assertTrue(wildcardSuperclass.runtimeClassIs(ArrayParent.class));
     TypeArgument superclassArgument = wildcardSuperclass.getTypeArguments().get(0);
     assertTrue(superclassArgument.isWildcard());
-    WildcardArgument wildcard = (WildcardArgument) superclassArgument;
+    WildcardType wildcard = ((WildcardArgument) superclassArgument).getWildcardType();
     assertTrue(wildcard.hasUpperBound());
     assertEquals(
         ArrayType.ofComponentType(JavaTypes.OBJECT_TYPE),
-        ((ReferenceBound) wildcard.getTypeBound()).getBoundType());
+        ReferenceBound.asReferenceType(wildcard.getTypeBound()));
+    assertTrue(wildcardOwner.isSubtypeOfOrEqualTo(wildcardSuperclass));
 
     GenericClassType inner =
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.ArrayParentInner.class);
@@ -169,8 +170,6 @@ public class InstantiatedTypeTest {
 
   @Test
   public void captureConversionOfWildcardOwnerTest() throws NoSuchFieldException {
-    // Sets the enclosing type of the cached generic class.
-    ClassOrInterfaceType.forClass(Outer.Inner.class);
     ClassOrInterfaceType reflected =
         ClassOrInterfaceType.forType(
             InstantiatedTypeTest.class.getDeclaredField("reflectedWildcardOwner").getGenericType());
@@ -396,6 +395,34 @@ public class InstantiatedTypeTest {
     assertEquals(fromReflection, fromInstantiation);
     assertEquals(fromInstantiation, fromReflection);
     assertEquals(fromReflection.hashCode(), fromInstantiation.hashCode());
+  }
+
+  /** A field whose type is a member type, with an owner that has a bounded wildcard. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<? extends Number>.Inner<String> numberWildcardOwnerInner;
+
+  /** A field whose type is a member type, with an owner that has an unbounded wildcard. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<?>.Inner<String> wildcardOwnerInner;
+
+  /**
+   * {@code Outer<T>.Inner<String>}, where {@code T} is the unbounded type parameter of {@code
+   * Outer}, is a subtype of {@code Outer<?>.Inner<String>} but not of {@code Outer<? extends
+   * Number>.Inner<String>}, whether it is created by reflection or by instantiation.
+   */
+  @Test
+  public void genericFormOwnerSubtypeOfWildcardOwnerTest() throws NoSuchFieldException {
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable t = inner.getTypeParameters().get(0);
+    InstantiatedType fromInstantiation = inner.instantiate(t, JavaTypes.STRING_TYPE);
+    Type fromReflection =
+        Type.forType(Outer.class.getDeclaredField("innerOfString").getGenericType());
+    ClassOrInterfaceType numberWildcardOwner = ownFieldType("numberWildcardOwnerInner");
+    ClassOrInterfaceType wildcardOwner = ownFieldType("wildcardOwnerInner");
+    assertFalse(fromInstantiation.isSubtypeOfOrEqualTo(numberWildcardOwner));
+    assertTrue(fromInstantiation.isSubtypeOfOrEqualTo(wildcardOwner));
+    assertFalse(fromReflection.isSubtypeOfOrEqualTo(numberWildcardOwner));
+    assertTrue(fromReflection.isSubtypeOfOrEqualTo(wildcardOwner));
   }
 
   @Test
