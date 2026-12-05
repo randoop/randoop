@@ -2091,8 +2091,7 @@ public class ClassOrInterfaceTypeTest {
    * Outer<T>.GenericInner<Integer>}, so the two have the same supertypes and subtypes. The type
    * parameter {@code T} stands for itself, so neither is a subtype of {@code
    * Outer<String>.GenericInner<Integer>}, and {@code Outer<String>.GenericInner<Integer>} is a
-   * subtype of neither. It is a subtype of the generic form {@code
-   * Outer<T>.GenericInner<E>}.
+   * subtype of neither. It is a subtype of the generic form {@code Outer<T>.GenericInner<E>}.
    */
   @Test
   public void genericFormOwnerSubtypingTest() {
