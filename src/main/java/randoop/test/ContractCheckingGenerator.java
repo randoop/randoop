@@ -17,6 +17,8 @@ import randoop.sequence.ReferenceValue;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
+import randoop.types.JavaTypes;
+import randoop.types.ReferenceArgument;
 import randoop.types.ReferenceType;
 import randoop.types.Substitution;
 import randoop.types.Type;
@@ -186,6 +188,12 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
    * have generic input types, so this method checks for consistent substitutions across value
    * types.
    *
+   * <p>For the input type {@code Comparable<T>}, each value must also be an instance of the type
+   * that T is bound to, because each contract with such inputs passes them to compareTo. This
+   * method does not require that if the binding of T has a capture variable: then the contract code
+   * casts the receiver to the raw type {@code Comparable}, so whether compareTo accepts the value
+   * depends on the run-time class of the value.
+   *
    * @param inputTypes the expected types for contract input
    * @param valueTuple the values to match against input types
    * @return true if the types of the values are assignable to the expected types, false otherwise
@@ -222,6 +230,10 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
           if (!substitution.isConsistentWith(subst)) {
             return false;
           }
+          if (inputType.equals(JavaTypes.COMPARABLE_TYPE)
+              && !isComparableTo(superType, valueType)) {
+            return false;
+          }
           substitution = substitution.extend(subst);
         } else { // have generic input type, and non-class value
           return false;
@@ -232,6 +244,25 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
       i++;
     }
     return true;
+  }
+
+  /**
+   * Returns true if contract code can pass a value of type {@code valueType} to the compareTo
+   * method of a value whose type has the supertype {@code comparableType}: that is, if {@code
+   * valueType} is assignable to the type argument of {@code comparableType}, or if that type
+   * argument has a capture variable. For a type argument that has a capture variable, the contract
+   * code casts the receiver to the raw type {@code Comparable}.
+   *
+   * @param comparableType a parameterization of {@code Comparable} that has no wildcard type
+   *     argument
+   * @param valueType a type of a value that contract code passes to compareTo
+   * @return true if contract code can pass a value of type {@code valueType} to the compareTo
+   *     method of a value whose type has the supertype {@code comparableType}
+   */
+  private static boolean isComparableTo(InstantiatedType comparableType, ReferenceType valueType) {
+    ReferenceType comparedType =
+        ((ReferenceArgument) comparableType.getTypeArguments().get(0)).getReferenceType();
+    return comparedType.hasCaptureVariable() || comparedType.isAssignableFrom(valueType);
   }
 
   /**

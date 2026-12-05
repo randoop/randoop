@@ -47,6 +47,27 @@ public class ContractCheckingGeneratorTest {
     }
   }
 
+  /** A class that is comparable to strings but not to itself. */
+  public static class ComparableToString implements Comparable<String> {
+    @Override
+    public int compareTo(String other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A class whose compareTo method is not reflexive. An instance of {@code
+   * GenericComparable<String>} is comparable to strings but not to itself.
+   *
+   * @param <T> the type of the values that an instance is comparable to
+   */
+  public static class GenericComparable<T> implements Comparable<T> {
+    @Override
+    public int compareTo(T other) {
+      return 1;
+    }
+  }
+
   /** Methods whose results violate a compareTo contract. */
   public static class Producers {
 
@@ -84,6 +105,24 @@ public class ContractCheckingGeneratorTest {
      */
     public static Comparable<?> compareToThrowsWildcard() {
       return new CompareToThrows();
+    }
+
+    /**
+     * Returns a value that is comparable to strings but not to itself.
+     *
+     * @return a value that is comparable to strings but not to itself
+     */
+    public static ComparableToString comparableToString() {
+      return new ComparableToString();
+    }
+
+    /**
+     * Returns a value of a generic class that is comparable to strings but not to itself.
+     *
+     * @return a value that is comparable to strings but not to itself
+     */
+    public static GenericComparable<String> genericComparableToString() {
+      return new GenericComparable<>();
     }
 
     /**
@@ -204,6 +243,32 @@ public class ContractCheckingGeneratorTest {
     assertEquals(
         "((java.lang.Comparable) wildcardComparable0).compareTo(wildcardComparable0);",
         checkCode(CompareToReturnsNormally.getInstance(), "compareToThrowsWildcard"));
+  }
+
+  /**
+   * Tests that {@link ContractCheckingGenerator} does not check a compareTo contract on a value
+   * that is not an instance of the type argument of its Comparable supertype. For such a value, the
+   * contract code {@code x0.compareTo(x0)} would not compile.
+   */
+  @Test
+  public void testCompareToNotComparableToItself()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    assertEquals("", checkCode(CompareToReturnsNormally.getInstance(), "comparableToString"));
+    assertEquals("", checkCode(CompareToReflexive.getInstance(), "comparableToString"));
+  }
+
+  /**
+   * Tests that {@link ContractCheckingGenerator} does not check a compareTo contract on a value of
+   * type {@code GenericComparable<String>}, whose Comparable supertype {@code Comparable<String>}
+   * comes from a type argument of the value's type. The compareTo method of the value is not
+   * reflexive, and evaluating the compareTo-reflexive contract does not throw an exception, because
+   * the erasure of the parameter of compareTo is Object. The contract code {@code x0.compareTo(x0)}
+   * would not compile.
+   */
+  @Test
+  public void testCompareToGenericNotComparableToItself()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    assertEquals("", checkCode(CompareToReflexive.getInstance(), "genericComparableToString"));
   }
 
   /**

@@ -69,6 +69,11 @@ public final class ObjectContractUtils {
    *       contract's input type.)
    * </ul>
    *
+   * <p>A type that implements Comparable but is not comparable to itself, such as {@code
+   * Foo<String>} where {@code Foo<T>} implements {@code Comparable<T>}, would need the cast too,
+   * but {@link randoop.test.ContractCheckingGenerator#typesMatch} does not match a value of such a
+   * type to a compareTo contract.
+   *
    * <p>If any variable needs a cast, then every receiver gets one, because the compareTo method of
    * a receiver that needs no cast need not accept an argument whose declared type needs one. For
    * example, if {@code x0} has type {@code C}, which implements {@code Comparable<C>}, and {@code
