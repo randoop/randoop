@@ -825,13 +825,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return true;
     }
 
-    if (this.equals(otherClass) || this.isMemberSubtypeByEnclosingType(otherClass)) {
+    if (this.equals(otherClass)) {
       return true;
     }
     for (ClassOrInterfaceType current = this.getSuperclass();
         current != null;
         current = current.getSuperclass()) {
-      if (current.equals(otherClass) || current.isMemberSubtypeByEnclosingType(otherClass)) {
+      if (current.equals(otherClass)) {
         return true;
       }
       // A strict superclass of this type whose class is that of a member class otherClass can be a
@@ -847,78 +847,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
     }
     return false;
-  }
-
-  /**
-   * Returns true if this type and {@code otherType} are the same non-generic member class, and the
-   * enclosing type of this type is a subtype of that of {@code otherType}. For example, {@code
-   * Outer<Integer>.Inner} is a subtype of {@code Outer<? extends Number>.Inner}, but not of {@code
-   * Outer<String>.Inner}. Such a member class has no type arguments of its own, so it is the
-   * enclosing types that must be compared, by subtyping rather than by equality.
-   *
-   * <p>If this type is the generic form of its class, such as {@code Outer<T>.Inner}, then it is a
-   * subtype of {@code otherType} if every type argument of the enclosing types of {@code otherType}
-   * is the unbounded wildcard {@code ?}, as in {@code Outer<?>.Inner}, or if those type arguments
-   * contain the type parameters, as {@code Outer<? extends Number>.Inner} does if the bound of
-   * {@code T} is a subtype of {@code Number}. The generic form represents both the type that the
-   * class declaration denotes and the supertype of a rawtype, as of raw {@code Sub} for {@code
-   * class Sub<U> extends Outer<String>.Inner}. A rawtype is not a subtype of a parameterized type
-   * other than the generic form (see {@link NonParameterizedType#isSubtypeOfOrEqualTo}), but it
-   * converts without an unchecked warning to one whose type arguments are all {@code ?} (JLS
-   * section 5.1.9), and the declaration form is a subtype of such a type.
-   *
-   * @param otherType a possible supertype
-   * @return true if this type and {@code otherType} are the same non-generic member class and the
-   *     enclosing type of this type is a subtype of that of {@code otherType}
-   */
-  private boolean isMemberSubtypeByEnclosingType(ClassOrInterfaceType otherType) {
-    if (!(this instanceof NonParameterizedType
-        && otherType instanceof NonParameterizedType
-        && !this.isRawtype()
-        && !otherType.isRawtype()
-        && this.runtimeClassIs(otherType.getRuntimeClass())
-        && this.isMemberClass()
-        && otherType.isMemberClass())) {
-      return false;
-    }
-    // isMemberClass ensures that the enclosing types are non-null.  The Nullness Checker does not
-    // know that they are still non-null after a call to a method that is not @Pure, such as
-    // runtimeClassIs or isGenericForm, so those are called before isMemberClass or after the
-    // enclosing types are read.
-    ClassOrInterfaceType thisEnclosingType = this.enclosingType;
-    ClassOrInterfaceType otherEnclosingType = otherType.enclosingType;
-    if (this.isGenericForm() && hasOnlyUnboundedWildcardArguments(otherEnclosingType)) {
-      return true;
-    }
-    if (thisEnclosingType instanceof GenericClassType) {
-      // GenericClassType.isSubtypeOfOrEqualTo accepts any instantiation of its class whose type
-      // arguments are all wildcards, without checking the wildcard bounds.  The generic form
-      // Outer<T> must contain T in each wildcard, so that Outer<T>.Inner is a subtype of
-      // Outer<? extends Number>.Inner only if the bound of T is a subtype of Number.
-      thisEnclosingType = ((GenericClassType) thisEnclosingType).toInstantiatedType();
-    }
-    return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
-  }
-
-  /**
-   * Returns true if every type argument of the given type, and of the types that enclose it as a
-   * member class, is the unbounded wildcard {@code ?}, as for {@code Outer<?>} and {@code
-   * Outer<?>.Middle}. A rawtype, such as the raw {@code GenericMiddle} that encloses the rawtype of
-   * {@code Outer<T>.GenericMiddle<M>.Inner}, has no type arguments, and erases the type arguments
-   * of the types that enclose it (JLS section 4.8), so the check stops there.
-   *
-   * @param type a class or interface type
-   * @return true if every type argument of {@code type} and of its enclosing types is {@code ?}
-   */
-  private static boolean hasOnlyUnboundedWildcardArguments(ClassOrInterfaceType type) {
-    for (TypeArgument argument : type.getTypeArguments()) {
-      if (!TypeVariable.isUnboundedWildcard(argument)) {
-        return false;
-      }
-    }
-    return type.isRawtype()
-        || !type.isMemberClass()
-        || hasOnlyUnboundedWildcardArguments(type.enclosingType);
   }
 
   /**
