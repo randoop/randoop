@@ -433,23 +433,28 @@ public abstract class TypeVariable extends ParameterType {
   /**
    * Returns true if some instantiation of this type variable can be a subtype of the given type,
    * when the other type variables are instantiated as by the given substitution. The instantiations
-   * that this considers are {@code otherType} itself, as {@link #canBeInstantiatedBy(ReferenceType,
-   * Substitution)} checks, and the upper bound of this variable, which is a subtype of every
-   * supertype of it. It considers the upper bound only if the upper bound does not contain this
-   * variable, as in {@code T extends Comparable<T>}, because the upper bound is then not a type
-   * that this variable can be. Likewise, it considers the upper bound only if the lower bound of
-   * this variable is a subtype of it. So the result can be false even if some other subtype of
-   * {@code otherType} can instantiate this variable.
+   * that this considers are, if this variable is a type parameter, {@code otherType} itself, as
+   * {@link #canBeInstantiatedBy(ReferenceType, Substitution)} checks; and the upper bound of this
+   * variable, which is a subtype of every supertype of it. A capture variable stands for a
+   * particular type, which is known only to be a subtype of its upper bound. This method considers
+   * the upper bound only if the upper bound does not contain this variable, as in {@code T extends
+   * Comparable<T>}, because the upper bound is then not a type that this variable can be. Likewise,
+   * it considers the upper bound only if the lower bound of this variable is a subtype of it. So
+   * the result can be false even if some other subtype of {@code otherType} can instantiate this
+   * variable.
    *
    * <p>For example, for {@code U extends Integer}, the result is true for {@code Number}, because
-   * {@code U} can be {@code Integer}.
+   * {@code U} can be {@code Integer}. For the capture variable of {@code ? extends Number}, the
+   * result is false for {@code Integer}, because the capture variable might be {@code Double}.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
    * @return true if some instantiation of this variable can be a subtype of {@code otherType}
    */
   boolean canBeSubtypeOf(ReferenceType otherType, Substitution context) {
-    if (canBeInstantiatedBy(otherType, context)) {
+    // A capture variable stands for a particular type, so only its upper bound is a witness, as in
+    // canBeSupertypeOf only its lower bound is.
+    if (this instanceof ExplicitTypeVariable && canBeInstantiatedBy(otherType, context)) {
       return true;
     }
     ParameterBound upperBound = getUpperTypeBound();

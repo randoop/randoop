@@ -302,6 +302,9 @@ public class ParameterBoundTest {
     Substitution substitution = new Substitution(e, JavaTypes.STRING_TYPE);
     // E[] is not substituted when it is the bound compared with.
     assertFalse(stringArrayBound.isLowerBound(eArrayBound, substitution));
+    assertFalse(
+        new EagerReferenceBound(ArrayType.ofComponentType(ReferenceType.forClass(Integer.class)))
+            .isLowerBound(eArrayBound, substitution));
     // E[] becomes String[] when it is the possible lower bound.
     assertTrue(eArrayBound.isLowerBound(stringArrayBound, substitution));
     assertTrue(stringArrayBound.isLowerBound(stringArrayBound, substitution));
