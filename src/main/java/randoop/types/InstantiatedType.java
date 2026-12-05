@@ -533,9 +533,10 @@ public class InstantiatedType extends ParameterizedType {
       // List<Outer<String>.GenericSub<Integer>> does not instantiate
       // List<Outer<String>.GenericInner<U>>.
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
-      // The substitution from the enclosing type, or from an earlier type argument, can map a type
-      // variable to a different type, as for Outer<String>.Inner<Integer> and Outer<E>.Inner<E>,
-      // or for Map<String, Integer> and Map<X, X>.  Then no substitution instantiates the goal.
+      // The substitutions conflict if they map a type variable to different types, as for
+      // Pair<String, Integer> and Pair<K, K>, or as for an enclosing type and a type argument that
+      // map a type variable differently, as for Outer<String>.Inner<Integer> and
+      // Outer<U>.Inner<U>.  Then this type does not instantiate goalType.
       if (subst == null || !substitution.isConsistentWith(subst)) {
         return null;
       }
@@ -627,10 +628,6 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
-    // A member class with a parameterized enclosing type, such as Outer<String>.Inner, is
-    // parameterized even if it is not an InstantiatedType.  The clauses below need an
-    // InstantiatedType; the supertype search below (super.isSubtypeOfOrEqualTo) handles other
-    // types.
     if (otherType instanceof InstantiatedType) {
       InstantiatedType otherInstantiatedType = (InstantiatedType) otherType;
 
@@ -639,7 +636,10 @@ public class InstantiatedType extends ParameterizedType {
         // The enclosing type is part of the parameterization:  for example,
         // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Number>.Inner<Integer>`.
         if (!this.enclosingTypeIsSubtypeOf(otherInstantiatedType)) {
-          return false;
+          // As for the rawtype (see NonParameterizedType.isSubtypeOfOrEqualTo), a parameterized
+          // type is a subtype of the generic form of its class, as Outer<String>.Inner<Integer> is
+          // of Outer<T>.Inner<E>.
+          return otherInstantiatedType.isGenericForm();
         }
         if (this.typeArgumentsAreContainedBy(otherInstantiatedType)) {
           return true;
