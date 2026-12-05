@@ -107,7 +107,7 @@ public class WildcardArgument extends TypeArgument {
       if (argumentType.equals(otherWildcard)) {
         return true;
       }
-      // WildcardType.contains converts lazy bounds.
+      // WildcardType.contains converts lazy bounds before comparing them.
       return argumentType.contains(otherWildcard);
     }
     ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
@@ -115,11 +115,25 @@ public class WildcardArgument extends TypeArgument {
     if (boundType == null) {
       return false;
     }
+    // Subtyping compares the type arguments of enclosing types by containment, so that, for
+    // example, `? extends Outer<?>.Plain` contains Outer<String>.Plain.
     if (argumentType.hasUpperBound()) {
-      return boundType.isObject() || otherType.isSubtypeOfOrEqualTo(boundType);
+      return boundType.isObject()
+          || otherType.isSubtypeOfOrEqualTo(boundType)
+          || Subtyping.isSubtypeOrEqual(otherType, boundType, Substitution.EMPTY);
     } else {
-      return boundType.isSubtypeOfOrEqualTo(otherType);
+      return boundType.isSubtypeOfOrEqualTo(otherType)
+          || Subtyping.isSubtypeOrEqual(boundType, otherType, Substitution.EMPTY);
     }
+  }
+
+  /**
+   * Returns the wildcard type of this wildcard argument.
+   *
+   * @return the wildcard type of this wildcard argument
+   */
+  /*package*/ WildcardType getWildcardType() {
+    return argumentType;
   }
 
   /**
@@ -198,14 +212,5 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public boolean isVariable() {
     return false;
-  }
-
-  /**
-   * Returns the wildcard type of this argument.
-   *
-   * @return the wildcard type of this argument
-   */
-  /*package*/ WildcardType getWildcardType() {
-    return argumentType;
   }
 }
