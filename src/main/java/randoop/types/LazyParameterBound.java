@@ -293,7 +293,7 @@ class LazyParameterBound extends ParameterBound {
       return TypeArgument.forType(ClassOrInterfaceType.forType(type));
     }
     // ClassOrInterfaceType.forType preserves the owner type, such as `Outer<String>`, whose type
-    // arguments the substitution may change.  The owner type is converted here, rather than by
+    // arguments the substitution can change.  The owner type is converted here, rather than by
     // ClassOrInterfaceType.forType, so that type variables in it are treated as in type arguments.
     // That includes an owner type in declaration form, as in `Outer<Y, X>.Inner` for
     // `class Outer<Y, X extends Y>`:  the substitution may change the bounds of a type variable in
