@@ -677,7 +677,7 @@ public abstract class TypeVariable extends ParameterType {
    * @param argument a type argument
    * @return true if {@code argument} is {@code ?}
    */
-  private static boolean isUnboundedWildcard(TypeArgument argument) {
+  /*package*/ static boolean isUnboundedWildcard(TypeArgument argument) {
     if (!(argument instanceof WildcardArgument)) {
       return false;
     }

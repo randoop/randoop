@@ -159,11 +159,22 @@ class LazyParameterBound extends ParameterBound {
       // converted:  the result's enclosing type is the owner type, such as Outer<String>, so the
       // result is not equal to Outer<Integer>.Inner.  The substitution applies to the owner type,
       // as in Outer<K>.Inner.  The result is unchanged if the owner type has no type variable.
-      return TypeArgument.forType(ReferenceType.forType(type).substitute(substitution));
+      ClassOrInterfaceType memberType = ClassOrInterfaceType.forType(type).substitute(substitution);
+      if (memberType.isGenericForm() && hasDeclaredTypeParameters(memberType)) {
+        // The substitution leaves an owner type in declaration form, as in Outer<T>.Inner, but
+        // changes its representation.  Use the representation that ClassOrInterfaceType.forType
+        // gives the generic form, so that the result equals the type converted from reflection.
+        // Do not do so if a type argument of an owner type is a copy of the declared type
+        // parameter with different bounds, which the generic form would discard.
+        memberType =
+            ClassOrInterfaceType.forClass((Class<?>) ((ParameterizedType) type).getRawType());
+      }
+      return TypeArgument.forType(memberType);
     }
 
     if (type instanceof ParameterizedType) {
       ParameterizedType parameterizedType = (ParameterizedType) type;
+      Class<?> rawType = (Class<?>) parameterizedType.getRawType();
       java.lang.reflect.Type[] actualTypeArgs = parameterizedType.getActualTypeArguments();
       List<TypeArgument> argumentList = new ArrayList<>(actualTypeArgs.length);
       for (java.lang.reflect.Type parameter : actualTypeArgs) {
@@ -174,12 +185,12 @@ class LazyParameterBound extends ParameterBound {
         argumentList.add(typeArgument);
       }
 
-      Class<?> rawType = (Class<?>) parameterizedType.getRawType();
       GenericClassType classType = GenericClassType.forClass(rawType);
       InstantiatedType instantiatedType = new InstantiatedType(classType, argumentList);
       // For a member class, keep the owner type, with the substitution applied, as
       // ParameterizedType.forType does.  Otherwise, the result would not equal the same type
-      // converted from reflection, such as Outer<String>.Inner<Integer>.  The result retains an
+      // converted from reflection, such as Outer<String>.Inner<Integer>.  That includes an owner
+      // type in declaration form, as in Outer<T>.GenericInner<String>.  The result retains an
       // owner type that is the generic form of its class, such as Outer<T>, so that a later
       // substitution for T applies to it.  Equality treats such an enclosing type like no enclosing
       // type.
@@ -232,6 +243,39 @@ class LazyParameterBound extends ParameterBound {
     }
 
     return null;
+  }
+
+  /**
+   * Returns true if each type argument of the given type and of the types that enclose it as a
+   * member class is identical, as determined by {@link TypeVariable#isIdenticalTo(TypeVariable)},
+   * to the corresponding type parameter declared by its class. This is false if some type argument
+   * is a copy of the declared type parameter whose bounds differ from the declared bounds.
+   *
+   * @param type a type that is in generic form (see {@link ClassOrInterfaceType#isGenericForm()})
+   * @return true if the type arguments of {@code type} and of its enclosing types are the declared
+   *     type parameters, with their declared bounds
+   */
+  private static boolean hasDeclaredTypeParameters(ClassOrInterfaceType type) {
+    if (type instanceof InstantiatedType) {
+      List<TypeArgument> arguments = type.getTypeArguments();
+      List<TypeVariable> parameters =
+          ((InstantiatedType) type).getGenericClassType().directTypeParameters();
+      if (arguments.size() != parameters.size()) {
+        return false;
+      }
+      for (int i = 0; i < arguments.size(); i++) {
+        TypeArgument argument = arguments.get(i);
+        if (!(argument instanceof ReferenceArgument)) {
+          return false;
+        }
+        ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
+        if (!(argumentType instanceof TypeVariable)
+            || !((TypeVariable) argumentType).isIdenticalTo(parameters.get(i))) {
+          return false;
+        }
+      }
+    }
+    return !type.isMemberClass() || hasDeclaredTypeParameters(type.enclosingType);
   }
 
   /**
@@ -404,7 +448,8 @@ class LazyParameterBound extends ParameterBound {
       return false;
     }
     if (type instanceof ParameterizedType) {
-      java.lang.reflect.Type ownerType = ((ParameterizedType) type).getOwnerType();
+      ParameterizedType ownerType =
+          ClassOrInterfaceType.enclosingOwnerType((ParameterizedType) type);
       if (ownerType != null && instantiatesAny(ownerType, substitution, visited)) {
         return true;
       }
@@ -468,7 +513,7 @@ class LazyParameterBound extends ParameterBound {
     } else if (type instanceof ParameterizedType) {
       ParameterizedType pt = (ParameterizedType) type;
       // The type variables of an owner type, as in Outer<K>.Inner, occur in the converted type.
-      java.lang.reflect.Type ownerType = pt.getOwnerType();
+      ParameterizedType ownerType = ClassOrInterfaceType.enclosingOwnerType(pt);
       if (ownerType != null) {
         variableList.addAll(getTypeParameters(ownerType));
       }

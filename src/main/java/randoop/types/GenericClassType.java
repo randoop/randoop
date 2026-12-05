@@ -25,7 +25,8 @@ public class GenericClassType extends ParameterizedType {
    * The type parameters that the generic class declares, not including those of an enclosing class.
    * Null until first needed: computing them computes their bounds, which may refer to this class,
    * as in {@code Builder<T extends Builder<?>>}. Computing them in the constructor would recurse
-   * infinitely for such a class.
+   * infinitely for such a class. The lazy initialization is not synchronized, because Randoop uses
+   * the type model from a single thread.
    */
   private @MonotonicNonNull List<TypeVariable> directTypeParameters;
 

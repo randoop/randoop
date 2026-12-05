@@ -11,6 +11,7 @@ import randoop.NotExecuted;
 import randoop.condition.RandoopSpecificationError;
 import randoop.contract.ObjectContract;
 import randoop.main.ExceptionBehaviorClassifier;
+import randoop.main.RandoopBug;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.ReferenceValue;
 import randoop.types.ClassOrInterfaceType;
@@ -207,10 +208,16 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
           if (superType == null) {
             return false;
           }
+          // If a type argument of the supertype, or of an enclosing type, is a wildcard, then as
+          // when passing such a value to a generic method, apply capture conversion so that the
+          // type parameters are bound to capture variables.  Otherwise, applyCaptureConversion
+          // returns its receiver.
+          superType = superType.applyCaptureConversion();
           Substitution subst = superType.getTypeSubstitution();
           if (subst == null) {
-            // A type argument of the supertype, or of an enclosing type, is a wildcard.
-            return false;
+            // Capture conversion replaces every wildcard type argument of superType and of its
+            // enclosing types, so getTypeSubstitution() does not return null.
+            throw new RandoopBug("No type substitution for captured type " + superType);
           }
           if (!substitution.isConsistentWith(subst)) {
             return false;
