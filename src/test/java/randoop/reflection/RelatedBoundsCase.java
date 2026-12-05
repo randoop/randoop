@@ -1,5 +1,11 @@
 package randoop.reflection;
 
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.checkerframework.checker.nullness.qual.Nullable;
+
 /** Methods whose type variables have bounds that mention other type variables of the method. */
 public class RelatedBoundsCase {
 
@@ -28,6 +34,97 @@ public class RelatedBoundsCase {
   public static <A, B extends A, C extends B> A chain(B b, C c) {
     return b;
   }
+
+  /**
+   * Returns null. The parameter type is parameterized, so {@code M} is instantiated by matching an
+   * input type, and the bound of {@code M} mentions {@code K} and {@code V}, which remain to be
+   * instantiated.
+   *
+   * @param <K> the key type of the maps
+   * @param <V> the value type of the maps
+   * @param <M> the type of the maps
+   * @param maps a collection of maps
+   * @return null
+   */
+  public static <K, V, M extends Map<K, V>> @Nullable Map<K, V> someMap(Collection<M> maps) {
+    return null;
+  }
+
+  /**
+   * Returns null. {@code V} is instantiated by matching an input type. {@code K} occurs in the
+   * return type and in the bound of {@code V}, but not in the parameter type.
+   *
+   * @param <K> the result type
+   * @param <V> the type of the nodes
+   * @param nodes a list of nodes
+   * @return null
+   */
+  public static <K, V extends Map<K, V>> @Nullable K selfMapKey(List<V> nodes) {
+    return null;
+  }
+
+  /** A key of a {@link Node}. It is not an input type in the tests. */
+  public static class Key {}
+
+  /** A map from keys to nodes. */
+  @SuppressWarnings("serial")
+  public static class Node extends HashMap<Key, Node> {}
+
+  /**
+   * Returns null. {@code V} is instantiated by matching an input type, and {@code T} must then be a
+   * proper supertype of the type of {@code V}.
+   *
+   * @param <T> the result type
+   * @param <V> the type of the elements
+   * @param elements a list of elements
+   * @return null
+   */
+  public static <T extends Comparable<T>, V extends T> @Nullable T comparableSupertype(
+      List<V> elements) {
+    return null;
+  }
+
+  /**
+   * Returns null. If the output type is matched against a goal type, then {@code S} is instantiated
+   * by that match, and {@code T}, which occurs in the parameter type, must then be a supertype of
+   * the type of {@code S}.
+   *
+   * @param <T> the element type of the argument
+   * @param <S> the element type of the result, a subtype of {@code T}
+   * @param elements a list
+   * @return null
+   */
+  public static <T, S extends T> @Nullable List<S> narrow(List<T> elements) {
+    return null;
+  }
+
+  /**
+   * Returns null. If the output type is matched against a goal type, then {@code M} is instantiated
+   * by that match, and {@code K} and {@code V} occur only in the bound of {@code M}.
+   *
+   * @param <K> the key type of the maps
+   * @param <V> the value type of the maps
+   * @param <M> the type of the maps
+   * @return null
+   */
+  public static <K, V, M extends Map<K, V>> @Nullable List<M> makeMaps() {
+    return null;
+  }
+
+  /**
+   * A class that is comparable to itself. It exists to test the {@code Comparable<Base>} type
+   * relationship, not the behavior of {@code equals} or {@code hashCode}.
+   */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
+  public static class Base implements Comparable<Base> {
+    @Override
+    public int compareTo(Base other) {
+      return 0;
+    }
+  }
+
+  /** A subclass of a comparable class. It is comparable only to {@link Base}, not to itself. */
+  public static class Derived extends Base {}
 
   /**
    * Returns the size of the given map.
