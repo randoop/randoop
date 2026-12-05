@@ -1,6 +1,11 @@
 package randoop.types;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /**
@@ -10,26 +15,47 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * as an {@link EagerReferenceBound} would, except when the bound type is a type variable that the
  * substitution maps to no type or to a type variable.
  *
+ * <p>The bounds of a type variable in the bound type might refer back to this bound. This class
+ * behaves like {@link EagerReferenceBound}, except that {@link #getTypeParameters()} does not
+ * examine the bounds of those type variables, and {@link #substitute(Substitution)} does not
+ * substitute into this bound again when it reaches this bound through those type variables. Either
+ * would otherwise result in nonterminating calls.
+ *
  * <p>Objects of this class are created by {@link
  * ReferenceBound#forTypeLazyIfGeneric(ReferenceType)} when the bound type contains a type variable.
  */
-class LazyReferenceBound extends ReferenceBound {
+class LazyReferenceBound extends EagerReferenceBound {
+
+  /** The bounds that {@link #substitute(Substitution)} is currently substituting into. */
+  private static final ThreadLocal<Set<LazyReferenceBound>> beingSubstituted =
+      ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));
 
   /**
-   * Creates a bound for the given reference type.
+   * Creates a lazy bound with the given type.
    *
-   * @param boundType the bound type
+   * @param boundType the type of this bound
    */
   /*package*/ LazyReferenceBound(ReferenceType boundType) {
     super(boundType);
   }
 
   @Override
-  public ReferenceBound substitute(Substitution substitution) {
+  public EagerReferenceBound substitute(Substitution substitution) {
     if (substitution.isEmpty()) {
       return this;
     }
-    ReferenceType referenceType = getBoundType().substitute(substitution);
+    // Substituting into a type variable substitutes into its bounds, which might be this bound.
+    Set<LazyReferenceBound> inProgress = beingSubstituted.get();
+    if (!inProgress.add(this)) {
+      return this;
+    }
+    ReferenceType referenceType;
+    try {
+      referenceType = getBoundType().substitute(substitution);
+    } finally {
+      inProgress.remove(this);
+    }
+
     if (Type.sameType(referenceType, getBoundType())) {
       return this;
     }
@@ -38,7 +64,57 @@ class LazyReferenceBound extends ReferenceBound {
 
   @Override
   public List<TypeVariable> getTypeParameters() {
-    return getBoundType().getTypeParameters();
+    Set<TypeVariable> parameters = new LinkedHashSet<>();
+    addTypeVariables(getBoundType(), parameters);
+    return new ArrayList<>(parameters);
+  }
+
+  /**
+   * Adds the type variables that occur in the given type to {@code parameters}. Does not examine
+   * the bounds of those type variables, which might refer back to this bound.
+   *
+   * @param type the type
+   * @param parameters the set to which to add the type variables
+   */
+  private static void addTypeVariables(ReferenceType type, Set<TypeVariable> parameters) {
+    if (type.isVariable()) {
+      parameters.add((TypeVariable) type);
+    } else if (type.isArray()) {
+      Type componentType = ((ArrayType) type).getComponentType();
+      if (componentType.isReferenceType()) {
+        addTypeVariables((ReferenceType) componentType, parameters);
+      }
+    } else if (type instanceof ClassOrInterfaceType) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      if (classType.isMemberClass()) {
+        addTypeVariables(classType.enclosingType, parameters);
+      }
+      for (TypeArgument argument : classType.getTypeArguments()) {
+        if (argument instanceof ReferenceArgument) {
+          addTypeVariables(((ReferenceArgument) argument).getReferenceType(), parameters);
+        } else if (argument instanceof WildcardArgument) {
+          addTypeVariables(((WildcardArgument) argument).getTypeBound(), parameters);
+        }
+      }
+    } else if (type instanceof WildcardType) {
+      // A substitution can replace a type variable by a wildcard type, such as `? extends T`.
+      addTypeVariables(((WildcardType) type).getTypeBound(), parameters);
+    }
+  }
+
+  /**
+   * Adds the type variables that occur in the given wildcard bound to {@code parameters}. Does not
+   * examine the bounds of those type variables, which might refer back to this bound.
+   *
+   * @param bound the bound of a wildcard
+   * @param parameters the set to which to add the type variables
+   */
+  private static void addTypeVariables(ParameterBound bound, Set<TypeVariable> parameters) {
+    if (bound instanceof ReferenceBound) {
+      addTypeVariables(((ReferenceBound) bound).getBoundType(), parameters);
+    } else {
+      parameters.addAll(bound.getTypeParameters());
+    }
   }
 
   /**
@@ -52,19 +128,12 @@ class LazyReferenceBound extends ReferenceBound {
   public boolean isLowerBound(Type argType, Substitution substitution) {
     TypeVariable unknown = getUnknownTypeVariable(argType, substitution);
     if (unknown != null) {
-      // The unknown type variable can be argType itself, or its upper bound.
+      // The unknown type variable can be argType itself, or its upper bound.  Its bounds are
+      // checked with the mappings of the substitution, because they can mention type variables
+      // that it instantiates.
       return unknown.canBeSubtypeOf((ReferenceType) argType, substitution);
     }
-    return new EagerReferenceBound(getBoundType()).isLowerBound(argType, substitution);
-  }
-
-  @Override
-  public boolean isSubtypeOfOrEqualTo(ParameterBound bound) {
-    if (bound instanceof ReferenceBound) {
-      return getBoundType().isSubtypeOfOrEqualTo(((ReferenceBound) bound).getBoundType());
-    }
-    assert false : "not handling LazyReferenceBound subtype of other bound type";
-    return false;
+    return super.isLowerBound(argType, substitution);
   }
 
   /**
@@ -72,16 +141,19 @@ class LazyReferenceBound extends ReferenceBound {
    *
    * <p>The bound type can still contain type variables after the substitution is applied. It is
    * compared as an {@link EagerReferenceBound} would be, except as described in {@link
-   * #getUnknownTypeVariable(Type, Substitution)}.
+   * #getUnknownTypeVariable(Type, Substitution)}. For an upper bound, the unknown type variable can
+   * be {@code argType} or any of its supertypes.
    */
   @Override
   public boolean isUpperBound(Type argType, Substitution substitution) {
     TypeVariable unknown = getUnknownTypeVariable(argType, substitution);
     if (unknown != null) {
-      // The unknown type variable can be argType itself, one of its supertypes, or its lower bound.
+      // The unknown type variable can be argType itself, one of its supertypes, or its lower
+      // bound.  Its bounds are checked with the mappings of the substitution, because they can
+      // mention type variables that it instantiates.
       return unknown.canBeSupertypeOf((ReferenceType) argType, substitution);
     }
-    return new EagerReferenceBound(getBoundType()).isUpperBound(argType, substitution);
+    return super.isUpperBound(argType, substitution);
   }
 
   /**
