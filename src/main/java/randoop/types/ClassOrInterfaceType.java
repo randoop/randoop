@@ -2,6 +2,7 @@ package randoop.types;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -59,17 +60,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       throw new IllegalArgumentException("type must be a class or interface, got " + classType);
     }
 
-    ClassOrInterfaceType type;
+    // Each of these sets the enclosing type of a nested class before the type is cached.
     if (classType.getTypeParameters().length > 0) {
-      type = ParameterizedType.forClass(classType);
+      return ParameterizedType.forClass(classType);
     } else {
-      type = NonParameterizedType.forClass(classType);
+      return NonParameterizedType.forClass(classType);
     }
-    Class<?> enclosingClass = classType.getEnclosingClass();
-    if (enclosingClass != null) {
-      type.enclosingType = forClass(enclosingClass);
-    }
-    return type;
   }
 
   /**
@@ -77,8 +73,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * reference. If type is a {@code java.lang.reflect.ParameterizedType}, then calls {@link
    * ParameterizedType#forType(java.lang.reflect.Type)}; but for a non-generic member class of a
    * generic class, as in {@code Outer<String>.Inner}, creates a {@link NonParameterizedType} whose
-   * enclosing type is the owner type unless the owner type is the generic form of its class.
-   * Otherwise, if type is a {@code Class} object, creates a {@link NonParameterizedType}.
+   * enclosing type is the owner type unless the owner type is in declaration form (see {@link
+   * #isDeclarationForm}). Otherwise, if type is a {@code Class} object, creates a {@link
+   * NonParameterizedType}.
    *
    * @param type the type reference
    * @return the {@code ClassOrInterfaceType} object for the given type
@@ -87,16 +84,19 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
     if (type instanceof java.lang.reflect.ParameterizedType) {
       java.lang.reflect.ParameterizedType t = (java.lang.reflect.ParameterizedType) type;
+      Class<?> rawType = (Class<?>) t.getRawType();
+      if (rawType.getTypeParameters().length > 0) {
+        // For a generic member class, such as Middle in Outer<String>.Middle<Integer>,
+        // ParameterizedType.forType keeps the owner type, whose type arguments its own member
+        // classes and supertypes may use.  It also supplies an enclosing type for an owner type in
+        // declaration form, as in Outer<T>.Middle<Integer>.
+        return ParameterizedType.forType(t);
+      }
       // A member class with no type parameters of its own, such as Outer<String>.Inner, shows up
       // as a ParameterizedType whose owner type supplies the type arguments.  Its enclosing type is
       // the owner type, Outer<String>, rather than the generic form Outer<T> that forClass would
       // give it.
-      Class<?> rawType = (Class<?>) t.getRawType();
-      if (rawType.getTypeParameters().length > 0) {
-        // ParameterizedType.forType records the owner type as the enclosing type.
-        return ParameterizedType.forType(t);
-      }
-      return forNonGenericMemberClass(rawType, t.getOwnerType());
+      return forNonGenericMemberClass(t);
     }
 
     if (type instanceof Class<?>) {
@@ -113,45 +113,97 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
-   * Returns the type for the given non-generic member class of a generic class, with the given
-   * owner type. The owner type gives the type arguments of the enclosing class, as {@code
-   * Outer<String>} does for {@code Outer<String>.Inner}, so that {@code Outer<String>.Inner} and
-   * {@code Outer<Integer>.Inner} are different types.
+   * Returns the owner type of the given parameterized type, if the conversion of the type to a
+   * {@link ClassOrInterfaceType} uses that owner type as the enclosing type. This is so if the type
+   * is a member class (not a static nested class) that has an enclosing class and the owner type is
+   * a parameterized type that is not the type that the declaration of the enclosing class denotes.
+   * For example, the result for {@code Outer<String>.Inner} is {@code Outer<String>}. Otherwise,
+   * returns null, and the conversion uses the enclosing type of the class declaration.
    *
-   * <p>The owner type is preserved if it is parameterized and is not the generic form of its class.
-   * It can mention a type variable, as in {@code Outer<K>.Inner}, which a substitution
-   * instantiates; so code that converts bounds, such as {@link ParameterBound#forType}, examines
-   * owner types. If the owner type is the generic form of its class, as for {@code Inner} written
-   * within {@code Outer<T>}, then the result is the type that {@link #forClass(Class)} returns,
-   * whose enclosing type is the generic class. If the class is not an inner class, then the result
-   * is also the type that {@link #forClass(Class)} returns.
+   * <p>Unlike {@link ParameterBound#getParameterizedMemberOwnerType}, this returns null for an
+   * owner type in declaration form, such as {@code Outer<T>} where {@code T} is the type parameter
+   * of {@code Outer}, although that owner type mentions type variables.
    *
-   * @param memberClass a non-generic member class
-   * @param ownerType the reflected owner type of the member class, or null
-   * @return the type for {@code memberClass} with the given owner type
+   * @param type a parameterized type
+   * @return the owner type to use as the enclosing type, or null
+   */
+  /*package*/ static java.lang.reflect.@Nullable ParameterizedType getPreservedOwnerType(
+      java.lang.reflect.ParameterizedType type) {
+    java.lang.reflect.Type ownerType = type.getOwnerType();
+    // If the type arguments of the owner type, and of its own owner types, are the type parameters
+    // of the declarations of the enclosing classes, the class declaration gives the enclosing type.
+    Class<?> rawType = (Class<?>) type.getRawType();
+    if (ownerType instanceof java.lang.reflect.ParameterizedType
+        && rawType.getEnclosingClass() != null
+        && !java.lang.reflect.Modifier.isStatic(rawType.getModifiers())
+        && !isDeclarationForm((java.lang.reflect.ParameterizedType) ownerType)) {
+      return (java.lang.reflect.ParameterizedType) ownerType;
+    }
+    return null;
+  }
+
+  /**
+   * Returns true if the given parameterized type is the type that its class declaration denotes:
+   * its type arguments are the type parameters of its class, and, if it is a member class, the same
+   * holds for its owner type. For example, this returns false for {@code Outer<String>.Middle},
+   * where {@code Middle} declares no type parameters, though its own type arguments are the (empty)
+   * type parameters of {@code Middle}.
+   *
+   * @param type a parameterized type
+   * @return true if {@code type} is the type that its class declaration denotes
+   */
+  /*package*/ static boolean isDeclarationForm(java.lang.reflect.ParameterizedType type) {
+    Class<?> rawType = (Class<?>) type.getRawType();
+    if (!Arrays.equals(type.getActualTypeArguments(), rawType.getTypeParameters())) {
+      return false;
+    }
+    java.lang.reflect.Type ownerType = type.getOwnerType();
+    return !(ownerType instanceof java.lang.reflect.ParameterizedType)
+        || java.lang.reflect.Modifier.isStatic(rawType.getModifiers())
+        || isDeclarationForm((java.lang.reflect.ParameterizedType) ownerType);
+  }
+
+  /**
+   * Returns the type for the given non-generic member class of a generic class, with the owner type
+   * of the given parameterized type. The owner type gives the type arguments of the enclosing
+   * class, as {@code Outer<String>} does for {@code Outer<String>.Inner}, so that {@code
+   * Outer<String>.Inner} and {@code Outer<Integer>.Inner} are different types.
+   *
+   * <p>The owner type is preserved if it is parameterized and is not in declaration form (see
+   * {@link #isDeclarationForm}). It can mention a type variable, as in {@code Outer<K>.Inner},
+   * which a substitution instantiates; so code that converts bounds, such as {@link
+   * ParameterBound#forType}, examines owner types. If the owner type is in declaration form, as for
+   * {@code Inner} written within {@code Outer<T>}, then the result is the type that {@link
+   * #forClass(Class)} returns, whose enclosing type is the generic class. If the class is not an
+   * inner class, then the result is also the type that {@link #forClass(Class)} returns.
+   *
+   * @param type a parameterized type whose raw type is a non-generic member class
+   * @return the type for the member class of {@code type} with the owner type of {@code type}
    */
   private static ClassOrInterfaceType forNonGenericMemberClass(
-      Class<?> memberClass, java.lang.reflect.@Nullable Type ownerType) {
+      java.lang.reflect.ParameterizedType type) {
+    Class<?> memberClass = (Class<?>) type.getRawType();
+    // If the type arguments of the owner type, and of its own owner types, are the type
+    // parameters of the declarations of the enclosing classes, then the enclosing type that
+    // forClass supplies from the declaration of the member class is correct, and
+    // getPreservedOwnerType returns null.  Otherwise, the owner type is preserved.
+    java.lang.reflect.ParameterizedType ownerType = getPreservedOwnerType(type);
+    // Whether the owner type is in declaration form is determined, by getPreservedOwnerType,
+    // from the reflection type, because converting it and calling isGenericForm() would create
+    // the type parameters of its class.  That recurses without end if this type occurs in the
+    // bound of one of them, as in `class Outer<T extends Comparable<Outer<?>.Inner>>`.
+    if (ownerType == null) {
+      // The result is the generic form of the member class.  Use forClass, whose enclosing type is
+      // the GenericClassType, so that the result is equal to forClass(memberClass).
+      return forClass(memberClass);
+    }
     // Use the owner type rather than the enclosing class, because the owner type's type arguments
     // may differ from the enclosing class's type parameters.  For example, in
     // `<E> void m(Outer<E>.Inner inner)`, the owner type is `Outer<E>` where `E` is the method's
     // type parameter, not the type parameter declared by `Outer`.
-    if (!(ownerType instanceof java.lang.reflect.ParameterizedType)
-        || memberClass.getEnclosingClass() == null
-        || java.lang.reflect.Modifier.isStatic(memberClass.getModifiers())) {
-      return forClass(memberClass);
-    }
-    ClassOrInterfaceType enclosing = forType(ownerType);
-    if (enclosing.isGenericForm()) {
-      // The owner type is the generic form of its class, as for Inner written within Outer<T>.
-      // `enclosing` is an InstantiatedType, but the enclosing type of forClass(memberClass) is a
-      // GenericClassType.  A result whose enclosing type is `enclosing` would not be equal to
-      // forClass(memberClass), though both represent the same type.
-      return forClass(memberClass);
-    }
     // Do not use NonParameterizedType.forClass, which returns a shared cached object.
     NonParameterizedType result = new NonParameterizedType(memberClass);
-    result.enclosingType = enclosing;
+    result.enclosingType = forType(ownerType);
     return result;
   }
 
@@ -165,14 +217,34 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return false;
     }
     ClassOrInterfaceType otherType = (ClassOrInterfaceType) obj;
-    ClassOrInterfaceType enclosingThis = this.enclosingType;
-    ClassOrInterfaceType enclosingOther = otherType.enclosingType;
-    return Objects.equals(enclosingThis, enclosingOther);
+    return Objects.equals(this.constrainingEnclosingType(), otherType.constrainingEnclosingType());
   }
 
   @Override
   public int hashCode() {
-    return Objects.hashCode(enclosingType);
+    return Objects.hashCode(constrainingEnclosingType());
+  }
+
+  /**
+   * Returns the enclosing type of this type, or null if this type is not a member class (an inner
+   * class, which is not static), has no enclosing type, or has an enclosing type that is the
+   * generic form of its class. Equality and hashing use this rather than the enclosing type itself.
+   * The enclosing type of a static nested class places no constraint on the type, and neither does
+   * a generic-form enclosing type, such as {@code NonGenericOuter} in {@code
+   * NonGenericOuter.Inner<Integer>} or {@code Outer<T>} in {@code Outer<T>.Inner<String>}, where
+   * {@code T} is the type parameter of {@code Outer}; such an enclosing type is equivalent to no
+   * enclosing type. Different construction paths yield either representation: some omit a
+   * generic-form enclosing type, but others keep it, such as {@link
+   * #forType(java.lang.reflect.Type)} for an owner type in declaration form and {@link
+   * GenericClassType#instantiate(ReferenceType...)}.
+   *
+   * @return the enclosing type of this type, or null if it does not constrain this type
+   */
+  /*package*/ @Nullable ClassOrInterfaceType constrainingEnclosingType() {
+    if (!isMemberClass() || enclosingType == null || enclosingType.isGenericForm()) {
+      return null;
+    }
+    return enclosingType;
   }
 
   /**
@@ -206,13 +278,45 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * if this type is not nested. The result is the enclosing type itself if the substitution changes
    * nothing in it.
    *
+   * <p>In particular, if the enclosing type is a {@link GenericClassType}, as for a reflected
+   * {@code Outer<T>.Inner<String>}, and the substitution maps none of its type parameters to a
+   * different type, then the result is that {@link GenericClassType}, rather than the equivalent
+   * {@link InstantiatedType} {@code Outer<T>} that {@link GenericClassType#substitute} would
+   * create. The two are not equal, so the substituted member type would not equal this one.
+   *
    * @param substitution a substitution
    * @return the enclosing type of this type, with {@code substitution} applied if this type is a
    *     member class
    */
   /*package*/ final @Nullable ClassOrInterfaceType substituteEnclosingType(
       Substitution substitution) {
-    return isMemberClass() ? enclosingType.substitute(substitution) : enclosingType;
+    if (!isMemberClass()) {
+      return enclosingType;
+    }
+    if (enclosingType instanceof GenericClassType
+        && !mapsToOtherType(enclosingType.getTypeParameters(), substitution)) {
+      return enclosingType;
+    }
+    return enclosingType.substitute(substitution);
+  }
+
+  /**
+   * Returns true if the given substitution maps some of the given type variables to a type other
+   * than that type variable object itself. A copy of a type variable with other bounds is another
+   * type.
+   *
+   * @param variables type variables
+   * @param substitution a substitution
+   * @return true if {@code substitution} maps some element of {@code variables} to another type
+   */
+  private static boolean mapsToOtherType(List<TypeVariable> variables, Substitution substitution) {
+    for (TypeVariable variable : variables) {
+      ReferenceType type = substitution.get(variable);
+      if (type != null && !sameType(type, variable)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -308,6 +412,21 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     return getRuntimeClass().getName();
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Like {@link #getBinaryName()}, but includes the enclosing type only if it constrains this
+   * type, as {@link #equals} does.
+   */
+  @Override
+  /*package*/ String getOrderingName() {
+    ClassOrInterfaceType enclosing = constrainingEnclosingType();
+    if (enclosing == null) {
+      return getRuntimeClass().getName();
+    }
+    return enclosing.getOrderingName() + "$" + this.getSimpleName();
+  }
+
   @Override
   public String getUnqualifiedBinaryName() {
     String prefix = "";
@@ -372,13 +491,18 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * <p>Performs a depth-first search of the supertype relation for this type. If the goal type is
    * an interface, then searches the interfaces of this type first.
    *
+   * <p>For a {@link GenericClassType}, whose {@link #getSuperclass()} and {@link #getInterfaces()}
+   * are erased, searches the supertypes that its class declares, as {@code
+   * Outer<String>.Inner<Integer>} for {@code class Child<X> extends Outer<String>.Inner<Integer>}.
+   *
    * @param goalType the generic class type
    * @return the instantiated type matching the goal type, or null
    */
   public @Nullable InstantiatedType getMatchingSupertype(GenericClassType goalType) {
-    // GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return the generic
-    // forms of the supertypes, which lose type arguments such as those of
-    // Outer<Integer>.GenericInner<String> for a generic class that extends it.
+    // GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return the erased
+    // forms of the supertypes, which are GenericClassTypes, not InstantiatedTypes:  they would
+    // match goalType without supplying its type arguments, and they lose type arguments such as
+    // those of Outer<Integer>.GenericInner<String> for a generic class that extends it.
     GenericClassType genericThis =
         this instanceof GenericClassType ? (GenericClassType) this : null;
     if (goalType.isInterface()) {
@@ -388,7 +512,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
               : this.getInterfaces();
       for (ClassOrInterfaceType interfaceType : interfaces) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
-          if (interfaceType.isParameterized()) {
+          // A member interface that declares no type parameters, of a parameterized type, is
+          // parameterized but is not an InstantiatedType.
+          if (interfaceType instanceof InstantiatedType) {
             InstantiatedType type = (InstantiatedType) interfaceType;
             if (type.isInstantiationOf(goalType)) {
               return (InstantiatedType) interfaceType;
@@ -410,8 +536,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         && !superclass.isObject()
         && goalType.getRuntimeClass().isAssignableFrom(superclass.getRuntimeClass())) {
 
-      if (superclass.isInstantiationOf(goalType)) {
-        return (InstantiatedType) superclass;
+      if (superclass.runtimeClassIs(goalType.getRuntimeClass())) {
+        // A raw superclass, such as Box for `class RawChild extends Box`, is not an
+        // InstantiatedType and does not instantiate the goal type.  Neither do its supertypes,
+        // which are erased.
+        return superclass instanceof InstantiatedType && superclass.isInstantiationOf(goalType)
+            ? (InstantiatedType) superclass
+            : null;
       }
 
       return superclass.getMatchingSupertype(goalType);
@@ -425,6 +556,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     Substitution superResult = getInstantiatingSubstitutionforTypeVariable(this, goalType);
     if (superResult != null) {
       return superResult;
+    }
+    if (goalType.isVariable()) {
+      // The bounds of the type variable reject this type.
+      return null;
     }
 
     assert goalType.isGeneric() : "goal type must be generic";
@@ -457,9 +592,20 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // A<String>.Base<Integer>.  The enclosing type of this type, if any, is unrelated to that of
       // the goal type, so match the goal type against the superclass of this type whose class is
       // the goal type's class.  A member class is not an interface, so only a superclass can match
-      // it.
+      // it.  Matching the goal type against the superclass as a whole lets its own type
+      // arguments, as well as those of its enclosing type, bind the type variables of the goal
+      // type:  for Child extends Outer<Integer>.Parent<String> and Outer<X>.Parent<Y>, Y is bound
+      // to String.  The superclass is also computed only once, so that both parts of the match
+      // use the same capture variables of any wildcard in the enclosing type of this type.
       ClassOrInterfaceType supertype = getSuperclassOfClass(goalType.getRuntimeClass());
-      return supertype == null ? null : supertype.getInstantiatingSubstitution(goalType);
+      if (!(supertype instanceof InstantiatedType)) {
+        // There is no such superclass, or it is raw, as for Child extends Outer.Parent.  A raw
+        // superclass supplies no type arguments for those of the goal type, such as
+        // Outer<X>.Parent<Y>, so it does not instantiate the goal type, although its enclosing
+        // type can match that of the goal type.
+        return null;
+      }
+      return supertype.getInstantiatingSubstitution(goalType);
     } else {
       matchingType = null;
     }
@@ -482,9 +628,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
           return null;
         }
       } else if (!matchingEnclosingType.equals(enclosingGoalType)) {
-        // An enclosing type with no type variables binds none, so it must match exactly, as
-        // isInstantiationOf requires.  For example, Outer<Integer>.Inner<String> does not
-        // instantiate Outer<String>.Inner<U>.
+        // No substitution instantiates a non-generic enclosing type:  an enclosing type with no
+        // type variables binds none, so it must match exactly, as isInstantiationOf requires.  For
+        // example, Outer<Integer>.Inner<String> does not instantiate Outer<String>.Inner<U>, nor
+        // Outer<? extends Number>.Inner<U>, even though Outer<Integer> is a subtype of
+        // Outer<? extends Number>.
         return null;
       }
     }
@@ -671,6 +819,31 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
+   * Returns the enclosing type of this member class, such as {@code Outer<String>} for {@code
+   * Outer<String>.Inner}. Returns null for a local or anonymous class, which has an enclosing class
+   * but is not a member of it.
+   *
+   * @return the enclosing type of this type, or null if this type is not a member class
+   */
+  public @Nullable ClassOrInterfaceType getEnclosingType() {
+    return isMemberClass() && getRuntimeClass().isMemberClass() ? enclosingType : null;
+  }
+
+  /**
+   * Returns the enclosing type of this type, if this type is a member class (an inner class, which
+   * is not static). The type arguments of the enclosing type are part of this type, as in {@code
+   * Outer<String>.Inner}.
+   *
+   * <p>A local class, which is declared in a method, is not a member of the class that declares
+   * that method, so the result for it is null.
+   *
+   * @return the enclosing type of this member class, or null if this type is not a member class
+   */
+  public @Nullable ClassOrInterfaceType getEnclosingMemberType() {
+    return isMemberClass() && getRuntimeClass().isMemberClass() ? enclosingType : null;
+  }
+
+  /**
    * Returns true if this type is the generic form of its class: the type that the class declaration
    * denotes, in which the type arguments of the class and of its enclosing types are their own type
    * parameters. Examples are {@code List<E>}, {@code Outer<T>.Inner}, and {@code String}. Raw
@@ -728,6 +901,14 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return false;
     }
     ClassOrInterfaceType otherRefType = (ClassOrInterfaceType) otherType;
+    // For a member class that declares no type parameters, of a parameterized type, the type
+    // arguments of the enclosing types are compared by containment, not equality:
+    // O<String>.Plain is a subtype of O<?>.Plain.  Subtyping compares each enclosing type.
+    if (otherRefType instanceof NonParameterizedType
+        && otherRefType.isParameterized()
+        && Subtyping.isSubtypeOrEqual(this, otherRefType, Substitution.EMPTY)) {
+      return true;
+    }
     if (otherRefType.isInterface()) {
       return this.isSubinterfaceOf(otherRefType);
     } else {
@@ -765,6 +946,15 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
 
       if (iface.equals(otherInterface)) {
+        return true;
+      }
+      // An interface of the same class as otherInterface can be a subtype of otherInterface without
+      // being equal to it, as Collection<String> is a subtype of Collection<? extends
+      // CharSequence>.  The call does not recurse back here for an InstantiatedType iface, and for
+      // a NonParameterizedType iface it examines only the strict superinterfaces of iface, which
+      // are of other classes.
+      if (iface.runtimeClassIs(otherInterface.getRuntimeClass())
+          && iface.isSubtypeOfOrEqualTo(otherInterface)) {
         return true;
       }
       // TODO: Use iteration rather than recursion, for efficiency?
@@ -811,18 +1001,24 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (this.equals(otherClass)) {
       return true;
     }
-    for (ClassOrInterfaceType current = this.getSuperclass();
+    // The superclass of a GenericClassType is that of its erased class, which has lost the type
+    // arguments of the declared superclass:  for Child<X> extends Parent<String>, it is the generic
+    // class Parent, which is a subtype of Parent<? extends Number>.  The instantiation of the class
+    // by its own type parameters has the declared superclass, Parent<String>.
+    ClassOrInterfaceType declared =
+        this instanceof GenericClassType ? ((GenericClassType) this).toInstantiatedType() : this;
+    for (ClassOrInterfaceType current = declared.getSuperclass();
         current != null;
         current = current.getSuperclass()) {
       if (current.equals(otherClass)) {
         return true;
       }
-      // A strict superclass of this type whose class is that of a member class otherClass can be a
-      // subtype of otherClass without being equal to it, because their enclosing types can differ:
-      // for example, Outer<String>.Inner is a subtype of Outer<T>.Inner and of
-      // Outer<? extends CharSequence>.Inner.  (This test is not applied to this type itself,
-      // because isSubtypeOfOrEqualTo calls this method.)
-      if (otherClass.isMemberClass() && current.runtimeClassIs(otherClass.getRuntimeClass())) {
+      // A strict superclass of the same class as otherClass can be a subtype of otherClass without
+      // being equal to it, as Outer<String>.Inner is a subtype of Outer<T>.Inner and of
+      // Outer<?>.Inner.  The recursive call does not recurse further, because the strict
+      // superclasses of current are of other classes.  (This test is not applied to this type
+      // itself, because isSubtypeOfOrEqualTo calls this method.)
+      if (current.runtimeClassIs(otherClass.getRuntimeClass())) {
         // Not `current`, which lacks the type arguments of the superclass of a generic-form type:
         // for GSub<X> extends Outer<String>.Base<Integer>, it is the generic form Outer<T>.Base<U>.
         ClassOrInterfaceType superclass = getSuperclassOfClass(otherClass.getRuntimeClass());

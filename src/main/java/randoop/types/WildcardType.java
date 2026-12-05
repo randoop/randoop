@@ -143,6 +143,31 @@ class WildcardType extends ParameterType {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    if (hasUpperBound) {
+      if (this.getUpperTypeBound().isObject()) {
+        return "?";
+      }
+      return "? extends " + orderingName(this.getUpperTypeBound());
+    }
+    return "? super " + orderingName(this.getLowerTypeBound());
+  }
+
+  /**
+   * Returns the ordering name of the given wildcard bound, as {@link Type#getOrderingName()} does
+   * for a type.
+   *
+   * @param bound a wildcard bound
+   * @return the ordering name of the bound
+   */
+  private static String orderingName(ParameterBound bound) {
+    if (bound instanceof ReferenceBound) {
+      return ((ReferenceBound) bound).getBoundType().getOrderingName();
+    }
+    return bound.toString();
+  }
+
+  @Override
   public String getSimpleName() {
     return toString();
   }
@@ -162,56 +187,12 @@ class WildcardType extends ParameterType {
   @Override
   public WildcardType substitute(Substitution substitution) {
     ParameterBound bound = getTypeBound().substitute(substitution);
+    // Copies of a type variable are equal even if their bounds differ, so `equals` would not
+    // detect a substitution that changes only the bounds of a type variable.
     if (sameType(bound, this.getTypeBound())) {
       return this;
     }
     return new WildcardType(bound, hasUpperBound);
-  }
-
-  /**
-   * Returns true if this wildcard contains the given one, following <a
-   * href="https://docs.oracle.com/javase/specs/jls/se17/html/jls-4.html#jls-4.5.1">JLS section
-   * 4.5.1</a>:
-   *
-   * <ul>
-   *   <li>{@code ? extends T} contains {@code ? extends S} if {@code S} is a subtype of {@code T}.
-   *       This includes {@code ?}, which is {@code ? extends Object}.
-   *   <li>{@code ?} contains {@code ? super S}
-   *   <li>{@code ? super T} contains {@code ? super S} if {@code T} is a subtype of {@code S}
-   * </ul>
-   *
-   * A wildcard {@code ? super T} does not contain any wildcard with an upper bound, not even {@code
-   * ?} or {@code ? extends Object}: JLS section 4.5.1 states that {@code ? super T} is contained by
-   * {@code ?}, not the reverse. For example, {@code Comparator<?>} is not a subtype of {@code
-   * Comparator<? super String>}.
-   *
-   * <p>A {@link LazyParameterBound}, which cannot be compared directly, is first converted to the
-   * equivalent {@link ReferenceBound}.
-   *
-   * @param otherType the type to check for
-   * @return true if this type contains the other type, false otherwise
-   */
-  public boolean contains(WildcardType otherType) {
-    ReferenceType thisBound = ReferenceBound.asReferenceType(this.getTypeBound());
-    if (thisBound == null) {
-      return false;
-    }
-    // `?`, which is `? extends Object`, contains every wildcard, including every `? super S`.
-    if (this.hasUpperBound && thisBound.isObject()) {
-      return true;
-    }
-    if (this.hasUpperBound != otherType.hasUpperBound) {
-      return false;
-    }
-    ReferenceType otherBound = ReferenceBound.asReferenceType(otherType.getTypeBound());
-    if (otherBound == null) {
-      return false;
-    }
-    if (this.hasUpperBound) {
-      return otherBound.isSubtypeOfOrEqualTo(thisBound);
-    } else {
-      return thisBound.isSubtypeOfOrEqualTo(otherBound);
-    }
   }
 
   /**

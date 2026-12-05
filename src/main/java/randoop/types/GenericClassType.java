@@ -8,7 +8,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
 
@@ -25,9 +24,10 @@ public class GenericClassType extends ParameterizedType {
    * The type parameters that the generic class declares, not including those of an enclosing class.
    * Null until first needed: computing them computes their bounds, which may refer to this class,
    * as in {@code Builder<T extends Builder<?>>}. Computing them in the constructor would recurse
-   * infinitely for such a class.
+   * infinitely for such a class. Use {@link #directTypeParameters()} instead of reading this field.
    */
-  private @MonotonicNonNull List<TypeVariable> directTypeParameters;
+  // Volatile so that a thread that reads a non-null value also sees the contents of the list.
+  private volatile @Nullable List<TypeVariable> directTypeParameters = null;
 
   /**
    * Creates a {@link GenericClassType} for the given raw type.
@@ -47,11 +47,12 @@ public class GenericClassType extends ParameterizedType {
    * @return the type parameters that this generic class declares
    */
   /*package*/ List<TypeVariable> directTypeParameters() {
-    if (directTypeParameters == null) {
-      directTypeParameters =
-          CollectionsPlume.mapList(TypeVariable::forType, rawType.getTypeParameters());
+    List<TypeVariable> result = directTypeParameters;
+    if (result == null) {
+      result = CollectionsPlume.mapList(TypeVariable::forType, rawType.getTypeParameters());
+      directTypeParameters = result;
     }
-    return directTypeParameters;
+    return result;
   }
 
   /**
@@ -137,6 +138,21 @@ public class GenericClassType extends ParameterizedType {
   @Override
   public GenericClassType getGenericClassType() {
     return this;
+  }
+
+  /**
+   * Returns this type, the generic form of its class, represented as an {@link InstantiatedType}:
+   * its type arguments are the type parameters that this class declares, and its enclosing type is
+   * that of this type. Unlike this type, whose {@link #getSuperclass()} and {@link
+   * #getInterfaces()} are erased, the result has the supertypes that the class declares: for {@code
+   * class Child<X> extends Parent<String>}, the superclass of the result is {@code Parent<String>}.
+   *
+   * @return this type, represented as an {@link InstantiatedType}
+   */
+  /*package*/ InstantiatedType toInstantiatedType() {
+    InstantiatedType result = new InstantiatedType(this, getTypeArguments());
+    result.enclosingType = enclosingType;
+    return result;
   }
 
   @Override
@@ -485,13 +501,14 @@ public class GenericClassType extends ParameterizedType {
 
   /**
    * Returns true if one of the given type variables occurs in the given type, as for {@link
-   * #mentionsAny(TypeArgument, Set)}.
+   * #mentionsAny(TypeArgument, Set)}: a type variable that occurs only in the bounds of a type
+   * variable in {@code type} does not occur in {@code type}.
    *
    * @param type a reference type
    * @param variables type variables
    * @return true if one of {@code variables} occurs in {@code type}
    */
-  private static boolean mentionsAny(ReferenceType type, Set<TypeVariable> variables) {
+  public static boolean mentionsAny(ReferenceType type, Set<TypeVariable> variables) {
     if (type instanceof TypeVariable) {
       return variables.contains(type);
     } else if (type instanceof ArrayType) {

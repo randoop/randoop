@@ -83,17 +83,21 @@ public final class ArrayType extends ReferenceType {
 
   /**
    * Creates an {@code ArrayType} for the given component type. If the component type is a type
-   * variable or the null type, then creates a type with an {@link Object} array as the rawtype. An
-   * array type whose component type is the null type, which Java has no syntax for, can result from
-   * a substitution that maps the component type of an array type to the null type. It is a subtype
-   * of every array type whose component type is a reference type, and no other array type is a
-   * subtype of it.
+   * variable, a wildcard, or the null type, then creates a type with an {@link Object} array as the
+   * rawtype. An array type whose component type is the null type, which Java has no syntax for, can
+   * result from a substitution that maps the component type of an array type to the null type. It
+   * is a subtype of every array type whose component type is a reference type, and no other array
+   * type is a subtype of it.
    *
    * @param componentType the component type
    * @return an {@code ArrayType} with the given component type
    */
   public static ArrayType ofComponentType(Type componentType) {
-    if (componentType instanceof TypeVariable || componentType.equals(JavaTypes.NULL_TYPE)) {
+    // A wildcard has no run-time class, any more than a type variable does.  A wildcard can be the
+    // component type when a supertype is instantiated by a type argument that is a wildcard, as for
+    // the superclass Parent<T[]> of Outer<?>.Inner<String>, where Outer<T>.Inner<U> extends
+    // Parent<T[]>.
+    if (componentType instanceof ParameterType || componentType.equals(JavaTypes.NULL_TYPE)) {
       return new ArrayType(componentType, Array.newInstance(Object.class, 0).getClass());
     }
     return new ArrayType(
@@ -158,6 +162,11 @@ public final class ArrayType extends ReferenceType {
   @Override
   public String getBinaryName() {
     return componentType.getBinaryName() + "[]";
+  }
+
+  @Override
+  /*package*/ String getOrderingName() {
+    return componentType.getOrderingName() + "[]";
   }
 
   @Override
