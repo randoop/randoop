@@ -98,24 +98,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // ParameterizedType.forType records the owner type as the enclosing type.
         return ParameterizedType.forType(t);
       }
-      // The enclosing type of the result, converted from the owner type, such as Outer<E> in
+      // The owner type whose conversion is the enclosing type of the result, such as Outer<E> in
       // Outer<E>.Inner or Outer<E>.Middle<String> in Outer<E>.Middle<String>.Inner.  It is null if
-      // the owner type supplies no type arguments or is the generic form of its class.  Use the
-      // owner type rather than the enclosing class, because the owner type's type arguments may
-      // differ from the enclosing class's type parameters.  For example, in
-      // `<E> void m(Outer<E>.Inner inner)`, the owner type is `Outer<E>` where `E` is the method's
-      // type parameter, not the type parameter declared by `Outer`.
-      ClassOrInterfaceType ownerClassType = null;
+      // the class is static, if the owner type is not parameterized, or if the owner type is in
+      // declaration form.  Use the owner type rather than the enclosing class, because the owner
+      // type's type arguments can differ from the enclosing class's type parameters.  For example,
+      // in `<E> void m(Outer<E>.Inner inner)`, the owner type is `Outer<E>` where `E` is the
+      // method's type parameter, not the type parameter declared by `Outer`.
       java.lang.reflect.ParameterizedType ownerType = convertedOwnerType(t);
-      if (ownerType != null) {
-        ownerClassType = forType(ownerType);
-      }
-      if (ownerClassType == null) {
-        // The result is the generic form of the member class.  Use forClass, whose enclosing type
-        // is the GenericClassType, so that the result is equal to forClass(rawType).
-        return forClass(rawType);
-      }
-      return forMemberClass(rawType, ownerClassType);
+      // If there is no such owner type, then use forClass, whose enclosing type is the
+      // GenericClassType, so that the result is equal to forClass(rawType).
+      return ownerType == null ? forClass(rawType) : forMemberClass(rawType, forType(ownerType));
     }
 
     if (type instanceof Class<?>) {
@@ -166,42 +159,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * @return the owner type that {@link #forType} converts for {@code type}, or null if there is
    *     none
    */
-  /*package*/ static java.lang.reflect.@Nullable ParameterizedType convertedOwnerType(
+  private static java.lang.reflect.@Nullable ParameterizedType convertedOwnerType(
       java.lang.reflect.ParameterizedType type) {
     Class<?> rawType = (Class<?>) type.getRawType();
     java.lang.reflect.Type ownerType = type.getOwnerType();
-    // Whether the owner type is in declaration form is determined from the reflection type,
-    // because converting it and calling isGenericForm() would create the type parameters of its
-    // class.  That recurses without end if this type occurs in the bound of one of them, as in
+    // This method determines from the reflection type whether the owner type is in declaration
+    // form, because converting it and calling isGenericForm() would create the type parameters of
+    // its class.  That recurses without end if this type occurs in the bound of one of them, as in
     // `class Outer<T extends Comparable<Outer<?>.Inner>>`.
     if (ownerType instanceof java.lang.reflect.ParameterizedType
         && !java.lang.reflect.Modifier.isStatic(rawType.getModifiers())
         && !isDeclarationForm((java.lang.reflect.ParameterizedType) ownerType)) {
-      return (java.lang.reflect.ParameterizedType) ownerType;
-    }
-    return null;
-  }
-
-  /**
-   * Returns the owner type of the given parameterized type that determines the enclosing type of
-   * the result of {@link #forType}: the owner type of a member class (not a static nested class),
-   * if the owner type is parameterized, as {@code Outer<String>} is for {@code Outer<String>.Inner}
-   * and for {@code Outer<String>.GenericInner<Integer>}. It includes the owner types returned by
-   * {@link #convertedOwnerType}, and also an owner type in declaration form, such as {@code
-   * Outer<T>} for {@code Outer<T>.Inner} or for {@code Outer<T>.GenericInner<String>}. The
-   * conversion converts such an owner type to the enclosing type of its result, so the type
-   * variables in it are type variables of the result.
-   *
-   * @param type a parameterized type
-   * @return the owner type that determines the enclosing type of the conversion of {@code type}, or
-   *     null if there is none
-   */
-  /*package*/ static java.lang.reflect.@Nullable ParameterizedType enclosingOwnerType(
-      java.lang.reflect.ParameterizedType type) {
-    Class<?> rawType = (Class<?>) type.getRawType();
-    java.lang.reflect.Type ownerType = type.getOwnerType();
-    if (ownerType instanceof java.lang.reflect.ParameterizedType
-        && !java.lang.reflect.Modifier.isStatic(rawType.getModifiers())) {
       return (java.lang.reflect.ParameterizedType) ownerType;
     }
     return null;
@@ -820,9 +788,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return false;
     }
     ClassOrInterfaceType otherRefType = (ClassOrInterfaceType) otherType;
-    if (this.isMemberSubtypeByEnclosingType(otherRefType)) {
-      return true;
-    }
     if (otherRefType.isInterface()) {
       return this.isSubinterfaceOf(otherRefType);
     } else {
@@ -859,7 +824,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         System.out.printf("  iface: %s%n", StringsPlume.toStringAndClass(iface));
       }
 
-      if (iface.equals(otherInterface) || iface.isMemberSubtypeByEnclosingType(otherInterface)) {
+      if (iface.equals(otherInterface)) {
         return true;
       }
       // TODO: Use iteration rather than recursion, for efficiency?
@@ -945,7 +910,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * converts without an unchecked warning to one whose type arguments are all {@code ?} (JLS
    * section 5.1.9), and the declaration form is a subtype of such a type.
    *
-   * @param otherType the possible supertype
+   * @param otherType a possible supertype
    * @return true if this type and {@code otherType} are the same non-generic member class and the
    *     enclosing type of this type is a subtype of that of {@code otherType}
    */

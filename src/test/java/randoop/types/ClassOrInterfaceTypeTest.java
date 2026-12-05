@@ -352,7 +352,7 @@ public class ClassOrInterfaceTypeTest {
      * @param <X> the type argument of the enclosing type and of the parameter type
      * @param inner an inner object
      */
-    static <X> void sameOwner(Outer<X>.GenericInner<X> inner) {}
+    static <X> void sameVariable(Outer<X>.GenericInner<X> inner) {}
 
     /**
      * A method whose parameter type is a non-generic member class of a generic class.
@@ -451,16 +451,6 @@ public class ClassOrInterfaceTypeTest {
     List<TypeVariable> setOwnerParameters = setOwner.getTypeParameters();
     assertEquals(integerType, substitution.get(setOwnerParameters.get(0)));
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(setOwnerParameters.get(1)));
-
-    // Outer<String>.GenericInner<Integer> does not instantiate Outer<X>.GenericInner<X>, because
-    // the enclosing type and the type argument map X to different types.
-    ClassOrInterfaceType sameOwner = memberParameterType("sameOwner", Outer.GenericInner.class);
-    assertNull(
-        genericInnerType(JavaTypes.STRING_TYPE, integerType)
-            .getInstantiatingSubstitution(sameOwner));
-    assertNotNull(
-        genericInnerType(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE)
-            .getInstantiatingSubstitution(sameOwner));
 
     // Outer<String>.GenericInner<Integer> is a subtype of, but not an instantiation of,
     // Outer<? extends CharSequence>.GenericInner<U>.  getInstantiatingSubstitution agrees with
@@ -1370,7 +1360,8 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void conflictingInstantiatingSubstitutionTest() throws NoSuchMethodException {
-    ClassOrInterfaceType sameVariable = memberParameterType("sameOwner", Outer.GenericInner.class);
+    ClassOrInterfaceType sameVariable =
+        memberParameterType("sameVariable", Outer.GenericInner.class);
     ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
     assertNull(
         genericInnerType(JavaTypes.STRING_TYPE, integerType)
@@ -1385,7 +1376,8 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void conflictingInstantiationTest() throws NoSuchMethodException {
-    ClassOrInterfaceType sameVariable = memberParameterType("sameOwner", Outer.GenericInner.class);
+    ClassOrInterfaceType sameVariable =
+        memberParameterType("sameVariable", Outer.GenericInner.class);
     ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
     assertFalse(
         genericInnerType(JavaTypes.STRING_TYPE, integerType).isInstantiationOf(sameVariable));

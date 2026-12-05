@@ -157,9 +157,9 @@ class LazyParameterBound extends ParameterBound {
       // arguments of its own, and GenericClassType.forClass rejects its raw type.  Convert it as
       // isUpperBound and isLowerBound do, and as any argument type that it is compared with is
       // converted:  ClassOrInterfaceType.forType preserves the owner type, such as Outer<String>,
-      // whose type arguments the substitution can change, as in Outer<K>.Inner.  The result is
-      // not equal to Outer<Integer>.Inner, and it is unchanged if the owner type has no type
-      // variable.
+      // whose type arguments the substitution can change.  For example, substituting String for K
+      // in Outer<K>.Inner gives Outer<String>.Inner, which is not equal to Outer<Integer>.Inner.
+      // The substitution leaves the type unchanged if its owner type has no type variable.
       ClassOrInterfaceType memberType = ClassOrInterfaceType.forType(type).substitute(substitution);
       if (memberType.isGenericForm() && hasDeclaredTypeParameters(memberType)) {
         // The substitution leaves an owner type in declaration form, as in Outer<T>.Inner, but

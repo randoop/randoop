@@ -301,19 +301,6 @@ public class ParameterBoundTest {
   @SuppressWarnings("unused")
   private static class NonGenericMemberClassBound<T extends GenericOuter<String>.NonGenericInner> {}
 
-  /**
-   * A field whose type is a non-generic member class whose owner type has the type argument String.
-   */
-  @SuppressWarnings("unused")
-  private static GenericOuter<String>.NonGenericInner stringNonGenericInner;
-
-  /**
-   * A field whose type is a non-generic member class whose owner type has the type argument
-   * Integer.
-   */
-  @SuppressWarnings("unused")
-  private static GenericOuter<Integer>.NonGenericInner integerNonGenericInner;
-
   /** A subclass of a non-generic member class of a generic class. */
   private static class NonGenericInnerSub extends GenericOuter<String>.NonGenericInner {
     /**
@@ -331,9 +318,9 @@ public class ParameterBoundTest {
     TypeVariable t =
         GenericClassType.forClass(NonGenericMemberClassBound.class).getTypeParameters().get(0);
     ReferenceType stringInner =
-        (ReferenceType) Type.forType(fieldType(ParameterBoundTest.class, "stringNonGenericInner"));
+        (ReferenceType) Type.forType(fieldType(ParameterBoundTest.class, "stringOwnerInner"));
     ReferenceType integerInner =
-        (ReferenceType) Type.forType(fieldType(ParameterBoundTest.class, "integerNonGenericInner"));
+        (ReferenceType) Type.forType(fieldType(ParameterBoundTest.class, "integerOwnerInner"));
     assertTrue(t.canBeInstantiatedBy(stringInner));
     assertFalse(t.canBeInstantiatedBy(integerInner));
     assertFalse(t.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
@@ -365,16 +352,16 @@ public class ParameterBoundTest {
             .getUpperTypeBound()
             .substitute(new Substitution(typeParameters.get(0), JavaTypes.STRING_TYPE));
     ReferenceType stringInner =
-        (ReferenceType) Type.forType(fieldType(ParameterBoundTest.class, "stringNonGenericInner"));
+        (ReferenceType) Type.forType(fieldType(ParameterBoundTest.class, "stringOwnerInner"));
     assertEquals(ParameterBound.forType(stringInner), bound);
   }
 
   @Test
   public void testEagerMemberClassBound() {
     ReferenceType stringInner =
-        (ReferenceType) Type.forType(fieldType(ParameterBoundTest.class, "stringNonGenericInner"));
+        (ReferenceType) Type.forType(fieldType(ParameterBoundTest.class, "stringOwnerInner"));
     ReferenceType integerInner =
-        (ReferenceType) Type.forType(fieldType(ParameterBoundTest.class, "integerNonGenericInner"));
+        (ReferenceType) Type.forType(fieldType(ParameterBoundTest.class, "integerOwnerInner"));
     ParameterBound bound = ParameterBound.forType(stringInner);
     Substitution empty = Substitution.EMPTY;
     assertTrue(bound.isUpperBound(stringInner, empty));
@@ -1031,11 +1018,48 @@ public class ParameterBoundTest {
     class GenericMember<U> {}
   }
 
+  /** A class that satisfies the bound of {@link DeclarationFormOwnerBound}. */
+  private static class DeclarationFormOwnerBoundMember
+      extends DeclarationFormOwnerBound<DeclarationFormOwnerBoundMember>.GenericMember<String> {
+    /**
+     * Creates a {@code DeclarationFormOwnerBoundMember}.
+     *
+     * @param owner the enclosing instance of the superclass
+     */
+    DeclarationFormOwnerBoundMember(
+        DeclarationFormOwnerBound<DeclarationFormOwnerBoundMember> owner) {
+      owner.super();
+    }
+  }
+
+  /**
+   * A class that does not satisfy the bound of {@link DeclarationFormOwnerBound}: the type argument
+   * of the owner type of its superclass is another class, not this class.
+   */
+  private static class DeclarationFormOwnerBoundOtherOwner
+      extends DeclarationFormOwnerBound<DeclarationFormOwnerBoundMember>.GenericMember<String> {
+    /**
+     * Creates a {@code DeclarationFormOwnerBoundOtherOwner}.
+     *
+     * @param owner the enclosing instance of the superclass
+     */
+    DeclarationFormOwnerBoundOtherOwner(
+        DeclarationFormOwnerBound<DeclarationFormOwnerBoundMember> owner) {
+      owner.super();
+    }
+  }
+
   @Test
   public void testDeclarationFormOwnerBound() {
     TypeVariable t =
         GenericClassType.forClass(DeclarationFormOwnerBound.class).getTypeParameters().get(0);
     assertFalse(t.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
+    assertTrue(
+        t.canBeInstantiatedBy(
+            ClassOrInterfaceType.forClass(DeclarationFormOwnerBoundMember.class)));
+    assertFalse(
+        t.canBeInstantiatedBy(
+            ClassOrInterfaceType.forClass(DeclarationFormOwnerBoundOtherOwner.class)));
   }
 
   /**
