@@ -77,8 +77,11 @@ public class InstantiatedType extends ParameterizedType {
    * <p>An enclosing type that is the generic form of its class, as {@code NonGenericOuter} for
    * {@code NonGenericOuter.Inner<Integer>} or {@code Outer<T>} for {@code Outer<T>.Inner<Integer>}
    * where {@code T} is the type parameter of {@code Outer}, is equivalent to no enclosing type.
-   * {@link ClassOrInterfaceType#forType(java.lang.reflect.Type)} omits such an enclosing type, but
-   * {@link GenericClassType#instantiate(ReferenceType...)} keeps it.
+   * Different ways of creating a type can represent such an enclosing type differently, and the
+   * representations are not equal. For example, for {@code Outer<T>.Inner<U>}, {@link
+   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} represents the enclosing type {@code
+   * Outer<T>} as an {@link InstantiatedType}, but {@code GenericClassType.toInstantiatedType()}
+   * represents it as the {@link GenericClassType} of {@code Outer}.
    *
    * @return the enclosing type of this type that distinguishes it, or null
    */

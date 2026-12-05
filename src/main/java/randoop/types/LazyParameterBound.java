@@ -157,7 +157,7 @@ class LazyParameterBound extends ParameterBound {
       // arguments of its own, and GenericClassType.forClass rejects its raw type.  Convert it as
       // isUpperBound and isLowerBound do, and as any argument type that it is compared with is
       // converted:  ClassOrInterfaceType.forType preserves the owner type, such as Outer<String>,
-      // whose type arguments the substitution may change.
+      // whose type arguments the substitution can change.
       return TypeArgument.forType(ClassOrInterfaceType.forType(type).substitute(substitution));
     }
 
