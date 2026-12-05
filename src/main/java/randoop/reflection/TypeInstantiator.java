@@ -939,8 +939,8 @@ public class TypeInstantiator {
    *       {@code X} that the type of that type variable implies through its bounds; see {@link
    *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. If {@code X} is in {@code
    *       namedVariables}, such a type must be an input type or a public type. A supertype or type
-   *       argument through which it is reached need not be, because a generated test names only
-   *       the type itself.
+   *       argument through which it is reached need not be, because a generated test names only the
+   *       type itself.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
