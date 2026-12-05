@@ -31,17 +31,6 @@ public class MemberTypeCase {
   }
 
   /**
-   * Returns its argument.
-   *
-   * @param <U> the type argument of the enclosing type of the parameter and return types
-   * @param inner a {@code MemberTypeOuter<U>.Inner}
-   * @return {@code inner}
-   */
-  public static <U> MemberTypeOuter<U>.Inner echo(MemberTypeOuter<U>.Inner inner) {
-    return inner;
-  }
-
-  /**
    * Throws an exception; only the signature is of interest.
    *
    * @param <U> the type argument of the outermost enclosing type of the parameter type

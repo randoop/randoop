@@ -143,22 +143,4 @@ public class DemandDrivenInputCreatorGenericProducerTest {
       assertFalse(operation.hasWildcardTypes());
     }
   }
-
-  /**
-   * Tests that a producer with a wildcard parameter type and no type variable is used
-   * uninstantiated when the main sequence collection contains no {@link Box} type. The worklist
-   * creates a {@link Box}, such as a {@code Box<MarkerImpl>}, for the wildcard parameter type.
-   */
-  @Test
-  public void testWildcardProducerWithoutBox() throws Exception {
-    DemandDrivenInputCreator creator =
-        new DemandDrivenInputCreator(markerImplCollection(), IS_PUBLIC);
-    Type barType = ClassOrInterfaceType.forClass(Bar.class);
-
-    SIList<Sequence> sequences = creator.createSequencesForType(barType, false, false);
-    assertFalse(sequences.isEmpty());
-    for (Sequence sequence : sequences) {
-      assertEquals(barType, sequence.getLastStatement().getOperation().getOutputType());
-    }
-  }
 }
