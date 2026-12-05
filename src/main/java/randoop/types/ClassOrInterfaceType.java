@@ -170,6 +170,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       java.lang.reflect.ParameterizedType type) {
     Class<?> rawType = (Class<?>) type.getRawType();
     java.lang.reflect.Type ownerType = type.getOwnerType();
+    // Whether the owner type is in declaration form is determined from the reflection type,
+    // because converting it and calling isGenericForm() would create the type parameters of its
+    // class.  That recurses without end if this type occurs in the bound of one of them, as in
+    // `class Outer<T extends Comparable<Outer<?>.Inner>>`.
     if (ownerType instanceof java.lang.reflect.ParameterizedType
         && !java.lang.reflect.Modifier.isStatic(rawType.getModifiers())
         && !isDeclarationForm((java.lang.reflect.ParameterizedType) ownerType)) {
@@ -437,13 +441,18 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * <p>Performs a depth-first search of the supertype relation for this type. If the goal type is
    * an interface, then searches the interfaces of this type first.
    *
+   * <p>For a {@link GenericClassType}, whose {@link #getSuperclass()} and {@link #getInterfaces()}
+   * are erased, searches the supertypes that its class declares, as {@code
+   * Outer<String>.Inner<Integer>} for {@code class Child<X> extends Outer<String>.Inner<Integer>}.
+   *
    * @param goalType the generic class type
    * @return the instantiated type matching the goal type, or null
    */
   public @Nullable InstantiatedType getMatchingSupertype(GenericClassType goalType) {
-    // GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return the generic
-    // forms of the supertypes, which lose type arguments such as those of
-    // Outer<Integer>.GenericInner<String> for a generic class that extends it.
+    // GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return the erased
+    // forms of the supertypes, which are GenericClassTypes, not InstantiatedTypes:  they would
+    // match goalType without supplying its type arguments, and they lose type arguments such as
+    // those of Outer<Integer>.GenericInner<String> for a generic class that extends it.
     GenericClassType genericThis =
         this instanceof GenericClassType ? (GenericClassType) this : null;
     if (goalType.isInterface()) {
@@ -490,6 +499,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     Substitution superResult = getInstantiatingSubstitutionforTypeVariable(this, goalType);
     if (superResult != null) {
       return superResult;
+    }
+    if (goalType.isVariable()) {
+      // The bounds of the type variable reject this type.
+      return null;
     }
 
     assert goalType.isGeneric() : "goal type must be generic";
@@ -549,7 +562,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       } else if (!matchingEnclosingType.equals(enclosingGoalType)) {
         // An enclosing type with no type variables binds none, so it must match exactly, as
         // isInstantiationOf requires.  For example, Outer<Integer>.Inner<String> does not
-        // instantiate Outer<String>.Inner<U>.
+        // instantiate Outer<String>.Inner<U>, nor Outer<? extends Number>.Inner<U>, even though
+        // Outer<Integer> is a subtype of Outer<? extends Number>.
         return null;
       }
     }
@@ -738,6 +752,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
+   * Returns the enclosing type of this member class, such as {@code Outer<String>} for {@code
+   * Outer<String>.Inner}. Returns null for a local or anonymous class, which has an enclosing class
+   * but is not a member of it.
+   *
+   * @return the enclosing type of this type, or null if this type is not a member class
+   */
+  public @Nullable ClassOrInterfaceType getEnclosingType() {
+    return isMemberClass() && getRuntimeClass().isMemberClass() ? enclosingType : null;
+  }
+
+  /**
    * Returns true if this type is the generic form of its class: the type that the class declaration
    * denotes, in which the type arguments of the class and of its enclosing types are their own type
    * parameters. Examples are {@code List<E>}, {@code Outer<T>.Inner}, and {@code String}. Raw
@@ -910,14 +935,15 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * enclosing types that must be compared, by subtyping rather than by equality.
    *
    * <p>If this type is the generic form of its class, such as {@code Outer<T>.Inner}, then it is a
-   * subtype of {@code otherType} only if every type argument of the enclosing types of {@code
-   * otherType} is the unbounded wildcard {@code ?}, as in {@code Outer<?>.Inner}. The generic form
-   * represents both the type that the class declaration denotes and the supertype of a rawtype, as
-   * of raw {@code Sub} for {@code class Sub<U> extends Outer<String>.Inner}. A rawtype is not a
-   * subtype of a parameterized type other than the generic form (see {@link
-   * NonParameterizedType#isSubtypeOfOrEqualTo}), but it converts without an unchecked warning to
-   * one whose type arguments are all {@code ?} (JLS section 5.1.9), and the declaration form is a
-   * subtype of such a type.
+   * subtype of {@code otherType} if every type argument of the enclosing types of {@code
+   * otherType} is the unbounded wildcard {@code ?}, as in {@code Outer<?>.Inner}, or if those type
+   * arguments contain the type parameters, as {@code Outer<? extends Number>.Inner} does if the
+   * bound of {@code T} is a subtype of {@code Number}. The generic form represents both the type
+   * that the class declaration denotes and the supertype of a rawtype, as of raw {@code Sub} for
+   * {@code class Sub<U> extends Outer<String>.Inner}. A rawtype is not a subtype of a parameterized
+   * type other than the generic form (see {@link NonParameterizedType#isSubtypeOfOrEqualTo}), but
+   * it converts without an unchecked warning to one whose type arguments are all {@code ?} (JLS
+   * section 5.1.9), and the declaration form is a subtype of such a type.
    *
    * @param otherType the possible supertype
    * @return true if this type and {@code otherType} are the same non-generic member class and the
@@ -939,8 +965,15 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // enclosing types are read.
     ClassOrInterfaceType thisEnclosingType = this.enclosingType;
     ClassOrInterfaceType otherEnclosingType = otherType.enclosingType;
-    if (this.isGenericForm()) {
-      return hasOnlyUnboundedWildcardArguments(otherEnclosingType);
+    if (this.isGenericForm() && hasOnlyUnboundedWildcardArguments(otherEnclosingType)) {
+      return true;
+    }
+    if (thisEnclosingType instanceof GenericClassType) {
+      // GenericClassType.isSubtypeOfOrEqualTo accepts any instantiation of its class whose type
+      // arguments are all wildcards, without checking the wildcard bounds.  The generic form
+      // Outer<T> must contain T in each wildcard, so that Outer<T>.Inner is a subtype of
+      // Outer<? extends Number>.Inner only if the bound of T is a subtype of Number.
+      thisEnclosingType = ((GenericClassType) thisEnclosingType).toInstantiatedType();
     }
     return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
   }
