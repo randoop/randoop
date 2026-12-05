@@ -208,7 +208,7 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
     while (i < inputTypes.size()) {
       Type inputType = inputTypes.get(i);
       ReferenceType valueType = valueTuple.get(i).getType();
-      if (inputType.isGeneric()) { // check substitutions
+      if (inputType instanceof GenericClassType) { // check substitutions
         if (valueType instanceof ClassOrInterfaceType) {
           ClassOrInterfaceType classType = (ClassOrInterfaceType) valueType;
           InstantiatedType superType =
@@ -238,6 +238,25 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
         } else { // have generic input type, and non-class value
           return false;
         }
+      } else if (inputType.isGeneric()) {
+        // The input type is generic but is not a generic class.  An example is Outer<T>.Inner, a
+        // non-generic member class of a generic class, which is the receiver type of a
+        // CheckRepContract for a method of Inner.  A value of type Outer<String>.Inner matches it,
+        // binding T to String.  As in the GenericClassType case, a value of a raw type does not
+        // match, nor does a value whose type has a wildcard, such as Outer<?>.Inner.  Randoop
+        // represents the raw type Outer.Inner as the generic type Outer<T>.Inner, which this test
+        // rejects.  A wildcard is not a type variable, so a value of type Outer<?>.Inner or
+        // Outer<List<?>>.Inner passes this test.  For the former, getInstantiatingSubstitution
+        // returns null because a type argument of Outer is a wildcard.  The latter matches,
+        // binding T to List<?>.
+        if (valueType.isGeneric()) {
+          return false;
+        }
+        Substitution subst = valueType.getInstantiatingSubstitution((ReferenceType) inputType);
+        if (subst == null || !substitution.isConsistentWith(subst)) {
+          return false;
+        }
+        substitution = substitution.extend(subst);
       } else if (!inputType.isAssignableFrom(valueType)) {
         return false;
       }
