@@ -804,6 +804,30 @@ public class TypeVariableTest {
     assertFalse(extendsNumber.canBeSupertypeOf(stringArray, Substitution.EMPTY));
   }
 
+  /**
+   * The capture variable of {@code ? extends Number} is not a subtype of {@code Integer}. It stands
+   * for a particular type, which might be {@code Integer} but is known only to be a subtype of
+   * {@code Number}.
+   */
+  @Test
+  public void testCaptureVariableIsNotSubtypeOfSubtypeOfUpperBound() {
+    ClassOrInterfaceType number = ClassOrInterfaceType.forClass(Number.class);
+    ClassOrInterfaceType integer = ClassOrInterfaceType.forClass(Integer.class);
+    CaptureTypeVariable extendsNumber =
+        new CaptureTypeVariable(
+            new WildcardArgument(new WildcardType(new EagerReferenceBound(number), true)));
+    assertFalse(extendsNumber.canBeSubtypeOf(integer, Substitution.EMPTY));
+    assertTrue(extendsNumber.canBeSubtypeOf(number, Substitution.EMPTY));
+    assertTrue(extendsNumber.canBeSubtypeOf(JavaTypes.OBJECT_TYPE, Substitution.EMPTY));
+
+    // The capture variable of `? super Number` might be Object, which is not a subtype of Number.
+    CaptureTypeVariable superNumber =
+        new CaptureTypeVariable(
+            new WildcardArgument(new WildcardType(new EagerReferenceBound(number), false)));
+    assertFalse(superNumber.canBeSubtypeOf(number, Substitution.EMPTY));
+    assertTrue(superNumber.canBeSubtypeOf(JavaTypes.OBJECT_TYPE, Substitution.EMPTY));
+  }
+
   @Test
   public void testMutuallyRecursiveBound() {
     TypeVariable s = typeParameter(MutualBound.class, 0);

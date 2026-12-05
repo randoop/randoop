@@ -26,7 +26,9 @@ public class GenericClassType extends ParameterizedType {
    * as in {@code Builder<T extends Builder<?>>}. Computing them in the constructor would recurse
    * infinitely for such a class. Use {@link #directTypeParameters()} instead of reading this field.
    */
-  // Volatile so that a thread that reads a non-null value also sees the contents of the list.
+  // Volatile so that a thread that reads a non-null value also sees the contents of the list.  The
+  // cache in ParameterizedType.forClass shares this object among threads.  Two threads may both
+  // compute the list; they compute equal lists, so either may be kept.
   private volatile @Nullable List<TypeVariable> directTypeParameters = null;
 
   /**
