@@ -935,14 +935,14 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * enclosing types that must be compared, by subtyping rather than by equality.
    *
    * <p>If this type is the generic form of its class, such as {@code Outer<T>.Inner}, then it is a
-   * subtype of {@code otherType} if every type argument of the enclosing types of {@code
-   * otherType} is the unbounded wildcard {@code ?}, as in {@code Outer<?>.Inner}, or if those type
-   * arguments contain the type parameters, as {@code Outer<? extends Number>.Inner} does if the
-   * bound of {@code T} is a subtype of {@code Number}. The generic form represents both the type
-   * that the class declaration denotes and the supertype of a rawtype, as of raw {@code Sub} for
-   * {@code class Sub<U> extends Outer<String>.Inner}. A rawtype is not a subtype of a parameterized
-   * type other than the generic form (see {@link NonParameterizedType#isSubtypeOfOrEqualTo}), but
-   * it converts without an unchecked warning to one whose type arguments are all {@code ?} (JLS
+   * subtype of {@code otherType} if every type argument of the enclosing types of {@code otherType}
+   * is the unbounded wildcard {@code ?}, as in {@code Outer<?>.Inner}, or if those type arguments
+   * contain the type parameters, as {@code Outer<? extends Number>.Inner} does if the bound of
+   * {@code T} is a subtype of {@code Number}. The generic form represents both the type that the
+   * class declaration denotes and the supertype of a rawtype, as of raw {@code Sub} for {@code
+   * class Sub<U> extends Outer<String>.Inner}. A rawtype is not a subtype of a parameterized type
+   * other than the generic form (see {@link NonParameterizedType#isSubtypeOfOrEqualTo}), but it
+   * converts without an unchecked warning to one whose type arguments are all {@code ?} (JLS
    * section 5.1.9), and the declaration form is a subtype of such a type.
    *
    * @param otherType the possible supertype

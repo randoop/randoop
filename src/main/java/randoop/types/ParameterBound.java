@@ -233,9 +233,8 @@ public abstract class ParameterBound {
    * Outer<String>.Inner<Integer>}, and also in declaration form, as in {@code Outer<T>} for {@code
    * Outer<T>.Inner} and for {@code Outer<T>.GenericInner<String>} (see {@link
    * ClassOrInterfaceType#enclosingOwnerType}). That conversion converts the type variables in the
-   * owner type, so a type variable in it would make an eager bound recursive: an eager bound
-   * {@code Comparable<Outer<T>.Inner>} or {@code Outer<T>.Inner<String>} for {@code T} would be
-   * recursive.
+   * owner type, so a type variable in it would make an eager bound recursive: an eager bound {@code
+   * Comparable<Outer<T>.Inner>} or {@code Outer<T>.Inner<String>} for {@code T} would be recursive.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type
