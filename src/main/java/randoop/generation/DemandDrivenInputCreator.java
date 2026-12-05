@@ -431,9 +431,8 @@ public class DemandDrivenInputCreator {
     // Also instantiate an operation whose types contain wildcards but no type variable, as in
     // `static Foo of(Box<?> b)`.  Instantiation replaces `Box<?>` by a `Box` type that is
     // already in the main sequence collection, and fails if there is none.  In that case, use
-    // the operation uninstantiated:  it can use any `Box`, such as one that the worklist
-    // creates, provided that Randoop treats that `Box` type as a subtype of `Box<?>`.  It does
-    // not do so until https://github.com/randoop/randoop/pull/1983 lands.
+    // the operation uninstantiated:  it can use any `Box`, such as a `Box<String>` that the
+    // worklist creates.
     //
     // If the type instantiator throws an exception, skip the operation, whether or not it is
     // generic.
