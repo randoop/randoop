@@ -161,11 +161,6 @@ public final class ArrayType extends ReferenceType {
   }
 
   @Override
-  /*package*/ String getOrderingName() {
-    return componentType.getOrderingName() + "[]";
-  }
-
-  @Override
   public String getSimpleName() {
     return componentType.getSimpleName() + "[]";
   }

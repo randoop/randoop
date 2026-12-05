@@ -175,13 +175,4 @@ public abstract class TypeArgument {
    * @return the binary name
    */
   public abstract String getBinaryName();
-
-  /**
-   * Returns the string by which {@link Type#compareTo} orders a type that has this type argument.
-   * Type arguments that are equal have the same ordering name.
-   *
-   * @return the ordering name of this type argument
-   * @see Type#getOrderingName()
-   */
-  /*package*/ abstract String getOrderingName();
 }

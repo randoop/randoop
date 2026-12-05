@@ -166,30 +166,14 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return false;
     }
     ClassOrInterfaceType otherType = (ClassOrInterfaceType) obj;
-    return Objects.equals(this.constrainingEnclosingType(), otherType.constrainingEnclosingType());
+    ClassOrInterfaceType enclosingThis = this.enclosingType;
+    ClassOrInterfaceType enclosingOther = otherType.enclosingType;
+    return Objects.equals(enclosingThis, enclosingOther);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hashCode(constrainingEnclosingType());
-  }
-
-  /**
-   * Returns the enclosing type of this type, or null if this type has no enclosing type or its
-   * enclosing type is the generic form of its class. Equality and hashing use this rather than the
-   * enclosing type itself. A generic-form enclosing type, such as {@code Outer<T>} in {@code
-   * Outer<T>.Inner<String>}, places no constraint on the type, so it is equivalent to no enclosing
-   * type. Different construction paths yield either representation: for example, the {@link
-   * GenericClassType} that {@link ParameterizedType#forClass(Class)} returns has no enclosing type,
-   * but substitution into a generic member class retains its generic-form enclosing type.
-   *
-   * @return the enclosing type of this type, or null if it does not constrain this type
-   */
-  /*package*/ @Nullable ClassOrInterfaceType constrainingEnclosingType() {
-    if (enclosingType == null || enclosingType.isGenericForm()) {
-      return null;
-    }
-    return enclosingType;
+    return Objects.hashCode(enclosingType);
   }
 
   /**
@@ -323,25 +307,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return enclosingType.getBinaryName() + "$" + this.getSimpleName();
     }
     return getRuntimeClass().getName();
-  }
-
-  /**
-   * {@inheritDoc}
-   *
-   * <p>Like {@link #getBinaryName()}, but includes the enclosing type only if it constrains this
-   * type, as {@link #equals} does. A "." rather than a "$" precedes the simple name after an
-   * enclosing type, so that the result differs from that of the same class with no constraining
-   * enclosing type even when the enclosing type is raw. For example, the ordering name of the
-   * rawtype of {@code Outer<String>.Inner}, whose enclosing type is the raw type {@code Outer}, is
-   * {@code Outer.Inner}, and that of {@code Outer<T>.Inner} is {@code Outer$Inner}.
-   */
-  @Override
-  /*package*/ String getOrderingName() {
-    ClassOrInterfaceType enclosing = constrainingEnclosingType();
-    if (enclosing == null) {
-      return getRuntimeClass().getName();
-    }
-    return enclosing.getOrderingName() + "." + this.getSimpleName();
   }
 
   @Override

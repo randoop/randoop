@@ -222,9 +222,6 @@ public class ClassOrInterfaceTypeTest {
     /** An inner class whose superclass is a generic inner class of the same class. */
     abstract class StringInner extends GenericInner<String> {}
 
-    /** A field whose type has the generic form {@code Outer<T>} as its owner type. */
-    public GenericInner<String> ownGenericInnerOfString;
-
     /** A field whose array element type has the generic form {@code Outer<T>} as its owner type. */
     public GenericInner<String>[] ownGenericInnerArray;
 
@@ -1173,77 +1170,9 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * {@code ClassOrInterfaceType.forType} and substitution into the generic form of a member class
-   * both yield {@code Outer<T>.GenericInner<String>}, and the two representations are equal.
-   */
-  @Test
-  public void genericFormOwnerEqualityTest() throws NoSuchFieldException {
-    ClassOrInterfaceType fromField =
-        ClassOrInterfaceType.forType(
-            Outer.class.getField("ownGenericInnerOfString").getGenericType());
-    ClassOrInterfaceType genericForm = ClassOrInterfaceType.forClass(Outer.GenericInner.class);
-    List<TypeVariable> parameters = genericForm.getTypeParameters();
-    // The type parameters are those of Outer, then that of Outer.GenericInner.
-    ClassOrInterfaceType substituted =
-        genericForm.substitute(
-            new Substitution(parameters, Arrays.asList(parameters.get(0), JavaTypes.STRING_TYPE)));
-    assertEquals(fromField, substituted);
-    assertEquals(substituted, fromField);
-    assertEquals(fromField.hashCode(), substituted.hashCode());
-    assertFalse(fromField.equals(genericInnerType(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE)));
-  }
-
-  /**
-   * {@code Outer<T>.GenericInner<String>} and {@code GenericInner<String>} with no enclosing type
-   * are equal, so they compare as equal, too. Different concrete enclosing types still compare as
-   * different.
-   */
-  @Test
-  public void genericFormOwnerOrderingTest() throws NoSuchFieldException {
-    ClassOrInterfaceType fromField =
-        ClassOrInterfaceType.forType(
-            Outer.class.getField("ownGenericInnerOfString").getGenericType());
-    InstantiatedType noOwner =
-        new InstantiatedType(
-            new GenericClassType(Outer.GenericInner.class),
-            Collections.singletonList(TypeArgument.forType(JavaTypes.STRING_TYPE)));
-    assertFalse(noOwner.isNestedClass());
-    assertEquals(fromField, noOwner);
-    assertEquals(0, fromField.compareTo(noOwner));
-    assertEquals(0, noOwner.compareTo(fromField));
-    // The same holds within a type argument.
-    InstantiatedType listOfFromField = JDKTypes.LIST_TYPE.instantiate(fromField);
-    InstantiatedType listOfNoOwner = JDKTypes.LIST_TYPE.instantiate(noOwner);
-    assertEquals(listOfFromField, listOfNoOwner);
-    assertEquals(0, listOfFromField.compareTo(listOfNoOwner));
-
-    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
-    ClassOrInterfaceType stringOwner =
-        genericInnerType(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
-    ClassOrInterfaceType integerOwner = genericInnerType(integerType, JavaTypes.STRING_TYPE);
-    assertTrue(stringOwner.compareTo(integerOwner) != 0);
-    assertTrue(stringOwner.compareTo(noOwner) != 0);
-  }
-
-  /**
-   * The rawtype of {@code Outer<String>.Inner}, whose enclosing type is the raw type {@code Outer},
-   * differs from {@code Outer.Inner} with no enclosing type, so the two compare as different.
-   */
-  @Test
-  public void rawOwnerOrderingTest() {
-    ClassOrInterfaceType innerOfString = fieldType("innerOfString");
-    ClassOrInterfaceType rawOwner = innerOfString.getRawtype();
-    ClassOrInterfaceType noOwner = ClassOrInterfaceType.forClass(Outer.Inner.class);
-    assertFalse(rawOwner.equals(noOwner));
-    assertTrue(rawOwner.compareTo(noOwner) != 0);
-    assertTrue(noOwner.compareTo(rawOwner) != 0);
-  }
-
-  /**
-   * {@code GenericInner<Integer>} with no enclosing type equals {@code
-   * Outer<T>.GenericInner<Integer>}, so the two have the same supertypes: neither is a subtype of
-   * {@code Outer<String>.GenericInner<Integer>}, because {@code Outer<T>} is not a subtype of
-   * {@code Outer<String>}.
+   * {@code GenericInner<Integer>} with no enclosing type and {@code Outer<T>.GenericInner<Integer>}
+   * have the same supertypes: neither is a subtype of {@code Outer<String>.GenericInner<Integer>},
+   * because {@code Outer<T>} is not a subtype of {@code Outer<String>}.
    */
   @Test
   public void genericFormOwnerSubtypingTest() {
@@ -1258,7 +1187,6 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType genericFormOwner =
         genericForm.substitute(
             new Substitution(parameters, Arrays.asList(parameters.get(0), integerType)));
-    assertEquals(genericFormOwner, noOwner);
     ClassOrInterfaceType stringOwner = genericInnerType(JavaTypes.STRING_TYPE, integerType);
     assertFalse(genericFormOwner.isSubtypeOfOrEqualTo(stringOwner));
     assertFalse(noOwner.isSubtypeOfOrEqualTo(stringOwner));

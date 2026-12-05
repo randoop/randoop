@@ -614,17 +614,17 @@ public class InstantiatedType extends ParameterizedType {
 
   /**
    * Returns true if the enclosing type of this type is a subtype of the enclosing type of {@code
-   * otherType}. As in {@link #equals}, a missing enclosing type is equivalent to the generic form
-   * of the enclosing class, such as {@code Outer<T>}. So this method returns true if the enclosing
-   * type of {@code otherType} is missing or is in generic form, and it treats a missing enclosing
-   * type of this type as the generic form.
+   * otherType}. A missing enclosing type places no constraint on a type, and neither does the
+   * generic form of the enclosing class, such as {@code Outer<T>}. So this method returns true if
+   * the enclosing type of {@code otherType} is missing or is in generic form, and it treats a
+   * missing enclosing type of this type as the generic form.
    *
    * @param otherType an instantiation of the same generic class as this type
    * @return true if the enclosing type of this type is a subtype of that of {@code otherType}
    */
   private boolean enclosingTypeIsSubtypeOf(InstantiatedType otherType) {
-    ClassOrInterfaceType otherEnclosingType = otherType.constrainingEnclosingType();
-    if (otherEnclosingType == null) {
+    ClassOrInterfaceType otherEnclosingType = otherType.enclosingType;
+    if (otherEnclosingType == null || otherEnclosingType.isGenericForm()) {
       return true;
     }
     ClassOrInterfaceType thisEnclosingType = this.enclosingType;
