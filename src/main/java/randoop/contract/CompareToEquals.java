@@ -1,6 +1,7 @@
 package randoop.contract;
 
 import java.util.Arrays;
+import randoop.sequence.Variable;
 import randoop.types.JavaTypes;
 import randoop.types.TypeTuple;
 
@@ -70,10 +71,26 @@ public final class CompareToEquals extends ObjectContract {
 
   @Override
   public String toCodeString() {
+    return codeWithReceiver("x0");
+  }
+
+  @Override
+  public String toCodeString(Variable... vars) {
+    String[] receivers = ObjectContractUtils.compareToReceivers(vars);
+    return ObjectContractUtils.localizeContractCode(codeWithReceiver(receivers[0]), vars);
+  }
+
+  /**
+   * Returns the code of this contract, with {@code receiver} as the receiver of compareTo.
+   *
+   * @param receiver an expression for x0, such as "x0"
+   * @return the code of this contract, with {@code receiver} as the receiver of compareTo
+   */
+  private String codeWithReceiver(String receiver) {
     StringBuilder b = new StringBuilder(128);
     b.append("org.junit.Assert.assertTrue(\"Contract failed: ");
     b.append(toCommentString());
-    b.append("\", (x0.compareTo(x1) == 0) == x0.equals(x1));");
+    b.append("\", (").append(receiver).append(".compareTo(x1) == 0) == x0.equals(x1));");
     return b.toString();
   }
 }

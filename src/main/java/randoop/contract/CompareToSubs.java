@@ -1,6 +1,7 @@
 package randoop.contract;
 
 import java.util.Arrays;
+import randoop.sequence.Variable;
 import randoop.types.JavaTypes;
 import randoop.types.TypeTuple;
 
@@ -79,12 +80,32 @@ public final class CompareToSubs extends ObjectContract {
 
   @Override
   public String toCodeString() {
+    return codeWithReceivers("x0", "x1");
+  }
+
+  @Override
+  public String toCodeString(Variable... vars) {
+    String[] receivers = ObjectContractUtils.compareToReceivers(vars);
+    return ObjectContractUtils.localizeContractCode(
+        codeWithReceivers(receivers[0], receivers[1]), vars);
+  }
+
+  /**
+   * Returns the code of this contract, with {@code receiver0} and {@code receiver1} as the
+   * receivers of compareTo.
+   *
+   * @param receiver0 an expression for x0 as the receiver of compareTo, such as "x0"
+   * @param receiver1 an expression for x1 as the receiver of compareTo, such as "x1"
+   * @return the code of this contract, with {@code receiver0} and {@code receiver1} as the
+   *     receivers of compareTo
+   */
+  private String codeWithReceivers(String receiver0, String receiver1) {
     StringBuilder b = new StringBuilder(256);
     b.append("org.junit.Assert.assertTrue(\"Contract failed: ");
     b.append(toCommentString());
-    b.append(
-        "\", !(x0.compareTo(x1) == 0) || (Math.signum(x0.compareTo(x2)) =="
-            + " Math.signum(x1.compareTo(x2))));");
+    b.append("\", !(").append(receiver0).append(".compareTo(x1) == 0)");
+    b.append(" || (Math.signum(").append(receiver0).append(".compareTo(x2)) ==");
+    b.append(" Math.signum(").append(receiver1).append(".compareTo(x2))));");
     return b.toString();
   }
 }
