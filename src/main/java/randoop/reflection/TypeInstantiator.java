@@ -922,8 +922,8 @@ public class TypeInstantiator {
    * <p>Let {@code X} be one of the given type variables. A type variable that {@code substitution}
    * instantiates is <i>constrained by</i> {@code X} if its bounds mention {@code X} and no other
    * type variable that {@code substitution} does not instantiate; see {@link
-   * #variablesWithBoundsMentioning(Substitution, boolean)}. The map's value for {@code X} contains
-   * each type that satisfies both of these conditions:
+   * #constrainedVariables(Substitution)}. The map's value for {@code X} contains each type that
+   * satisfies both of these conditions:
    *
    * <ul>
    *   <li>The type is one of the {@link #candidateTypes(TypeVariable)} of {@code X}; or it is one
@@ -962,10 +962,9 @@ public class TypeInstantiator {
       List<TypeVariable> parameters,
       Substitution substitution,
       Collection<TypeVariable> namedVariables) {
-    Map<TypeVariable, List<TypeVariable>> constrainedVariables =
-        variablesWithBoundsMentioning(substitution, true);
     Map<TypeVariable, List<TypeVariable>> mentioningVariables =
-        variablesWithBoundsMentioning(substitution, false);
+        mentioningVariables(substitution, false);
+    Map<TypeVariable, List<TypeVariable>> constrainedVariables = constrainedVariables(substitution);
     List<ReferenceType> inferredTypes = inferredTypes(substitution);
     Map<TypeVariable, List<ReferenceType>> result = new LinkedHashMap<>();
     for (TypeVariable parameter : parameters) {
@@ -995,12 +994,13 @@ public class TypeInstantiator {
       // consume(List<V>)`, if V is instantiated to Node, which extends HashMap<Key, Node>, then
       // Key is a candidate for K.  Likewise, for `<K, S extends Iterable<K>>`, if S is
       // instantiated to Iterable<String> or to a class that implements Iterable<String>, then
-      // String is a candidate for K.  This holds even if the bound mentions other uninstantiated
-      // type variables:  for `<K, V, M extends Map<K, V>>`, if M is instantiated to
-      // Map<String, Integer>, then String and Integer are candidates for both K and V.  As for an
-      // inferred type, if the generated test names the type of `parameter`, then a type that the
-      // test might not be able to name is not a candidate.  Otherwise, it is a candidate:  in the
-      // example above, if Key is a private class, then Key is still a candidate for K.
+      // String is a candidate for K.  This holds even if the bounds mention other uninstantiated
+      // type variables:  for `<K, V, M extends Map<K, V>> Map<K, V> someMap(Collection<M>)`, if M
+      // is instantiated to HashMap<String, Integer>, then String and Integer are candidates for K
+      // and V.  As for an inferred type, if the generated test names the type of `parameter`,
+      // then a type that the test might not be able to name is not a candidate.  Otherwise, it is
+      // a candidate:  in the example above, if Key is a private class, then Key is still a
+      // candidate for K.
       for (TypeVariable variable :
           mentioningVariables.getOrDefault(parameter, Collections.emptyList())) {
         ReferenceType type = substitution.get(variable);
@@ -1033,9 +1033,8 @@ public class TypeInstantiator {
         }
       }
       if (!constrained.isEmpty()) {
-        // The bounds of the constrained type variables mention no other uninstantiated type
-        // variable, so they can be checked now.  Other bounds are checked when the substitution is
-        // completed.
+        // The bounds of a type variable that mention no other uninstantiated type variable can be
+        // checked now.  Other bounds are checked by selectSubstitutionSatisfyingBounds.
         candidates.removeIf(
             candidate ->
                 !satisfiesBounds(
@@ -1446,30 +1445,45 @@ public class TypeInstantiator {
 
   /**
    * Returns a map from each uninstantiated type variable {@code X} to the type variables that the
-   * given substitution instantiates and whose bounds mention {@code X}. If {@code onlyX} is true,
-   * the map's values contain only the type variables whose bounds mention no other uninstantiated
-   * type variable; once {@code X} is instantiated, the bounds of those type variables can be
+   * given substitution instantiates and whose bounds mention {@code X} and no other uninstantiated
+   * type variable. Once {@code X} is instantiated, the bounds of those type variables can be
    * checked. For example, if {@code substitution} instantiates the capture of {@code ? extends K}
    * but not {@code K}, then the value for {@code K} contains the capture variable.
    *
    * @param substitution a substitution
-   * @param onlyX true if the result should omit each type variable whose bounds mention more than
-   *     one uninstantiated type variable
    * @return a map from each uninstantiated type variable to the instantiated type variables whose
-   *     bounds mention it (and, if {@code onlyX} is true, no other uninstantiated type variable)
+   *     bounds mention it and no other uninstantiated type variable
    */
-  private static Map<TypeVariable, List<TypeVariable>> variablesWithBoundsMentioning(
-      Substitution substitution, boolean onlyX) {
+  private static Map<TypeVariable, List<TypeVariable>> constrainedVariables(
+      Substitution substitution) {
+    return mentioningVariables(substitution, true);
+  }
+
+  /**
+   * Returns a map from each uninstantiated type variable {@code X} to the type variables that the
+   * given substitution instantiates and whose bounds mention {@code X}. If {@code onlySole} is
+   * true, the map omits a type variable whose bounds mention an uninstantiated type variable other
+   * than {@code X}; see {@link #constrainedVariables(Substitution)}.
+   *
+   * @param substitution a substitution
+   * @param onlySole true if the result should include only type variables whose bounds mention
+   *     exactly one uninstantiated type variable
+   * @return a map from each uninstantiated type variable to the instantiated type variables whose
+   *     bounds mention it
+   */
+  private static Map<TypeVariable, List<TypeVariable>> mentioningVariables(
+      Substitution substitution, boolean onlySole) {
     Set<TypeVariable> instantiated = new LinkedHashSet<>(substitution.keySet());
     Map<TypeVariable, List<TypeVariable>> result = new HashMap<>();
     for (TypeVariable variable : instantiated) {
       // The uninstantiated type variables in the bounds of `variable`.
       Set<TypeVariable> variablesInBounds = new LinkedHashSet<>(variablesInBounds(variable));
       variablesInBounds.removeAll(instantiated);
-      if (!onlyX || variablesInBounds.size() == 1) {
-        for (TypeVariable variableInBounds : variablesInBounds) {
-          result.computeIfAbsent(variableInBounds, k -> new ArrayList<>()).add(variable);
-        }
+      if (onlySole && variablesInBounds.size() != 1) {
+        continue;
+      }
+      for (TypeVariable variableInBounds : variablesInBounds) {
+        result.computeIfAbsent(variableInBounds, k -> new ArrayList<>()).add(variable);
       }
     }
     return result;
