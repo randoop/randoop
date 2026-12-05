@@ -114,6 +114,13 @@ public class InstantiatedType extends ParameterizedType {
       return this;
     }
 
+    // Convert the enclosing type first, so that the bounds of the capture variables of this type
+    // use its type arguments.  For example, for Outer<T>.Inner<U extends T>, the capture variable
+    // of the wildcard in Outer<Number>.Inner<?> has upper bound Number, and the one in
+    // Outer<?>.Inner<?> has as its upper bound the capture variable of the enclosing type.
+    ClassOrInterfaceType convertedEnclosingType =
+        isMemberClass() ? enclosingType.applyCaptureConversion() : null;
+
     List<ReferenceType> convertedTypeList = new ArrayList<>(argumentList.size());
     for (TypeArgument argument : argumentList) {
       if (argument.isWildcard()) {
@@ -124,17 +131,14 @@ public class InstantiatedType extends ParameterizedType {
     }
 
     // Pair the type arguments with the type parameters that this class declares, not including
-    // those of an enclosing class.  The type parameters of the enclosing classes, which can occur
-    // in the bounds of those of this class, are mapped to the type arguments of the enclosing type
-    // with capture conversion applied.
-    ClassOrInterfaceType capturedEnclosingType = null;
-    Substitution enclosingSubstitution = Substitution.EMPTY;
-    if (isMemberClass()) {
-      capturedEnclosingType = enclosingType.applyCaptureConversion();
-      enclosingSubstitution = capturedEnclosingType.getTypeArgumentSubstitution();
-    }
+    // those of an enclosing class, which the converted enclosing type instantiates.  The type
+    // parameters of the enclosing classes, which can occur in the bounds of those of this class,
+    // are mapped to the type arguments of the enclosing type with capture conversion applied.
     List<TypeVariable> typeParameters = genericType.directTypeParameters();
-    Substitution substitution = enclosingSubstitution.extend(typeParameters, convertedTypeList);
+    Substitution substitution = new Substitution(typeParameters, convertedTypeList);
+    if (convertedEnclosingType != null) {
+      substitution = convertedEnclosingType.getTypeArgumentSubstitution().extend(substitution);
+    }
     for (int i = 0; i < convertedTypeList.size(); i++) {
       // Set the bounds only of the capture variables that this conversion created.  A type argument
       // that is not a wildcard can be a capture variable from an earlier conversion, as in
@@ -150,8 +154,8 @@ public class InstantiatedType extends ParameterizedType {
         CollectionsPlume.mapList(TypeArgument::forType, convertedTypeList);
 
     InstantiatedType result = new InstantiatedType(genericType, convertedArgumentList);
-    if (isMemberClass()) {
-      result.setEnclosingType(capturedEnclosingType);
+    if (convertedEnclosingType != null) {
+      result.setEnclosingType(convertedEnclosingType);
     }
     return result;
   }
@@ -334,6 +338,17 @@ public class InstantiatedType extends ParameterizedType {
     return otherType.isRawtype() && otherType.runtimeClassIs(this.getRuntimeClass());
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Compares each type argument with the reflection object for the corresponding type parameter
+   * of the class, so this method does not create the type parameters or compute their bounds. So,
+   * {@link ClassOrInterfaceType#setEnclosingType}, which calls this method on an enclosing type,
+   * can run while those bounds are being computed, as for {@code Outer<?>.Inner} in {@code class
+   * Outer<T extends Comparable<Outer<?>.Inner>>}. Like {@link
+   * ExplicitTypeVariable#equals(Object)}, this method treats a copy of a type parameter whose
+   * bounds differ as the type parameter.
+   */
   @Override
   public boolean isGenericForm() {
     // Compare to the reflective type parameters of the class, rather than to
@@ -471,6 +486,7 @@ public class InstantiatedType extends ParameterizedType {
     assert goalType.isGeneric();
     Substitution substitution = super.getInstantiatingSubstitution(goalType);
     if (substitution == null) {
+      // For example, the enclosing type of this member class does not match that of `goalType`.
       return null;
     }
     // For any other goal type, such as a GenericClassType or a member class of a superclass of this
@@ -492,11 +508,26 @@ public class InstantiatedType extends ParameterizedType {
         }
         continue;
       }
+      // A type argument is invariant, so it must instantiate the goal's type argument, as in
+      // isInstantiationOf.  getInstantiatingSubstitution also matches a strict subtype, as it
+      // matches Outer<String>.GenericSub<Integer> against Outer<String>.GenericInner<U>, but
+      // List<Outer<String>.GenericSub<Integer>> does not instantiate
+      // List<Outer<String>.GenericInner<U>>.
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
       // The substitution from the enclosing type, or from an earlier type argument, can map a type
       // variable to a different type, as for Outer<String>.Inner<Integer> and Outer<E>.Inner<E>,
-      // or for Map<String, Integer> and Map<X, X>.  Then no substitution instantiates the goal.
+      // or for Pair<String, Integer> and Pair<K, K>.  Then this type does not instantiate
+      // goalType.
       if (subst == null || !substitution.isConsistentWith(subst)) {
+        return null;
+      }
+      // If applying `subst` to the goal's type argument yields this type's argument, then this
+      // type's argument instantiates it.  Only otherwise is isInstantiationOfTypeArgument called:
+      // it computes the substitution again for each nested type argument, so calling it for every
+      // type argument would take time exponential in the depth of nesting, as for
+      // List<List<...<String>>> and List<List<...<T>>>.
+      if (!thisTArg.equals(otherTArg.substitute(subst))
+          && !thisTArg.isInstantiationOfTypeArgument(otherTArg)) {
         return null;
       }
       substitution = substitution.extend(subst);
@@ -550,10 +581,6 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
-    // A member class with a parameterized enclosing type, such as Outer<String>.Inner, is
-    // parameterized even if it is not an InstantiatedType.  The clauses below need an
-    // InstantiatedType; the supertype search below (super.isSubtypeOfOrEqualTo) handles other
-    // types.
     if (otherType instanceof InstantiatedType) {
       InstantiatedType otherInstantiatedType = (InstantiatedType) otherType;
 

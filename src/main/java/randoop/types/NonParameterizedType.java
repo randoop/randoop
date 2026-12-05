@@ -288,12 +288,15 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    *
    * <p>A member class is a subtype of a member class of the same class whose enclosing type is a
    * supertype of this type's enclosing type. For example, {@code Outer<String>.Inner} is a subtype
-   * of {@code Outer<? extends CharSequence>.Inner}, but not of {@code Outer<Long>.Inner}. If this
-   * type is the generic form of its class, such as {@code Outer<T>.Inner}, which is also the
-   * superclass of a rawtype, as of raw {@code Sub} for {@code class Sub<U> extends
-   * Outer<String>.Inner}, then it is a subtype only of a member class whose enclosing type
-   * arguments are all {@code ?}, such as {@code Outer<?>.Inner}. A rawtype is not a subtype of
-   * another parameterized type, so neither is its superclass.
+   * of {@code Outer<? extends CharSequence>.Inner}, but not of {@code Outer<Long>.Inner}; and
+   * {@code Outer<Integer>.Inner} is a subtype of {@code Outer<? extends Number>.Inner}, but not of
+   * {@code Outer<String>.Inner}. If this type is the generic form of its class, such as {@code
+   * Outer<T>.Inner}, which is also the superclass of a rawtype, as of raw {@code Sub} for {@code
+   * class Sub<U> extends Outer<String>.Inner}, then it is a subtype of a member class whose
+   * enclosing type arguments are all {@code ?}, such as {@code Outer<?>.Inner}, and of one whose
+   * enclosing type arguments contain the type parameters within their bounds, such as {@code
+   * Outer<? extends Number>.Inner} if the bound of {@code T} is a subtype of {@code Number} (see
+   * {@link ClassOrInterfaceType#isSubtypeOfOrEqualTo}).
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
