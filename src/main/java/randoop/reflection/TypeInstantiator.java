@@ -3,21 +3,30 @@ package randoop.reflection;
 import static org.plumelib.util.CollectionsPlume.iteratorToIterable;
 
 import java.lang.reflect.AccessibleObject;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.WildcardType;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Predicate;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.CombinationIterator;
 import org.plumelib.util.StringsPlume;
 import randoop.main.GenInputsAbstract;
+import randoop.operation.ConstructorCall;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.types.ArrayType;
@@ -25,7 +34,6 @@ import randoop.types.BoundsCheck;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
-import randoop.types.JDKTypes;
 import randoop.types.JavaTypes;
 import randoop.types.ParameterBound;
 import randoop.types.ParameterizedType;
@@ -128,8 +136,9 @@ public class TypeInstantiator {
       if (operation.isConstructorCall()) {
         // A constructor creates objects of its declaring type, so it may create a new
         // instantiation.
-        if (declaringType.isSubtypeOfOrEqualTo(JDKTypes.SORTED_SET_TYPE)) {
-          substitution = instantiateSortedSetType(operation);
+        int orderedIndex = orderedTypeParameterIndex(operation);
+        if (orderedIndex != -1) {
+          substitution = instantiateOrderedType(operation, orderedIndex);
         } else {
           substitution = instantiateClass(declaringType);
         }
@@ -238,7 +247,8 @@ public class TypeInstantiator {
         // Instantiate them as in the goal type, as for a constructor, so that the declaring type
         // is not generic.  Otherwise, instantiate(TypedClassOperation) would fail to instantiate
         // the declaring type.
-        Substitution classSubstitution = goalInstantiatedType.getTypeSubstitution();
+        Substitution classSubstitution =
+            goalInstantiatedType.getTypeSubstitutionWithEnclosingTypes();
         substitution = classSubstitution == null ? null : substitution.extend(classSubstitution);
       }
       // This check is partial when the bound of a type variable that the substitution maps
@@ -286,8 +296,9 @@ public class TypeInstantiator {
       ParameterizedType pattern, InstantiatedType instance) {
     Substitution substitution;
     if (pattern instanceof GenericClassType) {
-      // A generic class type, such as Box<T>.
-      substitution = instance.getTypeSubstitution();
+      // A generic class type, such as Box<T> or Outer<T>.Holder<U>.  The substitution binds the
+      // type parameters of the enclosing classes, such as T, as well.
+      substitution = instance.getTypeSubstitutionWithEnclosingTypes();
     } else if (instance.isInstantiationOf(pattern)) {
       substitution = instance.getInstantiatingSubstitution(pattern);
     } else {
@@ -299,66 +310,928 @@ public class TypeInstantiator {
     return substitution;
   }
 
+  /** Memoizes {@link #orderedTypeParameterIndex(Class)}. */
+  private static final Map<Class<?>, Integer> orderedTypeParameterIndexCache = new HashMap<>();
+
   /**
-   * Returns a substitution that instantiates the {@code SortedSet} type of the given constructor. A
-   * {@code SortedSet} may be built so that the element type {@code E} is ordered either explicitly
-   * with a {@code Comparator<E>}, or the element type satisfies {@code E implements Comparable<E>}.
+   * Returns the index of the type parameter whose values instances of the given class keep in
+   * order, or -1 if there is none. In order of precedence, such a type parameter is:
    *
-   * @param operation a constructor to be instantiated, for a class that implements {@code
-   *     SortedSet}
-   * @return the substitution to instantiate the element type of the {@code SortedSet} type
+   * <ul>
+   *   <li>one that a generic superclass orders, as in {@code class MySet<E> extends TreeSet<E>};
+   *   <li>one that a method {@code comparator()}, possibly inherited, compares (see {@link
+   *       #comparatorMethodTypeParameterIndex}), as in a class that implements {@code
+   *       SortedSet<E>}; or
+   *   <li>one for which a constructor's only formal parameter is a comparator (see {@link
+   *       #isComparatorInterface}).
+   * </ul>
+   *
+   * Examples are the {@code E} in {@code TreeSet<E>} and the {@code K} in {@code TreeMap<K,V>}.
+   *
+   * @param c a class
+   * @return the index of the ordered type parameter of {@code c}, or -1
    */
-  private Substitution instantiateSortedSetType(TypedClassOperation operation) {
-    assert operation.isConstructorCall() : "only call with constructors of SortedSet subtype";
+  private static int orderedTypeParameterIndex(Class<?> c) {
+    // Not computeIfAbsent, because the computation is recursive and would modify the map.
+    Integer result = orderedTypeParameterIndexCache.get(c);
+    if (result == null) {
+      result = computeOrderedTypeParameterIndex(c);
+      orderedTypeParameterIndexCache.put(c, result);
+    }
+    return result;
+  }
 
-    // TODO: we have no guarantee that there is a type parameter.
-    // For example, "class MyClass implements SortedSet<String>".
-    // TODO: we have no guarantee that the first type parameter is the set element type.
-    // For example, "class MyClass<A, B> implements SortedSet<B>".
-    TypeVariable typeParameter = operation.getDeclaringType().getTypeParameters().get(0);
+  /**
+   * Computes the result of {@link #orderedTypeParameterIndex(Class)}.
+   *
+   * @param c a class
+   * @return the index of the ordered type parameter of {@code c}, or -1
+   */
+  private static int computeOrderedTypeParameterIndex(Class<?> c) {
+    int inheritedIndex = inheritedOrderedTypeParameterIndex(c);
+    if (inheritedIndex != -1) {
+      return inheritedIndex;
+    }
+    List<java.lang.reflect.TypeVariable<?>> classTypeParameters =
+        Arrays.asList(c.getTypeParameters());
+    for (Constructor<?> constructor : c.getDeclaredConstructors()) {
+      int index = constructorComparedTypeParameterIndex(constructor, classTypeParameters);
+      if (index != -1) {
+        return index;
+      }
+    }
+    return -1;
+  }
 
-    TypeTuple opInputTypes = operation.getInputTypes();
+  /**
+   * Returns the index of the type parameter whose values the objects that the given constructor
+   * creates keep in order, or -1 if there is none. This is {@link
+   * #orderedTypeParameterIndex(Class)} for the declaring class of the constructor, except that if
+   * neither a superclass nor a method {@code comparator()} determines the ordered type parameter,
+   * then a comparator that is the constructor's only formal parameter does. Overloaded constructors
+   * can take comparators for different type parameters, as in a class {@code PairStore<K,V>} with
+   * constructors {@code PairStore(Comparator<K>)} and {@code PairStore(ValueOrder<V>)}.
+   *
+   * @param constructor a constructor of a generic class
+   * @return the index of the ordered type parameter of the declaring class of {@code constructor},
+   *     or -1
+   */
+  private static int orderedTypeParameterIndex(TypedClassOperation constructor) {
+    Class<?> c = constructor.getDeclaringType().getRuntimeClass();
+    int inheritedIndex = inheritedOrderedTypeParameterIndex(c);
+    if (inheritedIndex != -1) {
+      return inheritedIndex;
+    }
+    if (constructor.getOperation() instanceof ConstructorCall) {
+      int index =
+          constructorComparedTypeParameterIndex(
+              ((ConstructorCall) constructor.getOperation()).getConstructor(),
+              Arrays.asList(c.getTypeParameters()));
+      if (index != -1) {
+        return index;
+      }
+    }
+    return orderedTypeParameterIndex(c);
+  }
 
-    // There are four constructors in the SortedSet interface.
+  /**
+   * If the given constructor's only formal parameter is a comparator for one of the given type
+   * parameters (see {@link #comparedTypeParameterIndex}), returns the index of that type parameter.
+   * Otherwise, returns -1.
+   *
+   * @param constructor a constructor
+   * @param classTypeParameters the type parameters of the declaring class of {@code constructor}
+   * @return the index in {@code classTypeParameters} of the type that the only formal parameter of
+   *     {@code constructor} compares, or -1
+   */
+  private static int constructorComparedTypeParameterIndex(
+      Constructor<?> constructor, List<java.lang.reflect.TypeVariable<?>> classTypeParameters) {
+    java.lang.reflect.Type[] formals = constructor.getGenericParameterTypes();
+    if (formals.length != 1) {
+      return -1;
+    }
+    return comparedTypeParameterIndex(formals[0], classTypeParameters);
+  }
 
-    if (opInputTypes.isEmpty()) {
-      // This is the default constructor, choose a type E that is Comparable<E>.
-      return selectSubstitutionForSortedSet(JavaTypes.COMPARABLE_TYPE, typeParameter);
-    } else if (opInputTypes.size() == 1) {
-      ClassOrInterfaceType inputType = (ClassOrInterfaceType) opInputTypes.get(0);
-      if (inputType.isInstantiationOf(JDKTypes.COMPARATOR_TYPE)) {
-        // This constructor has Comparator<E> arg, choose type E with Comparator<E>.
-        return selectSubstitutionForSortedSet(JDKTypes.COMPARATOR_TYPE, typeParameter);
-      } else if (inputType.isInstantiationOf(JDKTypes.COLLECTION_TYPE)) {
-        // This constructor has Collection<E> arg, choose type E that is Comparable<E>.
-        return selectSubstitutionForSortedSet(JavaTypes.COMPARABLE_TYPE, typeParameter);
-      } else if (inputType.isInstantiationOf(JDKTypes.SORTED_SET_TYPE)) {
-        // This constructor has SortedSet<E> arg, choose existing matching type.
-        return selectSubstitutionForSortedSet(JDKTypes.SORTED_SET_TYPE, typeParameter);
+  /** Memoizes {@link #inheritedOrderedTypeParameterIndex}. */
+  private static final Map<Class<?>, Integer> inheritedOrderedTypeParameterIndexCache =
+      new HashMap<>();
+
+  /**
+   * Returns the index of the type parameter of the given class that a generic superclass or a
+   * method {@code comparator()} orders, or -1 if there is none. These are the first two cases of
+   * {@link #orderedTypeParameterIndex(Class)}, which apply to every constructor of the class.
+   *
+   * @param c a class
+   * @return the index of the type parameter of {@code c} that a superclass or a method {@code
+   *     comparator()} orders, or -1
+   */
+  private static int inheritedOrderedTypeParameterIndex(Class<?> c) {
+    // Not computeIfAbsent, because the computation is recursive and would modify the map.
+    Integer result = inheritedOrderedTypeParameterIndexCache.get(c);
+    if (result == null) {
+      result = computeInheritedOrderedTypeParameterIndex(c);
+      inheritedOrderedTypeParameterIndexCache.put(c, result);
+    }
+    return result;
+  }
+
+  /**
+   * Computes the result of {@link #inheritedOrderedTypeParameterIndex}.
+   *
+   * @param c a class
+   * @return the index of the type parameter of {@code c} that a superclass or a method {@code
+   *     comparator()} orders, or -1
+   */
+  private static int computeInheritedOrderedTypeParameterIndex(Class<?> c) {
+    List<java.lang.reflect.TypeVariable<?>> classTypeParameters =
+        Arrays.asList(c.getTypeParameters());
+    if (classTypeParameters.isEmpty()) {
+      return -1;
+    }
+    // A subclass of an ordered class, such as `class MySet<E> extends TreeSet<E>`, is also ordered,
+    // even if it has no comparator constructor.  Check the superclass first:  a constructor that
+    // takes a comparator for a different type parameter, as in `class Mixed<K,V> extends
+    // TreeSet<K>` with a constructor `Mixed(Comparator<V>)`, does not change which type parameter
+    // the superclass orders.
+    java.lang.reflect.Type superclass = c.getGenericSuperclass();
+    if (superclass instanceof java.lang.reflect.ParameterizedType) {
+      java.lang.reflect.ParameterizedType superType =
+          (java.lang.reflect.ParameterizedType) superclass;
+      int superIndex = orderedTypeParameterIndex((Class<?>) superType.getRawType());
+      if (superIndex != -1) {
+        int index = classTypeParameters.indexOf(superType.getActualTypeArguments()[superIndex]);
+        if (index != -1) {
+          return index;
+        }
+      }
+    }
+    // A method comparator(), possibly inherited, states which type parameter the class orders, as
+    // in a class that implements SortedSet<E>.  It takes precedence over a constructor that takes
+    // a comparator for some other type parameter, as in `class Labels<E,L> implements
+    // SortedSet<E>` with a constructor `Labels(Comparator<L>)`.
+    return comparatorMethodTypeParameterIndex(c);
+  }
+
+  /**
+   * If the given type is a comparator interface (see {@link #isComparatorInterface}) whose type
+   * argument is {@code T} or {@code ? super T}, where {@code T} is one of the given type
+   * parameters, returns the index of {@code T}. Otherwise, returns -1.
+   *
+   * @param type a type, such as {@code Comparator<? super T>}
+   * @param typeParameters the type parameters of a class
+   * @return the index in {@code typeParameters} of the type that {@code type} compares, or -1
+   */
+  private static int comparedTypeParameterIndex(
+      java.lang.reflect.Type type, List<java.lang.reflect.TypeVariable<?>> typeParameters) {
+    if (!(type instanceof java.lang.reflect.ParameterizedType)) {
+      return -1;
+    }
+    java.lang.reflect.ParameterizedType ptype = (java.lang.reflect.ParameterizedType) type;
+    if (!isComparatorInterface((Class<?>) ptype.getRawType())) {
+      return -1;
+    }
+    java.lang.reflect.Type typeArg = ptype.getActualTypeArguments()[0];
+    if (typeArg instanceof WildcardType) {
+      java.lang.reflect.Type[] lowerBounds = ((WildcardType) typeArg).getLowerBounds();
+      if (lowerBounds.length == 1) {
+        typeArg = lowerBounds[0];
+      }
+    }
+    return typeParameters.indexOf(typeArg);
+  }
+
+  /**
+   * Returns true if the given class is a comparator interface: a generic interface with one type
+   * parameter and an abstract method {@code int compare(T, T)}, where {@code T} is a type variable.
+   * Examples are {@code java.util.Comparator} and copies of it. The type variable can have a bound,
+   * as in {@code interface NumberOrder<T extends Number>}, whose {@code compare} method erases to
+   * {@code compare(Number, Number)}.
+   *
+   * @param c a class
+   * @return true if {@code c} is a comparator interface
+   */
+  private static boolean isComparatorInterface(Class<?> c) {
+    if (!c.isInterface() || c.getTypeParameters().length != 1) {
+      return false;
+    }
+    for (Method m : c.getMethods()) {
+      if (!m.getName().equals("compare")
+          || m.getReturnType() != int.class
+          || !Modifier.isAbstract(m.getModifiers())) {
+        continue;
+      }
+      java.lang.reflect.Type[] formals = m.getGenericParameterTypes();
+      if (formals.length != 2
+          || !(formals[0] instanceof java.lang.reflect.TypeVariable<?>)
+          || !formals[0].equals(formals[1])) {
+        continue;
+      }
+      // The type variable may be that of a superinterface, such as Comparator, that declares
+      // compare.  It must correspond to the type parameter of `c`:  in `interface StringOrder<T>
+      // extends Comparator<String>`, compare's formal parameters are String, not T.
+      Class<?> declaringClass = m.getDeclaringClass();
+      int declaringIndex = Arrays.asList(declaringClass.getTypeParameters()).indexOf(formals[0]);
+      if (declaringIndex != -1
+          && typeParameterIndexInSubtype(c, declaringClass, declaringIndex) == 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * If values of the given type carry their own ordering, returns the index of the type parameter
+   * that they order; otherwise returns -1. A type carries its own ordering if it is generic and has
+   * a method {@code comparator()} that returns a comparator interface. Examples are {@code
+   * SortedSet<E>}, which orders {@code E} (index 0), and {@code SortedMap<K,V>}, which orders
+   * {@code K} (index 0).
+   *
+   * <p>Unlike {@link #orderedTypeParameterIndex(Class)}, this does not use the constructors of the
+   * class: a constructor that takes a comparator need not retain it, so it does not show that
+   * values of the type carry an ordering.
+   *
+   * @param type a type
+   * @return the index of the type parameter that {@code type}'s {@code comparator()} method
+   *     compares, or -1
+   */
+  private static int sortedTypeParameterIndex(Type type) {
+    if (!type.isParameterized()) {
+      return -1;
+    }
+    return comparatorMethodTypeParameterIndex(type.getRuntimeClass());
+  }
+
+  /**
+   * If the given class has a method {@code comparator()} that returns a comparator interface for
+   * one of its type parameters, returns the index of that type parameter; otherwise returns -1. The
+   * method may be inherited, as {@code NavigableSet<E>} inherits it from {@code SortedSet<E>}; the
+   * type parameter is found through the supertypes, even if the class declares its type parameters
+   * in a different order than the class that declares the method.
+   *
+   * <p>If the most specific {@code comparator()} method does not return a comparator interface,
+   * then a {@code comparator()} method that it overrides may. For example, a class that implements
+   * {@code SortedSet<E>} may override {@code comparator()} with a return type that is a class that
+   * implements {@code Comparator<E>}; then the {@code SortedSet<E>} contract determines the type
+   * parameter.
+   *
+   * @param c a class
+   * @return the index of the type parameter of {@code c} that its {@code comparator()} method
+   *     compares, or -1
+   */
+  private static int comparatorMethodTypeParameterIndex(Class<?> c) {
+    if (c.getTypeParameters().length == 0) {
+      return -1;
+    }
+    Method comparator;
+    try {
+      comparator = c.getMethod("comparator");
+    } catch (NoSuchMethodException e) {
+      return -1;
+    }
+    int index = comparatorMethodTypeParameterIndex(c, comparator);
+    if (index != -1) {
+      return index;
+    }
+    // The most specific comparator() method may have a covariant return type that is not a
+    // comparator interface.  Try the comparator() methods of the supertypes, such as SortedSet.
+    Deque<Class<?>> worklist = new ArrayDeque<>();
+    Set<Class<?>> visited = new HashSet<>();
+    worklist.add(c);
+    while (!worklist.isEmpty()) {
+      Class<?> current = worklist.remove();
+      if (!visited.add(current)) {
+        continue;
+      }
+      if (current != c) {
+        Method declared;
+        try {
+          declared = current.getDeclaredMethod("comparator");
+        } catch (NoSuchMethodException e) {
+          declared = null;
+        }
+        if (declared != null && Modifier.isPublic(declared.getModifiers())) {
+          index = comparatorMethodTypeParameterIndex(c, declared);
+          if (index != -1) {
+            return index;
+          }
+        }
+      }
+      if (current.getSuperclass() != null) {
+        worklist.add(current.getSuperclass());
+      }
+      worklist.addAll(Arrays.asList(current.getInterfaces()));
+    }
+    return -1;
+  }
+
+  /**
+   * If the given {@code comparator()} method, of {@code c} or of a supertype, returns a comparator
+   * interface for one of the type parameters of {@code c}, returns the index of that type
+   * parameter; otherwise returns -1.
+   *
+   * @param c a class
+   * @param comparator a method {@code comparator()} of {@code c} or of one of its supertypes
+   * @return the index of the type parameter of {@code c} that {@code comparator} compares, or -1
+   */
+  private static int comparatorMethodTypeParameterIndex(Class<?> c, Method comparator) {
+    if (!isComparatorInterface(comparator.getReturnType())) {
+      return -1;
+    }
+    // The comparator() method may be inherited, as NavigableSet inherits it from SortedSet.  Then
+    // its return type refers to a type parameter of the declaring class, which must be related to a
+    // type parameter of `c`.
+    Class<?> declaringClass = comparator.getDeclaringClass();
+    int declaringIndex =
+        comparedTypeParameterIndex(
+            comparator.getGenericReturnType(), Arrays.asList(declaringClass.getTypeParameters()));
+    if (declaringIndex == -1) {
+      return -1;
+    }
+    return typeParameterIndexInSubtype(c, declaringClass, declaringIndex);
+  }
+
+  /**
+   * Returns the index of the type parameter of {@code subtype} that is passed, through the generic
+   * supertypes of {@code subtype}, as the type argument at index {@code supertypeIndex} of {@code
+   * supertype}. For example, for {@code NavigableSet<E>} and {@code SortedSet<E>}, index 0 maps to
+   * index 0. Returns -1 if there is no such type parameter, as when the supertype is instantiated
+   * with a type that is not a type parameter of {@code subtype}.
+   *
+   * @param subtype a class
+   * @param supertype a generic class or interface that {@code subtype} is a subtype of
+   * @param supertypeIndex the index of a type parameter of {@code supertype}
+   * @return the index of the type parameter of {@code subtype} that corresponds to the given type
+   *     parameter of {@code supertype}, or -1
+   */
+  private static int typeParameterIndexInSubtype(
+      Class<?> subtype, Class<?> supertype, int supertypeIndex) {
+    if (subtype.equals(supertype)) {
+      return supertypeIndex;
+    }
+    List<java.lang.reflect.Type> directSupertypes =
+        new ArrayList<>(Arrays.asList(subtype.getGenericInterfaces()));
+    java.lang.reflect.Type superclass = subtype.getGenericSuperclass();
+    if (superclass != null) {
+      directSupertypes.add(superclass);
+    }
+    List<java.lang.reflect.TypeVariable<?>> subtypeParameters =
+        Arrays.asList(subtype.getTypeParameters());
+    for (java.lang.reflect.Type directSupertype : directSupertypes) {
+      if (!(directSupertype instanceof java.lang.reflect.ParameterizedType)) {
+        continue;
+      }
+      java.lang.reflect.ParameterizedType parameterized =
+          (java.lang.reflect.ParameterizedType) directSupertype;
+      Class<?> raw = (Class<?>) parameterized.getRawType();
+      if (!supertype.isAssignableFrom(raw)) {
+        continue;
+      }
+      int rawIndex = typeParameterIndexInSubtype(raw, supertype, supertypeIndex);
+      if (rawIndex != -1) {
+        int index = subtypeParameters.indexOf(parameterized.getActualTypeArguments()[rawIndex]);
+        if (index != -1) {
+          return index;
+        }
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Returns a substitution that instantiates the declaring type of the given constructor, for a
+   * class that keeps the values of one of its type parameters, {@code T}, in order. Such a class
+   * orders {@code T} either explicitly with a comparator, or by requiring that {@code T implements
+   * Comparable<T>}.
+   *
+   * @param operation a constructor to be instantiated
+   * @param orderedIndex the index of the ordered type parameter {@code T}; see {@link
+   *     #orderedTypeParameterIndex(TypedClassOperation)}
+   * @return the substitution to instantiate the declaring type of the constructor, or null if none
+   *     is found
+   */
+  private @Nullable Substitution instantiateOrderedType(
+      TypedClassOperation operation, int orderedIndex) {
+    assert operation.isConstructorCall() : "only call with constructors: " + operation;
+
+    ClassOrInterfaceType declaringType = operation.getDeclaringType();
+    // The type parameters that remain to be instantiated.  For a member class of a generic class,
+    // they include those of the enclosing classes.
+    List<TypeVariable> typeParameters = declaringType.getTypeParameters();
+    // orderedIndex indexes the type arguments of the class itself, not those of enclosing classes.
+    // The ordered type argument may already be instantiated, if the constructor was partially
+    // instantiated; then there is no ordered type parameter to choose.
+    TypeArgument orderedArgument = declaringType.getTypeArguments().get(orderedIndex);
+    if (!(orderedArgument instanceof ReferenceArgument
+        && ((ReferenceArgument) orderedArgument).getReferenceType() instanceof TypeVariable)) {
+      return instantiateClass(declaringType);
+    }
+    TypeVariable orderedParameter =
+        (TypeVariable) ((ReferenceArgument) orderedArgument).getReferenceType();
+
+    // If this constructor has an argument that orders T, such as a Comparator<T> or a
+    // SortedSet<T>, then orderingFormal is the formal parameter type of that argument, and
+    // orderingIndex is the index of its type argument that corresponds to T.  An argument that
+    // orders some other type, such as a Comparator<V> for another type parameter V, is not an
+    // ordering argument.
+    ParameterizedType orderingFormal = null;
+    int orderingIndex = -1;
+    for (Type inputType : operation.getInputTypes()) {
+      if (!(inputType instanceof ParameterizedType)) {
+        continue;
+      }
+      int index =
+          isComparatorInterface(inputType.getRuntimeClass())
+              ? 0
+              : sortedTypeParameterIndex(inputType);
+      if (index != -1
+          && comparesTypeVariable(
+              ((ParameterizedType) inputType).getTypeArguments().get(index), orderedParameter)) {
+        orderingFormal = (ParameterizedType) inputType;
+        orderingIndex = index;
+        break;
       }
     }
 
-    // This isn't one of the four standard SortedSet constructors.  We don't know what to do.
+    // By default, choose a type T that is Comparable<T>.  If there is an ordering argument, then
+    // half the time, choose a type T that has such a value.  (Not always, because the argument
+    // might be null or might use the natural ordering of T, as Collections.reverseOrder() does.)
+    // If the first choice fails, try the other.
+    boolean useOrderingType = orderingFormal != null && Randomness.weightedCoinFlip(0.5);
+    Substitution substitution =
+        completeOrderedSubstitution(
+            useOrderingType, orderingFormal, orderingIndex, orderedParameter, typeParameters);
+    if (orderingFormal != null) {
+      if (substitution == null) {
+        substitution =
+            completeOrderedSubstitution(
+                !useOrderingType, orderingFormal, orderingIndex, orderedParameter, typeParameters);
+      } else if (!useOrderingType && !canSupply(orderingFormal.substitute(substitution))) {
+        // No input type can be passed for the ordering argument of the natural choice, such as a
+        // Comparator<String> when T is String.  Prefer a choice whose ordering argument can be
+        // supplied, if there is one.
+        Substitution orderingSubstitution =
+            completeOrderedSubstitution(
+                true, orderingFormal, orderingIndex, orderedParameter, typeParameters);
+        if (orderingSubstitution != null) {
+          substitution = orderingSubstitution;
+        }
+      }
+    }
+    return substitution;
+  }
+
+  /**
+   * Returns true if some input type can be passed for a formal parameter of the given type. Returns
+   * true if the type is generic, because a later instantiation chooses its type arguments.
+   *
+   * @param formal a formal parameter type
+   * @return true if some input type is assignable to {@code formal}, or {@code formal} is generic
+   */
+  private boolean canSupply(Type formal) {
+    if (formal.isGeneric()) {
+      return true;
+    }
+    for (Type inputType : inputTypes) {
+      if (formal.isAssignableFrom(inputType)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns a substitution for the given type parameters of a class that keeps the values of one of
+   * them, {@code T}, in order, or null if none is found. The substitution satisfies the bounds of
+   * the type parameters. This is a helper for {@link #instantiateOrderedType}.
+   *
+   * @param useOrderingType if true, choose {@code T} from an input type that instantiates {@code
+   *     orderingFormal}; if false, choose a type {@code T} that is comparable
+   * @param orderingFormal a formal parameter type of the constructor that orders {@code T}, such as
+   *     {@code Comparator<? super T>}; non-null if {@code useOrderingType} is true
+   * @param orderingIndex the index of the type argument of {@code orderingFormal} that it orders
+   * @param orderedParameter the ordered type parameter {@code T}
+   * @param typeParameters all the type parameters to instantiate, including {@code T}
+   * @return a substitution for {@code typeParameters}, or null if none is found
+   */
+  private @Nullable Substitution completeOrderedSubstitution(
+      boolean useOrderingType,
+      @Nullable ParameterizedType orderingFormal,
+      int orderingIndex,
+      TypeVariable orderedParameter,
+      List<TypeVariable> typeParameters) {
+    if (useOrderingType) {
+      if (orderingFormal == null) {
+        throw new IllegalArgumentException("useOrderingType requires an ordering formal");
+      }
+      return selectSubstitutionForOrderedType(
+          orderingFormal, orderingIndex, orderedParameter, typeParameters);
+    }
+    // Try the comparable candidates in a random order until one yields a substitution.  A
+    // candidate might not be completable, as for `<K extends V, V extends Number>` and K=String.
+    List<ReferenceType> untried = comparableCandidates(orderedParameter);
+    while (!untried.isEmpty()) {
+      ReferenceType candidate = untried.remove(Randomness.nextRandomInt(untried.size()));
+      Substitution completed =
+          completeSubstitution(new Substitution(orderedParameter, candidate), typeParameters);
+      if (completed != null) {
+        return completed;
+      }
+    }
     return null;
   }
 
   /**
-   * Select a substitution for the type parameter of SortedSet.
+   * Extends the given substitution to the given type parameters, and checks the bounds of all of
+   * them. This is a helper for {@link #completeOrderedSubstitution}.
    *
-   * @param searchType one of Comparator, Comparable, or SortedSet
-   * @param typeParameter the type parameter to create an instantiation for
-   * @return a substitution for the type parameter of SortedSet
+   * <p>The choice of the other type parameters takes into account the bounds that relate them to
+   * the type parameters that {@code substitution} already instantiates. For example, for {@code <K
+   * extends V, V extends Number>} and {@code K=AtomicInteger}, this chooses only a supertype of
+   * {@code AtomicInteger} for {@code V}.
+   *
+   * @param substitution a substitution for some of {@code typeParameters}
+   * @param typeParameters all the type parameters to instantiate
+   * @return an extension of {@code substitution} to {@code typeParameters} that satisfies the
+   *     bounds, or null if none is found
    */
-  private Substitution selectSubstitutionForSortedSet(
-      GenericClassType searchType, TypeVariable typeParameter) {
-    // Select a substitution for searchType's formal parameter.
-    Substitution substitution = selectSubstitution(searchType);
-    if (substitution == null) {
+  private @Nullable Substitution completeSubstitution(
+      Substitution substitution, List<TypeVariable> typeParameters) {
+    return completeSubstitution(substitution, typeParameters, s -> true);
+  }
+
+  /**
+   * Extends the given substitution to the given type parameters, as {@link
+   * #completeSubstitution(Substitution, List)} does, but returns only a completed substitution that
+   * satisfies the given predicate. If one completion fails the predicate, this tries other
+   * completions.
+   *
+   * @param substitution a substitution for some of {@code typeParameters}
+   * @param typeParameters all the type parameters to instantiate
+   * @param accept a test that the completed substitution must pass
+   * @return an extension of {@code substitution} to {@code typeParameters} that satisfies the
+   *     bounds and {@code accept}, or null if none is found
+   */
+  private @Nullable Substitution completeSubstitution(
+      Substitution substitution,
+      List<TypeVariable> typeParameters,
+      Predicate<Substitution> accept) {
+    // The choice for the ordered type parameter ignored any bound that mentions another type
+    // parameter, as in `<K extends V, V>`, so check all the bounds of a completed substitution.
+    Predicate<Substitution> acceptCompleted = s -> satisfiesBounds(s) && accept.test(s);
+    List<TypeVariable> otherParameters = new ArrayList<>(typeParameters);
+    otherParameters.removeAll(substitution.keySet());
+    if (otherParameters.isEmpty()) {
+      return acceptCompleted.test(substitution) ? substitution : null;
+    }
+    Map<TypeVariable, List<ReferenceType>> candidatesByVariable =
+        consistentCandidatesByVariable(otherParameters, substitution);
+    if (candidatesByVariable == null) {
       return null;
     }
-    // Convert it into a substitution for the given type parameter.
-    TypeArgument argumentType = searchType.substitute(substitution).getTypeArguments().get(0);
-    return new Substitution(typeParameter, ((ReferenceArgument) argumentType).getReferenceType());
+    return selectSubstitutionSatisfyingBounds(candidatesByVariable, substitution, acceptCompleted);
+  }
+
+  /**
+   * Returns true if the given type argument, which is the type argument that a comparator or sorted
+   * collection orders, is the given type variable or a wildcard whose lower bound is it, {@code ?
+   * super T}. A wildcard whose bound merely contains the type variable, such as {@code ? super
+   * List<T>}, does not order values of {@code T}. Nor does a wildcard whose upper bound is the type
+   * variable, {@code ? extends T}: such a comparator compares values of some unknown subtype of
+   * {@code T}, not arbitrary values of {@code T}.
+   *
+   * @param argument a type argument
+   * @param variable a type variable
+   * @return true if {@code argument} is {@code variable} or a wildcard whose lower bound is {@code
+   *     variable}
+   */
+  private static boolean comparesTypeVariable(TypeArgument argument, TypeVariable variable) {
+    if (argument instanceof ReferenceArgument) {
+      return ((ReferenceArgument) argument).getReferenceType().equals(variable);
+    }
+    if (!(argument instanceof WildcardArgument)) {
+      return false;
+    }
+    WildcardArgument wildcard = (WildcardArgument) argument;
+    if (wildcard.hasUpperBound()) {
+      return false;
+    }
+    ParameterBound bound = wildcard.getTypeBound();
+    return bound instanceof ReferenceBound
+        && ((ReferenceBound) bound).getBoundType().equals(variable);
+  }
+
+  /**
+   * Select a substitution for an ordered type parameter, from a randomly chosen input type that
+   * instantiates the generic class of a formal parameter type that orders it. The substitution also
+   * binds each other class type parameter that is a type argument of the formal parameter type, so
+   * that the chosen input type can be passed for it. For example, for a constructor {@code
+   * Copy(SortedMap<K,V> map)} and an input type {@code SortedMap<Thread,String>}, the substitution
+   * maps {@code K} to {@code Thread} and {@code V} to {@code String}.
+   *
+   * <p>An input type can be a subtype of the generic class of the formal parameter type, such as a
+   * {@code Reversed<V,K>} that implements {@code SortedMap<K,V>}. Its type arguments are read from
+   * its supertype of that generic class.
+   *
+   * <p>The result is completed to all of {@code classTypeParameters} (see {@link
+   * #completeSubstitution}). The chosen input type must be assignable to the formal parameter type
+   * that the completed substitution yields, unless that type still contains type variables, such as
+   * those of the constructor, which are chosen later. If an input type yields no such substitution,
+   * this tries the other input types.
+   *
+   * @param formal a formal parameter type that orders one of its type arguments, such as {@code
+   *     Comparator<? super T>}, {@code SortedSet<T>}, or {@code SortedMap<T,V>}
+   * @param searchIndex the index of the type argument of {@code formal} that it orders
+   * @param typeParameter the type parameter to create an instantiation for
+   * @param classTypeParameters the type parameters of the class, all of which the result binds
+   * @return a substitution for {@code classTypeParameters}, or null if none is found
+   */
+  private @Nullable Substitution selectSubstitutionForOrderedType(
+      ParameterizedType formal,
+      int searchIndex,
+      TypeVariable typeParameter,
+      List<TypeVariable> classTypeParameters) {
+    // Try the input types in a random order until one yields a substitution.
+    List<ReferenceType> untried =
+        new ArrayList<>(matchingInputTypes(formal.getGenericClassType()).keySet());
+    while (!untried.isEmpty()) {
+      ReferenceType candidate = untried.remove(Randomness.nextRandomInt(untried.size()));
+      if (!(candidate instanceof ClassOrInterfaceType)) {
+        continue;
+      }
+      // The candidate as an instance of the generic class of `formal`; the candidate itself if it
+      // is one.
+      InstantiatedType projected =
+          ((ClassOrInterfaceType) candidate).getMatchingSupertype(formal.getGenericClassType());
+      if (projected == null) {
+        continue;
+      }
+      for (ReferenceType orderedType :
+          orderedTypeChoices(formal, projected, searchIndex, typeParameter)) {
+        Substitution result =
+            orderingSubstitution(
+                formal, projected, searchIndex, typeParameter, orderedType, classTypeParameters);
+        if (result == null) {
+          continue;
+        }
+        // orderingSubstitution does not check every type argument, such as a wildcard type
+        // argument of `formal`, as in SortedMap<K, ? extends Number>.  The completion must let
+        // `candidate` be passed for `formal`.  For example, for SortedMap<K, ? extends V> and
+        // a SortedMap<Thread,Integer>, if V=Thread fails then the completion tries V=Object.
+        Substitution completed =
+            completeSubstitution(
+                result,
+                classTypeParameters,
+                s -> {
+                  ParameterizedType completedFormal = formal.substitute(s);
+                  if (!completedFormal.isGeneric()) {
+                    return completedFormal.isAssignableFrom(candidate);
+                  }
+                  // The formal parameter type still contains type variables, such as those of the
+                  // constructor, which a later choice binds.  Reject the candidate if it binds them
+                  // in violation of their bounds:  for `<X extends Number> Copy(SortedMap<K,X>)`, a
+                  // SortedMap<Thread,String> cannot be passed, but a SortedMap<BitSet,Integer> can.
+                  Substitution laterBindings =
+                      projected.getInstantiatingSubstitution(completedFormal);
+                  if (laterBindings == null) {
+                    // getInstantiatingSubstitution returns null if a binding violates a bound, but
+                    // also if `completedFormal` has a wildcard, such as in SortedMap<K, ? extends
+                    // X>, because it does not match a wildcard with a type.  Then a later choice
+                    // checks the candidate.
+                    return completedFormal.hasWildcard();
+                  }
+                  return s.isConsistentWith(laterBindings)
+                      && satisfiesBounds(s.extend(laterBindings));
+                });
+        if (completed != null) {
+          return completed;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns the types to try, in order, for an ordered type parameter {@code T}, when the given
+   * input type is passed for the given formal parameter type that orders {@code T}. This is a
+   * helper for {@link #selectSubstitutionForOrderedType}.
+   *
+   * <p>The first choice is the type argument of {@code inputType} that orders {@code T}. If the
+   * formal parameter type orders a contravariant wildcard, such as {@code Comparator<? super T>},
+   * then any subtype of that type argument can also be {@code T}; for example, a {@code
+   * Comparator<Object>} can order {@code Thread} values. Then the remaining choices are the
+   * candidate types for {@code T} that are proper subtypes of the type argument, in a random order.
+   * They let the choice satisfy a bound of {@code T}, such as {@code T extends Runnable}, that the
+   * type argument does not satisfy.
+   *
+   * @param formal a formal parameter type that orders one of its type arguments
+   * @param inputType an input type, as an instance of the generic class of {@code formal}; that is,
+   *     its supertype of that generic class
+   * @param searchIndex the index of the type argument of {@code formal} that it orders
+   * @param typeParameter the ordered type parameter {@code T}
+   * @return the types to try for {@code typeParameter}; empty if {@code inputType} cannot supply
+   *     one
+   */
+  private List<ReferenceType> orderedTypeChoices(
+      ParameterizedType formal,
+      InstantiatedType inputType,
+      int searchIndex,
+      TypeVariable typeParameter) {
+    TypeArgument inputArgument = inputType.getTypeArguments().get(searchIndex);
+    if (!(inputArgument instanceof ReferenceArgument)) {
+      return new ArrayList<>();
+    }
+    ReferenceType argumentType = ((ReferenceArgument) inputArgument).getReferenceType();
+    List<ReferenceType> result = new ArrayList<>();
+    result.add(argumentType);
+    TypeArgument formalArgument = formal.getTypeArguments().get(searchIndex);
+    if (formalArgument instanceof WildcardArgument
+        && !((WildcardArgument) formalArgument).hasUpperBound()) {
+      List<ReferenceType> subtypes = new ArrayList<>();
+      for (ReferenceType candidate : candidateTypes(typeParameter)) {
+        if (!candidate.equals(argumentType) && candidate.isSubtypeOfOrEqualTo(argumentType)) {
+          subtypes.add(candidate);
+        }
+      }
+      while (!subtypes.isEmpty()) {
+        result.add(subtypes.remove(Randomness.nextRandomInt(subtypes.size())));
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns a substitution that lets the given input type be passed for the given formal parameter
+   * type, which orders the given type parameter; or null if there is none. This is a helper for
+   * {@link #selectSubstitutionForOrderedType}, whose documentation describes the substitution.
+   *
+   * <p>If {@code formal} is a member type of a generic type, such as {@code Owner<V>.Source<K>},
+   * then the enclosing type of {@code inputType}, such as {@code Owner<String>}, also binds type
+   * variables, such as {@code V}.
+   *
+   * @param formal a formal parameter type that orders one of its type arguments
+   * @param inputType an input type, as an instance of the generic class of {@code formal}; that is,
+   *     its supertype of that generic class
+   * @param searchIndex the index of the type argument of {@code formal} that it orders
+   * @param typeParameter the type parameter to create an instantiation for
+   * @param orderedType the type to bind {@code typeParameter} to; one of the {@link
+   *     #orderedTypeChoices}
+   * @param classTypeParameters the type parameters of the class, which the result may bind
+   * @return a substitution for {@code typeParameter} and possibly other type parameters, or null if
+   *     none is found
+   */
+  @SuppressWarnings("nullness:argument") // `result` binds each of its keys
+  private @Nullable Substitution orderingSubstitution(
+      ParameterizedType formal,
+      InstantiatedType inputType,
+      int searchIndex,
+      TypeVariable typeParameter,
+      ReferenceType orderedType,
+      List<TypeVariable> classTypeParameters) {
+    Substitution result = Substitution.EMPTY;
+    // The enclosing type of a member type, such as Owner<V> in Owner<V>.Source<K>, binds type
+    // variables as the enclosing type of the input type instantiates it.
+    ClassOrInterfaceType formalOwner = formal.getEnclosingType();
+    if (formal.isMemberClass() && formalOwner != null && formalOwner.isGeneric()) {
+      ClassOrInterfaceType inputOwner = inputType.getEnclosingType();
+      if (!inputType.isMemberClass() || inputOwner == null) {
+        return null;
+      }
+      Substitution ownerBindings = inputOwner.getInstantiatingSubstitution(formalOwner);
+      if (ownerBindings == null) {
+        return null;
+      }
+      result = ownerBindings;
+    }
+    List<TypeArgument> inputArguments = inputType.getTypeArguments();
+    List<TypeArgument> formalArguments = formal.getTypeArguments();
+    for (int i = 0; i < formalArguments.size(); i++) {
+      TypeArgument inputArgument = inputArguments.get(i);
+      if (!(inputArgument instanceof ReferenceArgument)) {
+        if (i == searchIndex) {
+          return null;
+        }
+        continue;
+      }
+      ReferenceType argumentType = ((ReferenceArgument) inputArgument).getReferenceType();
+      TypeVariable variable;
+      if (i == searchIndex) {
+        // The formal type argument is T or a wildcard such as `? super T`.
+        variable = typeParameter;
+        argumentType = orderedType;
+      } else {
+        TypeArgument formalArgument = formalArguments.get(i);
+        if (!(formalArgument instanceof ReferenceArgument)) {
+          continue;
+        }
+        ReferenceType formalType = ((ReferenceArgument) formalArgument).getReferenceType();
+        if (!(formalType instanceof TypeVariable)) {
+          if (formalType.isGeneric()) {
+            // A type argument that contains type variables, such as List<V> in
+            // SortedMap<K,List<V>>, binds them as the input type argument instantiates it:  for
+            // SortedMap<Thread,List<String>>, V is String.
+            Substitution nested = argumentType.getInstantiatingSubstitution(formalType);
+            if (nested == null || !result.isConsistentWith(nested)) {
+              return null;
+            }
+            result = result.extend(nested);
+          }
+          continue;
+        }
+        if (!classTypeParameters.contains(formalType)) {
+          continue;
+        }
+        variable = (TypeVariable) formalType;
+      }
+      ReferenceType previous = result.get(variable);
+      if (previous != null) {
+        // The type variable occurs twice, as in SortedMap<T,T>.
+        if (!previous.equals(argumentType)) {
+          return null;
+        }
+        continue;
+      }
+      result = result.extend(new Substitution(variable, argumentType));
+    }
+    // Check the bounds as candidateTypes does, ignoring bounds that mention other type variables.
+    for (TypeVariable variable : result.keySet()) {
+      ReferenceType type = result.get(variable);
+      if (!getLowerBound(variable).isLowerBound(type, result)
+          || !getUpperBound(variable).isUpperBound(type, result)) {
+        return null;
+      }
+    }
+    // The input type must match the whole formal parameter type, including each type argument that
+    // the loop above skips.  For example, for a formal parameter type SortedMap<K,String>, the
+    // input type SortedMap<Thread,UUID> binds K to Thread, but it is not a
+    // SortedMap<Thread,String>.  A type argument that is not a wildcard must be the same type in
+    // both.  (This does not check a wildcard type argument of the formal parameter type;
+    // selectSubstitutionForOrderedType checks the whole formal parameter type once the
+    // substitution is complete.)
+    for (int i = 0; i < formalArguments.size(); i++) {
+      TypeArgument formalArgument = formalArguments.get(i);
+      if (i == searchIndex || !(formalArgument instanceof ReferenceArgument)) {
+        continue;
+      }
+      ReferenceType formalType =
+          ((ReferenceArgument) formalArgument).getReferenceType().substitute(result);
+      if (formalType.isGeneric()) {
+        // A type variable that a later choice binds.
+        continue;
+      }
+      TypeArgument inputArgument = inputArguments.get(i);
+      if (!(inputArgument instanceof ReferenceArgument)
+          || !formalType.equals(((ReferenceArgument) inputArgument).getReferenceType())) {
+        return null;
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns the candidate types for an ordered type parameter that uses the natural ordering: that
+   * is, the input types {@code T} within its bounds that are subtypes of {@code Comparable<? super
+   * T>} (see {@link #isComparable}). For example, if the input types contain {@code
+   * Comparable<Number>} but not a {@code Number} subtype that implements it, then the result does
+   * not contain {@code Number}, because not every {@code Number} is comparable.
+   *
+   * <p>The result also contains the type argument {@code T} of an input type {@code Comparable<T>},
+   * if {@code T} is comparable and within the bounds, even if {@code T} is not an input type. For
+   * example, if the input types contain {@code Comparable<String>} but not {@code String}, then the
+   * result contains {@code String}.
+   *
+   * @param typeParameter the type parameter to create an instantiation for
+   * @return the comparable candidate types for {@code typeParameter}; a fresh list that the caller
+   *     can modify
+   */
+  private List<ReferenceType> comparableCandidates(TypeVariable typeParameter) {
+    List<ReferenceType> result =
+        new ArrayList<>(
+            CollectionsPlume.filter(candidateTypes(typeParameter), TypeInstantiator::isComparable));
+    ParameterBound lowerBound = getLowerBound(typeParameter);
+    ParameterBound upperBound = getUpperBound(typeParameter);
+    for (Type inputType : inputTypes) {
+      if (!(inputType instanceof InstantiatedType)
+          || !((InstantiatedType) inputType)
+              .getGenericClassType()
+              .equals(JavaTypes.COMPARABLE_TYPE)) {
+        continue;
+      }
+      TypeArgument argument = ((InstantiatedType) inputType).getTypeArguments().get(0);
+      if (!(argument instanceof ReferenceArgument)) {
+        continue;
+      }
+      ReferenceType comparedType = ((ReferenceArgument) argument).getReferenceType();
+      // Check the bounds as candidateTypes does.
+      Substitution substitution = new Substitution(typeParameter, comparedType);
+      if (!result.contains(comparedType)
+          && isComparable(comparedType)
+          && lowerBound.isLowerBound(comparedType, substitution)
+          && upperBound.isUpperBound(comparedType, substitution)) {
+        result.add(comparedType);
+      }
+    }
+    return result;
   }
 
   /**
@@ -427,12 +1300,47 @@ public class TypeInstantiator {
     // Comparable<Integer> cannot instantiate T.
     ReferenceType pattern = type.substitute(substitution);
     List<TypeVariable> typeParameters = type.getTypeParameters();
-    // Try the matches in random order.  Choosing from an indexed list, rather than from the key
-    // set, avoids walking the set to a random position for each rejected match.
-    List<ReferenceType> candidates = new ArrayList<>(matches.keySet());
-    while (!candidates.isEmpty()) {
-      int index = Randomness.nextRandomInt(candidates.size());
-      ReferenceType selectedType = candidates.get(index);
+    // Try the matches in a random order that favors comparable types, as
+    // randomIndexFavoringComparable does.  This method computes the comparable count of each match
+    // (see comparableCount) once and groups the matches by comparable count, so that it removes a
+    // rejected match without recounting the remaining ones.
+    TreeMap<Integer, List<ReferenceType>> matchesByComparableCount =
+        new TreeMap<>(Collections.reverseOrder());
+    for (Map.Entry<ReferenceType, Substitution> entry : matches.entrySet()) {
+      matchesByComparableCount
+          .computeIfAbsent(comparableCount(entry.getValue()), k -> new ArrayList<>())
+          .add(entry.getKey());
+    }
+    // The non-empty groups of remaining matches, from the highest comparable count to the lowest.
+    List<List<ReferenceType>> buckets = new ArrayList<>(matchesByComparableCount.values());
+    // The number of remaining matches, in all the buckets.
+    int remaining = matches.size();
+    while (remaining > 0) {
+      // The selected match is buckets.get(bucketIndex).get(index).
+      // The index, in buckets, of the bucket that contains the selected match.
+      int bucketIndex = 0;
+      // The index of the selected match within its bucket.
+      int index;
+      if (remaining == 1) {
+        // Choose the only remaining match, which is the only element of the only bucket.
+        index = 0;
+      } else if (Randomness.weightedCoinFlip(COMPARABLE_PROBABILITY)) {
+        // Choose uniformly among the matches with the highest comparable count.
+        index = Randomness.nextRandomInt(buckets.get(0).size());
+      } else {
+        // Choose uniformly among all the remaining matches.
+        // The index of the selected match in the concatenation of all the buckets.
+        int overallIndex = Randomness.nextRandomInt(remaining);
+        // Loop invariant: index is the index of the selected match in the concatenation of the
+        // buckets from bucketIndex onward.
+        index = overallIndex;
+        while (index >= buckets.get(bucketIndex).size()) {
+          index -= buckets.get(bucketIndex).size();
+          bucketIndex++;
+        }
+      }
+      List<ReferenceType> bucket = buckets.get(bucketIndex);
+      ReferenceType selectedType = bucket.get(index);
       Substitution selected =
           withOriginalKeys(selectedType.getInstantiatingSubstitution(pattern), typeParameters);
       if (selected == null) {
@@ -450,10 +1358,11 @@ public class TypeInstantiator {
         }
       }
       matches.remove(selectedType);
-      // Remove the rejected match by moving the last candidate into its position.
-      int lastIndex = candidates.size() - 1;
-      candidates.set(index, candidates.get(lastIndex));
-      candidates.remove(lastIndex);
+      TypeArgumentChooser.swapRemove(bucket, index);
+      if (bucket.isEmpty()) {
+        buckets.remove(bucketIndex);
+      }
+      remaining--;
     }
     return null;
   }
@@ -512,10 +1421,14 @@ public class TypeInstantiator {
       // not be parameterized.
       if (inputType.isClassOrInterfaceType()
           && ((ReferenceType) inputType).isInstantiationOf(patternType)) {
-        // isInstantiationOf checks each type argument separately, so it accepts
-        // Map<String, Integer> for Map<X, X>, which has no instantiating substitution.
+        // isInstantiationOf matches the enclosing type and each type argument separately, so it
+        // accepts Map<String, Integer> for Map<X, X>, and Outer<String>.Holder<Integer> for
+        // Outer<T>.Holder<T>, which would bind a type variable to two types.  Such an input type
+        // has no instantiating substitution, so exclude it.
         Substitution substitution =
-            ((ReferenceType) inputType).getInstantiatingSubstitution(patternType);
+            patternType.isGeneric()
+                ? ((ReferenceType) inputType).getInstantiatingSubstitution(patternType)
+                : Substitution.EMPTY;
         if (substitution != null) {
           matches.put((ReferenceType) inputType, substitution);
         }
@@ -783,6 +1696,12 @@ public class TypeInstantiator {
             // selectSubstitution rejected every match, as above, another attempt would reject them
             // all again, so that case does not set choseAmongSeveral.
             choseAmongSeveral |= matches.size() > 1;
+            // selectSubstitution matched the selected type against origParamType with
+            // `substitution`
+            // applied, so the result is consistent with the type variables that earlier parameters
+            // instantiated, as for an enclosing type:  for parameters List<U> and Outer<U>.Inner,
+            // once U is String, it does not select Outer<Integer>.Inner.  For an input type with a
+            // wildcard, it uses the match that wildcardInputTypesMatching supplied.
             substitution = extended;
           } else {
             typeParameters.addAll(((ReferenceType) paramType).getTypeParameters());
@@ -1265,13 +2184,12 @@ public class TypeInstantiator {
    * the type variables that it instantiates.
    *
    * <p>This searches depth-first, instantiating the type variables in the order of the map's keys
-   * and trying each one's candidate types in random order. It checks the bounds of each type
-   * variable as soon as every type variable in those bounds, and the type variable itself, is
-   * instantiated. Thus, it abandons a partial substitution as soon as the partial substitution
-   * violates some bound, rather than extending it to every combination of the remaining candidate
-   * types. For example, for {@code <K, V extends K>}, once the search chooses {@code Integer} for
-   * {@code K}, it rejects each candidate type for {@code V} that is not a subtype of {@code
-   * Integer}.
+   * and trying each one's candidate types in a random order that favors comparable types (see
+   * {@link TypeArgumentChooser}). It checks the bounds of each type variable as soon as every type
+   * variable in those bounds, and the type variable itself, is instantiated. Thus, it abandons a
+   * partial substitution as soon as the partial substitution violates some bound. For example, for
+   * {@code <K, V extends K>}, once the search chooses {@code Integer} for {@code K}, it rejects
+   * each candidate type for {@code V} that is not a subtype of {@code Integer}.
    *
    * <p>If there are at most {@link #MAX_CHECKED_SUBSTITUTIONS} combinations of candidate types, the
    * search is exhaustive: it returns null only if no combination satisfies the bounds. Otherwise,
@@ -1285,6 +2203,25 @@ public class TypeInstantiator {
    */
   private static @Nullable Substitution selectSubstitutionSatisfyingBounds(
       Map<TypeVariable, List<ReferenceType>> candidatesByVariable, Substitution substitution) {
+    return selectSubstitutionSatisfyingBounds(candidatesByVariable, substitution, s -> true);
+  }
+
+  /**
+   * Returns a randomly selected substitution as {@link #selectSubstitutionSatisfyingBounds(Map,
+   * Substitution)} does, that also satisfies the given predicate. The search continues past a
+   * complete substitution that fails the predicate.
+   *
+   * @param candidatesByVariable a map from each type variable that {@code substitution} does not
+   *     instantiate, but that the result instantiates, to its candidate types, which are not empty
+   * @param substitution a substitution to extend
+   * @param accept a test that the complete substitution must pass
+   * @return an extending substitution that satisfies the bounds and {@code accept}, or null if none
+   *     was found
+   */
+  private static @Nullable Substitution selectSubstitutionSatisfyingBounds(
+      Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
+      Substitution substitution,
+      Predicate<Substitution> accept) {
     // The type variables to instantiate, in the order that the search instantiates them.
     List<TypeVariable> parameters = new ArrayList<>(candidatesByVariable.keySet());
     // The type variables whose bounds can be checked before the search instantiates any of
@@ -1318,7 +2255,8 @@ public class TypeInstantiator {
         combinationCount(candidatesByVariable) <= MAX_CHECKED_SUBSTITUTIONS
             ? Integer.MAX_VALUE
             : MAX_CHECKED_SUBSTITUTIONS;
-    return new BoundsSearch(candidatesByVariable, checkAfter, maxChecks).search(0, substitution);
+    return new BoundsSearch(candidatesByVariable, checkAfter, maxChecks, accept)
+        .search(0, substitution);
   }
 
   /**
@@ -1348,11 +2286,11 @@ public class TypeInstantiator {
    */
   private static final class BoundsSearch {
 
-    /**
-     * The type variables to instantiate, each with its candidate types, in the order that the
-     * search instantiates them.
-     */
-    private final List<Map.Entry<TypeVariable, List<ReferenceType>>> parameters;
+    /** The type variables to instantiate, in the order that the search instantiates them. */
+    private final List<TypeVariable> parameters;
+
+    /** Element i holds the candidate types of {@code parameters.get(i)}. */
+    private final List<TypeArgumentChooser> candidates;
 
     /**
      * Element i holds the type variables whose bounds can be checked once the search instantiates
@@ -1363,6 +2301,9 @@ public class TypeInstantiator {
     /** The number of partial substitutions that the search can still check. */
     private int remainingChecks;
 
+    /** A test that a complete substitution must pass to be the result. */
+    private final Predicate<Substitution> accept;
+
     /**
      * Creates a search.
      *
@@ -1371,12 +2312,19 @@ public class TypeInstantiator {
      * @param checkAfter the type variables to check after each key of {@code candidatesByVariable}
      *     is instantiated
      * @param maxChecks the maximum number of partial substitutions that the search checks
+     * @param accept a test that a complete substitution must pass to be the result
      */
     BoundsSearch(
         Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
         List<List<TypeVariable>> checkAfter,
-        int maxChecks) {
-      this.parameters = new ArrayList<>(candidatesByVariable.entrySet());
+        int maxChecks,
+        Predicate<Substitution> accept) {
+      this.accept = accept;
+      this.parameters = new ArrayList<>(candidatesByVariable.keySet());
+      this.candidates = new ArrayList<>(parameters.size());
+      for (List<ReferenceType> variableCandidates : candidatesByVariable.values()) {
+        candidates.add(new TypeArgumentChooser(variableCandidates));
+      }
       this.checkAfter = checkAfter;
       this.remainingChecks = maxChecks;
     }
@@ -1384,25 +2332,21 @@ public class TypeInstantiator {
     /**
      * Returns a substitution that extends the given substitution by instantiating {@code
      * parameters.get(index)} and the parameters after it, and that satisfies the bounds checked
-     * after each of them.
+     * after each of them, and that passes {@link #accept}.
      *
      * @param index the index in {@link #parameters} of the next type variable to instantiate
      * @param substitution a substitution that instantiates the parameters before {@code index}
-     * @return an extending substitution that satisfies the bounds, or null if none was found
+     * @return an extending substitution that satisfies the bounds and passes {@link #accept}, or
+     *     null if none was found
      */
     @Nullable Substitution search(int index, Substitution substitution) {
       if (index == parameters.size()) {
-        return substitution;
+        return accept.test(substitution) ? substitution : null;
       }
-      TypeVariable parameter = parameters.get(index).getKey();
-      List<ReferenceType> untried = new ArrayList<>(parameters.get(index).getValue());
+      TypeVariable parameter = parameters.get(index);
+      TypeArgumentChooser untried = new TypeArgumentChooser(candidates.get(index));
       while (!untried.isEmpty() && remainingChecks > 0) {
-        // Remove a random element of `untried`.
-        int i = Randomness.nextRandomInt(untried.size());
-        ReferenceType candidate = untried.get(i);
-        untried.set(i, untried.get(untried.size() - 1));
-        untried.remove(untried.size() - 1);
-
+        ReferenceType candidate = untried.removeRandom();
         remainingChecks--;
         Substitution extended = substitution.extend(new Substitution(parameter, candidate));
         if (satisfiesBounds(checkAfter.get(index), extended)) {
@@ -1519,7 +2463,7 @@ public class TypeInstantiator {
     if (substitutionList.isEmpty()) {
       return null;
     }
-    return Randomness.randomMember(substitutionList);
+    return substitutionList.get(randomIndexFavoringComparable(substitutionList));
   }
 
   /**
@@ -1653,9 +2597,230 @@ public class TypeInstantiator {
             parameter);
         return null;
       }
-      selectedTypes.add(Randomness.randomMember(candidates));
+      selectedTypes.add(new TypeArgumentChooser(candidates).removeRandom());
     }
     return substitution.extend(parameters, selectedTypes);
+  }
+
+  /**
+   * The probability that {@link TypeArgumentChooser#removeRandom()} chooses among the comparable
+   * candidates, rather than among all the candidates, and that {@link
+   * #randomIndexFavoringComparable} chooses among the substitutions that map the most type
+   * variables to comparable types.
+   */
+  private static final double COMPARABLE_PROBABILITY = 0.5;
+
+  /**
+   * Returns the index of a randomly chosen element of {@code substitutions}. With probability
+   * {@link #COMPARABLE_PROBABILITY}, the choice is uniform among the substitutions that map the
+   * most type variables to comparable types (see {@link #isComparable}). Otherwise, it is uniform
+   * among all of {@code substitutions}. For example, if {@code substitutions} maps {@code K} to
+   * {@code String} in some elements and to {@code Thread} in others, then the chosen element maps
+   * {@code K} to {@code String} more often than a uniform choice would. So this method favors
+   * comparable types as {@link TypeArgumentChooser} does, for type variables that are instantiated
+   * together rather than one at a time.
+   *
+   * @param substitutions a non-empty list of substitutions
+   * @return the index of an element of {@code substitutions}
+   */
+  private static int randomIndexFavoringComparable(List<Substitution> substitutions) {
+    if (substitutions.size() == 1) {
+      return 0;
+    }
+    if (!Randomness.weightedCoinFlip(COMPARABLE_PROBABILITY)) {
+      // Choose uniformly among all the substitutions.
+      return Randomness.nextRandomInt(substitutions.size());
+    }
+    // Choose uniformly among the substitutions that map the most type variables to comparable
+    // types.
+    // The indices of the elements of `substitutions` that map the most type variables to
+    // comparable types.
+    List<Integer> mostComparable = new ArrayList<>();
+    int mostComparableCount = 0;
+    for (int i = 0; i < substitutions.size(); i++) {
+      int comparableCount = comparableCount(substitutions.get(i));
+      if (comparableCount > mostComparableCount) {
+        mostComparableCount = comparableCount;
+        mostComparable.clear();
+      }
+      if (comparableCount == mostComparableCount) {
+        mostComparable.add(i);
+      }
+    }
+    return mostComparable.get(Randomness.nextRandomInt(mostComparable.size()));
+  }
+
+  /**
+   * Returns the number of type variables that the given substitution maps to comparable types (see
+   * {@link #isComparable}). A higher count is better, because many generic classes and methods can
+   * do useful work only on values of comparable types (see {@link TypeArgumentChooser}).
+   *
+   * @param substitution a substitution
+   * @return the number of type variables that {@code substitution} maps to comparable types
+   */
+  private static int comparableCount(Substitution substitution) {
+    int result = 0;
+    for (TypeVariable variable : substitution.keySet()) {
+      ReferenceType type = substitution.get(variable);
+      if (type != null && isComparable(type)) {
+        result++;
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Candidate type arguments for a type variable, from which {@link #removeRandom()} chooses and
+   * removes one at a time. The choice favors comparable types (see {@link #isComparable}), because
+   * many generic classes and methods, such as {@code TreeMap} and {@code Collections.sort}, can do
+   * useful work only on values of such types.
+   */
+  private static final class TypeArgumentChooser {
+
+    /** The remaining candidates that are comparable. */
+    private final List<ReferenceType> comparable;
+
+    /** The remaining candidates that are not comparable. */
+    private final List<ReferenceType> notComparable;
+
+    /**
+     * Creates a chooser whose remaining candidates are the given candidates.
+     *
+     * @param candidates a list of candidate types
+     */
+    TypeArgumentChooser(List<ReferenceType> candidates) {
+      this.comparable = new ArrayList<>();
+      this.notComparable = new ArrayList<>();
+      for (ReferenceType candidate : candidates) {
+        (isComparable(candidate) ? comparable : notComparable).add(candidate);
+      }
+    }
+
+    /**
+     * Creates a chooser whose remaining candidates are those of the given chooser.
+     *
+     * @param other a chooser
+     */
+    TypeArgumentChooser(TypeArgumentChooser other) {
+      this.comparable = new ArrayList<>(other.comparable);
+      this.notComparable = new ArrayList<>(other.notComparable);
+    }
+
+    /**
+     * Returns true if no candidates remain.
+     *
+     * @return true if no candidates remain
+     */
+    boolean isEmpty() {
+      return comparable.isEmpty() && notComparable.isEmpty();
+    }
+
+    /**
+     * Removes a randomly chosen candidate from the remaining candidates and returns it. With
+     * probability {@link #COMPARABLE_PROBABILITY}, the choice is uniform among the remaining
+     * comparable candidates, if there are any. Otherwise, it is uniform among all the remaining
+     * candidates.
+     *
+     * @return the chosen candidate
+     */
+    ReferenceType removeRandom() {
+      int index;
+      if (!comparable.isEmpty() && Randomness.weightedCoinFlip(COMPARABLE_PROBABILITY)) {
+        index = Randomness.nextRandomInt(comparable.size());
+      } else {
+        index = Randomness.nextRandomInt(comparable.size() + notComparable.size());
+      }
+      if (index < comparable.size()) {
+        return swapRemove(comparable, index);
+      } else {
+        return swapRemove(notComparable, index - comparable.size());
+      }
+    }
+
+    /**
+     * Removes the element at the given index from the given list, by replacing it by the list's
+     * last element, and returns it.
+     *
+     * @param list a list
+     * @param index an index into {@code list}
+     * @return the element that was at {@code index}
+     */
+    private static ReferenceType swapRemove(List<ReferenceType> list, int index) {
+      ReferenceType result = list.get(index);
+      list.set(index, list.get(list.size() - 1));
+      list.remove(list.size() - 1);
+      return result;
+    }
+  }
+
+  /**
+   * Returns true if values of {@code type} can be compared to one another: that is, if {@code type}
+   * is a subtype of {@code Comparable<? super type>}. That is the bound that methods such as {@code
+   * Collections.sort} and {@code Collections.max} require.
+   *
+   * <p>For example, {@code String} is comparable, but {@code Comparable<String>} is not, because a
+   * {@code Comparable<String>} can be compared only to a {@code String}.
+   *
+   * @param type a type
+   * @return true if {@code type} is a subtype of {@code Comparable<? super type>}
+   */
+  /*package-private*/ static boolean isComparable(ReferenceType type) {
+    // Not computeIfAbsent, for consistency with orderedTypeParameterIndex.
+    Boolean result = isComparableCache.get(type);
+    if (result == null) {
+      result = computeIsComparable(type);
+      isComparableCache.put(type, result);
+    }
+    return result;
+  }
+
+  /**
+   * A cache for {@link #isComparable}. {@link #isComparable} examines each candidate type of a type
+   * variable each time {@link TypeArgumentChooser} or {@link #randomIndexFavoringComparable}
+   * chooses among candidates, and the candidate types are input types, so most calls are for types
+   * that an earlier call has examined.
+   */
+  private static final Map<ReferenceType, Boolean> isComparableCache = new HashMap<>();
+
+  /**
+   * Returns true if values of the given type can be compared to one another. This is {@link
+   * #isComparable}, without the cache.
+   *
+   * @param type a type
+   * @return true if {@code type} is a subtype of {@code Comparable<? super type>}
+   */
+  private static boolean computeIsComparable(ReferenceType type) {
+    if (!(type instanceof ClassOrInterfaceType)) {
+      return false;
+    }
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    boolean hasWildcard = classType.hasWildcardArgument();
+    if (hasWildcard) {
+      // Computing a supertype of a type with a wildcard argument would substitute the wildcard for
+      // a type parameter, which fails if the type parameter is the component type of an array type
+      // in the supertype, as for `C<T> implements Comparable<T[]>`.  The subtype test below
+      // computes supertypes too, as for `C<T> extends Base<T[]> implements Comparable<Base<T[]>>`.
+      classType = classType.applyCaptureConversion();
+    }
+    InstantiatedType comparableSupertype =
+        classType.getMatchingSupertype(JavaTypes.COMPARABLE_TYPE);
+    if (comparableSupertype == null) {
+      return false;
+    }
+    TypeArgument comparedArgument = comparableSupertype.getTypeArguments().get(0);
+    if (!(comparedArgument instanceof ReferenceArgument)) {
+      return false;
+    }
+    ReferenceType comparedType = ((ReferenceArgument) comparedArgument).getReferenceType();
+    // One capture of a wildcard type does not show that two values of the wildcard type are
+    // comparable to one another.  For `Ranked<T> implements Comparable<Ranked<T>>`, a Ranked<CAP>
+    // is comparable to a Ranked<CAP>, but a Ranked<?> can be a Ranked<Integer> or a
+    // Ranked<String>, which need not be comparable to one another.  If the compared type does not
+    // mention a capture variable, then it is the same for every value of the wildcard type.
+    if (hasWildcard && comparedType.hasCaptureVariable()) {
+      return false;
+    }
+    return classType.isSubtypeOfOrEqualTo(comparedType);
   }
 
   /**

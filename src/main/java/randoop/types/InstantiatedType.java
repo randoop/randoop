@@ -278,6 +278,24 @@ public class InstantiatedType extends ParameterizedType {
     return getTypeArgumentSubstitution();
   }
 
+  /**
+   * Like {@link #getTypeSubstitution()}, but also maps the type parameters of the classes that
+   * enclose the class of this type to the type arguments of the enclosing types of this type. For
+   * example, for {@code Outer<String>.Holder<Integer>}, maps the type parameter of {@code Outer} to
+   * {@code String} and the type parameter of {@code Holder} to {@code Integer}. Applying the result
+   * to the generic class type of this type yields this type.
+   *
+   * @return the type substitution for the type parameters of the class of this type and of its
+   *     enclosing classes, or null if any type argument of this type is a wildcard
+   */
+  public @Nullable Substitution getTypeSubstitutionWithEnclosingTypes() {
+    Substitution substitution = getTypeSubstitution();
+    if (substitution == null) {
+      return null;
+    }
+    return getEnclosingTypeSubstitution().extend(substitution);
+  }
+
   @Override
   public boolean hasWildcard() {
     for (TypeArgument argument : argumentList) {
@@ -467,10 +485,12 @@ public class InstantiatedType extends ParameterizedType {
         continue;
       }
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
-      // The substitution for another argument can map a type variable to a different type, as for
-      // Map<String, Integer> and Map<T, T>.  Then no substitution instantiates the goal.  The type
-      // arguments can also conflict with the enclosing type, as for Outer<String>.Inner<Integer>
-      // and Outer<U>.Inner<U>.
+      // A type variable can occur more than once, as in Map<X, X> or Outer<T>.Inner<T>; its
+      // bindings must agree.  The substitution for another argument can map a type variable to a
+      // different type, as for Map<String, Integer> and Map<T, T>.  Then no substitution
+      // instantiates the goal.  The type arguments can also conflict with the enclosing type, as
+      // for
+      // Outer<String>.Inner<Integer> and Outer<U>.Inner<U>.
       if (subst == null || !substitution.isConsistentWith(subst)) {
         return null;
       }
