@@ -2073,6 +2073,20 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * The rawtype of {@code Outer<String>.Inner}, whose enclosing type is the raw type {@code Outer},
+   * differs from {@code Outer.Inner} with no enclosing type, so the two compare as different.
+   */
+  @Test
+  public void rawOwnerOrderingTest() {
+    ClassOrInterfaceType innerOfString = fieldType("innerOfString");
+    ClassOrInterfaceType rawOwner = innerOfString.getRawtype();
+    ClassOrInterfaceType noOwner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    assertFalse(rawOwner.equals(noOwner));
+    assertTrue(rawOwner.compareTo(noOwner) != 0);
+    assertTrue(noOwner.compareTo(rawOwner) != 0);
+  }
+
+  /**
    * {@code GenericInner<Integer>} with no enclosing type equals {@code
    * Outer<T>.GenericInner<Integer>}, so the two have the same supertypes: neither is a subtype of
    * {@code Outer<String>.GenericInner<Integer>}, because {@code Outer<T>} is not a subtype of

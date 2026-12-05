@@ -416,7 +416,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * {@inheritDoc}
    *
    * <p>Like {@link #getBinaryName()}, but includes the enclosing type only if it constrains this
-   * type, as {@link #equals} does.
+   * type, as {@link #equals} does. A "." rather than a "$" precedes the simple name after an
+   * enclosing type, so that the result differs from that of the same class with no constraining
+   * enclosing type even when the enclosing type is raw. For example, the ordering name of the
+   * rawtype of {@code Outer<String>.Inner}, whose enclosing type is the raw type {@code Outer}, is
+   * {@code Outer.Inner}, and that of {@code Outer<T>.Inner} is {@code Outer$Inner}.
    */
   @Override
   /*package*/ String getOrderingName() {
@@ -424,7 +428,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (enclosing == null) {
       return getRuntimeClass().getName();
     }
-    return enclosing.getOrderingName() + "$" + this.getSimpleName();
+    return enclosing.getOrderingName() + "." + this.getSimpleName();
   }
 
   @Override
