@@ -36,6 +36,9 @@ import org.plumelib.reflection.Signatures;
  * <p>{@link Type} objects are constructed using the methods {@link
  * #forType(java.lang.reflect.Type)}, {@link #forClass(Class)}, or {@link #forName(String)}. These
  * methods translate the reflection types into objects of subclasses of this type.
+ *
+ * <p>The classes in this package are not thread-safe: they keep caches and records of computations
+ * in progress in static fields, without synchronization.
  */
 public abstract class Type implements Comparable<Type> {
 
@@ -621,8 +624,8 @@ public abstract class Type implements Comparable<Type> {
    * Compare this {@link Type} to another. Uses the names of the underlying {@code Class<?>}
    * objects. Uses canonical names if both have them, otherwise uses {@code Class<?>.getName()}.
    * Types with the same underlying class, such as different parameterizations of a generic class,
-   * are ordered by their {@code toString()} representations, so that a sorted collection of types
-   * can contain more than one of them.
+   * are ordered by their {@link #getOrderingName()} representations, so that a sorted collection of
+   * types can contain more than one of them.
    *
    * @param type the type to compare against
    * @return a negative number if this type precedes {@code type}, a positive number if this type
@@ -641,7 +644,20 @@ public abstract class Type implements Comparable<Type> {
     if (result != 0) {
       return result;
     }
-    return this.toString().compareTo(type.toString());
+    return this.getOrderingName().compareTo(type.getOrderingName());
+  }
+
+  /**
+   * Returns the string by which {@link #compareTo} orders types that have the same underlying
+   * class. Types that are equal have the same ordering name, even if their {@code toString()}
+   * representations differ. For example, {@code Outer<T>.Inner<String>}, whose enclosing type is
+   * the generic form of its class, equals the same member class type with no enclosing type, and
+   * both have the ordering name {@code Outer$Inner<java.lang.String>}.
+   *
+   * @return the ordering name of this type
+   */
+  /*package*/ String getOrderingName() {
+    return this.toString();
   }
 
   @Override

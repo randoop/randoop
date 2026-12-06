@@ -154,6 +154,33 @@ class IntersectionTypeBound extends ParameterBound {
   /**
    * {@inheritDoc}
    *
+   * <p>Returns true if some member bound of this object is a lower bound on the type of {@code
+   * bound}, as {@link #isLowerBound(Type, Substitution)} does for a type. If {@code bound} is
+   * itself an intersection, returns true if each of its members has some member bound of this
+   * object as a lower bound, possibly a different one for each: for example, {@code Number &
+   * Runnable} is a lower bound of {@code Serializable & Runnable}.
+   */
+  @Override
+  /*package*/ boolean isLowerBound(ParameterBound bound, Substitution substitution) {
+    if (bound instanceof IntersectionTypeBound) {
+      for (ParameterBound target : ((IntersectionTypeBound) bound).getBounds()) {
+        if (!isLowerBound(target, substitution)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    for (ParameterBound b : boundList) {
+      if (b.isLowerBound(bound, substitution)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
    * <p>Determines whether all types in this bound are {@code Object}.
    */
   @Override
@@ -210,5 +237,35 @@ class IntersectionTypeBound extends ParameterBound {
       }
     }
     return true;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @return true if the given bound is a lower bound on all of the member bounds of this object
+   */
+  @Override
+  boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
+    for (ParameterBound b : boundList) {
+      if (!b.hasLowerBound(lowerBound, substitution)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @return true if the given type is an upper bound on some member bound of this object
+   */
+  @Override
+  boolean hasUpperBound(ReferenceType upperBound, Substitution substitution) {
+    for (ParameterBound b : boundList) {
+      if (b.hasUpperBound(upperBound, substitution)) {
+        return true;
+      }
+    }
+    return false;
   }
 }
