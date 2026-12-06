@@ -11,7 +11,6 @@ import randoop.types.JavaTypes;
 import randoop.types.ReferenceArgument;
 import randoop.types.ReferenceType;
 import randoop.types.Type;
-import randoop.types.TypeArgument;
 import randoop.util.ObjectContractReflectionCode;
 import randoop.util.ReflectionCode;
 import randoop.util.ReflectionExecutor;
@@ -58,17 +57,18 @@ public final class ObjectContractUtils {
    * as {@code x0.compareTo(x1)}.
    *
    * <p>Each element of the result for {@code x2} is either "x2" or "((java.lang.Comparable) x2)".
-   * The result casts a variable only if contract code that passes some variable among {@code vars}
-   * to the variable's compareTo method would not compile without the cast, so the result can cast
-   * some variables but not others.
+   * The result casts a variable if contract code that passes some variable among {@code vars} to
+   * the variable's compareTo method might not compile without the cast, so the result can cast some
+   * variables but not others.
    *
-   * <p>A receiver of compareTo needs the cast in each of the following cases:
+   * <p>The result casts a receiver of compareTo in each of the following cases:
    *
    * <ul>
    *   <li>A type argument of the declared type of the receiver, or of an enclosing type, is a
    *       wildcard, as in {@code Comparable<?>}. For such a type, {@code x0.compareTo(x0)} usually
-   *       does not compile. Not every such type needs the cast: for {@code Foo<?>}, where {@code
-   *       Foo<T>} implements {@code Comparable<Object>}, {@code x0.compareTo(x0)} compiles.
+   *       does not compile. Not every such type needs the cast, but the result casts it anyway:
+   *       for {@code Foo<?>}, where {@code Foo<T>} implements {@code Comparable<Object>}, {@code
+   *       x0.compareTo(x0)} compiles.
    *   <li>The declared type of the receiver does not implement {@code Comparable}, or is not a
    *       class or interface type, as for an array type.
    *   <li>The declared type of some variable is not assignable to the type argument of the {@code
@@ -82,14 +82,14 @@ public final class ObjectContractUtils {
    * to values that are comparable to one another, but the declared types of the variables in the
    * contract code can be any of the above. The reason is that the variables can be aliases, such as
    * variables of type {@code Object}, of the values on which the contract was checked. The contract
-   * code uses the first variable that holds each value (see {@link ObjectContract#checkContract}),
+   * code uses the first variable that holds each value (see {@link ObjectContract#failedContract}),
    * which need not be the one whose type matched the contract's input type.
    *
    * <p>This method does not know which variables the contract code passes to which receivers, so
    * it casts a receiver whose compareTo method rejects any variable among {@code vars}, even a
    * variable that the contract code never passes to that receiver.
    *
-   * @param vars the variables on which the contract code calls compareTo, in the order of their
+   * @param vars some variables on which the contract code calls compareTo, in the order of their
    *     dummy names
    * @return the receivers of compareTo in the contract code, in terms of "x0", "x1", and so on, one
    *     per element of {@code vars}
@@ -133,9 +133,10 @@ public final class ObjectContractUtils {
    * Returns the type argument T of {@code type}, if {@code type} is {@code Comparable<T>}, or of
    * the supertype {@code Comparable<T>} of {@code type}. Returns null if {@code type} is not a
    * class or interface type, if a type argument of {@code type} or of an enclosing type is a
-   * wildcard, or if T is a wildcard or does not exist.
+   * wildcard, or if neither {@code type} nor any of its supertypes is a parameterized type {@code
+   * Comparable<T>}.
    *
-   * @param type the declared type of a receiver of compareTo
+   * @param type a receiver's declared type
    * @return the type argument T of the supertype {@code Comparable<T>} of {@code type}, or null
    */
   private static @Nullable ReferenceType comparedType(Type type) {
@@ -154,10 +155,8 @@ public final class ObjectContractUtils {
     if (comparableType == null) {
       return null;
     }
-    TypeArgument typeArgument = comparableType.getTypeArguments().get(0);
-    if (!(typeArgument instanceof ReferenceArgument)) {
-      return null;
-    }
-    return ((ReferenceArgument) typeArgument).getReferenceType();
+    // The type argument is not a wildcard: hasWildcardArgument() rejects Comparable<?>, and Java
+    // forbids a wildcard as a type argument of a supertype.
+    return ((ReferenceArgument) comparableType.getTypeArguments().get(0)).getReferenceType();
   }
 }
