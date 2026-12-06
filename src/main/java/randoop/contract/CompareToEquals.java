@@ -83,7 +83,7 @@ public final class CompareToEquals extends ObjectContract {
   /**
    * Returns the code of this contract, with {@code receiver} as the receiver of compareTo.
    *
-   * @param receiver an expression for x0, such as "x0"
+   * @param receiver an expression for x0
    * @return the code of this contract, with {@code receiver} as the receiver of compareTo
    */
   private String codeWithReceiver(String receiver) {

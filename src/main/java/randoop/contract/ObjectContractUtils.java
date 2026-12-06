@@ -55,17 +55,11 @@ public final class ObjectContractUtils {
 
   /**
    * Returns the receivers of compareTo in contract code that calls compareTo on {@code vars}, such
-   * as {@code x0.compareTo(x1)}, as expressions in terms of the dummy variable names "x0", "x1",
-   * and so on, which stand for the elements of {@code vars}. Element i of the result is the
-   * receiver for "xi".
+   * as {@code x0.compareTo(x1)}.
    *
-   * <p>Each element of the result is usually the dummy name. Each element is a cast of the dummy
-   * name to the raw type, as in {@code ((java.lang.Comparable) x0)}, unless the contract code can
-   * pass each variable among {@code vars} to the compareTo method of each of them without a cast.
-   * It can do so if the declared type of each variable is a class or interface type that has no
-   * wildcard type argument (nor does any enclosing type) and that is or has a supertype {@code
-   * Comparable<T>}, and the declared type of each variable among {@code vars} is assignable to T.
-   * For example, the contract code needs casts in each of the following cases:
+   * <p>Each element of the result for {@code x2} is either "x2" or "((java.lang.Comparable) x2)".
+   *
+   * <p>The contract code needs casts in each of the following cases:
    *
    * <ul>
    *   <li>A type argument of the declared type of some variable, or of an enclosing type, is a

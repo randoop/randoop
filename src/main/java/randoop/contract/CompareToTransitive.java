@@ -95,8 +95,8 @@ public final class CompareToTransitive extends ObjectContract {
    * Returns the code of this contract, with {@code receiver0} and {@code receiver1} as the
    * receivers of compareTo.
    *
-   * @param receiver0 an expression for x0 as the receiver of compareTo, such as "x0"
-   * @param receiver1 an expression for x1 as the receiver of compareTo, such as "x1"
+   * @param receiver0 an expression for x0 as the receiver of compareTo
+   * @param receiver1 an expression for x1 as the receiver of compareTo
    * @return the code of this contract, with {@code receiver0} and {@code receiver1} as the
    *     receivers of compareTo
    */
