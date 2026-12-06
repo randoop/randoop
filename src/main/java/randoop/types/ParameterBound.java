@@ -216,8 +216,8 @@ public abstract class ParameterBound {
    *
    * <p>The owner type of a parameterized type is examined if the conversion of a reflection type to
    * a {@link ReferenceType} uses it, as determined by {@link #getConvertedOwnerType}. The
-   * conversion keeps such an owner type as written, which can mention a type variable, as in
-   * {@code Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}. An eager bound {@code
+   * conversion keeps such an owner type as written, which can mention a type variable, as in {@code
+   * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}. An eager bound {@code
    * Comparable<Outer<T>.Inner>} or {@code Outer<T>.Inner<String>} for {@code T} would be recursive.
    *
    * @param type a reflection type
