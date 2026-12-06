@@ -594,6 +594,16 @@ public class InstantiatedType extends ParameterizedType {
    *   <li>The rawtype {@code C}.
    *   <li>{@code Object} if generic form is interface with no interfaces as supertypes.
    * </ol>
+   *
+   * <p>In addition, as for the rawtype, this type is a subtype of the generic form of its class,
+   * such as {@code List<E>} or {@code Outer<T>.Inner<U>} where {@code E}, {@code T}, and {@code U}
+   * are the type parameters of their classes. Java has no such rule, and it makes this relation not
+   * transitive. For example, {@code Outer<String>.Inner<Integer>} is a subtype of the generic form
+   * {@code Outer<T>.Inner<U>}, which is a subtype of {@code Outer<T>.Inner<?>} because {@code ?}
+   * contains {@code U}; but {@code Outer<String>.Inner<Integer>} is not a subtype of {@code
+   * Outer<T>.Inner<?>}, because {@code Outer<String>} is not a subtype of {@code Outer<T>}.
+   * Likewise, {@code List<String>} is a subtype of {@code List<E>}, which is a subtype of {@code
+   * List<? extends E>}, but {@code List<String>} is not a subtype of {@code List<? extends E>}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
