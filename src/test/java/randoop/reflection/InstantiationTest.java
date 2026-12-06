@@ -507,6 +507,7 @@ public class InstantiationTest {
       Randomness.setSeed(seed);
       TypedClassOperation instance = instantiator.instantiate(someMap);
       assertNotNull("instantiation failed for " + someMap, instance);
+      assertEquals(JDKTypes.COLLECTION_TYPE.instantiate(mapType), instance.getInputTypes().get(0));
       assertEquals(
           JDKTypes.MAP_TYPE.instantiate(
               JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive()),

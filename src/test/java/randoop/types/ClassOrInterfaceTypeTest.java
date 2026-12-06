@@ -303,7 +303,8 @@ public class ClassOrInterfaceTypeTest {
     class Inner {}
 
     /** An inner class whose supertypes mention the type parameter of its enclosing class. */
-    abstract class InnerWithSupertypes extends Parent<T> implements Comparable<T> {}
+    abstract class InnerWithSupertypes extends ClassOrInterfaceTypeTest.Parent<T>
+        implements Comparable<T> {}
 
     /** An inner class that declares no type parameters and has inner classes. */
     class Middle {

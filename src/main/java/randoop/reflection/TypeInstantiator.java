@@ -1080,7 +1080,7 @@ public class TypeInstantiator {
       Collection<TypeVariable> namedVariables) {
     Map<TypeVariable, List<TypeVariable>> constrainedVariables = constrainedVariables(substitution);
     Map<TypeVariable, List<TypeVariable>> mentioningVariables =
-        mentioningVariables(substitution, false);
+        mentioningVariables(substitution, /* onlySole= */ false);
     List<ReferenceType> inferredTypes = inferredTypes(substitution);
     Map<TypeVariable, List<ReferenceType>> result = new LinkedHashMap<>();
     for (TypeVariable parameter : parameters) {
@@ -1099,8 +1099,8 @@ public class TypeInstantiator {
       // The types of the type variables whose bounds mention `parameter` are also candidates,
       // even if they are not input types.  For example, an input type can be List<Foo> though Foo
       // is not an input type.  If a capture of `? extends T` is instantiated to Foo, then Foo is a
-      // candidate for T.  The bounds of `parameter` itself are checked when the substitution is
-      // completed.  The supertypes of such a type, and the type arguments in it and its supertypes,
+      // candidate for T.  selectSubstitutionSatisfyingBounds checks the bounds of `parameter`
+      // itself.  The supertypes of such a type, and the type arguments in it and its supertypes,
       // are also candidates.  For example, for `<K, V extends Map<K, V>> void consume(List<V>)`,
       // if V is instantiated to Node, which extends HashMap<Key, Node>, then Key is a candidate
       // for K.  Likewise, for `<K, S extends Iterable<K>>`, if S is instantiated to
@@ -1154,8 +1154,10 @@ public class TypeInstantiator {
       if (named) {
         candidates.removeIf(type -> !inputTypes.contains(type) && !isPublicType(type));
       }
-      // Only the bounds of the constrained type variables can be checked with `parameter` alone
-      // instantiated.  The others are checked when the substitution is completed.
+      // The bounds of each type variable in `constrained` mention no uninstantiated type variable
+      // other than `parameter`, so this method checks them now, for each candidate for
+      // `parameter`.  selectSubstitutionSatisfyingBounds checks the other bounds, including those
+      // of `parameter` itself.
       if (!constrained.isEmpty()) {
         candidates.removeIf(
             candidate ->
@@ -1592,10 +1594,11 @@ public class TypeInstantiator {
   }
 
   /**
-   * Returns a map from each uninstantiated type variable {@code X} to the type variables that the
-   * given substitution instantiates and whose bounds mention {@code X} and no other uninstantiated
-   * type variable. Once {@code X} is instantiated, the bounds of those type variables can be
-   * checked. For example, if {@code substitution} instantiates the capture of {@code ? extends K}
+   * Returns the map from each type variable {@code X} that {@code substitution} does not
+   * instantiate to the type variables that {@code substitution} instantiates and whose bounds
+   * mention {@code X} and no other uninstantiated type variable. Once a substitution instantiates
+   * {@code X}, {@link #satisfiesBounds(List, Substitution)} can check the bounds of those type
+   * variables. For example, if {@code substitution} instantiates the capture of {@code ? extends K}
    * but not {@code K}, then the value for {@code K} contains the capture variable.
    *
    * @param substitution a substitution
@@ -1608,10 +1611,11 @@ public class TypeInstantiator {
   }
 
   /**
-   * Returns a map from each uninstantiated type variable {@code X} to the type variables that the
-   * given substitution instantiates and whose bounds mention {@code X}. If {@code onlySole} is
-   * true, the map omits a type variable whose bounds mention an uninstantiated type variable other
-   * than {@code X}; see {@link #constrainedVariables(Substitution)}.
+   * Returns the map from each type variable {@code X} that {@code substitution} does not
+   * instantiate to the type variables that {@code substitution} instantiates and whose bounds
+   * mention {@code X}. If {@code onlySole} is true, the map omits a type variable whose bounds
+   * mention an uninstantiated type variable other than {@code X}; see {@link
+   * #constrainedVariables(Substitution)}.
    *
    * @param substitution a substitution
    * @param onlySole true if the result should include only type variables whose bounds mention
