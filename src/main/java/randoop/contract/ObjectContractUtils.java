@@ -58,18 +58,21 @@ public final class ObjectContractUtils {
    * as {@code x0.compareTo(x1)}.
    *
    * <p>Each element of the result for {@code x2} is either "x2" or "((java.lang.Comparable) x2)".
+   * The result casts a variable only if contract code that passes some variable among {@code vars}
+   * to the variable's compareTo method would not compile without the cast, so the result can cast
+   * some variables but not others.
    *
-   * <p>The contract code needs casts in each of the following cases:
+   * <p>A receiver of compareTo needs the cast in each of the following cases:
    *
    * <ul>
-   *   <li>A type argument of the declared type of some variable, or of an enclosing type, is a
+   *   <li>A type argument of the declared type of the receiver, or of an enclosing type, is a
    *       wildcard, as in {@code Comparable<?>}. For such a type, {@code x0.compareTo(x0)} usually
    *       does not compile. Not every such type needs the cast: for {@code Foo<?>}, where {@code
    *       Foo<T>} implements {@code Comparable<Object>}, {@code x0.compareTo(x0)} compiles.
-   *   <li>The declared type of some variable does not implement {@code Comparable}, or is not a
+   *   <li>The declared type of the receiver does not implement {@code Comparable}, or is not a
    *       class or interface type, as for an array type.
    *   <li>The declared type of some variable is not assignable to the type argument of the {@code
-   *       Comparable} supertype of the declared type of some variable, as for {@code Comparable<C>}
+   *       Comparable} supertype of the declared type of the receiver, as for {@code Comparable<C>}
    *       or {@code Enum<E>}, which are not assignable to C or E. If {@code x0} has type {@code C},
    *       which implements {@code Comparable<C>}, and {@code x1} has type {@code Comparable<C>},
    *       then neither {@code x0.compareTo(x1)} nor {@code x1.compareTo(x1)} compiles.
@@ -82,8 +85,9 @@ public final class ObjectContractUtils {
    * code uses the first variable that holds each value (see {@link ObjectContract#checkContract}),
    * which need not be the one whose type matched the contract's input type.
    *
-   * <p>For simplicity, if some receiver needs a cast, then every receiver gets one, even a receiver
-   * whose compareTo method accepts every variable among {@code vars}.
+   * <p>This method does not know which variables the contract code passes to which receivers, so
+   * it casts a receiver whose compareTo method rejects any variable among {@code vars}, even a
+   * variable that the contract code never passes to that receiver.
    *
    * @param vars the variables on which the contract code calls compareTo, in the order of their
    *     dummy names
@@ -91,35 +95,35 @@ public final class ObjectContractUtils {
    *     per element of {@code vars}
    */
   /*package*/ static String[] compareToReceivers(Variable... vars) {
-    boolean needsCast = needsComparableCast(vars);
     // Use fully qualified "java.lang.Comparable" in case the package of the generated test contains
     // a class named Comparable.
     String[] result = new String[vars.length];
     for (int i = 0; i < vars.length; i++) {
-      result[i] = needsCast ? "((java.lang.Comparable) x" + i + ")" : "x" + i;
+      result[i] =
+          needsComparableCast(vars[i], vars) ? "((java.lang.Comparable) x" + i + ")" : "x" + i;
     }
     return result;
   }
 
   /**
-   * Returns true if contract code that calls compareTo on {@code vars}, passing them to one
-   * another, needs to cast the receivers of compareTo to the raw type {@code Comparable}. See
-   * {@link #compareToReceivers}.
+   * Returns true if contract code that passes {@code arguments} to the compareTo method of {@code
+   * receiver} needs to cast {@code receiver} to the raw type {@code Comparable}. See {@link
+   * #compareToReceivers}.
    *
-   * @param vars the variables on which the contract code calls compareTo
-   * @return true if contract code that calls compareTo on {@code vars} needs to cast the receivers
-   *     to the raw type {@code Comparable}
+   * @param receiver a receiver of compareTo
+   * @param arguments the variables that the contract code might pass to the compareTo method of
+   *     {@code receiver}
+   * @return true if contract code that passes {@code arguments} to the compareTo method of {@code
+   *     receiver} needs to cast {@code receiver} to the raw type {@code Comparable}
    */
-  private static boolean needsComparableCast(Variable... vars) {
-    for (Variable receiver : vars) {
-      ReferenceType comparedType = comparedType(receiver.getType());
-      if (comparedType == null) {
+  private static boolean needsComparableCast(Variable receiver, Variable[] arguments) {
+    ReferenceType comparedType = comparedType(receiver.getType());
+    if (comparedType == null) {
+      return true;
+    }
+    for (Variable argument : arguments) {
+      if (!comparedType.isAssignableFrom(argument.getType())) {
         return true;
-      }
-      for (Variable argument : vars) {
-        if (!comparedType.isAssignableFrom(argument.getType())) {
-          return true;
-        }
       }
     }
     return false;

@@ -55,6 +55,14 @@ public class ContractCheckingGeneratorTest {
     }
   }
 
+  /** A class that is comparable to every object. */
+  public static class ComparableToObject implements Comparable<Object> {
+    @Override
+    public int compareTo(Object other) {
+      return 0;
+    }
+  }
+
   /**
    * A class whose compareTo method is not reflexive. An instance of {@code
    * GenericComparable<String>} is comparable to strings but not to itself.
@@ -161,6 +169,25 @@ public class ContractCheckingGeneratorTest {
      * @return {@code value}
      */
     public static Comparable<NotReflexive> notReflexiveAsComparable(NotReflexive value) {
+      return value;
+    }
+
+    /**
+     * Returns a value that is comparable to every object.
+     *
+     * @return a value that is comparable to every object
+     */
+    public static ComparableToObject comparableToObject() {
+      return new ComparableToObject();
+    }
+
+    /**
+     * Returns its argument, as an {@code Object}.
+     *
+     * @param value a value that is comparable to every object
+     * @return {@code value}
+     */
+    public static Object comparableToObjectAsObject(ComparableToObject value) {
       return value;
     }
   }
@@ -562,6 +589,70 @@ public class ContractCheckingGeneratorTest {
             + cName
             + ")));",
         CompareToAntiSymmetric.getInstance().toCodeString(c, k));
+  }
+
+  /**
+   * Tests that the code of the compareTo contracts casts only the receivers of compareTo that need
+   * the cast. One variable has type {@code ComparableToObject}, which implements {@code
+   * Comparable<Object>}, so its compareTo method accepts every variable and it needs no cast. The
+   * other variable is an alias of type {@code Object}, which does not declare compareTo, so it
+   * needs the cast.
+   */
+  @Test
+  public void testCompareToContractsCastSomeReceivers()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Sequence sequence =
+        new Sequence()
+            .extend(
+                TypedOperation.forMethod(Producers.class.getMethod("comparableToObject")),
+                new ArrayList<>());
+    sequence =
+        sequence.extend(
+            TypedOperation.forMethod(
+                Producers.class.getMethod("comparableToObjectAsObject", ComparableToObject.class)),
+            Collections.singletonList(sequence.getLastVariable()));
+    Variable c = sequence.getVariable(0);
+    Variable o = sequence.getVariable(1);
+    String cName = c.getName();
+    String oName = o.getName();
+    String castO = "((java.lang.Comparable) " + oName + ")";
+
+    assertEquals(
+        "org.junit.Assert.assertTrue(\"Contract failed: compareTo-anti-symmetric on "
+            + cName
+            + " and "
+            + oName
+            + "\", Math.signum("
+            + cName
+            + ".compareTo("
+            + oName
+            + ")) == -Math.signum("
+            + castO
+            + ".compareTo("
+            + cName
+            + ")));",
+        CompareToAntiSymmetric.getInstance().toCodeString(c, o));
+    assertEquals(
+        "org.junit.Assert.assertTrue(\"Contract failed: compareTo-transitive on "
+            + cName
+            + ", "
+            + oName
+            + ", and "
+            + cName
+            + "\", !("
+            + cName
+            + ".compareTo("
+            + oName
+            + ")>0 && "
+            + castO
+            + ".compareTo("
+            + cName
+            + ")>0) || "
+            + cName
+            + ".compareTo("
+            + cName
+            + ")>0);",
+        CompareToTransitive.getInstance().toCodeString(c, o, c));
   }
 
   /**
