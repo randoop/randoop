@@ -116,52 +116,20 @@ public class WildcardArgument extends TypeArgument {
    */
   @Override
   public boolean contains(TypeArgument argument) {
-    if (argument.isWildcard() && argumentType.equals(((WildcardArgument) argument).argumentType)) {
-      return true;
-    }
-    ReferenceType boundType = ReferenceBound.asReferenceType(argumentType.getTypeBound());
-    if (boundType == null) {
-      return false;
-    }
     if (argument.isWildcard()) {
-      // `?`, which is `? extends Object`, contains every wildcard, including every `? super S`.
-      if (argumentType.hasUpperBound() && boundType.isObject()) {
+      WildcardType otherWildcard = ((WildcardArgument) argument).argumentType;
+      if (argumentType.equals(otherWildcard)) {
         return true;
       }
-      WildcardArgument otherWildcard = (WildcardArgument) argument;
-      ReferenceType otherBoundType = ReferenceBound.asReferenceType(otherWildcard.getTypeBound());
-      if (otherBoundType == null) {
-        return false;
-      }
-      if (argumentType.hasUpperBound()) {
-        return otherWildcard.hasUpperBound() && isSubtypeOfOrEqualTo(otherBoundType, boundType);
-      } else {
-        return !otherWildcard.hasUpperBound() && isSubtypeOfOrEqualTo(boundType, otherBoundType);
-      }
-    }
-    ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
-    // Subtyping compares the type arguments of enclosing types by containment, so that, for
-    // example, `? extends Outer<?>.Plain` contains Outer<String>.Plain.
-    if (argumentType.hasUpperBound()) {
-      return boundType.isObject() || isSubtypeOfOrEqualTo(otherType, boundType);
+      // WildcardType.contains converts lazy bounds before comparing them.  `?`, which is
+      // `? extends Object`, contains every wildcard, including every `? super S`.
+      return argumentType.contains(otherWildcard);
     } else {
-      return isSubtypeOfOrEqualTo(boundType, otherType);
+      // WildcardType.containsType uses Subtyping, which compares the type arguments of enclosing
+      // types by containment, so that, for example, `? extends Outer<?>.Plain` contains
+      // Outer<String>.Plain.
+      return argumentType.containsType(((ReferenceArgument) argument).getReferenceType());
     }
-  }
-
-  /**
-   * Returns true if {@code type} is a subtype of, or equal to, {@code otherType}. Besides {@link
-   * ReferenceType#isSubtypeOfOrEqualTo(Type)}, uses {@link Subtyping}, which compares the type
-   * arguments of enclosing types by containment: {@code Outer<String>.Plain} is a subtype of {@code
-   * Outer<?>.Plain}.
-   *
-   * @param type a type
-   * @param otherType a type
-   * @return true if {@code type} is a subtype of, or equal to, {@code otherType}
-   */
-  private static boolean isSubtypeOfOrEqualTo(ReferenceType type, ReferenceType otherType) {
-    return type.isSubtypeOfOrEqualTo(otherType)
-        || Subtyping.isSubtypeOrEqual(type, otherType, Substitution.EMPTY);
   }
 
   /**

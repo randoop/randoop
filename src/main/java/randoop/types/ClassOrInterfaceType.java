@@ -86,10 +86,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       java.lang.reflect.ParameterizedType t = (java.lang.reflect.ParameterizedType) type;
       Class<?> rawType = (Class<?>) t.getRawType();
       if (rawType.getTypeParameters().length > 0) {
-        // For a generic member class, such as Middle in Outer<String>.Middle<Integer>,
-        // ParameterizedType.forType keeps the owner type, whose type arguments its own member
-        // classes and supertypes may use.  It also supplies an enclosing type for an owner type in
-        // declaration form, as in Outer<T>.Middle<Integer>.
+        // ParameterizedType.forType gives the result an enclosing type for the owner type, such as
+        // Outer<E> in Outer<E>.Inner<String>.  For a generic member class, such as Middle in
+        // Outer<String>.Middle<Integer>, ParameterizedType.forType keeps the owner type, whose type
+        // arguments its own member classes and supertypes may use.  It also supplies an enclosing
+        // type for an owner type in declaration form, as in Outer<T>.Middle<Integer>.
         return ParameterizedType.forType(t);
       }
       // A member class with no type parameters of its own, such as Outer<String>.Inner, shows up
@@ -990,20 +991,42 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
     assert otherInterface.isInterface();
 
-    ClassOrInterfaceType superclass = this.getSuperclass();
-    if (superclass != null) {
+    // As in getMatchingSupertype, use the supertypes with the type arguments that the class
+    // declares.  GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return their
+    // erased forms:  for FixedTag<X> implements Tag<String>, the generic form Tag<E> rather than
+    // Tag<String>, which would wrongly be a subtype of Tag<? extends E>.
+    GenericClassType genericThis =
+        this instanceof GenericClassType ? (GenericClassType) this : null;
+    ClassOrInterfaceType superclass =
+        genericThis != null ? genericThis.getSuperclass(Substitution.EMPTY) : this.getSuperclass();
+    if (superclass != null && !superclass.isObject()) {
       if (superclass.isSubinterfaceOf(otherInterface)) {
         return true;
       }
     }
 
-    for (ClassOrInterfaceType iface : getInterfaces()) { // directly implemented interfaces
+    List<ClassOrInterfaceType> interfaces =
+        genericThis != null ? genericThis.getInterfaces(Substitution.EMPTY) : getInterfaces();
+    for (ClassOrInterfaceType iface : interfaces) { // directly implemented interfaces
       if (debug) {
         System.out.printf("  iface: %s%n", StringsPlume.toStringAndClass(iface));
       }
 
       if (iface.equals(otherInterface)) {
         return true;
+      }
+      // An interface of the same class as otherInterface can be a subtype of otherInterface without
+      // being equal to it, as Collection<String> is a subtype of Collection<? extends
+      // CharSequence>.  The call does not recurse back here for an InstantiatedType iface, and for
+      // a NonParameterizedType iface it examines only the strict superinterfaces of iface, which
+      // are of other classes.
+      if (iface.runtimeClassIs(otherInterface.getRuntimeClass())) {
+        if (iface.isSubtypeOfOrEqualTo(otherInterface)) {
+          return true;
+        }
+        // The strict superinterfaces of iface are of other classes, so none of them is a subtype of
+        // otherInterface.
+        continue;
       }
       // TODO: Use iteration rather than recursion, for efficiency?
       if (iface.isSubinterfaceOf(otherInterface)) {
@@ -1055,16 +1078,16 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       if (current.equals(otherClass)) {
         return true;
       }
-      // A strict superclass of this type whose class is that of a member class otherClass can be a
-      // subtype of otherClass without being equal to it, because their enclosing types can differ:
-      // for example, Outer<String>.Inner is a subtype of Outer<T>.Inner and of
-      // Outer<? extends CharSequence>.Inner.  (This test is not applied to this type itself,
-      // because isSubtypeOfOrEqualTo calls this method.)  A superclass that erasure produced is
-      // excluded:  raw Sub, where Sub<U> extends Outer<String>.Inner, has the erased superclass
-      // Outer.Inner, so raw Sub is assignable to Outer<?>.Inner only by unchecked conversion.  But
-      // the erasure of a non-generic class, such as Bridge in Sub<U> extends Bridge, has the
-      // superclass that the class declares; see getUnerasedSuperclassOfClass.
-      if (otherClass.isMemberClass() && current.runtimeClassIs(otherClass.getRuntimeClass())) {
+      // A strict superclass of the same class as otherClass can be a subtype of otherClass without
+      // being equal to it, as Outer<String>.Inner is a subtype of Outer<T>.Inner and of
+      // Outer<?>.Inner.  The recursive call does not recurse further, because the strict
+      // superclasses of current are of other classes.  (This test is not applied to this type
+      // itself, because isSubtypeOfOrEqualTo calls this method.)  A superclass that erasure
+      // produced is excluded:  raw Sub, where Sub<U> extends Outer<String>.Inner, has the erased
+      // superclass Outer.Inner, so raw Sub is assignable to Outer<?>.Inner only by unchecked
+      // conversion.  But the erasure of a non-generic class, such as Bridge in Sub<U> extends
+      // Bridge, has the superclass that the class declares; see getUnerasedSuperclassOfClass.
+      if (current.runtimeClassIs(otherClass.getRuntimeClass())) {
         // Not `current`, which lacks the type arguments of the superclass of a generic-form type:
         // for GSub<X> extends Outer<String>.Base<Integer>, it is the generic form Outer<T>.Base<U>.
         ClassOrInterfaceType superclass =

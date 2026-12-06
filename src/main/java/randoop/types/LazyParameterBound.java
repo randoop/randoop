@@ -557,12 +557,10 @@ class LazyParameterBound extends ParameterBound {
    * @return the type variables in this bound
    */
   private List<TypeVariable> getTypeParameterList() {
-    List<TypeVariable> result = typeParameters;
-    if (result == null) {
-      result = getTypeParameters(boundType);
-      typeParameters = result;
+    if (typeParameters == null) {
+      typeParameters = getTypeParameters(boundType);
     }
-    return result;
+    return typeParameters;
   }
 
   /**
