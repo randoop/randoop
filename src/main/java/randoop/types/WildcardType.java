@@ -169,14 +169,15 @@ class WildcardType extends ParameterType {
   }
 
   /**
-   * Returns true if this wildcard contains the given one, following <a
+   * Returns true if this wildcard contains {@code otherType}, as defined in <a
    * href="https://docs.oracle.com/javase/specs/jls/se17/html/jls-4.html#jls-4.5.1">JLS section
-   * 4.5.1</a>, as determined by {@link WildcardArgument#contains(TypeArgument)}:
+   * 4.5.1</a>:
    *
    * <ul>
    *   <li>{@code ? extends T} contains {@code ? extends S} if {@code S} is a subtype of {@code T}.
    *       This includes {@code ?}, which is {@code ? extends Object}.
-   *   <li>{@code ?} contains every wildcard, including {@code ? super S}
+   *   <li>{@code ? extends Object}, which is {@code ?}, contains every wildcard, including {@code ?
+   *       super S}
    *   <li>{@code ? super T} contains {@code ? super S} if {@code T} is a subtype of {@code S}
    * </ul>
    *
@@ -185,14 +186,66 @@ class WildcardType extends ParameterType {
    * {@code ?}, not the reverse. For example, {@code Comparator<?>} is not a subtype of {@code
    * Comparator<? super String>}.
    *
-   * <p>A {@link LazyParameterBound}, which cannot be compared directly, is first converted to the
-   * equivalent {@link ReferenceBound}.
+   * <p>A {@link LazyParameterBound} is converted to the equivalent {@link ReferenceBound} before
+   * the bounds are compared. If a bound cannot be converted to a single reference type, this method
+   * checks only the cases that do not require subtyping: {@code ?} contains every wildcard, and
+   * every wildcard contains itself. Otherwise it conservatively returns false.
    *
-   * @param otherType the type to check for
-   * @return true if this type contains the other type, false otherwise
+   * @param otherType a wildcard to check for
+   * @return true if this wildcard contains the other wildcard, false otherwise
    */
   public boolean contains(WildcardType otherType) {
-    return new WildcardArgument(this).contains(new WildcardArgument(otherType));
+    if (this.hasUpperBound && this.getUpperTypeBound().isObject()) {
+      return true;
+    }
+    if (this.hasUpperBound == otherType.hasUpperBound
+        && this.getTypeBound().equals(otherType.getTypeBound())) {
+      return true;
+    }
+    ReferenceType thisBound = ReferenceBound.asReferenceType(this.getTypeBound());
+    if (thisBound == null) {
+      return false;
+    }
+    // `?`, which is `? extends Object`, contains every wildcard, including every `? super S`.
+    if (this.hasUpperBound && thisBound.isObject()) {
+      return true;
+    }
+    if (this.hasUpperBound != otherType.hasUpperBound) {
+      return false;
+    }
+    ReferenceType otherBound = ReferenceBound.asReferenceType(otherType.getTypeBound());
+    if (otherBound == null) {
+      return false;
+    }
+    if (this.hasUpperBound) {
+      return otherBound.isSubtypeOfOrEqualTo(thisBound);
+    } else {
+      return thisBound.isSubtypeOfOrEqualTo(otherBound);
+    }
+  }
+
+  /**
+   * Returns true if this wildcard contains {@code type}, as defined in <a
+   * href="https://docs.oracle.com/javase/specs/jls/se17/html/jls-4.html#jls-4.5.1">JLS section
+   * 4.5.1</a>: {@code ? extends T} contains the subtypes of {@code T}, and {@code ? super T}
+   * contains the supertypes of {@code T}.
+   *
+   * <p>A {@link LazyParameterBound} is converted to the equivalent {@link ReferenceBound}. Returns
+   * false if the bound of this wildcard is not a single reference type.
+   *
+   * @param type a type to check for
+   * @return true if this wildcard contains the type, false otherwise
+   */
+  public boolean containsType(ReferenceType type) {
+    ReferenceType boundType = ReferenceBound.asReferenceType(getTypeBound());
+    if (boundType == null) {
+      return false;
+    }
+    if (hasUpperBound) {
+      return boundType.isObject() || type.isSubtypeOfOrEqualTo(boundType);
+    } else {
+      return boundType.isSubtypeOfOrEqualTo(type);
+    }
   }
 
   /**

@@ -114,35 +114,15 @@ public class WildcardArgument extends TypeArgument {
    */
   @Override
   public boolean contains(TypeArgument argument) {
-    if (argument.isWildcard() && argumentType.equals(((WildcardArgument) argument).argumentType)) {
-      return true;
-    }
-    ReferenceType boundType = ReferenceBound.asReferenceType(argumentType.getTypeBound());
-    if (boundType == null) {
-      return false;
-    }
     if (argument.isWildcard()) {
-      // `?`, which is `? extends Object`, contains every wildcard, including every `? super S`.
-      if (argumentType.hasUpperBound() && boundType.isObject()) {
+      WildcardType otherWildcard = ((WildcardArgument) argument).argumentType;
+      if (argumentType.equals(otherWildcard)) {
         return true;
       }
-      WildcardArgument otherWildcard = (WildcardArgument) argument;
-      if (otherWildcard.hasUpperBound() != argumentType.hasUpperBound()) {
-        return false;
-      }
-      ReferenceType otherBoundType = ReferenceBound.asReferenceType(otherWildcard.getTypeBound());
-      if (otherBoundType == null) {
-        return false;
-      }
-      return argumentType.hasUpperBound()
-          ? otherBoundType.isSubtypeOfOrEqualTo(boundType)
-          : boundType.isSubtypeOfOrEqualTo(otherBoundType);
-    }
-    ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
-    if (argumentType.hasUpperBound()) {
-      return boundType.isObject() || otherType.isSubtypeOfOrEqualTo(boundType);
+      // WildcardType.contains converts lazy bounds.
+      return argumentType.contains(otherWildcard);
     } else {
-      return boundType.isSubtypeOfOrEqualTo(otherType);
+      return argumentType.containsType(((ReferenceArgument) argument).getReferenceType());
     }
   }
 
