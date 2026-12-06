@@ -271,6 +271,13 @@ public class OrderedTypeInstantiationTest {
     }
   }
 
+  /** An ordered set of runnables, whose constructor uses the natural ordering. */
+  public static class NaturalRunnableTreeSet<T extends Runnable> extends TreeSet<T> {
+    private static final long serialVersionUID = 20261206L;
+
+    public NaturalRunnableTreeSet() {}
+  }
+
   /** A {@code java.util.Comparator} for all objects. */
   public static class ObjectComparator implements java.util.Comparator<Object> {
     @Override
@@ -1016,8 +1023,7 @@ public class OrderedTypeInstantiationTest {
   @Test
   public void testNoOrderedChoice() throws NoSuchMethodException {
     TypedClassOperation constructor =
-        TypedOperation.forConstructor(
-            RunnableTreeSet.class.getConstructor(java.util.Comparator.class));
+        TypedOperation.forConstructor(NaturalRunnableTreeSet.class.getConstructor());
     List<List<Type>> instantiations =
         instantiatedTypeArguments(constructor, typesFor(String.class, Thread.class));
     assertEquals(TRIALS, instantiations.size());
