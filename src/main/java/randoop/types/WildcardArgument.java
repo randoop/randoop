@@ -103,7 +103,12 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public boolean contains(TypeArgument argument) {
     if (argument.isWildcard()) {
-      return argumentType.contains(((WildcardArgument) argument).argumentType);
+      WildcardType otherWildcard = ((WildcardArgument) argument).argumentType;
+      if (argumentType.equals(otherWildcard)) {
+        return true;
+      }
+      // WildcardType.contains converts lazy bounds.
+      return argumentType.contains(otherWildcard);
     }
     ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
     ReferenceType boundType = ReferenceBound.asReferenceType(argumentType.getTypeBound());
@@ -173,7 +178,7 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public @Nullable Substitution getInstantiatingSubstitution(TypeArgument goalType) {
     if (this.equals(goalType)) {
-      return new Substitution();
+      return Substitution.EMPTY;
     }
 
     if (goalType instanceof WildcardArgument) {

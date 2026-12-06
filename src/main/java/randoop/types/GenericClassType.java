@@ -139,6 +139,21 @@ public class GenericClassType extends ParameterizedType {
     return this;
   }
 
+  /**
+   * Returns this type, the generic form of its class, represented as an {@link InstantiatedType}:
+   * its type arguments are the type parameters that this class declares, and its enclosing type is
+   * that of this type. Unlike this type, whose {@link #getSuperclass()} and {@link
+   * #getInterfaces()} are erased, the result has the supertypes that the class declares: for {@code
+   * class Child<X> extends Parent<String>}, the superclass of the result is {@code Parent<String>}.
+   *
+   * @return this type, represented as an {@link InstantiatedType}
+   */
+  /*package*/ InstantiatedType toInstantiatedType() {
+    InstantiatedType result = new InstantiatedType(this, getTypeArguments());
+    result.enclosingType = enclosingType;
+    return result;
+  }
+
   @Override
   public Class<?> getRuntimeClass() {
     return rawType;
@@ -485,13 +500,14 @@ public class GenericClassType extends ParameterizedType {
 
   /**
    * Returns true if one of the given type variables occurs in the given type, as for {@link
-   * #mentionsAny(TypeArgument, Set)}.
+   * #mentionsAny(TypeArgument, Set)}: a type variable that occurs only in the bounds of a type
+   * variable in {@code type} does not occur in {@code type}.
    *
    * @param type a reference type
    * @param variables type variables
    * @return true if one of {@code variables} occurs in {@code type}
    */
-  private static boolean mentionsAny(ReferenceType type, Set<TypeVariable> variables) {
+  public static boolean mentionsAny(ReferenceType type, Set<TypeVariable> variables) {
     if (type instanceof TypeVariable) {
       return variables.contains(type);
     } else if (type instanceof ArrayType) {
@@ -669,16 +685,23 @@ public class GenericClassType extends ParameterizedType {
         return true;
       }
       if (otherType instanceof InstantiatedType) {
-        boolean allWildcards = true;
-        for (TypeArgument argument : ((InstantiatedType) otherType).getTypeArguments()) {
-          if (!(argument instanceof WildcardArgument)) {
-            allWildcards = false;
-            break;
+        // C<F1,...,Fn> is a subtype of C<S1,...,Sn> if each Si contains Fi (JLS section 4.10.2).
+        // For example, Outer<T> is a subtype of Outer<?>, but not of Outer<? extends Number> if T
+        // is unbounded.
+        InstantiatedType otherInstantiatedType = (InstantiatedType) otherType;
+        List<TypeArgument> otherArguments = otherInstantiatedType.getTypeArguments();
+        List<TypeArgument> thisArguments = this.getTypeArguments();
+        assert otherArguments.size() == thisArguments.size();
+        for (int i = 0; i < thisArguments.size(); i++) {
+          if (!otherArguments.get(i).contains(thisArguments.get(i))) {
+            return false;
           }
         }
-        if (allWildcards) {
-          return true;
-        }
+        // For a member class, the enclosing types must be related too, as in
+        // InstantiatedType.isSubtypeOfOrEqualTo.
+        return !this.isMemberClass()
+            || !otherInstantiatedType.isMemberClass()
+            || this.enclosingType.isSubtypeOfOrEqualTo(otherInstantiatedType.enclosingType);
       }
     }
     return false;
