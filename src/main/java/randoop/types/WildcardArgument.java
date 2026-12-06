@@ -15,17 +15,14 @@ public class WildcardArgument extends TypeArgument {
 
   /**
    * The (wildcard type, type) pairs whose {@link #contains(TypeArgument)} check of a non-wildcard
-   * argument is executing on the current thread. The subtype test of the check can lead back to the
-   * same check. For example, where {@code C<T>} implements {@code G<G<? super C<T>>>}, checking
-   * that {@code ? super C<String>} contains {@code G<? super C<String>>} tests whether {@code
-   * C<String>} is a subtype of {@code G<? super C<String>>}. That test compares the supertype
-   * {@code G<G<? super C<String>>>} of {@code C<String>}, which repeats the check. As in {@link
-   * EagerReferenceBound}, the repeated check returns true: it succeeds if the rest of the original
-   * check succeeds.
+   * argument is executing. The subtype test of the check can lead back to the same check. For
+   * example, where {@code C<T>} implements {@code G<G<? super C<T>>>}, checking that {@code ? super
+   * C<String>} contains {@code G<? super C<String>>} tests whether {@code C<String>} is a subtype
+   * of {@code G<? super C<String>>}. That test compares the supertype {@code G<G<? super
+   * C<String>>>} of {@code C<String>}, which repeats the check. As in {@link EagerReferenceBound},
+   * the repeated check returns true: it succeeds if the rest of the original check succeeds.
    */
-  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
-  private static final ThreadLocal<Set<List<Type>>> containsChecksInProgress =
-      ThreadLocal.withInitial(HashSet::new);
+  private static final Set<List<Type>> containsChecksInProgress = new HashSet<>();
 
   /**
    * Creates a WildcardArgument.
@@ -136,8 +133,7 @@ public class WildcardArgument extends TypeArgument {
       return true;
     }
     List<Type> check = Arrays.asList(argumentType, otherType);
-    Set<List<Type>> inProgress = containsChecksInProgress.get();
-    if (!inProgress.add(check)) {
+    if (!containsChecksInProgress.add(check)) {
       // This check depends on itself, so assume it holds. Any other condition still holds or fails
       // on its own.
       return true;
@@ -149,7 +145,7 @@ public class WildcardArgument extends TypeArgument {
         return boundType.isSubtypeOfOrEqualTo(otherType);
       }
     } finally {
-      inProgress.remove(check);
+      containsChecksInProgress.remove(check);
     }
   }
 
