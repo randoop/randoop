@@ -688,10 +688,12 @@ public class ParameterBoundTest {
 
   @Test
   public void testCompareWithFixedOwnerMemberClassBound() {
-    // ParameterBound.forType creates an eager bound for a member class whose owner type has no type
-    // variable, so create the lazy bound directly.
+    // The bound is eager, because its owner type has no type variable.
     ParameterBound memberBound =
-        new LazyParameterBound(fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter"));
+        ParameterBound.forType(
+            Collections.emptySet(),
+            fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter"));
+    assertTrue(memberBound instanceof EagerReferenceBound);
     ReferenceType stringOuter =
         ReferenceType.forType(fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter"));
     ReferenceType integerOuter =
