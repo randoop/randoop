@@ -630,7 +630,7 @@ public class TypeInstantiator {
    * Returns the class or interface input types that instantiate the given type, each with its
    * instantiating substitution.
    *
-   * @param patternType a type
+   * @param patternType a generic type
    * @return a map from each class or interface input type that is an instantiation of {@code
    *     patternType} and has an instantiating substitution for it, to that substitution
    */
@@ -646,9 +646,7 @@ public class TypeInstantiator {
         // Outer<T>.Holder<T>, which would bind a type variable to two types.  Such an input type
         // has no instantiating substitution, so exclude it.
         Substitution substitution =
-            patternType.isGeneric()
-                ? ((ReferenceType) inputType).getInstantiatingSubstitution(patternType)
-                : Substitution.EMPTY;
+            ((ReferenceType) inputType).getInstantiatingSubstitution(patternType);
         if (substitution != null) {
           matches.put((ReferenceType) inputType, substitution);
         }

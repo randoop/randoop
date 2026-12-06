@@ -192,15 +192,15 @@ class LazyParameterBound extends ParameterBound {
   }
 
   /**
-   * Applies a substitution to a reflection parameterized type, to create a class or interface type.
-   * Retains the owner type of a member class, which can supply type arguments, as in {@code
-   * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}.
+   * Returns the class or interface type that results from applying {@code substitution} to {@code
+   * type}. The result retains the owner type of a member class, which can supply type arguments, as
+   * in {@code Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}.
    *
    * <p>A type variable that {@code substitution} does not map to a type remains a type variable in
    * the result.
    *
-   * @param type the reflection type
-   * @param substitution the type substitution
+   * @param type a reflection parameterized type
+   * @param substitution a type substitution
    * @return the type that results from applying {@code substitution} to {@code type}, or null under
    *     the conditions that {@link #substitute(java.lang.reflect.Type, Substitution)} describes
    */

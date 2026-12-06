@@ -101,7 +101,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    */
   @Override
   public NonParameterizedType applyCaptureConversion() {
-    if (!hasWildcardArgument()) {
+    if (!isMemberClass()) {
       return this;
     }
     ClassOrInterfaceType convertedEnclosingType = enclosingType.applyCaptureConversion();

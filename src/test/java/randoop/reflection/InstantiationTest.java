@@ -1377,8 +1377,8 @@ public class InstantiationTest {
   /**
    * Returns {@code Outer<outerArgument>.Holder<holderArgument>}.
    *
-   * @param outerArgument the type argument of the enclosing type
-   * @param holderArgument the type argument of the member class
+   * @param outerArgument a type argument for {@code Outer}
+   * @param holderArgument a type argument for {@code Outer.Holder}
    * @return the member type {@code Outer<outerArgument>.Holder<holderArgument>}
    */
   private static ClassOrInterfaceType holderType(

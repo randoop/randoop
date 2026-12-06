@@ -295,9 +295,11 @@ public class ClassOrInterfaceTypeTest {
 
     abstract Outer<String> stringOuter();
 
-    abstract Outer<Integer> integerOuter();
+    abstract Outer<Integer>.Inner integerInner();
 
-    abstract Outer<? extends Number> numberWildcardOuter();
+    abstract Outer<? extends Number>.Inner numberWildcardInner();
+
+    abstract Outer<String>.Inner stringInner();
 
     abstract Outer<String>.GenericInner<String> genericInner();
 
@@ -1707,13 +1709,9 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void memberOfContainingEnclosingTypeSubtypeTest() throws NoSuchMethodException {
-    // Type.forType does not record the type arguments of an enclosing type, so set them directly.
-    NonParameterizedType integerInner = new NonParameterizedType(Outer.Inner.class);
-    integerInner.enclosingType = wildcardHolderReturnType("integerOuter");
-    NonParameterizedType numberWildcardInner = new NonParameterizedType(Outer.Inner.class);
-    numberWildcardInner.enclosingType = wildcardHolderReturnType("numberWildcardOuter");
-    NonParameterizedType stringInner = new NonParameterizedType(Outer.Inner.class);
-    stringInner.enclosingType = wildcardHolderReturnType("stringOuter");
+    ClassOrInterfaceType integerInner = wildcardHolderReturnType("integerInner");
+    ClassOrInterfaceType numberWildcardInner = wildcardHolderReturnType("numberWildcardInner");
+    ClassOrInterfaceType stringInner = wildcardHolderReturnType("stringInner");
 
     // Outer<Integer>.Inner is a subtype of Outer<? extends Number>.Inner.
     assertTrue(integerInner.isSubtypeOfOrEqualTo(numberWildcardInner));
