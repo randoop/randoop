@@ -806,9 +806,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // CharSequence>.  The call does not recurse back here for an InstantiatedType iface, and for
       // a NonParameterizedType iface it examines only the strict superinterfaces of iface, which
       // are of other classes.
-      if (iface.runtimeClassIs(otherInterface.getRuntimeClass())
-          && iface.isSubtypeOfOrEqualTo(otherInterface)) {
-        return true;
+      if (iface.runtimeClassIs(otherInterface.getRuntimeClass())) {
+        if (iface.isSubtypeOfOrEqualTo(otherInterface)) {
+          return true;
+        }
+        // The strict superinterfaces of iface are of other classes, so none of them is a subtype of
+        // otherInterface.
+        continue;
       }
       // TODO: Use iteration rather than recursion, for efficiency?
       if (iface.isSubinterfaceOf(otherInterface)) {

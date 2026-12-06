@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -1363,7 +1364,7 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(
         existingCapture,
         ((ReferenceArgument) converted.getTypeArguments().get(0)).getReferenceType());
-    assertTrue(existingBound == existingCapture.getUpperTypeBound());
+    assertSame(existingBound, existingCapture.getUpperTypeBound());
   }
 
   /**
@@ -1685,8 +1686,8 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * A generic interface whose method returns a type whose type argument is a wildcard bounded by the
-   * type parameter of the interface.
+   * A generic interface whose method returns a type whose type argument is a wildcard bounded by
+   * the type parameter of the interface.
    *
    * @param <E> the type parameter
    */

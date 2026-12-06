@@ -190,7 +190,7 @@ class WildcardType extends ParameterType {
    * checks only the cases that do not require subtyping: {@code ?} contains every wildcard, and
    * every wildcard contains itself. Otherwise it conservatively returns false.
    *
-   * @param otherType the wildcard to check for
+   * @param otherType a wildcard to check for
    * @return true if this wildcard contains the other wildcard, false otherwise
    */
   public boolean contains(WildcardType otherType) {
@@ -232,7 +232,7 @@ class WildcardType extends ParameterType {
    * <p>A {@link LazyParameterBound} is converted to the equivalent {@link ReferenceBound}. Returns
    * false if the bound of this wildcard is not a single reference type.
    *
-   * @param type the type to check for
+   * @param type a type to check for
    * @return true if this wildcard contains the type, false otherwise
    */
   public boolean containsType(ReferenceType type) {
