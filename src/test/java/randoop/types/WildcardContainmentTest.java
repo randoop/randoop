@@ -257,7 +257,7 @@ public class WildcardContainmentTest {
   public NumberBox<? extends Number> numberBoxExtendsNumber;
 
   /**
-   * Returns the type of the field of this class that has the given name.
+   * Returns the type of the field of this class named {@code fieldName}.
    *
    * @param fieldName the name of a field of this class
    * @return the type of the field
@@ -273,8 +273,8 @@ public class WildcardContainmentTest {
   /**
    * Returns true if the type of one field is a subtype of the type of another field.
    *
-   * @param subField the name of the field whose type is the possible subtype
-   * @param superField the name of the field whose type is the possible supertype
+   * @param subField the name of a field of this class, whose type is the possible subtype
+   * @param superField the name of a field of this class, whose type is the possible supertype
    * @return true if the type of {@code subField} is a subtype of the type of {@code superField}
    */
   private static boolean isSubtype(String subField, String superField) {
@@ -305,7 +305,7 @@ public class WildcardContainmentTest {
   }
 
   /**
-   * Returns the return type of the method of this class that has the given name.
+   * Returns the return type of the method of this class named {@code methodName}.
    *
    * @param methodName the name of a method of this class that has no parameters
    * @return the return type of the method
@@ -443,8 +443,8 @@ public class WildcardContainmentTest {
 
   @Test
   public void memberClassCaptureConversionTest() {
-    // The generic form of a member class has the type parameters of its enclosing class, too.
-    ClassOrInterfaceType.forClass(Outer.NumberInner.class);
+    // The capture variable of Outer<String>.NumberInner<?> has upper bound Number, from the type
+    // parameter of the member class.
     assertTrue(isSubtype("numberInnerQ", "numberInnerExtendsNumber"));
     assertTrue(isSubtype("numberInnerExtendsNumber", "numberInnerQ"));
   }

@@ -937,14 +937,23 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
     assert otherInterface.isInterface();
 
-    ClassOrInterfaceType superclass = this.getSuperclass();
-    if (superclass != null) {
+    // As in getMatchingSupertype, use the supertypes with the type arguments that the class
+    // declares.  GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return their
+    // erased forms:  for FixedTag<X> implements Tag<String>, the generic form Tag<E> rather than
+    // Tag<String>, which would wrongly be a subtype of Tag<? extends E>.
+    GenericClassType genericThis =
+        this instanceof GenericClassType ? (GenericClassType) this : null;
+    ClassOrInterfaceType superclass =
+        genericThis != null ? genericThis.getSuperclass(Substitution.EMPTY) : this.getSuperclass();
+    if (superclass != null && !superclass.isObject()) {
       if (superclass.isSubinterfaceOf(otherInterface)) {
         return true;
       }
     }
 
-    for (ClassOrInterfaceType iface : getInterfaces()) { // directly implemented interfaces
+    List<ClassOrInterfaceType> interfaces =
+        genericThis != null ? genericThis.getInterfaces(Substitution.EMPTY) : getInterfaces();
+    for (ClassOrInterfaceType iface : interfaces) { // directly implemented interfaces
       if (debug) {
         System.out.printf("  iface: %s%n", StringsPlume.toStringAndClass(iface));
       }
@@ -957,9 +966,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // CharSequence>.  The call does not recurse back here for an InstantiatedType iface, and for
       // a NonParameterizedType iface it examines only the strict superinterfaces of iface, which
       // are of other classes.
-      if (iface.runtimeClassIs(otherInterface.getRuntimeClass())
-          && iface.isSubtypeOfOrEqualTo(otherInterface)) {
-        return true;
+      if (iface.runtimeClassIs(otherInterface.getRuntimeClass())) {
+        if (iface.isSubtypeOfOrEqualTo(otherInterface)) {
+          return true;
+        }
+        // The strict superinterfaces of iface are of other classes, so none of them is a subtype of
+        // otherInterface.
+        continue;
       }
       // TODO: Use iteration rather than recursion, for efficiency?
       if (iface.isSubinterfaceOf(otherInterface)) {
