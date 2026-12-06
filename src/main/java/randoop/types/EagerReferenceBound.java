@@ -14,22 +14,20 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 class EagerReferenceBound extends ReferenceBound {
 
   /**
-   * The upper-bound checks of a parameterized bound that are executing on the current thread. The
-   * check captures the bound, and a capture variable's upper bound can be the bound itself, as for
-   * {@code T extends Builder<?>} in {@code Builder<T extends Builder<?>>}. Checking that the
-   * argument instantiates the capture variable then repeats the same check. The repeated check
-   * returns true: it succeeds if the rest of the original check succeeds. Likewise, a check that an
-   * argument is within a member class of a parameterized type, such as {@code Outer<K>.Inner},
-   * checks the bounds of {@code K}, which can mention the bound again.
+   * The upper-bound checks of a parameterized bound that are executing. The check captures the
+   * bound, and a capture variable's upper bound can be the bound itself, as for {@code T extends
+   * Builder<?>} in {@code Builder<T extends Builder<?>>}. Checking that the argument instantiates
+   * the capture variable then repeats the same check. The repeated check returns true: it succeeds
+   * if the rest of the original check succeeds. Likewise, a check that an argument is within a
+   * member class of a parameterized type, such as {@code Outer<K>.Inner}, checks the bounds of
+   * {@code K}, which can mention the bound again.
    *
    * <p>Checks are compared by {@code equals}, which ignores the bounds of a type variable. They
    * cannot be compared by identity: when a bound mentions a type variable, as in {@code D<T, S
    * extends D<T, ?>>}, each repetition of a check has a new bound object, so a check compared by
    * identity would never repeat.
    */
-  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
-  private static final ThreadLocal<Set<UpperBoundCheck>> upperBoundChecksInProgress =
-      ThreadLocal.withInitial(HashSet::new);
+  private static final Set<UpperBoundCheck> upperBoundChecksInProgress = new HashSet<>();
 
   /**
    * A check, by {@link #isUpperBound(Type, Substitution)}, that an argument type is within a
@@ -110,6 +108,20 @@ class EagerReferenceBound extends ReferenceBound {
     if (thisBoundType.isVariable()) {
       return thisBoundType.isSubtypeOfOrEqualTo(argType);
     }
+    // A member class that declares no type parameters, of a parameterized type, such as
+    // Outer<String>.Inner, is parameterized but is not an InstantiatedType, and neither is its
+    // capture conversion.  It is compared by a subtype test, which compares the enclosing types by
+    // containment, as isSubtypeOfOrEqualTo does not, so that `Outer<Integer>.Inner` is a lower
+    // bound
+    // for `Outer<? extends Number>.Inner`.  The substitution has already been applied to this
+    // bound, and it does not apply to argType, whose type variables stand for themselves.
+    if (isMemberOfParameterizedType(argType)) {
+      if (!(thisBoundType instanceof ClassOrInterfaceType)) {
+        return false;
+      }
+      return Subtyping.isSubtypeOrEqual(
+          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, Substitution.EMPTY);
+    }
     if (argType instanceof InstantiatedType) {
       if (!(thisBoundType instanceof ClassOrInterfaceType)) {
         return false;
@@ -124,9 +136,6 @@ class EagerReferenceBound extends ReferenceBound {
       boundSuperType = boundSuperType.applyCaptureConversion();
       return boundSuperType.isInstantiationOf(argClassType);
     }
-    // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`.  The
-    // subtype test compares enclosing types, so it reports that `Outer<Integer>.Inner` is a lower
-    // bound for `Outer<? extends Number>.Inner`.
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
 
@@ -146,9 +155,20 @@ class EagerReferenceBound extends ReferenceBound {
     if (thisBoundType.equals(JavaTypes.OBJECT_TYPE)) {
       return true;
     }
+    if (getBoundType().isVariable()) {
+      // If the substitution replaces this bound, a type variable, by a type variable (a different
+      // one, or a distinct copy of it), then that replacement is fixed:  it is not chosen to suit
+      // argType.  For example, for `<S, T extends S>` with S := X, where X extends Number, Integer
+      // is not known to be a subtype of X.  This is as in TypeVariable.variableBoundAllows.
+      ReferenceType replacement = ((TypeVariable) getBoundType()).getSubstitutedType(subst);
+      if (replacement != null && replacement.isVariable()) {
+        return argType.isReferenceType()
+            && Subtyping.isSubtypeOrEqual((ReferenceType) argType, replacement, subst);
+      }
+    }
     if (thisBoundType.isVariable()) {
-      // This bound is a type variable, which the substitution does not instantiate with a
-      // non-variable type, so the variable can still be chosen, within its own upper bound.
+      // This bound is a type variable, which the substitution does not replace, or maps to itself,
+      // so the variable can still be chosen, within its own upper bound.
       TypeVariable thisBoundAsVariable = (TypeVariable) thisBoundType;
       if (argType.isReferenceType() && !argType.isVariable()) {
         // `thisBoundAsVariable` can be argType itself or one of its supertypes, as in
@@ -166,13 +186,71 @@ class EagerReferenceBound extends ReferenceBound {
       // of `thisBoundAsVariable`, which `thisBoundAsVariable` can be.
       return thisBoundAsVariable.getUpperTypeBound().isUpperBound(argType, subst);
     }
+    // As in isLowerBound, a parameterized type that is not an InstantiatedType, such as
+    // Outer<String>.Inner, is compared by a subtype test, which compares the enclosing types by
+    // containment, as isSubtypeOfOrEqualTo does not, so that `Outer<Integer>.Inner` is within the
+    // upper bound `Outer<? extends Number>.Inner`.  The subtype test also handles an argType that
+    // is a type variable, through its upper bound.
+    if (isMemberOfParameterizedType(thisBoundType)) {
+      if (!argType.isReferenceType()) {
+        return false;
+      }
+      if (Subtyping.isSubtypeOrEqual(
+          withDeclaredSupertypes((ReferenceType) argType), thisBoundType, subst)) {
+        return true;
+      }
+      // The owner type of such a member class can contain type variables that the substitution
+      // does not instantiate, as in Outer<K>.Inner.  As for an InstantiatedType below, such a type
+      // variable stands for an unknown type, so argType is within this bound if a supertype of it
+      // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.
+      if (thisBoundType.isGeneric() && argType instanceof ClassOrInterfaceType) {
+        ClassOrInterfaceType argClassType = (ClassOrInterfaceType) argType;
+        if (argClassType instanceof GenericClassType) {
+          // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form
+          // are the ones that its class declares, as Outer<String>.Inner for `class Sub<U> extends
+          // Outer<String>.Inner`.
+          argClassType = ((GenericClassType) argClassType).toInstantiatedType();
+        }
+        if (argClassType.isRawtype()) {
+          // The supertypes of a raw type are erased (JLS section 4.8):  for raw Sub, where Sub<U>
+          // extends Outer<String>.Inner, the superclass is the erasure of Outer<String>.Inner,
+          // which the search below would see as the generic form Outer<T>.Inner and match against
+          // Outer<K>.Inner.  Raw Sub is assignable to such a type only by unchecked conversion.
+          return false;
+        }
+        // Checking the bindings checks the bounds of the type variables in the owner type, which
+        // can mention this bound type and so repeat this check.
+        UpperBoundCheck check = new UpperBoundCheck(thisBoundType, argType);
+        if (!upperBoundChecksInProgress.add(check)) {
+          // This check depends on itself, so assume it holds. Any other condition still holds or
+          // fails on its own.
+          return true;
+        }
+        try {
+          for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
+            if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
+                && supertype.isInstantiationOf(thisBoundType)
+                && ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {
+              return true;
+            }
+          }
+        } finally {
+          upperBoundChecksInProgress.remove(check);
+        }
+      }
+      return false;
+    }
     if (thisBoundType instanceof InstantiatedType) {
+      if (argType.isVariable()) {
+        // A type variable is within this bound if its upper bound is, as for
+        // `S extends Comparable<String>` and the bound Comparable<String>.
+        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundType, subst);
+      }
       if (!(argType instanceof ClassOrInterfaceType)) {
         return false;
       }
       UpperBoundCheck check = new UpperBoundCheck(thisBoundType, argType);
-      Set<UpperBoundCheck> inProgress = upperBoundChecksInProgress.get();
-      if (!inProgress.add(check)) {
+      if (!upperBoundChecksInProgress.add(check)) {
         // This check depends on itself, so assume it holds. Any other condition still holds or
         // fails on its own.
         return true;
@@ -189,58 +267,40 @@ class EagerReferenceBound extends ReferenceBound {
         argSuperType = argSuperType.applyCaptureConversion();
         return argSuperType.isInstantiationOf(boundClassType);
       } finally {
-        inProgress.remove(check);
+        upperBoundChecksInProgress.remove(check);
       }
     }
-    // thisBoundType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
-    // The subtype test compares enclosing types, so it reports that `Outer<Integer>.Inner` is
-    // within the upper bound `Outer<? extends Number>.Inner`.
-    if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
-      return true;
+    return argType.isSubtypeOfOrEqualTo(thisBoundType);
+  }
+
+  /**
+   * Returns a type equal to the given type whose supertypes are its declared supertypes. The
+   * supertypes of a {@link GenericClassType} are those of its erased class, which lose the type
+   * arguments of the enclosing types in the declared supertypes: for {@code Child<U> extends
+   * Outer<String>.Inner}, the superclass would be {@code Outer<T>.Inner}. The instantiation of the
+   * class by its own type parameters has the declared supertypes.
+   *
+   * @param type a type
+   * @return the instantiation of {@code type} by its own type parameters, if {@code type} is a
+   *     {@link GenericClassType}; otherwise {@code type}
+   */
+  private static ReferenceType withDeclaredSupertypes(ReferenceType type) {
+    if (type instanceof GenericClassType) {
+      return ((GenericClassType) type).substitute(Substitution.EMPTY);
     }
-    // The owner type of such a member class can contain type variables that the substitution does
-    // not instantiate, as in Outer<K>.Inner.  As for an InstantiatedType above, such a type
-    // variable stands for an unknown type, so argType is within this bound if a supertype of it
-    // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.
-    if (thisBoundType instanceof NonParameterizedType
-        && thisBoundType.isGeneric()
-        && argType instanceof ClassOrInterfaceType) {
-      ClassOrInterfaceType argClassType = (ClassOrInterfaceType) argType;
-      if (argClassType instanceof GenericClassType) {
-        // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form are
-        // the ones that its class declares, as Outer<String>.Inner for `class Sub<U> extends
-        // Outer<String>.Inner`.
-        argClassType = ((GenericClassType) argClassType).toInstantiatedType();
-      }
-      if (argClassType.isRawtype()) {
-        // The supertypes of a raw type are erased (JLS section 4.8):  for raw Sub, where Sub<U>
-        // extends Outer<String>.Inner, the superclass is the erasure of Outer<String>.Inner, which
-        // the search below would see as the generic form Outer<T>.Inner and match against
-        // Outer<K>.Inner.  Raw Sub is assignable to such a type only by unchecked conversion.
-        return false;
-      }
-      // Checking the bindings checks the bounds of the type variables in the owner type, which can
-      // mention this bound type and so repeat this check.
-      UpperBoundCheck check = new UpperBoundCheck(thisBoundType, argType);
-      Set<UpperBoundCheck> inProgress = upperBoundChecksInProgress.get();
-      if (!inProgress.add(check)) {
-        // This check depends on itself, so assume it holds. Any other condition still holds or
-        // fails on its own.
-        return true;
-      }
-      try {
-        for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
-          if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
-              && supertype.isInstantiationOf(thisBoundType)
-              && ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {
-            return true;
-          }
-        }
-      } finally {
-        inProgress.remove(check);
-      }
-    }
-    return false;
+    return type;
+  }
+
+  /**
+   * Returns true if the given type is a member class that declares no type parameters, of a
+   * parameterized type, such as {@code Outer<String>.Inner}. Such a type is parameterized, but is
+   * not an {@link InstantiatedType}.
+   *
+   * @param type a type
+   * @return true if {@code type} is a non-generic member class of a parameterized type
+   */
+  private static boolean isMemberOfParameterizedType(Type type) {
+    return type instanceof NonParameterizedType && type.isParameterized();
   }
 
   /**
