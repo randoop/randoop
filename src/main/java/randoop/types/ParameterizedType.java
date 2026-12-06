@@ -37,8 +37,8 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
   // This method is synchronized so that concurrent calls do not corrupt the cache, and so that each
   // class has a single GenericClassType.  NonParameterizedType.forClass holds the same lock,
   // because each of the two methods can call the other.  The lock does not cover the type
-  // parameters of the GenericClassType, which it computes lazily, outside this lock;
-  // GenericClassType.directTypeParameters() publishes them safely by itself.
+  // parameters of the GenericClassType: GenericClassType.directTypeParameters() computes them
+  // lazily, outside this lock, and publishes them safely by itself.
   public static synchronized GenericClassType forClass(Class<?> typeClass) {
     if (typeClass.getTypeParameters().length == 0) {
       throw new IllegalArgumentException(
