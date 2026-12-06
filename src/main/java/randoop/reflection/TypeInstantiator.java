@@ -1587,9 +1587,9 @@ public class TypeInstantiator {
    * instantiate to the type variables that {@code substitution} instantiates and whose bounds
    * mention {@code X}, possibly along with other uninstantiated type variables. For example, for
    * {@code <K, V, M extends Map<K, V>>}, if {@code substitution} instantiates {@code M} but not
-   * {@code K} or {@code V}, then the values for both {@code K} and {@code V} contain {@code M}. Each
-   * value of {@link #constrainedVariables(Substitution)} is a subset of the corresponding value of
-   * this map.
+   * {@code K} or {@code V}, then the values for both {@code K} and {@code V} contain {@code M}.
+   * Each value of {@link #constrainedVariables(Substitution)} is a subset of the corresponding
+   * value of this map.
    *
    * @param substitution a substitution
    * @return a map from each uninstantiated type variable to the instantiated type variables whose
