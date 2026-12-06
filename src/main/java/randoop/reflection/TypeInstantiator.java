@@ -1496,7 +1496,7 @@ public class TypeInstantiator {
    */
   private static Map<TypeVariable, List<TypeVariable>> constrainedVariables(
       Substitution substitution) {
-    return mentioningVariables(substitution, true);
+    return mentioningVariables(substitution, /* onlySole= */ true);
   }
 
   /**
