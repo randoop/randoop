@@ -521,13 +521,14 @@ public abstract class TypeVariable extends ParameterType {
    * extends Comparable<T>, V extends T>}, {@code java.sql.Date} can instantiate {@code V}, because
    * {@code java.util.Date} can instantiate {@code T}. The instantiations also include the
    * supertypes of {@code otherType} that its supertypes imply for this variable, as determined by
-   * {@link #upperBoundWitnesses(ReferenceType)}. For example, for {@code <K extends Comparable<K>, V
-   * extends K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<? extends CharSequence>>},
-   * then a class that implements {@code Carrier<String>} can instantiate {@code V}, because {@code
-   * Carrier<? extends CharSequence>} can instantiate {@code K}. Each instantiation other than the
-   * lower bound is checked as by {@link #canBeInstantiatedBy(ReferenceType, Substitution)}. The
-   * result can be false if only a supertype of {@code otherType} that is not among these, such as
-   * an intersection type, can instantiate this variable.
+   * {@link #upperBoundWitnesses(ReferenceType)}. For example, for {@code <K extends Comparable<K>,
+   * V extends K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<? extends
+   * CharSequence>>}, then a class that implements {@code Carrier<String>} can instantiate {@code
+   * V}, because {@code Carrier<? extends CharSequence>} can instantiate {@code K}. Each
+   * instantiation other than the lower bound is checked as by {@link
+   * #canBeInstantiatedBy(ReferenceType, Substitution)}. The result can be false if only a supertype
+   * of {@code otherType} that is not among these, such as an intersection type, can instantiate
+   * this variable.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
