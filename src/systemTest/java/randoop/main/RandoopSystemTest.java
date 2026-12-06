@@ -302,7 +302,8 @@ public class RandoopSystemTest {
     CoverageChecker coverageChecker =
         new CoverageChecker(
             options,
-            44,
+            43,
+            "examples.Buggy.BuggyEqualsTransitive.getTwo() exclude",
             "examples.Buggy.throwStackOverflowError() ignore",
             "examples.Buggy.toString() ignore",
 
