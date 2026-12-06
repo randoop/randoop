@@ -510,6 +510,9 @@ public class InstantiationTest {
       Randomness.setSeed(seed);
       TypedClassOperation instance = instantiator.instantiate(someMap);
       assertNotNull("instantiation failed for " + someMap, instance);
+      // M := HashMap<String, Integer> satisfies M extends Map<K, V> only if K := String and
+      // V := Integer.  String and Integer are not input types, so TypeInstantiator can obtain them
+      // only from the type arguments of HashMap<String, Integer>.
       assertEquals(JDKTypes.COLLECTION_TYPE.instantiate(mapType), instance.getInputTypes().get(0));
       assertEquals(
           JDKTypes.MAP_TYPE.instantiate(
