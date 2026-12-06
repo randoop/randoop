@@ -153,6 +153,16 @@ public class ContractCheckingGeneratorTest {
     public static Object notReflexiveAsObject(NotReflexive value) {
       return value;
     }
+
+    /**
+     * Returns its argument, as a {@code Comparable<NotReflexive>}.
+     *
+     * @param value a value whose compareTo method is not reflexive
+     * @return {@code value}
+     */
+    public static Comparable<NotReflexive> notReflexiveAsComparable(NotReflexive value) {
+      return value;
+    }
   }
 
   /**
@@ -437,6 +447,121 @@ public class ContractCheckingGeneratorTest {
             + cName
             + "))));",
         CompareToSubs.getInstance().toCodeString(c, o, c));
+  }
+
+  /**
+   * Tests that the code of each ternary compareTo contract casts every receiver of compareTo to the
+   * raw type if only its third variable, which is never a receiver, is an alias of type {@code
+   * Object}.
+   */
+  @Test
+  public void testCompareToContractsObjectAliasLast()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Sequence sequence = notReflexiveWithObjectAlias();
+    Variable c = sequence.getVariable(0);
+    Variable o = sequence.getVariable(1);
+    String cName = c.getName();
+    String oName = o.getName();
+    String castC = "((java.lang.Comparable) " + cName + ")";
+
+    assertEquals(
+        "org.junit.Assert.assertTrue(\"Contract failed: compareTo-transitive on "
+            + cName
+            + ", "
+            + cName
+            + ", and "
+            + oName
+            + "\", !("
+            + castC
+            + ".compareTo("
+            + cName
+            + ")>0 && "
+            + castC
+            + ".compareTo("
+            + oName
+            + ")>0) || "
+            + castC
+            + ".compareTo("
+            + oName
+            + ")>0);",
+        CompareToTransitive.getInstance().toCodeString(c, c, o));
+    assertEquals(
+        "org.junit.Assert.assertTrue(\"Contract failed: compareTo-substitutability on "
+            + cName
+            + ", "
+            + cName
+            + ", and "
+            + oName
+            + "\", !("
+            + castC
+            + ".compareTo("
+            + cName
+            + ") == 0) || (Math.signum("
+            + castC
+            + ".compareTo("
+            + oName
+            + ")) == Math.signum("
+            + castC
+            + ".compareTo("
+            + oName
+            + "))));",
+        CompareToSubs.getInstance().toCodeString(c, c, o));
+  }
+
+  /**
+   * Tests that the code of the compareTo contracts casts every receiver of compareTo to the raw
+   * type if one of its variables is an alias of type {@code Comparable<NotReflexive>}, which
+   * implements {@code Comparable} but is not assignable to {@code NotReflexive}. Without the casts,
+   * neither {@code k.compareTo(k)} nor {@code c.compareTo(k)} compiles, for {@code k} of type
+   * {@code Comparable<NotReflexive>} and {@code c} of type {@code NotReflexive}.
+   */
+  @Test
+  public void testCompareToContractsComparableAlias()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Sequence sequence =
+        new Sequence()
+            .extend(
+                TypedOperation.forMethod(Producers.class.getMethod("notReflexive")),
+                new ArrayList<>());
+    sequence =
+        sequence.extend(
+            TypedOperation.forMethod(
+                Producers.class.getMethod("notReflexiveAsComparable", NotReflexive.class)),
+            Collections.singletonList(sequence.getLastVariable()));
+    Variable c = sequence.getVariable(0);
+    Variable k = sequence.getVariable(1);
+    String cName = c.getName();
+    String kName = k.getName();
+    String castC = "((java.lang.Comparable) " + cName + ")";
+    String castK = "((java.lang.Comparable) " + kName + ")";
+
+    assertEquals(
+        "org.junit.Assert.assertTrue(\"Contract failed: compareTo-reflexive on "
+            + kName
+            + "\", "
+            + castK
+            + ".compareTo("
+            + kName
+            + ") == 0);",
+        CompareToReflexive.getInstance().toCodeString(k));
+    assertEquals(
+        castK + ".compareTo(" + kName + ");",
+        CompareToReturnsNormally.getInstance().toCodeString(k));
+    assertEquals(
+        "org.junit.Assert.assertTrue(\"Contract failed: compareTo-anti-symmetric on "
+            + cName
+            + " and "
+            + kName
+            + "\", Math.signum("
+            + castC
+            + ".compareTo("
+            + kName
+            + ")) == -Math.signum("
+            + castK
+            + ".compareTo("
+            + cName
+            + ")));",
+        CompareToAntiSymmetric.getInstance().toCodeString(c, k));
   }
 
   /**
