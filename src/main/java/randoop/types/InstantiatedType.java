@@ -837,9 +837,10 @@ public class InstantiatedType extends ParameterizedType {
     // level, as for O<String>.M.I<Integer> and O<? extends CharSequence>.M.I<Integer>, where M is a
     // member class of O<T> that declares no type parameters.
     // NonParameterizedType.isSubtypeOfOrEqualTo would compare O<String>.M and
-    // O<? extends CharSequence>.M by equality.  isEnclosingSubtype compares an enclosing type in
-    // declaration form, such as the GenericClassType Outer<T> in Outer<T>.Inner<String>, by its
-    // type arguments.
+    // O<? extends CharSequence>.M by equality.  isEnclosingSubtype compares a generic-form
+    // enclosing type, such as Outer<T>, by its type arguments, and compares an enclosing type that
+    // declares no type parameters, such as Middle in Outer<String>.Middle.Inner<Integer>, through
+    // its own enclosing type.
     return Subtyping.isSubtypeOrEqual(thisEnclosingType, otherEnclosingType)
         || isEnclosingSubtype(thisEnclosingType, otherEnclosingType);
   }
