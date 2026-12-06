@@ -37,6 +37,10 @@ public class GenericClassType extends ParameterizedType {
   /*package*/ GenericClassType(Class<?> rawType) {
     super();
     this.rawType = rawType;
+    Class<?> enclosingClass = rawType.getEnclosingClass();
+    if (enclosingClass != null) {
+      this.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
+    }
   }
 
   /**
@@ -97,9 +101,15 @@ public class GenericClassType extends ParameterizedType {
         substitute(substitution, new InstantiatedType(new GenericClassType(rawType), argumentList));
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Returns this type: it has no wildcards, and neither has its enclosing type, which the
+   * constructor sets to the type of the enclosing class.
+   */
   @Override
   public GenericClassType applyCaptureConversion() {
-    return (GenericClassType) applyCaptureConversion(this);
+    return this;
   }
 
   /**
@@ -150,7 +160,7 @@ public class GenericClassType extends ParameterizedType {
    */
   /*package*/ InstantiatedType toInstantiatedType() {
     InstantiatedType result = new InstantiatedType(this, getTypeArguments());
-    result.enclosingType = enclosingType;
+    result.setEnclosingType(enclosingType);
     return result;
   }
 
@@ -270,8 +280,8 @@ public class GenericClassType extends ParameterizedType {
       return type.substitute(substitution);
     }
     if (type.isMemberClass()) {
-      result.enclosingType =
-          projectUpward(type.enclosingType, substitution, variables, boundsInProgress);
+      result.setEnclosingType(
+          projectUpward(type.enclosingType, substitution, variables, boundsInProgress));
     }
     return result;
   }

@@ -449,6 +449,44 @@ public class InstantiationTest {
   }
 
   /**
+   * Tests the instantiation of type variables that occur in the bound of a type variable that is
+   * instantiated by matching a parameterized parameter type, when that bound mentions two of them
+   * and the only suitable types are type arguments of the matched type, which are not input types.
+   */
+  @Test
+  public void testMatchedVariableBoundArgumentInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    InstantiatedType mapType =
+        JDKTypes.HASH_MAP_TYPE.instantiate(
+            JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    InstantiatedType listOfMaps = JDKTypes.ARRAY_LIST_TYPE.instantiate(mapType);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    // The input types include ArrayList<HashMap<String, Integer>>, but not String or Integer.
+    addTypes(listOfMaps, inputTypes);
+    assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
+    assertFalse(inputTypes.contains(JavaTypes.INT_TYPE.toBoxedPrimitive()));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    // <K, V, M extends Map<K, V>> Map<K, V> someMap(Collection<M>)
+    TypedClassOperation someMap =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("someMap", Collection.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(someMap);
+      assertNotNull("instantiation failed for " + someMap, instance);
+      // M := HashMap<String, Integer> satisfies M extends Map<K, V> only if K := String and
+      // V := Integer.  String and Integer are not input types, so TypeInstantiator can obtain them
+      // only from the type arguments of HashMap<String, Integer>.
+      assertEquals(JDKTypes.COLLECTION_TYPE.instantiate(mapType), instance.getInputTypes().get(0));
+      assertEquals(
+          JDKTypes.MAP_TYPE.instantiate(
+              JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive()),
+          instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
    * Tests the instantiation of a type variable that occurs only in the bound of a type variable
    * that is instantiated by matching a parameterized parameter type, when the only suitable type is
    * a type argument of a supertype of the matched type, and is not an input type.
@@ -788,6 +826,19 @@ public class InstantiationTest {
     class Other {}
 
     /**
+     * A member class with a type parameter of its own.
+     *
+     * @param <T> the type parameter
+     */
+    class GenericMember<T> {}
+
+    /** A member class with no type parameters of its own, which has a member class. */
+    class Middle {
+      /** A member class of a member class, with no type parameters of its own. */
+      class Deep {}
+    }
+
+    /**
      * A method whose parameter type is the generic form of a member class.
      *
      * @param inner an inner object
@@ -954,6 +1005,37 @@ public class InstantiationTest {
     ClassOrInterfaceType genericOther = ClassOrInterfaceType.forClass(Outer.Other.class);
     assertNotNull(stringInner.getInstantiatingSubstitution(genericInner));
     assertNull(stringInner.getInstantiatingSubstitution(genericOther));
+    assertFalse(stringInner.isInstantiationOf(genericOther));
+    assertFalse(
+        stringInner.isInstantiationOf(ClassOrInterfaceType.forClass(Outer.GenericMember.class)));
+  }
+
+  /**
+   * A method whose parameter type is generic only through the enclosing type of its enclosing type.
+   *
+   * @param <U> the type parameter
+   * @param deep a deep object
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <U> void deepParameter(Outer<U>.Middle.Deep deep) {}
+
+  /**
+   * In {@code <U> void deepParameter(Outer<U>.Middle.Deep deep)}, the parameter type mentions the
+   * method's type parameter {@code U}, though the owner type {@code Outer<U>.Middle} has no type
+   * arguments of its own.
+   */
+  @Test
+  public void testMemberClassOfMemberClassParameter() throws Exception {
+    Method m = InstantiationTest.class.getDeclaredMethod("deepParameter", Outer.Middle.Deep.class);
+    TypedClassOperation operation = TypedOperation.forMethod(m);
+    ClassOrInterfaceType parameterType = (ClassOrInterfaceType) operation.getInputTypes().get(0);
+    ClassOrInterfaceType genericDeep = ClassOrInterfaceType.forClass(Outer.Middle.Deep.class);
+    assertTrue(parameterType.isGeneric());
+    assertFalse(parameterType.isGenericForm());
+    assertFalse(genericDeep.equals(parameterType));
+    assertEquals(
+        Collections.singletonList(TypeVariable.forType(m.getTypeParameters()[0])),
+        parameterType.getTypeParameters());
   }
 
   /**
