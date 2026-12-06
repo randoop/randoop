@@ -299,9 +299,17 @@ public class InstantiatedType extends ParameterizedType {
 
   @Override
   public boolean hasWildcardArgument() {
-    if (super.hasWildcardArgument()) {
-      return true;
-    }
+    return super.hasWildcardArgument() || hasOwnWildcardArgument();
+  }
+
+  /**
+   * Returns true if a type argument of this type is a wildcard, not counting the type arguments of
+   * its enclosing type. For example, returns true for {@code Outer<String>.Inner<?>} and false for
+   * {@code Outer<?>.Inner<String>}.
+   *
+   * @return true if a type argument of this type, not of its enclosing type, is a wildcard
+   */
+  private boolean hasOwnWildcardArgument() {
     for (TypeArgument argument : argumentList) {
       if (argument.isWildcard()) {
         return true;
@@ -339,13 +347,19 @@ public class InstantiatedType extends ParameterizedType {
     return otherType.isRawtype() && otherType.runtimeClassIs(this.getRuntimeClass());
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Compares each type argument with the reflection object for the corresponding type parameter
+   * of the class, so this method does not create the type parameters or compute their bounds. So,
+   * {@link #equals(Object)} and {@link #hashCode()}, which call this method on an enclosing type,
+   * can run while those bounds are being computed, as for {@code Outer<String>.Inner<Integer>} in
+   * {@code class Outer<T extends Comparable<Outer<String>.Inner<Integer>>>}. Like {@link
+   * ExplicitTypeVariable#equals(Object)}, this method treats a copy of a type parameter whose
+   * bounds differ as the type parameter.
+   */
   @Override
   public boolean isGenericForm() {
-    // Compare to the reflective type parameters of the class, rather than to
-    // genericType.getTypeArguments(), which computes the bounds of the type parameters.  This
-    // method can be called while those bounds are being computed, as for `Outer<?>.Inner` in
-    // `class Outer<T extends Comparable<Outer<?>.Inner>>`, and computing them would recurse
-    // infinitely.
     java.lang.reflect.TypeVariable<?>[] typeParameters = getRuntimeClass().getTypeParameters();
     if (argumentList.size() != typeParameters.length) {
       return false;
@@ -529,9 +543,10 @@ public class InstantiatedType extends ParameterizedType {
       // List<Outer<String>.GenericSub<Integer>> does not instantiate
       // List<Outer<String>.GenericInner<U>>.
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
-      // The substitution from the enclosing type, or from an earlier type argument, can map a type
-      // variable to a different type, as for Outer<String>.Inner<Integer> and Outer<E>.Inner<E>,
-      // or for Map<String, Integer> and Map<X, X>.  Then no substitution instantiates the goal.
+      // The substitutions conflict if they map a type variable to different types, as for
+      // Pair<String, Integer> and Pair<K, K>, or as for an enclosing type and a type argument that
+      // map a type variable differently, as for Outer<String>.Inner<Integer> and
+      // Outer<U>.Inner<U>.  Then this type does not instantiate goalType.
       if (subst == null || !substitution.isConsistentWith(subst)) {
         return null;
       }
@@ -626,14 +641,20 @@ public class InstantiatedType extends ParameterizedType {
    *   <li>The rawtype {@code C}.
    *   <li>{@code Object} if generic form is interface with no interfaces as supertypes.
    * </ol>
+   *
+   * <p>In addition, as for the rawtype, this type is a subtype of the generic form of its class,
+   * such as {@code List<E>} or {@code Outer<T>.Inner<U>} where {@code E}, {@code T}, and {@code U}
+   * are the type parameters of their classes. Java has no such rule, and it makes this relation not
+   * transitive. For example, {@code Outer<String>.Inner<Integer>} is a subtype of the generic form
+   * {@code Outer<T>.Inner<U>}, which is a subtype of {@code Outer<T>.Inner<?>} because {@code ?}
+   * contains {@code U}; but {@code Outer<String>.Inner<Integer>} is not a subtype of {@code
+   * Outer<T>.Inner<?>}, because {@code Outer<String>} is not a subtype of {@code Outer<T>}.
+   * Likewise, {@code List<String>} is a subtype of {@code List<E>}, which is a subtype of {@code
+   * List<? extends E>}, but {@code List<String>} is not a subtype of {@code List<? extends E>}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
     // first and second clauses
-    // A member class with a parameterized enclosing type, such as Outer<String>.Inner, is
-    // parameterized even if it is not an InstantiatedType.  The clauses below need an
-    // InstantiatedType; the supertype search below (super.isSubtypeOfOrEqualTo) handles other
-    // types.
     if (otherType instanceof InstantiatedType) {
       InstantiatedType otherInstantiatedType = (InstantiatedType) otherType;
       if (Subtyping.isSubtypeOrEqual(this, otherInstantiatedType, Substitution.EMPTY)) {

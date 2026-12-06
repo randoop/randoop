@@ -382,6 +382,9 @@ public class ParameterBoundTest {
     Substitution substitution = new Substitution(e, JavaTypes.STRING_TYPE);
     // E[] is not substituted when it is the bound compared with.
     assertFalse(stringArrayBound.isLowerBound(eArrayBound, substitution));
+    assertFalse(
+        new EagerReferenceBound(ArrayType.ofComponentType(ReferenceType.forClass(Integer.class)))
+            .isLowerBound(eArrayBound, substitution));
     // E[] becomes String[] when it is the possible lower bound.
     assertTrue(eArrayBound.isLowerBound(stringArrayBound, substitution));
     assertTrue(stringArrayBound.isLowerBound(stringArrayBound, substitution));
@@ -1820,6 +1823,58 @@ public class ParameterBoundTest {
     assertFalse(bound.isUpperBound(integerOuter, stringSubstitution));
   }
 
+  /**
+   * A generic member class of this class, which is not generic.
+   *
+   * @param <U> a type parameter
+   */
+  @SuppressWarnings("unused")
+  private class GenericMember<U> {}
+
+  /**
+   * A class whose type parameter occurs in its own bound, as a type argument of a member class of a
+   * class that is not generic.
+   *
+   * @param <T> a type parameter bounded by {@code Comparable<ParameterBoundTest.GenericMember<T>>}
+   */
+  @SuppressWarnings("unused")
+  private static class ClassOwnerBound<T extends Comparable<ParameterBoundTest.GenericMember<T>>> {}
+
+  /** A field whose type has a type argument that is a member class of a non-generic class. */
+  @SuppressWarnings("unused")
+  private static Comparable<ParameterBoundTest.GenericMember<String>> comparableOfMember;
+
+  @Test
+  public void testLazyBoundKeepsClassOwnerType() {
+    TypeVariable t = GenericClassType.forClass(ClassOwnerBound.class).getTypeParameters().get(0);
+    ParameterBound bound = t.getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    ParameterBound substituted = bound.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
+    ClassOrInterfaceType actual =
+        firstTypeArgument((ClassOrInterfaceType) ((ReferenceBound) substituted).getBoundType());
+    ClassOrInterfaceType expected =
+        firstTypeArgument(
+            (ClassOrInterfaceType)
+                ReferenceType.forType(fieldType(ParameterBoundTest.class, "comparableOfMember")));
+    // The substitution keeps the owner type, ParameterBoundTest, as the conversion from reflection
+    // does.
+    assertTrue(expected.isMemberClass());
+    assertTrue(actual.isMemberClass());
+    assertEquals(expected.getUnqualifiedBinaryName(), actual.getUnqualifiedBinaryName());
+    assertEquals(expected, actual);
+  }
+
+  /**
+   * Returns the first type argument of {@code type}, which is a class or interface type.
+   *
+   * @param type a parameterized type whose first type argument is a class or interface type
+   * @return the first type argument of {@code type}
+   */
+  private static ClassOrInterfaceType firstTypeArgument(ClassOrInterfaceType type) {
+    return (ClassOrInterfaceType)
+        ((ReferenceArgument) type.getTypeArguments().get(0)).getReferenceType();
+  }
+
   @Test
   public void testNonGenericMemberClassBoundWithVariableInOwnerType() {
     List<TypeVariable> parameters =
@@ -1861,15 +1916,18 @@ public class ParameterBoundTest {
   }
 
   /**
-   * A generic class with two type parameters and a non-generic member class.
+   * A generic class with two type parameters and two non-generic member classes.
    *
    * @param <A> a type parameter
    * @param <B> a type parameter
    */
-  @SuppressWarnings("unused")
+  @SuppressWarnings({"unused", "ClassCanBeStatic"})
   private static class TwoParameterOuter<A, B> {
     /** A non-generic member class. */
     class Inner {}
+
+    /** A non-generic member class of a generic class. */
+    class Plain {}
   }
 
   /**
@@ -2099,18 +2157,6 @@ public class ParameterBoundTest {
             .get(0);
     assertTrue(
         t.canBeInstantiatedBy(ClassOrInterfaceType.forClass(ConcreteGenericArrayList.class)));
-  }
-
-  /**
-   * A generic class with two type parameters and a non-generic member class.
-   *
-   * @param <A> a type parameter
-   * @param <B> a type parameter
-   */
-  @SuppressWarnings({"unused", "ClassCanBeStatic"})
-  private static class TwoParameterOuter<A, B> {
-    /** A non-generic member class of a generic class. */
-    class Plain {}
   }
 
   /**

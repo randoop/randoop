@@ -1,5 +1,6 @@
 package randoop.types;
 
+import java.lang.reflect.Modifier;
 import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.types.LazyParameterBound.LazyBoundException;
@@ -256,11 +257,44 @@ final class Subtyping {
       }
     }
     // For a member class of a generic class, such as Outer<String>.Inner<Integer>, the type
-    // arguments of the enclosing type must also be contained.
-    if (type.isMemberClass() && otherType.isMemberClass()) {
-      return argumentsContained(type.enclosingType, otherType.enclosingType, substitution);
+    // arguments of the enclosing type must also be contained.  As in ClassOrInterfaceType.equals, a
+    // missing enclosing type is equivalent to the generic form of the enclosing class, such as
+    // Outer<T>, whose type parameters stand for themselves.
+    ClassOrInterfaceType enclosingType = enclosingTypeOrGenericForm(type);
+    ClassOrInterfaceType otherEnclosingType = enclosingTypeOrGenericForm(otherType);
+    if (enclosingType != null && otherEnclosingType != null) {
+      return argumentsContained(enclosingType, otherEnclosingType, substitution);
     }
     return true;
+  }
+
+  /**
+   * Returns the enclosing type of the given type if it is a member class. If it is a member class
+   * (an inner class, which is not static) whose enclosing type is not recorded, returns the generic
+   * form of the enclosing class, such as {@code Outer<T>}, which is equivalent to a missing
+   * enclosing type, as in {@link ClassOrInterfaceType#equals}. Otherwise, returns null.
+   *
+   * @param type a class or interface type
+   * @return the enclosing type of {@code type}, or the generic form of its enclosing class, or null
+   *     if {@code type} is not a member class
+   */
+  private static @Nullable ClassOrInterfaceType enclosingTypeOrGenericForm(
+      ClassOrInterfaceType type) {
+    if (type.isMemberClass()) {
+      return type.enclosingType;
+    }
+    if (type.isNestedClass()) {
+      // A static nested class.
+      return null;
+    }
+    Class<?> runtimeClass = type.getRuntimeClass();
+    if (runtimeClass.isMemberClass() && !Modifier.isStatic(runtimeClass.getModifiers())) {
+      Class<?> enclosingClass = runtimeClass.getDeclaringClass();
+      assert enclosingClass != null
+          : "@AssumeAssertion(nullness): a member class has a declaring class";
+      return ClassOrInterfaceType.forClass(enclosingClass);
+    }
+    return null;
   }
 
   /**
