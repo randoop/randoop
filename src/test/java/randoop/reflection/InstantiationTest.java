@@ -413,6 +413,30 @@ public class InstantiationTest {
   }
 
   /**
+   * Tests that a parameter type that would map a type variable to two different types does not
+   * cause an exception.
+   */
+  @Test
+  public void testConflictingInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(
+        GenericClassType.forClass(java.util.Map.class)
+            .instantiate(JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive()),
+        inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation sameKeyAndValue =
+        TypedOperation.forMethod(
+            RelatedBoundsCase.class.getMethod("sameKeyAndValue", java.util.Map.class));
+    for (int seed = 0; seed < 10; seed++) {
+      Randomness.setSeed(seed);
+      // Map<String, Integer> is the only Map in the input types, and it is not a Map<X, X>.
+      assertNull(instantiator.instantiate(sameKeyAndValue));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
    * Tests the instantiation of a type variable that is instantiated by matching a parameterized
    * parameter type, and whose bound mentions two type variables that remain to be instantiated: the
    * instantiation satisfies that bound, whatever the random choices.
@@ -439,6 +463,44 @@ public class InstantiationTest {
       assertNotNull("instantiation failed for " + someMap, instance);
       // M := HashMap<String, Integer> satisfies M extends Map<K, V> only if K := String and
       // V := Integer.
+      assertEquals(JDKTypes.COLLECTION_TYPE.instantiate(mapType), instance.getInputTypes().get(0));
+      assertEquals(
+          JDKTypes.MAP_TYPE.instantiate(
+              JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive()),
+          instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests the instantiation of type variables that occur in the bound of a type variable that is
+   * instantiated by matching a parameterized parameter type, when that bound mentions two of them
+   * and the only suitable types are type arguments of the matched type, which are not input types.
+   */
+  @Test
+  public void testMatchedVariableBoundArgumentInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    InstantiatedType mapType =
+        JDKTypes.HASH_MAP_TYPE.instantiate(
+            JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    InstantiatedType listOfMaps = JDKTypes.ARRAY_LIST_TYPE.instantiate(mapType);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    // The input types include ArrayList<HashMap<String, Integer>>, but not String or Integer.
+    addTypes(listOfMaps, inputTypes);
+    assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
+    assertFalse(inputTypes.contains(JavaTypes.INT_TYPE.toBoxedPrimitive()));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    // <K, V, M extends Map<K, V>> Map<K, V> someMap(Collection<M>)
+    TypedClassOperation someMap =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("someMap", Collection.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(someMap);
+      assertNotNull("instantiation failed for " + someMap, instance);
+      // M := HashMap<String, Integer> satisfies M extends Map<K, V> only if K := String and
+      // V := Integer.  String and Integer are not input types, so TypeInstantiator can obtain them
+      // only from the type arguments of HashMap<String, Integer>.
       assertEquals(JDKTypes.COLLECTION_TYPE.instantiate(mapType), instance.getInputTypes().get(0));
       assertEquals(
           JDKTypes.MAP_TYPE.instantiate(
@@ -529,30 +591,6 @@ public class InstantiationTest {
     assertEquals(
         GenericClassType.forClass(Collection.class).instantiate(JavaTypes.STRING_TYPE),
         instance.getInputTypes().get(0));
-  }
-
-  /**
-   * Tests that a parameter type that would map a type variable to two different types does not
-   * cause an exception.
-   */
-  @Test
-  public void testConflictingInstantiation()
-      throws NoSuchMethodException, RandoopSpecificationError {
-    Set<Type> inputTypes = new LinkedHashSet<>();
-    addTypes(
-        GenericClassType.forClass(java.util.Map.class)
-            .instantiate(JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive()),
-        inputTypes);
-    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
-    TypedClassOperation sameKeyAndValue =
-        TypedOperation.forMethod(
-            RelatedBoundsCase.class.getMethod("sameKeyAndValue", java.util.Map.class));
-    for (int seed = 0; seed < 10; seed++) {
-      Randomness.setSeed(seed);
-      // Map<String, Integer> is the only Map in the input types, and it is not a Map<X, X>.
-      assertNull(instantiator.instantiate(sameKeyAndValue));
-    }
-    Randomness.setSeed(0);
   }
 
   /**
@@ -787,6 +825,9 @@ public class InstantiationTest {
     /** Another member class with no type parameters of its own, unrelated to {@link Inner}. */
     class Other {}
 
+    /** A member class whose superclass mentions the type parameter of the enclosing class. */
+    abstract class ListInner extends java.util.AbstractList<E> {}
+
     /**
      * A method whose parameter type is the generic form of a member class.
      *
@@ -985,6 +1026,36 @@ public class InstantiationTest {
   }
 
   /**
+   * The superclass of {@code Outer<String>.ListInner} is {@code AbstractList<String>}: the type
+   * argument of the enclosing type is applied to the superclass in the declaration.
+   */
+  @Test
+  public void testMemberClassSuperclassUsesEnclosingTypeArguments() {
+    TypeVariable outerParameter = GenericClassType.forClass(Outer.class).getTypeParameters().get(0);
+    ClassOrInterfaceType stringListInner =
+        ClassOrInterfaceType.forClass(Outer.ListInner.class)
+            .substitute(new Substitution(outerParameter, JavaTypes.STRING_TYPE));
+    assertEquals(
+        GenericClassType.forClass(java.util.AbstractList.class).instantiate(JavaTypes.STRING_TYPE),
+        stringListInner.getSuperclass());
+  }
+
+  /**
+   * A class whose type parameter's bound mentions the type parameter only in the owner type of a
+   * member class.
+   *
+   * @param <T> the type parameter
+   */
+  private static class OwnerBound<T extends List<Outer<T>.Inner>> {}
+
+  /** Converting a type variable whose bound mentions it only in an owner type terminates. */
+  @Test
+  public void testTypeVariableInOwnerTypeOfBound() {
+    TypeVariable t = TypeVariable.forType(OwnerBound.class.getTypeParameters()[0]);
+    assertNotNull(t.getUpperTypeBound());
+  }
+
+  /**
    * Returns {@code MemberTypeOuter<typeArgument>.Inner}.
    *
    * @param typeArgument a type argument for the enclosing type
@@ -1027,6 +1098,28 @@ public class InstantiationTest {
     instance = new TypeInstantiator(inputTypes).instantiate(useBounded);
     assertNotNull("instantiation failed for " + useBounded, instance);
     assertEquals(integerInner, instance.getInputTypes().get(0));
+  }
+
+  /**
+   * Tests that {@code MemberTypeOuter<String>.Inner2<Integer>} is not an instantiation of {@code
+   * MemberTypeOuter<T>.Inner2<T>}, because the enclosing type and the type argument bind {@code T}
+   * to different types, but {@code MemberTypeOuter<Integer>.Inner2<Integer>} is.
+   */
+  @Test
+  public void testMemberTypeInstantiationIsConsistent() {
+    GenericClassType genericInner2 =
+        (GenericClassType) ClassOrInterfaceType.forClass(MemberTypeOuter.Inner2.class);
+    // The type parameters of MemberTypeOuter<T>.Inner2<V> are T and V, in that order.
+    List<TypeVariable> parameters = genericInner2.getTypeParameters();
+    TypeVariable t = parameters.get(0);
+    TypeVariable v = parameters.get(1);
+    InstantiatedType sameArgument = genericInner2.substitute(new Substitution(v, t));
+    assertTrue(sameArgument.isGeneric());
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    InstantiatedType stringInteger = genericInner2.instantiate(JavaTypes.STRING_TYPE, integerType);
+    InstantiatedType integerInteger = genericInner2.instantiate(integerType, integerType);
+    assertFalse(stringInteger.isInstantiationOf(sameArgument));
+    assertTrue(integerInteger.isInstantiationOf(sameArgument));
   }
 
   /**
