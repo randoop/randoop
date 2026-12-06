@@ -293,7 +293,8 @@ public class TypeInstantiator {
       ParameterizedType pattern, InstantiatedType instance) {
     Substitution substitution;
     if (pattern instanceof GenericClassType) {
-      // A generic class type, such as Box<T>.
+      // A generic class type, such as Box<T> or Outer<T>.Holder<U>.  The substitution binds the
+      // type parameters of the enclosing classes, such as T, as well.
       substitution = instance.getTypeSubstitution();
     } else if (instance.isInstantiationOf(pattern)) {
       substitution = instance.getInstantiatingSubstitution(pattern);
@@ -555,10 +556,14 @@ public class TypeInstantiator {
       // not be parameterized.
       if (inputType.isClassOrInterfaceType()
           && ((ReferenceType) inputType).isInstantiationOf(patternType)) {
-        // isInstantiationOf checks each type argument separately, so it accepts
-        // Map<String, Integer> for Map<X, X>, which has no instantiating substitution.
+        // isInstantiationOf matches the enclosing type and each type argument separately, so it
+        // accepts Map<String, Integer> for Map<X, X>, and Outer<String>.Holder<Integer> for
+        // Outer<T>.Holder<T>, which would bind a type variable to two types.  Such an input type
+        // has no instantiating substitution, so exclude it.
         Substitution substitution =
-            ((ReferenceType) inputType).getInstantiatingSubstitution(patternType);
+            patternType.isGeneric()
+                ? ((ReferenceType) inputType).getInstantiatingSubstitution(patternType)
+                : Substitution.EMPTY;
         if (substitution != null) {
           matches.put((ReferenceType) inputType, substitution);
         }
@@ -834,6 +839,12 @@ public class TypeInstantiator {
             // selectSubstitution rejected every match, as above, another attempt would reject them
             // all again, so that case does not set choseAmongSeveral.
             choseAmongSeveral |= matches.size() > 1;
+            // selectSubstitution matched the selected type against origParamType with
+            // `substitution` applied, so the result is consistent with the type variables that
+            // earlier parameters instantiated, as for an enclosing type:  for parameters List<U>
+            // and Outer<U>.Inner, once U is String, it does not select Outer<Integer>.Inner.  For
+            // an input type with a wildcard, it uses the match that wildcardInputTypesMatching
+            // supplied.
             substitution = extended;
           } else {
             ReferenceType deferredParamType = (ReferenceType) paramType;
