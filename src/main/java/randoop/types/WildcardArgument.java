@@ -76,6 +76,11 @@ public class WildcardArgument extends TypeArgument {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    return argumentType.getOrderingName();
+  }
+
+  @Override
   public String toString() {
     return argumentType.toString();
   }
@@ -83,6 +88,8 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public WildcardArgument substitute(Substitution substitution) {
     WildcardType argType = this.argumentType.substitute(substitution);
+    // Copies of a type variable are equal even if their bounds differ, so an equality test would
+    // discard a change to the bounds of a type variable in the wildcard's bound.
     if (Type.sameType(argType, this.argumentType)) {
       return this;
     }
@@ -102,16 +109,16 @@ public class WildcardArgument extends TypeArgument {
    */
   @Override
   public boolean contains(TypeArgument argument) {
-    if (argument.isWildcard()) {
-      WildcardType otherWildcard = ((WildcardArgument) argument).argumentType;
-      if (argumentType.equals(otherWildcard)) {
-        return true;
-      }
-      // WildcardType.contains converts lazy bounds.
-      return argumentType.contains(otherWildcard);
-    } else {
-      return argumentType.containsType(((ReferenceArgument) argument).getReferenceType());
-    }
+    return Subtyping.contains(this, argument, Substitution.EMPTY);
+  }
+
+  /**
+   * Returns the wildcard type of this wildcard argument.
+   *
+   * @return the wildcard type of this wildcard argument
+   */
+  /*package*/ WildcardType getWildcardType() {
+    return argumentType;
   }
 
   /**
@@ -190,14 +197,5 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public boolean isVariable() {
     return false;
-  }
-
-  /**
-   * Returns the wildcard type of this argument.
-   *
-   * @return the wildcard type of this argument
-   */
-  /*package*/ WildcardType getWildcardType() {
-    return argumentType;
   }
 }
