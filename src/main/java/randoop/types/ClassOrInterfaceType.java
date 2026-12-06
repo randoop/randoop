@@ -60,8 +60,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       throw new IllegalArgumentException("type must be a class or interface, got " + classType);
     }
 
-    // Each of these sets the enclosing type of the result before caching it.  Setting it here,
-    // after the result is cached and visible to other threads, would be a data race.
+    // Each of these sets the enclosing type of the result before caching it.
     if (classType.getTypeParameters().length > 0) {
       return ParameterizedType.forClass(classType);
     } else {
