@@ -14,22 +14,20 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 class EagerReferenceBound extends ReferenceBound {
 
   /**
-   * The upper-bound checks of a parameterized bound that are executing on the current thread. The
-   * check captures the bound, and a capture variable's upper bound can be the bound itself, as for
-   * {@code T extends Builder<?>} in {@code Builder<T extends Builder<?>>}. Checking that the
-   * argument instantiates the capture variable then repeats the same check. The repeated check
-   * returns true: it succeeds if the rest of the original check succeeds. Likewise, a check that an
-   * argument is within a member class of a parameterized type, such as {@code Outer<K>.Inner},
-   * checks the bounds of {@code K}, which can mention the bound again.
+   * The upper-bound checks of a parameterized bound that are executing. The check captures the
+   * bound, and a capture variable's upper bound can be the bound itself, as for {@code T extends
+   * Builder<?>} in {@code Builder<T extends Builder<?>>}. Checking that the argument instantiates
+   * the capture variable then repeats the same check. The repeated check returns true: it succeeds
+   * if the rest of the original check succeeds. Likewise, a check that an argument is within a
+   * member class of a parameterized type, such as {@code Outer<K>.Inner}, checks the bounds of
+   * {@code K}, which can mention the bound again.
    *
    * <p>Checks are compared by {@code equals}, which ignores the bounds of a type variable. They
    * cannot be compared by identity: when a bound mentions a type variable, as in {@code D<T, S
    * extends D<T, ?>>}, each repetition of a check has a new bound object, so a check compared by
    * identity would never repeat.
    */
-  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
-  private static final ThreadLocal<Set<UpperBoundCheck>> upperBoundChecksInProgress =
-      ThreadLocal.withInitial(HashSet::new);
+  private static final Set<UpperBoundCheck> upperBoundChecksInProgress = new HashSet<>();
 
   /**
    * A check, by {@link #isUpperBound(Type, Substitution)}, that an argument type is within a
@@ -172,8 +170,7 @@ class EagerReferenceBound extends ReferenceBound {
         return false;
       }
       UpperBoundCheck check = new UpperBoundCheck(thisBoundType, argType);
-      Set<UpperBoundCheck> inProgress = upperBoundChecksInProgress.get();
-      if (!inProgress.add(check)) {
+      if (!upperBoundChecksInProgress.add(check)) {
         // This check depends on itself, so assume it holds. Any other condition still holds or
         // fails on its own.
         return true;
@@ -190,7 +187,7 @@ class EagerReferenceBound extends ReferenceBound {
         argSuperType = argSuperType.applyCaptureConversion();
         return argSuperType.isInstantiationOf(boundClassType);
       } finally {
-        inProgress.remove(check);
+        upperBoundChecksInProgress.remove(check);
       }
     }
     // thisBoundType can be a member class of a parameterized type, such as `Outer<String>.Inner`,
@@ -224,8 +221,7 @@ class EagerReferenceBound extends ReferenceBound {
       // Checking the bindings checks the bounds of the type variables in the owner type, which can
       // mention this bound type and so repeat this check.
       UpperBoundCheck check = new UpperBoundCheck(thisBoundType, argType);
-      Set<UpperBoundCheck> inProgress = upperBoundChecksInProgress.get();
-      if (!inProgress.add(check)) {
+      if (!upperBoundChecksInProgress.add(check)) {
         // This check depends on itself, so assume it holds. Any other condition still holds or
         // fails on its own.
         return true;
@@ -239,7 +235,7 @@ class EagerReferenceBound extends ReferenceBound {
           }
         }
       } finally {
-        inProgress.remove(check);
+        upperBoundChecksInProgress.remove(check);
       }
     }
     return false;
