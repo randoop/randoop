@@ -124,16 +124,15 @@ java7.util7.TreeMap.headMap(java.lang.Object, boolean) ignore17+
 java7.util7.TreeMap.lastKey() ignore
 java7.util7.TreeMap.leftOf(java7.util7.TreeMap.Entry) exclude11-
 java7.util7.TreeMap.parentOf(java7.util7.TreeMap.Entry) exclude11-
-java7.util7.TreeMap.predecessor(java7.util7.TreeMap.Entry) exclude8
+java7.util7.TreeMap.predecessor(java7.util7.TreeMap.Entry) exclude
 java7.util7.TreeMap.putAll(java7.util7.Map) ignore8
 java7.util7.TreeMap.readObject(java.io.ObjectInputStream) exclude
 java7.util7.TreeMap.readTreeSet(int, java.io.ObjectInputStream, java.lang.Object) exclude
 java7.util7.TreeMap.rightOf(java7.util7.TreeMap.Entry) exclude11-
-java7.util7.TreeMap.rotateLeft(java7.util7.TreeMap.Entry) exclude
+java7.util7.TreeMap.rotateLeft(java7.util7.TreeMap.Entry) exclude11-
 java7.util7.TreeMap.rotateRight(java7.util7.TreeMap.Entry) exclude11-
 java7.util7.TreeMap.setColor(java7.util7.TreeMap.Entry, boolean) exclude11-
 java7.util7.TreeMap.subMap(java.lang.Object, java.lang.Object) ignore
-java7.util7.TreeMap.valEquals(java.lang.Object, java.lang.Object) exclude8
 java7.util7.TreeMap.writeObject(java.io.ObjectOutputStream) exclude
 java7.util7.TreeSet.ceiling(java.lang.Object) ignore8
 java7.util7.TreeSet.contains(java.lang.Object) ignore8
