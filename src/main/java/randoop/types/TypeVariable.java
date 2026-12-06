@@ -90,8 +90,8 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * The type variables that {@link #forType(java.lang.reflect.Type)} is creating, which are not yet
-   * in {@link #declaredTypeVariables}. The bounds of some of them are not yet computed. They are put
-   * in {@link #declaredTypeVariables} when the outermost call finishes.
+   * in {@link #declaredTypeVariables}. The bounds of some of them are not yet computed. They are
+   * put in {@link #declaredTypeVariables} when the outermost call finishes.
    */
   private static final Map<java.lang.reflect.TypeVariable<?>, TypeVariable>
       typeVariablesInConstruction = new HashMap<>();
@@ -145,7 +145,8 @@ public abstract class TypeVariable extends ParameterType {
     }
     // Computing the bound can call this method for the same type variable, through an eager bound
     // that is an instantiation of the class that declares it, as in `class Node<T extends
-    // Node<?>>`:  converting `Node<?>` creates the GenericClassType for Node, which needs T.  Such a
+    // Node<?>>`:  converting `Node<?>` creates the GenericClassType for Node, which needs T.  Such
+    // a
     // call returns the type variable whose bound is being computed.  Likewise, a call for a type
     // variable whose construction finished within the outermost construction returns it.
     result = typeVariablesInConstruction.get(v);
