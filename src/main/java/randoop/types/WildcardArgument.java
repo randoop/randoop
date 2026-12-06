@@ -109,16 +109,8 @@ public class WildcardArgument extends TypeArgument {
       }
       // WildcardType.contains converts lazy bounds.
       return argumentType.contains(otherWildcard);
-    }
-    ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
-    ReferenceType boundType = ReferenceBound.asReferenceType(argumentType.getTypeBound());
-    if (boundType == null) {
-      return false;
-    }
-    if (argumentType.hasUpperBound()) {
-      return boundType.isObject() || otherType.isSubtypeOfOrEqualTo(boundType);
     } else {
-      return boundType.isSubtypeOfOrEqualTo(otherType);
+      return argumentType.containsType(((ReferenceArgument) argument).getReferenceType());
     }
   }
 
