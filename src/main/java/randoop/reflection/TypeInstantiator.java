@@ -248,8 +248,7 @@ public class TypeInstantiator {
         // Instantiate them as in the goal type, as for a constructor, so that the declaring type
         // is not generic.  Otherwise, instantiate(TypedClassOperation) would fail to instantiate
         // the declaring type.
-        Substitution classSubstitution =
-            goalInstantiatedType.getTypeSubstitutionWithEnclosingTypes();
+        Substitution classSubstitution = goalInstantiatedType.getTypeSubstitution();
         // The substitutions can conflict, as when they map a type variable to copies of a type
         // variable with different bounds; then extend would throw an exception.
         substitution =
@@ -304,7 +303,7 @@ public class TypeInstantiator {
     if (pattern instanceof GenericClassType) {
       // A generic class type, such as Box<T> or Outer<T>.Holder<U>.  The substitution binds the
       // type parameters of the enclosing classes, such as T, as well.
-      substitution = instance.getTypeSubstitutionWithEnclosingTypes();
+      substitution = instance.getTypeSubstitution();
     } else if (instance.isInstantiationOf(pattern)) {
       substitution = instance.getInstantiatingSubstitution(pattern);
     } else {
@@ -348,7 +347,7 @@ public class TypeInstantiator {
   }
 
   /**
-   * Computes the result of {@link #orderedTypeParameterIndex(Class)}.
+   * Returns the result of {@link #orderedTypeParameterIndex(Class)}, without memoization.
    *
    * @param c a class
    * @return the index of the ordered type parameter of {@code c}, or -1
@@ -443,7 +442,7 @@ public class TypeInstantiator {
   }
 
   /**
-   * Computes the result of {@link #inheritedOrderedTypeParameterIndex}.
+   * Returns the result of {@link #inheritedOrderedTypeParameterIndex}, without memoization.
    *
    * @param c a class
    * @return the index of the type parameter of {@code c} that a superclass or a method {@code
@@ -710,6 +709,11 @@ public class TypeInstantiator {
    * orders {@code T} either explicitly with a comparator, or by requiring that {@code T implements
    * Comparable<T>}.
    *
+   * <p>If no type {@code T} is comparable or has an ordering argument, then this instantiates the
+   * declaring type as for any other generic class. Such an instantiation can still be useful: the
+   * constructor might receive a comparator that is null or that some later input supplies, and
+   * methods such as {@code size()} do not compare values.
+   *
    * @param operation a constructor to be instantiated
    * @param orderedIndex the index of the ordered type parameter {@code T}; see {@link
    *     #orderedTypeParameterIndex(TypedClassOperation)}
@@ -784,6 +788,9 @@ public class TypeInstantiator {
         }
       }
     }
+    if (substitution == null) {
+      substitution = instantiateClass(declaringType);
+    }
     return substitution;
   }
 
@@ -811,8 +818,8 @@ public class TypeInstantiator {
    * them, {@code T}, in order, or null if none is found. The substitution satisfies the bounds of
    * the type parameters. This is a helper for {@link #instantiateOrderedType}.
    *
-   * @param useOrderingType if true, choose {@code T} from an input type that instantiates {@code
-   *     orderingFormal}; if false, choose a type {@code T} that is comparable
+   * @param useOrderingType true if this chooses {@code T} from an input type that instantiates
+   *     {@code orderingFormal}; false if it chooses a type {@code T} that is comparable
    * @param orderingFormal a formal parameter type of the constructor that orders {@code T}, such as
    *     {@code Comparator<? super T>}; non-null if {@code useOrderingType} is true
    * @param orderingIndex the index of the type argument of {@code orderingFormal} that it orders
@@ -930,7 +937,7 @@ public class TypeInstantiator {
   }
 
   /**
-   * Select a substitution for an ordered type parameter, from a randomly chosen input type that
+   * Returns a substitution for an ordered type parameter, from a randomly chosen input type that
    * instantiates the generic class of a formal parameter type that orders it. The substitution also
    * binds each other class type parameter that is a type argument of the formal parameter type, so
    * that the chosen input type can be passed for it. For example, for a constructor {@code
@@ -1713,11 +1720,11 @@ public class TypeInstantiator {
             // all again, so that case does not set choseAmongSeveral.
             choseAmongSeveral |= matches.size() > 1;
             // selectSubstitution matched the selected type against origParamType with
-            // `substitution`
-            // applied, so the result is consistent with the type variables that earlier parameters
-            // instantiated, as for an enclosing type:  for parameters List<U> and Outer<U>.Inner,
-            // once U is String, it does not select Outer<Integer>.Inner.  For an input type with a
-            // wildcard, it uses the match that wildcardInputTypesMatching supplied.
+            // `substitution` applied, so the result is consistent with the type variables that
+            // earlier parameters instantiated, as for an enclosing type:  for parameters List<U>
+            // and Outer<U>.Inner, once U is String, it does not select Outer<Integer>.Inner.  For
+            // an input type with a wildcard, it uses the match that wildcardInputTypesMatching
+            // supplied.
             substitution = extended;
           } else {
             ReferenceType deferredParamType = (ReferenceType) paramType;

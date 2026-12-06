@@ -307,24 +307,6 @@ public class InstantiatedType extends ParameterizedType {
     return getTypeArgumentSubstitution();
   }
 
-  /**
-   * Like {@link #getTypeSubstitution()}, but also maps the type parameters of the classes that
-   * enclose the class of this type to the type arguments of the enclosing types of this type. For
-   * example, for {@code Outer<String>.Holder<Integer>}, maps the type parameter of {@code Outer} to
-   * {@code String} and the type parameter of {@code Holder} to {@code Integer}. Applying the result
-   * to the generic class type of this type yields this type.
-   *
-   * @return the type substitution for the type parameters of the class of this type and of its
-   *     enclosing classes, or null if any type argument of this type is a wildcard
-   */
-  public @Nullable Substitution getTypeSubstitutionWithEnclosingTypes() {
-    Substitution substitution = getTypeSubstitution();
-    if (substitution == null) {
-      return null;
-    }
-    return getEnclosingTypeSubstitution().extend(substitution);
-  }
-
   @Override
   public boolean hasWildcard() {
     for (TypeArgument argument : argumentList) {

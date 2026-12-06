@@ -1007,6 +1007,26 @@ public class OrderedTypeInstantiationTest {
     }
   }
 
+  /**
+   * If no type that satisfies the bound of the ordered type parameter is comparable or has an
+   * ordering argument, the instantiation chooses a type as for any other generic class. Here, the
+   * only {@code Runnable} input type is {@code Thread}, which is not comparable, and no input type
+   * is a comparator.
+   */
+  @Test
+  public void testNoOrderedChoice() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(
+            RunnableTreeSet.class.getConstructor(java.util.Comparator.class));
+    List<List<Type>> instantiations =
+        instantiatedTypeArguments(constructor, typesFor(String.class, Thread.class));
+    assertEquals(TRIALS, instantiations.size());
+    ReferenceType runnableType = ReferenceType.forClass(Runnable.class);
+    for (List<Type> typeArguments : instantiations) {
+      assertTrue(typeArguments.toString(), typeArguments.get(0).isSubtypeOfOrEqualTo(runnableType));
+    }
+  }
+
   /** If a comparable choice cannot be completed, the instantiation tries other comparable types. */
   @Test
   public void testRetryComparableCandidates() throws NoSuchMethodException {

@@ -1710,15 +1710,15 @@ public class InstantiationTest {
   }
 
   /**
-   * Applying the substitution from {@link InstantiatedType#getTypeSubstitutionWithEnclosingTypes()}
-   * to the generic class type yields the instantiated type, including its enclosing type.
+   * Applying the substitution from {@link InstantiatedType#getTypeSubstitution()} to the generic
+   * class type yields the instantiated type, including its enclosing type.
    */
   @Test
   public void testTypeSubstitutionWithEnclosingTypes() {
     ReferenceType integerType = (ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive();
     InstantiatedType stringInteger =
         (InstantiatedType) holderType(JavaTypes.STRING_TYPE, integerType);
-    Substitution substitution = stringInteger.getTypeSubstitutionWithEnclosingTypes();
+    Substitution substitution = stringInteger.getTypeSubstitution();
     assertNotNull(substitution);
     ClassOrInterfaceType genericHolder = ClassOrInterfaceType.forClass(Outer.Holder.class);
     assertEquals(stringInteger, genericHolder.substitute(substitution));

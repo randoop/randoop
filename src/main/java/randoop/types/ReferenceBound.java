@@ -166,9 +166,8 @@ public abstract class ReferenceBound extends ParameterBound {
    * Returns the type of the given bound, with the given substitution applied, if it is a {@link
    * ReferenceBound}. If it is a {@link LazyParameterBound}, returns its type with the given
    * substitution applied, in which a type variable that the substitution does not instantiate
-   * stands for an unknown type; a lazy bound that the substitution does not change is converted
-   * with {@link LazyParameterBound#toReferenceBound()}. Otherwise, or if the {@link
-   * LazyParameterBound} cannot be converted to a {@link ReferenceBound}, returns null.
+   * stands for an unknown type. Otherwise, or if the {@link LazyParameterBound} cannot be
+   * converted to a {@link ReferenceBound}, returns null.
    *
    * @param bound a bound
    * @param substitution a type substitution
@@ -186,8 +185,9 @@ public abstract class ReferenceBound extends ParameterBound {
       }
       ParameterBound converted = lazyBound.substituteWithUnknowns(substitution);
       if (converted == null) {
-        // The substitution does not change the bound.  Apply the substitution to the converted
-        // bound, as for an eager bound.
+        // substituteWithUnknowns returns null only for a kind of type that it does not handle,
+        // and then it also fails an assertion.  This is a safeguard for when assertions are
+        // disabled:  apply the substitution to the converted bound, as for an eager bound.
         return referenceBound.getBoundType().substitute(substitution);
       }
       return converted instanceof ReferenceBound
