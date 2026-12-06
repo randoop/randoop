@@ -123,8 +123,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * instantiates; so code that converts bounds, such as {@link ParameterBound#forType}, examines
    * owner types. If the owner type is the generic form of its class, as for {@code Inner} written
    * within {@code Outer<T>}, then the result is the type that {@link #forClass(Class)} returns,
-   * whose enclosing type is the generic class. If the class is not an inner class, then the result
-   * is also the type that {@link #forClass(Class)} returns.
+   * whose enclosing type is the generic class. The owner type is the generic form of its class only
+   * if each owner type in the chain, such as {@code A<U>} in {@code A<U>.B.C}, is the generic form
+   * of its class. If the class is not an inner class, then the result is also the type that {@link
+   * #forClass(Class)} returns.
    *
    * @param memberClass a non-generic member class
    * @param ownerType the reflected owner type of the member class, or null
@@ -495,8 +497,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         }
       } else if (!matchingEnclosingType.equals(enclosingGoalType)) {
         // An enclosing type with no type variables binds none, so it must match exactly, as
-        // isInstantiationOf requires.  For example, Outer<Integer>.Inner<String> does not
-        // instantiate Outer<String>.Inner<U>, nor Outer<? extends Number>.Inner<U>, even though
+        // isInstantiationOf requires.  For example, Outer<Integer>.Inner2<Long> does not
+        // instantiate Outer<String>.Inner2<U>, nor Outer<? extends Number>.Inner2<U>, even though
         // Outer<Integer> is a subtype of Outer<? extends Number>.
         return null;
       }
