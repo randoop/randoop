@@ -81,6 +81,21 @@ public class InstantiatedTypeTest {
       class Leaf {}
     }
 
+    /**
+     * A generic member class whose superclass is a non-generic member class.
+     *
+     * @param <C> the type parameter
+     */
+    class ChildOfA<C> extends A {}
+
+    /**
+     * A generic member class whose superclass is a raw generic member class.
+     *
+     * @param <R> the type parameter
+     */
+    @SuppressWarnings("rawtypes") // tests a raw superclass
+    class RawInnerChild<R> extends Inner {}
+
     /** A field whose type is {@code Outer<T>.Inner<Integer>}. */
     @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
     private Inner<Integer> innerOfInteger;
@@ -99,9 +114,9 @@ public class InstantiatedTypeTest {
 
   /**
    * The superclass of {@code Outer<?>.ArrayParentInner<String>} can be computed, although the
-   * wildcard cannot be substituted for {@code T} in {@code ArrayParent<T[]>}: the type argument of
-   * the superclass is projected upward, giving {@code ArrayParent<? extends Object[]>}. The
-   * superclass of {@code Outer<String>.ArrayParentInner<Integer>} is {@code ArrayParent<String[]>}.
+   * wildcard cannot be substituted for {@code T} in {@code ArrayParent<T[]>}: it is the upward
+   * projection {@code ArrayParent<? extends Object[]>}. The superclass of {@code
+   * Outer<String>.ArrayParentInner<Integer>} is {@code ArrayParent<String[]>}.
    */
   @Test
   public void superclassOfWildcardOwnerWithArrayTest() throws NoSuchFieldException {
@@ -110,11 +125,12 @@ public class InstantiatedTypeTest {
     assertTrue(wildcardSuperclass.runtimeClassIs(ArrayParent.class));
     TypeArgument superclassArgument = wildcardSuperclass.getTypeArguments().get(0);
     assertTrue(superclassArgument.isWildcard());
-    WildcardArgument wildcard = (WildcardArgument) superclassArgument;
+    WildcardType wildcard = ((WildcardArgument) superclassArgument).getWildcardType();
     assertTrue(wildcard.hasUpperBound());
     assertEquals(
         ArrayType.ofComponentType(JavaTypes.OBJECT_TYPE),
-        ((ReferenceBound) wildcard.getTypeBound()).getBoundType());
+        ReferenceBound.asReferenceType(wildcard.getTypeBound()));
+    assertTrue(wildcardOwner.isSubtypeOfOrEqualTo(wildcardSuperclass));
 
     GenericClassType inner =
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.ArrayParentInner.class);
@@ -164,13 +180,11 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a reflected member type, with an owner that has a wildcard. */
-  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  @SuppressWarnings("UnusedVariable")
   private Outer<?>.Inner<Integer> reflectedWildcardOwner;
 
   @Test
   public void captureConversionOfWildcardOwnerTest() throws NoSuchFieldException {
-    // Sets the enclosing type of the cached generic class.
-    ClassOrInterfaceType.forClass(Outer.Inner.class);
     ClassOrInterfaceType reflected =
         ClassOrInterfaceType.forType(
             InstantiatedTypeTest.class.getDeclaredField("reflectedWildcardOwner").getGenericType());
@@ -183,7 +197,7 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a reflected member type of a different member class. */
-  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  @SuppressWarnings("UnusedVariable")
   private Outer<String>.Other<Integer> reflectedOther;
 
   @Test
@@ -215,7 +229,7 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a reflected member type, with an owner that has no type parameters. */
-  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  @SuppressWarnings("UnusedVariable")
   private Outer<String>.Middle.Deep<Integer> reflectedDeep;
 
   @Test
@@ -398,6 +412,34 @@ public class InstantiatedTypeTest {
     assertEquals(fromReflection.hashCode(), fromInstantiation.hashCode());
   }
 
+  /** A field whose type is a member type, with an owner that has a bounded wildcard. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<? extends Number>.Inner<String> numberWildcardOwnerInner;
+
+  /** A field whose type is a member type, with an owner that has an unbounded wildcard. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<?>.Inner<String> wildcardOwnerInner;
+
+  /**
+   * {@code Outer<T>.Inner<String>}, where {@code T} is the unbounded type parameter of {@code
+   * Outer}, is a subtype of {@code Outer<?>.Inner<String>} but not of {@code Outer<? extends
+   * Number>.Inner<String>}, whether it is created by reflection or by instantiation.
+   */
+  @Test
+  public void genericFormOwnerSubtypeOfWildcardOwnerTest() throws NoSuchFieldException {
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable t = inner.getTypeParameters().get(0);
+    InstantiatedType fromInstantiation = inner.instantiate(t, JavaTypes.STRING_TYPE);
+    Type fromReflection =
+        Type.forType(Outer.class.getDeclaredField("innerOfString").getGenericType());
+    ClassOrInterfaceType numberWildcardOwner = ownFieldType("numberWildcardOwnerInner");
+    ClassOrInterfaceType wildcardOwner = ownFieldType("wildcardOwnerInner");
+    assertFalse(fromInstantiation.isSubtypeOfOrEqualTo(numberWildcardOwner));
+    assertTrue(fromInstantiation.isSubtypeOfOrEqualTo(wildcardOwner));
+    assertFalse(fromReflection.isSubtypeOfOrEqualTo(numberWildcardOwner));
+    assertTrue(fromReflection.isSubtypeOfOrEqualTo(wildcardOwner));
+  }
+
   @Test
   public void getInstantiatingSubstitutionConflictingArgumentsTest() throws NoSuchMethodException {
     ReferenceType goalType =
@@ -514,7 +556,7 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a reflected member type. */
-  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<String>.Inner<Integer> reflectedInner;
 
   @Test
@@ -1085,5 +1127,127 @@ public class InstantiatedTypeTest {
 
     assertFalse(extendsString.isInstantiationOf(superT));
     assertNull(extendsString.getInstantiatingSubstitution(superT));
+  }
+
+  /**
+   * An instantiated type whose superclass is a non-generic member class, such as {@code
+   * Outer<String>.A}, instantiates a goal type that is that member class with a generic enclosing
+   * type, such as {@code Outer<T>.A}.
+   */
+  @Test
+  public void getInstantiatingSubstitutionNonGenericMemberSuperclassTest() {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType childOfA =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.ChildOfA.class);
+    // Outer<String>.ChildOfA<Integer>, whose superclass is Outer<String>.A
+    InstantiatedType receiver = childOfA.instantiate(JavaTypes.STRING_TYPE, integerType);
+    // Outer<T>.A
+    ClassOrInterfaceType a = ClassOrInterfaceType.forClass(Outer.A.class);
+    assertTrue(a instanceof NonParameterizedType);
+    TypeVariable outerParameter =
+        ((GenericClassType) ClassOrInterfaceType.forClass(Outer.class)).getTypeParameters().get(0);
+    Substitution substitution = receiver.getInstantiatingSubstitution(a);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+
+    // Outer<Long>.A
+    ClassOrInterfaceType aOfLong =
+        a.substitute(new Substitution(outerParameter, ReferenceType.forClass(Long.class)));
+    assertNull(receiver.getInstantiatingSubstitution(aOfLong));
+  }
+
+  /**
+   * A type whose superclass is raw, such as raw {@code Inner}, does not instantiate a goal type
+   * that has type arguments, such as {@code Outer<T>.Inner<Integer>}.
+   */
+  @Test
+  public void getInstantiatingSubstitutionRawMemberSuperclassTest() {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType rawInnerChild =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.RawInnerChild.class);
+    // Outer<String>.RawInnerChild<Integer>, whose superclass is raw Inner
+    InstantiatedType receiver = rawInnerChild.instantiate(JavaTypes.STRING_TYPE, integerType);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    // Outer<T>.Inner<Integer>
+    InstantiatedType goal =
+        inner.substitute(new Substitution(inner.getTypeParameters().get(1), integerType));
+    assertNull(receiver.getInstantiatingSubstitution(goal));
+  }
+
+  /**
+   * An owner type in declaration form, such as {@code Outer<T>}, is the same whether it is
+   * represented by the generic class, as from reflection, or by an instantiated type, as from a
+   * substitution. An owner that has a copy of {@code T} with another bound differs.
+   */
+  @Test
+  public void areIdenticalDeclarationFormOwnersTest() throws NoSuchFieldException {
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable t = inner.getTypeParameters().get(0);
+    // Outer<T>.Inner<String>, whose enclosing type is the GenericClassType for Outer.
+    ReferenceType fromReflection =
+        (ReferenceType)
+            Type.forType(Outer.class.getDeclaredField("innerOfString").getGenericType());
+    // Outer<T>.Inner<String>, whose enclosing type is an InstantiatedType.
+    InstantiatedType fromInstantiation = inner.instantiate(t, JavaTypes.STRING_TYPE);
+    assertTrue(TypeVariable.areIdentical(fromReflection, fromInstantiation));
+    assertTrue(TypeVariable.areIdentical(fromInstantiation, fromReflection));
+
+    TypeVariable boundedCopy =
+        t.createCopyWithBounds(
+            t.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.STRING_TYPE));
+    InstantiatedType withBoundedCopy = inner.instantiate(boundedCopy, JavaTypes.STRING_TYPE);
+    assertFalse(TypeVariable.areIdentical(fromReflection, withBoundedCopy));
+    assertFalse(TypeVariable.areIdentical(withBoundedCopy, fromReflection));
+  }
+
+  /**
+   * A type variable that occurs in both the enclosing type and a type argument must be instantiated
+   * by the same type in both.
+   */
+  @Test
+  public void isInstantiationOfRequiresConsistentEnclosingTypeTest() {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    List<TypeVariable> innerParameters = inner.getTypeParameters();
+    TypeVariable outerParameter = innerParameters.get(0);
+    // Outer<T>.Inner<T>
+    InstantiatedType sameArguments =
+        inner.substitute(new Substitution(innerParameters.get(1), outerParameter));
+
+    InstantiatedType stringInteger = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
+    InstantiatedType stringString = inner.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    assertFalse(stringInteger.isInstantiationOf(sameArguments));
+    assertNull(stringInteger.getInstantiatingSubstitution(sameArguments));
+    assertTrue(stringString.isInstantiationOf(sameArguments));
+  }
+
+  /**
+   * A type argument contains the same type, even if the enclosing types are represented
+   * differently, but not a type with a different enclosing type.
+   */
+  @Test
+  public void referenceArgumentContainsEquivalentEnclosingTypeTest() throws NoSuchFieldException {
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable t = inner.getTypeParameters().get(0);
+    // Outer<T>.Inner<String>, whose enclosing type is the GenericClassType for Outer.
+    java.lang.reflect.Type reflectionType =
+        Outer.class.getDeclaredField("innerOfString").getGenericType();
+    ReferenceType fromReflection = (ReferenceType) Type.forType(reflectionType);
+    // Outer<T>.Inner<String>, whose enclosing type is an InstantiatedType.
+    InstantiatedType fromInstantiation = inner.instantiate(t, JavaTypes.STRING_TYPE);
+    TypeArgument reflectionArgument = TypeArgument.forType(fromReflection);
+    TypeArgument instantiationArgument = TypeArgument.forType(fromInstantiation);
+    assertTrue(reflectionArgument.contains(instantiationArgument));
+    assertTrue(instantiationArgument.contains(reflectionArgument));
+
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    TypeArgument stringOuter =
+        TypeArgument.forType(inner.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE));
+    TypeArgument integerOuter =
+        TypeArgument.forType(inner.instantiate(integerType, JavaTypes.STRING_TYPE));
+    assertTrue(stringOuter.contains(stringOuter));
+    assertFalse(stringOuter.contains(integerOuter));
+    assertFalse(integerOuter.contains(stringOuter));
+    assertFalse(stringOuter.contains(instantiationArgument));
   }
 }

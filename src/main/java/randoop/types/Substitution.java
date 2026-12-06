@@ -1,9 +1,12 @@
 package randoop.types;
 
+import java.lang.reflect.GenericDeclaration;
 import java.lang.reflect.Type;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,10 +37,17 @@ public class Substitution {
   private final Map<Type, ReferenceType> rawMap;
 
   /**
-   * The keys of {@link #map} that it maps to themselves: that is, to the object that is the key,
-   * not to a copy of it with other bounds. Used by {@link #mapsToItself}.
+   * The type variables that occur in a type that this substitution maps a different type variable
+   * to; null if not yet computed, or if a replacement contains a capture variable, whose bounds can
+   * change. Use {@link #getReplacementVariables()} instead of reading this field.
    */
-  private final Set<TypeVariable> selfMappedKeys;
+  private @Nullable Set<TypeVariable> replacementVariables = null;
+
+  /**
+   * The declarations of the type parameters that this substitution maps to a different type; null
+   * if not yet computed. Use {@link #getInstantiatedDeclarations()} instead of reading this field.
+   */
+  private @Nullable Set<GenericDeclaration> instantiatedDeclarations = null;
 
   /** The substitution that maps no type variables. */
   public static final Substitution EMPTY = new Substitution();
@@ -51,7 +61,6 @@ public class Substitution {
   public Substitution() {
     map = new LinkedHashMap<>();
     rawMap = new LinkedHashMap<>();
-    selfMappedKeys = new HashSet<>();
   }
 
   /**
@@ -65,7 +74,6 @@ public class Substitution {
   public Substitution(Substitution substitution) {
     map = new LinkedHashMap<>(substitution.map);
     rawMap = new LinkedHashMap<>(substitution.rawMap);
-    selfMappedKeys = new HashSet<>(substitution.selfMappedKeys);
   }
 
   /**
@@ -144,20 +152,20 @@ public class Substitution {
    * Two substitutions are consistent if their type variables are disjoint or, if they both map the
    * same type variable, they map it to the same type. Types that are equal but contain copies of a
    * type variable with different bounds are not the same; see {@link
-   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}. Nor are a mapping of a type variable
-   * to itself and a mapping of a copy of it, with other bounds, to it: the former leaves the copy
-   * unchanged, and the latter replaces it. This is the test for whether this substitution can be
-   * extended by the other substitution using {@link #extend(Substitution)}.
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}. Also, if one substitution maps the
+   * type variable to itself, so must the other: a substitution that maps a type variable to itself
+   * keeps a copy of the type variable with other bounds, but a substitution that maps a copy of the
+   * type variable to the type variable replaces that copy (see {@link
+   * #mapsToItself(TypeVariable)}). This is the test for whether this substitution can be extended
+   * by the other substitution using {@link #extend(Substitution)}.
    *
    * @param substitution the other substitution to check for consistency with this substitution
    * @return true if the substitutions are consistent, false otherwise
    */
   public boolean isConsistentWith(Substitution substitution) {
     for (Map.Entry<TypeVariable, ReferenceType> entry : substitution.map.entrySet()) {
-      ReferenceType value = this.get(entry.getKey());
-      if (value != null
-          && (!TypeVariable.areIdentical(value, entry.getValue())
-              || selfMappingDiffers(entry.getKey(), entry.getValue()))) {
+      Map.Entry<TypeVariable, ReferenceType> thisEntry = getEntry(entry.getKey());
+      if (thisEntry != null && !areSameEntries(thisEntry, entry)) {
         return false;
       }
     }
@@ -193,7 +201,7 @@ public class Substitution {
   /**
    * Creates a new substitution that contains the mappings of this substitution, extended by the
    * given mappings. If this and the additional mappings contain the same type variable, both must
-   * map it to the same type.
+   * map it to the same type; see {@link #isConsistentWith(Substitution)}.
    *
    * @param parameters the type parameters
    * @param arguments the type arguments
@@ -205,9 +213,9 @@ public class Substitution {
 
   /**
    * Creates a new substitution that contains the entries of two substitutions. If both
-   * substitutions contain the same type variable, they must map to the same type. Types that are
-   * equal but contain copies of a type variable with different bounds are not the same; see {@link
-   * #isConsistentWith(Substitution)}.
+   * substitutions contain the same type variable, they must map to the same type, and either both
+   * or neither must map it to itself. Types that are equal but contain copies of a type variable
+   * with different bounds are not the same; see {@link #isConsistentWith(Substitution)}.
    *
    * @param other the substitution to add to this substitution
    * @return a new substitution that is this substitution extended by the given substitution
@@ -215,18 +223,15 @@ public class Substitution {
   public Substitution extend(Substitution other) {
     Substitution result = new Substitution(this);
     for (Map.Entry<TypeVariable, ReferenceType> entry : other.map.entrySet()) {
-      TypeVariable key = entry.getKey();
-      if (this.get(key) != null && selfMappingDiffers(key, entry.getValue())) {
+      Map.Entry<TypeVariable, ReferenceType> existing = result.getEntry(entry.getKey());
+      if (existing == null) {
+        result.map.put(entry.getKey(), entry.getValue());
+      } else if (!areSameEntries(existing, entry)) {
         throw new IllegalArgumentException(
             String.format(
-                "Substitutions map %s differently: one maps it to itself, the other to %s",
-                key, entry.getValue()));
+                "Substitutions map %s to distinct types %s and %s",
+                entry.getKey(), existing.getValue(), entry.getValue()));
       }
-      // The merge keeps an existing entry of this substitution, including its key.
-      if (!result.map.containsKey(key) && other.selfMappedKeys.contains(key)) {
-        result.selfMappedKeys.add(key);
-      }
-      result.map.merge(key, entry.getValue(), requireSameEntry);
     }
     for (Map.Entry<Type, ReferenceType> entry : other.rawMap.entrySet()) {
       result.rawMap.merge(entry.getKey(), entry.getValue(), requireSameEntry);
@@ -243,22 +248,424 @@ public class Substitution {
    * @return true if this substitution maps {@code variable} to itself
    */
   boolean mapsToItself(TypeVariable variable) {
-    return selfMappedKeys.contains(variable);
+    TypeVariable key = getKey(variable);
+    return key != null && isIdentityEntry(key, map.get(key));
   }
 
   /**
-   * Returns true if exactly one of this substitution's entry for the given type variable and the
-   * given entry maps the type variable to itself, as determined by {@link #mapsToItself}. For
-   * example, for a copy {@code Xcopy} of {@code X} with other bounds, {@code X -> X} leaves {@code
-   * Xcopy} unchanged, but {@code Xcopy -> X} replaces {@code Xcopy} by {@code X}, even though the
-   * two entries have the same value.
+   * Returns true if this substitution maps each type variable to itself, as determined by {@link
+   * #mapsToItself}. Then applying this substitution changes no type. A mapping of a type variable
+   * to a copy of it with other bounds is not such a mapping, because it changes the bounds.
    *
-   * @param key a type variable that this substitution maps
-   * @param value the type that another substitution maps {@code key} to
-   * @return true if exactly one of the entries maps {@code key} to itself
+   * @return true if this substitution maps each of its type variables to itself
    */
-  private boolean selfMappingDiffers(TypeVariable key, ReferenceType value) {
-    return mapsToItself(key) != randoop.types.Type.sameType(key, value);
+  boolean mapsEveryVariableToItself() {
+    for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
+      if (!isIdentityEntry(entry.getKey(), entry.getValue())) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns the key of this substitution that is equal to the given type variable. The key can be a
+   * copy of the type variable, with other bounds.
+   *
+   * @param variable a type variable
+   * @return the key that is equal to {@code variable}, or null if this substitution does not map
+   *     {@code variable}
+   */
+  private @Nullable TypeVariable getKey(TypeVariable variable) {
+    if (!map.containsKey(variable)) {
+      return null;
+    }
+    for (TypeVariable key : map.keySet()) {
+      if (key.equals(variable)) {
+        return key;
+      }
+    }
+    throw new Error("unreachable");
+  }
+
+  /**
+   * Returns the entry of this substitution for the given type variable, or a copy of it. The key of
+   * the entry can be a copy of the type variable with other bounds.
+   *
+   * @param variable a type variable
+   * @return the entry for {@code variable}, or null if this substitution does not map it
+   */
+  private Map.@Nullable Entry<TypeVariable, ReferenceType> getEntry(TypeVariable variable) {
+    if (!map.containsKey(variable)) {
+      return null;
+    }
+    for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
+      if (entry.getKey().equals(variable)) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns true if the given entry maps a type variable to itself: that is, to the object that is
+   * the key. An entry that maps a type variable to a distinct copy of it, with other bounds,
+   * replaces the type variable.
+   *
+   * @param key the key of an entry
+   * @param value the value of the entry
+   * @return true if the entry maps {@code key} to itself
+   */
+  private static boolean isIdentityEntry(TypeVariable key, @Nullable ReferenceType value) {
+    return randoop.types.Type.sameType(key, value);
+  }
+
+  /**
+   * Returns true if the given entries, whose keys are copies of the same type variable, have the
+   * same effect: they map it to the same type, and either both or neither map it to itself.
+   *
+   * @param entry1 an entry of a substitution
+   * @param entry2 an entry of a substitution, whose key equals that of {@code entry1}
+   * @return true if the entries have the same effect
+   */
+  private static boolean areSameEntries(
+      Map.Entry<TypeVariable, ReferenceType> entry1,
+      Map.Entry<TypeVariable, ReferenceType> entry2) {
+    return isIdentityEntry(entry1.getKey(), entry1.getValue())
+            == isIdentityEntry(entry2.getKey(), entry2.getValue())
+        && TypeVariable.areIdentical(entry1.getValue(), entry2.getValue());
+  }
+
+  /**
+   * Returns a copy of this substitution in which the given type variable maps to the given type,
+   * whether or not this substitution maps the type variable.
+   *
+   * @param parameter the type variable
+   * @param argument the type that {@code parameter} maps to
+   * @return a copy of this substitution that maps {@code parameter} to {@code argument}
+   */
+  Substitution replace(TypeVariable parameter, ReferenceType argument) {
+    boolean oldIsReplacement = get(parameter) != null && !mapsToItself(parameter);
+    Substitution result = new Substitution(this);
+    result.put(parameter, argument);
+    // Update the caches instead of recomputing them, if this substitution did not replace the
+    // type variable by a different type (or by a distinct copy of it), and the result does.
+    if (!oldIsReplacement && !isIdentityEntry(parameter, argument)) {
+      Set<TypeVariable> oldReplacementVariables = replacementVariables;
+      if (oldReplacementVariables != null) {
+        // As in getReplacementVariables, the cache is not kept for a replacement that contains a
+        // capture variable, whose bounds can change.  addVariables checks for one as it finds the
+        // type variables of `argument`, before a set can drop a capture variable that is equal to
+        // a copy of it.
+        Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
+        if (addVariables(argument, newReplacementVariables)) {
+          result.replacementVariables = newReplacementVariables;
+        }
+      }
+      Set<GenericDeclaration> oldInstantiatedDeclarations = instantiatedDeclarations;
+      if (oldInstantiatedDeclarations != null) {
+        Set<GenericDeclaration> newInstantiatedDeclarations =
+            new HashSet<>(oldInstantiatedDeclarations);
+        GenericDeclaration declaration = getDeclaration(parameter);
+        if (declaration != null) {
+          newInstantiatedDeclarations.add(declaration);
+        }
+        result.instantiatedDeclarations = newInstantiatedDeclarations;
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns a substitution that extends this one by mapping to itself each of the given type
+   * variables that this one does not map. Returns this substitution if it maps all of them.
+   *
+   * @param variables type variables
+   * @return a substitution that maps each of {@code variables}
+   */
+  Substitution extendWithIdentity(Collection<TypeVariable> variables) {
+    // A copy of this substitution, made when the first variable is added.
+    Substitution result = null;
+    for (TypeVariable variable : variables) {
+      if ((result == null ? this : result).get(variable) == null) {
+        if (result == null) {
+          result = new Substitution(this);
+        }
+        result.put(variable, variable);
+      }
+    }
+    if (result == null) {
+      return this;
+    }
+    // Mapping a type variable to itself changes neither cache.
+    result.replacementVariables = replacementVariables;
+    result.instantiatedDeclarations = instantiatedDeclarations;
+    return result;
+  }
+
+  /**
+   * Returns true if the given type is a type variable that stands for an unknown type when types
+   * are compared. That is the case if this substitution maps the type variable to itself, as
+   * determined by {@link #mapsToItself(TypeVariable)}, the type variable does not occur in the type
+   * that this substitution maps a different type variable to, and the type variable is a type
+   * parameter of a declaration whose type parameters this substitution instantiates, such as a
+   * sibling of a type parameter that is being instantiated. Every other type variable, such as a
+   * type parameter of an enclosing class or a copy of a type variable with other bounds that this
+   * substitution maps the type variable to, stands for itself.
+   *
+   * @param type a type
+   * @return true if {@code type} stands for an unknown type
+   */
+  boolean isUnknown(ReferenceType type) {
+    if (!(type instanceof TypeVariable)) {
+      return false;
+    }
+    TypeVariable variable = (TypeVariable) type;
+    GenericDeclaration declaration = getDeclaration(variable);
+    // A substitution that maps the type variable to a distinct copy of it, with other bounds, which
+    // is equal to it, replaces the type variable:  the copy stands for itself, and the type
+    // variable does not stand for an unknown type.
+    return declaration != null
+        && mapsToItself(variable)
+        && !getReplacementVariables().contains(variable)
+        && getInstantiatedDeclarations().contains(declaration);
+  }
+
+  /**
+   * Returns true if the given type mentions a type variable that occurs in a type that this
+   * substitution maps a different type variable to. Such a type variable stands for itself, even if
+   * this substitution instantiates no type parameter: for {@code CAP := U}, {@code U} is fixed.
+   *
+   * @param type a type
+   * @return true if {@code type} mentions a type variable that occurs in a replacement
+   */
+  boolean mentionsReplacementVariable(ReferenceType type) {
+    Set<TypeVariable> replacementVariables = getReplacementVariables();
+    if (replacementVariables.isEmpty()) {
+      return false;
+    }
+    for (TypeVariable variable : type.getTypeParameters()) {
+      if (replacementVariables.contains(variable)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns true if the given type variable occurs in a type that this substitution maps a
+   * different type variable to. For example, this is true for {@code W} in {@code {K := W}} and in
+   * {@code {K := List<W>}}. Such a type variable is fixed: it is not chosen when types are
+   * compared. For example, in a substitution that maps {@code K} to {@code T}, {@code String} is
+   * within the bound {@code K} only if {@code String} is a subtype of {@code T}.
+   *
+   * @param variable a type variable
+   * @return true if {@code variable} occurs in a replacement for a different type variable
+   */
+  boolean isReplacementVariable(TypeVariable variable) {
+    return getReplacementVariables().contains(variable);
+  }
+
+  /**
+   * Returns true if this substitution maps some type parameter to a different type. A type
+   * parameter is a type variable declared by a class or method, such as {@code T} in {@code
+   * List<T>}, as opposed to a capture variable.
+   *
+   * @return true if this substitution instantiates some type parameter
+   */
+  boolean instantiatesTypeParameters() {
+    return !getInstantiatedDeclarations().isEmpty();
+  }
+
+  /**
+   * Returns the declaration of the given type variable, if it is a type parameter.
+   *
+   * @param variable a type variable
+   * @return the declaration of {@code variable}, or null if it is not a type parameter
+   */
+  private static @Nullable GenericDeclaration getDeclaration(TypeVariable variable) {
+    return variable instanceof ExplicitTypeVariable
+        ? ((ExplicitTypeVariable) variable).getReflectionTypeVariable().getGenericDeclaration()
+        : null;
+  }
+
+  /**
+   * Returns the type variables that occur in a type that this substitution maps a different type
+   * variable to.
+   *
+   * @return the type variables that occur in a replacement
+   */
+  private Set<TypeVariable> getReplacementVariables() {
+    Set<TypeVariable> result = replacementVariables;
+    if (result == null) {
+      result = new HashSet<>();
+      // CaptureTypeVariable.convert can change the bounds of a capture variable after this
+      // substitution is created, which changes the type variables that occur in a replacement that
+      // contains it.  So the result is not cached in that case.
+      boolean cacheable = true;
+      for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
+        if (!isIdentityEntry(entry.getKey(), entry.getValue())) {
+          // The call comes first, so that it runs for every replacement:  `result` needs all their
+          // variables, even if it is not cached.
+          cacheable = addVariables(entry.getValue(), result) && cacheable;
+        }
+      }
+      if (cacheable) {
+        replacementVariables = result;
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Adds to {@code variables} the type variables that occur in the given type, including those in
+   * the bounds of each type variable that occurs in it. Unlike {@link
+   * ReferenceType#getTypeParameters()}, this visits every occurrence of a type variable. That
+   * method keeps only one of a capture variable and a copy of it with other bounds, because they
+   * are equal, as in {@code Map<Ccopy, C>}; then it can omit the type variables in the bounds of
+   * the other.
+   *
+   * @param type a type
+   * @param variables the set to add the type variables to
+   * @return true if no capture variable occurs in {@code type}
+   */
+  private static boolean addVariables(ReferenceType type, Set<TypeVariable> variables) {
+    return addVariables(type, variables, Collections.newSetFromMap(new IdentityHashMap<>()));
+  }
+
+  /**
+   * Adds to {@code variables} the type variables that occur in the given type; see {@link
+   * #addVariables(ReferenceType, Set)}.
+   *
+   * @param type a type
+   * @param variables the set to add the type variables to
+   * @param visited the types already visited, compared by identity; a type variable can occur in
+   *     its own bounds, and a type can share structure with itself
+   * @return true if no capture variable occurs in {@code type}
+   */
+  private static boolean addVariables(
+      ReferenceType type, Set<TypeVariable> variables, Set<Object> visited) {
+    if (!visited.add(type)) {
+      // The first visit determined the result for this type.
+      return true;
+    }
+    // Each recursive call is the left operand of `&&`, so that the traversal adds every type
+    // variable, even after it finds a capture variable.
+    if (type instanceof ParameterType) {
+      // A type variable or a wildcard.
+      boolean noCapture = true;
+      if (type instanceof TypeVariable) {
+        variables.add((TypeVariable) type);
+        noCapture = !(type instanceof CaptureTypeVariable);
+      }
+      ParameterType parameterType = (ParameterType) type;
+      noCapture = addVariables(parameterType.getLowerTypeBound(), variables, visited) && noCapture;
+      return addVariables(parameterType.getUpperTypeBound(), variables, visited) && noCapture;
+    }
+    if (type instanceof ArrayType) {
+      randoop.types.Type componentType = ((ArrayType) type).getComponentType();
+      return !componentType.isReferenceType()
+          || addVariables((ReferenceType) componentType, variables, visited);
+    }
+    if (type instanceof InstantiatedType || type instanceof NonParameterizedType) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      boolean noCapture = true;
+      for (TypeArgument argument : classType.getTypeArguments()) {
+        if (argument instanceof ReferenceArgument) {
+          noCapture =
+              addVariables(((ReferenceArgument) argument).getReferenceType(), variables, visited)
+                  && noCapture;
+        } else if (argument instanceof WildcardArgument) {
+          noCapture =
+              addVariables(((WildcardArgument) argument).getTypeBound(), variables, visited)
+                  && noCapture;
+        } else {
+          noCapture = addAll(argument.getTypeParameters(), variables) && noCapture;
+        }
+      }
+      if (classType.isMemberClass() && classType.enclosingType != null) {
+        noCapture = addVariables(classType.enclosingType, variables, visited) && noCapture;
+      }
+      return noCapture;
+    }
+    // A generic class or the null type, which contain no capture variable.
+    return addAll(type.getTypeParameters(), variables);
+  }
+
+  /**
+   * Adds to {@code variables} the type variables that occur in the given bound; see {@link
+   * #addVariables(ReferenceType, Set)}.
+   *
+   * @param bound a type bound
+   * @param variables the set to add the type variables to
+   * @param visited the types already visited, compared by identity
+   * @return true if no capture variable occurs in {@code bound}
+   */
+  private static boolean addVariables(
+      ParameterBound bound, Set<TypeVariable> variables, Set<Object> visited) {
+    if (bound instanceof ReferenceBound) {
+      return addVariables(((ReferenceBound) bound).getBoundType(), variables, visited);
+    }
+    if (bound instanceof IntersectionTypeBound) {
+      boolean noCapture = true;
+      for (ParameterBound member : ((IntersectionTypeBound) bound).getBounds()) {
+        noCapture = addVariables(member, variables, visited) && noCapture;
+      }
+      return noCapture;
+    }
+    // A lazy bound, whose type variables are type parameters, not capture variables.
+    return addAll(bound.getTypeParameters(), variables);
+  }
+
+  /**
+   * Adds the given type variables to {@code variables}.
+   *
+   * @param newVariables the type variables to add
+   * @param variables the set to add them to
+   * @return true if no capture variable is among {@code newVariables}
+   */
+  private static boolean addAll(List<TypeVariable> newVariables, Set<TypeVariable> variables) {
+    variables.addAll(newVariables);
+    return !hasCaptureVariable(newVariables);
+  }
+
+  /**
+   * Returns true if one of the given type variables is a capture variable. Unlike {@link
+   * randoop.types.Type#hasCaptureVariable()}, this examines the result of {@code
+   * getTypeParameters()}, which includes a capture variable in the component type of an array type
+   * argument, as in {@code List<CAP[]>}.
+   *
+   * @param variables the type variables that occur in a type, from {@code getTypeParameters()}
+   * @return true if one of {@code variables} is a capture variable
+   */
+  private static boolean hasCaptureVariable(List<TypeVariable> variables) {
+    for (TypeVariable variable : variables) {
+      if (variable instanceof CaptureTypeVariable) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns the declarations of the type parameters that this substitution maps to a different
+   * type.
+   *
+   * @return the declarations of the type parameters that this substitution instantiates
+   */
+  private Set<GenericDeclaration> getInstantiatedDeclarations() {
+    Set<GenericDeclaration> result = instantiatedDeclarations;
+    if (result == null) {
+      result = new HashSet<>();
+      for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
+        GenericDeclaration declaration = getDeclaration(entry.getKey());
+        if (declaration != null && !isIdentityEntry(entry.getKey(), entry.getValue())) {
+          result.add(declaration);
+        }
+      }
+      instantiatedDeclarations = result;
+    }
+    return result;
   }
 
   /**
@@ -275,7 +682,13 @@ public class Substitution {
    */
   @SuppressWarnings("ReferenceEquality") // an equal copy of a type variable can have other bounds
   Substitution withMapping(TypeVariable variable, ReferenceType type) {
-    if (map.get(variable) == type && mapsToItself(variable) == (type == variable)) {
+    // Reuse this substitution only if the stored entry is also an identity entry exactly when the
+    // requested one is.  If this maps U to a distinct copy U', then withMapping(U', U') must make
+    // U' the key, so that the entry maps U' to itself.
+    TypeVariable key = getKey(variable);
+    if (key != null
+        && map.get(variable) == type
+        && isIdentityEntry(key, type) == isIdentityEntry(variable, type)) {
       return this;
     }
     Substitution result = new Substitution(this);
@@ -319,7 +732,9 @@ public class Substitution {
   }
 
   /**
-   * Returns the type variables mapped from by this, as an unmodifiable set.
+   * Returns the type variables mapped from by this. The result is unmodifiable, so that removing a
+   * type variable from it cannot make {@link #map} inconsistent with {@link #rawMap} and the caches
+   * of this substitution.
    *
    * @return the type variables mapped from by this
    */
@@ -340,7 +755,7 @@ public class Substitution {
    * @param typeParameter the type variable
    * @param type the concrete type
    */
-  @RequiresNonNull({"map", "rawMap", "selfMappedKeys"})
+  @RequiresNonNull({"map", "rawMap"})
   private void put(
       @UnknownInitialization Substitution this, TypeVariable typeParameter, ReferenceType type) {
     // Copies of a type variable are equal, so `map.put` alone would keep an existing key that is a
@@ -348,10 +763,8 @@ public class Substitution {
     // entry pair `typeParameter` with `type`, as given.
     map.remove(typeParameter);
     map.put(typeParameter, type);
-    selfMappedKeys.remove(typeParameter);
-    if (randoop.types.Type.sameType(typeParameter, type)) {
-      selfMappedKeys.add(typeParameter);
-    }
+    replacementVariables = null;
+    instantiatedDeclarations = null;
     if (typeParameter instanceof ExplicitTypeVariable) {
       rawMap.put(((ExplicitTypeVariable) typeParameter).getReflectionTypeVariable(), type);
     }
