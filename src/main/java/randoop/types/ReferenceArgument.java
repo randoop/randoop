@@ -119,9 +119,8 @@ public final class ReferenceArgument extends TypeArgument {
 
   @Override
   public boolean hasCaptureVariable() {
-    return referenceType instanceof CaptureTypeVariable
-        || (referenceType.isParameterized()
-            && ((ClassOrInterfaceType) referenceType).hasCaptureVariable());
+    // The reference type can be an array type, as in `ArrayList<CAP[]>`.
+    return referenceType.hasCaptureVariable();
   }
 
   /**

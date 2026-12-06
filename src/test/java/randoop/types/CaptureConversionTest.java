@@ -395,7 +395,7 @@ public class CaptureConversionTest {
     NonParameterizedType memberType = new NonParameterizedType(Outer.Plain.class);
     memberType.enclosingType = wildcardOuter;
 
-    NonParameterizedType substituted = memberType.substitute(new Substitution());
+    NonParameterizedType substituted = memberType.substitute(Substitution.EMPTY);
     NonParameterizedType capturedType = substituted.applyCaptureConversion();
 
     assertNotSame(memberType, capturedType);
@@ -437,6 +437,46 @@ public class CaptureConversionTest {
     assertSame(
         capture, ((ReferenceArgument) capturedType.getTypeArguments().get(1)).getReferenceType());
     assertSame(captureUpperBound, capture.getUpperTypeBound());
+  }
+
+  /**
+   * A generic class with a member class whose type parameter's bound uses the type parameter of
+   * this class.
+   *
+   * @param <T> the type parameter of the outer class
+   */
+  public static class DependentOuter<T> {
+    /**
+     * A generic member class whose type parameter's bound is the type parameter of the enclosing
+     * class.
+     *
+     * @param <U> the type parameter of the member class
+     */
+    public class Inner<U extends T> {}
+  }
+
+  /** A field whose type has wildcard type arguments in both the member and the enclosing type. */
+  public DependentOuter<?>.Inner<?> dependentWildcardField;
+
+  /**
+   * Tests that, in capture conversion, the bound of a member class's capture variable that uses a
+   * type parameter of the enclosing class refers to the enclosing type's capture variable.
+   */
+  @Test
+  public void dependentBoundUsesEnclosingCaptureTest() throws NoSuchFieldException {
+    InstantiatedType memberType =
+        (InstantiatedType)
+            Type.forType(
+                CaptureConversionTest.class.getField("dependentWildcardField").getGenericType());
+    assertTrue(((InstantiatedType) memberType.enclosingType).hasWildcardArgument());
+
+    InstantiatedType capturedType = memberType.applyCaptureConversion();
+    CaptureTypeVariable outerCapture =
+        getCaptureVariable((InstantiatedType) capturedType.enclosingType);
+    CaptureTypeVariable innerCapture = getCaptureVariable(capturedType);
+    assertTrue(
+        innerCapture.getUpperTypeBound().toString(),
+        innerCapture.getUpperTypeBound().getTypeParameters().contains(outerCapture));
   }
 
   /**
