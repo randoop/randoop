@@ -99,6 +99,18 @@ public class WildcardArgument extends TypeArgument {
    *       {@code B}
    *   <li>{@code ? super B} contains {@code R} if {@code B} is a subtype of {@code R}
    * </ul>
+   *
+   * <p>For a wildcard argument, considers the cases:
+   *
+   * <ul>
+   *   <li>{@code ?} contains every wildcard, including {@code ? super S}
+   *   <li>{@code ? extends B} contains {@code ? extends S} if {@code S} is a subtype of {@code B}
+   *   <li>{@code ? super B} contains {@code ? super S} if {@code B} is a subtype of {@code S}
+   * </ul>
+   *
+   * A bound that is a {@link LazyParameterBound}, such as {@code Comparable<T>} for {@code T
+   * extends Comparable<T>}, is converted to the equivalent {@link ReferenceBound} before it is
+   * compared.
    */
   @Override
   public boolean contains(TypeArgument argument) {
@@ -112,6 +124,15 @@ public class WildcardArgument extends TypeArgument {
     } else {
       return argumentType.containsType(((ReferenceArgument) argument).getReferenceType());
     }
+  }
+
+  /**
+   * Returns the wildcard type of this wildcard argument.
+   *
+   * @return the wildcard type of this wildcard argument
+   */
+  /*package*/ WildcardType getWildcardType() {
+    return argumentType;
   }
 
   /**
@@ -190,14 +211,5 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public boolean isVariable() {
     return false;
-  }
-
-  /**
-   * Returns the wildcard type of this argument.
-   *
-   * @return the wildcard type of this argument
-   */
-  /*package*/ WildcardType getWildcardType() {
-    return argumentType;
   }
 }

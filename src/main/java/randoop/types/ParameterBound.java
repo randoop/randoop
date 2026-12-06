@@ -1,7 +1,6 @@
 package randoop.types;
 
 import java.lang.reflect.Modifier;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -159,39 +158,6 @@ public abstract class ParameterBound {
   }
 
   /**
-   * Returns true if the given reflection type, which is a class or a parameterized type, is the
-   * generic form of its class, as determined by {@link ClassOrInterfaceType#isGenericForm()} for
-   * its conversion: its type arguments, and those of its converted owner type, are the type
-   * parameters that the class declares. Examples are {@code Outer<T>} within {@code Outer} and
-   * {@code Outer<T>.Inner}.
-   *
-   * <p>Unlike converting the type and calling {@link ClassOrInterfaceType#isGenericForm()}, this
-   * does not create the type parameters of the class. So, it can be called while the bounds of
-   * those type parameters are being created, as for {@code class Outer<T extends
-   * Comparable<Outer<?>.Inner>>}, without unbounded recursion.
-   *
-   * @param type a class or a reflection parameterized type
-   * @return true if {@code type} is the generic form of its class
-   */
-  /*package*/ static boolean isGenericForm(java.lang.reflect.Type type) {
-    if (type instanceof Class<?>) {
-      // A raw type is not a generic form.
-      return ((Class<?>) type).getTypeParameters().length == 0;
-    }
-    if (!(type instanceof java.lang.reflect.ParameterizedType)) {
-      return false;
-    }
-    java.lang.reflect.ParameterizedType parameterizedType =
-        (java.lang.reflect.ParameterizedType) type;
-    Class<?> rawType = (Class<?>) parameterizedType.getRawType();
-    if (!Arrays.equals(parameterizedType.getActualTypeArguments(), rawType.getTypeParameters())) {
-      return false;
-    }
-    java.lang.reflect.Type ownerType = getConvertedOwnerType(parameterizedType);
-    return ownerType == null || isGenericForm(ownerType);
-  }
-
-  /**
    * Applies the given substitution to this type bound by replacing type variables.
    *
    * <p>If the substitution changes nothing in this bound, the result should be this bound itself,
@@ -227,11 +193,11 @@ public abstract class ParameterBound {
    * Such a type variable is a member of {@code variableSet}, or a type variable whose bound has
    * such a type variable. Either would make an eager bound recursive.
    *
-   * <p>The owner type of a parameterized type is examined if the conversion of a reflection type to
-   * a {@link ReferenceType} uses it, as determined by {@link #getConvertedOwnerType}. The
-   * conversion keeps such an owner type as written, as in {@code Outer<String>} for {@code
-   * Outer<String>.Inner<Integer>}, so a type variable in it, as in {@code T extends
-   * Outer<T>.Inner<String>}, would also make an eager bound recursive.
+   * <p>The owner type of a member class is examined (see {@link #getParameterizedMemberOwnerType}),
+   * because the conversion of a reflection type to a {@link ReferenceType} can preserve it, as in
+   * {@code Outer<T>} for {@code Outer<T>.Inner}. So a type variable in it, as in {@code T extends
+   * Outer<T>.Inner<String>}, would also make an eager bound recursive: converting such an owner
+   * type eagerly can recursively convert a type variable that is being converted.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type
@@ -259,7 +225,7 @@ public abstract class ParameterBound {
           return true;
         }
       }
-      java.lang.reflect.Type ownerType = getConvertedOwnerType(pt);
+      java.lang.reflect.ParameterizedType ownerType = getParameterizedMemberOwnerType(pt);
       if (ownerType != null && hasTypeVariable(ownerType, variableSet)) {
         return true;
       }
@@ -282,6 +248,35 @@ public abstract class ParameterBound {
       }
     }
     return false;
+  }
+
+  /**
+   * Returns the owner type of the given parameterized type, if it is a parameterized type and the
+   * given type is a member class (an inner class, not a static nested class) that has an enclosing
+   * class. The type arguments of such an owner type are part of the type, as in {@code
+   * Outer<String>.Inner}, and {@link ClassOrInterfaceType#forType(java.lang.reflect.Type)}
+   * preserves it.
+   *
+   * <p>The result includes an owner type in declaration form, such as {@code Outer<T>} where {@code
+   * T} is the type parameter of {@code Outer}, because it mentions type variables. By contrast,
+   * {@link ClassOrInterfaceType#getPreservedOwnerType} returns null for such an owner type, because
+   * the conversion to a {@link ClassOrInterfaceType} uses the enclosing type of the class
+   * declaration instead.
+   *
+   * @param type a parameterized type
+   * @return the parameterized owner type of {@code type}, or null if {@code type} is not a member
+   *     class of a parameterized type
+   */
+  /*package*/ static java.lang.reflect.@Nullable ParameterizedType getParameterizedMemberOwnerType(
+      java.lang.reflect.ParameterizedType type) {
+    java.lang.reflect.Type ownerType = type.getOwnerType();
+    Class<?> rawType = (Class<?>) type.getRawType();
+    if (ownerType instanceof java.lang.reflect.ParameterizedType
+        && rawType.getEnclosingClass() != null
+        && !Modifier.isStatic(rawType.getModifiers())) {
+      return (java.lang.reflect.ParameterizedType) ownerType;
+    }
+    return null;
   }
 
   /**
@@ -329,18 +324,44 @@ public abstract class ParameterBound {
   public abstract boolean isLowerBound(Type argType, Substitution subst);
 
   /**
-   * Returns true if this is a lower bound on the type of a given bound with respect to a type
-   * substitution. The body is approximately:
-   *
-   * <pre>{@code return this.substitute(substitution).isLowerBound(bound.substitute(substitution);}
-   * </pre>
+   * Returns true if this bound, after applying the substitution to it, is a lower bound on the type
+   * of the given bound. The substitution is not applied to the given bound, even if it is a {@link
+   * LazyParameterBound}; see {@link #hasLowerBound}.
    *
    * @param bound the other bound
-   * @param substitution the type substitution
+   * @param substitution the type substitution to apply to this bound
    * @return true iff this bound is a lower bound on the type of the given bound
    */
   /*package*/ boolean isLowerBound(ParameterBound bound, Substitution substitution) {
-    return false;
+    return bound.hasLowerBound(this, substitution);
+  }
+
+  /**
+   * Returns true if the given bound, after applying the substitution to it, is a lower bound on the
+   * type of this bound. The substitution is applied only to {@code lowerBound}, not to this bound,
+   * even if this bound is a {@link LazyParameterBound}: {@link LazyParameterBound#hasLowerBound}
+   * compares {@code lowerBound} with the conversion of this bound in which each type variable
+   * stands for itself. For example, with {@code T := String}, the bound {@code String[]} is not a
+   * lower bound of the lazy bound {@code T[]}, but the lazy bound {@code T[]} is a lower bound of
+   * the bound {@code String[]}. {@code b.hasLowerBound(lowerBound, substitution)} is equivalent to
+   * {@code lowerBound.isLowerBound(b, substitution)}.
+   *
+   * @param lowerBound the possible lower bound
+   * @param substitution the type substitution to apply to {@code lowerBound}
+   * @return true if {@code lowerBound} is a lower bound on the type of this bound
+   */
+  abstract boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution);
+
+  /**
+   * Returns true if this bound, after applying the substitution to it, is the null type.
+   *
+   * @param substitution the type substitution to apply to this bound
+   * @return true if this bound is the null type
+   */
+  final boolean isNullType(Substitution substitution) {
+    ParameterBound b = this.substitute(substitution);
+    return b instanceof ReferenceBound
+        && ((ReferenceBound) b).getBoundType().equals(JavaTypes.NULL_TYPE);
   }
 
   /**
@@ -372,11 +393,27 @@ public abstract class ParameterBound {
    * Returns true if this bound is an upper bound on the type of the given bound with respect to the
    * type substitution.
    *
+   * <p>Some type variables in this bound stand for unknown types, which may be any types that
+   * satisfy their bounds; see {@link Substitution#isUnknown(ReferenceType)}. An example is another
+   * type parameter of the declaration of the variable whose bound this is. Every other type
+   * variable, such as one in the given bound, stands for itself.
+   *
    * @param bound the other bound
    * @param substitution the type substitution
    * @return true if this bound is an upper bound on the type of the given bound, false otherwise
    */
   /*package*/ abstract boolean isUpperBound(ParameterBound bound, Substitution substitution);
+
+  /**
+   * Returns true if the given type is an upper bound on every type that has this bound as an upper
+   * bound.
+   *
+   * @param upperBound the possible upper bound, to which {@code substitution} has been applied
+   * @param substitution the type substitution, which determines which type variables in {@code
+   *     upperBound} stand for unknown types (see {@link Substitution#isUnknown(ReferenceType)})
+   * @return true if {@code upperBound} is an upper bound on every type whose upper bound is this
+   */
+  abstract boolean hasUpperBound(ReferenceType upperBound, Substitution substitution);
 
   /**
    * Returns true if this bound is a type variable.
