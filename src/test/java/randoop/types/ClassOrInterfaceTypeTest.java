@@ -160,6 +160,10 @@ public class ClassOrInterfaceTypeTest {
     /** An inner class whose enclosing type is generic. */
     class Inner {}
 
+    /** An inner class whose supertypes mention the type parameter of its enclosing class. */
+    abstract class InnerWithSupertypes extends ClassOrInterfaceTypeTest.Parent<T>
+        implements Comparable<T> {}
+
     /** An inner class that declares no type parameters and has inner classes. */
     class Middle {
       /** An inner class whose enclosing types are generic only through {@link Outer}. */
@@ -210,7 +214,8 @@ public class ClassOrInterfaceTypeTest {
     }
 
     /**
-     * A generic inner class whose supertypes mention its type parameter.
+     * A generic inner class whose enclosing type is generic and whose supertypes mention its type
+     * parameter.
      *
      * @param <U> the type parameter
      */
@@ -291,6 +296,43 @@ public class ClassOrInterfaceTypeTest {
      * @param list an {@code Outer<String>.GenericListOfT<Integer>}
      */
     static void m(Outer<String>.GenericListOfT<Integer> list) {}
+  }
+
+  /** Methods whose return types the tests use. */
+  @SuppressWarnings("unused")
+  abstract static class WildcardHolder {
+    abstract Outer<?> wildcardOuter();
+
+    abstract Outer<String> stringOuter();
+
+    abstract Outer<String>.GenericInner<String> genericInner();
+
+    abstract Outer<? extends Number>.ArrayHolderInner wildcardArrayHolderInner();
+
+    abstract Outer<? extends Number>.ListHolderInner wildcardListHolderInner();
+
+    abstract Holder<List<? extends Number>> holderOfWildcardList();
+
+    abstract Outer<Integer>.GenericInner<?> integerOuterWildcardGenericInner();
+
+    abstract Outer<Long>.GenericInner<?> longOuterWildcardGenericInner();
+
+    abstract Holder<? extends Number[]> holderOfWildcardArray();
+
+    abstract Holder<? extends List<? extends Number>> wildcardHolderOfWildcardList();
+  }
+
+  /**
+   * Returns the Randoop type for the return type of the given method of {@link WildcardHolder}.
+   *
+   * @param methodName a method name of {@link WildcardHolder}, such as {@code "wildcardOuter"}
+   * @return the return type of the method
+   * @throws NoSuchMethodException if {@link WildcardHolder} has no method named {@code methodName}
+   */
+  private static ClassOrInterfaceType wildcardHolderReturnType(String methodName)
+      throws NoSuchMethodException {
+    return (ClassOrInterfaceType)
+        Type.forType(WildcardHolder.class.getDeclaredMethod(methodName).getGenericReturnType());
   }
 
   /** A subclass of {@code Outer<Integer>.StringInner}. */
@@ -683,42 +725,12 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(integerType, substitution.get(u));
   }
 
-  /** Methods whose return types the tests use. */
-  @SuppressWarnings("unused")
-  abstract static class WildcardHolder {
-    abstract Outer<?> wildcardOuter();
-
-    abstract Outer<String> stringOuter();
-
-    abstract Outer<String>.GenericInner<String> genericInner();
-
-    abstract Outer<? extends Number>.ArrayHolderInner wildcardArrayHolderInner();
-
-    abstract Outer<? extends Number>.ListHolderInner wildcardListHolderInner();
-
-    abstract Holder<List<? extends Number>> holderOfWildcardList();
-
-    abstract Outer<Integer>.GenericInner<?> integerOuterWildcardGenericInner();
-
-    abstract Outer<Long>.GenericInner<?> longOuterWildcardGenericInner();
-
-    abstract Holder<? extends Number[]> holderOfWildcardArray();
-
-    abstract Holder<? extends List<? extends Number>> wildcardHolderOfWildcardList();
-  }
-
   /**
-   * Returns the Randoop type for the return type of the given method of {@link WildcardHolder}.
+   * A generic class that is the superclass of a member class.
    *
-   * @param methodName a method name of {@link WildcardHolder}, such as {@code "wildcardOuter"}
-   * @return the return type of the method
-   * @throws NoSuchMethodException if {@link WildcardHolder} has no method named {@code methodName}
+   * @param <P> the type parameter
    */
-  private static ClassOrInterfaceType wildcardHolderReturnType(String methodName)
-      throws NoSuchMethodException {
-    return (ClassOrInterfaceType)
-        Type.forType(WildcardHolder.class.getDeclaredMethod(methodName).getGenericReturnType());
-  }
+  static class Parent<P> {}
 
   /**
    * A generic class.
@@ -898,6 +910,24 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(innerOfString.isSubtypeOfOrEqualTo(innerGenericForm));
     assertTrue(rawInner.isSubtypeOfOrEqualTo(innerGenericForm));
     assertFalse(rawInner.isSubtypeOfOrEqualTo(innerOfString));
+  }
+
+  @Test
+  public void memberOfGenericClassSupertypesTest() {
+    GenericClassType outerType = (GenericClassType) ClassOrInterfaceType.forClass(Outer.class);
+    ClassOrInterfaceType stringType = ClassOrInterfaceType.forClass(String.class);
+    ClassOrInterfaceType innerOfString =
+        ClassOrInterfaceType.forClass(Outer.InnerWithSupertypes.class)
+            .substitute(new Substitution(outerType.getTypeParameters(), stringType));
+
+    GenericClassType parentType = (GenericClassType) ClassOrInterfaceType.forClass(Parent.class);
+    InstantiatedType parentOfString = parentType.instantiate(stringType);
+    assertEquals(parentOfString, innerOfString.getSuperclass());
+    assertTrue(innerOfString.isSubtypeOfOrEqualTo(parentOfString));
+
+    InstantiatedType comparableOfString = JavaTypes.COMPARABLE_TYPE.instantiate(stringType);
+    assertEquals(Collections.singletonList(comparableOfString), innerOfString.getInterfaces());
+    assertTrue(innerOfString.isSubtypeOfOrEqualTo(comparableOfString));
   }
 
   /** Declares a method whose parameter types have wildcards. */
