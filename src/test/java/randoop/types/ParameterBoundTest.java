@@ -1525,8 +1525,7 @@ public class ParameterBoundTest {
     GenericClassType listType = GenericClassType.forClass(List.class);
     ParameterBound lazyGenericListBound = new LazyReferenceBound(listType);
     // List<String> is not a subtype of List<E> for every E.
-    assertFalse(
-        lazyGenericListBound.hasLowerBound(new EagerReferenceBound(u), Substitution.EMPTY));
+    assertFalse(lazyGenericListBound.hasLowerBound(new EagerReferenceBound(u), Substitution.EMPTY));
     // A copy of U bounded by ArrayList<E>, where E is the type parameter of List, is a subtype of
     // List<E> for every E.
     TypeVariable e = listType.getTypeParameters().get(0);
