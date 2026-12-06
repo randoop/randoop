@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -1363,7 +1364,7 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(
         existingCapture,
         ((ReferenceArgument) converted.getTypeArguments().get(0)).getReferenceType());
-    assertTrue(existingBound == existingCapture.getUpperTypeBound());
+    assertSame(existingBound, existingCapture.getUpperTypeBound());
   }
 
   /**
@@ -1682,5 +1683,56 @@ public class ClassOrInterfaceTypeTest {
     // The superclass gives the same answer.
     assertTrue(stringList.getSuperclass().isSubtypeOfOrEqualTo(target));
     assertFalse(integerList.getSuperclass().isSubtypeOfOrEqualTo(target));
+  }
+
+  /**
+   * A generic interface whose method returns a type whose type argument is a wildcard bounded by
+   * the type parameter of the interface.
+   *
+   * @param <E> the type parameter
+   */
+  interface Tag<E> {
+    /**
+     * Returns a tag.
+     *
+     * @return a tag
+     */
+    Tag<? extends E> target();
+  }
+
+  /**
+   * A generic class that implements an instantiation of {@link Tag} that does not use its type
+   * parameter.
+   *
+   * @param <X> the type parameter
+   */
+  abstract static class FixedTag<X> implements Tag<String> {}
+
+  /**
+   * A generic subclass of {@link FixedTag}.
+   *
+   * @param <Y> the type parameter
+   */
+  abstract static class FixedTagSub<Y> extends FixedTag<Y> {}
+
+  /**
+   * The generic form of a class is a subtype of an interface type according to the type arguments
+   * of the superinterface that the class declares: {@code FixedTag<X>} implements {@code
+   * Tag<String>}, which is not a subtype of {@code Tag<? extends E>} for the type parameter {@code
+   * E} of {@code Tag}.
+   */
+  @Test
+  public void genericFormInterfaceContainmentTest() throws NoSuchMethodException {
+    ClassOrInterfaceType target =
+        ClassOrInterfaceType.forType(Tag.class.getDeclaredMethod("target").getGenericReturnType());
+    ClassOrInterfaceType fixedTag = ClassOrInterfaceType.forClass(FixedTag.class);
+    ClassOrInterfaceType fixedTagSub = ClassOrInterfaceType.forClass(FixedTagSub.class);
+    assertFalse(fixedTag.isSubtypeOfOrEqualTo(target));
+    assertFalse(fixedTagSub.isSubtypeOfOrEqualTo(target));
+    // Tag<String> is a subtype of the generic form Tag<E>, as a parameterized type is a subtype of
+    // the generic form of its class.
+    ClassOrInterfaceType tagGenericForm = ClassOrInterfaceType.forClass(Tag.class);
+    assertTrue(fixedTag.isSubtypeOfOrEqualTo(tagGenericForm));
+    assertTrue(fixedTagSub.isSubtypeOfOrEqualTo(tagGenericForm));
   }
 }
