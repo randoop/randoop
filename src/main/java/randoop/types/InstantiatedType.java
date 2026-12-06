@@ -740,7 +740,8 @@ public class InstantiatedType extends ParameterizedType {
       assert enclosingClass != null : "@AssumeAssertion(nullness): otherType has an enclosing type";
       thisEnclosingType = ClassOrInterfaceType.forClass(enclosingClass);
     }
-    // If thisEnclosingType is in generic form, such as Outer<T>, its type arguments are its own type
+    // If thisEnclosingType is in generic form, such as Outer<T>, its type arguments are its own
+    // type
     // parameters, so it is a subtype of otherEnclosingType if each type argument of
     // otherEnclosingType contains the corresponding type parameter, as for Outer<T> and Outer<?>.
     return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
