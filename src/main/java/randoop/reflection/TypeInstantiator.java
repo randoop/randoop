@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -512,12 +513,21 @@ public class TypeInstantiator {
    * as in {@code interface NumberOrder<T extends Number>}, whose {@code compare} method erases to
    * {@code compare(Number, Number)}.
    *
+   * <p>A subinterface of {@code java.util.Comparator} that passes its type parameter as the type
+   * argument of {@code Comparator} is a comparator interface even if it implements {@code compare}
+   * as a default method.
+   *
    * @param c a class
    * @return true if {@code c} is a comparator interface
    */
   private static boolean isComparatorInterface(Class<?> c) {
     if (!c.isInterface() || c.getTypeParameters().length != 1) {
       return false;
+    }
+    if (Comparator.class.isAssignableFrom(c)) {
+      // In `interface StringOrder<T> extends Comparator<String>`, compare's formal parameters are
+      // String, not T.
+      return typeParameterIndexInSubtype(c, Comparator.class, 0) == 0;
     }
     for (Method m : c.getMethods()) {
       if (!m.getName().equals("compare")
@@ -526,22 +536,42 @@ public class TypeInstantiator {
         continue;
       }
       java.lang.reflect.Type[] formals = m.getGenericParameterTypes();
-      if (formals.length != 2
-          || !(formals[0] instanceof java.lang.reflect.TypeVariable<?>)
-          || !formals[0].equals(formals[1])) {
+      if (formals.length != 2) {
         continue;
       }
-      // The type variable may be that of a superinterface, such as Comparator, that declares
-      // compare.  It must correspond to the type parameter of `c`:  in `interface StringOrder<T>
-      // extends Comparator<String>`, compare's formal parameters are String, not T.
+      // Each formal parameter type may be a type variable of a superinterface that declares
+      // compare, possibly a different one for each, as in `interface SameOrder<T> extends
+      // BaseOrder<T,T>` where `BaseOrder<A,B>` declares `int compare(A, B)`.  Each must
+      // correspond to the type parameter of `c`:  in `interface StringOrder<T> extends
+      // StringBaseOrder<String>`, compare's formal parameters are String, not T.
       Class<?> declaringClass = m.getDeclaringClass();
-      int declaringIndex = Arrays.asList(declaringClass.getTypeParameters()).indexOf(formals[0]);
-      if (declaringIndex != -1
-          && typeParameterIndexInSubtype(c, declaringClass, declaringIndex) == 0) {
+      if (typeParameterIndexInSubtype(c, declaringClass, formals[0]) == 0
+          && typeParameterIndexInSubtype(c, declaringClass, formals[1]) == 0) {
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * If the given type is a type parameter of {@code supertype}, returns the index of the type
+   * parameter of {@code subtype} that is passed for it through the generic supertypes of {@code
+   * subtype}, as {@link #typeParameterIndexInSubtype(Class, Class, int)} does. Otherwise, returns
+   * -1.
+   *
+   * @param subtype a class
+   * @param supertype a generic class or interface that {@code subtype} is a subtype of
+   * @param type a type that occurs in the declaration of {@code supertype}
+   * @return the index of the type parameter of {@code subtype} that corresponds to {@code type}, or
+   *     -1
+   */
+  private static int typeParameterIndexInSubtype(
+      Class<?> subtype, Class<?> supertype, java.lang.reflect.Type type) {
+    int supertypeIndex = Arrays.asList(supertype.getTypeParameters()).indexOf(type);
+    if (supertypeIndex == -1) {
+      return -1;
+    }
+    return typeParameterIndexInSubtype(subtype, supertype, supertypeIndex);
   }
 
   /**
@@ -966,8 +996,20 @@ public class TypeInstantiator {
       TypeVariable typeParameter,
       List<TypeVariable> classTypeParameters) {
     // Try the input types in a random order until one yields a substitution.
-    List<ReferenceType> untried =
-        new ArrayList<>(matchingInputTypes(formal.getGenericClassType()).keySet());
+    Set<ReferenceType> inputCandidates =
+        new LinkedHashSet<>(matchingInputTypes(formal.getGenericClassType()).keySet());
+    // matchingInputTypes omits an input type that has a wildcard type argument, such as
+    // Comparator<? super Thread> or SortedMap<Thread,?>, because the generic class has no
+    // instantiating substitution for it.  Such an input type can still supply the ordered type, and
+    // can be passed for a formal parameter type such as Comparator<? super T> or SortedMap<T,?>.
+    for (Type inputType : inputTypes) {
+      if (inputType instanceof ClassOrInterfaceType
+          && ((ClassOrInterfaceType) inputType).hasWildcardArgument()
+          && formal.getRuntimeClass().isAssignableFrom(inputType.getRuntimeClass())) {
+        inputCandidates.add((ReferenceType) inputType);
+      }
+    }
+    List<ReferenceType> untried = new ArrayList<>(inputCandidates);
     while (!untried.isEmpty()) {
       ReferenceType candidate = untried.remove(Randomness.nextRandomInt(untried.size()));
       if (!(candidate instanceof ClassOrInterfaceType)) {
@@ -1038,6 +1080,14 @@ public class TypeInstantiator {
    * They let the choice satisfy a bound of {@code T}, such as {@code T extends Runnable}, that the
    * type argument does not satisfy.
    *
+   * <p>If the type argument of {@code inputType} is itself a contravariant wildcard, such as in
+   * {@code Comparator<? super Thread>}, then its lower bound takes the place of the type argument,
+   * provided that the formal parameter type orders a contravariant wildcard too: a {@code
+   * Comparator<? super Thread>} can be passed for a {@code Comparator<? super T>} if {@code T} is
+   * {@code Thread} or a subtype of it, but not for a {@code Comparator<T>}.
+   *
+   * <p>A type that a generated test cannot name (see {@link #isNameable}) is not a choice.
+   *
    * @param formal a formal parameter type that orders one of its type arguments
    * @param inputType an input type, as an instance of the generic class of {@code formal}; that is,
    *     its supertype of that generic class
@@ -1051,16 +1101,29 @@ public class TypeInstantiator {
       InstantiatedType inputType,
       int searchIndex,
       TypeVariable typeParameter) {
+    TypeArgument formalArgument = formal.getTypeArguments().get(searchIndex);
+    boolean contravariant =
+        formalArgument instanceof WildcardArgument
+            && !((WildcardArgument) formalArgument).hasUpperBound();
     TypeArgument inputArgument = inputType.getTypeArguments().get(searchIndex);
-    if (!(inputArgument instanceof ReferenceArgument)) {
+    ReferenceType argumentType;
+    if (inputArgument instanceof ReferenceArgument) {
+      argumentType = ((ReferenceArgument) inputArgument).getReferenceType();
+    } else if (contravariant
+        && inputArgument instanceof WildcardArgument
+        && !((WildcardArgument) inputArgument).hasUpperBound()
+        && ((WildcardArgument) inputArgument).getTypeBound() instanceof ReferenceBound) {
+      argumentType =
+          ((ReferenceBound) ((WildcardArgument) inputArgument).getTypeBound()).getBoundType();
+    } else {
       return new ArrayList<>();
     }
-    ReferenceType argumentType = ((ReferenceArgument) inputArgument).getReferenceType();
     List<ReferenceType> result = new ArrayList<>();
-    result.add(argumentType);
-    TypeArgument formalArgument = formal.getTypeArguments().get(searchIndex);
-    if (formalArgument instanceof WildcardArgument
-        && !((WildcardArgument) formalArgument).hasUpperBound()) {
+    if (isNameable(argumentType)) {
+      result.add(argumentType);
+    }
+    if (contravariant) {
+      // Each candidate type is an input type, so a generated test can name it.
       List<ReferenceType> subtypes = new ArrayList<>();
       for (ReferenceType candidate : candidateTypes(typeParameter)) {
         if (!candidate.equals(argumentType) && candidate.isSubtypeOfOrEqualTo(argumentType)) {
@@ -1120,20 +1183,20 @@ public class TypeInstantiator {
     List<TypeArgument> inputArguments = inputType.getTypeArguments();
     List<TypeArgument> formalArguments = formal.getTypeArguments();
     for (int i = 0; i < formalArguments.size(); i++) {
-      TypeArgument inputArgument = inputArguments.get(i);
-      if (!(inputArgument instanceof ReferenceArgument)) {
-        if (i == searchIndex) {
-          return null;
-        }
-        continue;
-      }
-      ReferenceType argumentType = ((ReferenceArgument) inputArgument).getReferenceType();
+      ReferenceType argumentType;
       TypeVariable variable;
       if (i == searchIndex) {
-        // The formal type argument is T or a wildcard such as `? super T`.
+        // The formal type argument is T or a wildcard such as `? super T`.  orderedTypeChoices
+        // chose orderedType from the input type argument, which can be a wildcard such as
+        // `? super Thread`.
         variable = typeParameter;
         argumentType = orderedType;
       } else {
+        TypeArgument inputArgument = inputArguments.get(i);
+        if (!(inputArgument instanceof ReferenceArgument)) {
+          continue;
+        }
+        argumentType = ((ReferenceArgument) inputArgument).getReferenceType();
         TypeArgument formalArgument = formalArguments.get(i);
         if (!(formalArgument instanceof ReferenceArgument)) {
           continue;
@@ -1168,9 +1231,13 @@ public class TypeInstantiator {
       result = result.extend(new Substitution(variable, argumentType));
     }
     // Check the bounds as candidateTypes does, ignoring bounds that mention other type variables.
+    // Also require that a generated test can name each type, because it names the instantiated
+    // class:  an input type such as Comparator<Hidden> for a private class Hidden cannot supply a
+    // type argument.
     for (TypeVariable variable : result.keySet()) {
       ReferenceType type = result.get(variable);
-      if (!getLowerBound(variable).isLowerBound(type, result)
+      if (!isNameable(type)
+          || !getLowerBound(variable).isLowerBound(type, result)
           || !getUpperBound(variable).isUpperBound(type, result)) {
         return null;
       }
@@ -1212,7 +1279,9 @@ public class TypeInstantiator {
    * <p>The result also contains the type argument {@code T} of an input type {@code Comparable<T>},
    * if {@code T} is comparable and within the bounds, even if {@code T} is not an input type. For
    * example, if the input types contain {@code Comparable<String>} but not {@code String}, then the
-   * result contains {@code String}.
+   * result contains {@code String}. Such a {@code T} must be nameable (see {@link #isNameable}),
+   * because it is not an input type; for example, the result does not contain a private class
+   * {@code Hidden} for an input type {@code Comparable<Hidden>}.
    *
    * @param typeParameter the type parameter to create an instantiation for
    * @return the comparable candidate types for {@code typeParameter}; a fresh list that the caller
@@ -1222,6 +1291,8 @@ public class TypeInstantiator {
     List<ReferenceType> result =
         new ArrayList<>(
             CollectionsPlume.filter(candidateTypes(typeParameter), TypeInstantiator::isComparable));
+    // The elements of `result`, for fast membership tests.
+    Set<ReferenceType> resultSet = new HashSet<>(result);
     ParameterBound lowerBound = getLowerBound(typeParameter);
     ParameterBound upperBound = getUpperBound(typeParameter);
     for (Type inputType : inputTypes) {
@@ -1238,11 +1309,13 @@ public class TypeInstantiator {
       ReferenceType comparedType = ((ReferenceArgument) argument).getReferenceType();
       // Check the bounds as candidateTypes does.
       Substitution substitution = new Substitution(typeParameter, comparedType);
-      if (!result.contains(comparedType)
+      if (!resultSet.contains(comparedType)
+          && isNameable(comparedType)
           && isComparable(comparedType)
           && lowerBound.isLowerBound(comparedType, substitution)
           && upperBound.isUpperBound(comparedType, substitution)) {
         result.add(comparedType);
+        resultSet.add(comparedType);
       }
     }
     return result;

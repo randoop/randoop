@@ -605,6 +605,78 @@ public class OrderedTypeInstantiationTest {
     public <X extends Number> BoundedValueCopySet(MySortedMap<X, K> source) {}
   }
 
+  /** A subinterface of {@code Comparator} that implements {@code compare} as a default method. */
+  public interface DefaultOrder<T> extends java.util.Comparator<T> {
+    @Override
+    default int compare(T o1, T o2) {
+      return Integer.compare(o1.hashCode(), o2.hashCode());
+    }
+  }
+
+  /** An ordering of threads that inherits its {@code compare} method. */
+  public static class ThreadDefaultOrder implements DefaultOrder<Thread> {}
+
+  /** An ordered set whose constructor takes a {@link DefaultOrder}. */
+  public static class DefaultOrderSet<E> extends TreeSet<E> {
+    private static final long serialVersionUID = 20261206L;
+
+    public DefaultOrderSet(DefaultOrder<E> order) {
+      super(order);
+    }
+  }
+
+  /** A comparator-like interface whose {@code compare} method has two type parameters. */
+  public interface BaseOrder<A, B> {
+    int compare(A o1, B o2);
+  }
+
+  /** A comparator interface whose {@code compare} method compares two values of its type. */
+  public interface SameOrder<T> extends BaseOrder<T, T> {}
+
+  /** An ordering of threads. */
+  public static class ThreadSameOrder implements SameOrder<Thread> {
+    @Override
+    public int compare(Thread o1, Thread o2) {
+      return Long.compare(o1.getId(), o2.getId());
+    }
+  }
+
+  /** An ordered set whose constructor takes a {@link SameOrder}. */
+  public static class SameOrderSet<E> extends TreeSet<E> {
+    private static final long serialVersionUID = 20261206L;
+
+    public SameOrderSet(SameOrder<E> order) {
+      super(order::compare);
+    }
+  }
+
+  /** A class that a generated test cannot name. */
+  private static class Hidden implements Comparable<Hidden> {
+    @Override
+    public int compareTo(Hidden other) {
+      return 0;
+    }
+  }
+
+  /** An ordering of a type that a generated test cannot name. */
+  public static class HiddenOrder implements java.util.Comparator<Hidden> {
+    @Override
+    public int compare(Hidden o1, Hidden o2) {
+      return 0;
+    }
+  }
+
+  /** A class that is comparable to a type that a generated test cannot name. */
+  public static class HiddenComparable implements Comparable<Hidden> {
+    @Override
+    public int compareTo(Hidden other) {
+      return 0;
+    }
+  }
+
+  /** A field whose type is a comparator with a wildcard type argument. */
+  public static java.util.Comparator<? super Thread> superThreadComparator;
+
   /**
    * Returns the given classes and their supertypes.
    *
@@ -1279,6 +1351,104 @@ public class OrderedTypeInstantiationTest {
     TypedClassOperation constructor =
         TypedOperation.forConstructor(TreeSet.class.getConstructor(java.util.Collection.class));
     List<List<Type>> instantiations = instantiatedTypeArguments(constructor, inputTypes);
+    assertTrue("no instantiation of " + constructor, !instantiations.isEmpty());
+    for (List<Type> typeArguments : instantiations) {
+      assertEquals(JavaTypes.STRING_TYPE, typeArguments.get(0));
+    }
+  }
+
+  /**
+   * Returns true if some instantiation of the given constructor, with the given input types,
+   * instantiates the type parameter at the given index with the given type.
+   *
+   * @param constructor a constructor of a generic class
+   * @param inputTypes the input types
+   * @param index the index of a type parameter of the class
+   * @param expected a type
+   * @return true if some instantiation instantiates the type parameter at {@code index} with {@code
+   *     expected}
+   */
+  private static boolean someInstantiationHas(
+      TypedClassOperation constructor, Set<Type> inputTypes, int index, Type expected) {
+    for (List<Type> typeArguments : instantiatedTypeArguments(constructor, inputTypes)) {
+      if (typeArguments.get(index).equals(expected)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** A subinterface of {@code Comparator} with a default {@code compare} method is an ordering. */
+  @Test
+  public void testComparatorSubinterfaceWithDefaultCompare() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(DefaultOrderSet.class.getConstructor(DefaultOrder.class));
+    assertTrue(
+        someInstantiationHas(
+            constructor,
+            typesFor(String.class, ThreadDefaultOrder.class),
+            0,
+            ReferenceType.forClass(Thread.class)));
+  }
+
+  /**
+   * An interface whose inherited {@code compare} method declares two type variables, both of which
+   * the interface instantiates with its own type parameter, is an ordering.
+   */
+  @Test
+  public void testInheritedCompareWithTwoTypeVariables() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(SameOrderSet.class.getConstructor(SameOrder.class));
+    assertTrue(
+        someInstantiationHas(
+            constructor,
+            typesFor(String.class, ThreadSameOrder.class),
+            0,
+            ReferenceType.forClass(Thread.class)));
+  }
+
+  /**
+   * An ordering input type whose type argument is a contravariant wildcard, {@code Comparator<?
+   * super Thread>}, supplies the ordered type argument for a formal parameter type {@code
+   * Comparator<? super K>}.
+   */
+  @Test
+  public void testWildcardOrderingInput() throws NoSuchMethodException, NoSuchFieldException {
+    Set<Type> inputTypes = typesFor(String.class);
+    inputTypes.add(
+        ClassOrInterfaceType.forType(
+            OrderedTypeInstantiationTest.class
+                .getField("superThreadComparator")
+                .getGenericType()));
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(TreeMap.class.getConstructor(java.util.Comparator.class));
+    assertTrue(
+        someInstantiationHas(constructor, inputTypes, 0, ReferenceType.forClass(Thread.class)));
+  }
+
+  /** An ordering input type does not supply a type argument that a generated test cannot name. */
+  @Test
+  public void testOrderingInputOfUnnameableType() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(
+            ComparatorOrderSet.class.getConstructor(java.util.Comparator.class));
+    List<List<Type>> instantiations =
+        instantiatedTypeArguments(constructor, typesFor(String.class, HiddenOrder.class));
+    assertTrue("no instantiation of " + constructor, !instantiations.isEmpty());
+    for (List<Type> typeArguments : instantiations) {
+      assertEquals(JavaTypes.STRING_TYPE, typeArguments.get(0));
+    }
+  }
+
+  /**
+   * The type argument of an input type {@code Comparable<T>} is not a comparable choice if a
+   * generated test cannot name it.
+   */
+  @Test
+  public void testComparableTypeArgumentOfUnnameableType() throws NoSuchMethodException {
+    TypedClassOperation constructor = TypedOperation.forConstructor(TreeSet.class.getConstructor());
+    List<List<Type>> instantiations =
+        instantiatedTypeArguments(constructor, typesFor(String.class, HiddenComparable.class));
     assertTrue("no instantiation of " + constructor, !instantiations.isEmpty());
     for (List<Type> typeArguments : instantiations) {
       assertEquals(JavaTypes.STRING_TYPE, typeArguments.get(0));
