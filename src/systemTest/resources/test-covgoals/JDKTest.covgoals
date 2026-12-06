@@ -133,6 +133,7 @@ java7.util7.TreeMap.rotateLeft(java7.util7.TreeMap.Entry) exclude
 java7.util7.TreeMap.rotateRight(java7.util7.TreeMap.Entry) exclude11-
 java7.util7.TreeMap.setColor(java7.util7.TreeMap.Entry, boolean) exclude11-
 java7.util7.TreeMap.subMap(java.lang.Object, java.lang.Object) ignore
+java7.util7.TreeMap.tailMap(java.lang.Object) exclude17+
 java7.util7.TreeMap.valEquals(java.lang.Object, java.lang.Object) exclude8
 java7.util7.TreeMap.writeObject(java.io.ObjectOutputStream) exclude
 java7.util7.TreeSet.ceiling(java.lang.Object) ignore8
@@ -156,5 +157,6 @@ java7.util7.Vector.ensureCapacity(int) exclude
 java7.util7.Vector.hugeCapacity(int) exclude
 java7.util7.Vector.removeRange(int, int) exclude
 java7.util7.Vector.writeObject(java.io.ObjectOutputStream) exclude
+java7.util7.WeakHashMap.eq(java.lang.Object, java.lang.Object) exclude11
 java7.util7.WeakHashMap.removeMapping(java.lang.Object) exclude
 java7.util7.WeakHashMap.unmaskNull(java.lang.Object) ignore
