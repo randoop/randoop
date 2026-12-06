@@ -2,6 +2,7 @@ package randoop.types;
 
 import java.lang.reflect.Type;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,25 +18,36 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
 /**
  * A substitution maps type parameters/variables (including wildcards) to concrete types. It
  * represents the instantiation of a generic class to a parameterized type.
+ *
+ * <p>A substitution is immutable. A method that returns a substitution with other mappings, such as
+ * {@link #extend(Substitution)}, returns a new substitution or this one.
  */
 public class Substitution {
 
   /** The map from type variables to concrete types. */
-  private Map<TypeVariable, ReferenceType> map;
+  private final Map<TypeVariable, ReferenceType> map;
 
   /**
    * Map on reflection types - used for testing bounds. Its keys are a subset of the keys of {@link
    * #map}: those that are type parameters as opposed to other type variables such as wildcards.
    */
-  private Map<Type, ReferenceType> rawMap;
+  private final Map<Type, ReferenceType> rawMap;
 
   /**
    * The keys of {@link #map} that it maps to themselves: that is, to the object that is the key,
    * not to a copy of it with other bounds. Used by {@link #mapsToItself}.
    */
-  private Set<TypeVariable> selfMappedKeys;
+  private final Set<TypeVariable> selfMappedKeys;
 
-  /** Create an empty substitution. */
+  /** The substitution that maps no type variables. */
+  public static final Substitution EMPTY = new Substitution();
+
+  /**
+   * Create an empty substitution.
+   *
+   * @deprecated use {@link #EMPTY}, which is equal to the result
+   */
+  @Deprecated // Public only for compatibility with clients that predate EMPTY.
   public Substitution() {
     map = new LinkedHashMap<>();
     rawMap = new LinkedHashMap<>();
@@ -46,7 +58,10 @@ public class Substitution {
    * Make a copy of the given substitution.
    *
    * @param substitution the substitution to copy
+   * @deprecated a substitution is immutable, so use {@code substitution} itself, which is equal to
+   *     the result
    */
+  @Deprecated // Public only for compatibility; this class uses it to build a modified copy.
   public Substitution(Substitution substitution) {
     map = new LinkedHashMap<>(substitution.map);
     rawMap = new LinkedHashMap<>(substitution.rawMap);
@@ -127,34 +142,39 @@ public class Substitution {
 
   /**
    * Two substitutions are consistent if their type variables are disjoint or, if they both map the
-   * same type variable, they map it to the same type. This is the test for whether this
-   * substitution can be extended by the other substitution using {@link #extend(Substitution)}.
-   *
-   * <p>Copies of a type variable are equal even if their bounds differ, so two substitutions that
-   * map a type variable to copies of another type variable, or to types that differ only in such
-   * copies, map it to the same type.
+   * same type variable, they map it to the same type. Types that are equal but contain copies of a
+   * type variable with different bounds are not the same; see {@link
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}. Nor are a mapping of a type variable
+   * to itself and a mapping of a copy of it, with other bounds, to it: the former leaves the copy
+   * unchanged, and the latter replaces it. This is the test for whether this substitution can be
+   * extended by the other substitution using {@link #extend(Substitution)}.
    *
    * @param substitution the other substitution to check for consistency with this substitution
    * @return true if the substitutions are consistent, false otherwise
    */
-  @SuppressWarnings("nullness:dereference.of.nullable") // TODO
   public boolean isConsistentWith(Substitution substitution) {
     for (Map.Entry<TypeVariable, ReferenceType> entry : substitution.map.entrySet()) {
-      TypeVariable key = entry.getKey();
-      if (this.map.containsKey(key) && !this.get(key).equals(entry.getValue())) {
+      ReferenceType value = this.get(entry.getKey());
+      if (value != null
+          && (!TypeVariable.areIdentical(value, entry.getValue())
+              || selfMappingDiffers(entry.getKey(), entry.getValue()))) {
         return false;
       }
     }
     for (Map.Entry<Type, ReferenceType> entry : substitution.rawMap.entrySet()) {
-      Type key = entry.getKey();
-      if (this.rawMap.containsKey(key) && !this.get(key).equals(entry.getValue())) {
+      ReferenceType value = this.get(entry.getKey());
+      if (value != null && !TypeVariable.areIdentical(value, entry.getValue())) {
         return false;
       }
     }
     return true;
   }
 
-  /** Throws an exception if its arguments are different non-null values. */
+  /**
+   * Throws an exception if its arguments are different non-null values. Values that are equal but
+   * contain copies of a type variable with different bounds are different; see {@link
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}.
+   */
   private static BiFunction<ReferenceType, ReferenceType, ReferenceType> requireSameEntry =
       (v1, v2) -> {
         if (v1 == null) {
@@ -163,7 +183,7 @@ public class Substitution {
         if (v2 == null) {
           return v1;
         }
-        if (v1.equals(v2)) {
+        if (TypeVariable.areIdentical(v1, v2)) {
           return v1;
         }
         throw new IllegalArgumentException(
@@ -185,11 +205,9 @@ public class Substitution {
 
   /**
    * Creates a new substitution that contains the entries of two substitutions. If both
-   * substitutions contain the same type variable, they must map to the same type.
-   *
-   * <p>Copies of a type variable are equal even if their bounds differ, so both substitutions can
-   * map a type variable to copies of another type variable, or to types that differ only in such
-   * copies. Then the result maps it to the type that this substitution maps it to.
+   * substitutions contain the same type variable, they must map to the same type. Types that are
+   * equal but contain copies of a type variable with different bounds are not the same; see {@link
+   * #isConsistentWith(Substitution)}.
    *
    * @param other the substitution to add to this substitution
    * @return a new substitution that is this substitution extended by the given substitution
@@ -198,6 +216,12 @@ public class Substitution {
     Substitution result = new Substitution(this);
     for (Map.Entry<TypeVariable, ReferenceType> entry : other.map.entrySet()) {
       TypeVariable key = entry.getKey();
+      if (this.get(key) != null && selfMappingDiffers(key, entry.getValue())) {
+        throw new IllegalArgumentException(
+            String.format(
+                "Substitutions map %s differently: one maps it to itself, the other to %s",
+                key, entry.getValue()));
+      }
       // The merge keeps an existing entry of this substitution, including its key.
       if (!result.map.containsKey(key) && other.selfMappedKeys.contains(key)) {
         result.selfMappedKeys.add(key);
@@ -220,6 +244,21 @@ public class Substitution {
    */
   boolean mapsToItself(TypeVariable variable) {
     return selfMappedKeys.contains(variable);
+  }
+
+  /**
+   * Returns true if exactly one of this substitution's entry for the given type variable and the
+   * given entry maps the type variable to itself, as determined by {@link #mapsToItself}. For
+   * example, for a copy {@code Xcopy} of {@code X} with other bounds, {@code X -> X} leaves {@code
+   * Xcopy} unchanged, but {@code Xcopy -> X} replaces {@code Xcopy} by {@code X}, even though the
+   * two entries have the same value.
+   *
+   * @param key a type variable that this substitution maps
+   * @param value the type that another substitution maps {@code key} to
+   * @return true if exactly one of the entries maps {@code key} to itself
+   */
+  private boolean selfMappingDiffers(TypeVariable key, ReferenceType value) {
+    return mapsToItself(key) != randoop.types.Type.sameType(key, value);
   }
 
   /**
@@ -280,12 +319,12 @@ public class Substitution {
   }
 
   /**
-   * Returns the type variables mapped from by this.
+   * Returns the type variables mapped from by this, as an unmodifiable set.
    *
    * @return the type variables mapped from by this
    */
   public Set<@KeyFor("this.map") TypeVariable> keySet() {
-    return map.keySet();
+    return Collections.unmodifiableSet(map.keySet());
   }
 
   /** Print the entries of this substitution to standard out on multiple lines. */
