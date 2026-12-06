@@ -341,9 +341,17 @@ public class InstantiatedType extends ParameterizedType {
 
   @Override
   public boolean hasWildcardArgument() {
-    if (super.hasWildcardArgument()) {
-      return true;
-    }
+    return super.hasWildcardArgument() || hasOwnWildcardArgument();
+  }
+
+  /**
+   * Returns true if a type argument of this type is a wildcard, not counting the type arguments of
+   * its enclosing type. For example, returns true for {@code Outer<String>.Inner<?>} and false for
+   * {@code Outer<?>.Inner<String>}.
+   *
+   * @return true if a type argument of this type, not of its enclosing type, is a wildcard
+   */
+  private boolean hasOwnWildcardArgument() {
     for (TypeArgument argument : argumentList) {
       if (argument.isWildcard()) {
         return true;
@@ -615,6 +623,16 @@ public class InstantiatedType extends ParameterizedType {
    *   <li>The rawtype {@code C}.
    *   <li>{@code Object} if generic form is interface with no interfaces as supertypes.
    * </ol>
+   *
+   * <p>In addition, as for the rawtype, this type is a subtype of the generic form of its class,
+   * such as {@code List<E>} or {@code Outer<T>.Inner<U>} where {@code E}, {@code T}, and {@code U}
+   * are the type parameters of their classes. Java has no such rule, and it makes this relation not
+   * transitive. For example, {@code Outer<String>.Inner<Integer>} is a subtype of the generic form
+   * {@code Outer<T>.Inner<U>}, which is a subtype of {@code Outer<T>.Inner<?>} because {@code ?}
+   * contains {@code U}; but {@code Outer<String>.Inner<Integer>} is not a subtype of {@code
+   * Outer<T>.Inner<?>}, because {@code Outer<String>} is not a subtype of {@code Outer<T>}.
+   * Likewise, {@code List<String>} is a subtype of {@code List<E>}, which is a subtype of {@code
+   * List<? extends E>}, but {@code List<String>} is not a subtype of {@code List<? extends E>}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
@@ -637,7 +655,10 @@ public class InstantiatedType extends ParameterizedType {
         // JLS 4.10.2:  a type with wildcard type arguments is a subtype of the types whose type
         // arguments contain the type arguments of its capture conversion.  Capture conversion
         // incorporates the bounds of the type parameters into the capture variables.
-        if (this.hasWildcardArgument()
+        // Capture conversion leaves a type argument that is not a wildcard unchanged, so it can
+        // change the result only if a type argument of this type, not of its enclosing type, is a
+        // wildcard.
+        if (this.hasOwnWildcardArgument()
             && this.applyCaptureConversion().typeArgumentsAreContainedBy(otherInstantiatedType)) {
           return true;
         }
@@ -686,14 +707,14 @@ public class InstantiatedType extends ParameterizedType {
 
   /**
    * Returns true if the enclosing type of this type is a subtype of the enclosing type of {@code
-   * otherType}, or if this type's class is not an inner class. The type parameter {@code T} of an
-   * enclosing type that is the generic form of its class, such as {@code Outer<T>}, stands for
-   * itself, as in Java: {@code Outer<String>} is not a subtype of it, so {@code
+   * otherType}, or if this type's class is not a non-static member class. The type parameter
+   * {@code T} of an enclosing type that is the generic form of its class, such as {@code Outer<T>},
+   * stands for itself, as in Java: {@code Outer<String>} is not a subtype of it, so {@code
    * Outer<String>.Inner<Integer>} is not a subtype of {@code Outer<T>.Inner<Integer>}.
    *
    * @param otherType an instantiation of the same generic class as this type
    * @return true if the enclosing type of this type is a subtype of that of {@code otherType}, or
-   *     if this type's class is not an inner class
+   *     if this type's class is not a non-static member class
    */
   private boolean enclosingTypeIsSubtypeOf(InstantiatedType otherType) {
     if (!isMemberClass()) {
@@ -709,12 +730,9 @@ public class InstantiatedType extends ParameterizedType {
       // supertype of each parameterized type of its class.
       return thisEnclosingType.isGenericForm();
     }
-    if (thisEnclosingType instanceof GenericClassType) {
-      // Compare the type arguments of the generic form, which are its own type parameters, as for
-      // Outer<T> and Outer<?>.  GenericClassType.isSubtypeOfOrEqualTo would treat Outer<T> as a
-      // raw type.
-      thisEnclosingType = ((GenericClassType) thisEnclosingType).toInstantiatedType();
-    }
+    // If thisEnclosingType is the generic form, its type arguments are its own type parameters, so
+    // it is a subtype of otherEnclosingType if each type argument of otherEnclosingType contains the
+    // corresponding type parameter, as for Outer<T> and Outer<?>.
     return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
   }
 
