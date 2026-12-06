@@ -118,7 +118,7 @@ public class InstantiatedType extends ParameterizedType {
     // use its type arguments.  For example, for Outer<T>.Inner<U extends T>, the capture variable
     // of the wildcard in Outer<Number>.Inner<?> has upper bound Number, and the one in
     // Outer<?>.Inner<?> has as its upper bound the capture variable of the enclosing type.
-    @Nullable ClassOrInterfaceType convertedEnclosingType =
+    ClassOrInterfaceType convertedEnclosingType =
         isMemberClass() ? enclosingType.applyCaptureConversion() : null;
 
     List<ReferenceType> convertedTypeList = new ArrayList<>(argumentList.size());

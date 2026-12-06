@@ -284,7 +284,7 @@ class LazyReferenceBound extends ReferenceBound {
    * @return true if {@code type} or one of its enclosing types is a raw type
    */
   private static boolean isRawOrMemberOfRaw(ClassOrInterfaceType type) {
-    @Nullable ClassOrInterfaceType t = type;
+    ClassOrInterfaceType t = type;
     while (t != null) {
       if (t.isRawtype()) {
         return true;

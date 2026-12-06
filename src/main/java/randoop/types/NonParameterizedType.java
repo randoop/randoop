@@ -192,8 +192,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (this.isMemberClass()) {
       // Special case: non-parameterized member classes can still carry type variables from
       // their enclosing type. Rawifying only the member class is not enough.
-      NonParameterizedType rawEnclosingType = enclosingType.getRawtype();
-      if (!enclosingType.equals(rawEnclosingType)) {
+      ClassOrInterfaceType enclosing = enclosingType;
+      NonParameterizedType rawEnclosingType = enclosing.getRawtype();
+      if (!enclosing.equals(rawEnclosingType)) {
         NonParameterizedType rawType = new NonParameterizedType(runtimeType);
         rawType.setEnclosingType(rawEnclosingType);
         return rawType;
