@@ -19,7 +19,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   /** The runtime class of this simple type. */
   private final Class<?> runtimeType;
 
-  /** A cache of all NonParameterizedTypes that have been created. */
+  /**
+   * A cache of all NonParameterizedTypes that have been created. Accessed only while holding the
+   * lock on {@code ParameterizedType.class}; see {@link #forClass}.
+   */
   private static final Map<Class<?>, NonParameterizedType> cache = new HashMap<>();
 
   /**
@@ -28,18 +31,23 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * @param runtimeType the runtime class for the type
    * @return a NonParameterizedType for the argument
    */
+  @SuppressWarnings("LockOnNonEnclosingClassLiteral") // ParameterizedType.forClass's lock
   public static NonParameterizedType forClass(Class<?> runtimeType) {
     // This cannot be
     //   return cache.computeIfAbsent(runtimeType, NonParameterizedType::new);
     // because NonParameterizedType::new side-effects `cache`.  It does so by calling
     // ClassOrInterfaceType.forClass which may call back into NonParameterizedType.
 
-    NonParameterizedType cached = cache.get(runtimeType);
-    if (cached == null) {
-      cached = new NonParameterizedType(runtimeType);
-      cache.put(runtimeType, cached);
+    // This holds the lock of ParameterizedType.forClass, not a lock of its own, because each of
+    // the two methods can call the other while holding its lock:  two locks could deadlock.
+    synchronized (ParameterizedType.class) {
+      NonParameterizedType cached = cache.get(runtimeType);
+      if (cached == null) {
+        cached = new NonParameterizedType(runtimeType);
+        cache.put(runtimeType, cached);
+      }
+      return cached;
     }
-    return cached;
   }
 
   /**

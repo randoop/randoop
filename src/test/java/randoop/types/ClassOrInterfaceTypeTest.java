@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -354,6 +355,10 @@ public class ClassOrInterfaceTypeTest {
     /** An inner class whose enclosing type is generic. */
     class Inner {}
 
+    /** An inner class whose supertypes mention the type parameter of its enclosing class. */
+    abstract class InnerWithSupertypes extends ClassOrInterfaceTypeTest.Parent<T>
+        implements Comparable<T> {}
+
     /** An inner class that declares no type parameters and has inner classes. */
     class Middle {
       /** An inner class whose enclosing types are generic only through {@link Outer}. */
@@ -375,7 +380,8 @@ public class ClassOrInterfaceTypeTest {
     }
 
     /**
-     * A generic inner class whose supertypes mention its type parameter.
+     * A generic inner class whose enclosing type is generic and whose supertypes mention its type
+     * parameter.
      *
      * @param <U> the type parameter
      */
@@ -851,6 +857,45 @@ public class ClassOrInterfaceTypeTest {
     class Inner<U> {}
   }
 
+  /** Methods whose return types the tests use. */
+  @SuppressWarnings("unused")
+  abstract static class WildcardHolder {
+    abstract Outer<?> wildcardOuter();
+
+    abstract Outer<String> stringOuter();
+
+    abstract Outer<String>.GenericInner<String> genericInner();
+
+    abstract Outer<? extends Number>.ArrayHolderInner wildcardArrayHolderInner();
+
+    abstract Outer<? extends Number>.ListHolderInner wildcardListHolderInner();
+
+    abstract Holder<List<? extends Number>> holderOfWildcardList();
+
+    abstract Collection<? extends CharSequence> collectionOfExtendsCharSequence();
+
+    abstract Outer<Integer>.GenericInner<?> integerOuterWildcardGenericInner();
+
+    abstract Outer<Long>.GenericInner<?> longOuterWildcardGenericInner();
+
+    abstract Holder<? extends Number[]> holderOfWildcardArray();
+
+    abstract Holder<? extends List<? extends Number>> wildcardHolderOfWildcardList();
+  }
+
+  /**
+   * Returns the Randoop type for the return type of the given method of {@link WildcardHolder}.
+   *
+   * @param methodName a method name of {@link WildcardHolder}, such as {@code "wildcardOuter"}
+   * @return the return type of the method
+   * @throws NoSuchMethodException if {@link WildcardHolder} has no method named {@code methodName}
+   */
+  private static ClassOrInterfaceType wildcardHolderReturnType(String methodName)
+      throws NoSuchMethodException {
+    return (ClassOrInterfaceType)
+        Type.forType(WildcardHolder.class.getDeclaredMethod(methodName).getGenericReturnType());
+  }
+
   /** A subclass of {@code Outer<Integer>.StringInner}. */
   abstract static class StringInnerSubclass extends Outer<Integer>.StringInner {
     /**
@@ -1315,32 +1360,6 @@ public class ClassOrInterfaceTypeTest {
     assertNull(stringInteger.getInstantiatingSubstitution(wildcardOwner));
   }
 
-  /** Methods whose return types the tests use. */
-  @SuppressWarnings("unused")
-  abstract static class WildcardHolder {
-    abstract Outer<?> wildcardOuter();
-
-    abstract Outer<String> stringOuter();
-
-    abstract Outer<String>.GenericInner<String> genericInner();
-
-    abstract Outer<? extends Number>.ArrayHolderInner wildcardArrayHolderInner();
-
-    abstract Outer<? extends Number>.ListHolderInner wildcardListHolderInner();
-
-    abstract Holder<List<? extends Number>> holderOfWildcardList();
-
-    abstract Collection<? extends CharSequence> collectionOfExtendsCharSequence();
-
-    abstract Outer<Integer>.GenericInner<?> integerOuterWildcardGenericInner();
-
-    abstract Outer<Long>.GenericInner<?> longOuterWildcardGenericInner();
-
-    abstract Holder<? extends Number[]> holderOfWildcardArray();
-
-    abstract Holder<? extends List<? extends Number>> wildcardHolderOfWildcardList();
-  }
-
   /** A non-generic class whose superinterfaces include {@code Collection<String>}. */
   @SuppressWarnings("serial")
   static class StringList extends ArrayList<String> {}
@@ -1350,17 +1369,11 @@ public class ClassOrInterfaceTypeTest {
   static class IntegerList extends ArrayList<Integer> {}
 
   /**
-   * Returns the Randoop type for the return type of the given method of {@link WildcardHolder}.
+   * A generic class that is the superclass of a member class.
    *
-   * @param methodName a method name of {@link WildcardHolder}, such as {@code "wildcardOuter"}
-   * @return the return type of the method
-   * @throws NoSuchMethodException if {@link WildcardHolder} has no method named {@code methodName}
+   * @param <P> the type parameter
    */
-  private static ClassOrInterfaceType wildcardHolderReturnType(String methodName)
-      throws NoSuchMethodException {
-    return (ClassOrInterfaceType)
-        Type.forType(WildcardHolder.class.getDeclaredMethod(methodName).getGenericReturnType());
-  }
+  static class Parent<P> {}
 
   /**
    * A member class of a parameterized type matches a goal type that is a superclass of it, but not
@@ -1631,6 +1644,24 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(innerOfString.isSubtypeOfOrEqualTo(innerGenericForm));
     assertTrue(rawInner.isSubtypeOfOrEqualTo(innerGenericForm));
     assertFalse(rawInner.isSubtypeOfOrEqualTo(innerOfString));
+  }
+
+  @Test
+  public void memberOfGenericClassSupertypesTest() {
+    GenericClassType outerType = (GenericClassType) ClassOrInterfaceType.forClass(Outer.class);
+    ClassOrInterfaceType stringType = ClassOrInterfaceType.forClass(String.class);
+    ClassOrInterfaceType innerOfString =
+        ClassOrInterfaceType.forClass(Outer.InnerWithSupertypes.class)
+            .substitute(new Substitution(outerType.getTypeParameters(), stringType));
+
+    GenericClassType parentType = (GenericClassType) ClassOrInterfaceType.forClass(Parent.class);
+    InstantiatedType parentOfString = parentType.instantiate(stringType);
+    assertEquals(parentOfString, innerOfString.getSuperclass());
+    assertTrue(innerOfString.isSubtypeOfOrEqualTo(parentOfString));
+
+    InstantiatedType comparableOfString = JavaTypes.COMPARABLE_TYPE.instantiate(stringType);
+    assertEquals(Collections.singletonList(comparableOfString), innerOfString.getInterfaces());
+    assertTrue(innerOfString.isSubtypeOfOrEqualTo(comparableOfString));
   }
 
   /** Declares a method whose parameter types have wildcards. */
@@ -2266,6 +2297,49 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * The rawtype of {@code Outer<String>.Inner}, whose enclosing type is the raw type {@code Outer},
+   * differs from {@code Outer.Inner} with no enclosing type, so the two compare as different.
+   */
+  @Test
+  public void rawOwnerOrderingTest() {
+    ClassOrInterfaceType innerOfString = fieldType("innerOfString");
+    ClassOrInterfaceType rawOwner = innerOfString.getRawtype();
+    ClassOrInterfaceType noOwner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    assertFalse(rawOwner.equals(noOwner));
+    assertTrue(rawOwner.compareTo(noOwner) != 0);
+    assertTrue(noOwner.compareTo(rawOwner) != 0);
+  }
+
+  /**
+   * {@code GenericInner<Integer>} with no enclosing type equals {@code
+   * Outer<T>.GenericInner<Integer>}, so the two have the same supertypes and subtypes. The type
+   * parameter {@code T} stands for itself, so neither is a subtype of {@code
+   * Outer<String>.GenericInner<Integer>}, and {@code Outer<String>.GenericInner<Integer>} is a
+   * subtype of neither. It is a subtype of the generic form {@code Outer<T>.GenericInner<E>}.
+   */
+  @Test
+  public void genericFormOwnerSubtypingTest() {
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    InstantiatedType noOwner =
+        new InstantiatedType(
+            new GenericClassType(Outer.GenericInner.class),
+            Collections.singletonList(TypeArgument.forType(integerType)));
+    ClassOrInterfaceType genericForm = ClassOrInterfaceType.forClass(Outer.GenericInner.class);
+    List<TypeVariable> parameters = genericForm.getTypeParameters();
+    // The type parameters are those of Outer, then that of Outer.GenericInner.
+    ClassOrInterfaceType genericFormOwner =
+        genericForm.substitute(
+            new Substitution(parameters, Arrays.asList(parameters.get(0), integerType)));
+    assertEquals(genericFormOwner, noOwner);
+    ClassOrInterfaceType stringOwner = genericInnerType(JavaTypes.STRING_TYPE, integerType);
+    assertFalse(genericFormOwner.isSubtypeOfOrEqualTo(stringOwner));
+    assertFalse(noOwner.isSubtypeOfOrEqualTo(stringOwner));
+    assertFalse(stringOwner.isSubtypeOfOrEqualTo(noOwner));
+    assertFalse(stringOwner.isSubtypeOfOrEqualTo(genericFormOwner));
+    assertTrue(stringOwner.isSubtypeOfOrEqualTo(genericForm));
+  }
+
+  /**
    * A member class that declares no type parameters but has a parameterized enclosing type is
    * parameterized, but is not an {@link InstantiatedType}. Comparing an unrelated parameterized
    * type with it returns false.
@@ -2362,7 +2436,7 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(
         existingCapture,
         ((ReferenceArgument) converted.getTypeArguments().get(0)).getReferenceType());
-    assertTrue(existingBound == existingCapture.getUpperTypeBound());
+    assertSame(existingBound, existingCapture.getUpperTypeBound());
   }
 
   /**
@@ -3203,5 +3277,56 @@ public class ClassOrInterfaceTypeTest {
     // The superclass gives the same answer.
     assertTrue(stringList.getSuperclass().isSubtypeOfOrEqualTo(target));
     assertFalse(integerList.getSuperclass().isSubtypeOfOrEqualTo(target));
+  }
+
+  /**
+   * A generic interface whose method returns a type whose type argument is a wildcard bounded by
+   * the type parameter of the interface.
+   *
+   * @param <E> the type parameter
+   */
+  interface Tag<E> {
+    /**
+     * Returns a tag.
+     *
+     * @return a tag
+     */
+    Tag<? extends E> target();
+  }
+
+  /**
+   * A generic class that implements an instantiation of {@link Tag} that does not use its type
+   * parameter.
+   *
+   * @param <X> the type parameter
+   */
+  abstract static class FixedTag<X> implements Tag<String> {}
+
+  /**
+   * A generic subclass of {@link FixedTag}.
+   *
+   * @param <Y> the type parameter
+   */
+  abstract static class FixedTagSub<Y> extends FixedTag<Y> {}
+
+  /**
+   * The generic form of a class is a subtype of an interface type according to the type arguments
+   * of the superinterface that the class declares: {@code FixedTag<X>} implements {@code
+   * Tag<String>}, which is not a subtype of {@code Tag<? extends E>} for the type parameter {@code
+   * E} of {@code Tag}.
+   */
+  @Test
+  public void genericFormInterfaceContainmentTest() throws NoSuchMethodException {
+    ClassOrInterfaceType target =
+        ClassOrInterfaceType.forType(Tag.class.getDeclaredMethod("target").getGenericReturnType());
+    ClassOrInterfaceType fixedTag = ClassOrInterfaceType.forClass(FixedTag.class);
+    ClassOrInterfaceType fixedTagSub = ClassOrInterfaceType.forClass(FixedTagSub.class);
+    assertFalse(fixedTag.isSubtypeOfOrEqualTo(target));
+    assertFalse(fixedTagSub.isSubtypeOfOrEqualTo(target));
+    // Tag<String> is a subtype of the generic form Tag<E>, as a parameterized type is a subtype of
+    // the generic form of its class.
+    ClassOrInterfaceType tagGenericForm = ClassOrInterfaceType.forClass(Tag.class);
+    assertTrue(fixedTag.isSubtypeOfOrEqualTo(tagGenericForm));
+    assertTrue(fixedTagSub.isSubtypeOfOrEqualTo(tagGenericForm));
   }
 }

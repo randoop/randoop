@@ -243,7 +243,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    *
    * @return the enclosing type of this type, or null if it does not constrain this type
    */
-  private @Nullable ClassOrInterfaceType constrainingEnclosingType() {
+  /*package*/ @Nullable ClassOrInterfaceType constrainingEnclosingType() {
     if (!isMemberClass() || enclosingType == null || enclosingType.isGenericForm()) {
       return null;
     }
@@ -421,7 +421,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * {@inheritDoc}
    *
    * <p>Like {@link #getBinaryName()}, but includes the enclosing type only if it constrains this
-   * type, as {@link #equals} does.
+   * type, as {@link #equals} does. A "." rather than a "$" precedes the simple name after an
+   * enclosing type, so that the result differs from that of the same class with no constraining
+   * enclosing type even when the enclosing type is raw. For example, the ordering name of the
+   * rawtype of {@code Outer<String>.Inner}, whose enclosing type is the raw type {@code Outer}, is
+   * {@code Outer.Inner}, and that of {@code Outer<T>.Inner} is {@code Outer$Inner}.
    */
   @Override
   /*package*/ String getOrderingName() {
@@ -429,7 +433,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (enclosing == null) {
       return getRuntimeClass().getName();
     }
-    return enclosing.getOrderingName() + "$" + this.getSimpleName();
+    return enclosing.getOrderingName() + "." + this.getSimpleName();
   }
 
   @Override
@@ -690,8 +694,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       } else if (!matchingEnclosingType.equals(enclosingGoalType)) {
         // No substitution instantiates a non-generic enclosing type:  an enclosing type with no
         // type variables binds none, so it must match exactly, as isInstantiationOf requires.  For
-        // example, Outer<Integer>.Inner<String> does not instantiate Outer<String>.Inner<U>, nor
-        // Outer<? extends Number>.Inner<U>, even though Outer<Integer> is a subtype of
+        // example, Outer<Integer>.Inner2<Long> does not instantiate Outer<String>.Inner2<U>, nor
+        // Outer<? extends Number>.Inner2<U>, even though Outer<Integer> is a subtype of
         // Outer<? extends Number>.
         return null;
       }
@@ -1076,14 +1080,23 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
     assert otherInterface.isInterface();
 
-    ClassOrInterfaceType superclass = this.getSuperclass();
-    if (superclass != null) {
+    // As in getMatchingSupertype, use the supertypes with the type arguments that the class
+    // declares.  GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return their
+    // erased forms:  for FixedTag<X> implements Tag<String>, the generic form Tag<E> rather than
+    // Tag<String>, which would wrongly be a subtype of Tag<? extends E>.
+    GenericClassType genericThis =
+        this instanceof GenericClassType ? (GenericClassType) this : null;
+    ClassOrInterfaceType superclass =
+        genericThis != null ? genericThis.getSuperclass(Substitution.EMPTY) : this.getSuperclass();
+    if (superclass != null && !superclass.isObject()) {
       if (superclass.isSubinterfaceOf(otherInterface)) {
         return true;
       }
     }
 
-    for (ClassOrInterfaceType iface : getInterfaces()) { // directly implemented interfaces
+    List<ClassOrInterfaceType> interfaces =
+        genericThis != null ? genericThis.getInterfaces(Substitution.EMPTY) : getInterfaces();
+    for (ClassOrInterfaceType iface : interfaces) { // directly implemented interfaces
       if (debug) {
         System.out.printf("  iface: %s%n", StringsPlume.toStringAndClass(iface));
       }
@@ -1096,9 +1109,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // CharSequence>.  The call does not recurse back here for an InstantiatedType iface, and for
       // a NonParameterizedType iface it examines only the strict superinterfaces of iface, which
       // are of other classes.
-      if (iface.runtimeClassIs(otherInterface.getRuntimeClass())
-          && iface.isSubtypeOfOrEqualTo(otherInterface)) {
-        return true;
+      if (iface.runtimeClassIs(otherInterface.getRuntimeClass())) {
+        if (iface.isSubtypeOfOrEqualTo(otherInterface)) {
+          return true;
+        }
+        // The strict superinterfaces of iface are of other classes, so none of them is a subtype of
+        // otherInterface.
+        continue;
       }
       // TODO: Use iteration rather than recursion, for efficiency?
       if (iface.isSubinterfaceOf(otherInterface)) {
