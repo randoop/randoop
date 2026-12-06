@@ -14,8 +14,10 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.checkerframework.checker.signature.qual.ClassGetName;
+import org.junit.After;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
 import randoop.main.ClassNameErrorHandler;
@@ -41,6 +43,16 @@ import randoop.util.Randomness;
 
 /** Tests instantiation of type parameters by OperationModel. */
 public class InstantiationTest {
+
+  /**
+   * Resets the random seed, which some tests of this class set and then advance, so that the random
+   * choices of a later test do not depend on which tests of this class ran before it, even if a
+   * test fails.
+   */
+  @After
+  public void resetSeed() {
+    Randomness.setSeed(0);
+  }
 
   @SuppressWarnings("signature:argument") // string concatenation
   @Test
@@ -331,6 +343,45 @@ public class InstantiationTest {
       Type c = chainInstance.getInputTypes().get(1);
       assertTrue(b + " should be a subtype of " + a, b.isSubtypeOfOrEqualTo(a));
       assertTrue(c + " should be a subtype of " + b, c.isSubtypeOfOrEqualTo(b));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests that the instantiation of {@code <K, V> Map<K, V> unmodifiableMap(Map<? extends K, ?
+   * extends V>)} respects the bounds of the capture variables that it instantiates from an input
+   * type: the key type of the argument is a subtype of the key type of the result, even though many
+   * candidate types for {@code K} are incompatible with it.
+   */
+  @Test
+  public void testCaptureBoundsInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JavaTypes.INT_TYPE.toBoxedPrimitive(), inputTypes);
+    addTypes(
+        JDKTypes.HASH_MAP_TYPE.instantiate(
+            JavaTypes.INT_TYPE.toBoxedPrimitive(), JavaTypes.STRING_TYPE),
+        inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation unmodifiableMap =
+        TypedOperation.forMethod(Collections.class.getMethod("unmodifiableMap", Map.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(unmodifiableMap);
+      assertNotNull("instantiation failed for " + unmodifiableMap, instance);
+      InstantiatedType argType = (InstantiatedType) instance.getInputTypes().get(0);
+      InstantiatedType resultType = (InstantiatedType) instance.getOutputType();
+      for (int i = 0; i < 2; i++) {
+        Type argTypeArgument =
+            ((ReferenceArgument) argType.getTypeArguments().get(i)).getReferenceType();
+        Type resultTypeArgument =
+            ((ReferenceArgument) resultType.getTypeArguments().get(i)).getReferenceType();
+        assertTrue(
+            argTypeArgument + " should be a subtype of " + resultTypeArgument,
+            argTypeArgument.isSubtypeOfOrEqualTo(resultTypeArgument));
+      }
     }
     Randomness.setSeed(0);
   }
@@ -1079,6 +1130,117 @@ public class InstantiationTest {
   }
 
   /**
+   * Tests that the instantiation of {@code <U> U getLeaf(MemberTypeOuter<U>.Middle.Leaf)}, whose
+   * parameter type has an owner type {@code MemberTypeOuter<U>.Middle} with no type arguments of
+   * its own, instantiates the return type consistently with the parameter type.
+   */
+  @Test
+  public void testTwoLevelMemberTypeReturnInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation getLeaf =
+        TypedOperation.forMethod(
+            MemberTypeCase.class.getMethod("getLeaf", MemberTypeOuter.Middle.Leaf.class));
+    // The parameter type mentions the method's type parameter U, not the declaration's T.
+    ClassOrInterfaceType parameterType = (ClassOrInterfaceType) getLeaf.getInputTypes().get(0);
+    assertFalse(parameterType.isGenericForm());
+    assertEquals(getLeaf.getOutputType(), parameterType.getTypeParameters().get(0));
+
+    ClassOrInterfaceType stringLeaf =
+        ClassOrInterfaceType.forClass(MemberTypeOuter.Middle.Leaf.class)
+            .substitute(
+                new Substitution(
+                    GenericClassType.forClass(MemberTypeOuter.class).getTypeParameters(),
+                    JavaTypes.STRING_TYPE));
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JavaTypes.INT_TYPE.toBoxedPrimitive(), inputTypes);
+    inputTypes.addAll(stringLeaf.getSupertypesInclusive());
+    for (int seed = 0; seed < 10; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = new TypeInstantiator(inputTypes).instantiate(getLeaf);
+      assertNotNull("instantiation failed for " + getLeaf, instance);
+      assertEquals(stringLeaf, instance.getInputTypes().get(0));
+      assertEquals(JavaTypes.STRING_TYPE, instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests that a member type instantiates a goal member type whose enclosing type is not generic
+   * only if the enclosing types are the same: {@code MemberTypeOuter<String>.Inner2<Integer>}
+   * instantiates {@code MemberTypeOuter<String>.Inner2<V>}, but {@code
+   * MemberTypeOuter<Integer>.Inner2<Long>} does not.
+   */
+  @Test
+  public void testMemberTypeWithNonGenericEnclosingGoalType() {
+    // The type parameters of MemberTypeOuter<T>.Inner2<V> are T and V, in that order.
+    ClassOrInterfaceType genericInner2 =
+        ClassOrInterfaceType.forClass(MemberTypeOuter.Inner2.class);
+    List<TypeVariable> parameters = genericInner2.getTypeParameters();
+    TypeVariable t = parameters.get(0);
+    TypeVariable v = parameters.get(1);
+    ReferenceType integerType = (ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive();
+    ReferenceType longType = (ReferenceType) JavaTypes.LONG_TYPE.toBoxedPrimitive();
+
+    // MemberTypeOuter<String>.Inner2<V>, whose enclosing type is not generic.
+    ClassOrInterfaceType goalType =
+        genericInner2.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
+    assertTrue(goalType.isGeneric());
+
+    ClassOrInterfaceType stringInteger =
+        genericInner2.substitute(new Substitution(parameters, JavaTypes.STRING_TYPE, integerType));
+    Substitution substitution = stringInteger.getInstantiatingSubstitution(goalType);
+    assertNotNull(stringInteger + " should instantiate " + goalType, substitution);
+    assertEquals(integerType, substitution.get(v));
+
+    ClassOrInterfaceType integerLong =
+        genericInner2.substitute(new Substitution(parameters, integerType, longType));
+    assertNull(integerLong.getInstantiatingSubstitution(goalType));
+  }
+
+  /**
+   * An interface whose type argument is a type that implements it.
+   *
+   * @param <T> the type parameter
+   */
+  private interface Marker<T> {}
+
+  /** A class that implements {@link Marker} for itself. */
+  private static class MarkerBase implements Marker<MarkerBase> {}
+
+  /** A subclass of {@link MarkerBase}, which is a {@code Marker<MarkerBase>}. */
+  private static class MarkerChild extends MarkerBase {}
+
+  /**
+   * A method whose type parameter has a bound that mentions it.
+   *
+   * @param <T> the type parameter
+   * @param t a value
+   */
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
+  private static <T extends Marker<T>> void marked(T t) {}
+
+  /**
+   * {@code MarkerChild} is within the bound {@code T} of {@code <T extends Marker<T>>}, because
+   * {@code T} can be its supertype {@code MarkerBase}, though not {@code MarkerChild} itself.
+   */
+  @Test
+  public void testSelfBoundedVariableBound() throws Exception {
+    Method m = InstantiationTest.class.getDeclaredMethod("marked", Marker.class);
+    TypeVariable t = (TypeVariable) TypedOperation.forMethod(m).getInputTypes().get(0);
+    ParameterBound bound = ParameterBound.forType(t);
+    assertTrue(
+        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerBase.class), Substitution.EMPTY));
+    assertTrue(
+        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerChild.class), Substitution.EMPTY));
+    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+  }
+
+  /**
    * Tests that the instantiation of {@code <U> U
    * getInner2Leaf(MemberTypeOuter<U>.Inner2<Integer>.Leaf)}, whose parameter type has an owner type
    * {@code MemberTypeOuter<U>.Inner2<Integer>} with a type argument of its own, instantiates the
@@ -1337,47 +1499,5 @@ public class InstantiationTest {
     Substitution kIsInteger =
         new Substitution(k, (ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive());
     assertFalse(bound.isUpperBound(stringInner, kIsInteger));
-  }
-
-  /**
-   * An interface whose type argument is a type that implements it.
-   *
-   * @param <T> the type parameter
-   */
-  private interface Marker<T> {}
-
-  /** A class that implements {@link Marker} for itself. */
-  private static class MarkerBase implements Marker<MarkerBase> {}
-
-  /** A subclass of {@link MarkerBase}, which is a {@code Marker<MarkerBase>}. */
-  private static class MarkerChild extends MarkerBase {}
-
-  /**
-   * A method whose type parameter has a bound that mentions it.
-   *
-   * @param <T> the type parameter
-   * @param t a value
-   */
-  @SuppressWarnings({
-    "UnusedMethod",
-    "PMD.UnusedPrivateMethod",
-    "PMD.UnusedFormalParameter"
-  }) // used via reflection
-  private static <T extends Marker<T>> void marked(T t) {}
-
-  /**
-   * {@code MarkerChild} is within the bound {@code T} of {@code <T extends Marker<T>>}, because
-   * {@code T} can be its supertype {@code MarkerBase}, though not {@code MarkerChild} itself.
-   */
-  @Test
-  public void testSelfBoundedVariableBound() throws Exception {
-    Method m = InstantiationTest.class.getDeclaredMethod("marked", Marker.class);
-    TypeVariable t = (TypeVariable) TypedOperation.forMethod(m).getInputTypes().get(0);
-    ParameterBound bound = ParameterBound.forType(t);
-    assertTrue(
-        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerBase.class), Substitution.EMPTY));
-    assertTrue(
-        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerChild.class), Substitution.EMPTY));
-    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
   }
 }
