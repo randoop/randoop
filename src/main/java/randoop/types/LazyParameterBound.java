@@ -632,6 +632,11 @@ class LazyParameterBound extends ParameterBound {
   /*package*/
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
+    // A bound that cannot be converted, such as a wildcard, is not one that substituteCompleted
+    // handles.
+    if (toReferenceBound() == null) {
+      return false;
+    }
     Substitution completeSubstitution = completeSubstitution(substitution);
     ParameterBound b = substituteCompleted(completeSubstitution);
     // Compare the instantiated bound directly.  Calling b.isUpperBound would apply the

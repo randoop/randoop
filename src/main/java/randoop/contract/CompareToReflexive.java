@@ -73,13 +73,13 @@ public final class CompareToReflexive extends ObjectContract {
   @Override
   public String toCodeString(Variable... vars) {
     return ObjectContractUtils.localizeContractCode(
-        codeWithReceiver(ObjectContractUtils.compareToReceiver(vars[0])), vars);
+        codeWithReceiver(ObjectContractUtils.compareToReceivers(vars)[0]), vars);
   }
 
   /**
    * Returns the code of this contract, with {@code receiver} as the receiver of compareTo.
    *
-   * @param receiver an expression for x0, such as "x0"
+   * @param receiver an expression for x0
    * @return the code of this contract, with {@code receiver} as the receiver of compareTo
    */
   private String codeWithReceiver(String receiver) {
