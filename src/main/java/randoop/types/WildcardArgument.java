@@ -125,13 +125,6 @@ public class WildcardArgument extends TypeArgument {
       return argumentType.contains(otherWildcard);
     }
     ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
-    ReferenceType boundType = ReferenceBound.asReferenceType(argumentType.getTypeBound());
-    if (boundType == null) {
-      return false;
-    }
-    if (argumentType.hasUpperBound() && boundType.isObject()) {
-      return true;
-    }
     List<Type> check = Arrays.asList(argumentType, otherType);
     if (!containsChecksInProgress.add(check)) {
       // This check depends on itself, so assume it holds. Any other condition still holds or fails
@@ -139,11 +132,7 @@ public class WildcardArgument extends TypeArgument {
       return true;
     }
     try {
-      if (argumentType.hasUpperBound()) {
-        return otherType.isSubtypeOfOrEqualTo(boundType);
-      } else {
-        return boundType.isSubtypeOfOrEqualTo(otherType);
-      }
+      return argumentType.containsType(otherType);
     } finally {
       containsChecksInProgress.remove(check);
     }
