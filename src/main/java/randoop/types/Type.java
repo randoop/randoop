@@ -38,7 +38,7 @@ import org.plumelib.reflection.Signatures;
  * methods translate the reflection types into objects of subclasses of this type.
  *
  * <p>The classes in this package are not thread-safe: they keep caches and records of computations
- * in progress in static fields, without synchronization. Randoop uses them from a single thread.
+ * in progress in static fields, without synchronization.
  */
 public abstract class Type implements Comparable<Type> {
 

@@ -109,21 +109,8 @@ public class WildcardArgument extends TypeArgument {
       }
       // WildcardType.contains converts lazy bounds before comparing them.
       return argumentType.contains(otherWildcard);
-    }
-    ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
-    ReferenceType boundType = ReferenceBound.asReferenceType(argumentType.getTypeBound());
-    if (boundType == null) {
-      return false;
-    }
-    // Subtyping compares the type arguments of enclosing types by containment, so that, for
-    // example, `? extends Outer<?>.Plain` contains Outer<String>.Plain.
-    if (argumentType.hasUpperBound()) {
-      return boundType.isObject()
-          || otherType.isSubtypeOfOrEqualTo(boundType)
-          || Subtyping.isSubtypeOrEqual(otherType, boundType, Substitution.EMPTY);
     } else {
-      return boundType.isSubtypeOfOrEqualTo(otherType)
-          || Subtyping.isSubtypeOrEqual(boundType, otherType, Substitution.EMPTY);
+      return argumentType.containsType(((ReferenceArgument) argument).getReferenceType());
     }
   }
 
