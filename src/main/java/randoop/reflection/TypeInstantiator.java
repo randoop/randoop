@@ -1465,9 +1465,9 @@ public class TypeInstantiator {
   /**
    * Returns the map from each type variable {@code X} that {@code substitution} does not
    * instantiate to the type variables that {@code substitution} instantiates and whose bounds
-   * mention {@code X}. If {@code onlySole} is
-   * true, the map omits a type variable whose bounds mention an uninstantiated type variable other
-   * than {@code X}; see {@link #constrainedVariables(Substitution)}.
+   * mention {@code X}. If {@code onlySole} is true, the map omits a type variable whose bounds
+   * mention an uninstantiated type variable other than {@code X}; see {@link
+   * #constrainedVariables(Substitution)}.
    *
    * @param substitution a substitution
    * @param onlySole true if the result should include only type variables whose bounds mention
