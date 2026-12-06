@@ -3050,8 +3050,8 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(wildcardOuter.hasWildcard());
     assertFalse(stringOuter.hasWildcard());
 
-    // Set the enclosing types directly, to test hasWildcard independently of the owner type that
-    // Type.forType preserves for a reflected member type.
+    // Set the enclosing types directly, to test hasWildcard independently of Type.forType and of
+    // the owner type that it preserves for a reflected member type.
 
     // Outer<?>.Inner and Outer<String>.Inner
     NonParameterizedType wildcardInner = new NonParameterizedType(Outer.Inner.class);

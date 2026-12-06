@@ -86,10 +86,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       java.lang.reflect.ParameterizedType t = (java.lang.reflect.ParameterizedType) type;
       Class<?> rawType = (Class<?>) t.getRawType();
       if (rawType.getTypeParameters().length > 0) {
-        // For a generic member class, such as Middle in Outer<String>.Middle<Integer>,
-        // ParameterizedType.forType keeps the owner type, whose type arguments its own member
-        // classes and supertypes may use.  It also supplies an enclosing type for an owner type in
-        // declaration form, as in Outer<T>.Middle<Integer>.
+        // ParameterizedType.forType gives the result an enclosing type for the owner type, such as
+        // Outer<E> in Outer<E>.Inner<String>.  For a generic member class, such as Middle in
+        // Outer<String>.Middle<Integer>, ParameterizedType.forType keeps the owner type, whose type
+        // arguments its own member classes and supertypes may use.  It also supplies an enclosing
+        // type for an owner type in declaration form, as in Outer<T>.Middle<Integer>.
         return ParameterizedType.forType(t);
       }
       // A member class with no type parameters of its own, such as Outer<String>.Inner, shows up
