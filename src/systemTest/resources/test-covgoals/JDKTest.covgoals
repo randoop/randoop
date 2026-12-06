@@ -95,7 +95,6 @@ java7.util7.Collections.zeroLengthArray(java.lang.Class) exclude
 java7.util7.Hashtable.putAll(java7.util7.Map) ignore
 java7.util7.Hashtable.readObject(java.io.ObjectInputStream) exclude
 java7.util7.Hashtable.reconstitutionPut(java7.util7.Hashtable.Entry[], java.lang.Object, java.lang.Object) exclude
-java7.util7.Hashtable.rehash() exclude11
 java7.util7.Hashtable.writeObject(java.io.ObjectOutputStream) exclude
 java7.util7.LinkedHashMap.newValueIterator() ignore
 java7.util7.LinkedList.addAll(int, java7.util7.Collection) ignore8
@@ -114,7 +113,7 @@ java7.util7.Stack.pop() ignore
 java7.util7.Stack.push(java.lang.Object) ignore
 java7.util7.StringTokenizer.isDelimiter(int) exclude
 java7.util7.TreeMap.addAllForTreeSet(java7.util7.SortedSet, java.lang.Object) ignore
-java7.util7.TreeMap.colorOf(java7.util7.TreeMap.Entry) exclude11
+java7.util7.TreeMap.colorOf(java7.util7.TreeMap.Entry) exclude11-
 java7.util7.TreeMap.deleteEntry(java7.util7.TreeMap.Entry) ignore
 java7.util7.TreeMap.descendingKeyIterator() exclude
 java7.util7.TreeMap.fixAfterDeletion(java7.util7.TreeMap.Entry) exclude
@@ -123,15 +122,16 @@ java7.util7.TreeMap.getPrecedingEntry(java.lang.Object) exclude
 java7.util7.TreeMap.headMap(java.lang.Object) ignore17+ # calls headMap(Object, boolean)
 java7.util7.TreeMap.headMap(java.lang.Object, boolean) ignore17+
 java7.util7.TreeMap.lastKey() ignore
-java7.util7.TreeMap.leftOf(java7.util7.TreeMap.Entry) exclude11
-java7.util7.TreeMap.parentOf(java7.util7.TreeMap.Entry) exclude11
+java7.util7.TreeMap.leftOf(java7.util7.TreeMap.Entry) exclude11-
+java7.util7.TreeMap.parentOf(java7.util7.TreeMap.Entry) exclude11-
+java7.util7.TreeMap.predecessor(java7.util7.TreeMap.Entry) exclude
 java7.util7.TreeMap.putAll(java7.util7.Map) ignore8
 java7.util7.TreeMap.readObject(java.io.ObjectInputStream) exclude
 java7.util7.TreeMap.readTreeSet(int, java.io.ObjectInputStream, java.lang.Object) exclude
 java7.util7.TreeMap.rightOf(java7.util7.TreeMap.Entry) exclude11-
-java7.util7.TreeMap.rotateLeft(java7.util7.TreeMap.Entry) exclude11+
-java7.util7.TreeMap.rotateRight(java7.util7.TreeMap.Entry) exclude11
-java7.util7.TreeMap.setColor(java7.util7.TreeMap.Entry, boolean) exclude11
+java7.util7.TreeMap.rotateLeft(java7.util7.TreeMap.Entry) exclude11-
+java7.util7.TreeMap.rotateRight(java7.util7.TreeMap.Entry) exclude11-
+java7.util7.TreeMap.setColor(java7.util7.TreeMap.Entry, boolean) exclude11-
 java7.util7.TreeMap.subMap(java.lang.Object, java.lang.Object) ignore
 java7.util7.TreeMap.writeObject(java.io.ObjectOutputStream) exclude
 java7.util7.TreeSet.ceiling(java.lang.Object) ignore8
