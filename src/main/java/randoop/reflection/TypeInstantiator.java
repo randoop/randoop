@@ -1718,7 +1718,7 @@ public class TypeInstantiator {
    */
   private static Map<TypeVariable, List<TypeVariable>> constrainedVariables(
       Substitution substitution) {
-    return mentioningVariables(substitution, true);
+    return mentioningVariables(substitution, /* onlySole= */ true);
   }
 
   /**
@@ -1732,7 +1732,7 @@ public class TypeInstantiator {
    * @param onlySole true if the result should include only type variables whose bounds mention
    *     exactly one uninstantiated type variable
    * @return a map from each uninstantiated type variable to the instantiated type variables whose
-   *     bounds mention it
+   *     bounds mention it (and, if {@code onlySole} is true, no other uninstantiated type variable)
    */
   private static Map<TypeVariable, List<TypeVariable>> mentioningVariables(
       Substitution substitution, boolean onlySole) {
