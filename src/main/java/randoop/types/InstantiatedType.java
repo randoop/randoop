@@ -673,7 +673,8 @@ public class InstantiatedType extends ParameterizedType {
       // second clause: rawtype same and parameters S_i of otherType contains T_i of this
       if (otherType.runtimeClassIs(this.getRuntimeClass())) {
         // The enclosing type is part of the parameterization:  for example,
-        // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Number>.Inner<Integer>`.
+        // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Number>.Inner<Integer>`, and
+        // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Long>.Inner<? extends Number>`.
         if (!this.enclosingTypeIsSubtypeOf(otherInstantiatedType)) {
           // As for the rawtype (see NonParameterizedType.isSubtypeOfOrEqualTo), a parameterized
           // type is a subtype of the generic form of its class, as Outer<String>.Inner<Integer> is
