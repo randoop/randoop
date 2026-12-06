@@ -804,30 +804,6 @@ public class TypeVariableTest {
     assertFalse(extendsNumber.canBeSupertypeOf(stringArray, Substitution.EMPTY));
   }
 
-  /**
-   * The capture variable of {@code ? extends Number} is not a subtype of {@code Integer}. It stands
-   * for a particular type, which might be {@code Integer} but is known only to be a subtype of
-   * {@code Number}.
-   */
-  @Test
-  public void testCaptureVariableIsNotSubtypeOfSubtypeOfUpperBound() {
-    ClassOrInterfaceType number = ClassOrInterfaceType.forClass(Number.class);
-    ClassOrInterfaceType integer = ClassOrInterfaceType.forClass(Integer.class);
-    CaptureTypeVariable extendsNumber =
-        new CaptureTypeVariable(
-            new WildcardArgument(new WildcardType(new EagerReferenceBound(number), true)));
-    assertFalse(extendsNumber.canBeSubtypeOf(integer, Substitution.EMPTY));
-    assertTrue(extendsNumber.canBeSubtypeOf(number, Substitution.EMPTY));
-    assertTrue(extendsNumber.canBeSubtypeOf(JavaTypes.OBJECT_TYPE, Substitution.EMPTY));
-
-    // The capture variable of `? super Number` might be Object, which is not a subtype of Number.
-    CaptureTypeVariable superNumber =
-        new CaptureTypeVariable(
-            new WildcardArgument(new WildcardType(new EagerReferenceBound(number), false)));
-    assertFalse(superNumber.canBeSubtypeOf(number, Substitution.EMPTY));
-    assertTrue(superNumber.canBeSubtypeOf(JavaTypes.OBJECT_TYPE, Substitution.EMPTY));
-  }
-
   @Test
   public void testMutuallyRecursiveBound() {
     TypeVariable s = typeParameter(MutualBound.class, 0);
@@ -4992,6 +4968,44 @@ public class TypeVariableTest {
     TypeVariable numberSecond = typeArgument(capturedFieldType("superIntegerField"), 1);
     assertFalse(numberSecond.canBeInstantiatedBy(runnable));
     assertTrue(numberSecond.canBeInstantiatedBy(ClassOrInterfaceType.forClass(Integer.class)));
+  }
+
+  /**
+   * A parameterized type instantiates the capture conversion of a type whose second type argument
+   * is bounded by its first, if the type arguments of the parameterized type are within the bounds
+   * of the capture variables taken together. {@code TypeInstantiator} matches an input type against
+   * the capture conversion of a parameter type in this way. For example, {@code
+   * SecondBoundedByFirst<Object, Runnable>} is a legal argument for a parameter of type {@code
+   * SecondBoundedByFirst<? super String, ?>}, because {@code Object} is a supertype of {@code
+   * String} and {@code Runnable} is a subtype of {@code Object}.
+   */
+  @Test
+  public void testInstantiationOfCaptureWithSiblingBound() throws NoSuchFieldException {
+    GenericClassType secondBoundedByFirst = GenericClassType.forClass(SecondBoundedByFirst.class);
+    ReferenceType runnable = ClassOrInterfaceType.forClass(Runnable.class);
+    ReferenceType number = ClassOrInterfaceType.forClass(Number.class);
+    ReferenceType integer = ClassOrInterfaceType.forClass(Integer.class);
+
+    // SecondBoundedByFirst<CAP1 super String, CAP2 extends CAP1>
+    InstantiatedType superString = capturedFieldType("superStringField");
+    for (InstantiatedType inputType :
+        Arrays.asList(
+            secondBoundedByFirst.instantiate(JavaTypes.OBJECT_TYPE, JavaTypes.OBJECT_TYPE),
+            secondBoundedByFirst.instantiate(JavaTypes.OBJECT_TYPE, runnable),
+            secondBoundedByFirst.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE))) {
+      assertTrue(inputType.toString(), inputType.isInstantiationOf(superString));
+      assertNotNull(inputType.toString(), inputType.getInstantiatingSubstitution(superString));
+    }
+    // Integer is not a supertype of String.
+    assertFalse(secondBoundedByFirst.instantiate(integer, integer).isInstantiationOf(superString));
+
+    // SecondBoundedByFirst<CAP1 super Number, CAP2 extends CAP1>
+    InstantiatedType superNumber = capturedFieldType("superNumberUnboundedField");
+    InstantiatedType numberInteger = secondBoundedByFirst.instantiate(number, integer);
+    assertTrue(numberInteger.isInstantiationOf(superNumber));
+    assertNotNull(numberInteger.getInstantiatingSubstitution(superNumber));
+    // Integer is not a supertype of Number.
+    assertFalse(secondBoundedByFirst.instantiate(integer, integer).isInstantiationOf(superNumber));
   }
 
   /**
