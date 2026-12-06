@@ -459,28 +459,23 @@ public abstract class TypeVariable extends ParameterType {
   /**
    * Returns true if some instantiation of this type variable can be a subtype of the given type,
    * when the other type variables are instantiated as by the given substitution. The instantiations
-   * that this considers are, if this variable is a type parameter, {@code otherType} itself, as
-   * {@link #canBeInstantiatedBy(ReferenceType, Substitution)} checks; and the upper bound of this
-   * variable, which is a subtype of every supertype of it. A capture variable stands for a
-   * particular type, which is known only to be a subtype of its upper bound. This method considers
-   * the upper bound only if the upper bound does not contain this variable, as in {@code T extends
-   * Comparable<T>}, because the upper bound is then not a type that this variable can be. Likewise,
-   * it considers the upper bound only if the lower bound of this variable is a subtype of it. So
-   * the result can be false even if some other subtype of {@code otherType} can instantiate this
-   * variable.
+   * that this considers are {@code otherType} itself, as {@link #canBeInstantiatedBy(ReferenceType,
+   * Substitution)} checks, and the upper bound of this variable, which is a subtype of every
+   * supertype of it. It considers the upper bound only if the upper bound does not contain this
+   * variable, as in {@code T extends Comparable<T>}, because the upper bound is then not a type
+   * that this variable can be. Likewise, it considers the upper bound only if the lower bound of
+   * this variable is a subtype of it. So the result can be false even if some other subtype of
+   * {@code otherType} can instantiate this variable.
    *
    * <p>For example, for {@code U extends Integer}, the result is true for {@code Number}, because
-   * {@code U} can be {@code Integer}. For the capture variable of {@code ? extends Number}, the
-   * result is false for {@code Integer}, because the capture variable might be {@code Double}.
+   * {@code U} can be {@code Integer}.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
    * @return true if some instantiation of this variable can be a subtype of {@code otherType}
    */
   boolean canBeSubtypeOf(ReferenceType otherType, Substitution context) {
-    // A capture variable stands for a particular type, so only its upper bound is a witness, as in
-    // canBeSupertypeOf only its lower bound is.
-    if (this instanceof ExplicitTypeVariable && canBeInstantiatedBy(otherType, context)) {
+    if (canBeInstantiatedBy(otherType, context)) {
       return true;
     }
     ParameterBound upperBound = getUpperTypeBound();
@@ -516,26 +511,23 @@ public abstract class TypeVariable extends ParameterType {
    * Returns true if some instantiation of this type variable can be a supertype of the given type,
    * when the other type variables are instantiated as by the given substitution. The instantiations
    * that this considers are the lower bound of this variable, which is a supertype of every subtype
-   * of it, if it is within the upper bound of this variable; and, if this variable is a type
-   * parameter, {@code otherType} itself, each type in the upper bound of this variable, with the
-   * substitution applied, that is a supertype of {@code otherType} and has no type variables, such
-   * as {@code Tag<?>} for {@code Tag<Integer>}, and each of the strict supertypes of {@code
-   * otherType} that {@link #strictSupertypes(ReferenceType)} returns, such as {@code Object}. A
-   * capture variable stands for a particular type, which is known only to be a supertype of its
-   * lower bound. For example, for {@code <S extends Comparable<S>, U extends S>}, if class {@code
-   * Sub} extends {@code Base}, which implements {@code Comparable<Base>}, then {@code S} can be a
-   * supertype of {@code Sub}, with {@code Base} for {@code S}; and for {@code <T extends
-   * Comparable<T>, V extends T>}, {@code java.sql.Date} can instantiate {@code V}, because {@code
-   * java.util.Date} can instantiate {@code T}. If this variable is a type parameter, the
-   * instantiations also include the supertypes of {@code otherType} that its supertypes imply for
-   * this variable, as determined by {@link #upperBoundWitnesses(ReferenceType)}. For example, for
-   * {@code <K extends Comparable<K>, V extends K>}, if {@code Carrier<X>} extends {@code
-   * Comparable<Carrier<? extends CharSequence>>}, then a class that implements {@code
-   * Carrier<String>} can instantiate {@code V}, because {@code Carrier<? extends CharSequence>} can
-   * instantiate {@code K}. Each instantiation other than the lower bound is checked as by {@link
-   * #canBeInstantiatedBy(ReferenceType, Substitution)}. The result can be false if only a supertype
-   * of {@code otherType} that is not among these, such as an intersection type, can instantiate
-   * this variable.
+   * of it, if it is within the upper bound of this variable; {@code otherType} itself; each type in
+   * the upper bound of this variable, with the substitution applied, that is a supertype of {@code
+   * otherType} and has no type variables, such as {@code Tag<?>} for {@code Tag<Integer>}; and each
+   * of the strict supertypes of {@code otherType} that {@link #strictSupertypes(ReferenceType)}
+   * returns, such as {@code Object}. For example, for {@code <S extends Comparable<S>, U extends
+   * S>}, if class {@code Sub} extends {@code Base}, which implements {@code Comparable<Base>}, then
+   * {@code S} can be a supertype of {@code Sub}, with {@code Base} for {@code S}; and for {@code <T
+   * extends Comparable<T>, V extends T>}, {@code java.sql.Date} can instantiate {@code V}, because
+   * {@code java.util.Date} can instantiate {@code T}. The instantiations also include the
+   * supertypes of {@code otherType} that its supertypes imply for this variable, as determined by
+   * {@link #upperBoundWitnesses(ReferenceType)}. For example, for {@code <K extends Comparable<K>, V
+   * extends K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<? extends CharSequence>>},
+   * then a class that implements {@code Carrier<String>} can instantiate {@code V}, because {@code
+   * Carrier<? extends CharSequence>} can instantiate {@code K}. Each instantiation other than the
+   * lower bound is checked as by {@link #canBeInstantiatedBy(ReferenceType, Substitution)}. The
+   * result can be false if only a supertype of {@code otherType} that is not among these, such as
+   * an intersection type, can instantiate this variable.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
@@ -559,17 +551,8 @@ public abstract class TypeVariable extends ParameterType {
     } finally {
       inProgress.remove(inProgress.size() - 1);
     }
-    if (lowerBoundAllows && lowerBoundCanInstantiate(context)) {
-      return true;
-    }
-    // A capture variable stands for a particular type, so only its lower bound is a witness.  For
-    // example, the capture of `? super Number` can be Object, which is a supertype of String and
-    // can instantiate the capture variable, but neither String nor Object is known to be a subtype
-    // of it.
-    if (!(this instanceof ExplicitTypeVariable)) {
-      return false;
-    }
-    if (canBeInstantiatedBy(otherType, context)) {
+    if ((lowerBoundAllows && lowerBoundCanInstantiate(context))
+        || canBeInstantiatedBy(otherType, context)) {
       return true;
     }
     // A type in the upper bound of this variable can be a supertype of otherType that is not a
