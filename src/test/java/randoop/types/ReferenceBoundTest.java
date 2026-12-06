@@ -253,6 +253,19 @@ public class ReferenceBoundTest {
   }
 
   @Test
+  public void testCaptureOfSuperVariableInstantiatedBySupertypeOfBound()
+      throws NoSuchMethodException {
+    // The capture variable of List<? super U> has lower bound U, where U extends Integer.  Number
+    // can instantiate it, because U can be Integer, a subtype of Number, though Number cannot
+    // instantiate U.
+    TypeVariable captureVariable = captureVariable("listSuperIntegerVariable");
+    assertTrue(captureVariable.canBeInstantiatedBy(NonParameterizedType.forClass(Number.class)));
+    assertTrue(captureVariable.canBeInstantiatedBy(JavaTypes.INT_TYPE.toBoxedPrimitive()));
+    // No subtype of Integer is a subtype of String.
+    assertFalse(captureVariable.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
+  }
+
+  @Test
   public void testCaptureOfSuperUnboundedVariable() throws NoSuchMethodException {
     // The capture variable of List<? super T> has lower bound T, where T extends Object.
     TypeVariable captureVariable = captureVariable("listSuperVariable");
@@ -313,5 +326,99 @@ public class ReferenceBoundTest {
         ReferenceType.getInstantiatingSubstitutionforTypeVariable(
                 JavaTypes.STRING_TYPE, captureVariable)
             == null);
+  }
+
+  /**
+   * A class with fields whose types mention its type parameter.
+   *
+   * @param <T> a type parameter
+   */
+  private static class ListArrayHolder<T> {
+    /** A list. */
+    List<T> list;
+
+    /** An array of lists. */
+    List<T>[] lists;
+  }
+
+  /**
+   * Tests that, when a substitution maps {@code T} to {@code E}, the type parameter of {@code
+   * List}, which then stands for itself, {@code List<String>[]} is not within the upper bound
+   * {@code List<T>[]}, as {@code List<String>} is not within the upper bound {@code List<T>}; but
+   * {@code List<E>[]} is.
+   */
+  @Test
+  public void testArrayUpperBoundKeepsFixedVariable() throws NoSuchFieldException {
+    TypeVariable t = GenericClassType.forClass(ListArrayHolder.class).getTypeParameters().get(0);
+    TypeVariable e = JDKTypes.LIST_TYPE.getTypeParameters().get(0);
+    Substitution subst = new Substitution(t, e);
+    ReferenceType listOfT =
+        ReferenceType.forType(ListArrayHolder.class.getDeclaredField("list").getGenericType());
+    ReferenceType arrayOfListOfT =
+        ReferenceType.forType(ListArrayHolder.class.getDeclaredField("lists").getGenericType());
+    InstantiatedType listOfString = JDKTypes.LIST_TYPE.instantiate(JavaTypes.STRING_TYPE);
+    assertFalse(new EagerReferenceBound(listOfT).isUpperBound(listOfString, subst));
+    assertFalse(
+        new EagerReferenceBound(arrayOfListOfT)
+            .isUpperBound(ArrayType.ofComponentType(listOfString), subst));
+    assertTrue(
+        new EagerReferenceBound(arrayOfListOfT)
+            .isUpperBound(ArrayType.ofComponentType(JDKTypes.LIST_TYPE.instantiate(e)), subst));
+  }
+
+  /**
+   * A class with fields whose types mention its bounded type parameter.
+   *
+   * @param <F> a type parameter
+   * @param <S> a sibling of {@code F}
+   */
+  private static class NumberVariableLists<F extends Number, S> {
+    /** A list whose element type is a subtype of {@code F}. */
+    List<? extends F> extendsF;
+
+    /** A list of {@code F}. */
+    List<F> listOfF;
+
+    /** A list whose element type is a subtype of {@code Number}. */
+    List<? extends Number> extendsNumber;
+  }
+
+  /**
+   * Tests that {@code List<Integer>} is not a lower bound of {@code List<? extends F>}, where
+   * {@code F extends Number} stands for itself, but {@code List<F>} is, and {@code List<Integer>}
+   * is a lower bound of {@code List<? extends Number>}.
+   */
+  @Test
+  public void testLowerBoundOfWildcardWithFixedVariable() throws NoSuchFieldException {
+    ReferenceType extendsF = fieldType(NumberVariableLists.class, "extendsF");
+    ReferenceType listOfF = fieldType(NumberVariableLists.class, "listOfF");
+    ReferenceType extendsNumber = fieldType(NumberVariableLists.class, "extendsNumber");
+    InstantiatedType listOfInteger =
+        JDKTypes.LIST_TYPE.instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive());
+    Substitution empty = Substitution.EMPTY;
+    assertFalse(new EagerReferenceBound(listOfInteger).isLowerBound(extendsF, empty));
+    assertTrue(new EagerReferenceBound(listOfF).isLowerBound(extendsF, empty));
+    assertTrue(new EagerReferenceBound(listOfInteger).isLowerBound(extendsNumber, empty));
+
+    // A substitution that instantiates S, a sibling of F, would make F an unknown.  But F in the
+    // argument type stands for itself.
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(NumberVariableLists.class).getTypeParameters();
+    Substitution siblingInstantiated =
+        new Substitution(parameters, parameters.get(0), JavaTypes.STRING_TYPE);
+    assertFalse(new EagerReferenceBound(listOfInteger).isLowerBound(extendsF, siblingInstantiated));
+    assertTrue(new EagerReferenceBound(listOfF).isLowerBound(extendsF, siblingInstantiated));
+  }
+
+  /**
+   * Returns the type of the given field.
+   *
+   * @param c a class
+   * @param name the name of a field of {@code c}
+   * @return the type of the field
+   * @throws NoSuchFieldException if {@code c} has no field named {@code name}
+   */
+  private static ReferenceType fieldType(Class<?> c, String name) throws NoSuchFieldException {
+    return ReferenceType.forType(c.getDeclaredField(name).getGenericType());
   }
 }

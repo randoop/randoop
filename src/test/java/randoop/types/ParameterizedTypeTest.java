@@ -327,53 +327,60 @@ public class ParameterizedTypeTest {
     }
   }
 
-  /** Fields whose types have wildcard type arguments with different bound directions. */
-  @SuppressWarnings("unused")
-  private static class WildcardFields {
-    /** A list with an unbounded wildcard. */
-    List<?> unbounded;
+  /**
+   * A class with a field whose type has the same type variable as both type arguments.
+   *
+   * @param <T> a type parameter
+   */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  static class SameKeyAndValue<T> {
+    /** A map whose keys and values have the same type. */
+    Map<T, T> map;
+  }
 
-    /** A list with a lower-bounded wildcard. */
-    List<? super String> superString;
+  /** A field of type {@code Map<String, Integer>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Map<String, Integer> stringToInteger;
 
-    /** A list with a lower-bounded wildcard whose bound is a subtype of {@code Number}. */
-    List<? super Integer> superInteger;
-
-    /** A list with an upper-bounded wildcard. */
-    List<? extends Number> extendsNumber;
+  @Test
+  public void testConflictingInstantiatingSubstitution() throws NoSuchFieldException {
+    ReferenceType sameKeyAndValue =
+        (ReferenceType)
+            Type.forType(SameKeyAndValue.class.getDeclaredField("map").getGenericType());
+    ReferenceType stringToIntegerType =
+        (ReferenceType)
+            Type.forType(
+                ParameterizedTypeTest.class.getDeclaredField("stringToInteger").getGenericType());
+    // T cannot be both String and Integer.
+    assertNull(stringToIntegerType.getInstantiatingSubstitution(sameKeyAndValue));
+    // T can be String.
+    InstantiatedType stringToString =
+        GenericClassType.forClass(Map.class)
+            .instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    assertNotNull(stringToString.getInstantiatingSubstitution(sameKeyAndValue));
   }
 
   /**
-   * Returns the type of the given field of {@link WildcardFields}.
-   *
-   * @param name the field name
-   * @return the type of the field
+   * The type arguments of an instantiation must bind each type variable consistently: {@code
+   * Map<String, Integer>} is not an instantiation of {@code Map<T, T>}, but {@code Map<String,
+   * String>} is.
    */
-  private static ParameterizedType wildcardFieldType(String name) {
-    try {
-      return ParameterizedType.forType(
-          WildcardFields.class.getDeclaredField(name).getGenericType());
-    } catch (NoSuchFieldException e) {
-      throw new Error(e);
-    }
-  }
-
-  /** Tests containment between upper-bounded and lower-bounded wildcards (JLS 4.5.1). */
   @Test
-  public void testMixedDirectionWildcardContainment() {
-    ParameterizedType unbounded = wildcardFieldType("unbounded");
-    ParameterizedType superString = wildcardFieldType("superString");
-    ParameterizedType extendsNumber = wildcardFieldType("extendsNumber");
-
-    // `?` contains `? super String`.
-    assertTrue(superString.isSubtypeOfOrEqualTo(unbounded));
-    // `? super String` does not contain `?`.
-    assertFalse(unbounded.isSubtypeOfOrEqualTo(superString));
-    // `? extends Number` does not contain `? super String`.
-    assertFalse(superString.isSubtypeOfOrEqualTo(extendsNumber));
-    // `? extends Number` does not contain `? super Integer`, though Integer is a subtype of Number:
-    // `? super Integer` permits Object.  Comparing only the bound types would not reveal that.
-    assertFalse(wildcardFieldType("superInteger").isSubtypeOfOrEqualTo(extendsNumber));
+  public void testConflictingIsInstantiationOf() throws NoSuchFieldException {
+    ReferenceType sameKeyAndValue =
+        (ReferenceType)
+            Type.forType(SameKeyAndValue.class.getDeclaredField("map").getGenericType());
+    ReferenceType stringToIntegerType =
+        (ReferenceType)
+            Type.forType(
+                ParameterizedTypeTest.class.getDeclaredField("stringToInteger").getGenericType());
+    // T cannot be both String and Integer.
+    assertFalse(stringToIntegerType.isInstantiationOf(sameKeyAndValue));
+    // T can be String.
+    InstantiatedType stringToString =
+        GenericClassType.forClass(Map.class)
+            .instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    assertTrue(stringToString.isInstantiationOf(sameKeyAndValue));
   }
 
   /** A field whose type is a list of lists of integers. */
@@ -456,62 +463,6 @@ public class ParameterizedTypeTest {
   }
 
   /**
-   * A class with a field whose type has the same type variable as both type arguments.
-   *
-   * @param <T> a type parameter
-   */
-  @SuppressWarnings("UnusedVariable") // the field is read reflectively
-  static class SameKeyAndValue<T> {
-    /** A map whose keys and values have the same type. */
-    Map<T, T> map;
-  }
-
-  /** A field of type {@code Map<String, Integer>}. */
-  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
-  private Map<String, Integer> stringToInteger;
-
-  @Test
-  public void testConflictingInstantiatingSubstitution() throws NoSuchFieldException {
-    ReferenceType sameKeyAndValue =
-        (ReferenceType)
-            Type.forType(SameKeyAndValue.class.getDeclaredField("map").getGenericType());
-    ReferenceType stringToIntegerType =
-        (ReferenceType)
-            Type.forType(
-                ParameterizedTypeTest.class.getDeclaredField("stringToInteger").getGenericType());
-    // T cannot be both String and Integer.
-    assertNull(stringToIntegerType.getInstantiatingSubstitution(sameKeyAndValue));
-    // T can be String.
-    InstantiatedType stringToString =
-        GenericClassType.forClass(Map.class)
-            .instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
-    assertNotNull(stringToString.getInstantiatingSubstitution(sameKeyAndValue));
-  }
-
-  /**
-   * The type arguments of an instantiation must bind each type variable consistently: {@code
-   * Map<String, Integer>} is not an instantiation of {@code Map<T, T>}, but {@code Map<String,
-   * String>} is.
-   */
-  @Test
-  public void testConflictingIsInstantiationOf() throws NoSuchFieldException {
-    ReferenceType sameKeyAndValue =
-        (ReferenceType)
-            Type.forType(SameKeyAndValue.class.getDeclaredField("map").getGenericType());
-    ReferenceType stringToIntegerType =
-        (ReferenceType)
-            Type.forType(
-                ParameterizedTypeTest.class.getDeclaredField("stringToInteger").getGenericType());
-    // T cannot be both String and Integer.
-    assertFalse(stringToIntegerType.isInstantiationOf(sameKeyAndValue));
-    // T can be String.
-    InstantiatedType stringToString =
-        GenericClassType.forClass(Map.class)
-            .instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
-    assertTrue(stringToString.isInstantiationOf(sameKeyAndValue));
-  }
-
-  /**
    * A fixed type argument of a goal type must equal the corresponding type argument: {@code
    * Map<String, Integer>} does not instantiate {@code Map<K, Long>}, but {@code Map<String, Long>}
    * does.
@@ -534,6 +485,120 @@ public class ParameterizedTypeTest {
         mapType.instantiate(JavaTypes.STRING_TYPE, longType).getInstantiatingSubstitution(goalType);
     assertNotNull(substitution);
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(keyParameter));
+  }
+
+  /** A field of type {@code List<List<?>>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private List<List<?>> listOfUnboundedLists;
+
+  /** A field of type {@code List<? extends List<? super String>>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private List<? extends List<? super String>> listOfSuperStringLists;
+
+  /** A field of type {@code List<?>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private List<?> unboundedList;
+
+  /** A field of type {@code List<? super String>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private List<? super String> superStringList;
+
+  /** {@code ? super String} does not contain {@code ?}, but {@code ?} contains it (JLS 4.5.1). */
+  @Test
+  public void testLowerBoundedWildcardDoesNotContainUnbounded() {
+    Type unbounded = fieldType("unboundedList");
+    Type superString = fieldType("superStringList");
+    assertFalse(unbounded.isSubtypeOfOrEqualTo(superString));
+    assertTrue(superString.isSubtypeOfOrEqualTo(unbounded));
+
+    Type target = fieldType("listOfSuperStringLists");
+    assertFalse(fieldType("listOfUnboundedLists").isSubtypeOfOrEqualTo(target));
+    assertTrue(fieldType("listOfStringLists").isSubtypeOfOrEqualTo(target));
+  }
+
+  /** Fields whose types have wildcard type arguments with different bound directions. */
+  @SuppressWarnings("unused")
+  private static class WildcardFields {
+    /** A list with an unbounded wildcard. */
+    List<?> unbounded;
+
+    /** A list with a lower-bounded wildcard. */
+    List<? super String> superString;
+
+    /** A list with a lower-bounded wildcard whose bound is a subtype of {@code Number}. */
+    List<? super Integer> superInteger;
+
+    /** A list with an upper-bounded wildcard. */
+    List<? extends Number> extendsNumber;
+  }
+
+  /**
+   * Returns the type of the given field of {@link WildcardFields}.
+   *
+   * @param name the field name
+   * @return the type of the field
+   */
+  private static ParameterizedType wildcardFieldType(String name) {
+    try {
+      return ParameterizedType.forType(
+          WildcardFields.class.getDeclaredField(name).getGenericType());
+    } catch (NoSuchFieldException e) {
+      throw new Error(e);
+    }
+  }
+
+  /** Tests containment between upper-bounded and lower-bounded wildcards (JLS 4.5.1). */
+  @Test
+  public void testMixedDirectionWildcardContainment() {
+    ParameterizedType unbounded = wildcardFieldType("unbounded");
+    ParameterizedType superString = wildcardFieldType("superString");
+    ParameterizedType extendsNumber = wildcardFieldType("extendsNumber");
+
+    // `?` contains `? super String`.
+    assertTrue(superString.isSubtypeOfOrEqualTo(unbounded));
+    // `? super String` does not contain `?`.
+    assertFalse(unbounded.isSubtypeOfOrEqualTo(superString));
+    // `? extends Number` does not contain `? super String`.
+    assertFalse(superString.isSubtypeOfOrEqualTo(extendsNumber));
+    // `? extends Number` does not contain `? super Integer`, though Integer is a subtype of Number:
+    // `? super Integer` permits Object.  Comparing only the bound types would not reveal that.
+    assertFalse(wildcardFieldType("superInteger").isSubtypeOfOrEqualTo(extendsNumber));
+  }
+
+  /**
+   * A generic class with a generic inner class whose type parameter has a bound.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings({"unused", "ClassCanBeStatic"})
+  private static class OuterOfBoundedInner<T> {
+    /**
+     * An inner class whose type parameter has a bound.
+     *
+     * @param <U> the type parameter
+     */
+    class Inner<U extends Number> {}
+  }
+
+  /**
+   * Instantiating a member class checks each type argument against the bound of its own type
+   * parameter. The type arguments of the enclosing class come first.
+   */
+  @Test
+  public void testInstantiateMemberClassChecksMatchingBounds() {
+    GenericClassType innerType =
+        (GenericClassType) ClassOrInterfaceType.forClass(OuterOfBoundedInner.Inner.class);
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    InstantiatedType instantiated = innerType.instantiate(JavaTypes.STRING_TYPE, integerType);
+    assertEquals(
+        GenericClassType.forClass(OuterOfBoundedInner.class).instantiate(JavaTypes.STRING_TYPE),
+        instantiated.enclosingType);
+    try {
+      innerType.instantiate(integerType, JavaTypes.STRING_TYPE);
+      fail("String is not within the bound of U");
+    } catch (IllegalArgumentException e) {
+      // expected
+    }
   }
 
   /**
