@@ -4087,9 +4087,9 @@ public class TypeVariableTest {
   /**
    * The upper bound of a variable, {@code WildcardTag<? extends CharSequence>}, can instantiate it
    * as a supertype of a non-generic class that implements {@code WildcardTag<StringBuilder>}, by
-   * containment of the type arguments. This holds both for the capture of {@code ? super
-   * StringTag} in {@code WildcardTagHolder<? super StringTag>} and for the type parameter {@code T}
-   * of {@code WildcardTagHolder}.
+   * containment of the type arguments. This holds both for the capture of {@code ? super StringTag}
+   * in {@code WildcardTagHolder<? super StringTag>} and for the type parameter {@code T} of {@code
+   * WildcardTagHolder}.
    */
   @Test
   public void testWildcardUpperBoundIsSupertypeOfNonGenericClass() throws NoSuchFieldException {
