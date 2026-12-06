@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import org.junit.Test;
@@ -59,6 +60,31 @@ public class LazyParameterBoundTest {
         GenericClassType.forClass(List.class)
             .instantiate(ArrayType.ofComponentType(JavaTypes.NULL_TYPE)),
         ((ReferenceBound) substituted).getBoundType());
+  }
+
+  /** Fields whose types are used in tests. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  static class FieldTypes {
+    /** A wildcard whose upper bound is a generic array type that contains no type variable. */
+    List<? extends List<String>[]> arrayOfListWildcard;
+  }
+
+  @Test
+  public void testGenericArrayBoundWithoutTypeVariable() throws NoSuchFieldException {
+    java.lang.reflect.ParameterizedType fieldType =
+        (java.lang.reflect.ParameterizedType)
+            FieldTypes.class.getDeclaredField("arrayOfListWildcard").getGenericType();
+    java.lang.reflect.WildcardType wildcard =
+        (java.lang.reflect.WildcardType) fieldType.getActualTypeArguments()[0];
+    ParameterBound bound = ParameterBound.forTypes(new HashSet<>(0), wildcard.getUpperBounds());
+    // The bound contains no type variable, so it is eager, and a substitution does not change it.
+    assertTrue(bound instanceof EagerReferenceBound);
+    ArrayType arrayOfList =
+        ArrayType.ofComponentType(
+            GenericClassType.forClass(List.class).instantiate(JavaTypes.STRING_TYPE));
+    assertEquals(new EagerReferenceBound(arrayOfList), bound.substitute(Substitution.EMPTY));
+    assertTrue(bound.isUpperBound(arrayOfList, Substitution.EMPTY));
+    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
   }
 
   @Test
@@ -199,11 +225,69 @@ public class LazyParameterBoundTest {
         ((ReferenceBound) substitutedU.getUpperTypeBound()).getBoundType());
   }
 
+  /**
+   * A type parameter whose bound has a generic array type as a type argument. The bound mentions
+   * the type parameter itself, so the bound is lazy. Java does not permit a generic array type as
+   * the bound itself.
+   *
+   * @param <T> the component type
+   * @param <U> the type parameter with the bound
+   */
+  static class ArrayOfSiblingBound<T, U extends Map<U, T[]>> {}
+
+  @Test
+  public void testSubstituteWildcardForArrayComponent() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(ArrayOfSiblingBound.class).getTypeParameters();
+    TypeVariable t = parameters.get(0);
+    TypeVariable u = parameters.get(1);
+    ParameterBound bound = u.getUpperTypeBound();
+    assertTrue(bound.getClass() + " " + bound, bound instanceof LazyParameterBound);
+    // A substitution can map a type variable to a wildcard, as when a supertype is instantiated by
+    // a wildcard type argument.  The type argument of the bound is materialized as an array of the
+    // wildcard.
+    WildcardType wildcard = new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true);
+    ParameterBound substituted = bound.substitute(new Substitution(t, wildcard));
+    assertTrue(String.valueOf(substituted), substituted instanceof ReferenceBound);
+    assertEquals(
+        GenericClassType.forClass(Map.class).instantiate(u, ArrayType.ofComponentType(wildcard)),
+        ((ReferenceBound) substituted).getBoundType());
+  }
+
   @Test
   public void testConcreteArrayTypeArgument() {
     TypeVariable t =
         GenericClassType.forClass(ConcreteArrayArgumentBound.class).getTypeParameters().get(0);
     assertTrue(
         t.canBeInstantiatedBy(ClassOrInterfaceType.forClass(ConcreteArrayArgumentList.class)));
+  }
+
+  /**
+   * A class with fields whose types contain a type parameter with a recursive bound.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  static class SelfComparableFields<T extends Comparable<T>> {
+    /** A field of type {@code List<List<T>>}. */
+    List<List<T>> listOfListField;
+
+    /** A field of type {@code List<? extends List<T>>}. */
+    List<? extends List<T>> wildcardListField;
+  }
+
+  @Test
+  public void testWildcardWithLazyBoundContainsTypeArgument() throws NoSuchFieldException {
+    InstantiatedType listOfList =
+        (InstantiatedType)
+            Type.forType(
+                SelfComparableFields.class.getDeclaredField("listOfListField").getGenericType());
+    InstantiatedType wildcardList =
+        (InstantiatedType)
+            Type.forType(
+                SelfComparableFields.class.getDeclaredField("wildcardListField").getGenericType());
+    WildcardArgument wildcard = (WildcardArgument) wildcardList.getTypeArguments().get(0);
+    assertTrue(wildcard.getTypeBound() instanceof LazyParameterBound);
+    assertTrue(wildcard.contains(listOfList.getTypeArguments().get(0)));
   }
 }
