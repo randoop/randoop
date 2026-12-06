@@ -117,10 +117,23 @@ public abstract class ParameterBound {
     if (hasTypeVariable(type, variableSet)) {
       return new LazyParameterBound(type);
     }
-    // ReferenceType.forType uses ClassOrInterfaceType.forType.  Not ParameterizedType.forType,
-    // which cannot convert a member class with no type parameters of its own, such as
-    // Outer<String>.Inner.
     return new EagerReferenceBound(ReferenceType.forType(type));
+  }
+
+  /**
+   * Returns true if the given (reflection) type is a non-generic member class of a generic class,
+   * as in {@code Outer<String>.Inner}. Reflection represents such a type as a parameterized type
+   * whose raw type has no type parameters.
+   *
+   * @param type a reflection type
+   * @return true if {@code type} is a non-generic member class of a generic class
+   */
+  /*package*/ static boolean isNonGenericMemberClass(java.lang.reflect.Type type) {
+    return type instanceof java.lang.reflect.ParameterizedType
+        && ((Class<?>) ((java.lang.reflect.ParameterizedType) type).getRawType())
+                .getTypeParameters()
+                .length
+            == 0;
   }
 
   /**
@@ -216,9 +229,9 @@ public abstract class ParameterBound {
    *
    * <p>The owner type of a parameterized type is examined if the conversion of a reflection type to
    * a {@link ReferenceType} uses it, as determined by {@link #getConvertedOwnerType}. The
-   * conversion keeps such an owner type as written, which can mention a type variable, as in {@code
-   * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}. An eager bound {@code
-   * Comparable<Outer<T>.Inner>} or {@code Outer<T>.Inner<String>} for {@code T} would be recursive.
+   * conversion keeps such an owner type as written, as in {@code Outer<String>} for {@code
+   * Outer<String>.Inner<Integer>}, so a type variable in it, as in {@code T extends
+   * Outer<T>.Inner<String>}, would also make an eager bound recursive.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type

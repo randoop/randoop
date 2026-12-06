@@ -94,8 +94,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       Class<?> rawType = (Class<?>) t.getRawType();
       if (rawType.getTypeParameters().length > 0) {
         // ParameterizedType.forType converts the owner type, such as Outer<E> in
-        // Outer<E>.Inner<String>, to the enclosing type of the result.  Converting the owner type
-        // here as well would convert each owner in a chain of generic member classes repeatedly.
+        // Outer<E>.Inner<String>, to the enclosing type of the result.
         return ParameterizedType.forType(t);
       }
       return forNonGenericMemberClass(rawType, t.getOwnerType());
@@ -158,8 +157,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
     // Do not use NonParameterizedType.forClass, which returns a shared cached object.
     NonParameterizedType result = new NonParameterizedType(memberClass);
-    // Convert the complete owner chain, because the type arguments can be on an owner that is
-    // several levels out, as in Outer<String>.Mid.Inner.
     result.enclosingType = forType(ownerType);
     return result;
   }
