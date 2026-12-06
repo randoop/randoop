@@ -731,24 +731,19 @@ public class TypeVariableTest {
   }
 
   /**
-   * The capture variable of {@code ? super Number} is not a supertype of an array type. It stands
-   * for a particular type, which might be {@code Object} but is known only to be a supertype of
-   * {@code Number}.
+   * The capture variable of {@code ? super Number} can be a supertype of an array type, by being
+   * instantiated to {@code Object}.
    */
   @Test
-  public void testCaptureVariableIsNotSupertypeOfArray() {
+  public void testCaptureVariableCanBeSupertypeOfArray() {
     CaptureTypeVariable superNumber =
         new CaptureTypeVariable(
             new WildcardArgument(
                 new WildcardType(
                     new EagerReferenceBound(ClassOrInterfaceType.forClass(Number.class)), false)));
     ArrayType stringArray = ArrayType.ofComponentType(JavaTypes.STRING_TYPE);
-    assertFalse(superNumber.canBeSupertypeOf(stringArray, Substitution.EMPTY));
-    assertFalse(superNumber.canBeSupertypeOf(JavaTypes.STRING_TYPE, Substitution.EMPTY));
-    assertTrue(
-        superNumber.canBeSupertypeOf(JavaTypes.INT_TYPE.toBoxedPrimitive(), Substitution.EMPTY));
-    // The capture variable might be Object, which can instantiate it, but it might be Number.
-    assertFalse(superNumber.canBeSupertypeOf(JavaTypes.OBJECT_TYPE, Substitution.EMPTY));
+    assertTrue(superNumber.canBeSupertypeOf(stringArray, Substitution.EMPTY));
+    assertTrue(superNumber.canBeSupertypeOf(JavaTypes.STRING_TYPE, Substitution.EMPTY));
 
     // An upper bound of Number leaves no supertype of String[] to instantiate the capture variable.
     CaptureTypeVariable extendsNumber =
@@ -757,30 +752,6 @@ public class TypeVariableTest {
                 new WildcardType(
                     new EagerReferenceBound(ClassOrInterfaceType.forClass(Number.class)), true)));
     assertFalse(extendsNumber.canBeSupertypeOf(stringArray, Substitution.EMPTY));
-  }
-
-  /**
-   * The capture variable of {@code ? extends Number} is not a subtype of {@code Integer}. It stands
-   * for a particular type, which might be {@code Integer} but is known only to be a subtype of
-   * {@code Number}.
-   */
-  @Test
-  public void testCaptureVariableIsNotSubtypeOfSubtypeOfUpperBound() {
-    ClassOrInterfaceType number = ClassOrInterfaceType.forClass(Number.class);
-    ClassOrInterfaceType integer = ClassOrInterfaceType.forClass(Integer.class);
-    CaptureTypeVariable extendsNumber =
-        new CaptureTypeVariable(
-            new WildcardArgument(new WildcardType(new EagerReferenceBound(number), true)));
-    assertFalse(extendsNumber.canBeSubtypeOf(integer, Substitution.EMPTY));
-    assertTrue(extendsNumber.canBeSubtypeOf(number, Substitution.EMPTY));
-    assertTrue(extendsNumber.canBeSubtypeOf(JavaTypes.OBJECT_TYPE, Substitution.EMPTY));
-
-    // The capture variable of `? super Number` might be Object, which is not a subtype of Number.
-    CaptureTypeVariable superNumber =
-        new CaptureTypeVariable(
-            new WildcardArgument(new WildcardType(new EagerReferenceBound(number), false)));
-    assertFalse(superNumber.canBeSubtypeOf(number, Substitution.EMPTY));
-    assertTrue(superNumber.canBeSubtypeOf(JavaTypes.OBJECT_TYPE, Substitution.EMPTY));
   }
 
   @Test
@@ -3566,23 +3537,19 @@ public class TypeVariableTest {
   SecondBoundedByFirst<? super Number, ?> superNumberUnboundedField;
 
   /**
-   * An array type is not within a bound that is a capture variable merely because a supertype of
-   * the array, such as {@code Object}, can instantiate the capture variable. A capture variable
-   * stands for a particular unknown type, which here is known only to be a supertype of {@code
-   * Number}, so its strict supertypes are not searched.
+   * An array type can be a subtype of a capture variable through a supertype of the array, even
+   * though the array type cannot instantiate the capture variable.
    */
   @Test
-  public void testArraySupertypeIsNotWithinVariableBound() throws NoSuchFieldException {
+  public void testArraySupertypeIsWithinVariableBound() throws NoSuchFieldException {
     ReferenceType stringArray = ArrayType.ofComponentType(JavaTypes.STRING_TYPE);
     TypeVariable captureOfSuperNumber =
         typeArgument(capturedFieldType("superNumberUnboundedField"), 0);
     assertFalse(captureOfSuperNumber.canBeInstantiatedBy(stringArray));
-    // Object can instantiate the capture variable, and it is a supertype of String[], but the
-    // capture variable could be Number, and String[] is not known to be a subtype of it.
-    assertFalse(captureOfSuperNumber.canBeSupertypeOf(stringArray, Substitution.EMPTY));
-    // The upper bound of the second capture variable is the first one.
+    // Object can instantiate the capture variable, and it is a supertype of String[].
+    assertTrue(captureOfSuperNumber.canBeSupertypeOf(stringArray, Substitution.EMPTY));
     TypeVariable second = typeArgument(capturedFieldType("superNumberUnboundedField"), 1);
-    assertFalse(second.canBeInstantiatedBy(stringArray));
+    assertTrue(second.canBeInstantiatedBy(stringArray));
   }
 
   /**
@@ -3898,23 +3865,20 @@ public class TypeVariableTest {
   SecondBoundedByFirst<? super String[], ?> superStringArrayField;
 
   /**
-   * An array type that is not a subtype of the lower bound of a capture variable is not within a
-   * bound that is the capture variable. The capture variable stands for a particular type, which
-   * might be {@code Object} but is known only to be a supertype of {@code String[]}, so its strict
-   * supertypes are not searched.
+   * An array type is within a bound that is a capture variable if a supertype of the array type,
+   * such as {@code Object}, can instantiate the capture variable.
    */
   @Test
-  public void testUnrelatedArrayIsNotWithinCaptureVariableBound() throws NoSuchFieldException {
+  public void testArraySupertypeCanInstantiateVariableBound() throws NoSuchFieldException {
     ReferenceType integerArray = ArrayType.forClass(Integer[].class);
     ReferenceType stringArray = ArrayType.forClass(String[].class);
     InstantiatedType capturedType = capturedFieldType("superStringArrayField");
     TypeVariable first = typeArgument(capturedType, 0);
     TypeVariable second = typeArgument(capturedType, 1);
     assertFalse(first.canBeInstantiatedBy(integerArray));
-    // The capture of `? super String[]` could be Object, but Integer[] is not known to be a
-    // subtype of it.
-    assertFalse(first.canBeSupertypeOf(integerArray, Substitution.EMPTY));
-    assertFalse(second.canBeInstantiatedBy(integerArray));
+    // Integer[] <: Object, which can instantiate the capture variable for the first argument.
+    assertTrue(first.canBeSupertypeOf(integerArray, Substitution.EMPTY));
+    assertTrue(second.canBeInstantiatedBy(integerArray));
     // String[] is a subtype of the lower bound of the capture variable for the first argument.
     assertTrue(first.canBeSupertypeOf(stringArray, Substitution.EMPTY));
     assertTrue(second.canBeInstantiatedBy(stringArray));
@@ -3925,13 +3889,13 @@ public class TypeVariableTest {
   SecondBoundedByFirst<Number[], ? super Integer[]> numberArraySuperIntegerArrayField;
 
   /**
-   * An array type whose component type is a type variable is not within a bound that is a capture
-   * variable merely because an array of the type variable's bound, such as {@code Number[]}, can
-   * instantiate the capture variable. A capture variable stands for a particular unknown type, so
-   * its strict supertypes are not searched.
+   * An array type whose component type is a type variable is within a bound that is a capture
+   * variable if an array of the type variable's bound, such as {@code Number[]}, can instantiate
+   * the capture variable. {@code Object[]} cannot, so this requires examining the component type's
+   * bound.
    */
   @Test
-  public void testVariableComponentArraySupertypeCannotInstantiateCaptureVariable()
+  public void testVariableComponentArraySupertypeCanInstantiateCaptureVariable()
       throws NoSuchFieldException {
     // U extends Number
     ReferenceType uArray = ArrayType.ofComponentType(typeParameter(NumberBound.class, 0));
@@ -3940,27 +3904,23 @@ public class TypeVariableTest {
     assertFalse(capture.canBeInstantiatedBy(uArray));
     assertFalse(capture.canBeInstantiatedBy(ArrayType.forClass(Object[].class)));
     assertTrue(capture.canBeInstantiatedBy(ArrayType.forClass(Number[].class)));
-    // U[] <: Number[], which is within both bounds of the capture variable, but the capture
-    // variable could be Integer[], and U[] is not known to be a subtype of it.
-    assertFalse(capture.canBeSupertypeOf(uArray, Substitution.EMPTY));
+    // U[] <: Number[], which is within both bounds of the capture variable.
+    assertTrue(capture.canBeSupertypeOf(uArray, Substitution.EMPTY));
   }
 
   /**
-   * An interface type is not within a bound that is a capture variable merely because {@code
-   * Object}, which is a supertype of every interface, can instantiate the capture variable. A
-   * capture variable stands for a particular unknown type, so its strict supertypes are not
-   * searched.
+   * An interface type is within a bound that is a capture variable if {@code Object}, which is a
+   * supertype of every interface, can instantiate the capture variable.
    */
   @Test
-  public void testInterfaceSupertypeCannotInstantiateCaptureVariableBound()
+  public void testObjectSupertypeOfInterfaceCanInstantiateCaptureVariable()
       throws NoSuchFieldException {
     ReferenceType runnable = ClassOrInterfaceType.forClass(Runnable.class);
     InstantiatedType capturedType = capturedFieldType("comparableSuperNumberField");
     TypeVariable capture = typeArgument(capturedType, 0);
     assertFalse(capture.canBeInstantiatedBy(runnable));
-    // The capture of `? super Number` could be Object, but Runnable is not known to be a subtype
-    // of it.
-    assertFalse(capture.canBeSupertypeOf(runnable, Substitution.EMPTY));
+    // Runnable <: Object, which can instantiate the capture variable.
+    assertTrue(capture.canBeSupertypeOf(runnable, Substitution.EMPTY));
   }
 
   /**
@@ -4202,36 +4162,70 @@ public class TypeVariableTest {
   SecondBoundedByNumberFirst<? super Integer, ?> superIntegerField;
 
   /**
-   * An array type is within a bound that is a capture variable only if the capture variable is
-   * known to be a supertype of the array type. A capture variable stands for a particular type, so
-   * it is not searched for among the strict supertypes of the array type.
+   * An array type is within a bound that is a capture variable, if a supertype of the array type
+   * can instantiate the capture variable.
    */
   @Test
   public void testArrayWithinCaptureVariableBound() throws NoSuchFieldException {
     TypeVariable second = typeArgument(capturedFieldType("superStringArrayField"), 1);
     ReferenceType integer = ClassOrInterfaceType.forClass(Integer.class);
-    // The first type argument might be Object[] or Object, but it is known only to be a supertype
-    // of String[].
-    assertFalse(second.canBeInstantiatedBy(ArrayType.ofComponentType(integer)));
+    // The first type argument can be Object[] or Object.
+    assertTrue(second.canBeInstantiatedBy(ArrayType.ofComponentType(integer)));
     assertTrue(second.canBeInstantiatedBy(ArrayType.ofComponentType(JavaTypes.STRING_TYPE)));
   }
 
   /**
-   * An interface type is within a bound that is a capture variable only if the capture variable is
-   * known to be a supertype of the interface type.
+   * An interface type is within a bound that is a capture variable, if {@code Object} can
+   * instantiate the capture variable.
    */
   @Test
   public void testInterfaceWithinCaptureVariableBound() throws NoSuchFieldException {
     ReferenceType runnable = ClassOrInterfaceType.forClass(Runnable.class);
     TypeVariable second = typeArgument(capturedFieldType("superStringField"), 1);
-    // The first type argument might be Object, but it is known only to be a supertype of String.
-    assertFalse(second.canBeInstantiatedBy(runnable));
-    assertFalse(second.canBeInstantiatedBy(JavaTypes.OBJECT_TYPE));
-    assertTrue(second.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
+    // The first type argument can be Object.
+    assertTrue(second.canBeInstantiatedBy(runnable));
     // The first type argument cannot be Object, because its bound is Number.
     TypeVariable numberSecond = typeArgument(capturedFieldType("superIntegerField"), 1);
     assertFalse(numberSecond.canBeInstantiatedBy(runnable));
     assertTrue(numberSecond.canBeInstantiatedBy(ClassOrInterfaceType.forClass(Integer.class)));
+  }
+
+  /**
+   * A parameterized type instantiates the capture conversion of a type whose second type argument
+   * is bounded by its first, if the type arguments of the parameterized type are within the bounds
+   * of the capture variables taken together. {@code TypeInstantiator} matches an input type against
+   * the capture conversion of a parameter type in this way. For example, {@code
+   * SecondBoundedByFirst<Object, Runnable>} is a legal argument for a parameter of type {@code
+   * SecondBoundedByFirst<? super String, ?>}, because {@code Object} is a supertype of {@code
+   * String} and {@code Runnable} is a subtype of {@code Object}.
+   */
+  @Test
+  public void testInstantiationOfCaptureWithSiblingBound() throws NoSuchFieldException {
+    GenericClassType secondBoundedByFirst = GenericClassType.forClass(SecondBoundedByFirst.class);
+    ReferenceType runnable = ClassOrInterfaceType.forClass(Runnable.class);
+    ReferenceType number = ClassOrInterfaceType.forClass(Number.class);
+    ReferenceType integer = ClassOrInterfaceType.forClass(Integer.class);
+
+    // SecondBoundedByFirst<CAP1 super String, CAP2 extends CAP1>
+    InstantiatedType superString = capturedFieldType("superStringField");
+    for (InstantiatedType inputType :
+        Arrays.asList(
+            secondBoundedByFirst.instantiate(JavaTypes.OBJECT_TYPE, JavaTypes.OBJECT_TYPE),
+            secondBoundedByFirst.instantiate(JavaTypes.OBJECT_TYPE, runnable),
+            secondBoundedByFirst.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE))) {
+      assertTrue(inputType.toString(), inputType.isInstantiationOf(superString));
+      assertNotNull(inputType.toString(), inputType.getInstantiatingSubstitution(superString));
+    }
+    // Integer is not a supertype of String.
+    assertFalse(secondBoundedByFirst.instantiate(integer, integer).isInstantiationOf(superString));
+
+    // SecondBoundedByFirst<CAP1 super Number, CAP2 extends CAP1>
+    InstantiatedType superNumber = capturedFieldType("superNumberUnboundedField");
+    InstantiatedType numberInteger = secondBoundedByFirst.instantiate(number, integer);
+    assertTrue(numberInteger.isInstantiationOf(superNumber));
+    assertNotNull(numberInteger.getInstantiatingSubstitution(superNumber));
+    // Integer is not a supertype of Number.
+    assertFalse(secondBoundedByFirst.instantiate(integer, integer).isInstantiationOf(superNumber));
   }
 
   /**
@@ -4482,23 +4476,21 @@ public class TypeVariableTest {
   WildcardTagHolder<? super StringTag> superStringTagField;
 
   /**
-   * A capture variable stands for one particular type, so it is known to be a supertype of a type
-   * only through its lower bound. The upper bound of the capture of {@code ? super StringTag} in
-   * {@code WildcardTagHolder<? super StringTag>}, {@code WildcardTag<? extends CharSequence>}, is a
-   * supertype of the non-generic class {@code StringBuilderTag} by containment of the type
-   * arguments, but the capture variable can be {@code StringTag}, which is not. The type parameter
-   * {@code T} of {@code WildcardTagHolder}, whose type is still to be chosen, can be a supertype of
-   * {@code StringBuilderTag}.
+   * The upper bound of a variable, {@code WildcardTag<? extends CharSequence>}, can instantiate it
+   * as a supertype of a non-generic class that implements {@code WildcardTag<StringBuilder>}, by
+   * containment of the type arguments. This holds both for the capture of {@code ? super StringTag}
+   * in {@code WildcardTagHolder<? super StringTag>} and for the type parameter {@code T} of {@code
+   * WildcardTagHolder}.
    */
   @Test
-  public void testCaptureVariableIsSupertypeOnlyThroughLowerBound() throws NoSuchFieldException {
+  public void testWildcardUpperBoundIsSupertypeOfNonGenericClass() throws NoSuchFieldException {
     // A capture variable with lower bound StringTag and upper bound
     // WildcardTag<? extends CharSequence>.
     TypeVariable capture = typeArgument(capturedFieldType("superStringTagField"), 0);
     ReferenceType stringBuilderTag = ClassOrInterfaceType.forClass(StringBuilderTag.class);
     ReferenceType stringTag = ClassOrInterfaceType.forClass(StringTag.class);
     assertFalse(capture.canBeInstantiatedBy(stringBuilderTag));
-    assertFalse(capture.canBeSupertypeOf(stringBuilderTag, Substitution.EMPTY));
+    assertTrue(capture.canBeSupertypeOf(stringBuilderTag, Substitution.EMPTY));
     assertTrue(capture.canBeSupertypeOf(stringTag, Substitution.EMPTY));
     TypeVariable t = typeParameter(WildcardTagHolder.class);
     assertTrue(t.canBeSupertypeOf(stringBuilderTag, Substitution.EMPTY));

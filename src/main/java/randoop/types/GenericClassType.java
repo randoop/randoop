@@ -27,8 +27,8 @@ public class GenericClassType extends ParameterizedType {
    * infinitely for such a class. Use {@link #directTypeParameters()} instead of reading this field.
    */
   // Volatile so that a thread that reads a non-null value also sees the contents of the list.  The
-  // cache in ParameterizedType.forClass shares this object among threads.  Two threads may both
-  // compute the list; they compute equal lists, so either may be kept.
+  // cache in ParameterizedType.forClass shares this object among threads.  Two threads can both
+  // compute the list; they compute equal lists, so it does not matter which list the field holds.
   private volatile @Nullable List<TypeVariable> directTypeParameters = null;
 
   /**
