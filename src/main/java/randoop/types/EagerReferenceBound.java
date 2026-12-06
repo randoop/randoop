@@ -16,12 +16,12 @@ class EagerReferenceBound extends ReferenceBound {
 
   /**
    * The (bound type, argument type) pairs whose {@link #isLowerBound(Type, Substitution)} check of
-   * a parameterized argument type is executing. The check captures the argument type, and a
-   * capture variable's lower bound can lead back to the same check. For example, checking that
-   * {@code C} is a lower bound of {@code G<? super C>}, where {@code C} implements {@code G<G<?
-   * super C>>}, checks that {@code G<? super C>} is within the bounds of the capture variable of
-   * {@code ? super C}, which checks that {@code C} is a lower bound of {@code G<? super C>} again.
-   * The repeated check returns true: it succeeds if the rest of the original check succeeds.
+   * a parameterized argument type is executing. The check captures the argument type, and a capture
+   * variable's lower bound can lead back to the same check. For example, checking that {@code C} is
+   * a lower bound of {@code G<? super C>}, where {@code C} implements {@code G<G<? super C>>},
+   * checks that {@code G<? super C>} is within the bounds of the capture variable of {@code ? super
+   * C}, which checks that {@code C} is a lower bound of {@code G<? super C>} again. The repeated
+   * check returns true: it succeeds if the rest of the original check succeeds.
    */
   private static final Set<List<Type>> lowerBoundChecksInProgress = new HashSet<>();
 
