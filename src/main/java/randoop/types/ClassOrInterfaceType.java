@@ -270,20 +270,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   public abstract ClassOrInterfaceType applyCaptureConversion();
 
   /**
-   * Applies capture conversion to the enclosing type of this type and adds the result as the
-   * enclosing class of the given type.
-   *
-   * @param type this type with capture conversion applied; will be side-effected
-   * @return the type with converted enclosing type
-   */
-  /*package*/ final ClassOrInterfaceType applyCaptureConversion(ClassOrInterfaceType type) {
-    if (this.isMemberClass()) {
-      type.setEnclosingType(enclosingType.applyCaptureConversion());
-    }
-    return type;
-  }
-
-  /**
    * Returns the name of this class type. Does not include package, enclosing classes, or type
    * arguments.
    *

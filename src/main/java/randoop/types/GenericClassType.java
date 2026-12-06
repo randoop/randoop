@@ -105,9 +105,15 @@ public class GenericClassType extends ParameterizedType {
         substitute(substitution, new InstantiatedType(new GenericClassType(rawType), argumentList));
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Returns this type: it has no wildcards, and neither has its enclosing type, which the
+   * constructor sets to the type of the enclosing class.
+   */
   @Override
   public GenericClassType applyCaptureConversion() {
-    return (GenericClassType) applyCaptureConversion(this);
+    return this;
   }
 
   /**
