@@ -27,8 +27,8 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 class LazyReferenceBound extends EagerReferenceBound {
 
   /** The bounds that {@link #substitute(Substitution)} is currently substituting into. */
-  private static final ThreadLocal<Set<LazyReferenceBound>> beingSubstituted =
-      ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));
+  private static final Set<LazyReferenceBound> beingSubstituted =
+      Collections.newSetFromMap(new IdentityHashMap<>());
 
   /**
    * Creates a lazy bound with the given type.
@@ -45,15 +45,14 @@ class LazyReferenceBound extends EagerReferenceBound {
       return this;
     }
     // Substituting into a type variable substitutes into its bounds, which might be this bound.
-    Set<LazyReferenceBound> inProgress = beingSubstituted.get();
-    if (!inProgress.add(this)) {
+    if (!beingSubstituted.add(this)) {
       return this;
     }
     ReferenceType referenceType;
     try {
       referenceType = getBoundType().substitute(substitution);
     } finally {
-      inProgress.remove(this);
+      beingSubstituted.remove(this);
     }
 
     if (Type.sameType(referenceType, getBoundType())) {

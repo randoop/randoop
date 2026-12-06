@@ -25,10 +25,9 @@ class LazyParameterBound extends ParameterBound {
 
   /**
    * The type variables in this bound; null if not yet computed. Use {@link #getTypeParameterList()}
-   * instead of reading this field. Volatile so that a thread that reads a non-null value also sees
-   * the contents of the list, because a bound can be shared among threads.
+   * instead of reading this field.
    */
-  private volatile @Nullable List<TypeVariable> typeParameters = null;
+  private @Nullable List<TypeVariable> typeParameters = null;
 
   /**
    * The result of {@link #toReferenceBound()}, which may be null; meaningful only if {@link
@@ -37,9 +36,7 @@ class LazyParameterBound extends ParameterBound {
   private @Nullable ReferenceBound referenceBound = null;
 
   /** True if {@link #referenceBound} has been computed. */
-  // Volatile so that a thread that reads true also sees the value of referenceBound, which is
-  // written before this field.
-  private volatile boolean referenceBoundComputed = false;
+  private boolean referenceBoundComputed = false;
 
   /**
    * Creates a {@code LazyParameterBound} from the given rawtype and type parameters.

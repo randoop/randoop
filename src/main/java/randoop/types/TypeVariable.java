@@ -8,37 +8,28 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /** An abstract class representing type variables. */
 public abstract class TypeVariable extends ParameterType {
 
   /**
-   * The checks by {@link #canBeInstantiatedBy(ReferenceType, Substitution)} that are in progress in
-   * the current thread, outermost first.
+   * The checks by {@link #canBeInstantiatedBy(ReferenceType, Substitution)} that are in progress,
+   * outermost first.
    */
-  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
-  private static final ThreadLocal<List<InstantiationCheck>> instantiationChecks =
-      ThreadLocal.withInitial(ArrayList::new);
+  private static final List<InstantiationCheck> instantiationChecks = new ArrayList<>();
 
   /**
    * The lower-bound checks by {@link #canBeSupertypeOf(ReferenceType, Substitution)} that are in
-   * progress in the current thread, outermost first. The substitution of each is the context of the
-   * call.
+   * progress, outermost first. The substitution of each is the context of the call.
    */
-  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
-  private static final ThreadLocal<List<InstantiationCheck>> supertypeChecks =
-      ThreadLocal.withInitial(ArrayList::new);
+  private static final List<InstantiationCheck> supertypeChecks = new ArrayList<>();
 
   /**
-   * The comparisons by {@link #isIdenticalTo(TypeVariable)} that are in progress in the current
-   * thread, outermost first. Each element is a pair of the receiver and the argument, compared by
-   * object identity.
+   * The comparisons by {@link #isIdenticalTo(TypeVariable)} that are in progress, outermost first.
+   * Each element is a pair of the receiver and the argument, compared by object identity.
    */
-  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
-  private static final ThreadLocal<List<TypeVariable[]>> identityChecks =
-      ThreadLocal.withInitial(ArrayList::new);
+  private static final List<TypeVariable[]> identityChecks = new ArrayList<>();
 
   /**
    * A check of whether a type variable can be instantiated by a type, with the other type variables
@@ -95,21 +86,15 @@ public abstract class TypeVariable extends ParameterType {
    * extends List<V>, A extends V>}.
    */
   private static final Map<java.lang.reflect.TypeVariable<?>, TypeVariable> declaredTypeVariables =
-      new ConcurrentHashMap<>();
+      new HashMap<>();
 
   /**
-   * The lock that {@link #forType(java.lang.reflect.Type)} holds while it creates type variables.
+   * The type variables that {@link #forType(java.lang.reflect.Type)} is creating, which are not yet
+   * in {@link #declaredTypeVariables}. The bounds of some of them are not yet computed. They are put
+   * in {@link #declaredTypeVariables} when the outermost call finishes.
    */
-  private static final Object constructionLock = new Object();
-
-  /**
-   * The type variables that {@link #forType(java.lang.reflect.Type)} is creating in the current
-   * thread, which are not yet in {@link #declaredTypeVariables}. The bounds of some of them are not
-   * yet computed. They are put in {@link #declaredTypeVariables} when the outermost call finishes.
-   */
-  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
-  private static final ThreadLocal<Map<java.lang.reflect.TypeVariable<?>, TypeVariable>>
-      typeVariablesInConstruction = ThreadLocal.withInitial(HashMap::new);
+  private static final Map<java.lang.reflect.TypeVariable<?>, TypeVariable>
+      typeVariablesInConstruction = new HashMap<>();
 
   /**
    * The upper bound of this variable, with references to type variables resolved; null if not yet
@@ -158,51 +143,40 @@ public abstract class TypeVariable extends ParameterType {
     if (result != null) {
       return result;
     }
-    // Only one thread constructs type variables at a time, so that no thread publishes a type
-    // variable that another thread is also constructing.  The lock is reentrant, so recursive calls
-    // on the constructing thread proceed.
-    synchronized (constructionLock) {
-      result = declaredTypeVariables.get(v);
-      if (result != null) {
-        return result;
+    // Computing the bound can call this method for the same type variable, through an eager bound
+    // that is an instantiation of the class that declares it, as in `class Node<T extends
+    // Node<?>>`:  converting `Node<?>` creates the GenericClassType for Node, which needs T.  Such a
+    // call returns the type variable whose bound is being computed.  Likewise, a call for a type
+    // variable whose construction finished within the outermost construction returns it.
+    result = typeVariablesInConstruction.get(v);
+    if (result != null) {
+      return result;
+    }
+    boolean isOutermost = typeVariablesInConstruction.isEmpty();
+    Set<java.lang.reflect.TypeVariable<?>> variableSet = new HashSet<>(1);
+    variableSet.add(v);
+    // The bound is set after it is computed.  Until then, the bound is Object.
+    result = new ExplicitTypeVariable(v, new EagerReferenceBound(JavaTypes.OBJECT_TYPE));
+    typeVariablesInConstruction.put(v, result);
+    boolean succeeded = false;
+    try {
+      // Computing the bound can call this method for other type variables, so this method does not
+      // use Map.computeIfAbsent, which forbids such a recursive update.
+      result.setUpperBound(ParameterBound.forTypes(variableSet, v.getBounds()));
+      succeeded = true;
+    } finally {
+      if (!succeeded) {
+        typeVariablesInConstruction.remove(v);
       }
-      // Computing the bound can call this method for the same type variable, through an eager
-      // bound that is an instantiation of the class that declares it, as in `class Node<T extends
-      // Node<?>>`:  converting `Node<?>` creates the GenericClassType for Node, which needs T.
-      // Such a call returns the type variable whose bound is being computed.  Likewise, a call for
-      // a type variable whose construction finished within the outermost construction returns it.
-      Map<java.lang.reflect.TypeVariable<?>, TypeVariable> inProgress =
-          typeVariablesInConstruction.get();
-      result = inProgress.get(v);
-      if (result != null) {
-        return result;
-      }
-      boolean isOutermost = inProgress.isEmpty();
-      Set<java.lang.reflect.TypeVariable<?>> variableSet = new HashSet<>(1);
-      variableSet.add(v);
-      // The bound is set after it is computed.  Until then, the bound is Object.
-      result = new ExplicitTypeVariable(v, new EagerReferenceBound(JavaTypes.OBJECT_TYPE));
-      inProgress.put(v, result);
-      boolean succeeded = false;
-      try {
-        // Computing the bound can call this method for other type variables, so this method does
-        // not use ConcurrentHashMap.computeIfAbsent, which forbids such a recursive update.
-        result.setUpperBound(ParameterBound.forTypes(variableSet, v.getBounds()));
-        succeeded = true;
-      } finally {
-        if (!succeeded) {
-          inProgress.remove(v);
+      if (isOutermost) {
+        // A type variable constructed within this construction can have a bound that refers to a
+        // type variable whose bound is not yet set, as for `A<T extends B<?>>` and `B<U extends
+        // A<?>>`, where constructing T constructs U, whose bound refers to T.  So none of them is
+        // published until the outermost construction finishes, when all their bounds are set.
+        if (succeeded) {
+          declaredTypeVariables.putAll(typeVariablesInConstruction);
         }
-        if (isOutermost) {
-          // A type variable constructed within this construction can have a bound that refers to
-          // a type variable whose bound is not yet set, as for `A<T extends B<?>>` and `B<U extends
-          // A<?>>`, where constructing T constructs U, whose bound refers to T.  So none of them is
-          // published until the outermost construction finishes, when all their bounds are set.
-          if (succeeded) {
-            declaredTypeVariables.putAll(inProgress);
-          }
-          inProgress.clear();
-        }
+        typeVariablesInConstruction.clear();
       }
     }
     return result;
@@ -408,17 +382,16 @@ public abstract class TypeVariable extends ParameterType {
     // As for any recursive bound, assume that the inner check succeeds.  Only an inner check of
     // the same question can be assumed to succeed:  a check with other bounds or another
     // substitution can fail when this one does not.
-    List<InstantiationCheck> inProgress = instantiationChecks.get();
-    for (InstantiationCheck check : inProgress) {
+    for (InstantiationCheck check : instantiationChecks) {
       if (check.isSameCheck(this, otherType, substitution)) {
         return true;
       }
     }
-    inProgress.add(new InstantiationCheck(this, otherType, substitution));
+    instantiationChecks.add(new InstantiationCheck(this, otherType, substitution));
     try {
       return canBeInstantiatedByUnchecked(otherType, substitution);
     } finally {
-      inProgress.remove(inProgress.size() - 1);
+      instantiationChecks.remove(instantiationChecks.size() - 1);
     }
   }
 
@@ -662,19 +635,18 @@ public abstract class TypeVariable extends ParameterType {
     // variable that leads back to this one.  Such an inner check gives no evidence that this
     // variable can be a supertype of otherType, so it is false; the outer check tries the other
     // possibilities.
-    List<InstantiationCheck> inProgress = supertypeChecks.get();
-    for (InstantiationCheck check : inProgress) {
+    for (InstantiationCheck check : supertypeChecks) {
       if (check.isSameCheck(this, otherType, context)) {
         return false;
       }
     }
-    inProgress.add(new InstantiationCheck(this, otherType, context));
+    supertypeChecks.add(new InstantiationCheck(this, otherType, context));
     boolean lowerBoundAllows;
     try {
       lowerBoundAllows =
           getLowerTypeBound().isUpperBound(otherType, context) && lowerBoundCanInstantiate(context);
     } finally {
-      inProgress.remove(inProgress.size() - 1);
+      supertypeChecks.remove(supertypeChecks.size() - 1);
     }
     if (lowerBoundAllows) {
       return true;
@@ -1009,18 +981,17 @@ public abstract class TypeVariable extends ParameterType {
     // itself, so the comparison of the bounds can compare the same pair of type variables again.
     // As for a recursive bound in canBeInstantiatedBy, assume that the inner comparison succeeds:
     // any difference is found by the comparison of the other parts of the bounds.
-    List<TypeVariable[]> inProgress = identityChecks.get();
-    for (TypeVariable[] pair : inProgress) {
+    for (TypeVariable[] pair : identityChecks) {
       if (pair[0] == this && pair[1] == other) {
         return true;
       }
     }
-    inProgress.add(new TypeVariable[] {this, other});
+    identityChecks.add(new TypeVariable[] {this, other});
     try {
       return areIdentical(getLowerTypeBound(), other.getLowerTypeBound())
           && areIdentical(getUpperTypeBound(), other.getUpperTypeBound());
     } finally {
-      inProgress.remove(inProgress.size() - 1);
+      identityChecks.remove(identityChecks.size() - 1);
     }
   }
 
