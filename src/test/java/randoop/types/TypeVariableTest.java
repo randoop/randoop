@@ -2645,6 +2645,44 @@ public class TypeVariableTest {
   }
 
   /**
+   * A parameterized type instantiates the capture conversion of a type whose second type argument
+   * is bounded by its first, if the type arguments of the parameterized type are within the bounds
+   * of the capture variables taken together. {@code TypeInstantiator} matches an input type against
+   * the capture conversion of a parameter type in this way. For example, {@code
+   * SecondBoundedByFirst<Object, Runnable>} is a legal argument for a parameter of type {@code
+   * SecondBoundedByFirst<? super String, ?>}, because {@code Object} is a supertype of {@code
+   * String} and {@code Runnable} is a subtype of {@code Object}.
+   */
+  @Test
+  public void testInstantiationOfCaptureWithSiblingBound() throws NoSuchFieldException {
+    GenericClassType secondBoundedByFirst = GenericClassType.forClass(SecondBoundedByFirst.class);
+    ReferenceType runnable = ClassOrInterfaceType.forClass(Runnable.class);
+    ReferenceType number = ClassOrInterfaceType.forClass(Number.class);
+    ReferenceType integer = ClassOrInterfaceType.forClass(Integer.class);
+
+    // SecondBoundedByFirst<CAP1 super String, CAP2 extends CAP1>
+    InstantiatedType superString = capturedFieldType("superStringField");
+    for (InstantiatedType inputType :
+        Arrays.asList(
+            secondBoundedByFirst.instantiate(JavaTypes.OBJECT_TYPE, JavaTypes.OBJECT_TYPE),
+            secondBoundedByFirst.instantiate(JavaTypes.OBJECT_TYPE, runnable),
+            secondBoundedByFirst.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE))) {
+      assertTrue(inputType.toString(), inputType.isInstantiationOf(superString));
+      assertNotNull(inputType.toString(), inputType.getInstantiatingSubstitution(superString));
+    }
+    // Integer is not a supertype of String.
+    assertFalse(secondBoundedByFirst.instantiate(integer, integer).isInstantiationOf(superString));
+
+    // SecondBoundedByFirst<CAP1 super Number, CAP2 extends CAP1>
+    InstantiatedType superNumber = capturedFieldType("superNumberUnboundedField");
+    InstantiatedType numberInteger = secondBoundedByFirst.instantiate(number, integer);
+    assertTrue(numberInteger.isInstantiationOf(superNumber));
+    assertNotNull(numberInteger.getInstantiatingSubstitution(superNumber));
+    // Integer is not a supertype of Number.
+    assertFalse(secondBoundedByFirst.instantiate(integer, integer).isInstantiationOf(superNumber));
+  }
+
+  /**
    * A type parameter whose bound has, as a type argument, a type parameter that is bounded by
    * another.
    *
