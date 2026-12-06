@@ -1,7 +1,10 @@
 package randoop.types;
 
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /** Represents a wildcard type argument to a parameterized type. */
@@ -9,6 +12,17 @@ public class WildcardArgument extends TypeArgument {
 
   /** The wildcard type. */
   private final WildcardType argumentType;
+
+  /**
+   * The (wildcard type, type) pairs whose {@link #contains(TypeArgument)} check of a non-wildcard
+   * argument is executing. The subtype test of the check can lead back to the same check. For
+   * example, where {@code C<T>} implements {@code G<G<? super C<T>>>}, checking that {@code ? super
+   * C<String>} contains {@code G<? super C<String>>} tests whether {@code C<String>} is a subtype
+   * of {@code G<? super C<String>>}. That test compares the supertype {@code G<G<? super
+   * C<String>>>} of {@code C<String>}, which repeats the check. As in {@link EagerReferenceBound},
+   * the repeated check returns true: it succeeds if the rest of the original check succeeds.
+   */
+  private static final Set<List<Type>> containsChecksInProgress = new HashSet<>();
 
   /**
    * Creates a WildcardArgument.
@@ -109,9 +123,28 @@ public class WildcardArgument extends TypeArgument {
       }
       // WildcardType.contains converts lazy bounds.
       return argumentType.contains(otherWildcard);
-    } else {
-      return argumentType.containsType(((ReferenceArgument) argument).getReferenceType());
     }
+    ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
+    List<Type> check = Arrays.asList(argumentType, otherType);
+    if (!containsChecksInProgress.add(check)) {
+      // This check depends on itself, so assume it holds. Any other condition still holds or fails
+      // on its own.
+      return true;
+    }
+    try {
+      return argumentType.containsType(otherType);
+    } finally {
+      containsChecksInProgress.remove(check);
+    }
+  }
+
+  /**
+   * Returns the wildcard type of this wildcard argument.
+   *
+   * @return the wildcard type of this wildcard argument
+   */
+  /*package*/ WildcardType getWildcardType() {
+    return argumentType;
   }
 
   /**
@@ -190,14 +223,5 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public boolean isVariable() {
     return false;
-  }
-
-  /**
-   * Returns the wildcard type of this argument.
-   *
-   * @return the wildcard type of this argument
-   */
-  /*package*/ WildcardType getWildcardType() {
-    return argumentType;
   }
 }

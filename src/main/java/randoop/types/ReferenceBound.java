@@ -111,8 +111,15 @@ public abstract class ReferenceBound extends ParameterBound {
     if (bound instanceof LazyParameterBound) {
       // The substitution has already been applied to the type, so do not apply it again by
       // calling isUpperBound(ParameterBound, Substitution).
-      ReferenceType type = asReferenceType(bound, substitution);
-      return type != null && isUpperBound(type, substitution);
+      LazyParameterBound lazyBound = (LazyParameterBound) bound;
+      // A bound that cannot be converted, such as a wildcard, is not one that
+      // substituteWithUnknowns handles.
+      if (lazyBound.toReferenceBound() == null) {
+        return false;
+      }
+      ParameterBound converted = lazyBound.substituteWithUnknowns(substitution);
+      return converted instanceof ReferenceBound
+          && isUpperBound(((ReferenceBound) converted).getBoundType(), substitution);
     }
     return false;
   }
@@ -138,70 +145,16 @@ public abstract class ReferenceBound extends ParameterBound {
     return boundType.isVariable();
   }
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>If {@code bound} is an {@link IntersectionTypeBound}, returns true if this is a lower bound
-   * on every one of its members, since a type is a subtype of the intersection if and only if it is
-   * a subtype of each member. A {@link LazyParameterBound} is compared after the substitution is
-   * applied to it; a type variable in it that the substitution does not instantiate stands for an
-   * unknown type. Returns false if {@code bound} is a {@link LazyParameterBound} that contains a
-   * kind of type that it cannot convert to a {@link ReferenceBound}.
-   */
   @Override
-  boolean isLowerBound(ParameterBound bound, Substitution substitution) {
-    if (bound instanceof IntersectionTypeBound) {
-      for (ParameterBound member : ((IntersectionTypeBound) bound).getBounds()) {
-        if (!isLowerBound(member, substitution)) {
-          return false;
-        }
-      }
-      return true;
+  boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
+    // A lazy bound that cannot be converted, such as a wildcard, is not one that
+    // substituteWithUnknowns handles, as in isUpperBound(ParameterBound, Substitution).
+    if (lowerBound instanceof LazyParameterBound
+        && ((LazyParameterBound) lowerBound).toReferenceBound() == null) {
+      return false;
     }
-    ReferenceType type = asReferenceType(bound, substitution);
-    return type != null && isLowerBound(type, substitution);
-  }
-
-  /**
-   * Returns the type of the given bound, with the given substitution applied, if it is a {@link
-   * ReferenceBound}. If it is a {@link LazyParameterBound}, returns its type with the given
-   * substitution applied, in which a type variable that the substitution does not instantiate
-   * stands for an unknown type; a non-generic member class of a generic class, as in {@code
-   * Outer<String>.Inner}, which the substitution does not change, is converted with {@link
-   * LazyParameterBound#toReferenceBound()}. Otherwise, or if the {@link LazyParameterBound} cannot
-   * be converted to a {@link ReferenceBound}, returns null.
-   *
-   * @param bound a bound
-   * @param substitution a type substitution
-   * @return the type of {@code bound}, or null
-   */
-  private static @Nullable ReferenceType asReferenceType(
-      ParameterBound bound, Substitution substitution) {
-    if (bound instanceof LazyParameterBound) {
-      LazyParameterBound lazyBound = (LazyParameterBound) bound;
-      // A bound that cannot be converted, such as a wildcard, is not one that
-      // substituteWithUnknowns handles.
-      ReferenceBound referenceBound = lazyBound.toReferenceBound();
-      if (referenceBound == null) {
-        return null;
-      }
-      ParameterBound converted = lazyBound.substituteWithUnknowns(substitution);
-      if (converted == null) {
-        // The bound is a non-generic member class of a generic class whose owner type contains no
-        // type variable, as in Outer<String>.Inner, which substituteWithUnknowns cannot convert
-        // and which substitution does not change.  Apply the substitution to the converted bound,
-        // as for an eager bound.
-        return referenceBound.getBoundType().substitute(substitution);
-      }
-      return converted instanceof ReferenceBound
-          ? ((ReferenceBound) converted).getBoundType()
-          : null;
-    }
-    if (bound instanceof ReferenceBound) {
-      // An eager bound can also contain type variables, as in T[], where T is not recursive.
-      return ((ReferenceBound) bound).getBoundType().substitute(substitution);
-    }
-    return null;
+    // An eager bound can also contain type variables, as in T[], where T is not recursive.
+    return lowerBound.isLowerBound(boundType.substitute(substitution), substitution);
   }
 
   /**

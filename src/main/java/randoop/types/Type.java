@@ -36,6 +36,9 @@ import org.plumelib.reflection.Signatures;
  * <p>{@link Type} objects are constructed using the methods {@link
  * #forType(java.lang.reflect.Type)}, {@link #forClass(Class)}, or {@link #forName(String)}. These
  * methods translate the reflection types into objects of subclasses of this type.
+ *
+ * <p>The classes in this package are not thread-safe: they keep caches and records of computations
+ * in progress in static fields, without synchronization.
  */
 public abstract class Type implements Comparable<Type> {
 
