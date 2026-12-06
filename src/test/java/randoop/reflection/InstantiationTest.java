@@ -449,6 +449,44 @@ public class InstantiationTest {
   }
 
   /**
+   * Tests the instantiation of type variables that occur in the bound of a type variable that is
+   * instantiated by matching a parameterized parameter type, when that bound mentions two of them
+   * and the only suitable types are type arguments of the matched type, which are not input types.
+   */
+  @Test
+  public void testMatchedVariableBoundArgumentInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    InstantiatedType mapType =
+        JDKTypes.HASH_MAP_TYPE.instantiate(
+            JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    InstantiatedType listOfMaps = JDKTypes.ARRAY_LIST_TYPE.instantiate(mapType);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    // The input types include ArrayList<HashMap<String, Integer>>, but not String or Integer.
+    addTypes(listOfMaps, inputTypes);
+    assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
+    assertFalse(inputTypes.contains(JavaTypes.INT_TYPE.toBoxedPrimitive()));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    // <K, V, M extends Map<K, V>> Map<K, V> someMap(Collection<M>)
+    TypedClassOperation someMap =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("someMap", Collection.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(someMap);
+      assertNotNull("instantiation failed for " + someMap, instance);
+      // M := HashMap<String, Integer> satisfies M extends Map<K, V> only if K := String and
+      // V := Integer.  String and Integer are not input types, so TypeInstantiator can obtain them
+      // only from the type arguments of HashMap<String, Integer>.
+      assertEquals(JDKTypes.COLLECTION_TYPE.instantiate(mapType), instance.getInputTypes().get(0));
+      assertEquals(
+          JDKTypes.MAP_TYPE.instantiate(
+              JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive()),
+          instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
    * Tests the instantiation of a type variable that occurs only in the bound of a type variable
    * that is instantiated by matching a parameterized parameter type, when the only suitable type is
    * a type argument of a supertype of the matched type, and is not an input type.
@@ -1119,6 +1157,30 @@ public class InstantiationTest {
     assertNotNull("instantiation failed for " + get, instance);
     assertEquals(stringInner, instance.getInputTypes().get(0));
     assertEquals(JavaTypes.STRING_TYPE, instance.getOutputType());
+  }
+
+  /**
+   * Tests that goal-directed instantiation of {@code <U> MemberTypeOuter<U>.Inner
+   * echo(MemberTypeOuter<U>.Inner)} for the goal type {@code MemberTypeOuter<String>.Inner} infers
+   * {@code U} from the goal type, though neither the output type nor the goal type is a
+   * parameterized type.
+   */
+  @Test
+  public void testMemberTypeGoalInstantiation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType stringInner = memberInnerType(JavaTypes.STRING_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JavaTypes.INT_TYPE.toBoxedPrimitive(), inputTypes);
+    inputTypes.addAll(stringInner.getSupertypesInclusive());
+    TypedClassOperation echo =
+        TypedOperation.forMethod(
+            MemberTypeCase.class.getMethod("echo", MemberTypeOuter.Inner.class));
+
+    TypedClassOperation instance = new TypeInstantiator(inputTypes).instantiate(echo, stringInner);
+    assertNotNull("instantiation failed for " + echo, instance);
+    assertEquals(stringInner, instance.getInputTypes().get(0));
+    assertEquals(stringInner, instance.getOutputType());
   }
 
   /**

@@ -1,6 +1,7 @@
 package randoop.contract;
 
 import java.util.Arrays;
+import randoop.sequence.Variable;
 import randoop.types.JavaTypes;
 import randoop.types.TypeTuple;
 
@@ -71,10 +72,31 @@ public final class CompareToAntiSymmetric extends ObjectContract {
 
   @Override
   public String toCodeString() {
+    return codeWithReceivers("x0", "x1");
+  }
+
+  @Override
+  public String toCodeString(Variable... vars) {
+    String[] receivers = ObjectContractUtils.compareToReceivers(vars);
+    return ObjectContractUtils.localizeContractCode(
+        codeWithReceivers(receivers[0], receivers[1]), vars);
+  }
+
+  /**
+   * Returns the code of this contract, with {@code receiver0} and {@code receiver1} as the
+   * receivers of compareTo.
+   *
+   * @param receiver0 an expression for x0 as the receiver of compareTo
+   * @param receiver1 an expression for x1 as the receiver of compareTo
+   * @return the code of this contract, with {@code receiver0} and {@code receiver1} as the
+   *     receivers of compareTo
+   */
+  private String codeWithReceivers(String receiver0, String receiver1) {
     StringBuilder b = new StringBuilder(256);
     b.append("org.junit.Assert.assertTrue(");
     b.append("\"Contract failed: ").append(toCommentString()).append("\", ");
-    b.append("Math.signum(x0.compareTo(x1)) == -Math.signum(x1.compareTo(x0))");
+    b.append("Math.signum(").append(receiver0).append(".compareTo(x1))");
+    b.append(" == -Math.signum(").append(receiver1).append(".compareTo(x0))");
     b.append(");");
     return b.toString();
   }
