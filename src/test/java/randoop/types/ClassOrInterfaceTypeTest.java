@@ -683,14 +683,6 @@ public class ClassOrInterfaceTypeTest {
     static <E> void sameVariable(Outer<E>.GenericInner<E> inner) {}
 
     /**
-     * A method whose parameter type is a non-generic member class of a generic class.
-     *
-     * @param <U> the type argument of the enclosing type
-     * @param inner an inner object
-     */
-    static <U> void anyOuterInner(Outer<U>.Inner inner) {}
-
-    /**
      * A method whose parameter type is a member class that is generic only through its enclosing
      * type.
      *
@@ -1162,30 +1154,6 @@ public class ClassOrInterfaceTypeTest {
   }
 
   @Test
-  public void instantiateBoundedMemberOfGenericClassTest() {
-    // The type arguments of Outer<T>.NumberInner<U extends Number> are for T, then for U.  The
-    // bound of U is checked against the type argument for U, not the one for T.
-    GenericClassType numberInnerType =
-        (GenericClassType) ClassOrInterfaceType.forClass(Outer.NumberInner.class);
-    ReferenceType integerType = ReferenceType.forClass(Integer.class);
-    ReferenceType stringType = JavaTypes.STRING_TYPE;
-
-    List<TypeArgument> expectedArguments =
-        Collections.singletonList(TypeArgument.forType(integerType));
-    assertEquals(
-        expectedArguments, numberInnerType.instantiate(stringType, integerType).getTypeArguments());
-    assertEquals(
-        expectedArguments,
-        numberInnerType.instantiate(Arrays.asList(stringType, integerType)).getTypeArguments());
-
-    assertThrows(
-        IllegalArgumentException.class, () -> numberInnerType.instantiate(integerType, stringType));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> numberInnerType.instantiate(Arrays.asList(integerType, stringType)));
-  }
-
-  @Test
   public void supertypeOfGenericMemberMentionsEnclosingParameterTest() {
     ReferenceType integerType = ReferenceType.forClass(Integer.class);
     InstantiatedType pairInnerOfInteger = (InstantiatedType) fieldType("pairInnerOfInteger");
@@ -1298,10 +1266,10 @@ public class ClassOrInterfaceTypeTest {
             ClassOrInterfaceTypeTest.class
                 .getField("otherOuterNonGenericSubInner")
                 .getGenericType());
-    ClassOrInterfaceType anyOuterInner = memberParameterType("anyOuterInner", Outer.Inner.class);
-    Substitution substitution = subInner.getInstantiatingSubstitution(anyOuterInner);
+    ClassOrInterfaceType outerInner = memberParameterType("outerInner", Outer.Inner.class);
+    Substitution substitution = subInner.getInstantiatingSubstitution(outerInner);
     assertNotNull(substitution);
-    List<TypeVariable> parameters = anyOuterInner.getTypeParameters();
+    List<TypeVariable> parameters = outerInner.getTypeParameters();
     assertEquals(1, parameters.size());
     assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(parameters.get(0)));
   }
@@ -2029,6 +1997,8 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void instantiateMemberClassBoundsTest() {
+    // The type arguments of Outer<T>.NumberInner<U extends Number> are for T, then for U.  The
+    // bound of U is checked against the type argument for U, not the one for T.
     GenericClassType numberInner =
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.NumberInner.class);
     ReferenceType integerType = ReferenceType.forClass(Integer.class);
@@ -2036,6 +2006,16 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(expected, numberInner.instantiate(JavaTypes.STRING_TYPE, integerType));
     assertEquals(
         expected, numberInner.instantiate(Arrays.asList(JavaTypes.STRING_TYPE, integerType)));
+    List<TypeArgument> expectedArguments =
+        Collections.singletonList(TypeArgument.forType(integerType));
+    assertEquals(
+        expectedArguments,
+        numberInner.instantiate(JavaTypes.STRING_TYPE, integerType).getTypeArguments());
+    assertEquals(
+        expectedArguments,
+        numberInner
+            .instantiate(Arrays.asList(JavaTypes.STRING_TYPE, integerType))
+            .getTypeArguments());
     assertThrows(
         IllegalArgumentException.class,
         () -> numberInner.instantiate(integerType, JavaTypes.STRING_TYPE));
