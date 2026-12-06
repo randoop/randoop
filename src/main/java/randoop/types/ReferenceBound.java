@@ -82,6 +82,41 @@ public abstract class ReferenceBound extends ParameterBound {
   @Override
   public abstract ReferenceBound substitute(Substitution substitution);
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>A reference bound is within this bound if its type is, as determined by {@link
+   * #isUpperBound(Type, Substitution)}. An intersection bound is within this bound if one of its
+   * components is, since the intersection is a subtype of each of its components. A {@link
+   * LazyParameterBound} is compared after the substitution is applied to it; a type variable in it
+   * that the substitution does not instantiate stands for an unknown type. Returns false for any
+   * other kind of bound.
+   */
+  /*package*/
+  @Override
+  boolean isUpperBound(ParameterBound bound, Substitution substitution) {
+    if (bound instanceof ReferenceBound) {
+      // An eager bound can also contain type variables, as in T[], where T is not recursive.
+      return isUpperBound(
+          ((ReferenceBound) bound).getBoundType().substitute(substitution), substitution);
+    }
+    if (bound instanceof IntersectionTypeBound) {
+      for (ParameterBound component : ((IntersectionTypeBound) bound).getBounds()) {
+        if (isUpperBound(component, substitution)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (bound instanceof LazyParameterBound) {
+      // The substitution has already been applied to the type, so do not apply it again by
+      // calling isUpperBound(ParameterBound, Substitution).
+      ReferenceType type = asReferenceType(bound, substitution);
+      return type != null && isUpperBound(type, substitution);
+    }
+    return false;
+  }
+
   /*package*/
   @Override
   public boolean hasCaptureVariable() {
@@ -125,30 +160,6 @@ public abstract class ReferenceBound extends ParameterBound {
     }
     ReferenceType type = asReferenceType(bound, substitution);
     return type != null && isLowerBound(type, substitution);
-  }
-
-  /**
-   * {@inheritDoc}
-   *
-   * <p>If {@code bound} is an {@link IntersectionTypeBound}, returns true if this is an upper bound
-   * on any of its members, since the intersection is a subtype of each member. A {@link
-   * LazyParameterBound} is compared after the substitution is applied to it; a type variable in it
-   * that the substitution does not instantiate stands for an unknown type. Returns false if {@code
-   * bound} is a {@link LazyParameterBound} that contains a kind of type that it cannot convert to a
-   * {@link ReferenceBound}.
-   */
-  @Override
-  boolean isUpperBound(ParameterBound bound, Substitution substitution) {
-    if (bound instanceof IntersectionTypeBound) {
-      for (ParameterBound member : ((IntersectionTypeBound) bound).getBounds()) {
-        if (isUpperBound(member, substitution)) {
-          return true;
-        }
-      }
-      return false;
-    }
-    ReferenceType type = asReferenceType(bound, substitution);
-    return type != null && isUpperBound(type, substitution);
   }
 
   /**

@@ -29,12 +29,31 @@ public class InstantiatedTypeTest {
      */
     class Inner<U> {}
 
+    /** A field whose type has the owner type {@code Outer<T>}, the generic form of Outer. */
+    @SuppressWarnings("unused")
+    Inner<String> innerOfString;
+
     /**
      * Another generic member class, unrelated to {@link Inner}.
      *
      * @param <V> the type parameter
      */
     class Other<V> {}
+
+    /**
+     * A generic member class whose superclass has an array of the enclosing class's type parameter
+     * as its type argument.
+     *
+     * @param <U> the type parameter
+     */
+    class ArrayParentInner<U> extends ArrayParent<T[]> {}
+
+    /**
+     * A generic member class whose type parameter is bounded by the enclosing class's.
+     *
+     * @param <U> the type parameter
+     */
+    class BoundedInner<U extends T> {}
 
     /** A non-generic member class. */
     class A {}
@@ -65,6 +84,67 @@ public class InstantiatedTypeTest {
     /** A field whose type is {@code Outer<T>.Inner<Integer>}. */
     @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
     private Inner<Integer> innerOfInteger;
+  }
+
+  /**
+   * A generic class that is the superclass of {@link Outer.ArrayParentInner}.
+   *
+   * @param <P> the type parameter
+   */
+  static class ArrayParent<P> {}
+
+  /** A field whose type is a member type, with an owner that has a wildcard. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<?>.ArrayParentInner<String> wildcardOwnerArrayParentInner;
+
+  /**
+   * The superclass of {@code Outer<?>.ArrayParentInner<String>} can be computed, although the
+   * wildcard cannot be substituted for {@code T} in {@code ArrayParent<T[]>}: the type argument of
+   * the superclass is projected upward, giving {@code ArrayParent<? extends Object[]>}. The
+   * superclass of {@code Outer<String>.ArrayParentInner<Integer>} is {@code ArrayParent<String[]>}.
+   */
+  @Test
+  public void superclassOfWildcardOwnerWithArrayTest() throws NoSuchFieldException {
+    ClassOrInterfaceType wildcardOwner = ownFieldType("wildcardOwnerArrayParentInner");
+    ClassOrInterfaceType wildcardSuperclass = wildcardOwner.getSuperclass();
+    assertTrue(wildcardSuperclass.runtimeClassIs(ArrayParent.class));
+    TypeArgument superclassArgument = wildcardSuperclass.getTypeArguments().get(0);
+    assertTrue(superclassArgument.isWildcard());
+    WildcardArgument wildcard = (WildcardArgument) superclassArgument;
+    assertTrue(wildcard.hasUpperBound());
+    assertEquals(
+        ArrayType.ofComponentType(JavaTypes.OBJECT_TYPE),
+        ((ReferenceBound) wildcard.getTypeBound()).getBoundType());
+
+    GenericClassType inner =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.ArrayParentInner.class);
+    InstantiatedType concrete =
+        inner.instantiate(JavaTypes.STRING_TYPE, ReferenceType.forClass(Integer.class));
+    GenericClassType arrayParent =
+        (GenericClassType) ClassOrInterfaceType.forClass(ArrayParent.class);
+    assertEquals(
+        arrayParent.instantiate(ArrayType.ofComponentType(JavaTypes.STRING_TYPE)),
+        concrete.getSuperclass());
+  }
+
+  /** A field whose type is a member type with a wildcard whose bound comes from the owner. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<Number>.BoundedInner<?> numberOwnerBoundedInner;
+
+  /**
+   * Capture conversion of {@code Outer<Number>.BoundedInner<?>}, where {@code BoundedInner<U
+   * extends T>}, gives the capture variable the upper bound {@code Number}.
+   */
+  @Test
+  public void captureConversionUsesOwnerBindingsTest() throws NoSuchFieldException {
+    ClassOrInterfaceType converted =
+        ownFieldType("numberOwnerBoundedInner").applyCaptureConversion();
+    TypeVariable capture =
+        (TypeVariable) ((ReferenceArgument) converted.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(capture.isCaptureVariable());
+    assertEquals(
+        ReferenceType.forClass(Number.class),
+        ((ReferenceBound) capture.getUpperTypeBound()).getBoundType());
   }
 
   @Test
@@ -172,19 +252,44 @@ public class InstantiatedTypeTest {
    * @return the type of the field
    * @throws NoSuchFieldException if there is no such field
    */
-  private static ClassOrInterfaceType fieldType(String fieldName) throws NoSuchFieldException {
+  private static ClassOrInterfaceType ownFieldType(String fieldName) throws NoSuchFieldException {
     return ClassOrInterfaceType.forType(
         InstantiatedTypeTest.class.getDeclaredField(fieldName).getGenericType());
   }
 
   @Test
   public void ownerOfGenericIntermediateOwnerTest() throws NoSuchFieldException {
-    ClassOrInterfaceType stringLeaf = fieldType("stringOuterLeaf");
-    ClassOrInterfaceType stringLeaf2 = fieldType("stringOuterLeaf2");
-    ClassOrInterfaceType longLeaf = fieldType("longOuterLeaf");
+    ClassOrInterfaceType stringLeaf = ownFieldType("stringOuterLeaf");
+    ClassOrInterfaceType stringLeaf2 = ownFieldType("stringOuterLeaf2");
+    ClassOrInterfaceType longLeaf = ownFieldType("longOuterLeaf");
     assertEquals(stringLeaf, stringLeaf2);
     assertEquals(stringLeaf.hashCode(), stringLeaf2.hashCode());
     assertNotEquals(stringLeaf, longLeaf);
+  }
+
+  /**
+   * A generic class whose type parameter's bound mentions a member class of this class, with a
+   * wildcard owner type.
+   *
+   * @param <T> the type parameter
+   */
+  static class SelfReferentialOwner<T extends Comparable<SelfReferentialOwner<?>.Inner>> {
+    /** A non-generic member class. */
+    class Inner {}
+  }
+
+  /**
+   * Creating the type parameter of {@link SelfReferentialOwner} converts its bound, which contains
+   * {@code SelfReferentialOwner<?>.Inner}. That conversion does not create the type parameter
+   * again, which would recurse without end.
+   */
+  @Test
+  public void ownerTypeInBoundOfOwnTypeParameterTest() {
+    GenericClassType owner =
+        (GenericClassType) ClassOrInterfaceType.forClass(SelfReferentialOwner.class);
+    List<TypeVariable> parameters = owner.getTypeParameters();
+    assertEquals(1, parameters.size());
+    assertFalse(parameters.get(0).getUpperTypeBound().isObject());
   }
 
   @Test
@@ -218,16 +323,134 @@ public class InstantiatedTypeTest {
     assertTrue(innerOfStringOuter.isInstantiationOf(innerOfGenericOuter));
   }
 
+  /** A non-generic class with a generic member class. */
+  static class NonGenericOuter {
+    /**
+     * A generic member class of a non-generic class.
+     *
+     * @param <E> the type parameter
+     */
+    class Member<E> {}
+  }
+
+  /** Fields and methods whose types are used in the tests. */
+  @SuppressWarnings("unused")
+  abstract static class TypeHolder {
+    /** A member class whose owner type, as written, is a {@code Class}. */
+    NonGenericOuter.Member<String> memberOfNonGenericOuter;
+
+    /** A map whose keys and values have different types. */
+    java.util.Map<String, Integer> stringToInteger;
+
+    /** A map whose keys and values have the same type. */
+    java.util.Map<String, String> stringToString;
+
+    /**
+     * A method whose parameter is a map whose keys and values have the same type.
+     *
+     * @param <K> the type of the keys and values
+     * @param map a map
+     */
+    abstract <K> void sameKeyAndValue(java.util.Map<K, K> map);
+  }
+
+  /**
+   * Returns the Randoop type of the given field of {@link TypeHolder}.
+   *
+   * @param fieldName the name of a field of {@link TypeHolder}
+   * @return the type of the field
+   */
+  private static Type fieldType(String fieldName) {
+    try {
+      return Type.forType(TypeHolder.class.getDeclaredField(fieldName).getGenericType());
+    } catch (NoSuchFieldException e) {
+      throw new Error(e);
+    }
+  }
+
+  @Test
+  public void equalsReflectionAndInstantiationOfMemberOfNonGenericClassTest() {
+    Type fromReflection = fieldType("memberOfNonGenericOuter");
+    InstantiatedType fromInstantiation =
+        ((GenericClassType) ClassOrInterfaceType.forClass(NonGenericOuter.Member.class))
+            .instantiate(JavaTypes.STRING_TYPE);
+    assertEquals(fromReflection, fromInstantiation);
+    assertEquals(fromInstantiation, fromReflection);
+    assertEquals(fromReflection.hashCode(), fromInstantiation.hashCode());
+  }
+
+  @Test
+  public void equalsReflectionAndInstantiationWithGenericFormOwnerTest() {
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable t = inner.getTypeParameters().get(0);
+    // Outer<T>.Inner<String>, where T is the type parameter of Outer.
+    InstantiatedType fromInstantiation = inner.instantiate(t, JavaTypes.STRING_TYPE);
+    // The owner type of this reflection type is Outer<T>, the generic form of Outer.
+    java.lang.reflect.Type reflectionType;
+    try {
+      reflectionType = Outer.class.getDeclaredField("innerOfString").getGenericType();
+    } catch (NoSuchFieldException e) {
+      throw new Error(e);
+    }
+    Type fromReflection = Type.forType(reflectionType);
+    assertEquals(fromReflection, fromInstantiation);
+    assertEquals(fromInstantiation, fromReflection);
+    assertEquals(fromReflection.hashCode(), fromInstantiation.hashCode());
+  }
+
+  @Test
+  public void getInstantiatingSubstitutionConflictingArgumentsTest() throws NoSuchMethodException {
+    ReferenceType goalType =
+        (ReferenceType)
+            Type.forType(
+                TypeHolder.class.getDeclaredMethod("sameKeyAndValue", java.util.Map.class)
+                    .getGenericParameterTypes()[0]);
+    InstantiatedType stringToInteger = (InstantiatedType) fieldType("stringToInteger");
+    InstantiatedType stringToString = (InstantiatedType) fieldType("stringToString");
+    // Map<String, Integer> would map K to both String and Integer.
+    assertNull(stringToInteger.getInstantiatingSubstitution(goalType));
+    Substitution substitution = stringToString.getInstantiatingSubstitution(goalType);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(goalType.getTypeParameters().get(0)));
+  }
+
+  /**
+   * Tests that getInstantiatingSubstitution takes time polynomial, not exponential, in the depth of
+   * nesting of the type arguments, and that it still rejects a nested type argument of another
+   * class.
+   */
+  @Test(timeout = 60000)
+  public void getInstantiatingSubstitutionDeeplyNestedTest() {
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    GenericClassType arrayListType = GenericClassType.forClass(ArrayList.class);
+    TypeVariable e = listType.getTypeParameters().get(0);
+    ReferenceType concrete = JavaTypes.STRING_TYPE;
+    ReferenceType generic = e;
+    for (int i = 0; i < 30; i++) {
+      concrete = listType.instantiate(concrete);
+      generic = listType.instantiate(generic);
+    }
+    Substitution substitution = concrete.getInstantiatingSubstitution(generic);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(e));
+
+    // List<ArrayList<String>> does not instantiate List<List<E>>, though ArrayList<String> is a
+    // subtype of List<String>.
+    InstantiatedType listOfArrayList =
+        listType.instantiate(arrayListType.instantiate(JavaTypes.STRING_TYPE));
+    InstantiatedType listOfListOfE = listType.instantiate(listType.instantiate(e));
+    assertNull(listOfArrayList.getInstantiatingSubstitution(listOfListOfE));
+  }
+
   /** A field whose type is a member class, with a wildcard, of {@code Outer<String>}. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<String>.Inner<?> stringOuterWildcardInner;
 
   /** A field whose type is a member class, with a wildcard, of {@code Outer<Integer>}. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<Integer>.Inner<?> integerOuterWildcardInner;
 
   /** A field whose type is a member class, with a wildcard, of {@code Outer<?>}. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<?>.Inner<?> wildcardOuterWildcardInner;
 
   @Test
@@ -238,9 +461,9 @@ public class InstantiatedTypeTest {
     // Outer<String>.Inner<Integer> and Outer<Integer>.Inner<Integer>
     InstantiatedType innerOfStringOuter = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
     InstantiatedType innerOfIntegerOuter = inner.instantiate(integerType, integerType);
-    ClassOrInterfaceType stringOuterWildcardInner = fieldType("stringOuterWildcardInner");
-    ClassOrInterfaceType integerOuterWildcardInner = fieldType("integerOuterWildcardInner");
-    ClassOrInterfaceType wildcardOuterWildcardInner = fieldType("wildcardOuterWildcardInner");
+    ClassOrInterfaceType stringOuterWildcardInner = ownFieldType("stringOuterWildcardInner");
+    ClassOrInterfaceType integerOuterWildcardInner = ownFieldType("integerOuterWildcardInner");
+    ClassOrInterfaceType wildcardOuterWildcardInner = ownFieldType("wildcardOuterWildcardInner");
 
     assertTrue(innerOfStringOuter.isSubtypeOfOrEqualTo(innerOfStringOuter));
     assertFalse(innerOfIntegerOuter.isSubtypeOfOrEqualTo(innerOfStringOuter));
@@ -275,8 +498,8 @@ public class InstantiatedTypeTest {
     InstantiatedType instantiatedGenericOuterInner =
         inner.instantiate(inner.getTypeParameters().get(0), integerType);
     InstantiatedType integerOuterInner = inner.instantiate(integerType, integerType);
-    ClassOrInterfaceType numberOuterInner = fieldType("numberOuterInner");
-    ClassOrInterfaceType wildcardOuterWildcardInner = fieldType("wildcardOuterWildcardInner");
+    ClassOrInterfaceType numberOuterInner = ownFieldType("numberOuterInner");
+    ClassOrInterfaceType wildcardOuterWildcardInner = ownFieldType("wildcardOuterWildcardInner");
 
     assertFalse(genericOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));
     assertFalse(instantiatedGenericOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));
@@ -389,11 +612,11 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void superclassWithArrayOfWildcardTest() throws NoSuchFieldException {
-    ClassOrInterfaceType type = fieldType("wildcardArrayElements");
-    ClassOrInterfaceType objectArrayArrayList = fieldType("objectArrayArrayList");
+    ClassOrInterfaceType type = ownFieldType("wildcardArrayElements");
+    ClassOrInterfaceType objectArrayArrayList = ownFieldType("objectArrayArrayList");
     assertEquals(objectArrayArrayList, type.getSuperclass());
     assertTrue(type.isSubtypeOfOrEqualTo(objectArrayArrayList));
-    assertTrue(type.isSubtypeOfOrEqualTo(fieldType("wildcardArrayList")));
+    assertTrue(type.isSubtypeOfOrEqualTo(ownFieldType("wildcardArrayList")));
     assertTrue(type.isSubtypeOfOrEqualTo(JavaTypes.SERIALIZABLE_TYPE));
   }
 
@@ -405,12 +628,13 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void superclassWithListOfWildcardTest() throws NoSuchFieldException {
-    ClassOrInterfaceType type = fieldType("wildcardListElements");
-    ClassOrInterfaceType boundedWildcardListArrayList = fieldType("boundedWildcardListArrayList");
+    ClassOrInterfaceType type = ownFieldType("wildcardListElements");
+    ClassOrInterfaceType boundedWildcardListArrayList =
+        ownFieldType("boundedWildcardListArrayList");
     assertEquals(boundedWildcardListArrayList, type.getSuperclass());
     assertTrue(type.isSubtypeOfOrEqualTo(boundedWildcardListArrayList));
-    assertTrue(type.isSubtypeOfOrEqualTo(fieldType("wildcardArrayList")));
-    assertFalse(type.isSubtypeOfOrEqualTo(fieldType("wildcardListArrayList")));
+    assertTrue(type.isSubtypeOfOrEqualTo(ownFieldType("wildcardArrayList")));
+    assertFalse(type.isSubtypeOfOrEqualTo(ownFieldType("wildcardListArrayList")));
   }
 
   /**
@@ -446,13 +670,13 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void superclassWithArrayOfBoundedWildcardTest() throws NoSuchFieldException {
-    ClassOrInterfaceType numberType = fieldType("wildcardNumberArrayElements");
-    ClassOrInterfaceType numberArrayArrayList = fieldType("numberArrayArrayList");
+    ClassOrInterfaceType numberType = ownFieldType("wildcardNumberArrayElements");
+    ClassOrInterfaceType numberArrayArrayList = ownFieldType("numberArrayArrayList");
     assertEquals(numberArrayArrayList, numberType.getSuperclass());
     assertTrue(numberType.isSubtypeOfOrEqualTo(numberArrayArrayList));
 
-    ClassOrInterfaceType integerType = fieldType("integerWildcardArrayElements");
-    ClassOrInterfaceType integerArrayArrayList = fieldType("integerArrayArrayList");
+    ClassOrInterfaceType integerType = ownFieldType("integerWildcardArrayElements");
+    ClassOrInterfaceType integerArrayArrayList = ownFieldType("integerArrayArrayList");
     assertEquals(integerArrayArrayList, integerType.getSuperclass());
     assertTrue(integerType.isSubtypeOfOrEqualTo(integerArrayArrayList));
     assertTrue(integerType.isSubtypeOfOrEqualTo(numberArrayArrayList));
@@ -500,13 +724,13 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void superclassWithBoundedWildcardOfWildcardTest() throws NoSuchFieldException {
-    ClassOrInterfaceType upperType = fieldType("numberUpperBoundedListElements");
-    ClassOrInterfaceType numberListArrayList = fieldType("numberListArrayList");
+    ClassOrInterfaceType upperType = ownFieldType("numberUpperBoundedListElements");
+    ClassOrInterfaceType numberListArrayList = ownFieldType("numberListArrayList");
     assertEquals(numberListArrayList, upperType.getSuperclass());
     assertTrue(upperType.isSubtypeOfOrEqualTo(numberListArrayList));
 
-    ClassOrInterfaceType lowerType = fieldType("integerLowerBoundedListElements");
-    ClassOrInterfaceType superIntegerListArrayList = fieldType("superIntegerListArrayList");
+    ClassOrInterfaceType lowerType = ownFieldType("integerLowerBoundedListElements");
+    ClassOrInterfaceType superIntegerListArrayList = ownFieldType("superIntegerListArrayList");
     assertEquals(superIntegerListArrayList, lowerType.getSuperclass());
     assertTrue(lowerType.isSubtypeOfOrEqualTo(superIntegerListArrayList));
   }
@@ -536,8 +760,8 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void superclassWithVariableBoundedByWildcardTest() throws NoSuchFieldException {
-    ClassOrInterfaceType type = fieldType("wildcardBoundListElements");
-    ClassOrInterfaceType stringListArrayList = fieldType("stringListArrayList");
+    ClassOrInterfaceType type = ownFieldType("wildcardBoundListElements");
+    ClassOrInterfaceType stringListArrayList = ownFieldType("stringListArrayList");
     assertEquals(stringListArrayList, type.getSuperclass());
     assertTrue(type.isSubtypeOfOrEqualTo(stringListArrayList));
   }
@@ -569,8 +793,8 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void superclassWithStaticNestedClassTest() throws NoSuchFieldException {
-    ClassOrInterfaceType type = fieldType("wildcardStaticNestedValues");
-    ClassOrInterfaceType wildcardStaticNestedHashMap = fieldType("wildcardStaticNestedHashMap");
+    ClassOrInterfaceType type = ownFieldType("wildcardStaticNestedValues");
+    ClassOrInterfaceType wildcardStaticNestedHashMap = ownFieldType("wildcardStaticNestedHashMap");
     assertEquals(wildcardStaticNestedHashMap, type.getSuperclass());
     assertTrue(type.isSubtypeOfOrEqualTo(wildcardStaticNestedHashMap));
   }
@@ -608,12 +832,12 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void rawTypeArgumentOfSupertypeTest() throws NoSuchFieldException {
-    ClassOrInterfaceType rawComparableComparable = fieldType("rawComparableComparable");
+    ClassOrInterfaceType rawComparableComparable = ownFieldType("rawComparableComparable");
     TypeArgument argument = ((InstantiatedType) rawComparableComparable).getTypeArguments().get(0);
     assertTrue(((ReferenceArgument) argument).getReferenceType().isRawtype());
 
     for (String fieldName : new String[] {"stringRawComparable", "wildcardRawComparable"}) {
-      ClassOrInterfaceType type = fieldType(fieldName);
+      ClassOrInterfaceType type = ownFieldType(fieldName);
       List<ClassOrInterfaceType> interfaces = type.getInterfaces();
       assertEquals(fieldName, 1, interfaces.size());
       assertEquals(fieldName, rawComparableComparable, interfaces.get(0));
@@ -771,17 +995,18 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void superclassOfMemberOfWildcardTypeTest() throws NoSuchFieldException {
-    ClassOrInterfaceType objectArrayArrayList = fieldType("objectArrayArrayList");
+    ClassOrInterfaceType objectArrayArrayList = ownFieldType("objectArrayArrayList");
     for (String fieldName :
         new String[] {
           "wildcardArrayInner", "wildcardGenericArrayInner", "wildcardDeepArrayInner"
         }) {
       assertSuperclass(fieldName, objectArrayArrayList);
     }
-    assertSuperclass("numberListInner", fieldType("numberArrayList"));
-    assertSuperclass("superIntegerListInner", fieldType("superIntegerArrayList"));
-    assertSuperclass("superIntegerComparatorInner", fieldType("superIntegerComparatorArrayList"));
-    assertSuperclass("stringArrayInner", fieldType("stringArrayArrayList"));
+    assertSuperclass("numberListInner", ownFieldType("numberArrayList"));
+    assertSuperclass("superIntegerListInner", ownFieldType("superIntegerArrayList"));
+    assertSuperclass(
+        "superIntegerComparatorInner", ownFieldType("superIntegerComparatorArrayList"));
+    assertSuperclass("stringArrayInner", ownFieldType("stringArrayArrayList"));
   }
 
   /**
@@ -794,11 +1019,11 @@ public class InstantiatedTypeTest {
    */
   @Test
   public void superclassWithTypeParameterBoundTest() throws NoSuchFieldException {
-    assertSuperclass("wildcardNumberElements", fieldType("numberArrayList"));
-    assertSuperclass("numberBoundedInner", fieldType("numberArrayList"));
-    assertSuperclass("wildcardComparableArrayInner", fieldType("comparableArrayArrayList"));
+    assertSuperclass("wildcardNumberElements", ownFieldType("numberArrayList"));
+    assertSuperclass("numberBoundedInner", ownFieldType("numberArrayList"));
+    assertSuperclass("wildcardComparableArrayInner", ownFieldType("comparableArrayArrayList"));
     assertSuperclass(
-        "wildcardArrayComparableArrayInner", fieldType("arrayComparableArrayArrayList"));
+        "wildcardArrayComparableArrayInner", ownFieldType("arrayComparableArrayArrayList"));
   }
 
   /**
@@ -811,7 +1036,7 @@ public class InstantiatedTypeTest {
    */
   private static void assertSuperclass(String fieldName, ClassOrInterfaceType superclass)
       throws NoSuchFieldException {
-    ClassOrInterfaceType type = fieldType(fieldName);
+    ClassOrInterfaceType type = ownFieldType(fieldName);
     assertEquals(fieldName, superclass, type.getSuperclass());
     assertTrue(fieldName, type.isSubtypeOfOrEqualTo(superclass));
   }

@@ -7,6 +7,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -429,6 +430,322 @@ public class ParameterBoundTest {
         Type.forType(fieldType(ParameterBoundTest.class, "integerOwnerNonGenericInnerArray"));
     assertFalse(bound.isUpperBound(otherOwnerArray, empty));
     assertFalse(bound.isLowerBound(otherOwnerArray, empty));
+  }
+
+  /**
+   * A class whose type parameter occurs in its bound only in an owner type.
+   *
+   * @param <T> a type parameter bounded by {@code Outer<T>.Inner<String>}
+   */
+  @SuppressWarnings("unused")
+  private static class OwnerRecursiveBound<T extends Outer<T>.Inner<String>> {}
+
+  /**
+   * A class whose second type parameter has a bound with a fixed owner type, and with a type
+   * argument whose bound is recursive.
+   *
+   * @param <V> a recursively bounded type parameter
+   * @param <T> a type parameter bounded by {@code Outer<String>.Inner<V>}
+   */
+  @SuppressWarnings("unused")
+  private static class FixedOwnerBound<V extends Comparable<V>, T extends Outer<String>.Inner<V>> {}
+
+  /**
+   * A class whose second type parameter is bounded by a non-generic member class whose owner type
+   * mentions the first.
+   *
+   * @param <X> a type parameter
+   * @param <T> a type parameter bounded by {@code GenericOuter<X>.NonGenericInner}
+   */
+  @SuppressWarnings("unused")
+  private static class OwnerVariableMemberBound<X, T extends GenericOuter<X>.NonGenericInner> {}
+
+  /** A field whose type is a member class whose owner type is {@code Outer<String>}. */
+  @SuppressWarnings("unused")
+  private static Outer<String>.Inner<String> innerOfStringOuter;
+
+  /** A field whose type is a member class whose owner type is {@code Outer<Integer>}. */
+  @SuppressWarnings("unused")
+  private static Outer<Integer>.Inner<String> innerOfIntegerOuter;
+
+  /** A field whose type is a non-generic member class of {@code GenericOuter<String>}. */
+  @SuppressWarnings("unused")
+  private static GenericOuter<String>.NonGenericInner nonGenericInnerOfStringOuter;
+
+  /** A field whose type is a list of a non-generic member class of a parameterized type. */
+  @SuppressWarnings("unused")
+  private static List<GenericOuter<String>.NonGenericInner> listOfNonGenericInner;
+
+  /** A field whose type is a list of a wildcard bounded by a non-generic member class. */
+  @SuppressWarnings("unused")
+  private static List<? extends GenericOuter<String>.NonGenericInner> listOfWildcardNonGenericInner;
+
+  @Test
+  public void testBoundWithVariableInOwnerType() {
+    // Creating the type parameter does not recurse forever through the owner type of its bound.
+    TypeVariable t =
+        GenericClassType.forClass(OwnerRecursiveBound.class).getTypeParameters().get(0);
+    ParameterBound bound = t.getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    Substitution stringSubstitution = new Substitution(t, JavaTypes.STRING_TYPE);
+    Type stringOuter = Type.forType(fieldType(ParameterBoundTest.class, "innerOfStringOuter"));
+    Type integerOuter = Type.forType(fieldType(ParameterBoundTest.class, "innerOfIntegerOuter"));
+    assertTrue(bound.isUpperBound(stringOuter, stringSubstitution));
+    assertFalse(bound.isUpperBound(integerOuter, stringSubstitution));
+  }
+
+  @Test
+  public void testLazyBoundKeepsFixedOwnerType() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(FixedOwnerBound.class).getTypeParameters();
+    TypeVariable v = parameters.get(0);
+    ParameterBound bound = parameters.get(1).getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    Substitution stringSubstitution = new Substitution(v, JavaTypes.STRING_TYPE);
+    Type stringOuter = Type.forType(fieldType(ParameterBoundTest.class, "innerOfStringOuter"));
+    Type integerOuter = Type.forType(fieldType(ParameterBoundTest.class, "innerOfIntegerOuter"));
+    assertTrue(bound.isUpperBound(stringOuter, stringSubstitution));
+    // The bound is Outer<String>.Inner<String>, not Inner<String> with any owner type.
+    assertFalse(bound.isUpperBound(integerOuter, stringSubstitution));
+  }
+
+  /**
+   * A generic member class of this class, which is not generic.
+   *
+   * @param <U> a type parameter
+   */
+  @SuppressWarnings("unused")
+  private class GenericMember<U> {}
+
+  /**
+   * A class whose type parameter occurs in its own bound, as a type argument of a member class of a
+   * class that is not generic.
+   *
+   * @param <T> a type parameter bounded by {@code Comparable<ParameterBoundTest.GenericMember<T>>}
+   */
+  @SuppressWarnings("unused")
+  private static class ClassOwnerBound<T extends Comparable<ParameterBoundTest.GenericMember<T>>> {}
+
+  /** A field whose type has a type argument that is a member class of a non-generic class. */
+  @SuppressWarnings("unused")
+  private static Comparable<ParameterBoundTest.GenericMember<String>> comparableOfMember;
+
+  @Test
+  public void testLazyBoundKeepsClassOwnerType() {
+    TypeVariable t = GenericClassType.forClass(ClassOwnerBound.class).getTypeParameters().get(0);
+    ParameterBound bound = t.getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    ParameterBound substituted = bound.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
+    ClassOrInterfaceType actual =
+        firstTypeArgument((ClassOrInterfaceType) ((ReferenceBound) substituted).getBoundType());
+    ClassOrInterfaceType expected =
+        firstTypeArgument(
+            (ClassOrInterfaceType)
+                ReferenceType.forType(fieldType(ParameterBoundTest.class, "comparableOfMember")));
+    // The substitution keeps the owner type, ParameterBoundTest, as the conversion from reflection
+    // does.
+    assertTrue(expected.isMemberClass());
+    assertTrue(actual.isMemberClass());
+    assertEquals(expected.getUnqualifiedBinaryName(), actual.getUnqualifiedBinaryName());
+    assertEquals(expected, actual);
+  }
+
+  /**
+   * Returns the first type argument of {@code type}, which is a class or interface type.
+   *
+   * @param type a parameterized type whose first type argument is a class or interface type
+   * @return the first type argument of {@code type}
+   */
+  private static ClassOrInterfaceType firstTypeArgument(ClassOrInterfaceType type) {
+    return (ClassOrInterfaceType)
+        ((ReferenceArgument) type.getTypeArguments().get(0)).getReferenceType();
+  }
+
+  @Test
+  public void testNonGenericMemberClassBoundWithVariableInOwnerType() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(OwnerVariableMemberBound.class).getTypeParameters();
+    TypeVariable x = parameters.get(0);
+    ParameterBound bound = parameters.get(1).getUpperTypeBound();
+    Type stringOuter =
+        Type.forType(fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter"));
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    assertTrue(bound.isUpperBound(stringOuter, new Substitution(x, JavaTypes.STRING_TYPE)));
+    assertFalse(bound.isUpperBound(stringOuter, new Substitution(x, integerType)));
+  }
+
+  /**
+   * A class whose third type parameter is bounded by a non-generic member class whose owner type
+   * mentions the second, which is bounded by the first.
+   *
+   * @param <L> the upper bound of {@code K}
+   * @param <K> a type parameter bounded by {@code L}
+   * @param <V> a type parameter bounded by {@code GenericOuter<K>.NonGenericInner}
+   */
+  @SuppressWarnings("unused")
+  private static class OwnerSiblingBound<
+      L, K extends L, V extends GenericOuter<K>.NonGenericInner> {}
+
+  @Test
+  public void testNonGenericMemberClassBoundWithBoundedVariableInOwnerType() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(OwnerSiblingBound.class).getTypeParameters();
+    TypeVariable l = parameters.get(0);
+    ParameterBound bound = parameters.get(2).getUpperTypeBound();
+    Substitution lIsString = new Substitution(l, JavaTypes.STRING_TYPE);
+    Type stringOuter =
+        Type.forType(fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter"));
+    Type integerOuter = Type.forType(fieldType(ParameterBoundTest.class, "integerOwnerInner"));
+    assertTrue(bound.isUpperBound(stringOuter, lIsString));
+    // K would have to be Integer, which is not within its bound L, which is String.
+    assertFalse(bound.isUpperBound(integerOuter, lIsString));
+  }
+
+  /**
+   * A generic class with two type parameters and a non-generic member class.
+   *
+   * @param <A> a type parameter
+   * @param <B> a type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class TwoParameterOuter<A, B> {
+    /** A non-generic member class. */
+    class Inner {}
+  }
+
+  /**
+   * A class whose third type parameter is bounded by a non-generic member class whose owner type
+   * mentions the first two, the second of which is bounded by the first.
+   *
+   * @param <L> the upper bound of {@code K}
+   * @param <K> a type parameter bounded by {@code L}
+   * @param <V> a type parameter bounded by {@code TwoParameterOuter<L, K>.Inner}
+   */
+  @SuppressWarnings("unused")
+  private static class TwoOwnerArgumentsBound<
+      L, K extends L, V extends TwoParameterOuter<L, K>.Inner> {}
+
+  /** A field of type {@code TwoParameterOuter<String, Integer>.Inner}. */
+  @SuppressWarnings("unused")
+  private static TwoParameterOuter<String, Integer>.Inner stringIntegerInner;
+
+  /** A field of type {@code TwoParameterOuter<String, String>.Inner}. */
+  @SuppressWarnings("unused")
+  private static TwoParameterOuter<String, String>.Inner stringStringInner;
+
+  /**
+   * A type variable that the substitution maps to itself stands for an unknown type, which the
+   * owner type of the argument chooses: {@code TwoParameterOuter<String, Integer>.Inner} chooses
+   * {@code String} for {@code L}, so {@code Integer} is not within the bound of {@code K}.
+   */
+  @Test
+  public void testOwnerBindingOfSelfMappedVariable() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(TwoOwnerArgumentsBound.class).getTypeParameters();
+    TypeVariable l = parameters.get(0);
+    ParameterBound bound = parameters.get(2).getUpperTypeBound();
+    Type stringIntegerOuter =
+        Type.forType(fieldType(ParameterBoundTest.class, "stringIntegerInner"));
+    Type stringStringOuter = Type.forType(fieldType(ParameterBoundTest.class, "stringStringInner"));
+    for (Substitution substitution : Arrays.asList(Substitution.EMPTY, new Substitution(l, l))) {
+      assertTrue(bound.isUpperBound(stringStringOuter, substitution));
+      assertFalse(bound.isUpperBound(stringIntegerOuter, substitution));
+    }
+  }
+
+  /**
+   * A class with fields whose types are a non-generic member class whose owner type has a type
+   * variable as its type argument.
+   *
+   * @param <N> a type parameter bounded by {@code Number}
+   * @param <C> a type parameter bounded by {@code CharSequence}
+   */
+  @SuppressWarnings("unused")
+  private static class VariableOwnerInners<N extends Number, C extends CharSequence> {
+    /** A member class whose owner type is instantiated by a type variable bounded by Number. */
+    GenericOuter<N>.NonGenericInner numberVariableOwnerInner;
+
+    /** A member class whose owner type's argument is a type variable bounded by CharSequence. */
+    GenericOuter<C>.NonGenericInner charSequenceVariableOwnerInner;
+  }
+
+  @Test
+  public void testNonGenericMemberClassBoundWithVariableOwnerArgument() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(OwnerSiblingBound.class).getTypeParameters();
+    TypeVariable l = parameters.get(0);
+    ParameterBound bound = parameters.get(2).getUpperTypeBound();
+    Substitution lIsCharSequence = new Substitution(l, ReferenceType.forClass(CharSequence.class));
+    Type charSequenceVariableOuter =
+        Type.forType(fieldType(VariableOwnerInners.class, "charSequenceVariableOwnerInner"));
+    Type numberVariableOuter =
+        Type.forType(fieldType(VariableOwnerInners.class, "numberVariableOwnerInner"));
+    assertTrue(bound.isUpperBound(charSequenceVariableOuter, lIsCharSequence));
+    // K would have to be N, which extends Number, so it is not within its bound L, which is
+    // CharSequence.
+    assertFalse(bound.isUpperBound(numberVariableOuter, lIsCharSequence));
+  }
+
+  @Test
+  public void testCompareWithFixedOwnerMemberClassBound() {
+    // ParameterBound.forType creates an eager bound for a member class whose owner type has no type
+    // variable, so create the lazy bound directly.
+    ParameterBound memberBound =
+        new LazyParameterBound(fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter"));
+    ReferenceType stringOuter =
+        ReferenceType.forType(fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter"));
+    ReferenceType integerOuter =
+        ReferenceType.forType(fieldType(ParameterBoundTest.class, "integerOwnerInner"));
+    ReferenceBound objectBound = new EagerReferenceBound(JavaTypes.OBJECT_TYPE);
+    ReferenceBound stringOuterBound = new EagerReferenceBound(stringOuter);
+    ReferenceBound integerOuterBound = new EagerReferenceBound(integerOuter);
+    Substitution empty = Substitution.EMPTY;
+
+    assertTrue(objectBound.isUpperBound(memberBound, empty));
+    assertTrue(stringOuterBound.isUpperBound(memberBound, empty));
+    assertFalse(integerOuterBound.isUpperBound(memberBound, empty));
+
+    assertFalse(objectBound.isLowerBound(memberBound, empty));
+    assertTrue(stringOuterBound.isLowerBound(memberBound, empty));
+    assertFalse(integerOuterBound.isLowerBound(memberBound, empty));
+  }
+
+  @Test
+  public void testCompareWithVariableOwnerMemberClassBound() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(OwnerVariableMemberBound.class).getTypeParameters();
+    TypeVariable x = parameters.get(0);
+    // The type variable X in the owner type does not require a lazy bound, so
+    // ParameterBound.forType creates an eager bound.  Compare with both it and the lazy bound.
+    ParameterBound eagerBound = parameters.get(1).getUpperTypeBound();
+    assertTrue(eagerBound instanceof EagerReferenceBound);
+    java.lang.reflect.Type declaredBound =
+        OwnerVariableMemberBound.class.getTypeParameters()[1].getBounds()[0];
+    ParameterBound lazyBound = new LazyParameterBound(declaredBound);
+    ReferenceBound stringOuterBound =
+        new EagerReferenceBound(
+            ReferenceType.forType(
+                fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter")));
+    Substitution stringSubstitution = new Substitution(x, JavaTypes.STRING_TYPE);
+    Substitution integerSubstitution = new Substitution(x, ReferenceType.forClass(Integer.class));
+
+    for (ParameterBound memberBound : Arrays.asList(eagerBound, lazyBound)) {
+      assertTrue(stringOuterBound.isUpperBound(memberBound, stringSubstitution));
+      assertFalse(stringOuterBound.isUpperBound(memberBound, integerSubstitution));
+      assertTrue(stringOuterBound.isLowerBound(memberBound, stringSubstitution));
+      assertFalse(stringOuterBound.isLowerBound(memberBound, integerSubstitution));
+    }
+  }
+
+  @Test
+  public void testWildcardBoundedByNonGenericMemberClass() {
+    InstantiatedType list =
+        (InstantiatedType)
+            Type.forType(fieldType(ParameterBoundTest.class, "listOfNonGenericInner"));
+    InstantiatedType wildcardList =
+        (InstantiatedType)
+            Type.forType(fieldType(ParameterBoundTest.class, "listOfWildcardNonGenericInner"));
+    assertTrue(list.isSubtypeOfOrEqualTo(wildcardList));
   }
 
   /**

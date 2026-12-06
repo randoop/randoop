@@ -1,5 +1,6 @@
 package randoop.types;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -17,7 +18,9 @@ class EagerReferenceBound extends ReferenceBound {
    * check captures the bound, and a capture variable's upper bound can be the bound itself, as for
    * {@code T extends Builder<?>} in {@code Builder<T extends Builder<?>>}. Checking that the
    * argument instantiates the capture variable then repeats the same check. The repeated check
-   * returns true: it succeeds if the rest of the original check succeeds.
+   * returns true: it succeeds if the rest of the original check succeeds. Likewise, a check that an
+   * argument is within a member class of a parameterized type, such as {@code Outer<K>.Inner},
+   * checks the bounds of {@code K}, which can mention the bound again.
    *
    * <p>Checks are compared by {@code equals}, which ignores the bounds of a type variable. They
    * cannot be compared by identity: when a bound mentions a type variable, as in {@code D<T, S
@@ -30,8 +33,8 @@ class EagerReferenceBound extends ReferenceBound {
 
   /**
    * A check, by {@link #isUpperBound(Type, Substitution)}, that an argument type is within a
-   * parameterized bound type. Two checks are equal if their bound types are equal and their
-   * argument types are equal.
+   * parameterized bound type or a member class of a parameterized type. Two checks are equal if
+   * their bound types are equal and their argument types are equal.
    */
   private static final class UpperBoundCheck {
 
@@ -198,6 +201,156 @@ class EagerReferenceBound extends ReferenceBound {
     // thisBoundType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
     // The subtype test compares enclosing types, so it reports that `Outer<Integer>.Inner` is
     // within the upper bound `Outer<? extends Number>.Inner`.
-    return argType.isSubtypeOfOrEqualTo(thisBoundType);
+    if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
+      return true;
+    }
+    // The owner type of such a member class can contain type variables that the substitution does
+    // not instantiate, as in Outer<K>.Inner.  As for an InstantiatedType above, such a type
+    // variable stands for an unknown type, so argType is within this bound if a supertype of it
+    // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.
+    if (thisBoundType instanceof NonParameterizedType
+        && thisBoundType.isGeneric()
+        && argType instanceof ClassOrInterfaceType) {
+      ClassOrInterfaceType argClassType = (ClassOrInterfaceType) argType;
+      if (argClassType instanceof GenericClassType) {
+        // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form are
+        // the ones that its class declares, as Outer<String>.Inner for `class Sub<U> extends
+        // Outer<String>.Inner`.
+        argClassType = ((GenericClassType) argClassType).toInstantiatedType();
+      }
+      if (argClassType.isRawtype()) {
+        // The supertypes of a raw type are erased (JLS section 4.8):  for raw Sub, where Sub<U>
+        // extends Outer<String>.Inner, the superclass is the erasure of Outer<String>.Inner, which
+        // the search below would see as the generic form Outer<T>.Inner and match against
+        // Outer<K>.Inner.  Raw Sub is assignable to such a type only by unchecked conversion.
+        return false;
+      }
+      // Checking the bindings checks the bounds of the type variables in the owner type, which can
+      // mention this bound type and so repeat this check.
+      UpperBoundCheck check = new UpperBoundCheck(thisBoundType, argType);
+      Set<UpperBoundCheck> inProgress = upperBoundChecksInProgress.get();
+      if (!inProgress.add(check)) {
+        // This check depends on itself, so assume it holds. Any other condition still holds or
+        // fails on its own.
+        return true;
+      }
+      try {
+        for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
+          if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
+              && supertype.isInstantiationOf(thisBoundType)
+              && ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {
+            return true;
+          }
+        }
+      } finally {
+        inProgress.remove(check);
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns true if each type that {@code type} gives to a type variable of {@code boundType} can
+   * instantiate that type variable, when the other type variables are instantiated as by {@code
+   * subst} and by the other such types.
+   *
+   * <p>{@link ClassOrInterfaceType#isInstantiationOf(ReferenceType)} checks the bounds of such a
+   * type variable without the caller's substitution, so it treats the type variables in those
+   * bounds as unknown. For example, for {@code <L, K extends L, V extends Outer<K>.Inner>}, if the
+   * substitution maps {@code L} to {@code String}, then {@code Outer<Integer>.Inner} instantiates
+   * {@code Outer<K>.Inner}, but {@code Integer} cannot instantiate {@code K}.
+   *
+   * <p>A type variable that the substitution maps to itself, or to a copy of itself with other
+   * bounds, stands for an unknown type, so the type that {@code type} gives to it chooses that
+   * type. For example, for {@code <L, K extends L, V extends Outer<L, K>.Inner>} and a substitution
+   * that maps {@code L} to itself, {@code Outer<String, Integer>.Inner} chooses {@code String} for
+   * {@code L}, so {@code Integer} cannot instantiate {@code K}. The result is false if {@code type}
+   * gives a type variable a type other than the one that the substitution maps it to otherwise.
+   *
+   * @param type a type that instantiates {@code boundType}
+   * @param boundType a bound type, after substitution, that mentions type variables in its owner
+   *     type
+   * @param subst a substitution for the other type variables
+   * @return true if the type variables of {@code boundType} can be instantiated as {@code type}
+   *     instantiates them
+   */
+  private static boolean ownerBindingsAreWithinBounds(
+      ClassOrInterfaceType type, ReferenceType boundType, Substitution subst) {
+    Substitution bindings = type.getInstantiatingSubstitution(boundType);
+    if (bindings == null) {
+      // The caller has found that `type` instantiates `boundType`, but there are no bindings to
+      // check against `subst`.  Rather than accept bindings that might violate the bounds, reject
+      // the type.
+      return false;
+    }
+    Substitution context = subst;
+    for (TypeVariable variable : bindings.keySet()) {
+      ReferenceType bindingType = bindings.get(variable);
+      if (bindingType == null) {
+        continue;
+      }
+      ReferenceType substType = subst.get(variable);
+      if (substType == null || substType.equals(variable)) {
+        // The substitution does not determine the type variable, which the binding chooses.
+        context = context.withMapping(variable, bindingType);
+      } else if (!TypeVariable.areIdentical(substType, bindingType)) {
+        return false;
+      }
+    }
+    for (TypeVariable variable : bindings.keySet()) {
+      ReferenceType bindingType = bindings.get(variable);
+      if (bindingType == null) {
+        continue;
+      }
+      if (bindingType.isVariable()) {
+        if (!variable.equals(bindingType)
+            && !isWithinGroundUpperBounds((TypeVariable) bindingType, variable, context)) {
+          return false;
+        }
+      } else if (!variable.canBeInstantiatedBy(bindingType, context)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns true if {@code typeVariable} is a subtype of each type in the upper bound of {@code
+   * boundedVariable}, after {@code context} is applied, that has no type variables.
+   *
+   * <p>A type variable that a type gives to a bounded variable, as {@code Outer<U>.Inner} gives
+   * {@code U} to {@code K} in {@code Outer<K>.Inner}, stands for a type that is known only to be
+   * within its own bounds, so it is within the upper bound of the bounded variable only if it is a
+   * subtype of that bound whatever it is. For example, for {@code K extends L} where the
+   * substitution maps {@code L} to {@code String}, {@code U extends Number} is not within the bound
+   * of {@code K}. This method does not compare the type variable with a type in the bound that
+   * still has type variables after substitution, such as {@code Comparable<U>} for {@code K extends
+   * Comparable<K>}: it treats the type variable as within such a type, because {@link
+   * ClassOrInterfaceType#isInstantiationOf(ReferenceType)} has already compared the bounds with the
+   * type variables in them unknown, and a comparison here could recur through the bounds or reject
+   * a type variable that is within them.
+   *
+   * @param typeVariable a type variable that a type gives to {@code boundedVariable}
+   * @param boundedVariable a type variable of a bound type
+   * @param context a substitution for the type variables, including {@code boundedVariable}
+   * @return true if {@code typeVariable} is a subtype of each type in the upper bound of {@code
+   *     boundedVariable} that has no type variables after substitution
+   */
+  private static boolean isWithinGroundUpperBounds(
+      TypeVariable typeVariable, TypeVariable boundedVariable, Substitution context) {
+    ParameterBound upperBound = boundedVariable.getUpperTypeBound().substitute(context);
+    List<ParameterBound> members =
+        upperBound instanceof IntersectionTypeBound
+            ? ((IntersectionTypeBound) upperBound).getBounds()
+            : Collections.singletonList(upperBound);
+    for (ParameterBound member : members) {
+      if (member instanceof ReferenceBound) {
+        ReferenceType memberType = ((ReferenceBound) member).getBoundType();
+        if (!memberType.isGeneric() && !typeVariable.isSubtypeOfOrEqualTo(memberType)) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 }

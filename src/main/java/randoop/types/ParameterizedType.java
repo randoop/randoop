@@ -44,6 +44,14 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     if (cached == null) {
       cached = new GenericClassType(typeClass);
       cache.put(typeClass, cached);
+      // Set the enclosing type, as ClassOrInterfaceType.forClass does, so that the generic form of
+      // a nested class has it even if it is first reached through forType, as for a reflected
+      // Outer<String>.Inner<Integer>.  The type is cached first, so a recursive call for this class
+      // finds it.  Computing the enclosing type does not compute any type parameters.
+      Class<?> enclosingClass = typeClass.getEnclosingClass();
+      if (enclosingClass != null) {
+        cached.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
+      }
     }
     return cached;
   }
@@ -71,16 +79,14 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     // When building parameterized type, first create generic class from the
     // rawtype, and then instantiate with the arguments collected from the
     // java.lang.reflect.ParameterizedType interface.
-    // ClassOrInterfaceType.forClass, unlike ParameterizedType.forClass, sets the enclosing type of
-    // the generic class.
-    GenericClassType genericClass =
-        (GenericClassType) ClassOrInterfaceType.forClass((Class<?>) rawType);
+    // forClass sets the enclosing type of the generic class.
+    GenericClassType genericClass = forClass((Class<?>) rawType);
     InstantiatedType result = new InstantiatedType(genericClass, typeArguments);
     // For a member class, such as Outer<X>.Inner<Integer>, the owner type can supply type
     // arguments, such as X.  Retain it, as substitute() does for a member class.  Otherwise, a
     // reflected member type would not equal the same type constructed by substitution.
-    Type ownerType = t.getOwnerType();
-    if (ownerType != null && genericClass.isMemberClass()) {
+    Type ownerType = ParameterBound.getConvertedOwnerType(t);
+    if (ownerType != null) {
       result.enclosingType = ClassOrInterfaceType.forType(ownerType);
     }
     return result;

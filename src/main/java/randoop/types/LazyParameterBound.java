@@ -91,7 +91,7 @@ class LazyParameterBound extends ParameterBound {
       // Type variables that the substitution does not map to a type remain type variables, so a
       // partial substitution is preserved rather than discarded.
       TypeArgument typeArgument = substitute(boundType, substitution);
-      if (typeArgument == null) {
+      if (!(typeArgument instanceof ReferenceArgument)) {
         return this;
       }
       return ReferenceBound.forTypeLazyIfGeneric(
@@ -210,18 +210,20 @@ class LazyParameterBound extends ParameterBound {
     Class<?> rawType = (Class<?>) type.getRawType();
     // The enclosing type of the result, or null if the raw type is not a member class.
     ClassOrInterfaceType ownerClassType = null;
-    java.lang.reflect.Type ownerType = type.getOwnerType();
-    if (!java.lang.reflect.Modifier.isStatic(rawType.getModifiers())) {
-      if (ownerType instanceof ParameterizedType) {
-        ownerClassType = substituteParameterized((ParameterizedType) ownerType, substitution);
-        if (ownerClassType == null) {
-          return null;
-        }
-      } else if (ownerType instanceof Class<?>) {
-        // Match ParameterizedType.forType, which attaches a non-generic owner class, as in
-        // Plain.Inner<T>.
-        ownerClassType = ClassOrInterfaceType.forType(ownerType);
+    // As in ParameterizedType.forType, keep the owner type as written, as in Owner<String> for
+    // Owner<String>.Member<V>, with the substitution applied.  Keep it even if it is the generic
+    // form of its class, as in Owner<T>.Member<V>:  its type variables are type parameters of this
+    // type, and the substitution can change their bounds.
+    java.lang.reflect.Type ownerType = getConvertedOwnerType(type);
+    if (ownerType instanceof ParameterizedType) {
+      ownerClassType = substituteParameterized((ParameterizedType) ownerType, substitution);
+      if (ownerClassType == null) {
+        return null;
       }
+    } else if (ownerType instanceof Class<?>) {
+      // Match ParameterizedType.forType, which attaches a non-generic owner class, as in
+      // Plain.Inner<T>.
+      ownerClassType = ClassOrInterfaceType.forType(ownerType);
     }
 
     if (rawType.getTypeParameters().length == 0) {
@@ -421,16 +423,13 @@ class LazyParameterBound extends ParameterBound {
       return false;
     }
     if (type instanceof ParameterizedType) {
-      java.lang.reflect.Type ownerType = ((ParameterizedType) type).getOwnerType();
-      if (ownerType != null && instantiatesAny(ownerType, substitution, visited)) {
-        return true;
-      }
       for (java.lang.reflect.Type argType : ((ParameterizedType) type).getActualTypeArguments()) {
         if (instantiatesAny(argType, substitution, visited)) {
           return true;
         }
       }
-      return false;
+      java.lang.reflect.Type ownerType = getConvertedOwnerType((ParameterizedType) type);
+      return ownerType != null && instantiatesAny(ownerType, substitution, visited);
     }
     if (type instanceof GenericArrayType) {
       return instantiatesAny(
@@ -485,7 +484,7 @@ class LazyParameterBound extends ParameterBound {
     } else if (type instanceof ParameterizedType) {
       ParameterizedType pt = (ParameterizedType) type;
       // The type variables of the owner type come first, as in ClassOrInterfaceType.
-      java.lang.reflect.Type ownerType = pt.getOwnerType();
+      java.lang.reflect.Type ownerType = getConvertedOwnerType(pt);
       if (ownerType != null) {
         variableList.addAll(getTypeParameters(ownerType));
       }
@@ -601,12 +600,18 @@ class LazyParameterBound extends ParameterBound {
     return b;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Converts this bound to the equivalent {@link ReferenceBound}, in which each type variable
+   * remains a type variable, and compares that with {@code bound}. Returns false if this bound
+   * cannot be converted.
+   */
   /*package*/
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
-    throw new LazyBoundException();
-    // assert false : " not quite sure what to do with lazy type bound";
-    // return false;
+    ReferenceBound converted = toReferenceBound();
+    return converted != null && converted.isUpperBound(bound, substitution);
   }
 
   @Override
