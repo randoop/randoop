@@ -707,9 +707,9 @@ public class InstantiatedType extends ParameterizedType {
 
   /**
    * Returns true if the enclosing type of this type is a subtype of the enclosing type of {@code
-   * otherType}, or if this type's class is not a non-static member class. The type parameter
-   * {@code T} of an enclosing type that is the generic form of its class, such as {@code Outer<T>},
-   * stands for itself, as in Java: {@code Outer<String>} is not a subtype of it, so {@code
+   * otherType}, or if this type's class is not a non-static member class. The type parameter {@code
+   * T} of an enclosing type that is the generic form of its class, such as {@code Outer<T>}, stands
+   * for itself, as in Java: {@code Outer<String>} is not a subtype of it, so {@code
    * Outer<String>.Inner<Integer>} is not a subtype of {@code Outer<T>.Inner<Integer>}.
    *
    * @param otherType an instantiation of the same generic class as this type
@@ -731,7 +731,8 @@ public class InstantiatedType extends ParameterizedType {
       return thisEnclosingType.isGenericForm();
     }
     // If thisEnclosingType is the generic form, its type arguments are its own type parameters, so
-    // it is a subtype of otherEnclosingType if each type argument of otherEnclosingType contains the
+    // it is a subtype of otherEnclosingType if each type argument of otherEnclosingType contains
+    // the
     // corresponding type parameter, as for Outer<T> and Outer<?>.
     return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
   }
