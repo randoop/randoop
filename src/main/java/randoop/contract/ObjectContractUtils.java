@@ -66,8 +66,8 @@ public final class ObjectContractUtils {
    * <ul>
    *   <li>A type argument of the declared type of the receiver, or of an enclosing type, is a
    *       wildcard, as in {@code Comparable<?>}. For such a type, {@code x0.compareTo(x0)} usually
-   *       does not compile. Not every such type needs the cast, but the result casts it anyway:
-   *       for {@code Foo<?>}, where {@code Foo<T>} implements {@code Comparable<Object>}, {@code
+   *       does not compile. Not every such type needs the cast, but the result casts it anyway: for
+   *       {@code Foo<?>}, where {@code Foo<T>} implements {@code Comparable<Object>}, {@code
    *       x0.compareTo(x0)} compiles.
    *   <li>The declared type of the receiver does not implement {@code Comparable}, or is not a
    *       class or interface type, as for an array type.
@@ -85,8 +85,8 @@ public final class ObjectContractUtils {
    * code uses the first variable that holds each value (see {@link ObjectContract#failedContract}),
    * which need not be the one whose type matched the contract's input type.
    *
-   * <p>This method does not know which variables the contract code passes to which receivers, so
-   * it casts a receiver whose compareTo method rejects any variable among {@code vars}, even a
+   * <p>This method does not know which variables the contract code passes to which receivers, so it
+   * casts a receiver whose compareTo method rejects any variable among {@code vars}, even a
    * variable that the contract code never passes to that receiver.
    *
    * @param vars some variables on which the contract code calls compareTo, in the order of their
