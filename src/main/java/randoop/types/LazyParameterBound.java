@@ -600,13 +600,6 @@ class LazyParameterBound extends ParameterBound {
    */
   @Override
   public boolean isLowerBound(Type argType, Substitution substitution) {
-    if (isNonGenericMemberClass(boundType) && getTypeParameterList().isEmpty()) {
-      // The bound has no type variable, so no substitution changes it.  Its enclosing type is the
-      // owner type, such as Outer<String>.  Compare it as an eager bound does, which compares the
-      // enclosing types by containment.
-      return new EagerReferenceBound(ReferenceType.forType(boundType))
-          .isLowerBound(argType, substitution);
-    }
     // Compare the converted bound, in which each type variable is the one in this bound, so that
     // the comparison applies the substitution exactly once.  Applying the substitution first, and
     // then again in the comparison, would replace a type variable that the substitution put in the
@@ -637,14 +630,6 @@ class LazyParameterBound extends ParameterBound {
    */
   @Override
   public boolean isUpperBound(Type argType, Substitution substitution) {
-    if (isNonGenericMemberClass(boundType) && getTypeParameterList().isEmpty()) {
-      // The bound has no type variable, so no substitution changes it.  Its enclosing type is the
-      // owner type, such as Outer<String>.  If the owner type has a type variable, as in
-      // Outer<K>.Inner, then the substitution is applied to it below.  Compare it as an eager
-      // bound does, which compares the enclosing types by containment.
-      return new EagerReferenceBound(ReferenceType.forType(boundType))
-          .isUpperBound(argType, substitution);
-    }
     // As in isLowerBound, compare the converted bound, so that the comparison applies the
     // substitution exactly once.  Applying the substitution first, and then again in the
     // comparison, would replace a type variable that the substitution put in the bound:  for `T[]`

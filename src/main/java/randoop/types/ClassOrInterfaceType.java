@@ -611,8 +611,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       } else if (!Subtyping.isIdentical(matchingEnclosingType, enclosingGoalType)) {
         // No substitution instantiates a non-generic enclosing type:  an enclosing type with no
         // type variables binds none, so it must match exactly, as isInstantiationOf requires.  For
-        // example, Outer<Integer>.Inner<String> does not instantiate Outer<String>.Inner<U>, nor
-        // Outer<? extends Number>.Inner<U>, even though Outer<Integer> is a subtype of
+        // example, Outer<Integer>.Inner2<Long> does not instantiate Outer<String>.Inner2<U>, nor
+        // Outer<? extends Number>.Inner2<U>, even though Outer<Integer> is a subtype of
         // Outer<? extends Number>.  Subtyping.isIdentical also compares the enclosing types of the
         // enclosing types, which InstantiatedType.equals does not.
         return null;
