@@ -69,37 +69,10 @@ class LazyParameterBound extends ParameterBound {
 
   @Override
   public ParameterBound substitute(Substitution substitution) {
-    if (boundType instanceof GenericArrayType) {
-      // A generic array type, such as `List<String>[]`, need not contain a type variable.  Such a
-      // bound is materialized even by an empty substitution, so that it can be compared with types.
-      if (!getTypeParameterList().isEmpty() && !instantiatesAny(boundType, substitution)) {
-        return this;
-      }
-      TypeArgument typeArgument = substitute(boundType, substitution);
-      if (typeArgument == null) {
-        return this;
-      }
-      ArrayType arrayType = (ArrayType) ((ReferenceArgument) typeArgument).getReferenceType();
-      return ReferenceBound.forTypeLazyIfGeneric(arrayType);
-    }
-    if (isNonGenericMemberClass(boundType)) {
-      // A non-generic member class of a generic class, as in `Outer<String>.Inner`, need not
-      // contain a type variable.  Like a generic array type, such a bound is materialized even by
-      // an empty substitution, so that it can be compared with types.
-      if (!getTypeParameterList().isEmpty() && !instantiatesAny(boundType, substitution)) {
-        return this;
-      }
-      TypeArgument typeArgument = substitute(boundType, substitution);
-      if (typeArgument == null) {
-        return this;
-      }
-      return ReferenceBound.forTypeLazyIfGeneric(
-          ((ReferenceArgument) typeArgument).getReferenceType());
-    }
-    if (substitution.isEmpty()) {
-      return this;
-    }
     if (boundType instanceof java.lang.reflect.TypeVariable) {
+      if (substitution.isEmpty()) {
+        return this;
+      }
       ReferenceType referenceType = replacement(boundType, substitution);
       if (referenceType != null) {
         return ReferenceBound.forTypeLazyIfGeneric(referenceType);
@@ -108,14 +81,20 @@ class LazyParameterBound extends ParameterBound {
       return result != null ? result : this;
     }
 
-    if (boundType instanceof ParameterizedType) {
-      if (!instantiatesAny(boundType, substitution)) {
+    // A parameterized type includes a non-generic member class of a generic class, in whose owner
+    // type a type variable can occur, as in Outer<K>.Inner.
+    if (boundType instanceof ParameterizedType || boundType instanceof GenericArrayType) {
+      // A type that contains no type variable, such as `List<String>[]` or `Outer<String>.Inner`,
+      // is materialized even by an empty substitution, so that the result can be compared with
+      // types.  ParameterBound.forType creates an eager bound for such a type, but a caller can
+      // construct a LazyParameterBound for it.
+      if (!instantiatesAny(boundType, substitution) && !getTypeParameterList().isEmpty()) {
         return this;
       }
       // Type variables that the substitution does not map to a type remain type variables, so a
       // partial substitution is preserved rather than discarded.
       TypeArgument typeArgument = substitute(boundType, substitution);
-      if (typeArgument == null) {
+      if (!(typeArgument instanceof ReferenceArgument)) {
         return this;
       }
       return ReferenceBound.forTypeLazyIfGeneric(
@@ -137,9 +116,8 @@ class LazyParameterBound extends ParameterBound {
     List<TypeVariable> parameters = getTypeParameters();
     // Map each type variable to itself, so that the conversion does not change the type that this
     // bound represents.  This calls the static substitute() method directly, rather than the
-    // instance method, because the instance method returns this bound unchanged if the
-    // substitution is empty or instantiates no type variable, as for a generic array type
-    // such as `List<String>[]` that contains no type variable.
+    // instance method, because the instance method returns this bound, rather than null, for a
+    // kind of type that the static method does not handle.
     Substitution identity = new Substitution(parameters, new ArrayList<>(parameters));
     TypeArgument typeArgument = substitute(boundType, identity);
     if (!(typeArgument instanceof ReferenceArgument)) {
@@ -198,9 +176,10 @@ class LazyParameterBound extends ParameterBound {
         // The substitution maps a type variable component to a wildcard, as when a supertype is
         // instantiated by a wildcard type argument.  ArrayType.ofComponentType accepts a wildcard.
         // The result, such as `(? extends Object)[]`, is not a Java type, but ArrayType.substitute
-        // builds the same array type for an eager bound.  Comparisons with the result are
-        // conservative:  as a type argument, it does not contain a type argument such as
-        // `String[]`.  Returning null instead would leave this bound unchanged, which
+        // builds the same array type for an eager bound.  As a type argument, the result contains
+        // no other type argument, such as `String[]`.  That agrees with capture conversion, which
+        // would replace the wildcard by a fresh type variable `CAP`:  `CAP[]` contains no other
+        // type argument either.  Returning null instead would leave this bound unchanged, which
         // substituteWithUnknowns cannot compare.
         componentType = ((WildcardArgument) componentArgument).getWildcardType();
       } else {
@@ -604,11 +583,9 @@ class LazyParameterBound extends ParameterBound {
    * substitution that maps {@code X} to {@code String}, the bound of {@code U} in the result is
    * {@code String}.
    *
-   * <p>Returns null if the result is still this bound, which happens only for a kind of type that
-   * {@link #substitute(Substitution)} does not handle; then this method also fails an assertion.
-   * Comparing the unchanged bound would recurse forever. (A non-generic member class of a generic
-   * class whose owner type has no type variable, as in {@code Outer<String>.Inner}, has an eager
-   * bound, not a lazy one.)
+   * <p>Returns null if the result is still this bound, which happens only if this bound contains a
+   * kind of type that {@link #substitute(Substitution)} does not handle; then this method also
+   * fails an assertion. Comparing the unchanged bound would recurse forever.
    *
    * @param substitution a type substitution
    * @return this bound with the substitution applied, or null

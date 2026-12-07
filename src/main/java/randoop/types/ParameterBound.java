@@ -124,22 +124,6 @@ public abstract class ParameterBound {
   }
 
   /**
-   * Returns true if the given (reflection) type is a non-generic member class of a generic class,
-   * as in {@code Outer<String>.Inner}. Reflection represents such a type as a parameterized type
-   * whose raw type has no type parameters.
-   *
-   * @param type a reflection type
-   * @return true if {@code type} is a non-generic member class of a generic class
-   */
-  /*package*/ static boolean isNonGenericMemberClass(java.lang.reflect.Type type) {
-    return type instanceof java.lang.reflect.ParameterizedType
-        && ((Class<?>) ((java.lang.reflect.ParameterizedType) type).getRawType())
-                .getTypeParameters()
-                .length
-            == 0;
-  }
-
-  /**
    * Returns the owner type of {@code type}, if {@link
    * ParameterizedType#forType(java.lang.reflect.Type)} uses it as the enclosing type of the result:
    * that is, if the class has an enclosing class and is not static. The owner type is a
