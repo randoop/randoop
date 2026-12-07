@@ -4,6 +4,8 @@ import static org.plumelib.util.CollectionsPlume.iteratorToIterable;
 
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.GenericSignatureFormatError;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.WildcardType;
@@ -23,7 +25,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.checkerframework.checker.signedness.qual.Signed;
 import org.plumelib.util.ClassDeterministic;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.CombinationIterator;
@@ -71,6 +75,15 @@ public class TypeInstantiator {
    * variables before it gives up.
    */
   private static final int MAX_CHECKED_SUBSTITUTIONS = 1000;
+
+  /**
+   * The maximum number of candidate types for an ordered type parameter that {@link
+   * #completeOrderedSubstitution} or {@link #selectSubstitutionForOrderedType} tries to complete to
+   * a substitution for all the type parameters, before it gives up. Each attempt can search up to
+   * {@link #MAX_CHECKED_SUBSTITUTIONS} substitutions, and a large pool of input types can have
+   * hundreds of comparable candidates.
+   */
+  private static final int MAX_ORDERED_CANDIDATES = 20;
 
   // This field is side-effected by aliases held outside the class.
   /**
@@ -488,11 +501,35 @@ public class TypeInstantiator {
    *     c}, or -1
    */
   private static int orderedTypeParameterIndex(Class<?> c) {
-    // Not computeIfAbsent, because the computation is recursive and would modify the map.
-    Integer result = orderedTypeParameterIndexCache.get(c);
+    return memoizedIndex(
+        orderedTypeParameterIndexCache, c, TypeInstantiator::computeOrderedTypeParameterIndex);
+  }
+
+  /**
+   * Returns the value of {@code compute} for {@code key}, which {@code cache} memoizes. If
+   * reflection fails while {@code compute} runs, as when the signature of a method of a superclass
+   * of {@code key} names a class that is not on the classpath, then this returns and memoizes -1:
+   * the ordering of a class that cannot be reflected on is unknown, so the class is instantiated as
+   * any other generic class is.
+   *
+   * @param <K> the type of the key, such as {@code Class<?>}
+   * @param cache a map that memoizes {@code compute}
+   * @param key the argument to {@code compute}
+   * @param compute a function that returns the index of a type parameter, or -1
+   * @return the value of {@code compute} for {@code key}, or -1 if reflection fails
+   */
+  private static <K extends @Signed Object> int memoizedIndex(
+      Map<K, Integer> cache, K key, ToIntFunction<K> compute) {
+    // Not computeIfAbsent, because the computation can be recursive and modify the map.
+    Integer result = cache.get(key);
     if (result == null) {
-      result = computeOrderedTypeParameterIndex(c);
-      orderedTypeParameterIndexCache.put(c, result);
+      try {
+        result = compute.applyAsInt(key);
+      } catch (LinkageError | TypeNotPresentException | MalformedParameterizedTypeException e) {
+        Log.logPrintf("Cannot reflect on %s to find an ordered type parameter: %s%n", key, e);
+        result = -1;
+      }
+      cache.put(key, result);
     }
     return result;
   }
@@ -520,6 +557,10 @@ public class TypeInstantiator {
     return -1;
   }
 
+  /** Memoizes {@link #orderedTypeParameterIndex(TypedClassOperation)}, for each constructor. */
+  private static final Map<Constructor<?>, Integer> constructorOrderedTypeParameterIndexCache =
+      new HashMap<>();
+
   /**
    * Returns the index of the type parameter whose values the objects that the given constructor
    * creates keep in order, or -1 if there is none. This is {@link
@@ -535,18 +576,32 @@ public class TypeInstantiator {
    */
   private static int orderedTypeParameterIndex(TypedClassOperation constructor) {
     Class<?> c = constructor.getDeclaringType().getRuntimeClass();
+    if (!(constructor.getOperation() instanceof ConstructorCall)) {
+      return orderedTypeParameterIndex(c);
+    }
+    return memoizedIndex(
+        constructorOrderedTypeParameterIndexCache,
+        ((ConstructorCall) constructor.getOperation()).getConstructor(),
+        reflectionConstructor -> computeOrderedTypeParameterIndex(reflectionConstructor, c));
+  }
+
+  /**
+   * Returns the result of {@link #orderedTypeParameterIndex(TypedClassOperation)}, without
+   * memoization.
+   *
+   * @param constructor a constructor of a generic class
+   * @param c the declaring class of {@code constructor}
+   * @return the index in {@link #typeParametersInclusive} of the ordered type parameter of {@code
+   *     c} for the objects that {@code constructor} creates, or -1
+   */
+  private static int computeOrderedTypeParameterIndex(Constructor<?> constructor, Class<?> c) {
     int inheritedIndex = inheritedOrderedTypeParameterIndex(c);
     if (inheritedIndex != -1) {
       return inheritedIndex;
     }
-    if (constructor.getOperation() instanceof ConstructorCall) {
-      int index =
-          constructorComparedTypeParameterIndex(
-              ((ConstructorCall) constructor.getOperation()).getConstructor(),
-              typeParametersInclusive(c));
-      if (index != -1) {
-        return index;
-      }
+    int index = constructorComparedTypeParameterIndex(constructor, typeParametersInclusive(c));
+    if (index != -1) {
+      return index;
     }
     return orderedTypeParameterIndex(c);
   }
@@ -567,8 +622,8 @@ public class TypeInstantiator {
     try {
       formals = constructor.getGenericParameterTypes();
     } catch (TypeNotPresentException
-        | java.lang.reflect.MalformedParameterizedTypeException
-        | java.lang.reflect.GenericSignatureFormatError e) {
+        | MalformedParameterizedTypeException
+        | GenericSignatureFormatError e) {
       // The generic signature names a type that is not present, or is malformed.  Such a
       // constructor, which might be a private overload, does not determine the ordered type
       // parameter, and it must not prevent the instantiation of the other constructors.
@@ -594,13 +649,10 @@ public class TypeInstantiator {
    *     superclass or a method {@code comparator()} orders, or -1
    */
   private static int inheritedOrderedTypeParameterIndex(Class<?> c) {
-    // Not computeIfAbsent, because the computation is recursive and would modify the map.
-    Integer result = inheritedOrderedTypeParameterIndexCache.get(c);
-    if (result == null) {
-      result = computeInheritedOrderedTypeParameterIndex(c);
-      inheritedOrderedTypeParameterIndexCache.put(c, result);
-    }
-    return result;
+    return memoizedIndex(
+        inheritedOrderedTypeParameterIndexCache,
+        c,
+        TypeInstantiator::computeInheritedOrderedTypeParameterIndex);
   }
 
   /**
@@ -687,6 +739,22 @@ public class TypeInstantiator {
    *     not a comparator interface
    */
   private static int comparatorTypeParameterIndex(Class<?> c) {
+    return memoizedIndex(
+        comparatorTypeParameterIndexCache,
+        c,
+        TypeInstantiator::computeComparatorTypeParameterIndex);
+  }
+
+  /** Memoizes {@link #comparatorTypeParameterIndex}. */
+  private static final Map<Class<?>, Integer> comparatorTypeParameterIndexCache = new HashMap<>();
+
+  /**
+   * Returns the result of {@link #comparatorTypeParameterIndex}, without memoization.
+   *
+   * @param c a class
+   * @return the index of the type parameter of {@code c} that it compares, or -1
+   */
+  private static int computeComparatorTypeParameterIndex(Class<?> c) {
     if (!c.isInterface() || c.getTypeParameters().length == 0) {
       return -1;
     }
@@ -707,7 +775,7 @@ public class TypeInstantiator {
       if (formals.length != 2) {
         continue;
       }
-      // Each formal parameter type may be a type variable of a superinterface that declares
+      // Each formal parameter type can be a type variable of a superinterface that declares
       // compare, possibly a different one for each, as in `interface SameOrder<T> extends
       // BaseOrder<T,T>` where `BaseOrder<A,B>` declares `int compare(A, B)`.  Both must
       // correspond to the same type parameter of `c`:  in `interface StringOrder<T> extends
@@ -770,21 +838,39 @@ public class TypeInstantiator {
   /**
    * If the given class has a method {@code comparator()} that returns a comparator interface for
    * one of its type parameters, returns the index of that type parameter; otherwise returns -1. The
-   * method may be inherited, as {@code NavigableSet<E>} inherits it from {@code SortedSet<E>}; the
+   * method can be inherited, as {@code NavigableSet<E>} inherits it from {@code SortedSet<E>}; the
    * type parameter is found through the supertypes, even if the class declares its type parameters
    * in a different order than the class that declares the method.
    *
    * <p>If the most specific {@code comparator()} method does not return a comparator interface,
-   * then a {@code comparator()} method that it overrides may. For example, a class that implements
-   * {@code SortedSet<E>} may override {@code comparator()} with a return type that is a class that
-   * implements {@code Comparator<E>}; then the {@code SortedSet<E>} contract determines the type
-   * parameter.
+   * then a {@code comparator()} method that it overrides might. For example, a class that
+   * implements {@code SortedSet<E>} can override {@code comparator()} with a return type that is a
+   * class that implements {@code Comparator<E>}; then the {@code SortedSet<E>} contract determines
+   * the type parameter.
    *
    * @param c a class
    * @return the index in {@link #typeParametersInclusive} of the type parameter of {@code c} that
    *     its {@code comparator()} method compares, or -1
    */
   private static int comparatorMethodTypeParameterIndex(Class<?> c) {
+    return memoizedIndex(
+        comparatorMethodTypeParameterIndexCache,
+        c,
+        TypeInstantiator::computeComparatorMethodTypeParameterIndex);
+  }
+
+  /** Memoizes {@link #comparatorMethodTypeParameterIndex(Class)}. */
+  private static final Map<Class<?>, Integer> comparatorMethodTypeParameterIndexCache =
+      new HashMap<>();
+
+  /**
+   * Returns the result of {@link #comparatorMethodTypeParameterIndex(Class)}, without memoization.
+   *
+   * @param c a class
+   * @return the index of the type parameter of {@code c} that its {@code comparator()} method
+   *     compares, or -1
+   */
+  private static int computeComparatorMethodTypeParameterIndex(Class<?> c) {
     if (typeParametersInclusive(c).isEmpty()) {
       return -1;
     }
@@ -798,7 +884,7 @@ public class TypeInstantiator {
     if (index != -1) {
       return index;
     }
-    // The most specific comparator() method may have a covariant return type that is not a
+    // The most specific comparator() method can have a covariant return type that is not a
     // comparator interface.  Try the comparator() methods of the supertypes, such as SortedSet.
     Deque<Class<?>> worklist = new ArrayDeque<>();
     Set<Class<?>> visited = new HashSet<>();
@@ -843,7 +929,7 @@ public class TypeInstantiator {
     if (comparatorTypeParameterIndex(comparator.getReturnType()) == -1) {
       return -1;
     }
-    // The comparator() method may be inherited, as NavigableSet inherits it from SortedSet.  Then
+    // The comparator() method can be inherited, as NavigableSet inherits it from SortedSet.  Then
     // its return type refers to a type parameter of the declaring class, which must be related to a
     // type parameter of `c`.
     Class<?> declaringClass = comparator.getDeclaringClass();
@@ -913,6 +999,9 @@ public class TypeInstantiator {
    * orders {@code T} either explicitly with a comparator, or by requiring that {@code T implements
    * Comparable<T>}.
    *
+   * <p>Half the time, this first tries to reuse an input type that instantiates the declaring type
+   * and whose type argument for {@code T} has an ordering (see {@link #selectOrderableInputType}).
+   *
    * <p>If no type {@code T} is comparable or has an ordering argument, then this instantiates the
    * declaring type as for any other generic class. Such an instantiation can still be useful: the
    * constructor might receive a comparator that is null or that some later input supplies, and
@@ -933,7 +1022,7 @@ public class TypeInstantiator {
     // they include those of the enclosing classes.
     List<TypeVariable> typeParameters = declaringType.getTypeParameters();
     // orderedIndex indexes the type arguments of the class, followed by those of its enclosing
-    // types.  The ordered type argument may already be instantiated, if the constructor was
+    // types.  The ordered type argument might already be instantiated, if the constructor was
     // partially instantiated; then there is no ordered type parameter to choose.
     List<TypeArgument> typeArguments = typeArgumentsInclusive(declaringType);
     if (orderedIndex >= typeArguments.size()) {
@@ -971,11 +1060,23 @@ public class TypeInstantiator {
       }
     }
 
+    TypeTuple formals = operation.getInputTypes();
+
+    // Half the time, reuse an input type that instantiates the declaring type, as instantiateClass
+    // does, so that the new object can be passed wherever that input type is needed.
+    if (Randomness.weightedCoinFlip(0.5)) {
+      Substitution reused =
+          selectOrderableInputType(
+              declaringType, orderedParameter, orderingFormal != null, formals);
+      if (reused != null) {
+        return reused;
+      }
+    }
+
     // By default, choose a type T that is Comparable<T>.  If there is an ordering argument, then
     // half the time, choose a type T that has such a value.  (Not always, because the argument
     // might be null or might use the natural ordering of T, as Collections.reverseOrder() does.)
     // If the first choice fails, try the other.
-    TypeTuple formals = operation.getInputTypes();
     boolean useOrderingType = orderingFormal != null && Randomness.weightedCoinFlip(0.5);
     Substitution substitution =
         completeOrderedSubstitution(
@@ -1011,6 +1112,43 @@ public class TypeInstantiator {
       substitution = instantiateClass(declaringType);
     }
     return substitution;
+  }
+
+  /**
+   * Returns a substitution that instantiates {@code declaringType} to a randomly chosen input type
+   * whose type argument for {@code orderedParameter} has an ordering, or null if there is none.
+   * That type argument has an ordering if it is comparable (see {@link #isComparable}), or if the
+   * constructor has a formal parameter that orders it. Furthermore, some input type must be
+   * passable for each formal parameter type of the constructor (see {@link #canSupplyAll}).
+   *
+   * <p>For example, for the constructor {@code TreeMap()}, the result can instantiate {@code
+   * TreeMap<K,V>} to an input type {@code TreeMap<String,Thread>} but not to an input type {@code
+   * TreeMap<Thread,String>}, because {@code Thread} is not comparable.
+   *
+   * @param declaringType the declaring type of a constructor
+   * @param orderedParameter the ordered type parameter of {@code declaringType}
+   * @param hasOrderingFormal true if the constructor has a formal parameter that orders {@code
+   *     orderedParameter}, such as {@code Comparator<? super K>}
+   * @param formals the formal parameter types of the constructor
+   * @return a substitution that instantiates {@code declaringType} to an input type whose ordered
+   *     type argument has an ordering, or null
+   */
+  private @Nullable Substitution selectOrderableInputType(
+      ClassOrInterfaceType declaringType,
+      TypeVariable orderedParameter,
+      boolean hasOrderingFormal,
+      TypeTuple formals) {
+    Map<ReferenceType, Substitution> matches = matchingInputTypes(declaringType);
+    matches
+        .values()
+        .removeIf(
+            substitution -> {
+              ReferenceType orderedType = substitution.get(orderedParameter);
+              return orderedType == null
+                  || !(hasOrderingFormal || isComparable(orderedType))
+                  || !canSupplyAll(formals, substitution);
+            });
+    return selectSubstitution(declaringType, matches, Substitution.EMPTY);
   }
 
   /**
@@ -1063,6 +1201,8 @@ public class TypeInstantiator {
    * among the input types is a {@code Collection<Parent>}, then for {@code TreeSet(Collection<?
    * extends E>)} this prefers {@code E=Parent} to {@code E=Child}.
    *
+   * <p>This tries at most {@link #MAX_ORDERED_CANDIDATES} choices of {@code T}, chosen randomly.
+   *
    * @param useOrderingType true if this chooses {@code T} from an input type that instantiates
    *     {@code orderingFormal}; false if it chooses a type {@code T} that is comparable
    * @param orderingFormal a formal parameter type of the constructor that orders {@code T}, such as
@@ -1088,13 +1228,13 @@ public class TypeInstantiator {
           orderingFormal, orderingIndex, orderedParameter, typeParameters, formals);
     }
     // Try the comparable candidates in a random order until one yields a substitution whose
-    // formals can be supplied.  A candidate might not be completable, as for `<K extends V, V
-    // extends Number>` and K=String.
+    // formals can be supplied, or MAX_ORDERED_CANDIDATES have been tried.  A candidate might not
+    // be completable, as for `<K extends V, V extends Number>` and K=String.
     // The first completed substitution, which is the result if no completed substitution's
     // formals can be supplied.  The caller might then prefer an ordering choice.
     Substitution firstCompleted = null;
     List<ReferenceType> untried = comparableCandidates(orderedParameter);
-    while (!untried.isEmpty()) {
+    for (int tries = 0; tries < MAX_ORDERED_CANDIDATES && !untried.isEmpty(); tries++) {
       ReferenceType candidate = untried.remove(Randomness.nextRandomInt(untried.size()));
       Substitution completed =
           completeSubstitution(new Substitution(orderedParameter, candidate), typeParameters);
@@ -1211,7 +1351,8 @@ public class TypeInstantiator {
    * that the completed substitution yields, unless that type still contains type variables, such as
    * those of the constructor, which are chosen later. If an input type yields no such substitution,
    * or yields one for which no input type can be passed for some formal parameter type of the
-   * constructor (see {@link #canSupplyAll}), this tries the other input types.
+   * constructor (see {@link #canSupplyAll}), this tries other choices, up to {@link
+   * #MAX_ORDERED_CANDIDATES} choices of the ordered type in all.
    *
    * <p>For example, for a constructor {@code TaggedOrderSet(TaggedOrder<String,E>)}, an input type
    * {@code TaggedOrder<Integer,Thread>} yields {@code E=Thread}. But that input type cannot be
@@ -1232,7 +1373,8 @@ public class TypeInstantiator {
       TypeVariable typeParameter,
       List<TypeVariable> classTypeParameters,
       TypeTuple formals) {
-    // Try the input types in a random order until one yields a substitution.
+    // Try the input types in a random order until one yields a substitution, or until
+    // MAX_ORDERED_CANDIDATES ordered types have been completed without success.
     Set<ReferenceType> inputCandidates =
         new LinkedHashSet<>(matchingInputTypes(formal.getGenericClassType()).keySet());
     // matchingInputTypes omits an input type that has a wildcard type argument, such as
@@ -1247,7 +1389,9 @@ public class TypeInstantiator {
       }
     }
     List<ReferenceType> untried = new ArrayList<>(inputCandidates);
-    while (!untried.isEmpty()) {
+    // The number of ordered types that this has tried to complete.
+    int tries = 0;
+    while (!untried.isEmpty() && tries < MAX_ORDERED_CANDIDATES) {
       ReferenceType candidate = untried.remove(Randomness.nextRandomInt(untried.size()));
       if (!(candidate instanceof ClassOrInterfaceType)) {
         continue;
@@ -1267,6 +1411,10 @@ public class TypeInstantiator {
         if (result == null) {
           continue;
         }
+        if (tries == MAX_ORDERED_CANDIDATES) {
+          break;
+        }
+        tries++;
         // orderingSubstitution does not check every type argument, such as a wildcard type
         // argument of `formal`, as in SortedMap<K, ? extends Number>.  The completion must let
         // `candidate` be passed for `formal`.  For example, for SortedMap<K, ? extends V> and
