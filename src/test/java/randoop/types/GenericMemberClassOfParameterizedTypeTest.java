@@ -36,7 +36,7 @@ public class GenericMemberClassOfParameterizedTypeTest {
     class Middle<U extends T> {}
   }
 
-  /** Methods whose return types are used in the tests. */
+  /** Methods whose return types the tests use. */
   @SuppressWarnings("unused")
   abstract static class TypeHolder {
     abstract Outer<? extends Number>.Inner<String> wildcardOwnerInner();
