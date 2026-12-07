@@ -536,8 +536,28 @@ public class ClassOrInterfaceTypeTest {
   @Test
   public void memberOfWildcardTypeSupertypesTest() throws NoSuchMethodException {
     ClassOrInterfaceType arrays = ClassOrInterfaceType.forType(ownerHolderParameterTypes()[2]);
-    assertEquals(ArrayList.class, arrays.getSuperclass().getRuntimeClass());
-    assertEquals(1, arrays.getInterfaces().size());
+    assertIsExtendsNumberArray(ArrayList.class, arrays.getSuperclass());
+    List<ClassOrInterfaceType> interfaces = arrays.getInterfaces();
+    assertEquals(1, interfaces.size());
+    assertIsExtendsNumberArray(Supplier.class, interfaces.get(0));
+  }
+
+  /**
+   * Asserts that {@code type} is {@code C<? extends Number[]>}, where {@code C} is {@code
+   * typeClass}.
+   *
+   * @param typeClass the generic class of which {@code type} is an instantiation
+   * @param type a type
+   */
+  private static void assertIsExtendsNumberArray(Class<?> typeClass, ClassOrInterfaceType type) {
+    assertTrue(type.runtimeClassIs(typeClass));
+    List<TypeArgument> arguments = ((InstantiatedType) type).getTypeArguments();
+    assertEquals(1, arguments.size());
+    WildcardArgument wildcard = (WildcardArgument) arguments.get(0);
+    assertTrue(wildcard.hasUpperBound());
+    assertEquals(
+        ArrayType.ofComponentType(ClassOrInterfaceType.forClass(Number.class)),
+        ((ReferenceBound) wildcard.getTypeBound()).getBoundType());
   }
 
   /** A parameterized type is not a subtype of a member class of a parameterized type. */
@@ -1393,9 +1413,6 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void genericMemberClassSupertypesTest() throws NoSuchMethodException {
-    // This gives the cached generic class an enclosing type, so its type parameters include those
-    // of the enclosing class.
-    ClassOrInterfaceType.forClass(Outer.GenericListOfT.class);
     ClassOrInterfaceType type =
         ClassOrInterfaceType.forType(
             GenericMemberHolder.class.getDeclaredMethod("m", Outer.GenericListOfT.class)
