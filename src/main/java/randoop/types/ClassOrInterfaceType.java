@@ -89,7 +89,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // ParameterizedType.forType gives the result an enclosing type for the owner type, such as
         // Outer<E> in Outer<E>.Inner<String>.  For a generic member class, such as Middle in
         // Outer<String>.Middle<Integer>, ParameterizedType.forType keeps the owner type, whose type
-        // arguments its own member classes and supertypes may use.  It also supplies an enclosing
+        // arguments its own member classes and supertypes can use.  It also supplies an enclosing
         // type for an owner type in declaration form, as in Outer<T>.Middle<Integer>.  Converting
         // the owner type here as well would convert each owner in a chain of generic member
         // classes repeatedly.
@@ -193,8 +193,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // forClass supplies from the declaration of the member class is correct, and
     // getPreservedOwnerType returns null.  Otherwise, the owner type is preserved.
     java.lang.reflect.ParameterizedType ownerType = getPreservedOwnerType(type);
-    // Whether the owner type is in declaration form is determined, by getPreservedOwnerType,
-    // from the reflection type, because converting it and calling isGenericForm() would create
+    // getPreservedOwnerType determines whether the owner type is in declaration form from the
+    // reflection type, because converting the owner type and calling isGenericForm() would create
     // the type parameters of its class.  That recurses without end if this type occurs in the
     // bound of one of them, as in `class Outer<T extends Comparable<Outer<?>.Inner>>`.
     if (ownerType == null) {
@@ -426,8 +426,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * generic class. For example, if {@code class C<T> implements Comparator<T>} and {@code class A
    * extends C<String>}, then when applied to {@code A}, this method would return {@code C<String>}
    * when given {@code C<T>}, and {@code Comparator<String>} when given {@code Comparator<E>}.
-   * Returns null if there is no such type, as when the superclass of the goal type's class is its
-   * raw type.
+   * Returns null if there is no such type, as when a supertype of this type is the raw type of the
+   * goal type's class.
    *
    * <p>Performs a depth-first search of the supertype relation for this type. If the goal type is
    * an interface, then searches the interfaces of this type first.
