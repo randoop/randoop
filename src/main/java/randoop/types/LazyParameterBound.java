@@ -247,7 +247,8 @@ class LazyParameterBound extends ParameterBound {
     // change their bounds.  The owner type is converted here, rather than by
     // ClassOrInterfaceType.forType, so that type variables in it are treated as in type arguments:
     // for `Outer<Y, X>.Inner` and `class Outer<Y, X extends Y>`, the substitution changes the bound
-    // of `X` if it maps `Y` to `Number`, even if it maps `X` to itself.  GenericClassType.substitute
+    // of `X` if it maps `Y` to `Number`, even if it maps `X` to itself.
+    // GenericClassType.substitute
     // would not apply the substitution to those bounds.  An owner type that is a class, as in
     // `NonGenericOuter.Inner<String>`, is preserved too, as ParameterizedType.forType does.
     java.lang.reflect.Type ownerType = getConvertedOwnerType(type);
