@@ -696,7 +696,7 @@ public class OrderedTypeInstantiationTest {
    *
    * @param constructor a constructor of a generic class
    * @param index the index of the ordered type parameter
-   * @param expected the only type that may instantiate the ordered type parameter
+   * @param expected the only type that can instantiate the ordered type parameter
    */
   private static void checkOrderedTypeArgument(
       TypedClassOperation constructor, int index, Type expected) {
@@ -1216,6 +1216,46 @@ public class OrderedTypeInstantiationTest {
       }
     }
     return false;
+  }
+
+  /**
+   * The instantiation of a constructor of an ordered class sometimes reuses an input type that
+   * instantiates the class, as the instantiation of a constructor of any other generic class does,
+   * so that the new object can be passed wherever that input type is needed. Here, {@code Thread}
+   * is not an input type, so only reuse of the input type {@code TreeMap<String,Thread>} chooses
+   * {@code Thread} for the value type.
+   */
+  @Test
+  public void testReuseOrderableInputType() throws NoSuchMethodException {
+    Set<Type> inputTypes = typesFor(String.class);
+    inputTypes.addAll(
+        GenericClassType.forClass(TreeMap.class)
+            .instantiate(JavaTypes.STRING_TYPE, ReferenceType.forClass(Thread.class))
+            .getSupertypesInclusive());
+    TypedClassOperation constructor = TypedOperation.forConstructor(TreeMap.class.getConstructor());
+    assertTrue(
+        "no reuse of TreeMap<String,Thread>",
+        someInstantiationHas(constructor, inputTypes, 1, ReferenceType.forClass(Thread.class)));
+  }
+
+  /**
+   * The instantiation of a constructor of an ordered class does not reuse an input type whose
+   * ordered type argument has no ordering. Here, {@code Thread} is not comparable, and the
+   * constructor takes no comparator.
+   */
+  @Test
+  public void testNoReuseOfUnorderableInputType() throws NoSuchMethodException {
+    Set<Type> inputTypes = typesFor(String.class);
+    inputTypes.addAll(
+        GenericClassType.forClass(TreeMap.class)
+            .instantiate(ReferenceType.forClass(Thread.class), JavaTypes.STRING_TYPE)
+            .getSupertypesInclusive());
+    TypedClassOperation constructor = TypedOperation.forConstructor(TreeMap.class.getConstructor());
+    List<List<Type>> instantiations = instantiatedTypeArguments(constructor, inputTypes);
+    assertEquals(TRIALS, instantiations.size());
+    for (List<Type> typeArguments : instantiations) {
+      assertEquals(JavaTypes.STRING_TYPE, typeArguments.get(0));
+    }
   }
 
   /**
