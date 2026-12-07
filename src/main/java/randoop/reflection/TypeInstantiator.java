@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.plumelib.util.ClassDeterministic;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.CombinationIterator;
 import org.plumelib.util.StringsPlume;
@@ -401,6 +402,65 @@ public class TypeInstantiator {
     return substitution;
   }
 
+  /**
+   * Returns the type parameters of {@code c}, followed by those of its enclosing class if {@code c}
+   * is an inner class (a member class that is not static), and so on outward. For example, for
+   * {@code Outer<T>.Inner<E>}, returns [E, T]. The ordered type parameter of a class (see {@link
+   * #orderedTypeParameterIndex(Class)}) is one of these.
+   *
+   * @param c a class
+   * @return the type parameters of {@code c} and of the classes that enclose its instances
+   */
+  private static List<java.lang.reflect.TypeVariable<?>> typeParametersInclusive(Class<?> c) {
+    List<java.lang.reflect.TypeVariable<?>> result =
+        new ArrayList<>(Arrays.asList(c.getTypeParameters()));
+    Class<?> enclosing = c.getDeclaringClass();
+    if (enclosing != null && !Modifier.isStatic(c.getModifiers())) {
+      result.addAll(typeParametersInclusive(enclosing));
+    }
+    return result;
+  }
+
+  /**
+   * Returns the type arguments of {@code type}, followed by those of its owner type if its class is
+   * an inner class, and so on outward; they correspond to the {@link #typeParametersInclusive} of
+   * its class. For example, for {@code Outer<String>.Inner<Integer>}, returns [Integer, String].
+   * The result is shorter than the {@code typeParametersInclusive} of its class if an owner type is
+   * not parameterized, as when it is raw.
+   *
+   * @param type a parameterized type
+   * @return the type arguments of {@code type} and of its owner types
+   */
+  private static List<java.lang.reflect.Type> typeArgumentsInclusive(
+      java.lang.reflect.ParameterizedType type) {
+    List<java.lang.reflect.Type> result =
+        new ArrayList<>(Arrays.asList(type.getActualTypeArguments()));
+    Class<?> c = (Class<?>) type.getRawType();
+    java.lang.reflect.Type owner = type.getOwnerType();
+    if (!Modifier.isStatic(c.getModifiers())
+        && owner instanceof java.lang.reflect.ParameterizedType) {
+      result.addAll(typeArgumentsInclusive((java.lang.reflect.ParameterizedType) owner));
+    }
+    return result;
+  }
+
+  /**
+   * Returns the type arguments of {@code type}, followed by those of its enclosing type if it is a
+   * member class, and so on outward; they correspond to the {@link #typeParametersInclusive} of its
+   * class. For example, for {@code Outer<String>.Inner<Integer>}, returns [Integer, String].
+   *
+   * @param type a class or interface type
+   * @return the type arguments of {@code type} and of its enclosing types
+   */
+  private static List<TypeArgument> typeArgumentsInclusive(ClassOrInterfaceType type) {
+    List<TypeArgument> result = new ArrayList<>(type.getTypeArguments());
+    ClassOrInterfaceType enclosing = type.getEnclosingType();
+    if (enclosing != null) {
+      result.addAll(typeArgumentsInclusive(enclosing));
+    }
+    return result;
+  }
+
   /** Memoizes {@link #orderedTypeParameterIndex(Class)}. */
   private static final Map<Class<?>, Integer> orderedTypeParameterIndexCache = new HashMap<>();
 
@@ -419,8 +479,13 @@ public class TypeInstantiator {
    *
    * Examples are the {@code E} in {@code TreeSet<E>} and the {@code K} in {@code TreeMap<K,V>}.
    *
+   * <p>The ordered type parameter can belong to an enclosing class, as the {@code T} in {@code
+   * Outer<T>.Inner extends TreeSet<T>} does. The result is an index into {@link
+   * #typeParametersInclusive}.
+   *
    * @param c a class
-   * @return the index of the ordered type parameter of {@code c}, or -1
+   * @return the index in {@code typeParametersInclusive(c)} of the ordered type parameter of {@code
+   *     c}, or -1
    */
   private static int orderedTypeParameterIndex(Class<?> c) {
     // Not computeIfAbsent, because the computation is recursive and would modify the map.
@@ -443,9 +508,10 @@ public class TypeInstantiator {
     if (inheritedIndex != -1) {
       return inheritedIndex;
     }
-    List<java.lang.reflect.TypeVariable<?>> classTypeParameters =
-        Arrays.asList(c.getTypeParameters());
-    for (Constructor<?> constructor : c.getDeclaredConstructors()) {
+    List<java.lang.reflect.TypeVariable<?>> classTypeParameters = typeParametersInclusive(c);
+    // ClassDeterministic, so that the result does not depend on the order in which reflection
+    // returns the constructors, if several take comparators for different type parameters.
+    for (Constructor<?> constructor : ClassDeterministic.getDeclaredConstructors(c)) {
       int index = constructorComparedTypeParameterIndex(constructor, classTypeParameters);
       if (index != -1) {
         return index;
@@ -464,8 +530,8 @@ public class TypeInstantiator {
    * constructors {@code PairStore(Comparator<K>)} and {@code PairStore(ValueOrder<V>)}.
    *
    * @param constructor a constructor of a generic class
-   * @return the index of the ordered type parameter of the declaring class of {@code constructor},
-   *     or -1
+   * @return the index in {@link #typeParametersInclusive} of the ordered type parameter of the
+   *     declaring class of {@code constructor}, or -1
    */
   private static int orderedTypeParameterIndex(TypedClassOperation constructor) {
     Class<?> c = constructor.getDeclaringType().getRuntimeClass();
@@ -477,7 +543,7 @@ public class TypeInstantiator {
       int index =
           constructorComparedTypeParameterIndex(
               ((ConstructorCall) constructor.getOperation()).getConstructor(),
-              Arrays.asList(c.getTypeParameters()));
+              typeParametersInclusive(c));
       if (index != -1) {
         return index;
       }
@@ -514,8 +580,8 @@ public class TypeInstantiator {
    * {@link #orderedTypeParameterIndex(Class)}, which apply to every constructor of the class.
    *
    * @param c a class
-   * @return the index of the type parameter of {@code c} that a superclass or a method {@code
-   *     comparator()} orders, or -1
+   * @return the index in {@link #typeParametersInclusive} of the type parameter of {@code c} that a
+   *     superclass or a method {@code comparator()} orders, or -1
    */
   private static int inheritedOrderedTypeParameterIndex(Class<?> c) {
     // Not computeIfAbsent, because the computation is recursive and would modify the map.
@@ -535,8 +601,7 @@ public class TypeInstantiator {
    *     comparator()} orders, or -1
    */
   private static int computeInheritedOrderedTypeParameterIndex(Class<?> c) {
-    List<java.lang.reflect.TypeVariable<?>> classTypeParameters =
-        Arrays.asList(c.getTypeParameters());
+    List<java.lang.reflect.TypeVariable<?>> classTypeParameters = typeParametersInclusive(c);
     if (classTypeParameters.isEmpty()) {
       return -1;
     }
@@ -550,8 +615,9 @@ public class TypeInstantiator {
       java.lang.reflect.ParameterizedType superType =
           (java.lang.reflect.ParameterizedType) superclass;
       int superIndex = orderedTypeParameterIndex((Class<?>) superType.getRawType());
-      if (superIndex != -1) {
-        int index = classTypeParameters.indexOf(superType.getActualTypeArguments()[superIndex]);
+      List<java.lang.reflect.Type> superTypeArguments = typeArgumentsInclusive(superType);
+      if (superIndex != -1 && superIndex < superTypeArguments.size()) {
+        int index = classTypeParameters.indexOf(superTypeArguments.get(superIndex));
         if (index != -1) {
           return index;
         }
@@ -619,7 +685,9 @@ public class TypeInstantiator {
       // String, not T, so the result is -1.
       return typeParameterIndexInSubtype(c, Comparator.class, 0);
     }
-    for (Method m : c.getMethods()) {
+    // ClassDeterministic, so that the result does not depend on the order in which reflection
+    // returns the methods, if several are named compare.
+    for (Method m : ClassDeterministic.getMethods(c)) {
       if (!m.getName().equals("compare")
           || m.getReturnType() != int.class
           || !Modifier.isAbstract(m.getModifiers())) {
@@ -657,7 +725,7 @@ public class TypeInstantiator {
    */
   private static int typeParameterIndexInSubtype(
       Class<?> subtype, Class<?> supertype, java.lang.reflect.Type type) {
-    int supertypeIndex = Arrays.asList(supertype.getTypeParameters()).indexOf(type);
+    int supertypeIndex = typeParametersInclusive(supertype).indexOf(type);
     if (supertypeIndex == -1) {
       return -1;
     }
@@ -683,7 +751,10 @@ public class TypeInstantiator {
     if (!type.isParameterized()) {
       return -1;
     }
-    return comparatorMethodTypeParameterIndex(type.getRuntimeClass());
+    Class<?> c = type.getRuntimeClass();
+    int index = comparatorMethodTypeParameterIndex(c);
+    // A type parameter of an enclosing class is not a type argument of `type` itself.
+    return index < c.getTypeParameters().length ? index : -1;
   }
 
   /**
@@ -700,11 +771,11 @@ public class TypeInstantiator {
    * parameter.
    *
    * @param c a class
-   * @return the index of the type parameter of {@code c} that its {@code comparator()} method
-   *     compares, or -1
+   * @return the index in {@link #typeParametersInclusive} of the type parameter of {@code c} that
+   *     its {@code comparator()} method compares, or -1
    */
   private static int comparatorMethodTypeParameterIndex(Class<?> c) {
-    if (c.getTypeParameters().length == 0) {
+    if (typeParametersInclusive(c).isEmpty()) {
       return -1;
     }
     Method comparator;
@@ -768,7 +839,7 @@ public class TypeInstantiator {
     Class<?> declaringClass = comparator.getDeclaringClass();
     int declaringIndex =
         comparedTypeParameterIndex(
-            comparator.getGenericReturnType(), Arrays.asList(declaringClass.getTypeParameters()));
+            comparator.getGenericReturnType(), typeParametersInclusive(declaringClass));
     if (declaringIndex == -1) {
       return -1;
     }
@@ -781,6 +852,10 @@ public class TypeInstantiator {
    * supertype}. For example, for {@code NavigableSet<E>} and {@code SortedSet<E>}, index 0 maps to
    * index 0. Returns -1 if there is no such type parameter, as when the supertype is instantiated
    * with a type that is not a type parameter of {@code subtype}.
+   *
+   * <p>Each index is an index into {@link #typeParametersInclusive}, so a type parameter can belong
+   * to an enclosing class: for {@code Outer<T>.View implements SortedSet<T>} and {@code
+   * SortedSet<E>}, index 0 maps to index 0, which is {@code T}.
    *
    * @param subtype a class
    * @param supertype a generic class or interface that {@code subtype} is a subtype of
@@ -799,8 +874,7 @@ public class TypeInstantiator {
     if (superclass != null) {
       directSupertypes.add(superclass);
     }
-    List<java.lang.reflect.TypeVariable<?>> subtypeParameters =
-        Arrays.asList(subtype.getTypeParameters());
+    List<java.lang.reflect.TypeVariable<?>> subtypeParameters = typeParametersInclusive(subtype);
     for (java.lang.reflect.Type directSupertype : directSupertypes) {
       if (!(directSupertype instanceof java.lang.reflect.ParameterizedType)) {
         continue;
@@ -812,8 +886,9 @@ public class TypeInstantiator {
         continue;
       }
       int rawIndex = typeParameterIndexInSubtype(raw, supertype, supertypeIndex);
-      if (rawIndex != -1) {
-        int index = subtypeParameters.indexOf(parameterized.getActualTypeArguments()[rawIndex]);
+      List<java.lang.reflect.Type> rawTypeArguments = typeArgumentsInclusive(parameterized);
+      if (rawIndex != -1 && rawIndex < rawTypeArguments.size()) {
+        int index = subtypeParameters.indexOf(rawTypeArguments.get(rawIndex));
         if (index != -1) {
           return index;
         }
@@ -847,10 +922,14 @@ public class TypeInstantiator {
     // The type parameters that remain to be instantiated.  For a member class of a generic class,
     // they include those of the enclosing classes.
     List<TypeVariable> typeParameters = declaringType.getTypeParameters();
-    // orderedIndex indexes the type arguments of the class itself, not those of enclosing classes.
-    // The ordered type argument may already be instantiated, if the constructor was partially
-    // instantiated; then there is no ordered type parameter to choose.
-    TypeArgument orderedArgument = declaringType.getTypeArguments().get(orderedIndex);
+    // orderedIndex indexes the type arguments of the class, followed by those of its enclosing
+    // types.  The ordered type argument may already be instantiated, if the constructor was
+    // partially instantiated; then there is no ordered type parameter to choose.
+    List<TypeArgument> typeArguments = typeArgumentsInclusive(declaringType);
+    if (orderedIndex >= typeArguments.size()) {
+      return instantiateClass(declaringType);
+    }
+    TypeArgument orderedArgument = typeArguments.get(orderedIndex);
     if (!(orderedArgument instanceof ReferenceArgument
         && ((ReferenceArgument) orderedArgument).getReferenceType() instanceof TypeVariable)) {
       return instantiateClass(declaringType);
@@ -974,8 +1053,9 @@ public class TypeInstantiator {
   }
 
   /**
-   * Extends the given substitution to the given type parameters, and checks the bounds of all of
-   * them. This is a helper for {@link #completeOrderedSubstitution}.
+   * Returns an extension of {@code substitution} to {@code typeParameters} that satisfies the
+   * bounds of all of them, or null if none is found. This is a helper for {@link
+   * #completeOrderedSubstitution}.
    *
    * <p>The choice of the other type parameters takes into account the bounds that relate them to
    * the type parameters that {@code substitution} already instantiates. For example, for {@code <K
@@ -993,10 +1073,10 @@ public class TypeInstantiator {
   }
 
   /**
-   * Extends the given substitution to the given type parameters, as {@link
-   * #completeSubstitution(Substitution, List)} does, but returns only a completed substitution that
-   * satisfies the given predicate. If one completion fails the predicate, this tries other
-   * completions.
+   * Returns an extension of {@code substitution} to {@code typeParameters} that satisfies the
+   * bounds of all of them and {@code accept}, or null if none is found. This is like {@link
+   * #completeSubstitution(Substitution, List)}, but if one completion fails {@code accept}, this
+   * tries other completions.
    *
    * @param substitution a substitution for some of {@code typeParameters}
    * @param typeParameters all the type parameters to instantiate
@@ -1373,7 +1453,7 @@ public class TypeInstantiator {
    * because it is not an input type; for example, the result does not contain a private class
    * {@code Hidden} for an input type {@code Comparable<Hidden>}.
    *
-   * @param typeParameter the type parameter to create an instantiation for
+   * @param typeParameter a type parameter to create an instantiation for
    * @return the comparable candidate types for {@code typeParameter}; a fresh list that the caller
    *     can modify
    */
@@ -3168,13 +3248,7 @@ public class TypeInstantiator {
    * @return true if {@code type} is a subtype of {@code Comparable<? super type>}
    */
   /*package-private*/ static boolean isComparable(ReferenceType type) {
-    // Not computeIfAbsent, for consistency with orderedTypeParameterIndex.
-    Boolean result = isComparableCache.get(type);
-    if (result == null) {
-      result = computeIsComparable(type);
-      isComparableCache.put(type, result);
-    }
-    return result;
+    return isComparableCache.computeIfAbsent(type, TypeInstantiator::computeIsComparable);
   }
 
   /**

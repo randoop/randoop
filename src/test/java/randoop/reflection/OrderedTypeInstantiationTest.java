@@ -352,6 +352,21 @@ public class OrderedTypeInstantiationTest {
       }
     }
 
+    /** A sorted member class that orders the type parameter of its enclosing class. */
+    public class SortedView extends TreeSet<O> {
+      private static final long serialVersionUID = 20261206L;
+    }
+
+    /**
+     * A member class whose {@code comparator()} method compares the type parameter of its enclosing
+     * class.
+     */
+    public class OrderedView {
+      public java.util.Comparator<? super O> comparator() {
+        return null;
+      }
+    }
+
     /** An {@code Owner<String>.Source<Thread>}. */
     public static class StringOwner extends Owner<String> {
       /** A source of threads, which are not comparable. */
@@ -746,8 +761,9 @@ public class OrderedTypeInstantiationTest {
   }
 
   /**
-   * Instantiates the given constructor many times, and checks the type argument at the given index
-   * each time.
+   * Instantiates {@code constructor} {@link #TRIALS} times, from the input types of {@link
+   * #inputTypes()}, and asserts that each instantiation succeeds and that its type argument at
+   * {@code index} is {@code expected}.
    *
    * @param constructor a constructor of a generic class
    * @param index the index of the ordered type parameter
@@ -1412,6 +1428,31 @@ public class OrderedTypeInstantiationTest {
       }
     }
     return false;
+  }
+
+  /**
+   * A member class can order a type parameter of its enclosing class, either as a subclass of an
+   * ordered class or with a method {@code comparator()}.
+   */
+  @Test
+  public void testMemberClassOrdersEnclosingTypeParameter() throws NoSuchMethodException {
+    for (Class<?> c : new Class<?>[] {Owner.SortedView.class, Owner.OrderedView.class}) {
+      TypedClassOperation constructor =
+          TypedOperation.forConstructor(c.getConstructor(Owner.class));
+      TypeInstantiator instantiator = new TypeInstantiator(inputTypes());
+      for (int i = 0; i < TRIALS; i++) {
+        TypedClassOperation instantiated = instantiator.instantiate(constructor);
+        assertNotNull("instantiation of " + constructor, instantiated);
+        ClassOrInterfaceType outputType = (ClassOrInterfaceType) instantiated.getOutputType();
+        ClassOrInterfaceType enclosingType = outputType.getEnclosingType();
+        assertNotNull(outputType.toString(), enclosingType);
+        // String is the only comparable input type.
+        assertEquals(
+            outputType.toString(),
+            JavaTypes.STRING_TYPE,
+            ((ReferenceArgument) enclosingType.getTypeArguments().get(0)).getReferenceType());
+      }
+    }
   }
 
   /** A subinterface of {@code Comparator} with a default {@code compare} method is an ordering. */
