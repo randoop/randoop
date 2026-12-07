@@ -1032,8 +1032,7 @@ public class OrderedTypeInstantiationTest {
     TypedClassOperation constructor =
         TypedOperation.forConstructor(NumberValueCopySet.class.getConstructor(MySortedMap.class));
     TypeInstantiator instantiator =
-        new TypeInstantiator(
-            typesFor(String.class, StringThreadMap.class, IntegerBitSetMap.class));
+        new TypeInstantiator(typesFor(String.class, StringThreadMap.class, IntegerBitSetMap.class));
     Type integerBitSetMap = ClassOrInterfaceType.forClass(IntegerBitSetMap.class);
     for (int i = 0; i < TRIALS; i++) {
       TypedClassOperation instantiated = instantiator.instantiate(constructor);
