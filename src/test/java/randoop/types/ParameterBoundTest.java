@@ -541,24 +541,25 @@ public class ParameterBoundTest {
   private static GenericOuter<String>.NonGenericInner stringOwnerInner;
 
   /**
-   * Tests that a reference bound is compared with a lazy bound for a non-generic member class of a
-   * generic class, through the overloads of isLowerBound and isUpperBound that take a bound.
+   * Tests that a reference bound is compared with the bound for a non-generic member class of a
+   * generic class, through the overloads of isLowerBound and isUpperBound that take a bound. The
+   * bound is eager, because its owner type has no type variable.
    */
   @Test
   public void testReferenceBoundComparedWithNonGenericMemberClassBound() {
     java.lang.reflect.Type innerType = fieldType(ParameterBoundTest.class, "stringOwnerInner");
-    // ParameterBound.forType would create an eager bound for this type, which has no type variable.
-    ParameterBound lazyBound = new LazyParameterBound(innerType);
+    ParameterBound memberBound = ParameterBound.forType(Collections.emptySet(), innerType);
+    assertTrue(memberBound instanceof EagerReferenceBound);
     ReferenceBound sameBound = new EagerReferenceBound(ReferenceType.forType(innerType));
     Substitution empty = Substitution.EMPTY;
-    assertTrue(sameBound.isLowerBound(lazyBound, empty));
-    assertTrue(sameBound.isUpperBound(lazyBound, empty));
+    assertTrue(sameBound.isLowerBound(memberBound, empty));
+    assertTrue(sameBound.isUpperBound(memberBound, empty));
 
     ReferenceBound otherOwnerBound =
         new EagerReferenceBound(
             ReferenceType.forType(fieldType(ParameterBoundTest.class, "integerOwnerInner")));
-    assertFalse(otherOwnerBound.isLowerBound(lazyBound, empty));
-    assertFalse(otherOwnerBound.isUpperBound(lazyBound, empty));
+    assertFalse(otherOwnerBound.isLowerBound(memberBound, empty));
+    assertFalse(otherOwnerBound.isUpperBound(memberBound, empty));
   }
 
   /**
@@ -1289,10 +1290,12 @@ public class ParameterBoundTest {
 
   @Test
   public void testCompareWithFixedOwnerMemberClassBound() {
-    // ParameterBound.forType creates an eager bound for a member class whose owner type has no type
-    // variable, so create the lazy bound directly.
+    // The bound is eager, because its owner type has no type variable.
     ParameterBound memberBound =
-        new LazyParameterBound(fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter"));
+        ParameterBound.forType(
+            Collections.emptySet(),
+            fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter"));
+    assertTrue(memberBound instanceof EagerReferenceBound);
     ReferenceType stringOuter =
         ReferenceType.forType(fieldType(ParameterBoundTest.class, "nonGenericInnerOfStringOuter"));
     ReferenceType integerOuter =
