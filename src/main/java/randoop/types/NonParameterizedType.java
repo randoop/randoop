@@ -204,11 +204,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   }
 
   /**
-   * Returns true if this type is a raw type (JLS section 4.8), whose supertypes are erased. That is,
-   * this type is the rawtype of a generic class, or it is a member class of a raw type, such as raw
-   * {@code Outer.Inner} for {@code class Outer<T> { class Inner extends ArrayList<T> {} }}. {@link
-   * #isRawtype()} is false for raw {@code Outer.Inner}, because {@code Inner} has no type parameters
-   * of its own.
+   * Returns true if this type is a raw type (JLS section 4.8), whose supertypes are erased. That
+   * is, this type is the rawtype of a generic class, or it is a member class of a raw type, such as
+   * raw {@code Outer.Inner} for {@code class Outer<T> { class Inner extends ArrayList<T> {} }}.
+   * {@link #isRawtype()} is false for raw {@code Outer.Inner}, because {@code Inner} has no type
+   * parameters of its own.
    *
    * @return true if this type is the rawtype of a generic class or a member class of a raw type
    */
