@@ -69,6 +69,33 @@ class LazyParameterBound extends ParameterBound {
 
   @Override
   public ParameterBound substitute(Substitution substitution) {
+    if (boundType instanceof GenericArrayType) {
+      // A generic array type, such as `List<String>[]`, need not contain a type variable.  Such a
+      // bound is materialized even by an empty substitution, so that it can be compared with types.
+      if (!getTypeParameterList().isEmpty() && !instantiatesAny(boundType, substitution)) {
+        return this;
+      }
+      TypeArgument typeArgument = substitute(boundType, substitution);
+      if (typeArgument == null) {
+        return this;
+      }
+      ArrayType arrayType = (ArrayType) ((ReferenceArgument) typeArgument).getReferenceType();
+      return ReferenceBound.forTypeLazyIfGeneric(arrayType);
+    }
+    if (isNonGenericMemberClass(boundType)) {
+      // A non-generic member class of a generic class, as in `Outer<String>.Inner`, need not
+      // contain a type variable.  Like a generic array type, such a bound is materialized even by
+      // an empty substitution, so that it can be compared with types.
+      if (!getTypeParameterList().isEmpty() && !instantiatesAny(boundType, substitution)) {
+        return this;
+      }
+      TypeArgument typeArgument = substitute(boundType, substitution);
+      if (typeArgument == null) {
+        return this;
+      }
+      return ReferenceBound.forTypeLazyIfGeneric(
+          ((ReferenceArgument) typeArgument).getReferenceType());
+    }
     if (substitution.isEmpty()) {
       return this;
     }
@@ -81,16 +108,14 @@ class LazyParameterBound extends ParameterBound {
       return result != null ? result : this;
     }
 
-    // A parameterized type includes a non-generic member class of a generic class, in whose owner
-    // type a type variable can occur, as in Outer<K>.Inner.
-    if (boundType instanceof ParameterizedType || boundType instanceof GenericArrayType) {
+    if (boundType instanceof ParameterizedType) {
       if (!instantiatesAny(boundType, substitution)) {
         return this;
       }
       // Type variables that the substitution does not map to a type remain type variables, so a
       // partial substitution is preserved rather than discarded.
       TypeArgument typeArgument = substitute(boundType, substitution);
-      if (!(typeArgument instanceof ReferenceArgument)) {
+      if (typeArgument == null) {
         return this;
       }
       return ReferenceBound.forTypeLazyIfGeneric(
@@ -166,10 +191,21 @@ class LazyParameterBound extends ParameterBound {
     if (type instanceof GenericArrayType) {
       TypeArgument componentArgument =
           substitute(((GenericArrayType) type).getGenericComponentType(), substitution);
-      if (!(componentArgument instanceof ReferenceArgument)) {
+      ReferenceType componentType;
+      if (componentArgument instanceof ReferenceArgument) {
+        componentType = ((ReferenceArgument) componentArgument).getReferenceType();
+      } else if (componentArgument instanceof WildcardArgument) {
+        // The substitution maps a type variable component to a wildcard, as when a supertype is
+        // instantiated by a wildcard type argument.  ArrayType.ofComponentType accepts a wildcard.
+        // The result, such as `(? extends Object)[]`, is not a Java type, but ArrayType.substitute
+        // builds the same array type for an eager bound.  Comparisons with the result are
+        // conservative:  as a type argument, it does not contain a type argument such as
+        // `String[]`.  Returning null instead would leave this bound unchanged, which
+        // substituteWithUnknowns cannot compare.
+        componentType = ((WildcardArgument) componentArgument).getWildcardType();
+      } else {
         return null;
       }
-      ReferenceType componentType = ((ReferenceArgument) componentArgument).getReferenceType();
       return TypeArgument.forType(ArrayType.ofComponentType(componentType));
     }
 
