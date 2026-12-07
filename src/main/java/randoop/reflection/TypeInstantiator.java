@@ -206,20 +206,27 @@ public class TypeInstantiator {
   }
 
   /**
-   * Instantiate the given operation so that its output type is assignable to the given type. If
-   * {@code goalType} is a parameterized type and the output type of {@code operation} is a
-   * parameterized type of the same generic class, then the output type of the result is {@code
-   * goalType}. For example, if {@code operation} is {@code static <T extends Marker> Box<T> of(T)}
-   * and {@code goalType} is {@code Box<MarkerImpl>}, this method returns {@code static
-   * Box<MarkerImpl> of(MarkerImpl)}. Likewise, if {@code goalType} is a member class that declares
-   * no type parameters, of a parameterized type, such as {@code Outer<String>.Inner}, and the
-   * output type of {@code operation} is the same class with generic enclosing types, such as {@code
-   * Outer<X>.Inner}, then the output type of the result is {@code goalType}. If no substitution
-   * makes the output type equal to a {@code goalType} that has a wildcard, such as {@code Outer<?
-   * extends Number>.Inner}, this method instantiates {@code operation} as {@link
-   * #instantiate(TypedClassOperation)} does and checks that the result is assignable. This method
-   * chooses type arguments for the remaining type parameters, such as those that occur only in the
-   * parameter types of {@code operation}, as {@link #instantiate(TypedClassOperation)} does.
+   * Instantiate the given operation so that its output type is assignable to the given type.
+   *
+   * <p>If {@code goalType} is parameterized, the output type of {@code operation} has the same
+   * class, and a substitution makes the output type of {@code operation} equal to {@code goalType},
+   * then the output type of the result is {@code goalType}. That includes a member class that is
+   * parameterized only through its enclosing type, such as {@code Outer<String>.Inner}, for an
+   * output type such as {@code Outer<X>.Inner}. For example, if {@code operation} is {@code static
+   * <T extends Marker> Box<T> of(T)} and {@code goalType} is {@code Box<MarkerImpl>}, this method
+   * returns {@code static Box<MarkerImpl> of(MarkerImpl)}.
+   *
+   * <p>Otherwise, the output type of the result is only assignable to {@code goalType}. For
+   * example, no substitution maps a type variable to a wildcard, so if {@code operation} is {@code
+   * static <T> List<T> copyOf(List<T>)} and {@code goalType} is {@code List<? extends Number>},
+   * this method returns an instantiation whose output type is an input type such as {@code
+   * List<Integer>}. Likewise, for an output type {@code Outer<X>.Inner} and the goal type {@code
+   * Outer<? extends Number>.Inner}, an instantiation such as by {@code X := Integer} can make the
+   * output type assignable.
+   *
+   * <p>This method chooses type arguments for the remaining type parameters, such as those that
+   * occur only in the parameter types of {@code operation}, as {@link
+   * #instantiate(TypedClassOperation)} does.
    *
    * @param operation a generic operation
    * @param goalType a type
@@ -233,27 +240,30 @@ public class TypeInstantiator {
     Type outputType = operation.getOutputType();
     // The instantiated operation, or null if none was found.
     TypedClassOperation result;
-    // True if the output type is matched against the goal type, to choose the substitution.
-    boolean matchGoal = false;
-    // The substitution that makes the output type of the operation equal to the goal type, or null
-    // if there is none.
-    Substitution substitution = null;
-    if (goalType instanceof InstantiatedType
-        && outputType instanceof ParameterizedType
-        && ((ParameterizedType) outputType)
-            .getGenericClassType()
-            .equals(((InstantiatedType) goalType).getGenericClassType())) {
-      matchGoal = true;
-      InstantiatedType goalInstantiatedType = (InstantiatedType) goalType;
-      // The output type of a constructor is a generic class type, such as Box<T>.
-      substitution = matchingSubstitution((ParameterizedType) outputType, goalInstantiatedType);
+    // The output type matches the goal type if they are instantiations of the same generic class,
+    // or are member classes of the same class whose type arguments come from their enclosing types,
+    // such as Outer<E>.Inner and Outer<String>.Inner.
+    if (goalType instanceof ClassOrInterfaceType
+        && outputType instanceof ClassOrInterfaceType
+        && ((ClassOrInterfaceType) goalType).isParameterized()
+        && (outputType instanceof ParameterizedType
+            || ((ClassOrInterfaceType) outputType).isMemberClass())
+        && outputType.runtimeClassIs(goalType.getRuntimeClass())) {
+      ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
+      // The substitution that makes the output type of the operation equal to the goal type.  The
+      // output type of a constructor is a generic class type, such as Box<T>.
+      Substitution substitution =
+          matchingSubstitution((ClassOrInterfaceType) outputType, goalClassType);
       if (substitution != null
-          && operation.getDeclaringType().equals(goalInstantiatedType.getGenericClassType())) {
+          && goalType instanceof InstantiatedType
+          && operation
+              .getDeclaringType()
+              .equals(((InstantiatedType) goalType).getGenericClassType())) {
         // A static method does not use the type parameters of its class, such as T in Box<T>.
         // Instantiate them as in the goal type, as for a constructor, so that the declaring type
         // is not generic.  Otherwise, instantiate(TypedClassOperation) would fail to instantiate
         // the declaring type.
-        Substitution classSubstitution = goalInstantiatedType.getTypeSubstitution();
+        Substitution classSubstitution = ((InstantiatedType) goalType).getTypeSubstitution();
         // The substitutions can conflict, as when they map a type variable to copies of a type
         // variable with different bounds; then extend would throw an exception.
         substitution =
@@ -261,69 +271,67 @@ public class TypeInstantiator {
                 ? null
                 : substitution.extend(classSubstitution);
       }
-    } else if (goalType instanceof NonParameterizedType
-        && goalType.isParameterized()
-        && outputType instanceof ClassOrInterfaceType
-        && outputType.isGeneric()
-        && outputType.runtimeClassIs(goalType.getRuntimeClass())) {
-      // A member class that declares no type parameters, of a parameterized type, such as
-      // Outer<String>.Inner.  Its type arguments are those of its enclosing types, so an output
-      // type such as Outer<X>.Inner is not assignable to it until X is chosen.
-      matchGoal = true;
-      substitution =
-          matchingMemberSubstitution(
-              (ClassOrInterfaceType) outputType, (NonParameterizedType) goalType);
-      ClassOrInterfaceType enclosingGoalType = ((NonParameterizedType) goalType).getEnclosingType();
       if (substitution != null
           && operation.isStatic()
-          && enclosingGoalType instanceof InstantiatedType
-          && operation
-              .getDeclaringType()
-              .equals(((InstantiatedType) enclosingGoalType).getGenericClassType())) {
-        // As above, a static method, such as `static <X> Outer<X>.Inner make(X)` in Outer<T>, does
-        // not use the type parameters of its class.  Instantiate them as in the enclosing type of
-        // the goal type, so that no existing instantiation of the declaring type is needed.  An
-        // instance method still needs a receiver, so its declaring type is selected as usual.
-        Substitution classSubstitution =
-            ((InstantiatedType) enclosingGoalType).getTypeSubstitution();
-        if (classSubstitution != null && substitution.isConsistentWith(classSubstitution)) {
-          substitution = substitution.extend(classSubstitution);
+          && goalType instanceof NonParameterizedType) {
+        // The goal type is a member class that declares no type parameters, of a parameterized
+        // type, such as Outer<String>.Inner.  As above, a static method, such as
+        // `static <X> Outer<X>.Inner make(X)` in Outer<T>, does not use the type parameters of its
+        // class.  Instantiate them as in the enclosing type of the goal type, so that no existing
+        // instantiation of the declaring type is needed.  An instance method still needs a
+        // receiver, so its declaring type is selected as usual.
+        ClassOrInterfaceType enclosingGoalType = goalClassType.getEnclosingType();
+        if (enclosingGoalType instanceof InstantiatedType
+            && operation
+                .getDeclaringType()
+                .equals(((InstantiatedType) enclosingGoalType).getGenericClassType())) {
+          Substitution classSubstitution =
+              ((InstantiatedType) enclosingGoalType).getTypeSubstitution();
+          if (classSubstitution != null && substitution.isConsistentWith(classSubstitution)) {
+            substitution = substitution.extend(classSubstitution);
+          }
         }
       }
-    }
-    if (matchGoal && substitution == null && goalType.isAssignableFrom(outputType)) {
-      // No substitution makes the output type equal to the goal type, as for the output type
-      // Outer<X>.Inner and the goal type Outer<?>.Inner.  An ordinary instantiation, such as
-      // Outer<Object>.Inner, can still be assignable to the goal type; the check below ensures it.
-      matchGoal = false;
-    }
-    if (matchGoal
-        && substitution == null
-        && goalType instanceof ClassOrInterfaceType
-        && ((ClassOrInterfaceType) goalType).hasWildcard()) {
-      // No substitution makes the output type equal to a goal type with a wildcard, such as
-      // Outer<? extends Number>.Inner for Outer<X>.Inner, but an instantiation, such as by
-      // X := Integer, can make it assignable.  The check below tests assignability.
-      result = instantiate(operation);
-    } else if (matchGoal) {
-      // This check is partial when the bound of a type variable that the substitution maps
-      // mentions a type variable that it does not map, such as U in `<T extends Comparable<U>, U>`.
-      // Instantiating the substituted operation checks such a bound again, once it chooses U.
-      if (substitution == null || !satisfiesBounds(substitution)) {
-        return null;
-      }
-      TypedClassOperation substituted = operation.substitute(substitution);
-      if (substituted.isGeneric() || substituted.hasWildcardTypes()) {
-        result = instantiateWithin(substituted, substitution);
-      } else if (selectOperationSubstitution(substituted, substituted, substitution) != null) {
-        // The signature is concrete, but a type variable can remain in the bounds of the type
-        // variables that the substitution maps, such as U in
-        // `<T extends Comparable<U>, S extends Comparable<U>, U> Map<T, S> make()`.  Choosing a
-        // single type for each such type variable checks that the bounds are consistent with one
-        // another.  The choice does not change the signature.
-        result = substituted;
+      if (substitution == null) {
+        // The output type does not instantiate the goal type, but it can still be assignable to
+        // it:  for <T> Outer<String>.Inner make(T) and the goal type Outer<?>.Inner, no
+        // substitution makes Outer<String>.Inner equal to Outer<?>.Inner.  No substitution maps a
+        // type variable to a wildcard, either, but an instantiation of the operation can still be
+        // assignable to a goal type with a wildcard:  for <T> List<T> copyOf(List<T>) and the goal
+        // type List<? extends Number>, List<T> is not assignable to the goal type, but
+        // List<Integer> is.
+        result =
+            goalType.hasWildcard()
+                ? instantiateForAssignableInputType(operation, goalClassType)
+                : null;
+        if (result == null && (goalType.isAssignableFrom(outputType) || goalType.hasWildcard())) {
+          // instantiate(TypedClassOperation) chooses type arguments without regard to the goal
+          // type.  The check below rejects an instantiation that is not assignable to the goal
+          // type, such as List<String> copyOf(List<String>) for the goal type
+          // List<? extends Number>.
+          result = instantiate(operation);
+        }
       } else {
-        return null;
+        // This check is partial when the bound of a type variable that the substitution maps
+        // mentions a type variable that it does not map, such as U in `<T extends Comparable<U>,
+        // U>`.  Instantiating the substituted operation checks such a bound again, once it chooses
+        // U.
+        if (!satisfiesBounds(substitution)) {
+          return null;
+        }
+        TypedClassOperation substituted = operation.substitute(substitution);
+        if (substituted.isGeneric() || substituted.hasWildcardTypes()) {
+          result = instantiateWithin(substituted, substitution);
+        } else if (selectOperationSubstitution(substituted, substituted, substitution) != null) {
+          // The signature is concrete, but a type variable can remain in the bounds of the type
+          // variables that the substitution maps, such as U in
+          // `<T extends Comparable<U>, S extends Comparable<U>, U> Map<T, S> make()`.  Choosing a
+          // single type for each such type variable checks that the bounds are consistent with
+          // one another.  The choice does not change the signature.
+          result = substituted;
+        } else {
+          return null;
+        }
       }
     } else if (goalType.isAssignableFrom(outputType)) {
       result = instantiate(operation);
@@ -337,48 +345,72 @@ public class TypeInstantiator {
   }
 
   /**
-   * Returns the substitution that, applied to the given parameterized type, yields the given
-   * instantiated type. For example, for {@code Box<T>} and {@code Box<MarkerImpl>}, returns the
-   * substitution that maps {@code T} to {@code MarkerImpl}.
+   * Returns an instantiation of {@code operation} whose output type is an input type that is
+   * assignable to {@code goalType}. For example, for {@code <T> List<T> copyOf(List<T>)}, the goal
+   * type {@code List<? extends Number>}, and the input types {@code List<Integer>} and {@code
+   * List<String>}, returns {@code List<Integer> copyOf(List<Integer>)}. If several input types
+   * qualify, this method tries them in random order.
    *
-   * @param pattern a parameterized type that can contain type variables, such as {@code Box<T>}
-   * @param instance the instantiated type of the same generic class as {@code pattern}, such as
-   *     {@code Box<MarkerImpl>}
+   * @param operation a generic operation whose output type has the class of {@code goalType}
+   * @param goalType a type that has a wildcard
+   * @return an instantiation of {@code operation} whose output type is an input type that is
+   *     assignable to {@code goalType}, or null if there is none
+   */
+  private @Nullable TypedClassOperation instantiateForAssignableInputType(
+      TypedClassOperation operation, ClassOrInterfaceType goalType) {
+    ClassOrInterfaceType outputType = (ClassOrInterfaceType) operation.getOutputType();
+    // Each input type that can be the output type of an instantiation of the operation and that is
+    // assignable to the goal type.  None has a wildcard, so instantiate(operation, goal) below does
+    // not call this method again.
+    List<ClassOrInterfaceType> goals = new ArrayList<>();
+    for (Type inputType : inputTypes) {
+      if (inputType instanceof ClassOrInterfaceType
+          && !inputType.hasWildcard()
+          && !inputType.isGeneric()
+          && inputType.runtimeClassIs(goalType.getRuntimeClass())
+          && goalType.isAssignableFrom(inputType)
+          && matchingSubstitution(outputType, (ClassOrInterfaceType) inputType) != null) {
+        goals.add((ClassOrInterfaceType) inputType);
+      }
+    }
+    while (!goals.isEmpty()) {
+      ClassOrInterfaceType goal = goals.remove(Randomness.nextRandomInt(goals.size()));
+      TypedClassOperation result = instantiate(operation, goal);
+      if (result != null) {
+        return result;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns the substitution that, applied to {@code pattern}, yields {@code instance}. For
+   * example, for {@code Box<T>} and {@code Box<MarkerImpl>}, returns the substitution that maps
+   * {@code T} to {@code MarkerImpl}, and for {@code Outer<E>.Inner} and {@code
+   * Outer<String>.Inner}, returns the substitution that maps {@code E} to {@code String}.
+   *
+   * @param pattern a class or interface type that can contain type variables, such as {@code
+   *     Box<T>}
+   * @param instance a type of the same class as {@code pattern}, such as {@code Box<MarkerImpl>}
    * @return the substitution {@code s} such that {@code pattern.substitute(s)} equals {@code
    *     instance}, or null if there is no such substitution
    */
   private static @Nullable Substitution matchingSubstitution(
-      ParameterizedType pattern, InstantiatedType instance) {
+      ClassOrInterfaceType pattern, ClassOrInterfaceType instance) {
     Substitution substitution;
-    if (pattern instanceof GenericClassType) {
+    if (!pattern.isGeneric()) {
+      substitution = Substitution.EMPTY;
+    } else if (pattern instanceof GenericClassType) {
       // A generic class type, such as Box<T>.
-      substitution = instance.getTypeSubstitution();
+      if (!(instance instanceof InstantiatedType)) {
+        return null;
+      }
+      substitution = ((InstantiatedType) instance).getTypeSubstitution();
     } else if (instance.isInstantiationOf(pattern)) {
       substitution = instance.getInstantiatingSubstitution(pattern);
     } else {
       return null;
     }
-    if (substitution == null || !pattern.substitute(substitution).equals(instance)) {
-      return null;
-    }
-    return substitution;
-  }
-
-  /**
-   * Returns the substitution that, applied to the given member class type, yields the given member
-   * class type, whose type arguments come from its enclosing types. For example, for {@code
-   * Outer<X>.Inner} and {@code Outer<String>.Inner}, returns the substitution that maps {@code X}
-   * to {@code String}.
-   *
-   * @param pattern a class type that can contain type variables, such as {@code Outer<X>.Inner}
-   * @param instance a member class that declares no type parameters, of a parameterized type, such
-   *     as {@code Outer<String>.Inner}, of the same class as {@code pattern}
-   * @return the substitution {@code s} such that {@code pattern.substitute(s)} equals {@code
-   *     instance}, or null if there is no such substitution
-   */
-  private static @Nullable Substitution matchingMemberSubstitution(
-      ClassOrInterfaceType pattern, NonParameterizedType instance) {
-    Substitution substitution = instance.getInstantiatingSubstitution(pattern);
     if (substitution == null || !pattern.substitute(substitution).equals(instance)) {
       return null;
     }
