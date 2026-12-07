@@ -657,23 +657,6 @@ class LazyParameterBound extends ParameterBound {
   /**
    * {@inheritDoc}
    *
-   * <p>A type variable in this bound that the substitution does not replace stands for an unknown
-   * type, as in {@link #isUpperBound(Type, Substitution)}. Converts this bound to the equivalent
-   * {@link ReferenceBound} and compares that with {@code bound}, as {@link
-   * #isUpperBound(ParameterBound, Substitution)} does. Returns false if this bound cannot be
-   * converted, as for a wildcard.
-   */
-  @Override
-  boolean isLowerBound(ParameterBound bound, Substitution substitution) {
-    // As in isUpperBound(ParameterBound, Substitution), do not apply the substitution to this bound
-    // before the comparison, which applies it again.
-    ReferenceBound converted = toReferenceBound();
-    return converted != null && converted.isLowerBound(bound, substitution);
-  }
-
-  /**
-   * {@inheritDoc}
-   *
    * <p>A type variable in this bound that the substitution does not instantiate stands for an
    * unknown type, as in {@link #isUpperBound(Type, Substitution)}. Returns true if {@code
    * lowerBound} is the null type, which is a lower bound of every reference type. Otherwise,
