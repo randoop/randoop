@@ -491,9 +491,9 @@ public class LazyParameterBoundTest {
     TypeVariable u = parameters.get(1);
     ParameterBound bound = u.getUpperTypeBound();
     assertTrue(bound.getClass() + " " + bound, bound instanceof LazyParameterBound);
-    // A substitution can map a type variable to a wildcard, as when a supertype is instantiated by
-    // a wildcard type argument.  The type argument of the bound is materialized as an array of the
-    // wildcard.
+    // A substitution can map a type variable to a wildcard, as when a wildcard type argument
+    // instantiates a supertype.  The substitution materializes the type argument of the bound as an
+    // array of the wildcard.
     WildcardType wildcard = new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true);
     ParameterBound substituted = bound.substitute(new Substitution(t, wildcard));
     assertTrue(String.valueOf(substituted), substituted instanceof ReferenceBound);
