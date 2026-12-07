@@ -25,10 +25,9 @@ class LazyParameterBound extends ParameterBound {
 
   /**
    * The type variables in this bound; null if not yet computed. Use {@link #getTypeParameterList()}
-   * instead of reading this field. Volatile so that a thread that reads a non-null value also sees
-   * the contents of the list, because a bound can be shared among threads.
+   * instead of reading this field.
    */
-  private volatile @Nullable List<TypeVariable> typeParameters = null;
+  private @Nullable List<TypeVariable> typeParameters = null;
 
   /**
    * Creates a {@code LazyParameterBound} from the given rawtype and type parameters.
@@ -152,44 +151,10 @@ class LazyParameterBound extends ParameterBound {
       return TypeArgument.forType(TypeVariable.forType(type).substitute(substitution));
     }
 
-    if (isNonGenericMemberClass(type)) {
-      // A non-generic member class of a generic class, as in Outer<String>.Inner, has no type
-      // arguments of its own, and GenericClassType.forClass rejects its raw type.  Convert it as
-      // isUpperBound and isLowerBound do, and as any argument type that it is compared with is
-      // converted:  ClassOrInterfaceType.forType preserves the owner type, such as Outer<String>,
-      // whose type arguments the substitution can change.
-      return TypeArgument.forType(ClassOrInterfaceType.forType(type).substitute(substitution));
-    }
-
     if (type instanceof ParameterizedType) {
-      ParameterizedType parameterizedType = (ParameterizedType) type;
-      java.lang.reflect.Type[] actualTypeArgs = parameterizedType.getActualTypeArguments();
-      List<TypeArgument> argumentList = new ArrayList<>(actualTypeArgs.length);
-      for (java.lang.reflect.Type parameter : actualTypeArgs) {
-        TypeArgument typeArgument = substitute(parameter, substitution);
-        if (typeArgument == null) {
-          return null;
-        }
-        argumentList.add(typeArgument);
-      }
-
-      GenericClassType classType =
-          GenericClassType.forClass((Class<?>) parameterizedType.getRawType());
-      InstantiatedType instantiatedType = new InstantiatedType(classType, argumentList);
-      // As in ParameterizedType.forType, keep the owner type as written, as in Owner<String> for
-      // Owner<String>.Member<V>, with the substitution applied.  Keep it even if it is the generic
-      // form of its class, as in Owner<T>.Member<V>:  its type variables are type parameters of
-      // this type, and the substitution can change their bounds.
-      java.lang.reflect.Type ownerType = getConvertedOwnerType(parameterizedType);
-      if (ownerType != null) {
-        TypeArgument ownerArgument = substitute(ownerType, substitution);
-        if (!(ownerArgument instanceof ReferenceArgument)) {
-          return null;
-        }
-        instantiatedType.enclosingType =
-            (ClassOrInterfaceType) ((ReferenceArgument) ownerArgument).getReferenceType();
-      }
-      return TypeArgument.forType(instantiatedType);
+      ClassOrInterfaceType classType =
+          substituteParameterized((ParameterizedType) type, substitution);
+      return classType == null ? null : TypeArgument.forType(classType);
     }
 
     if (type instanceof Class) {
@@ -224,6 +189,67 @@ class LazyParameterBound extends ParameterBound {
     }
 
     return null;
+  }
+
+  /**
+   * Returns the class or interface type that results from applying {@code substitution} to {@code
+   * type}. The result retains the owner type of a member class, which can supply type arguments, as
+   * in {@code Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}.
+   *
+   * <p>A type variable that {@code substitution} does not map to a type remains a type variable in
+   * the result.
+   *
+   * @param type a reflection parameterized type
+   * @param substitution a type substitution
+   * @return the type that results from applying {@code substitution} to {@code type}, or null under
+   *     the conditions that {@link #substitute(java.lang.reflect.Type, Substitution)} describes
+   */
+  private static @Nullable ClassOrInterfaceType substituteParameterized(
+      ParameterizedType type, Substitution substitution) {
+    Class<?> rawType = (Class<?>) type.getRawType();
+    // The enclosing type of the result, or null if the raw type is not a member class.
+    ClassOrInterfaceType ownerClassType = null;
+    // As in ParameterizedType.forType, keep the owner type as written, as in Owner<String> for
+    // Owner<String>.Member<V>, with the substitution applied.  Keep it even if it is the generic
+    // form of its class, as in Owner<T>.Member<V>:  its type variables are type parameters of this
+    // type, and the substitution can change their bounds.
+    java.lang.reflect.Type ownerType = getConvertedOwnerType(type);
+    if (ownerType instanceof ParameterizedType) {
+      ownerClassType = substituteParameterized((ParameterizedType) ownerType, substitution);
+      if (ownerClassType == null) {
+        return null;
+      }
+    } else if (ownerType instanceof Class<?>) {
+      // Match ParameterizedType.forType, which attaches a non-generic owner class, as in
+      // Plain.Inner<T>.
+      ownerClassType = ClassOrInterfaceType.forType(ownerType);
+    }
+
+    if (rawType.getTypeParameters().length == 0) {
+      if (ownerClassType == null) {
+        return ClassOrInterfaceType.forClass(rawType);
+      }
+      // Do not use NonParameterizedType.forClass, which returns a shared cached object.
+      NonParameterizedType result = new NonParameterizedType(rawType);
+      result.enclosingType = ownerClassType;
+      return result;
+    }
+
+    java.lang.reflect.Type[] actualTypeArgs = type.getActualTypeArguments();
+    List<TypeArgument> argumentList = new ArrayList<>(actualTypeArgs.length);
+    for (java.lang.reflect.Type parameter : actualTypeArgs) {
+      TypeArgument typeArgument = substitute(parameter, substitution);
+      if (typeArgument == null) {
+        return null;
+      }
+      argumentList.add(typeArgument);
+    }
+    GenericClassType classType = GenericClassType.forClass(rawType);
+    InstantiatedType result = new InstantiatedType(classType, argumentList);
+    if (ownerClassType != null) {
+      result.enclosingType = ownerClassType;
+    }
+    return result;
   }
 
   /**
@@ -436,12 +462,10 @@ class LazyParameterBound extends ParameterBound {
    * @return the type variables in this bound
    */
   private List<TypeVariable> getTypeParameterList() {
-    List<TypeVariable> result = typeParameters;
-    if (result == null) {
-      result = getTypeParameters(boundType);
-      typeParameters = result;
+    if (typeParameters == null) {
+      typeParameters = getTypeParameters(boundType);
     }
-    return result;
+    return typeParameters;
   }
 
   /**
@@ -456,12 +480,13 @@ class LazyParameterBound extends ParameterBound {
       variableList.add(TypeVariable.forType(type));
     } else if (type instanceof ParameterizedType) {
       ParameterizedType pt = (ParameterizedType) type;
-      for (java.lang.reflect.Type argType : pt.getActualTypeArguments()) {
-        variableList.addAll(getTypeParameters(argType));
-      }
+      // The type variables of the owner type come first, as in ClassOrInterfaceType.
       java.lang.reflect.Type ownerType = getConvertedOwnerType(pt);
       if (ownerType != null) {
         variableList.addAll(getTypeParameters(ownerType));
+      }
+      for (java.lang.reflect.Type argType : pt.getActualTypeArguments()) {
+        variableList.addAll(getTypeParameters(argType));
       }
     } else if (type instanceof GenericArrayType) {
       variableList.addAll(getTypeParameters(((GenericArrayType) type).getGenericComponentType()));
@@ -501,11 +526,6 @@ class LazyParameterBound extends ParameterBound {
    */
   @Override
   public boolean isLowerBound(Type argType, Substitution substitution) {
-    if (isNonGenericMemberClass(boundType) && getTypeParameterList().isEmpty()) {
-      // The bound has no type variable, so no substitution changes it.  Its enclosing type is the
-      // owner type, such as Outer<String>.
-      return ReferenceType.forType(boundType).isSubtypeOfOrEqualTo(argType);
-    }
     ParameterBound b = substituteWithUnknowns(substitution);
     return b != null && b.isLowerBound(argType, substitution);
   }
@@ -532,12 +552,6 @@ class LazyParameterBound extends ParameterBound {
    */
   @Override
   public boolean isUpperBound(Type argType, Substitution substitution) {
-    if (isNonGenericMemberClass(boundType) && getTypeParameterList().isEmpty()) {
-      // The bound has no type variable, so no substitution changes it.  Its enclosing type is the
-      // owner type, such as Outer<String>.  If the owner type has a type variable, as in
-      // Outer<K>.Inner, then the substitution is applied to it below.
-      return argType.isSubtypeOfOrEqualTo(ReferenceType.forType(boundType));
-    }
     ParameterBound b = substituteWithUnknowns(substitution);
     return b != null && b.isUpperBound(argType, substitution);
   }
@@ -554,14 +568,11 @@ class LazyParameterBound extends ParameterBound {
    * substitution that maps {@code X} to {@code String}, the bound of {@code U} in the result is
    * {@code String}.
    *
-   * <p>Returns null if the result is still this bound. That would happen if this bound were a
-   * non-generic member class of a generic class whose owner type has no type variable, as in {@code
-   * Outer<String>.Inner}, which {@link #substitute(Substitution)} leaves unchanged; but {@link
-   * ParameterBound#forType(Set, java.lang.reflect.Type)} creates an eager bound for such a type,
-   * and {@link #isLowerBound} and {@link #isUpperBound} compare such a bound without calling this
-   * method. Otherwise, the result is still this bound only for a kind of type that {@link
-   * #substitute(Substitution)} does not handle; then this method also fails an assertion. Comparing
-   * the unchanged bound would recurse forever.
+   * <p>Returns null if the result is still this bound, which happens only for a kind of type that
+   * {@link #substitute(Substitution)} does not handle; then this method also fails an assertion.
+   * Comparing the unchanged bound would recurse forever. (A non-generic member class of a generic
+   * class whose owner type has no type variable, as in {@code Outer<String>.Inner}, has an eager
+   * bound, not a lazy one.)
    *
    * @param substitution a type substitution
    * @return this bound with the substitution applied, or null
@@ -580,8 +591,7 @@ class LazyParameterBound extends ParameterBound {
     }
     ParameterBound b = this.substitute(completeSubstitution);
     if (b.equals(this)) {
-      assert isNonGenericMemberClass(boundType)
-          : "substitution " + completeSubstitution + " does not instantiate " + this;
+      assert false : "substitution " + completeSubstitution + " does not instantiate " + this;
       return null;
     }
     return b;
