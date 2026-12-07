@@ -215,7 +215,7 @@ public final class ReplacementFileReader {
    * @throws NoSuchMethodException if the method or constructor does not exist
    */
   @SuppressWarnings("PMD.AvoidInstanceofChecksInCatchClause") // one handler for several exceptions
-  private static MethodSignature resolveOriginal(String signatureString)
+  /*package*/ static MethodSignature resolveOriginal(String signatureString)
       throws ReplacementException,
           ClassNotFoundException,
           IllegalClassFormatException,

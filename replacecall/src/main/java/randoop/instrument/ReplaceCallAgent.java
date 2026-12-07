@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.lang.instrument.IllegalClassFormatException;
 import java.lang.instrument.Instrumentation;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -13,6 +14,7 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -37,6 +39,8 @@ import randoop.MethodReplacements;
  * documentation</a> for the file format.) Default replacements are given in an internal resource
  * file {@code "default-replacements.txt"}. User replacements are then loaded using the {@code
  * --replacement-file} command-line argument. A user replacement may override a default replacement.
+ * The {@code --disable-default-replacement} and {@code --disable-default-replacements-file}
+ * command-line arguments disable individual default replacements.
  *
  * <p>The classes of packages listed in the resource file {@code "default-load-exclusions.txt"} are
  * excluded from transformation.
@@ -82,6 +86,25 @@ public final class ReplaceCallAgent {
   public static @MonotonicNonNull Path dont_transform = null;
 
   /**
+   * Default replacements that should not be used. Each value is the signature of an original
+   * method, in the format used in replacement files, such as {@code java.lang.System.exit(int)}. If
+   * the signature contains whitespace, enclose it in quotes. This option may be given multiple
+   * times.
+   */
+  @SuppressWarnings("WeakerAccess")
+  @Option("method whose default replacement should not be used")
+  public static List<String> disable_default_replacement = new ArrayList<>();
+
+  /**
+   * File listing default replacements that should not be used. Each line is the signature of an
+   * original method, in the format used in replacement files, such as {@code
+   * java.lang.System.exit(int)}.
+   */
+  @SuppressWarnings("WeakerAccess")
+  @Option("file listing methods whose default replacements should not be used, one per line")
+  public static @MonotonicNonNull Path disable_default_replacements_file = null;
+
+  /**
    * Entry point of the replacecall Java agent. Initializes the {@link CallReplacementTransformer}
    * so that when classes are loaded they are transformed to replace calls to methods as specified
    * in the replacements file(s).
@@ -93,6 +116,9 @@ public final class ReplaceCallAgent {
   @SuppressWarnings("PMD.NonThreadSafeSingleton") // the JVM calls premain once, before main
   public static void premain(String agentArgs, Instrumentation instrumentation) throws IOException {
     try {
+      // The JVM calls premain once per -javaagent option, so this may not be the first call.
+      // Do not let a previous call's options affect this call.
+      resetOptions();
       if (agentArgs != null) { // If there are any arguments, parse them
         Options options = new Options(ReplaceCallAgent.class);
         String[] target_args = options.parse(true, tokenize(agentArgs));
@@ -168,6 +194,14 @@ public final class ReplaceCallAgent {
         }
       }
 
+      // Remove the default replacements that the user disabled.
+      Set<MethodSignature> unmatched =
+          removeDisabledReplacements(replacementMap, readDisabledSignatures());
+      if (!unmatched.isEmpty()) {
+        System.err.printf("Cannot disable nonexistent default replacement(s): %s%n", unmatched);
+        System.exit(1); // Exit on bad user input.
+      }
+
       // If the user has provided a replacement file, load user replacements and put them into the
       // map, possibly overriding default replacements that already appear in the map.
       if (replacement_file != null) {
@@ -214,6 +248,93 @@ public final class ReplaceCallAgent {
       e.printStackTrace();
       replaceCallExit(e.toString());
     }
+  }
+
+  /** Sets every option to its default value. */
+  @SuppressWarnings("nullness:monotonic") // restores the options' default values, which are null
+  private static void resetOptions() {
+    debug = false;
+    debug_directory = null;
+    verbose = false;
+    replacement_file = null;
+    dont_transform = null;
+    disable_default_replacement = new ArrayList<>();
+    disable_default_replacements_file = null;
+  }
+
+  /**
+   * Returns the signatures given by the {@code --disable-default-replacement} and {@code
+   * --disable-default-replacements-file} command-line options. Exits if a signature cannot be
+   * parsed or the file cannot be read.
+   *
+   * @return the signatures of the methods whose default replacements should not be used
+   */
+  private static Set<MethodSignature> readDisabledSignatures() {
+    Set<MethodSignature> result = new LinkedHashSet<>();
+    for (String signature : disable_default_replacement) {
+      addDisabledSignature(result, signature, "--disable-default-replacement");
+    }
+    if (disable_default_replacements_file != null) {
+      String filename = disable_default_replacements_file.toString();
+      try (Reader fileReader = Files.newBufferedReader(disable_default_replacements_file, UTF_8)) {
+        EntryFileReader.forEachEntry(
+            fileReader,
+            filename,
+            (String entry, int lineNumber) ->
+                addDisabledSignature(result, entry, filename + ":" + lineNumber));
+      } catch (IOException e) {
+        System.err.printf(
+            "Error reading disabled default replacements file %s:%n %s%n",
+            disable_default_replacements_file, e.getMessage());
+        System.exit(1); // Exit on bad user input.
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Parses a method signature and adds it to the given set. The signature is interpreted as an
+   * original method in a replacement file is, so a constructor may be written as {@code
+   * java.util.Random()} or as {@code java.util.Random.<init>()}. Exits if the text cannot be
+   * parsed, including if it is blank, or if it does not denote an existing method or constructor.
+   *
+   * @param signatures the set to which the parsed signature is added
+   * @param text the method signature, in the format used in replacement files
+   * @param source where the text came from, for error messages
+   */
+  private static void addDisabledSignature(
+      Set<MethodSignature> signatures, String text, String source) {
+    String trimmed = text.trim();
+    try {
+      signatures.add(ReplacementFileReader.resolveOriginal(trimmed));
+    } catch (ReplacementFileReader.ReplacementException
+        | ClassNotFoundException
+        | IllegalClassFormatException
+        | NoSuchMethodException e) {
+      Throwable cause = e.getCause();
+      String message = cause == null ? e.getMessage() : e.getMessage() + ": " + cause.getMessage();
+      System.err.printf(
+          "Bad disabled default replacement \"%s\" in %s: %s%n", trimmed, source, message);
+      System.exit(1); // Exit on bad user input.
+    }
+  }
+
+  /**
+   * Removes the replacements for the given methods from the replacement map.
+   *
+   * @param replacementMap the map from original methods to their replacements; is side-effected
+   * @param disabled the original methods whose replacements to remove
+   * @return the elements of {@code disabled} that are not keys of {@code replacementMap}
+   */
+  static Set<MethodSignature> removeDisabledReplacements(
+      Map<MethodSignature, MethodSignature> replacementMap, Set<MethodSignature> disabled) {
+    Set<MethodSignature> unmatched = new LinkedHashSet<>();
+    for (MethodSignature signature : disabled) {
+      if (replacementMap.remove(signature) == null) {
+        unmatched.add(signature);
+      }
+    }
+    return unmatched;
   }
 
   /**
@@ -305,23 +426,35 @@ public final class ReplaceCallAgent {
   }
 
   /**
-   * Creates an agent argument string that gives the current replacement file and exclusion file,
-   * using absolute file names. Thus, the argument string has the same effect regardless of the
-   * working directory.
+   * Creates an agent argument string that gives the current replacement file, exclusion file, and
+   * disabled default replacements, using absolute file names. Thus, the argument string has the
+   * same effect regardless of the working directory.
    *
    * <p>The argument string omits the debugging options {@code --debug}, {@code --debug-directory},
    * and {@code --verbose}.
    *
-   * @return an agent argument string that gives the current replacement file and exclusion file
+   * @return an agent argument string that gives the current replacement file, exclusion file, and
+   *     disabled default replacements
    */
   static String createAgentArgs() {
     // tokenize() splits the argument string at whitespace that is not quoted.
+    // Each file name is a separate token rather than following "=", because Options.parse() splits
+    // an option token at ",-", even within quotes, and an absolute path may contain ",-".
     StringJoiner result = new StringJoiner(" ");
     if (replacement_file != null) {
-      result.add("--replacement-file=" + quote(replacement_file.toAbsolutePath().toString()));
+      result.add("--replacement-file");
+      result.add(quote(replacement_file.toAbsolutePath().toString()));
     }
     if (dont_transform != null) {
-      result.add("--dont-transform=" + quote(dont_transform.toAbsolutePath().toString()));
+      result.add("--dont-transform");
+      result.add(quote(dont_transform.toAbsolutePath().toString()));
+    }
+    for (String signature : disable_default_replacement) {
+      result.add("--disable-default-replacement=" + quote(signature.trim()));
+    }
+    if (disable_default_replacements_file != null) {
+      result.add("--disable-default-replacements-file");
+      result.add(quote(disable_default_replacements_file.toAbsolutePath().toString()));
     }
     return result.toString();
   }
