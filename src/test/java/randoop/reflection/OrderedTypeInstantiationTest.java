@@ -1,6 +1,7 @@
 package randoop.reflection;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -694,6 +695,26 @@ public class OrderedTypeInstantiationTest {
     private static final long serialVersionUID = 20261206L;
 
     public TaggedOrderSet(TaggedOrder<String, E> order) {
+      super(order);
+    }
+  }
+
+  /** An ordering of all objects, tagged with {@code Thread}. */
+  public static class ObjectTaggedOrder implements TaggedOrder<Thread, Object> {
+    @Override
+    public int compare(Object o1, Object o2) {
+      return Integer.compare(System.identityHashCode(o1), System.identityHashCode(o2));
+    }
+  }
+
+  /**
+   * An ordered set of threads whose constructor takes a {@link TaggedOrder} that is tagged with the
+   * element type and that compares a supertype of it.
+   */
+  public static class ThreadTaggedOrderSet<E extends Thread> extends TreeSet<E> {
+    private static final long serialVersionUID = 20261206L;
+
+    public ThreadTaggedOrderSet(TaggedOrder<E, ? super E> order) {
       super(order);
     }
   }
@@ -1498,6 +1519,23 @@ public class OrderedTypeInstantiationTest {
             typesFor(String.class, ThreadTaggedOrder.class),
             0,
             ReferenceType.forClass(Thread.class)));
+  }
+
+  /**
+   * A type argument of an ordering formal parameter type other than the ordered one binds the
+   * ordered type parameter, if the ordered type argument of the input type can compare it. For the
+   * formal parameter type {@code TaggedOrder<E, ? super E>}, an input type {@code
+   * TaggedOrder<Thread,Object>} binds {@code E} to {@code Thread}, even though {@code Thread} is
+   * not an input type.
+   */
+  @Test
+  public void testComparatorSubinterfaceBindsOrderedTypeElsewhere() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(ThreadTaggedOrderSet.class.getConstructor(TaggedOrder.class));
+    Set<Type> inputTypes = typesFor(String.class, ObjectTaggedOrder.class);
+    assertFalse(inputTypes.contains(ReferenceType.forClass(Thread.class)));
+    assertTrue(
+        someInstantiationHas(constructor, inputTypes, 0, ReferenceType.forClass(Thread.class)));
   }
 
   /**

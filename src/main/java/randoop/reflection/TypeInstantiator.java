@@ -1321,7 +1321,9 @@ public class TypeInstantiator {
    *     its supertype of that generic class
    * @param searchIndex the index of the type argument of {@code formal} that it orders
    * @param typeParameter the type parameter to create an instantiation for
-   * @param orderedType the type to bind {@code typeParameter} to; one of the {@link
+   * @param orderedType the type to bind {@code typeParameter} to, unless another type argument of
+   *     {@code formal} binds it to a subtype of {@code orderedType} and the ordered type argument
+   *     of {@code formal} is a contravariant wildcard such as {@code ? super T}; one of the {@link
    *     #orderedTypeChoices}
    * @param classTypeParameters the type parameters of the class, which the result may bind
    * @return a substitution for {@code typeParameter} and possibly other type parameters, or null if
@@ -1352,7 +1354,20 @@ public class TypeInstantiator {
     }
     List<TypeArgument> inputArguments = inputType.getTypeArguments();
     List<TypeArgument> formalArguments = formal.getTypeArguments();
+    TypeArgument orderedFormalArgument = formalArguments.get(searchIndex);
+    boolean contravariant =
+        orderedFormalArgument instanceof WildcardArgument
+            && !((WildcardArgument) orderedFormalArgument).hasUpperBound();
+    // Visit the ordered type argument last, so that a binding of typeParameter by another type
+    // argument, as in TaggedOrder<T, ? super T>, is known when the ordered one is visited.
+    List<Integer> indices = new ArrayList<>(formalArguments.size());
     for (int i = 0; i < formalArguments.size(); i++) {
+      if (i != searchIndex) {
+        indices.add(i);
+      }
+    }
+    indices.add(searchIndex);
+    for (int i : indices) {
       ReferenceType argumentType;
       TypeVariable variable;
       if (i == searchIndex) {
@@ -1392,11 +1407,17 @@ public class TypeInstantiator {
       }
       ReferenceType previous = result.get(variable);
       if (previous != null) {
-        // The type variable occurs twice, as in SortedMap<T,T>.
-        if (!previous.equals(argumentType)) {
-          return null;
+        // The type variable occurs twice, as in SortedMap<T,T> or TaggedOrder<T, ? super T>.
+        if (previous.equals(argumentType)) {
+          continue;
         }
-        continue;
+        // A contravariant ordered type argument can compare a subtype of orderedType, so keep the
+        // binding by another type argument:  for TaggedOrder<T, ? super T> and an input type
+        // TaggedOrder<Thread,Object>, T is Thread.
+        if (i == searchIndex && contravariant && previous.isSubtypeOfOrEqualTo(argumentType)) {
+          continue;
+        }
+        return null;
       }
       result = result.extend(new Substitution(variable, argumentType));
     }
