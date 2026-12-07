@@ -160,11 +160,14 @@ public class ReplaceCallAgentTest {
     ReplaceCallAgent.disable_default_replacements_file = disabledFile;
     String args = ReplaceCallAgent.createAgentArgs();
     String[] expected = {
-      "--replacement-file=" + replacementFile.toAbsolutePath(),
-      "--dont-transform=" + dontTransformFile.toAbsolutePath(),
+      "--replacement-file",
+      replacementFile.toAbsolutePath().toString(),
+      "--dont-transform",
+      dontTransformFile.toAbsolutePath().toString(),
       "--disable-default-replacement=java.lang.System.exit(int)",
       "--disable-default-replacement=a.B.m(int, java.lang.String)",
-      "--disable-default-replacements-file=" + disabledFile.toAbsolutePath()
+      "--disable-default-replacements-file",
+      disabledFile.toAbsolutePath().toString()
     };
     assertArrayEquals(expected, ReplaceCallAgent.tokenize(args));
 
@@ -187,6 +190,13 @@ public class ReplaceCallAgentTest {
     // Options.parse() rejects a value that contains whitespace and both kinds of quote.
     // checkCreateAgentArgs() skips the test if the current directory contains whitespace.
     checkCreateAgentArgs(Paths.get("my'replacements\".txt"), Paths.get("don't\"transform\".txt"));
+  }
+
+  @Test
+  public void createAgentArgsCommaDashTest() throws ArgException {
+    // Options.parse() splits an option token at ",-", so a filename containing ",-" must not be
+    // attached to its option by "=".
+    checkCreateAgentArgs(Paths.get("my,-replacements.txt"), Paths.get("dont,-transform.txt"));
   }
 
   @Test

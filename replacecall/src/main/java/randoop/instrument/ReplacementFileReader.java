@@ -213,7 +213,7 @@ public final class ReplacementFileReader {
    * @throws IllegalClassFormatException if a class cannot be read
    * @throws NoSuchMethodException if the method or constructor does not exist
    */
-  private static MethodSignature resolveOriginal(String signatureString)
+  /*package*/ static MethodSignature resolveOriginal(String signatureString)
       throws ReplacementException,
           ClassNotFoundException,
           IllegalClassFormatException,

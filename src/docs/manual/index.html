@@ -1593,12 +1593,17 @@ options are described below):
 "-javaagent:${RANDOOP_PATH}/replacecall-4.3.4.jar=--dont-transform=dont-transform.txt --replacement-file='my replacements.txt'"
 </pre>
 <p>
-Within a double-quoted shell argument, escape the double quotes that enclose a
+Within a double-quoted shell argument, escape with a backslash each double
+quote that must reach the agent, such as the double quotes that enclose a
 filename containing a single quote:
 </p>
 <pre>
 "-javaagent:${RANDOOP_PATH}/replacecall-4.3.4.jar=--replacement-file=\"don't replace.txt\""
 </pre>
+<p>
+Likewise, within a double-quoted shell argument, give the filename
+<code>a'b"c.txt</code> as <code>'a'\"'\"'b\"c.txt'</code>.
+</p>
 
 
 <h3 id="replacecall-disable-default">Disabling default replacements</h3>
@@ -1611,6 +1616,7 @@ command-line option prevents all replacements in the classes of given packages.)
 The signature has the same format as a method signature in a
 <a href="#replacecall-replacement-definition">replacement file</a>;
 in particular, a constructor is written as
+<code>package-name.classname(argument-list)</code> or as
 <code>package-name.classname.&lt;init&gt;(argument-list)</code>.
 If the signature contains whitespace, enclose it in single quotes.
 You may give the option multiple times.
@@ -1633,9 +1639,15 @@ For example, the file might contain:
 <pre>
 // Use randomly-seeded Random objects.
 java.util.Random.&lt;init&gt;()
-// Show the real message dialogs.
+// Do not replace direct calls to this overload of showMessageDialog.
 javax.swing.JOptionPane.showMessageDialog(java.awt.Component, java.lang.Object)
 </pre>
+<p>
+Disabling the replacement for a method affects only calls to that method.
+Replacements still apply to calls within the original method.
+For example, the original two-argument <code>showMessageDialog</code> calls
+another overload, whose default replacement still suppresses the dialog.
+</p>
 
 <p>
 It is an error to disable a default replacement that does not exist.

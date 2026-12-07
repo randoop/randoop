@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.lang.instrument.IllegalClassFormatException;
 import java.lang.instrument.Instrumentation;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -114,6 +115,9 @@ public final class ReplaceCallAgent {
    */
   public static void premain(String agentArgs, Instrumentation instrumentation) throws IOException {
     try {
+      // The JVM calls premain once per -javaagent option, so this may not be the first call.
+      // Do not let a previous call's options affect this call.
+      resetOptions();
       if (agentArgs != null) { // If there are any arguments, parse them
         Options options = new Options(ReplaceCallAgent.class);
         String[] target_args = options.parse(true, tokenize(agentArgs));
@@ -245,6 +249,18 @@ public final class ReplaceCallAgent {
     }
   }
 
+  /** Sets every option to its default value. */
+  @SuppressWarnings("nullness:monotonic") // restores the options' default values, which are null
+  private static void resetOptions() {
+    debug = false;
+    debug_directory = null;
+    verbose = false;
+    replacement_file = null;
+    dont_transform = null;
+    disable_default_replacement = new ArrayList<>();
+    disable_default_replacements_file = null;
+  }
+
   /**
    * Returns the signatures given by the {@code --disable-default-replacement} and {@code
    * --disable-default-replacements-file} command-line options. Exits if a signature cannot be
@@ -276,8 +292,10 @@ public final class ReplaceCallAgent {
   }
 
   /**
-   * Parses a method signature and adds it to the given set. Exits if the text cannot be parsed,
-   * including if it is blank.
+   * Parses a method signature and adds it to the given set. The signature is interpreted as an
+   * original method in a replacement file is, so a constructor may be written as {@code
+   * java.util.Random()} or as {@code java.util.Random.<init>()}. Exits if the text cannot be parsed,
+   * including if it is blank, or if it does not denote an existing method or constructor.
    *
    * @param signatures the set to which the parsed signature is added
    * @param text the method signature, in the format used in replacement files
@@ -287,10 +305,15 @@ public final class ReplaceCallAgent {
       Set<MethodSignature> signatures, String text, String source) {
     String trimmed = text.trim();
     try {
-      signatures.add(MethodSignature.of(trimmed));
-    } catch (IllegalArgumentException e) {
+      signatures.add(ReplacementFileReader.resolveOriginal(trimmed));
+    } catch (ReplacementFileReader.ReplacementException
+        | ClassNotFoundException
+        | IllegalClassFormatException
+        | NoSuchMethodException e) {
+      Throwable cause = e.getCause();
+      String message = cause == null ? e.getMessage() : e.getMessage() + ": " + cause.getMessage();
       System.err.printf(
-          "Bad disabled default replacement \"%s\" in %s: %s%n", trimmed, source, e.getMessage());
+          "Bad disabled default replacement \"%s\" in %s: %s%n", trimmed, source, message);
       System.exit(1); // Exit on bad user input.
     }
   }
@@ -414,20 +437,23 @@ public final class ReplaceCallAgent {
    */
   static String createAgentArgs() {
     // tokenize() splits the argument string at whitespace that is not quoted.
+    // Each file name is a separate token rather than following "=", because Options.parse() splits
+    // an option token at ",-", even within quotes, and an absolute path may contain ",-".
     StringJoiner result = new StringJoiner(" ");
     if (replacement_file != null) {
-      result.add("--replacement-file=" + quote(replacement_file.toAbsolutePath().toString()));
+      result.add("--replacement-file");
+      result.add(quote(replacement_file.toAbsolutePath().toString()));
     }
     if (dont_transform != null) {
-      result.add("--dont-transform=" + quote(dont_transform.toAbsolutePath().toString()));
+      result.add("--dont-transform");
+      result.add(quote(dont_transform.toAbsolutePath().toString()));
     }
     for (String signature : disable_default_replacement) {
       result.add("--disable-default-replacement=" + quote(signature.trim()));
     }
     if (disable_default_replacements_file != null) {
-      result.add(
-          "--disable-default-replacements-file="
-              + quote(disable_default_replacements_file.toAbsolutePath().toString()));
+      result.add("--disable-default-replacements-file");
+      result.add(quote(disable_default_replacements_file.toAbsolutePath().toString()));
     }
     return result.toString();
   }
