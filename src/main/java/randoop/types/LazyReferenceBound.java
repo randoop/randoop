@@ -224,8 +224,7 @@ class LazyReferenceBound extends ReferenceBound {
     // `ArrayList<String>`.  So, a class or interface type is a lower bound of a generic form only
     // if its supertype of the generic form's class is the generic form itself, as `List<E>` is of
     // `ArrayList<E>`.  A class that has no type variables, such as `Object`, is also its own
-    // generic
-    // form, but ordinary subtyping holds for it, as for raw `List` and `Object`.
+    // generic form, but ordinary subtyping holds for it, as for raw `List` and `Object`.
     boolean boundIsGenericForm =
         boundType instanceof ClassOrInterfaceType
             && ((ClassOrInterfaceType) boundType).isGenericForm()

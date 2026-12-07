@@ -159,18 +159,20 @@ public abstract class ReferenceBound extends ParameterBound {
    * applied the substitution, as {@link LazyParameterBound} does, calls this method so that the
    * substitution is not applied twice.
    *
-   * @param lowerBound the possible lower bound
-   * @param substitution the type substitution to apply to {@code lowerBound}
+   * @param lowerBound a possible lower bound
+   * @param substitution a type substitution to apply to {@code lowerBound}
    * @param substitutedType the type of this bound, with {@code substitution} already applied
    * @return true if {@code lowerBound} is a lower bound on {@code substitutedType}
    */
   /*package*/ boolean hasLowerBound(
       ParameterBound lowerBound, Substitution substitution, ReferenceType substitutedType) {
-    // A lazy bound that cannot be converted, such as a wildcard, is not one that
-    // substituteWithUnknowns handles, as in isUpperBound(ParameterBound, Substitution).
-    if (lowerBound instanceof LazyParameterBound
-        && ((LazyParameterBound) lowerBound).toReferenceBound() == null) {
-      return false;
+    if (lowerBound instanceof LazyParameterBound) {
+      // Compare the equivalent reference bound, which applies the substitution once.
+      // LazyParameterBound.isLowerBound(Type, Substitution) would apply it twice:  once to
+      // materialize the bound, and again in the comparison.  A bound that cannot be converted, such
+      // as a wildcard, is not a lower bound.
+      ReferenceBound converted = ((LazyParameterBound) lowerBound).toReferenceBound();
+      return converted != null && converted.isLowerBound(substitutedType, substitution);
     }
     return lowerBound.isLowerBound(substitutedType, substitution);
   }

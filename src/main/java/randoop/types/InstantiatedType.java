@@ -322,11 +322,7 @@ public class InstantiatedType extends ParameterizedType {
     if (hasWildcardArgument()) {
       return null;
     }
-    // As in getSupertypeSubstitution, pair the type parameters that the class of this type declares
-    // with the type arguments of this type.
-    Substitution substitution =
-        new Substitution(genericType.directTypeParameters(), getReferenceArguments());
-    return extendWithEnclosingTypes(substitution, isMemberClass() ? enclosingType : null);
+    return getSupertypeSubstitution();
   }
 
   @Override
