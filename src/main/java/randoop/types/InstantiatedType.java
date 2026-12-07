@@ -191,14 +191,16 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public List<ClassOrInterfaceType> getInterfaces() {
-    return genericType.getInterfaces(getSupertypeSubstitution());
+    return genericType.getInterfaces(getTypeArgumentSubstitution());
   }
 
   /**
-   * Returns the substitution to apply to the declared supertypes of the generic class of this type.
-   * It maps the type parameters declared by the class of this type to the type arguments of this
-   * type, and, for a member class, the type parameters declared by each parameterized enclosing
-   * class to the type arguments of the corresponding enclosing type. For example, for {@code
+   * Returns the substitution from type parameters to the type arguments of this type and of its
+   * enclosing types. {@link #getSuperclass()} and {@link #getInterfaces()} apply it to the declared
+   * supertypes of the generic class of this type, and {@link #getTypeSubstitution()} returns it. It
+   * maps the type parameters declared by the class of this type to the type arguments of this type,
+   * and, for a member class, the type parameters declared by each parameterized enclosing class to
+   * the type arguments of the corresponding enclosing type. For example, for {@code
    * Outer<String>.Middle<Integer>}, it maps the type parameter of {@code Middle} to {@code Integer}
    * and the type parameter of {@code Outer} to {@code String}.
    *
@@ -207,14 +209,15 @@ public class InstantiatedType extends ParameterizedType {
    * parameters of the enclosing classes, whose type arguments {@link #argumentList} does not
    * include.
    *
-   * <p>A type parameter of this class or of an enclosing class can be mapped to a wildcard, as for
-   * {@code Outer<?>.Inner<String>}. {@link GenericClassType#substituteIntoSupertype} applies such a
-   * substitution to a declared supertype by projecting it upward, as in {@link
-   * NonParameterizedType}.
+   * <p>The substitution can map a type parameter of this class or of an enclosing class to a
+   * wildcard, as for {@code Outer<?>.Inner<String>}. {@link
+   * GenericClassType#substituteIntoSupertype} applies such a substitution to a declared supertype
+   * by projecting it upward, as in {@link NonParameterizedType}.
    *
-   * @return the substitution to apply to the declared supertypes of the generic class of this type
+   * @return the substitution from the type parameters of the class of this type and of its
+   *     enclosing classes to the type arguments of this type and of its enclosing types
    */
-  private Substitution getSupertypeSubstitution() {
+  private Substitution getTypeArgumentSubstitution() {
     Substitution substitution =
         new Substitution(genericType.directTypeParameters(), getReferenceArguments());
     if (!isMemberClass()) {
@@ -224,9 +227,11 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
-   * Returns {@code substitution} extended to map the type parameters declared by each parameterized
-   * class among {@code enclosing} and its enclosing types to the type arguments of that type. Does
-   * not side-effect {@code substitution}.
+   * Returns {@code substitution} extended to map the type parameters declared by the class of each
+   * {@link InstantiatedType} among {@code enclosing} and its enclosing types to the type arguments
+   * of that type. An enclosing type that is a {@link GenericClassType} needs no entry, because it
+   * is the generic form of its class, whose type parameters stand for themselves. Does not
+   * side-effect {@code substitution}.
    *
    * @param substitution a substitution
    * @param enclosing the enclosing type of a member class, or null
@@ -306,7 +311,7 @@ public class InstantiatedType extends ParameterizedType {
    */
   @Override
   public ClassOrInterfaceType getSuperclass() {
-    return this.getGenericClassType().getSuperclass(getSupertypeSubstitution());
+    return this.getGenericClassType().getSuperclass(getTypeArgumentSubstitution());
   }
 
   /**
@@ -346,7 +351,7 @@ public class InstantiatedType extends ParameterizedType {
     if (hasWildcardArgument()) {
       return null;
     }
-    return getSupertypeSubstitution();
+    return getTypeArgumentSubstitution();
   }
 
   @Override
