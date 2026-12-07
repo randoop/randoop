@@ -736,6 +736,12 @@ public class ClassOrInterfaceTypeTest {
 
     abstract Outer<String> stringOuter();
 
+    abstract Outer<Integer>.Inner integerInner();
+
+    abstract Outer<? extends Number>.Inner numberWildcardInner();
+
+    abstract Outer<String>.Inner stringInner();
+
     abstract Outer<String>.GenericInner<String> genericInner();
 
     abstract Outer<? extends Number>.ArrayHolderInner wildcardArrayHolderInner();
@@ -2659,6 +2665,26 @@ public class ClassOrInterfaceTypeTest {
     assertFalse(listType.instantiate(stringInner).hasWildcard());
     assertTrue(ArrayType.ofComponentType(wildcardInner).hasWildcard());
     assertFalse(ArrayType.ofComponentType(stringInner).hasWildcard());
+  }
+
+  /**
+   * Tests that a member class with no type parameters of its own is a subtype of the same member
+   * class of an enclosing type whose type arguments contain those of its enclosing type.
+   */
+  @Test
+  public void memberOfContainingEnclosingTypeSubtypeTest() throws NoSuchMethodException {
+    ClassOrInterfaceType integerInner = wildcardHolderReturnType("integerInner");
+    ClassOrInterfaceType numberWildcardInner = wildcardHolderReturnType("numberWildcardInner");
+    ClassOrInterfaceType stringInner = wildcardHolderReturnType("stringInner");
+
+    // Outer<Integer>.Inner is a subtype of Outer<? extends Number>.Inner.
+    assertTrue(integerInner.isSubtypeOfOrEqualTo(numberWildcardInner));
+    // Outer<String>.Inner is not, and the fixed owners Integer and String are unrelated.
+    assertFalse(stringInner.isSubtypeOfOrEqualTo(numberWildcardInner));
+    assertFalse(integerInner.isSubtypeOfOrEqualTo(stringInner));
+    assertFalse(stringInner.isSubtypeOfOrEqualTo(integerInner));
+    // Outer<? extends Number>.Inner is not a subtype of Outer<Integer>.Inner.
+    assertFalse(numberWildcardInner.isSubtypeOfOrEqualTo(integerInner));
   }
 
   /**
