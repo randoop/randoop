@@ -129,11 +129,13 @@ public abstract class ReferenceBound extends ParameterBound {
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
-    // A lazy bound that cannot be converted, such as a wildcard, is not one that
-    // substituteWithUnknowns handles.
-    if (lowerBound instanceof LazyParameterBound
-        && ((LazyParameterBound) lowerBound).toReferenceBound() == null) {
-      return false;
+    if (lowerBound instanceof LazyParameterBound) {
+      // Compare the equivalent reference bound, which applies the substitution once.
+      // LazyParameterBound.isLowerBound(Type, Substitution) would apply it twice:  once to
+      // materialize the bound, and again in the comparison.  A bound that cannot be converted, such
+      // as a wildcard, is not a lower bound.
+      ReferenceBound converted = ((LazyParameterBound) lowerBound).toReferenceBound();
+      return converted != null && hasLowerBound(converted, substitution);
     }
     if (boundType.isGeneric() && !(boundType instanceof CaptureTypeVariable)) {
       if (lowerBound.isNullType(substitution)) {
