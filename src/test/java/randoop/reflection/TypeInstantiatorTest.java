@@ -450,6 +450,37 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * A method whose parameter type has a wildcard and no type variable.
+   *
+   * @param comparator a comparator
+   */
+  public static void useSuperStringComparator(Comparator<? super String> comparator) {}
+
+  /**
+   * Tests that an input type with a wildcard matches a parameter type with the same wildcard, in a
+   * method with no type parameters. After capture conversion, the parameter type of {@code
+   * useSuperStringComparator(Comparator<? super String>)} is {@code Comparator<CaptureN>}.
+   */
+  @Test
+  public void testWildcardInputTypeMatchesNonGenericWildcardParameterType()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    ClassOrInterfaceType superStringComparatorType = fieldType("superStringComparator");
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(superStringComparatorType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation method =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getMethod("useSuperStringComparator", Comparator.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(method);
+      assertNotNull("no instantiation of " + method, operation);
+      assertEquals(superStringComparatorType, operation.getInputTypes().get(0));
+    }
+  }
+
+  /**
    * Tests that an input type with a wildcard instantiates a type variable in the bound of a
    * wildcard in a parameter type. The input type {@code Comparator<? super String>} instantiates
    * {@code <T> void sort(T[], Comparator<? super T>)} as {@code sort(String[], Comparator<? super

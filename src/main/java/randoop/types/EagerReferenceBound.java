@@ -120,6 +120,9 @@ class EagerReferenceBound extends ReferenceBound {
     if (thisBoundType.isVariable()) {
       return thisBoundType.isSubtypeOfOrEqualTo(argType);
     }
+    // Not `argType.isParameterized()`:  a member class with no type parameters of its own, such as
+    // Outer<String>.Inner, is parameterized but is not an InstantiatedType.  The subtype check
+    // below handles it.
     if (argType instanceof InstantiatedType) {
       if (!(thisBoundType instanceof ClassOrInterfaceType)) {
         return false;
@@ -186,6 +189,9 @@ class EagerReferenceBound extends ReferenceBound {
       // of `thisBoundAsVariable`, which `thisBoundAsVariable` can be.
       return thisBoundAsVariable.getUpperTypeBound().isUpperBound(argType, subst);
     }
+    // Not `thisBoundType.isParameterized()`:  a member class with no type parameters of its own,
+    // such as Outer<String>.Inner, is parameterized but is not an InstantiatedType.  The subtype
+    // check below handles it.
     if (thisBoundType instanceof InstantiatedType) {
       if (!(argType instanceof ClassOrInterfaceType)) {
         return false;
