@@ -177,75 +177,10 @@ class LazyParameterBound extends ParameterBound {
       return TypeArgument.forType(TypeVariable.forType(type).substitute(substitution));
     }
 
-    if (isNonGenericMemberClass(type)) {
-      // A member class that declares no type parameters, as in Outer<T>.Inner, gets its type
-      // arguments from its owner type, which GenericClassType.forClass would not accept.
-      return substituteNonGenericMemberClass((ParameterizedType) type, substitution);
-    }
-
     if (type instanceof ParameterizedType) {
-      ParameterizedType parameterizedType = (ParameterizedType) type;
-      java.lang.reflect.Type[] actualTypeArgs = parameterizedType.getActualTypeArguments();
-      List<TypeArgument> argumentList = new ArrayList<>(actualTypeArgs.length);
-      for (java.lang.reflect.Type parameter : actualTypeArgs) {
-        TypeArgument typeArgument = substitute(parameter, substitution);
-        if (typeArgument == null) {
-          return null;
-        }
-        argumentList.add(typeArgument);
-      }
-
-      GenericClassType classType =
-          GenericClassType.forClass((Class<?>) parameterizedType.getRawType());
-      InstantiatedType instantiatedType = new InstantiatedType(classType, argumentList);
-      // For a member class such as Outer<String>.Middle<Integer>, keep the owner type, as
-      // ParameterizedType.forType does.
-      ParameterizedType preservedOwner =
-          ClassOrInterfaceType.getPreservedOwnerType(parameterizedType);
-      // An owner in declaration form, such as Outer<A> where A is the type parameter of Outer, is
-      // not preserved by ParameterizedType.forType.  But the substitution can change it, as when it
-      // maps A to String or changes the bounds of A, and then the substituted owner must be kept.
-      java.lang.reflect.Type reflectiveOwner = parameterizedType.getOwnerType();
-      boolean isDeclarationFormOwner =
-          preservedOwner == null
-              && reflectiveOwner instanceof ParameterizedType
-              && !java.lang.reflect.Modifier.isStatic(
-                  ((Class<?>) parameterizedType.getRawType()).getModifiers());
-      ParameterizedType owner =
-          isDeclarationFormOwner ? (ParameterizedType) reflectiveOwner : preservedOwner;
-      if (owner != null) {
-        TypeArgument ownerArgument = substitute(owner, substitution);
-        if (!(ownerArgument instanceof ReferenceArgument)) {
-          return null;
-        }
-        ReferenceType ownerType = ((ReferenceArgument) ownerArgument).getReferenceType();
-        if (!(ownerType instanceof ClassOrInterfaceType)) {
-          return null;
-        }
-        // Compare the enclosing types of the owner too, which InstantiatedType.equals ignores:  for
-        // Outer<A>.Middle<B>.Leaf<C>, substituting String for A changes only the enclosing type of
-        // Middle<B>.
-        if (isDeclarationFormOwner
-            && TypeVariable.areIdentical(ownerType, ClassOrInterfaceType.forType(owner))) {
-          // The substitution leaves a declaration-form owner unchanged.  Represent it as
-          // ParameterizedType.forType does, by the declaration of the enclosing class.  The
-          // comparison is sensitive to the bounds of type variables:  the substitution can map a
-          // type parameter of the owner to a copy with other bounds, which is equal to it but must
-          // be kept.
-          instantiatedType.enclosingType =
-              ClassOrInterfaceType.forClass((Class<?>) owner.getRawType());
-        } else {
-          instantiatedType.enclosingType = (ClassOrInterfaceType) ownerType;
-        }
-      } else if (reflectiveOwner instanceof Class<?>
-          && !java.lang.reflect.Modifier.isStatic(
-              ((Class<?>) parameterizedType.getRawType()).getModifiers())) {
-        // For a member class of a non-generic class, such as Plain.Inner<T>, the owner type is a
-        // Class.  Use it as the enclosing type, as ParameterizedType.forType does, so that the
-        // result is a member class, like the conversion of the same type from reflection.
-        instantiatedType.enclosingType = ClassOrInterfaceType.forClass((Class<?>) reflectiveOwner);
-      }
-      return TypeArgument.forType(instantiatedType);
+      ClassOrInterfaceType classType =
+          substituteParameterized((ParameterizedType) type, substitution);
+      return classType == null ? null : TypeArgument.forType(classType);
     }
 
     if (type instanceof Class) {
@@ -289,54 +224,91 @@ class LazyParameterBound extends ParameterBound {
   }
 
   /**
-   * Applies a substitution to a non-generic member class of a generic class, as in {@code
-   * Outer<T>.Inner}, by applying it to the owner type, which supplies the type arguments.
+   * Returns the class or interface type that results from applying {@code substitution} to {@code
+   * type}. The result retains the owner type of a member class, which can supply type arguments, as
+   * in {@code Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}.
    *
-   * @param type a reflection type that is a non-generic member class of a generic class; see {@link
-   *     ParameterBound#isNonGenericMemberClass}
-   * @param substitution the type substitution
-   * @return the type argument that results from applying {@code substitution} to {@code type}, or
-   *     null if {@link #substitute(java.lang.reflect.Type, Substitution)} cannot convert the owner
-   *     type to a class or interface type
+   * <p>A type variable that {@code substitution} does not map to a type remains a type variable in
+   * the result.
+   *
+   * @param type a reflection parameterized type
+   * @param substitution a type substitution
+   * @return the type that results from applying {@code substitution} to {@code type}, or null under
+   *     the conditions that {@link #substitute(java.lang.reflect.Type, Substitution)} describes
    */
-  private static @Nullable TypeArgument substituteNonGenericMemberClass(
+  private static @Nullable ClassOrInterfaceType substituteParameterized(
       ParameterizedType type, Substitution substitution) {
-    // Unlike ClassOrInterfaceType.getPreservedOwnerType, this returns an owner type in declaration
-    // form too, such as Outer<A> for Outer's own A, so that the substitution applies to it.
-    ParameterizedType owner = getParameterizedMemberOwnerType(type);
-    if (owner == null) {
-      // The owner type has no type arguments, so the type mentions no type variable.
-      return TypeArgument.forType(ClassOrInterfaceType.forType(type));
+    Class<?> rawType = (Class<?>) type.getRawType();
+    // The enclosing type of the result, or null if the raw type is not a member class.
+    ClassOrInterfaceType ownerClassType = null;
+    // As ClassOrInterfaceType.forType does, preserve the owner type of a member class, as in
+    // `Outer<String>.Middle<Integer>` or `Outer<String>.Inner`, with the substitution applied.  An
+    // owner type in declaration form, as in `Outer<X>.Middle<Integer>`, is preserved too if the
+    // substitution changes it:  its type variables are type parameters of this type, and the
+    // substitution may instantiate them or change their bounds.  The owner type is converted here,
+    // rather than by ClassOrInterfaceType.forType, so that type variables in it are treated as in
+    // type arguments:  for `Outer<Y, X>.Inner` and `class Outer<Y, X extends Y>`, the substitution
+    // changes the bound of `X` if it maps `Y` to `Number`, even if it maps `X` to itself.
+    // GenericClassType.substitute would not apply the substitution to those bounds.  An owner type
+    // that is a class, as in `NonGenericOuter.Inner<String>`, is preserved too, as
+    // ParameterizedType.forType does.
+    java.lang.reflect.Type ownerType = getConvertedOwnerType(type);
+    if (ownerType instanceof ParameterizedType) {
+      ParameterizedType owner = (ParameterizedType) ownerType;
+      // Substituting into the owner type also substitutes into the bounds of the type variables in
+      // it that the substitution does not map, as for B in Outer<A, B extends List<A>>.
+      ownerClassType = substituteParameterized(owner, substitution);
+      if (ownerClassType == null) {
+        return null;
+      }
+      if (ClassOrInterfaceType.isDeclarationForm(owner)
+          && TypeVariable.areIdentical(ownerClassType, ClassOrInterfaceType.forType(owner))) {
+        // The substitution leaves a declaration-form owner, such as Outer<A> where A is the type
+        // parameter of Outer, unchanged.  Represent it by the declaration of the enclosing class,
+        // as ClassOrInterfaceType.forType and ParameterizedType.forType do for the same type, so
+        // that the two representations of the type are identical.  The comparison is sensitive to
+        // the bounds of type variables:  the substitution can map a type parameter of the owner to
+        // a copy with other bounds, which is equal to it but must be kept.  It compares the
+        // enclosing types of the owner too, which InstantiatedType.equals ignores:  for
+        // Outer<A>.Middle<B>.Leaf<C>, substituting String for A changes only the enclosing type of
+        // Middle<B>.
+        if (rawType.getTypeParameters().length == 0) {
+          return ClassOrInterfaceType.forType(type);
+        }
+        ownerClassType = ClassOrInterfaceType.forClass((Class<?>) owner.getRawType());
+      }
+    } else if (ownerType instanceof Class<?>) {
+      // Match ParameterizedType.forType, which uses the declaration of a non-generic owner class,
+      // as in Plain.Inner<T>.
+      ownerClassType = ClassOrInterfaceType.forClass((Class<?>) ownerType);
     }
-    // ClassOrInterfaceType.forType preserves the owner type, such as `Outer<String>`, whose type
-    // arguments the substitution can change.  The owner type is converted here, rather than by
-    // ClassOrInterfaceType.forType, so that type variables in it are treated as in type arguments.
-    // An owner in declaration form, such as Outer<K, T> where K and T are the type parameters of
-    // Outer, is converted reflectively too, as for a generic member class.  The reflective
-    // conversion applies the substitution to the bounds of a type variable that it does not map, or
-    // that it maps to itself, so that for Outer<K, T extends Comparable<K>> and K := String, T has
-    // the bound Comparable<String>.  GenericClassType.substitute would keep the original T.
-    TypeArgument ownerArgument = substitute(owner, substitution);
-    if (!(ownerArgument instanceof ReferenceArgument)) {
-      return null;
+
+    if (rawType.getTypeParameters().length == 0) {
+      if (!(ownerType instanceof ParameterizedType)) {
+        // The owner type has no type arguments, so the type mentions no type variable.
+        return ClassOrInterfaceType.forType(type);
+      }
+      // Do not use NonParameterizedType.forClass, which returns a shared cached object.
+      NonParameterizedType result = new NonParameterizedType(rawType);
+      result.enclosingType = ownerClassType;
+      return result;
     }
-    ReferenceType ownerType = ((ReferenceArgument) ownerArgument).getReferenceType();
-    if (!(ownerType instanceof ClassOrInterfaceType)) {
-      return null;
+
+    java.lang.reflect.Type[] actualTypeArgs = type.getActualTypeArguments();
+    List<TypeArgument> argumentList = new ArrayList<>(actualTypeArgs.length);
+    for (java.lang.reflect.Type parameter : actualTypeArgs) {
+      TypeArgument typeArgument = substitute(parameter, substitution);
+      if (typeArgument == null) {
+        return null;
+      }
+      argumentList.add(typeArgument);
     }
-    if (ClassOrInterfaceType.isDeclarationForm(owner)
-        && TypeVariable.areIdentical(ownerType, ClassOrInterfaceType.forType(owner))) {
-      // The substitution leaves a declaration-form owner, such as Outer<A>, unchanged.  Keep the
-      // declaration, as ClassOrInterfaceType.forType does for the same type, so that the two
-      // representations of the type are identical.  The comparison is sensitive to the bounds of
-      // type variables:  the substitution can map a type variable to a copy with other bounds,
-      // which must be kept.
-      return TypeArgument.forType(ClassOrInterfaceType.forType(type));
+    GenericClassType classType = GenericClassType.forClass(rawType);
+    InstantiatedType result = new InstantiatedType(classType, argumentList);
+    if (ownerClassType != null) {
+      result.enclosingType = ownerClassType;
     }
-    // Do not use NonParameterizedType.forClass, which returns a shared cached object.
-    NonParameterizedType result = new NonParameterizedType((Class<?>) type.getRawType());
-    result.enclosingType = (ClassOrInterfaceType) ownerType;
-    return TypeArgument.forType(result);
+    return result;
   }
 
   /**
@@ -582,14 +554,15 @@ class LazyParameterBound extends ParameterBound {
       }
     } else if (type instanceof ParameterizedType) {
       ParameterizedType pt = (ParameterizedType) type;
-      for (java.lang.reflect.Type argType : pt.getActualTypeArguments()) {
-        variableList.addAll(getTypeParameters(argType));
-      }
       // The owner type of a member class, as in Outer<T>.Middle<Integer>, can contain type
-      // variables too.
+      // variables too.  The type variables of the owner type come first, as in
+      // ClassOrInterfaceType.
       ParameterizedType ownerType = getParameterizedMemberOwnerType(pt);
       if (ownerType != null) {
         variableList.addAll(getTypeParameters(ownerType));
+      }
+      for (java.lang.reflect.Type argType : pt.getActualTypeArguments()) {
+        variableList.addAll(getTypeParameters(argType));
       }
     } else if (type instanceof GenericArrayType) {
       variableList.addAll(getTypeParameters(((GenericArrayType) type).getGenericComponentType()));

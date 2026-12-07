@@ -453,7 +453,8 @@ public class TypeInstantiator {
     if (!pattern.isGeneric()) {
       substitution = Substitution.EMPTY;
     } else if (pattern instanceof GenericClassType) {
-      // A generic class type, such as Box<T>.
+      // A generic class type, such as Box<T> or Outer<T>.Holder<U>.  The substitution binds the
+      // type parameters of the enclosing classes, such as T, as well.
       if (!(instance instanceof InstantiatedType)) {
         return null;
       }
@@ -707,7 +708,7 @@ public class TypeInstantiator {
    * Returns the class or interface input types that instantiate the given type, each with its
    * instantiating substitution.
    *
-   * @param patternType a type
+   * @param patternType a generic type
    * @return a map from each class or interface input type that is an instantiation of {@code
    *     patternType} and has an instantiating substitution for it, to that substitution
    */
@@ -721,8 +722,10 @@ public class TypeInstantiator {
       if (inputType.isClassOrInterfaceType()
           && !inputType.isRawtype()
           && ((ReferenceType) inputType).isInstantiationOf(patternType)) {
-        // isInstantiationOf checks each type argument separately, so it accepts
-        // Map<String, Integer> for Map<X, X>, which has no instantiating substitution.
+        // isInstantiationOf matches the enclosing type and each type argument separately, so it
+        // accepts Map<String, Integer> for Map<X, X>, and Outer<String>.Holder<Integer> for
+        // Outer<T>.Holder<T>, which would bind a type variable to two types.  Such an input type
+        // has no instantiating substitution, so exclude it.
         Substitution substitution =
             ((ReferenceType) inputType).getInstantiatingSubstitution(patternType);
         if (substitution != null) {
@@ -1005,6 +1008,12 @@ public class TypeInstantiator {
             // selectSubstitution rejected every match, as above, another attempt would reject them
             // all again, so that case does not set choseAmongSeveral.
             choseAmongSeveral |= matches.size() > 1;
+            // selectSubstitution matched the selected type against origParamType with
+            // `substitution` applied, so the result is consistent with the type variables that
+            // earlier parameters instantiated, as for an enclosing type:  for parameters List<U>
+            // and Outer<U>.Inner, once U is String, it does not select Outer<Integer>.Inner.  For
+            // an input type with a wildcard, it uses the match that wildcardInputTypesMatching
+            // supplied.
             substitution = extended;
           } else {
             ReferenceType deferredParamType = (ReferenceType) paramType;
