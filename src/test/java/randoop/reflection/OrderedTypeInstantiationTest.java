@@ -1417,9 +1417,7 @@ public class OrderedTypeInstantiationTest {
     Set<Type> inputTypes = typesFor(String.class);
     inputTypes.add(
         ClassOrInterfaceType.forType(
-            OrderedTypeInstantiationTest.class
-                .getField("superThreadComparator")
-                .getGenericType()));
+            OrderedTypeInstantiationTest.class.getField("superThreadComparator").getGenericType()));
     TypedClassOperation constructor =
         TypedOperation.forConstructor(TreeMap.class.getConstructor(java.util.Comparator.class));
     assertTrue(
