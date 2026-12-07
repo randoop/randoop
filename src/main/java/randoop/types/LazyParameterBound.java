@@ -680,6 +680,11 @@ class LazyParameterBound extends ParameterBound {
   /*package*/
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
+    // A bound that cannot be converted, such as a wildcard, is not one that substituteWithUnknowns
+    // handles.
+    if (toReferenceBound() == null) {
+      return false;
+    }
     ParameterBound b = substituteWithUnknowns(substitution);
     // Compare the instantiated bound directly.  Calling b.isUpperBound would apply the
     // substitution again, which can change b, such as by substituting into the bounds of a type

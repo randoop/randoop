@@ -491,7 +491,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * generic class. For example, if {@code class C<T> implements Comparator<T>} and {@code class A
    * extends C<String>}, then when applied to {@code A}, this method would return {@code C<String>}
    * when given {@code C<T>}, and {@code Comparator<String>} when given {@code Comparator<E>}.
-   * Returns null if there is no such type.
+   * Returns null if there is no such type, as when the superclass of the goal type's class is its
+   * raw type.
    *
    * <p>Performs a depth-first search of the supertype relation for this type. If the goal type is
    * an interface, then searches the interfaces of this type first.
@@ -544,7 +545,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       if (superclass.runtimeClassIs(goalType.getRuntimeClass())) {
         // A raw superclass, such as Box for `class RawChild extends Box`, is not an
         // InstantiatedType and does not instantiate the goal type.  Neither do its supertypes,
-        // which are erased.
+        // which are erased.  The same holds for raw `Plain.Base` for `class Sub extends
+        // Plain.Base`, where `Plain` is not generic:  a raw type supplies no type arguments.
         return superclass instanceof InstantiatedType && superclass.isInstantiationOf(goalType)
             ? (InstantiatedType) superclass
             : null;
