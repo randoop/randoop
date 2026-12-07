@@ -549,9 +549,10 @@ public class InstantiatedType extends ParameterizedType {
       // List<Outer<String>.GenericSub<Integer>> does not instantiate
       // List<Outer<String>.GenericInner<U>>.
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
-      // The substitutions conflict if they map a type variable to different types, as for
-      // Pair<String, Integer> and Pair<K, K>, or as for an enclosing type and a type argument that
-      // map a type variable differently, as for Outer<String>.Inner<Integer> and
+      // A type variable can occur more than once, as in Map<X, X> or Outer<T>.Inner<T>; its
+      // bindings must agree.  The substitutions conflict if they map a type variable to different
+      // types, as for Pair<String, Integer> and Pair<K, K>, or as for an enclosing type and a type
+      // argument that map a type variable differently, as for Outer<String>.Inner<Integer> and
       // Outer<U>.Inner<U>.  Then this type does not instantiate goalType.
       if (subst == null || !substitution.isConsistentWith(subst)) {
         return null;

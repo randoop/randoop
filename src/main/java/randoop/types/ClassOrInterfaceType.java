@@ -90,7 +90,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // Outer<E> in Outer<E>.Inner<String>.  For a generic member class, such as Middle in
         // Outer<String>.Middle<Integer>, ParameterizedType.forType keeps the owner type, whose type
         // arguments its own member classes and supertypes may use.  It also supplies an enclosing
-        // type for an owner type in declaration form, as in Outer<T>.Middle<Integer>.
+        // type for an owner type in declaration form, as in Outer<T>.Middle<Integer>.  Converting
+        // the owner type here as well would convert each owner in a chain of generic member
+        // classes repeatedly.
         return ParameterizedType.forType(t);
       }
       // A member class with no type parameters of its own, such as Outer<String>.Inner, shows up
@@ -204,6 +206,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // type parameter, not the type parameter declared by `Outer`.
     // Do not use NonParameterizedType.forClass, which returns a shared cached object.
     NonParameterizedType result = new NonParameterizedType(memberClass);
+    // Convert the complete owner chain, because the type arguments can be on an owner that is
+    // several levels out, as in Outer<String>.Mid.Inner.
     result.enclosingType = forType(ownerType);
     return result;
   }
