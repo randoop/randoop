@@ -108,6 +108,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (sameType(convertedEnclosingType, enclosingType)) {
       return this;
     }
+    // Convert into a new object, so that this type, such as Outer<?>.Inner, retains its wildcard.
     NonParameterizedType result = new NonParameterizedType(this.runtimeType);
     result.enclosingType = convertedEnclosingType;
     return result;
@@ -321,11 +322,12 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * {@code List<T>} for a type variable {@code T}; it is assignable to such a parameterized type
    * only by unchecked conversion.
    *
-   * <p>A member class is a subtype of a member class of the same class whose enclosing type is a
-   * supertype of this type's enclosing type. For example, {@code Outer<String>.Inner} is a subtype
-   * of {@code Outer<? extends CharSequence>.Inner}, but not of {@code Outer<Long>.Inner}; and
-   * {@code Outer<Integer>.Inner} is a subtype of {@code Outer<? extends Number>.Inner}, but not of
-   * {@code Outer<String>.Inner}.
+   * <p>A member class with no type parameters of its own is a subtype of a member class of the same
+   * class whose enclosing type is a supertype of this type's enclosing type; that is, the enclosing
+   * types are related by containment of their type arguments. For example, {@code
+   * Outer<String>.Inner} is a subtype of {@code Outer<? extends CharSequence>.Inner}, but not of
+   * {@code Outer<Long>.Inner}; and {@code Outer<Integer>.Inner} is a subtype of {@code Outer<?
+   * extends Number>.Inner}, but not of {@code Outer<String>.Inner}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {

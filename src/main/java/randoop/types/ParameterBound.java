@@ -116,6 +116,9 @@ public abstract class ParameterBound {
     if (hasTypeVariable(type, variableSet)) {
       return new LazyParameterBound(type);
     }
+    // ReferenceType.forType uses ClassOrInterfaceType.forType.  Not ParameterizedType.forType,
+    // which cannot convert a member class with no type parameters of its own, such as
+    // Outer<String>.Inner.
     return new EagerReferenceBound(ReferenceType.forType(type));
   }
 
@@ -195,10 +198,9 @@ public abstract class ParameterBound {
    *
    * <p>The owner type of a member class is examined (see {@link #getParameterizedMemberOwnerType}),
    * because the conversion of a reflection type to a {@link ReferenceType} preserves it, as in
-   * {@code Outer<String>} for {@code Outer<String>.Inner<Integer>}, and also in declaration form,
-   * as in {@code Outer<T>} for {@code Outer<T>.Inner} and for {@code
-   * Outer<T>.GenericInner<String>}. So a type variable in it would also make an eager bound
-   * recursive: an eager bound {@code Comparable<Outer<T>.Inner>} or {@code
+   * {@code Outer<String>} for {@code Outer<String>.Inner<Integer>}. The owner type can mention a
+   * type variable, as in {@code Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}, including in
+   * declaration form. An eager bound {@code Comparable<Outer<T>.Inner>} or {@code
    * Outer<T>.GenericInner<String>} for {@code T} would be recursive.
    *
    * @param type a reflection type
