@@ -76,6 +76,6 @@ public final class CompareToReturnsNormally extends ObjectContract {
   @Override
   public String toCodeString(Variable... vars) {
     return ObjectContractUtils.localizeContractCode(
-        ObjectContractUtils.compareToReceiver(vars[0]) + ".compareTo(x0);", vars);
+        ObjectContractUtils.compareToReceivers(vars)[0] + ".compareTo(x0);", vars);
   }
 }
