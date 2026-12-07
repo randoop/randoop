@@ -4,8 +4,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.util.AbstractMap;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.Test;
@@ -62,29 +63,62 @@ public class LazyParameterBoundTest {
         ((ReferenceBound) substituted).getBoundType());
   }
 
-  /** Fields whose types are used in tests. */
-  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
-  static class FieldTypes {
-    /** A wildcard whose upper bound is a generic array type that contains no type variable. */
-    List<? extends List<String>[]> arrayOfListWildcard;
+  /**
+   * A generic class with member classes.
+   *
+   * @param <T> the type parameter
+   */
+  static class GenericOuter<T> {
+    /** A non-generic member class of a generic class. */
+    class Inner {}
+
+    /**
+     * A generic member class of a generic class.
+     *
+     * @param <V> the type parameter
+     */
+    class Holder<V> {}
   }
 
+  /** Fields whose types contain no type variable. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  static class TypesWithoutVariables {
+    /** A generic array type. */
+    List<String>[] genericArray;
+
+    /** A non-generic member class of a generic class. */
+    GenericOuter<String>.Inner memberClass;
+
+    /** A generic member class of a generic class. */
+    GenericOuter<String>.Holder<Integer> genericMemberClass;
+
+    /** A parameterized type. */
+    List<String> parameterized;
+  }
+
+  /**
+   * {@link ParameterBound#forType(java.util.Set, java.lang.reflect.Type)} creates an eager bound
+   * for a type that contains no type variable. This tests a {@link LazyParameterBound} for such a
+   * type, which an empty substitution must materialize.
+   */
   @Test
-  public void testGenericArrayBoundWithoutTypeVariable() throws NoSuchFieldException {
-    java.lang.reflect.ParameterizedType fieldType =
-        (java.lang.reflect.ParameterizedType)
-            FieldTypes.class.getDeclaredField("arrayOfListWildcard").getGenericType();
-    java.lang.reflect.WildcardType wildcard =
-        (java.lang.reflect.WildcardType) fieldType.getActualTypeArguments()[0];
-    ParameterBound bound = ParameterBound.forTypes(new HashSet<>(0), wildcard.getUpperBounds());
-    // The bound contains no type variable, so it is eager, and a substitution does not change it.
-    assertTrue(bound instanceof EagerReferenceBound);
-    ArrayType arrayOfList =
-        ArrayType.ofComponentType(
-            GenericClassType.forClass(List.class).instantiate(JavaTypes.STRING_TYPE));
-    assertEquals(new EagerReferenceBound(arrayOfList), bound.substitute(Substitution.EMPTY));
-    assertTrue(bound.isUpperBound(arrayOfList, Substitution.EMPTY));
-    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+  public void testBoundWithoutTypeVariable() {
+    for (java.lang.reflect.Field field : TypesWithoutVariables.class.getDeclaredFields()) {
+      if (field.isSynthetic()) {
+        // A coverage tool such as JaCoCo can add a synthetic field.
+        continue;
+      }
+      java.lang.reflect.Type type = field.getGenericType();
+      ReferenceType referenceType = ReferenceType.forType(type);
+      LazyParameterBound bound = new LazyParameterBound(type);
+      assertEquals(
+          field.getName(),
+          new EagerReferenceBound(referenceType),
+          bound.substitute(Substitution.EMPTY));
+      assertTrue(field.getName(), bound.isUpperBound(referenceType, Substitution.EMPTY));
+      assertTrue(field.getName(), bound.isLowerBound(referenceType, Substitution.EMPTY));
+      assertFalse(field.getName(), bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+    }
   }
 
   @Test
@@ -252,6 +286,32 @@ public class LazyParameterBoundTest {
     assertEquals(
         GenericClassType.forClass(Map.class).instantiate(u, ArrayType.ofComponentType(wildcard)),
         ((ReferenceBound) substituted).getBoundType());
+  }
+
+  /** A class that is within the bound of U in {@link ArrayOfSiblingBound}, if T is String. */
+  @SuppressWarnings("serial")
+  abstract static class SelfMapOfStringArrays
+      extends AbstractMap<SelfMapOfStringArrays, String[]> {}
+
+  @Test
+  public void testWildcardArrayComponentContainsNoArray() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(ArrayOfSiblingBound.class).getTypeParameters();
+    TypeVariable t = parameters.get(0);
+    TypeVariable u = parameters.get(1);
+    ParameterBound bound = u.getUpperTypeBound();
+    ClassOrInterfaceType selfMap = ClassOrInterfaceType.forClass(SelfMapOfStringArrays.class);
+    assertTrue(
+        bound.isUpperBound(
+            selfMap, new Substitution(Arrays.asList(t, u), JavaTypes.STRING_TYPE, selfMap)));
+    // For a wildcard T, the bound is Map<SelfMapOfStringArrays, (? extends Object)[]>.  Its type
+    // argument `(? extends Object)[]` contains no other type argument, such as String[].  So the
+    // bound rejects SelfMapOfStringArrays.  So does Java, after capture conversion replaces the
+    // wildcard by a fresh type variable CAP:  Map<SelfMapOfStringArrays, String[]> is not a subtype
+    // of Map<SelfMapOfStringArrays, CAP[]>.
+    WildcardType wildcard = new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true);
+    assertFalse(
+        bound.isUpperBound(selfMap, new Substitution(Arrays.asList(t, u), wildcard, selfMap)));
   }
 
   @Test

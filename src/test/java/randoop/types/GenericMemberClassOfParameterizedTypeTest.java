@@ -63,10 +63,6 @@ public class GenericMemberClassOfParameterizedTypeTest {
    * @throws NoSuchMethodException if {@link TypeHolder} has no method named {@code methodName}
    */
   private static InstantiatedType returnType(String methodName) throws NoSuchMethodException {
-    // Give the cached generic classes their enclosing types, so that the type parameters of a
-    // generic member class include those of its enclosing class.
-    ClassOrInterfaceType.forClass(Outer.Inner.class);
-    ClassOrInterfaceType.forClass(Outer.Middle.class);
     return (InstantiatedType)
         Type.forType(TypeHolder.class.getDeclaredMethod(methodName).getGenericReturnType());
   }
