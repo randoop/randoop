@@ -286,6 +286,19 @@ public class OrderedTypeInstantiationTest {
     }
   }
 
+  /** A {@code java.util.Comparator} for numbers. */
+  public static class NumberComparator implements java.util.Comparator<Number> {
+    @Override
+    public int compare(Number o1, Number o2) {
+      return Double.compare(o1.doubleValue(), o2.doubleValue());
+    }
+  }
+
+  /** A number that is also a runnable, and is not comparable. */
+  public abstract static class RunnableNumber extends Number implements Runnable {
+    private static final long serialVersionUID = 20261206L;
+  }
+
   /**
    * A naturally ordered set whose ordered type parameter is bounded by its other type parameter,
    * which is bounded by {@code Number}.
@@ -650,7 +663,28 @@ public class OrderedTypeInstantiationTest {
     }
   }
 
+  /** A subinterface of {@code Comparator} that compares its second type parameter. */
+  public interface TaggedOrder<L, T> extends java.util.Comparator<T> {}
+
+  /** An ordering of threads, tagged with {@code String}. */
+  public static class ThreadTaggedOrder implements TaggedOrder<String, Thread> {
+    @Override
+    public int compare(Thread o1, Thread o2) {
+      return o1.getName().compareTo(o2.getName());
+    }
+  }
+
+  /** An ordered set whose constructor takes a {@link TaggedOrder}. */
+  public static class TaggedOrderSet<E> extends TreeSet<E> {
+    private static final long serialVersionUID = 20261206L;
+
+    public TaggedOrderSet(TaggedOrder<String, E> order) {
+      super(order);
+    }
+  }
+
   /** A class that a generated test cannot name. */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
   private static class Hidden implements Comparable<Hidden> {
     @Override
     public int compareTo(Hidden other) {
@@ -667,6 +701,7 @@ public class OrderedTypeInstantiationTest {
   }
 
   /** A class that is comparable to a type that a generated test cannot name. */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
   public static class HiddenComparable implements Comparable<Hidden> {
     @Override
     public int compareTo(Hidden other) {
@@ -879,9 +914,8 @@ public class OrderedTypeInstantiationTest {
    */
   @Test
   public void testOrderingInputBindsNestedTypeArgument() throws NoSuchMethodException {
-    Set<Type> inputTypes = inputTypes();
-    inputTypes.addAll(
-        ClassOrInterfaceType.forClass(StringListThreadMap.class).getSupertypesInclusive());
+    // String is not an input type, so only the nested type argument List<String> can supply it.
+    Set<Type> inputTypes = typesFor(BitSet.class, StringListThreadMap.class);
     TypedClassOperation constructor =
         TypedOperation.forConstructor(NestedValueCopySet.class.getConstructor(MySortedMap.class));
     ReferenceType threadType = ReferenceType.forClass(Thread.class);
@@ -1066,7 +1100,7 @@ public class OrderedTypeInstantiationTest {
   }
 
   /**
-   * A contravariant comparator, such as a {@code Comparator<Object>} for a formal parameter {@code
+   * A contravariant comparator, such as a {@code Comparator<Number>} for a formal parameter {@code
    * Comparator<? super T>}, can order a subtype of its type argument that satisfies the bound of
    * {@code T}.
    */
@@ -1075,14 +1109,16 @@ public class OrderedTypeInstantiationTest {
     TypedClassOperation constructor =
         TypedOperation.forConstructor(
             RunnableTreeSet.class.getConstructor(java.util.Comparator.class));
+    // Number does not satisfy the bound Runnable, and no Runnable input type is comparable.  An
+    // instantiation that does not use the comparator could choose Thread, which the comparator
+    // cannot order.
     List<List<Type>> instantiations =
         instantiatedTypeArguments(
-            constructor, typesFor(String.class, Thread.class, ObjectComparator.class));
+            constructor,
+            typesFor(String.class, Thread.class, RunnableNumber.class, NumberComparator.class));
     assertEquals(TRIALS, instantiations.size());
-    ReferenceType runnableType = ReferenceType.forClass(Runnable.class);
     for (List<Type> typeArguments : instantiations) {
-      // Thread or Runnable, not Object.
-      assertTrue(typeArguments.toString(), typeArguments.get(0).isSubtypeOfOrEqualTo(runnableType));
+      assertEquals(ReferenceType.forClass(RunnableNumber.class), typeArguments.get(0));
     }
   }
 
@@ -1403,6 +1439,22 @@ public class OrderedTypeInstantiationTest {
         someInstantiationHas(
             constructor,
             typesFor(String.class, ThreadSameOrder.class),
+            0,
+            ReferenceType.forClass(Thread.class)));
+  }
+
+  /**
+   * A comparator interface whose compared type parameter is not its first, {@code TaggedOrder<L,T>
+   * extends Comparator<T>}, is an ordering.
+   */
+  @Test
+  public void testComparatorSubinterfaceWithTwoTypeParameters() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(TaggedOrderSet.class.getConstructor(TaggedOrder.class));
+    assertTrue(
+        someInstantiationHas(
+            constructor,
+            typesFor(String.class, ThreadTaggedOrder.class),
             0,
             ReferenceType.forClass(Thread.class)));
   }

@@ -414,7 +414,7 @@ public class TypeInstantiator {
    *       #comparatorMethodTypeParameterIndex}), as in a class that implements {@code
    *       SortedSet<E>}; or
    *   <li>one for which a constructor's only formal parameter is a comparator (see {@link
-   *       #isComparatorInterface}).
+   *       #comparatorTypeParameterIndex}).
    * </ul>
    *
    * Examples are the {@code E} in {@code TreeSet<E>} and the {@code K} in {@code TreeMap<K,V>}.
@@ -565,11 +565,11 @@ public class TypeInstantiator {
   }
 
   /**
-   * If the given type is a comparator interface (see {@link #isComparatorInterface}) whose type
-   * argument is {@code T} or {@code ? super T}, where {@code T} is one of the given type
-   * parameters, returns the index of {@code T}. Otherwise, returns -1.
+   * If the given type is a comparator interface (see {@link #comparatorTypeParameterIndex}) whose
+   * compared type argument is {@code T} or {@code ? super T}, where {@code T} is one of the given
+   * type parameters, returns the index of {@code T}. Otherwise, returns -1.
    *
-   * @param type a type, such as {@code Comparator<? super T>}
+   * @param type a type, such as {@code Comparator<? super T>} or {@code TaggedOrder<String,T>}
    * @param typeParameters the type parameters of a class
    * @return the index in {@code typeParameters} of the type that {@code type} compares, or -1
    */
@@ -579,10 +579,11 @@ public class TypeInstantiator {
       return -1;
     }
     java.lang.reflect.ParameterizedType ptype = (java.lang.reflect.ParameterizedType) type;
-    if (!isComparatorInterface((Class<?>) ptype.getRawType())) {
+    int comparedIndex = comparatorTypeParameterIndex((Class<?>) ptype.getRawType());
+    if (comparedIndex == -1) {
       return -1;
     }
-    java.lang.reflect.Type typeArg = ptype.getActualTypeArguments()[0];
+    java.lang.reflect.Type typeArg = ptype.getActualTypeArguments()[comparedIndex];
     if (typeArg instanceof WildcardType) {
       java.lang.reflect.Type[] lowerBounds = ((WildcardType) typeArg).getLowerBounds();
       if (lowerBounds.length == 1) {
@@ -593,27 +594,30 @@ public class TypeInstantiator {
   }
 
   /**
-   * Returns true if the given class is a comparator interface: a generic interface with one type
-   * parameter and an abstract method {@code int compare(T, T)}, where {@code T} is a type variable.
-   * Examples are {@code java.util.Comparator} and copies of it. The type variable can have a bound,
-   * as in {@code interface NumberOrder<T extends Number>}, whose {@code compare} method erases to
-   * {@code compare(Number, Number)}.
+   * If the given class is a comparator interface, returns the index of the type parameter that it
+   * compares; otherwise returns -1. A comparator interface is a generic interface with an abstract
+   * method {@code int compare(T, T)}, where {@code T} is one of its type parameters. Examples are
+   * {@code java.util.Comparator} and copies of it, which compare their only type parameter (index
+   * 0), and {@code interface TaggedOrder<L,T> extends Comparator<T>}, which compares {@code T}
+   * (index 1). The type variable can have a bound, as in {@code interface NumberOrder<T extends
+   * Number>}, whose {@code compare} method erases to {@code compare(Number, Number)}.
    *
-   * <p>A subinterface of {@code java.util.Comparator} that passes its type parameter as the type
-   * argument of {@code Comparator} is a comparator interface even if it implements {@code compare}
-   * as a default method.
+   * <p>A subinterface of {@code java.util.Comparator} that passes one of its type parameters as the
+   * type argument of {@code Comparator} is a comparator interface even if it implements {@code
+   * compare} as a default method.
    *
    * @param c a class
-   * @return true if {@code c} is a comparator interface
+   * @return the index of the type parameter of {@code c} that it compares, or -1 if {@code c} is
+   *     not a comparator interface
    */
-  private static boolean isComparatorInterface(Class<?> c) {
-    if (!c.isInterface() || c.getTypeParameters().length != 1) {
-      return false;
+  private static int comparatorTypeParameterIndex(Class<?> c) {
+    if (!c.isInterface() || c.getTypeParameters().length == 0) {
+      return -1;
     }
     if (Comparator.class.isAssignableFrom(c)) {
       // In `interface StringOrder<T> extends Comparator<String>`, compare's formal parameters are
-      // String, not T.
-      return typeParameterIndexInSubtype(c, Comparator.class, 0) == 0;
+      // String, not T, so the result is -1.
+      return typeParameterIndexInSubtype(c, Comparator.class, 0);
     }
     for (Method m : c.getMethods()) {
       if (!m.getName().equals("compare")
@@ -627,16 +631,16 @@ public class TypeInstantiator {
       }
       // Each formal parameter type may be a type variable of a superinterface that declares
       // compare, possibly a different one for each, as in `interface SameOrder<T> extends
-      // BaseOrder<T,T>` where `BaseOrder<A,B>` declares `int compare(A, B)`.  Each must
-      // correspond to the type parameter of `c`:  in `interface StringOrder<T> extends
+      // BaseOrder<T,T>` where `BaseOrder<A,B>` declares `int compare(A, B)`.  Both must
+      // correspond to the same type parameter of `c`:  in `interface StringOrder<T> extends
       // StringBaseOrder<String>`, compare's formal parameters are String, not T.
       Class<?> declaringClass = m.getDeclaringClass();
-      if (typeParameterIndexInSubtype(c, declaringClass, formals[0]) == 0
-          && typeParameterIndexInSubtype(c, declaringClass, formals[1]) == 0) {
-        return true;
+      int index = typeParameterIndexInSubtype(c, declaringClass, formals[0]);
+      if (index != -1 && index == typeParameterIndexInSubtype(c, declaringClass, formals[1])) {
+        return index;
       }
     }
-    return false;
+    return -1;
   }
 
   /**
@@ -755,7 +759,7 @@ public class TypeInstantiator {
    * @return the index of the type parameter of {@code c} that {@code comparator} compares, or -1
    */
   private static int comparatorMethodTypeParameterIndex(Class<?> c, Method comparator) {
-    if (!isComparatorInterface(comparator.getReturnType())) {
+    if (comparatorTypeParameterIndex(comparator.getReturnType()) == -1) {
       return -1;
     }
     // The comparator() method may be inherited, as NavigableSet inherits it from SortedSet.  Then
@@ -865,10 +869,10 @@ public class TypeInstantiator {
       if (!(inputType instanceof ParameterizedType)) {
         continue;
       }
-      int index =
-          isComparatorInterface(inputType.getRuntimeClass())
-              ? 0
-              : sortedTypeParameterIndex(inputType);
+      int index = comparatorTypeParameterIndex(inputType.getRuntimeClass());
+      if (index == -1) {
+        index = sortedTypeParameterIndex(inputType);
+      }
       if (index != -1
           && comparesTypeVariable(
               ((ParameterizedType) inputType).getTypeArguments().get(index), orderedParameter)) {
