@@ -1,5 +1,6 @@
 package randoop.types;
 
+import java.util.Collections;
 import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
@@ -140,8 +141,19 @@ class LazyReferenceBound extends ReferenceBound {
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
+    return hasLowerBound(lowerBound, substitution, getBoundType().substitute(substitution));
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Compares as described in {@link #hasLowerBound(ParameterBound, Substitution)}.
+   */
+  @Override
+  boolean hasLowerBound(
+      ParameterBound lowerBound, Substitution substitution, ReferenceType substitutedType) {
     if (getBoundType() instanceof CaptureTypeVariable) {
-      return super.hasLowerBound(lowerBound, substitution);
+      return super.hasLowerBound(lowerBound, substitution, substitutedType);
     }
     if (lowerBound.isNullType(substitution)) {
       return true;
@@ -150,7 +162,7 @@ class LazyReferenceBound extends ReferenceBound {
       // An intersection is a subtype of each of its components, so it is a lower bound if one of
       // its components is, as `ArrayList<T> & Serializable` is of `List<T>`.
       for (ParameterBound component : ((IntersectionTypeBound) lowerBound).getBounds()) {
-        if (hasLowerBound(component, substitution)) {
+        if (hasLowerBound(component, substitution, substitutedType)) {
           return true;
         }
       }
@@ -174,8 +186,7 @@ class LazyReferenceBound extends ReferenceBound {
     if (!(b instanceof ReferenceBound)) {
       return false;
     }
-    return isSubtypeForEveryInstantiation(
-        ((ReferenceBound) b).getBoundType(), getBoundType().substitute(substitution));
+    return isSubtypeForEveryInstantiation(((ReferenceBound) b).getBoundType(), substitutedType);
   }
 
   /**
@@ -212,12 +223,33 @@ class LazyReferenceBound extends ReferenceBound {
     // instantiates `E`.  It does the same for the supertypes of a type, such as `List<String>` of
     // `ArrayList<String>`.  So, a class or interface type is a lower bound of a generic form only
     // if its supertype of the generic form's class is the generic form itself, as `List<E>` is of
-    // `ArrayList<E>`.
-    if (lowerType instanceof ClassOrInterfaceType
-        && boundType instanceof ClassOrInterfaceType
-        && ((ClassOrInterfaceType) boundType).isGenericForm()) {
+    // `ArrayList<E>`.  A class that has no type variables, such as `Object`, is also its own
+    // generic
+    // form, but ordinary subtyping holds for it, as for raw `List` and `Object`.
+    boolean boundIsGenericForm =
+        boundType instanceof ClassOrInterfaceType
+            && ((ClassOrInterfaceType) boundType).isGenericForm()
+            && boundType.isGeneric();
+    if (boundIsGenericForm && lowerType instanceof ClassOrInterfaceType) {
       return hasGenericFormAsSupertype(
           (ClassOrInterfaceType) lowerType, (ClassOrInterfaceType) boundType);
+    }
+    // A type variable is a subtype of a generic form only through its upper bound, which is
+    // compared by the same rules, so that `U extends List<String>` is not a lower bound of
+    // `List<E>`, but `U extends ArrayList<E>` is.
+    if (boundIsGenericForm && lowerType.isVariable()) {
+      ParameterBound upperBound = ((TypeVariable) lowerType).getUpperTypeBound();
+      List<ParameterBound> components =
+          upperBound instanceof IntersectionTypeBound
+              ? ((IntersectionTypeBound) upperBound).getBounds()
+              : Collections.singletonList(upperBound);
+      for (ParameterBound component : components) {
+        ReferenceType componentType = ReferenceBound.asReferenceType(component);
+        if (componentType != null && isSubtypeForEveryInstantiation(componentType, boundType)) {
+          return true;
+        }
+      }
+      return false;
     }
     // Subtyping that holds with the type variables standing for themselves holds for every type
     // that instantiates them.  A type variable is a subtype of its upper bound, so `U` is a subtype
