@@ -2366,4 +2366,139 @@ public class ParameterBoundTest {
     assertTrue(t.getUpperTypeBound() instanceof LazyParameterBound);
     assertFalse(t.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
   }
+
+  /**
+   * A class with two unbounded type parameters.
+   *
+   * @param <T> the first type parameter
+   * @param <U> the second type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class TwoUnbounded<T, U> {
+    /** A field whose type is an array of {@code T}. */
+    T[] tArray;
+  }
+
+  /**
+   * A lazy bound is compared after the substitution is applied to it once, not twice: under {@code
+   * {T -> U, U -> String}}, the bound {@code T[]} is {@code U[]}, not {@code String[]}. As a lower
+   * bound target, the lazy bound is not substituted at all (see {@link
+   * ParameterBound#hasLowerBound}).
+   */
+  @Test
+  public void testLazyParameterBoundSubstitutedOnce() throws NoSuchFieldException {
+    java.lang.reflect.TypeVariable<?>[] parameters = TwoUnbounded.class.getTypeParameters();
+    TypeVariable t = TypeVariable.forType(parameters[0]);
+    TypeVariable u = TypeVariable.forType(parameters[1]);
+    ParameterBound lazyTArrayBound =
+        new LazyParameterBound(TwoUnbounded.class.getDeclaredField("tArray").getGenericType());
+    ParameterBound stringArrayBound =
+        new EagerReferenceBound(ArrayType.ofComponentType(JavaTypes.STRING_TYPE));
+    Substitution chained = new Substitution(Arrays.asList(t, u), u, JavaTypes.STRING_TYPE);
+    Substitution direct = new Substitution(t, JavaTypes.STRING_TYPE);
+    assertFalse(lazyTArrayBound.hasLowerBound(stringArrayBound, chained));
+    // The substitution is applied to the possible lower bound but not to T[].
+    assertFalse(lazyTArrayBound.hasLowerBound(stringArrayBound, direct));
+    assertFalse(lazyTArrayBound.isUpperBound(stringArrayBound, chained));
+    assertTrue(lazyTArrayBound.isUpperBound(stringArrayBound, direct));
+  }
+
+  /**
+   * A lazy bound that is a wildcard, which cannot be converted to a reference bound, is not an
+   * upper bound of anything.
+   */
+  @Test
+  public void testWildcardLazyParameterBoundIsNotUpperBound() throws NoSuchFieldException {
+    java.lang.reflect.Type wildcard =
+        ((java.lang.reflect.ParameterizedType)
+                ParameterBoundTest.class
+                    .getDeclaredField("listOfWildcardNonGenericInner")
+                    .getGenericType())
+            .getActualTypeArguments()[0];
+    ParameterBound wildcardBound = new LazyParameterBound(wildcard);
+    assertFalse(wildcardBound.isUpperBound(stringBound, Substitution.EMPTY));
+    assertFalse(
+        wildcardBound.isUpperBound(
+            stringBound, new Substitution(arrayHolderVariable, JavaTypes.STRING_TYPE)));
+  }
+
+  /**
+   * A class with an unbounded type parameter and a type parameter bounded by a list of strings.
+   *
+   * @param <T> an unbounded type parameter
+   * @param <U> a type parameter bounded by {@code List<String>}
+   */
+  @SuppressWarnings("unused")
+  private static class FixedTargets<T, U extends List<String>> {}
+
+  /**
+   * The substitution is not applied to the type of a lazy bound when it is compared with a possible
+   * lower bound, so with {@code T := Object}, the bound {@code T} stays {@code T}, which stands for
+   * every type, rather than becoming {@code Object}.
+   */
+  @Test
+  public void testLowerBoundOfFixedTarget() {
+    TypeVariable t = TypeVariable.forType(FixedTargets.class.getTypeParameters()[0]);
+    Substitution tIsObject = new Substitution(t, JavaTypes.OBJECT_TYPE);
+    ParameterBound lazyTBound = new LazyReferenceBound(t);
+    ParameterBound lazyTArrayBound = new LazyReferenceBound(ArrayType.ofComponentType(t));
+    ParameterBound rawListBound = new EagerReferenceBound(new NonParameterizedType(List.class));
+    ParameterBound runnableArrayBound =
+        new EagerReferenceBound(
+            ArrayType.ofComponentType(ClassOrInterfaceType.forClass(Runnable.class)));
+    assertFalse(lazyTBound.hasLowerBound(rawListBound, tIsObject));
+    assertFalse(lazyTArrayBound.hasLowerBound(runnableArrayBound, tIsObject));
+    // Raw List is still not a lower bound of List<E>.
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    ParameterBound lazyGenericListBound = new LazyReferenceBound(listType);
+    assertFalse(lazyGenericListBound.hasLowerBound(rawListBound, Substitution.EMPTY));
+  }
+
+  /**
+   * A type variable is a lower bound of a generic form only if its upper bound is, for every type
+   * that instantiates the generic form's type variables.
+   */
+  @Test
+  public void testVariableLowerBoundOfGenericForm() {
+    java.lang.reflect.TypeVariable<?>[] parameters = FixedTargets.class.getTypeParameters();
+    TypeVariable u = TypeVariable.forType(parameters[1]);
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    ParameterBound lazyGenericListBound = new LazyReferenceBound(listType);
+    // List<String> is not a subtype of List<E> for every E.
+    assertFalse(lazyGenericListBound.hasLowerBound(new EagerReferenceBound(u), Substitution.EMPTY));
+    // A copy of U bounded by ArrayList<E>, where E is the type parameter of List, is a subtype of
+    // List<E> for every E.
+    TypeVariable e = listType.getTypeParameters().get(0);
+    InstantiatedType arrayListOfE = GenericClassType.forClass(ArrayList.class).instantiate(e);
+    TypeVariable uBoundedByArrayListOfE =
+        u.createCopyWithBounds(u.getLowerTypeBound(), new EagerReferenceBound(arrayListOfE));
+    assertTrue(
+        lazyGenericListBound.hasLowerBound(
+            new EagerReferenceBound(uBoundedByArrayListOfE), Substitution.EMPTY));
+  }
+
+  /** A class with no type parameters, with a generic member class. */
+  @SuppressWarnings("unused")
+  private static class Plain {
+    /**
+     * A generic member class.
+     *
+     * @param <E> the type parameter
+     */
+    static class Base<E> {}
+  }
+
+  /** A class whose superclass is the raw type of {@link Plain.Base}. */
+  @SuppressWarnings({"rawtypes", "unused"})
+  private static class RawBaseSub extends Plain.Base {}
+
+  /** A class whose raw superclass is not a lower bound of the generic form of the superclass. */
+  @Test
+  public void testRawSuperclassIsNotLowerBoundOfGenericForm() {
+    GenericClassType baseType = GenericClassType.forClass(Plain.Base.class);
+    ParameterBound lazyBaseBound = new LazyReferenceBound(baseType);
+    ParameterBound subBound =
+        new EagerReferenceBound(ClassOrInterfaceType.forClass(RawBaseSub.class));
+    assertFalse(lazyBaseBound.hasLowerBound(subBound, Substitution.EMPTY));
+  }
 }
