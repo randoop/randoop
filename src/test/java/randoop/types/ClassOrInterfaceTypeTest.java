@@ -600,6 +600,30 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * The supertypes of a raw member class, such as raw {@code Outer.ListOfT}, are erased (JLS
+   * section 4.8), although the member class has no type parameters of its own.
+   */
+  @Test
+  public void rawMemberClassSupertypesTest() throws NoSuchMethodException {
+    java.lang.reflect.Type[] parameterTypes =
+        SupertypeHolder.class
+            .getDeclaredMethod("m", Outer.ListOfT.class, Outer.Middle.DeepList.class)
+            .getGenericParameterTypes();
+    NonParameterizedType rawArrayList = NonParameterizedType.forClass(ArrayList.class);
+
+    NonParameterizedType rawListOfT = ClassOrInterfaceType.forType(parameterTypes[0]).getRawtype();
+    assertEquals(rawArrayList, rawListOfT.getSuperclass());
+    assertEquals(
+        java.util.Collections.singletonList(NonParameterizedType.forClass(Supplier.class)),
+        rawListOfT.getInterfaces());
+
+    // The enclosing type Middle of raw Outer.Middle.DeepList is not generic, but its own enclosing
+    // type is raw.
+    NonParameterizedType rawDeep = ClassOrInterfaceType.forType(parameterTypes[1]).getRawtype();
+    assertEquals(rawArrayList, rawDeep.getSuperclass());
+  }
+
+  /**
    * The supertypes of a member class whose enclosing type has as its type argument a copy of the
    * type parameter with other bounds, as {@code Outer<Tcopy>.ListOfT} with {@code Tcopy extends
    * String}, mention the copy, not the declared type parameter.
