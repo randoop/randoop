@@ -169,7 +169,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // owner type is preserved.
     // This method determines whether the owner type is in declaration form from the reflection
     // type, because converting the owner type and calling isGenericForm() would create the type
-    // parameters of its class.  That recurses without end if this type occurs in the bound of one of them, as in
+    // parameters of its class.  That recurses without end if this type occurs in the bound of one
+    // of them, as in
     // `class Outer<T extends Comparable<Outer<?>.Inner>>`.
     if (ownerType == null || isDeclarationForm(ownerType)) {
       // The result is the generic form of the member class.  Use forClass, whose enclosing type is
