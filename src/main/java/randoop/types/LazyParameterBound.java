@@ -261,6 +261,9 @@ class LazyParameterBound extends ParameterBound {
       if (ownerClassType == null) {
         return null;
       }
+      // Compare the enclosing types of the owner too, which InstantiatedType.equals ignores:  for
+      // Outer<A>.Middle<B>.Leaf<C>, substituting String for A changes only the enclosing type of
+      // Middle<B>.
       if (ClassOrInterfaceType.isDeclarationForm(owner)
           && TypeVariable.areIdentical(ownerClassType, ClassOrInterfaceType.forType(owner))) {
         // The substitution leaves a declaration-form owner, such as Outer<A> where A is the type
@@ -279,7 +282,8 @@ class LazyParameterBound extends ParameterBound {
       }
     } else if (ownerType instanceof Class<?>) {
       // Match ParameterizedType.forType, which uses the declaration of a non-generic owner class,
-      // as in Plain.Inner<T>.
+      // as in Plain.Inner<T>, so that the result is a member class, like the conversion of the same
+      // type from reflection.
       ownerClassType = ClassOrInterfaceType.forClass((Class<?>) ownerType);
     }
 
