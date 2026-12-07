@@ -351,14 +351,7 @@ public class InstantiatedType extends ParameterizedType {
     if (hasWildcardArgument()) {
       return null;
     }
-    // The type parameters of genericType include those of its enclosing classes if genericType has
-    // an enclosing type, but argumentList does not include their type arguments.
-    Substitution substitution =
-        new Substitution(genericType.directTypeParameters(), getReferenceArguments());
-    if (!isMemberClass()) {
-      return substitution;
-    }
-    return extendWithEnclosingArguments(substitution, enclosingType);
+    return getSupertypeSubstitution();
   }
 
   @Override
