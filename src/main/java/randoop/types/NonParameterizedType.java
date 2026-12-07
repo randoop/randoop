@@ -164,8 +164,8 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     }
     // A type parameter can be mapped to a wildcard.  Substituting the wildcard directly would put
     // it where it does not belong, as in Holder<List<? extends Number>> for a class that implements
-    // Holder<List<T>>, or would fail, as for one that implements Holder<T[]>; so
-    // substituteEnclosing projects the supertype upward instead.
+    // Holder<List<T>>, or would yield Holder<?[]>, which is not a type, for one that implements
+    // Holder<T[]>; so substituteEnclosing projects the supertype upward instead.
     Substitution result =
         InstantiatedType.extendWithEnclosingTypes(Substitution.EMPTY, enclosingType);
     return result.isEmpty() ? null : result;
