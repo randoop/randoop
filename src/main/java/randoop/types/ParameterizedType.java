@@ -71,11 +71,12 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     // When building parameterized type, first create generic class from the
     // rawtype, and then instantiate with the arguments collected from the
     // java.lang.reflect.ParameterizedType interface.
+    // forClass sets the enclosing type of the generic class.
     GenericClassType genericClass = forClass((Class<?>) rawType);
     InstantiatedType result = new InstantiatedType(genericClass, typeArguments);
-    // For a member class, such as Outer<String>.Inner<Integer>, record the enclosing type, as
-    // GenericClassType.substitute does.  Otherwise, a reflected member type would not equal the
-    // same type constructed by substitution.
+    // For a member class, such as Outer<X>.Inner<Integer>, the owner type can supply type
+    // arguments, such as X.  Retain it, as substitute() does for a member class.  Otherwise, a
+    // reflected member type would not equal the same type constructed by substitution.
     Type ownerType = ParameterBound.getConvertedOwnerType(t);
     if (ownerType != null) {
       result.setEnclosingType(ClassOrInterfaceType.forType(ownerType));
