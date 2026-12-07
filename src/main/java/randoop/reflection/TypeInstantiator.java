@@ -213,19 +213,24 @@ public class TypeInstantiator {
   }
 
   /**
-   * Instantiate the given operation so that its output type is assignable to the given type. If
-   * {@code goalType} is parameterized, the output type of {@code operation} has the same class, and
-   * a substitution makes the output type of {@code operation} equal to {@code goalType}, then the
-   * output type of the result is {@code goalType}. That includes a member class that is
+   * Instantiate the given operation so that its output type is assignable to the given type.
+   *
+   * <p>If {@code goalType} is parameterized, the output type of {@code operation} has the same
+   * class, and a substitution makes the output type of {@code operation} equal to {@code goalType},
+   * then the output type of the result is {@code goalType}. That includes a member class that is
    * parameterized only through its enclosing type, such as {@code Outer<String>.Inner}. For
    * example, if {@code operation} is {@code static <T extends Marker> Box<T> of(T)} and {@code
    * goalType} is {@code Box<MarkerImpl>}, this method returns {@code static Box<MarkerImpl>
-   * of(MarkerImpl)}. Otherwise, the output type of the result is only assignable to {@code
-   * goalType}. For example, no substitution maps a type variable to a wildcard, so if {@code
-   * operation} is {@code static <T> List<T> copyOf(List<T>)} and {@code goalType} is {@code List<?
-   * extends Number>}, this method returns an instantiation whose output type is an input type such
-   * as {@code List<Integer>}. This method chooses type arguments for the remaining type parameters,
-   * such as those that occur only in the parameter types of {@code operation}, as {@link
+   * of(MarkerImpl)}.
+   *
+   * <p>Otherwise, the output type of the result is only assignable to {@code goalType}. For
+   * example, no substitution maps a type variable to a wildcard, so if {@code operation} is {@code
+   * static <T> List<T> copyOf(List<T>)} and {@code goalType} is {@code List<? extends Number>},
+   * this method returns an instantiation whose output type is an input type such as {@code
+   * List<Integer>}.
+   *
+   * <p>This method chooses type arguments for the remaining type parameters, such as those that
+   * occur only in the parameter types of {@code operation}, as {@link
    * #instantiate(TypedClassOperation)} does.
    *
    * @param operation a generic operation
