@@ -352,8 +352,8 @@ public abstract class ParameterBound {
    * the bound {@code String[]}. {@code b.hasLowerBound(lowerBound, substitution)} is equivalent to
    * {@code lowerBound.isLowerBound(b, substitution)}.
    *
-   * @param lowerBound the possible lower bound
-   * @param substitution the type substitution to apply to {@code lowerBound}
+   * @param lowerBound a possible lower bound
+   * @param substitution a type substitution to apply to {@code lowerBound}
    * @return true if {@code lowerBound} is a lower bound on the type of this bound
    */
   abstract boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution);
@@ -361,10 +361,10 @@ public abstract class ParameterBound {
   /**
    * Returns true if this bound, after applying the substitution to it, is the null type.
    *
-   * @param substitution the type substitution to apply to this bound
+   * @param substitution a type substitution to apply to this bound
    * @return true if this bound is the null type
    */
-  final boolean isNullType(Substitution substitution) {
+  boolean isNullType(Substitution substitution) {
     ParameterBound b = this.substitute(substitution);
     return b instanceof ReferenceBound
         && ((ReferenceBound) b).getBoundType().equals(JavaTypes.NULL_TYPE);

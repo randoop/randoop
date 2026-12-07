@@ -2398,6 +2398,27 @@ public class ParameterBoundTest {
     assertFalse(lazyTArrayBound.hasLowerBound(stringArrayBound, direct));
     assertFalse(lazyTArrayBound.isUpperBound(stringArrayBound, chained));
     assertTrue(lazyTArrayBound.isUpperBound(stringArrayBound, direct));
+    assertFalse(lazyTArrayBound.isLowerBound(stringArrayBound, chained));
+    assertTrue(lazyTArrayBound.isLowerBound(stringArrayBound, direct));
+    assertFalse(stringArrayBound.hasLowerBound(lazyTArrayBound, chained));
+    assertTrue(stringArrayBound.hasLowerBound(lazyTArrayBound, direct));
+  }
+
+  /**
+   * Returns a lazy bound that is a wildcard, {@code ? extends
+   * GenericOuter<String>.NonGenericInner}, which cannot be converted to a reference bound.
+   *
+   * @return a lazy bound that is a wildcard
+   * @throws NoSuchFieldException if the field that holds the wildcard does not exist
+   */
+  private static ParameterBound wildcardLazyParameterBound() throws NoSuchFieldException {
+    java.lang.reflect.Type wildcard =
+        ((java.lang.reflect.ParameterizedType)
+                ParameterBoundTest.class
+                    .getDeclaredField("listOfWildcardNonGenericInner")
+                    .getGenericType())
+            .getActualTypeArguments()[0];
+    return new LazyParameterBound(wildcard);
   }
 
   /**
@@ -2406,17 +2427,27 @@ public class ParameterBoundTest {
    */
   @Test
   public void testWildcardLazyParameterBoundIsNotUpperBound() throws NoSuchFieldException {
-    java.lang.reflect.Type wildcard =
-        ((java.lang.reflect.ParameterizedType)
-                ParameterBoundTest.class
-                    .getDeclaredField("listOfWildcardNonGenericInner")
-                    .getGenericType())
-            .getActualTypeArguments()[0];
-    ParameterBound wildcardBound = new LazyParameterBound(wildcard);
+    ParameterBound wildcardBound = wildcardLazyParameterBound();
     assertFalse(wildcardBound.isUpperBound(stringBound, Substitution.EMPTY));
     assertFalse(
         wildcardBound.isUpperBound(
             stringBound, new Substitution(arrayHolderVariable, JavaTypes.STRING_TYPE)));
+  }
+
+  /**
+   * A lazy bound that is a wildcard, which cannot be converted to a reference bound, is not a lower
+   * bound of a lazy bound, even under a non-empty substitution.
+   */
+  @Test
+  public void testWildcardLazyParameterBoundIsNotLowerBound() throws NoSuchFieldException {
+    ParameterBound wildcardBound = wildcardLazyParameterBound();
+    Substitution substitution = new Substitution(arrayHolderVariable, JavaTypes.STRING_TYPE);
+    ParameterBound lazyTArrayBound =
+        new LazyParameterBound(TwoUnbounded.class.getDeclaredField("tArray").getGenericType());
+    assertFalse(lazyTArrayBound.hasLowerBound(wildcardBound, substitution));
+    ParameterBound lazyArrayHolderArrayBound =
+        new LazyReferenceBound(ArrayType.ofComponentType(arrayHolderVariable));
+    assertFalse(lazyArrayHolderArrayBound.hasLowerBound(wildcardBound, substitution));
   }
 
   /**

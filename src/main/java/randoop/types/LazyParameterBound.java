@@ -198,6 +198,11 @@ class LazyParameterBound extends ParameterBound {
       } else if (componentArgument instanceof WildcardArgument) {
         // The substitution maps a type variable component to a wildcard, as when a supertype is
         // instantiated by a wildcard type argument.  ArrayType.ofComponentType accepts a wildcard.
+        // The result, such as `(? extends Object)[]`, is not a Java type, but ArrayType.substitute
+        // builds the same array type for an eager bound.  Comparisons with the result are
+        // conservative:  as a type argument, it does not contain a type argument such as
+        // `String[]`.  Returning null instead would leave this bound unchanged, which
+        // substituteWithUnknowns cannot compare.
         componentType = ((WildcardArgument) componentArgument).getWildcardType();
       } else {
         return null;
@@ -245,12 +250,12 @@ class LazyParameterBound extends ParameterBound {
     // `Outer<String>.Middle<Integer>` or `Outer<String>.Inner`, with the substitution applied.  An
     // owner type in declaration form, as in `Outer<X>.Middle<Integer>`, is preserved too if the
     // substitution changes it:  its type variables are type parameters of this type, and the
-    // substitution may instantiate them or change their bounds.  The owner type is converted here,
+    // substitution can instantiate them or change their bounds.  The owner type is converted here,
     // rather than by ClassOrInterfaceType.forType, so that type variables in it are treated as in
     // type arguments:  for `Outer<Y, X>.Inner` and `class Outer<Y, X extends Y>`, the substitution
-    // changes the bound of `X` if it maps `Y` to `Number`, even if it maps `X` to itself.
-    // GenericClassType.substitute would not apply the substitution to those bounds.  An owner type
-    // that is a class, as in `NonGenericOuter.Inner<String>`, is preserved too, as
+    // changes the bound of `X` if it maps `Y` to `Number`, even if it maps `X` to itself.  By
+    // contrast, GenericClassType.substitute would not apply the substitution to those bounds.  An
+    // owner type that is a class, as in `NonGenericOuter.Inner<String>`, is preserved too, as
     // ParameterizedType.forType does.
     java.lang.reflect.Type ownerType = getConvertedOwnerType(type);
     if (ownerType instanceof ParameterizedType) {
@@ -788,7 +793,8 @@ class LazyParameterBound extends ParameterBound {
    * {@inheritDoc}
    *
    * <p>A type variable in this bound that the substitution does not replace stands for an unknown
-   * type, as in {@link #isUpperBound(Type, Substitution)}.
+   * type, as in {@link #isUpperBound(Type, Substitution)}. Returns false if this bound cannot be
+   * converted to a {@link ReferenceBound}, as for a wildcard.
    *
    * <p>The substitution is applied to this bound once. For example, with {@code T := U} and {@code
    * U := String}, the bound {@code T[]} becomes {@code U[]}, which is not a lower bound of {@code
@@ -830,6 +836,18 @@ class LazyParameterBound extends ParameterBound {
     }
     ReferenceBound converted = toReferenceBound();
     return converted != null && converted.hasLowerBound(lowerBound, substitution);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Returns false if this bound cannot be converted to a {@link ReferenceBound}, as for a
+   * wildcard, which is not the null type and which {@link #substitute(Substitution)} does not
+   * handle.
+   */
+  @Override
+  boolean isNullType(Substitution substitution) {
+    return toReferenceBound() != null && super.isNullType(substitution);
   }
 
   @Override
