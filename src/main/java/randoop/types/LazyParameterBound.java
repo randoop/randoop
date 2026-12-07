@@ -172,11 +172,8 @@ class LazyParameterBound extends ParameterBound {
         // The substitution maps a type variable component to a wildcard, as when a wildcard type
         // argument instantiates a supertype.  ArrayType.ofComponentType accepts a wildcard.
         // The result, such as `(? extends Object)[]`, is not a Java type, but ArrayType.substitute
-        // builds the same array type for an eager bound.  As a type argument, the result contains
-        // no other type argument, such as `String[]`.  That agrees with capture conversion, which
-        // would replace the wildcard by a fresh type variable `CAP`:  `CAP[]` contains no other
-        // type argument either.  Returning null instead would leave this bound unchanged, which
-        // substituteWithUnknowns cannot compare.
+        // builds the same array type for an eager bound.  Returning null instead would leave this
+        // bound unchanged, which substituteWithUnknowns cannot compare.
         componentType = ((WildcardArgument) componentArgument).getWildcardType();
       } else {
         return null;
