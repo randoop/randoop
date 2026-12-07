@@ -563,7 +563,17 @@ public class TypeInstantiator {
    */
   private static int constructorComparedTypeParameterIndex(
       Constructor<?> constructor, List<java.lang.reflect.TypeVariable<?>> classTypeParameters) {
-    java.lang.reflect.Type[] formals = constructor.getGenericParameterTypes();
+    java.lang.reflect.Type[] formals;
+    try {
+      formals = constructor.getGenericParameterTypes();
+    } catch (TypeNotPresentException
+        | java.lang.reflect.MalformedParameterizedTypeException
+        | java.lang.reflect.GenericSignatureFormatError e) {
+      // The generic signature names a type that is not present, or is malformed.  Such a
+      // constructor, which might be a private overload, does not determine the ordered type
+      // parameter, and it must not prevent the instantiation of the other constructors.
+      return -1;
+    }
     if (formals.length != 1) {
       return -1;
     }
@@ -965,22 +975,33 @@ public class TypeInstantiator {
     // half the time, choose a type T that has such a value.  (Not always, because the argument
     // might be null or might use the natural ordering of T, as Collections.reverseOrder() does.)
     // If the first choice fails, try the other.
+    TypeTuple formals = operation.getInputTypes();
     boolean useOrderingType = orderingFormal != null && Randomness.weightedCoinFlip(0.5);
     Substitution substitution =
         completeOrderedSubstitution(
-            useOrderingType, orderingFormal, orderingIndex, orderedParameter, typeParameters);
+            useOrderingType,
+            orderingFormal,
+            orderingIndex,
+            orderedParameter,
+            typeParameters,
+            formals);
     if (orderingFormal != null) {
       if (substitution == null) {
         substitution =
             completeOrderedSubstitution(
-                !useOrderingType, orderingFormal, orderingIndex, orderedParameter, typeParameters);
+                !useOrderingType,
+                orderingFormal,
+                orderingIndex,
+                orderedParameter,
+                typeParameters,
+                formals);
       } else if (!useOrderingType && !canSupply(orderingFormal.substitute(substitution))) {
         // No input type can be passed for the ordering argument of the natural choice, such as a
         // Comparator<String> when T is String.  Prefer a choice whose ordering argument can be
         // supplied, if there is one.
         Substitution orderingSubstitution =
             completeOrderedSubstitution(
-                true, orderingFormal, orderingIndex, orderedParameter, typeParameters);
+                true, orderingFormal, orderingIndex, orderedParameter, typeParameters, formals);
         if (orderingSubstitution != null) {
           substitution = orderingSubstitution;
         }
@@ -1012,9 +1033,35 @@ public class TypeInstantiator {
   }
 
   /**
+   * Returns true if some input type can be passed for each of the given formal parameter types that
+   * mentions a type variable, after the given substitution is applied to it (see {@link
+   * #canSupply}). A formal parameter type that mentions no type variable is the same for every
+   * substitution, so it does not distinguish one substitution from another, and this ignores it.
+   *
+   * @param formals the formal parameter types of a constructor
+   * @param substitution a substitution for the type parameters of the declaring class
+   * @return true if each formal parameter type in {@code formals} that mentions a type variable can
+   *     be supplied, once {@code substitution} is applied to it
+   */
+  private boolean canSupplyAll(TypeTuple formals, Substitution substitution) {
+    for (Type formal : formals) {
+      if (formal.isGeneric() && !canSupply(formal.substitute(substitution))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * Returns a substitution for the given type parameters of a class that keeps the values of one of
    * them, {@code T}, in order, or null if none is found. The substitution satisfies the bounds of
    * the type parameters. This is a helper for {@link #instantiateOrderedType}.
+   *
+   * <p>This prefers a substitution for which some input type can be passed for each formal
+   * parameter type of the constructor (see {@link #canSupplyAll}). For example, if {@code Child}
+   * extends {@code Parent}, which implements {@code Comparable<Parent>}, and the only collection
+   * among the input types is a {@code Collection<Parent>}, then for {@code TreeSet(Collection<?
+   * extends E>)} this prefers {@code E=Parent} to {@code E=Child}.
    *
    * @param useOrderingType true if this chooses {@code T} from an input type that instantiates
    *     {@code orderingFormal}; false if it chooses a type {@code T} that is comparable
@@ -1023,6 +1070,7 @@ public class TypeInstantiator {
    * @param orderingIndex the index of the type argument of {@code orderingFormal} that it orders
    * @param orderedParameter the ordered type parameter {@code T}
    * @param typeParameters all the type parameters to instantiate, including {@code T}
+   * @param formals the formal parameter types of the constructor
    * @return a substitution for {@code typeParameters}, or null if none is found
    */
   private @Nullable Substitution completeOrderedSubstitution(
@@ -1030,26 +1078,37 @@ public class TypeInstantiator {
       @Nullable ParameterizedType orderingFormal,
       int orderingIndex,
       TypeVariable orderedParameter,
-      List<TypeVariable> typeParameters) {
+      List<TypeVariable> typeParameters,
+      TypeTuple formals) {
     if (useOrderingType) {
       if (orderingFormal == null) {
         throw new IllegalArgumentException("useOrderingType requires an ordering formal");
       }
       return selectSubstitutionForOrderedType(
-          orderingFormal, orderingIndex, orderedParameter, typeParameters);
+          orderingFormal, orderingIndex, orderedParameter, typeParameters, formals);
     }
-    // Try the comparable candidates in a random order until one yields a substitution.  A
-    // candidate might not be completable, as for `<K extends V, V extends Number>` and K=String.
+    // Try the comparable candidates in a random order until one yields a substitution whose
+    // formals can be supplied.  A candidate might not be completable, as for `<K extends V, V
+    // extends Number>` and K=String.
+    // The first completed substitution, which is the result if no completed substitution's
+    // formals can be supplied.  The caller might then prefer an ordering choice.
+    Substitution firstCompleted = null;
     List<ReferenceType> untried = comparableCandidates(orderedParameter);
     while (!untried.isEmpty()) {
       ReferenceType candidate = untried.remove(Randomness.nextRandomInt(untried.size()));
       Substitution completed =
           completeSubstitution(new Substitution(orderedParameter, candidate), typeParameters);
-      if (completed != null) {
+      if (completed == null) {
+        continue;
+      }
+      if (canSupplyAll(formals, completed)) {
         return completed;
       }
+      if (firstCompleted == null) {
+        firstCompleted = completed;
+      }
     }
-    return null;
+    return firstCompleted;
   }
 
   /**
@@ -1122,20 +1181,29 @@ public class TypeInstantiator {
    * constructor {@code TreeSet(Comparator<? super E>)} and an input type {@code
    * Comparator<Thread>}, the substitution maps {@code E} to {@code Thread}. The result is completed
    * to all of {@code classTypeParameters} (see {@link #completeSubstitution}). If an input type
-   * yields no such substitution, this tries the other input types.
+   * yields no such substitution, or yields one for which no input type can be passed for some
+   * formal parameter type of the constructor (see {@link #canSupplyAll}), this tries the other
+   * input types.
+   *
+   * <p>For example, for a constructor {@code TaggedOrderSet(TaggedOrder<String,E>)}, an input type
+   * {@code TaggedOrder<Integer,Thread>} yields {@code E=Thread}. But that input type cannot be
+   * passed for {@code TaggedOrder<String,Thread>}, so unless another input type can be, this tries
+   * the other input types, such as {@code TaggedOrder<String,BitSet>}.
    *
    * @param formal a formal parameter type that orders one of its type arguments, such as {@code
    *     Comparator<? super T>}, {@code SortedSet<T>}, or {@code SortedMap<T,V>}
    * @param searchIndex the index of the type argument of {@code formal} that it orders
    * @param typeParameter the type parameter to create an instantiation for
    * @param classTypeParameters the type parameters of the class, all of which the result binds
+   * @param formals the formal parameter types of the constructor, which include {@code formal}
    * @return a substitution for {@code classTypeParameters}, or null if none is found
    */
   private @Nullable Substitution selectSubstitutionForOrderedType(
       ParameterizedType formal,
       int searchIndex,
       TypeVariable typeParameter,
-      List<TypeVariable> classTypeParameters) {
+      List<TypeVariable> classTypeParameters,
+      TypeTuple formals) {
     GenericClassType genericClass = formal.getGenericClassType();
     // Try the input types in a random order until one yields a substitution.  The value of each
     // entry is the substitution that instantiates genericClass to the input type.
@@ -1156,7 +1224,7 @@ public class TypeInstantiator {
       }
       Substitution completed =
           completeSubstitution(new Substitution(typeParameter, orderedType), classTypeParameters);
-      if (completed != null) {
+      if (completed != null && canSupplyAll(formals, completed)) {
         return completed;
       }
     }
