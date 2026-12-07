@@ -197,6 +197,11 @@ class LazyParameterBound extends ParameterBound {
       } else if (componentArgument instanceof WildcardArgument) {
         // The substitution maps a type variable component to a wildcard, as when a supertype is
         // instantiated by a wildcard type argument.  ArrayType.ofComponentType accepts a wildcard.
+        // The result, such as `(? extends Object)[]`, is not a Java type, but ArrayType.substitute
+        // builds the same array type for an eager bound.  Comparisons with the result are
+        // conservative:  as a type argument, it does not contain a type argument such as
+        // `String[]`.  Returning null instead would leave this bound unchanged, which
+        // substituteWithUnknowns cannot compare.
         componentType = ((WildcardArgument) componentArgument).getWildcardType();
       } else {
         return null;
@@ -279,12 +284,12 @@ class LazyParameterBound extends ParameterBound {
     // substituting String for K in Outer<K>.Inner gives Outer<String>.Inner, which is not equal to
     // Outer<Integer>.Inner.  An owner type in declaration form, as in `Outer<X>.Middle<Integer>`,
     // is preserved too:  its type variables are type parameters of this type, and the substitution
-    // may instantiate them or change their bounds.  The owner type is converted here, rather than
+    // can instantiate them or change their bounds.  The owner type is converted here, rather than
     // by ClassOrInterfaceType.forType, so that type variables in it are treated as in type
     // arguments:  for `Outer<Y, X>.Inner` and `class Outer<Y, X extends Y>`, the substitution
-    // changes the bound of `X` if it maps `Y` to `Number`, even if it maps `X` to itself.
-    // GenericClassType.substitute would not apply the substitution to those bounds.  An owner type
-    // that is a class, as in `NonGenericOuter.Inner<String>`, is preserved too, as
+    // changes the bound of `X` if it maps `Y` to `Number`, even if it maps `X` to itself.  By
+    // contrast, GenericClassType.substitute would not apply the substitution to those bounds.  An
+    // owner type that is a class, as in `NonGenericOuter.Inner<String>`, is preserved too, as
     // ParameterizedType.forType does.
     java.lang.reflect.Type ownerType = getConvertedOwnerType(type);
     if (ownerType instanceof ParameterizedType) {
@@ -697,17 +702,17 @@ class LazyParameterBound extends ParameterBound {
    * {@inheritDoc}
    *
    * <p>A type variable in this bound that the substitution does not replace stands for an unknown
-   * type, as in {@link #isUpperBound(Type, Substitution)}.
+   * type, as in {@link #isUpperBound(Type, Substitution)}. Converts this bound to the equivalent
+   * {@link ReferenceBound} and compares that with {@code bound}, as {@link
+   * #isUpperBound(ParameterBound, Substitution)} does. Returns false if this bound cannot be
+   * converted, as for a wildcard.
    */
   @Override
   boolean isLowerBound(ParameterBound bound, Substitution substitution) {
-    // A bound that cannot be converted, such as a wildcard, is not one that substituteWithUnknowns
-    // handles.
-    if (toReferenceBound() == null) {
-      return false;
-    }
-    ParameterBound b = substituteWithUnknowns(substitution);
-    return b != null && b.isLowerBound(bound, substitution);
+    // As in isUpperBound(ParameterBound, Substitution), do not apply the substitution to this bound
+    // before the comparison, which applies it again.
+    ReferenceBound converted = toReferenceBound();
+    return converted != null && converted.isLowerBound(bound, substitution);
   }
 
   /**
@@ -737,6 +742,18 @@ class LazyParameterBound extends ParameterBound {
     // with `U[]` for this bound `T[]`.
     ReferenceBound referenceBound = (ReferenceBound) converted;
     return referenceBound.hasLowerBound(lowerBound, substitution, referenceBound.getBoundType());
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Returns false if this bound cannot be converted to a {@link ReferenceBound}, as for a
+   * wildcard, which is not the null type and which {@link #substitute(Substitution)} does not
+   * handle.
+   */
+  @Override
+  boolean isNullType(Substitution substitution) {
+    return toReferenceBound() != null && super.isNullType(substitution);
   }
 
   @Override
