@@ -665,12 +665,18 @@ class LazyParameterBound extends ParameterBound {
    * {@inheritDoc}
    *
    * <p>A type variable in this bound that the substitution does not replace stands for an unknown
-   * type, as in {@link #isUpperBound(Type, Substitution)}.
+   * type, as in {@link #isUpperBound(Type, Substitution)}. Converts this bound to the equivalent
+   * {@link ReferenceBound}, in which each type variable remains a type variable, and compares that
+   * with {@code bound}; the comparison applies the substitution to both bounds, once. Returns false
+   * if this bound cannot be converted, as for a wildcard.
    */
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
-    ParameterBound b = substituteWithUnknowns(substitution);
-    return b != null && b.isUpperBound(bound, substitution);
+    // Do not apply the substitution to this bound before the comparison, which applies it again:
+    // for a substitution such as {T -> U, U -> String}, that would compare with `String` rather
+    // than with `U`.
+    ReferenceBound converted = toReferenceBound();
+    return converted != null && converted.isUpperBound(bound, substitution);
   }
 
   /**
@@ -709,7 +715,14 @@ class LazyParameterBound extends ParameterBound {
       return false;
     }
     ParameterBound converted = substituteWithUnknowns(substitution);
-    return converted instanceof ReferenceBound && converted.hasLowerBound(lowerBound, substitution);
+    if (!(converted instanceof ReferenceBound)) {
+      return false;
+    }
+    // The substitution has already been applied to `converted`, so do not apply it again:  for a
+    // substitution such as {T -> U, U -> String}, that would compare with `String[]` rather than
+    // with `U[]` for this bound `T[]`.
+    ReferenceBound referenceBound = (ReferenceBound) converted;
+    return referenceBound.hasLowerBound(lowerBound, substitution, referenceBound.getBoundType());
   }
 
   @Override

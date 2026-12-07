@@ -147,14 +147,32 @@ public abstract class ReferenceBound extends ParameterBound {
 
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
+    // An eager bound can also contain type variables, as in T[], where T is not recursive.
+    return hasLowerBound(lowerBound, substitution, boundType.substitute(substitution));
+  }
+
+  /**
+   * Returns true if {@code lowerBound}, after applying the substitution to it, is a lower bound on
+   * {@code substitutedType}, which is the type of this bound with the substitution already applied.
+   * Otherwise like {@link #hasLowerBound(ParameterBound, Substitution)}, which applies the
+   * substitution to the type of this bound and then calls this method. A caller that has already
+   * applied the substitution, as {@link LazyParameterBound} does, calls this method so that the
+   * substitution is not applied twice.
+   *
+   * @param lowerBound the possible lower bound
+   * @param substitution the type substitution to apply to {@code lowerBound}
+   * @param substitutedType the type of this bound, with {@code substitution} already applied
+   * @return true if {@code lowerBound} is a lower bound on {@code substitutedType}
+   */
+  /*package*/ boolean hasLowerBound(
+      ParameterBound lowerBound, Substitution substitution, ReferenceType substitutedType) {
     // A lazy bound that cannot be converted, such as a wildcard, is not one that
     // substituteWithUnknowns handles, as in isUpperBound(ParameterBound, Substitution).
     if (lowerBound instanceof LazyParameterBound
         && ((LazyParameterBound) lowerBound).toReferenceBound() == null) {
       return false;
     }
-    // An eager bound can also contain type variables, as in T[], where T is not recursive.
-    return lowerBound.isLowerBound(boundType.substitute(substitution), substitution);
+    return lowerBound.isLowerBound(substitutedType, substitution);
   }
 
   /**
