@@ -83,13 +83,21 @@ public final class ArrayType extends ReferenceType {
 
   /**
    * Creates an {@code ArrayType} for the given component type. If the component type is a type
-   * variable then creates a type with an {@link Object} array as the rawtype.
+   * variable, a wildcard, or the null type, then creates a type with an {@link Object} array as the
+   * rawtype. An array type whose component type is the null type, which Java has no syntax for, can
+   * result from a substitution that maps the component type of an array type to the null type. It
+   * is a subtype of every array type whose component type is a reference type, and no other array
+   * type is a subtype of it.
    *
    * @param componentType the component type
    * @return an {@code ArrayType} with the given component type
    */
   public static ArrayType ofComponentType(Type componentType) {
-    if (componentType instanceof TypeVariable) {
+    // A wildcard has no run-time class, any more than a type variable does.  A wildcard can be the
+    // component type when a supertype is instantiated by a type argument that is a wildcard, as for
+    // the superclass Parent<T[]> of Outer<?>.Inner<String>, where Outer<T>.Inner<U> extends
+    // Parent<T[]>.
+    if (componentType instanceof ParameterType || componentType.equals(JavaTypes.NULL_TYPE)) {
       return new ArrayType(componentType, Array.newInstance(Object.class, 0).getClass());
     }
     return new ArrayType(
@@ -208,6 +216,47 @@ public final class ArrayType extends ReferenceType {
   @Override
   public boolean isGeneric(boolean ignoreWildcards) {
     return componentType.isGeneric(ignoreWildcards);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>This array type also instantiates an array type whose component type its own component type
+   * instantiates, as {@code String[]} instantiates {@code U[]} if {@code String} is within the
+   * bounds of {@code U}.
+   */
+  @Override
+  public boolean isInstantiationOf(ReferenceType otherType) {
+    if (super.isInstantiationOf(otherType)) {
+      return true;
+    }
+    if (!(otherType instanceof ArrayType)) {
+      return false;
+    }
+    Type otherComponentType = ((ArrayType) otherType).componentType;
+    return componentType.isReferenceType()
+        && otherComponentType.isReferenceType()
+        && ((ReferenceType) componentType).isInstantiationOf((ReferenceType) otherComponentType);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>For a goal type that is an array type, returns the substitution that unifies the component
+   * types, as {@code [U := String]} for this type {@code String[]} and the goal type {@code U[]}.
+   */
+  @Override
+  public @Nullable Substitution getInstantiatingSubstitution(ReferenceType goalType) {
+    Substitution substitution = super.getInstantiatingSubstitution(goalType);
+    if (substitution != null || !(goalType instanceof ArrayType)) {
+      return substitution;
+    }
+    Type goalComponentType = ((ArrayType) goalType).componentType;
+    if (!(componentType.isReferenceType() && goalComponentType.isReferenceType())) {
+      return null;
+    }
+    return ((ReferenceType) componentType)
+        .getInstantiatingSubstitution((ReferenceType) goalComponentType);
   }
 
   /**

@@ -1,6 +1,7 @@
 package randoop.contract;
 
 import java.util.Arrays;
+import randoop.sequence.Variable;
 import randoop.types.JavaTypes;
 import randoop.types.TypeTuple;
 
@@ -70,5 +71,11 @@ public final class CompareToReturnsNormally extends ObjectContract {
   @Override
   public String toCodeString() {
     return "x0.compareTo(x0);";
+  }
+
+  @Override
+  public String toCodeString(Variable... vars) {
+    return ObjectContractUtils.localizeContractCode(
+        ObjectContractUtils.compareToReceivers(vars)[0] + ".compareTo(x0);", vars);
   }
 }

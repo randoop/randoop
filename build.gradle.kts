@@ -300,6 +300,27 @@ tasks.withType<JavaCompile>().configureEach {
   }
 }
 
+/*
+ * Configure git to use scripts/merge-coverage-goals.py to merge *.covgoals files, unless a developer
+ * has already configured the merge driver or the script cannot run (for example, because python3 is
+ * missing or too old); a driver that cannot run would make git keep only our version of the file.
+ * The file name of the script is relative, so the configuration works in every worktree of the
+ * repository.
+ */
+val installCovgoalsMergeDriver =
+  tasks.register<GitConfigTask>("installCovgoalsMergeDriver") {
+    directory.set(layout.projectDirectory)
+    // Git runs the driver with sh in the top-level directory of the working tree; do the same.
+    precondition.set(listOf("sh", "-c", "scripts/merge-coverage-goals.py --help"))
+    settings.put("merge.covgoals.name", "coverage goals merge driver")
+    settings.put(
+      "merge.covgoals.driver",
+      "scripts/merge-coverage-goals.py --labels %S %X %Y --marker-size %L %O %A %B",
+    )
+  }
+
+tasks.compileJava { dependsOn(installCovgoalsMergeDriver) }
+
 val compileAll =
   tasks.register("compileAll") {
     dependsOn("compileJava")
@@ -478,6 +499,12 @@ tasks.compileTestJava {
  */
 tasks.test {
   dependsOn(":replacecall:shadowJar")
+
+  // MinimizerTests compiles and runs JUnit tests, whose classpath must include JUnit.
+  val junitClasspath: FileCollection = configurations["junit"]
+  jvmArgumentProviders.add(
+    CommandLineArgumentProvider { listOf("-Djunit.classpath=${junitClasspath.asPath}") },
+  )
 
   /*
    * Set the working directory for JUnit tests to the resources directory
@@ -676,11 +703,6 @@ tasks.register<TestReport>("testReport") {
   testResults.from(Callable { tasks.withType<Test>().map { it.binaryResultsDirectory } })
 }
 
-tasks.register("printJunitJarPath") {
-  description = "Print the path to junit.jar"
-  doFirst { println(configurations["junit"].asPath) }
-}
-
 // ****************** Building distribution *****************
 
 /*
@@ -691,11 +713,35 @@ tasks.jar {
   from(sourceSets["main"].output)
 }
 
+/** Gives a task action access to file operations, without referring to the project. */
+interface InjectedFileSystemOperations {
+  @get:Inject val fs: FileSystemOperations
+}
+
+/*
+ * Copies the subprojects' jar files into build/libs.  This is not a `Copy` task, because a
+ * `Copy` task's output would be all of build/libs, including the root project's own jar files.
+ * Then, Gradle would reject every task that reads the root project's jar files (such as the
+ * tasks of covered-class, which depends on the root project) and that does not depend on
+ * `copyJars`.  Instead, this task's outputs are only the files that it copies.
+ */
 val copyJars =
-  tasks.register<Copy>("copyJars") {
-    dependsOn(":covered-class:jar", ":replacecall:jar")
-    from(subprojects.map { it.tasks.withType<Jar>() })
-    into(layout.buildDirectory.dir("libs"))
+  tasks.register("copyJars") {
+    val subprojectJars = files(subprojects.map { it.tasks.withType<Jar>() })
+    val destinationDir = layout.buildDirectory.dir("libs")
+    val injected = objects.newInstance<InjectedFileSystemOperations>()
+    inputs.files(subprojectJars).withPropertyName("subprojectJars")
+    outputs.files(
+      subprojectJars.elements.map { jars ->
+        jars.map { destinationDir.get().file(it.asFile.name) }
+      },
+    )
+    doLast {
+      injected.fs.copy {
+        from(subprojectJars)
+        into(destinationDir)
+      }
+    }
   }
 
 tasks.assemble { dependsOn(copyJars) }
@@ -746,6 +792,7 @@ tasks.register<Zip>("distributionZip") {
   description = "Assemble a zip file with jar files and user documentation"
   val dirName = "${base.archivesName.get()}-$version"
   from(copyJars)
+  from(tasks.shadowJar)
   from(jacocoAgentJar)
   from("src/docs/manual/index.html") {
     into("doc/manual")

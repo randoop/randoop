@@ -1,6 +1,7 @@
 package randoop.contract;
 
 import java.util.Arrays;
+import randoop.sequence.Variable;
 import randoop.types.JavaTypes;
 import randoop.types.TypeTuple;
 
@@ -66,12 +67,29 @@ public final class CompareToReflexive extends ObjectContract {
 
   @Override
   public String toCodeString() {
+    return codeWithReceiver("x0");
+  }
+
+  @Override
+  public String toCodeString(Variable... vars) {
+    return ObjectContractUtils.localizeContractCode(
+        codeWithReceiver(ObjectContractUtils.compareToReceivers(vars)[0]), vars);
+  }
+
+  /**
+   * Returns the code of this contract, with {@code receiver} as the receiver of compareTo.
+   *
+   * @param receiver an expression for x0
+   * @return the code of this contract, with {@code receiver} as the receiver of compareTo
+   */
+  private String codeWithReceiver(String receiver) {
     StringBuilder b = new StringBuilder(128);
     b.append("org.junit.Assert.assertTrue(");
     b.append("\"Contract failed: ");
     b.append(toCommentString());
     b.append("\", ");
-    b.append("x0.compareTo(x0) == 0");
+    b.append(receiver);
+    b.append(".compareTo(x0) == 0");
     b.append(");");
     return b.toString();
   }

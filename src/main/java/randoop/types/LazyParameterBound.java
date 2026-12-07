@@ -3,9 +3,13 @@ package randoop.types;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.ParameterizedType;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.main.RandoopBug;
 
@@ -18,6 +22,12 @@ class LazyParameterBound extends ParameterBound {
 
   /** The type for this bound. */
   private final java.lang.reflect.Type boundType;
+
+  /**
+   * The type variables in this bound; null if not yet computed. Use {@link #getTypeParameterList()}
+   * instead of reading this field.
+   */
+  private @Nullable List<TypeVariable> typeParameters = null;
 
   /**
    * Creates a {@code LazyParameterBound} from the given rawtype and type parameters.
@@ -63,47 +73,28 @@ class LazyParameterBound extends ParameterBound {
       return this;
     }
     if (boundType instanceof java.lang.reflect.TypeVariable) {
-      ReferenceType referenceType = substitution.get(boundType);
+      ReferenceType referenceType = replacement(boundType, substitution);
       if (referenceType != null) {
         return ReferenceBound.forTypeLazyIfGeneric(referenceType);
       }
-      return this;
+      ParameterBound result = substituteIntoBounds(boundType, substitution);
+      return result != null ? result : this;
     }
 
-    if (boundType instanceof ParameterizedType) {
+    // A parameterized type includes a non-generic member class of a generic class, in whose owner
+    // type a type variable can occur, as in Outer<K>.Inner.
+    if (boundType instanceof ParameterizedType || boundType instanceof GenericArrayType) {
       if (!instantiatesAny(boundType, substitution)) {
         return this;
       }
       // Type variables that the substitution does not map to a type remain type variables, so a
       // partial substitution is preserved rather than discarded.
-      java.lang.reflect.Type[] actualTypeArgs =
-          ((ParameterizedType) boundType).getActualTypeArguments();
-      List<TypeArgument> argumentList = new ArrayList<>(actualTypeArgs.length);
-      for (java.lang.reflect.Type parameter : actualTypeArgs) {
-        TypeArgument typeArgument = substitute(parameter, substitution);
-        if (typeArgument == null) {
-          return this;
-        }
-        argumentList.add(typeArgument);
-      }
-      GenericClassType classType =
-          GenericClassType.forClass((Class<?>) ((ParameterizedType) boundType).getRawType());
-      return ReferenceBound.forTypeLazyIfGeneric(new InstantiatedType(classType, argumentList));
-    }
-
-    if (boundType instanceof GenericArrayType) {
-      if (!instantiatesAny(boundType, substitution)) {
-        return this;
-      }
       TypeArgument typeArgument = substitute(boundType, substitution);
-      if (typeArgument == null) {
+      if (!(typeArgument instanceof ReferenceArgument)) {
         return this;
       }
-      ArrayType arrayType = (ArrayType) ((ReferenceArgument) typeArgument).getReferenceType();
-      // If the element type is a type variable, a later substitution might map it to the null
-      // type.  The LazyReferenceBound that forTypeLazyIfGeneric returns for a generic array type
-      // leaves the bound unresolved in that case.
-      return ReferenceBound.forTypeLazyIfGeneric(arrayType);
+      return ReferenceBound.forTypeLazyIfGeneric(
+          ((ReferenceArgument) typeArgument).getReferenceType());
     }
 
     throw new RandoopBug(
@@ -119,10 +110,18 @@ class LazyParameterBound extends ParameterBound {
    */
   @Nullable ReferenceBound toReferenceBound() {
     List<TypeVariable> parameters = getTypeParameters();
-    // Map each type variable to itself, so that substitute() converts this bound without changing
-    // the type that it represents.
-    ParameterBound result = substitute(new Substitution(parameters, new ArrayList<>(parameters)));
-    return result instanceof ReferenceBound ? (ReferenceBound) result : null;
+    // Map each type variable to itself, so that the conversion does not change the type that this
+    // bound represents.  This calls the static substitute() method directly, rather than the
+    // instance method, because the instance method returns this bound unchanged if the
+    // substitution is empty or instantiates no type variable, as for a generic array type
+    // such as `List<String>[]` that contains no type variable.
+    Substitution identity = new Substitution(parameters, new ArrayList<>(parameters));
+    TypeArgument typeArgument = substitute(boundType, identity);
+    if (!(typeArgument instanceof ReferenceArgument)) {
+      return null;
+    }
+    return ReferenceBound.forTypeLazyIfGeneric(
+        ((ReferenceArgument) typeArgument).getReferenceType());
   }
 
   /**
@@ -131,46 +130,31 @@ class LazyParameterBound extends ParameterBound {
    * randoop.types.ParameterizedType}.
    *
    * <p>A type variable that {@code substitution} does not map to a type remains a type variable in
-   * the result.
+   * the result, with {@code substitution} applied to its bounds. So does a type variable that
+   * {@code substitution} maps to itself, but with {@code substitution} applied to the bounds of the
+   * type that it maps the variable to. Otherwise, the result is the type that {@code substitution}
+   * maps the type variable to. See {@link #replacement}.
    *
    * @param type the reflection type
    * @param substitution the type substitution
    * @return the type argument that results from applying {@code substitution} to {@code type}, or
-   *     null if any of the following holds:
-   *     <ul>
-   *       <li>{@code type} contains an array type whose component type {@code substitution} maps to
-   *           the null type, or
-   *       <li>{@code type} is not a type variable, parameterized type, class, generic array type,
-   *           or wildcard.
-   *     </ul>
-   *     The first condition does not apply within the bound of a wildcard; such a bound remains
-   *     lazy instead.
+   *     null if {@code type} is not a type variable, parameterized type (including a non-generic
+   *     member class of a generic class), class, generic array type, or wildcard
    */
   private static @Nullable TypeArgument substitute(
       java.lang.reflect.Type type, Substitution substitution) {
     if (type instanceof java.lang.reflect.TypeVariable) {
-      ReferenceType referenceType = substitution.get(type);
+      ReferenceType referenceType = replacement(type, substitution);
       if (referenceType != null) {
         return TypeArgument.forType(referenceType);
       }
-      return TypeArgument.forType(TypeVariable.forType(type));
+      return TypeArgument.forType(TypeVariable.forType(type).substitute(substitution));
     }
 
     if (type instanceof ParameterizedType) {
-      java.lang.reflect.Type[] actualTypeArgs = ((ParameterizedType) type).getActualTypeArguments();
-      List<TypeArgument> argumentList = new ArrayList<>(actualTypeArgs.length);
-      for (java.lang.reflect.Type parameter : actualTypeArgs) {
-        TypeArgument typeArgument = substitute(parameter, substitution);
-        if (typeArgument == null) {
-          return null;
-        }
-        argumentList.add(typeArgument);
-      }
-
-      GenericClassType classType =
-          GenericClassType.forClass((Class<?>) ((ParameterizedType) type).getRawType());
-      InstantiatedType instantiatedType = new InstantiatedType(classType, argumentList);
-      return TypeArgument.forType(instantiatedType);
+      ClassOrInterfaceType classType =
+          substituteParameterized((ParameterizedType) type, substitution);
+      return classType == null ? null : TypeArgument.forType(classType);
     }
 
     if (type instanceof Class) {
@@ -186,10 +170,6 @@ class LazyParameterBound extends ParameterBound {
         return null;
       }
       ReferenceType componentType = ((ReferenceArgument) componentArgument).getReferenceType();
-      // There is no array of the null type.
-      if (componentType.equals(JavaTypes.NULL_TYPE)) {
-        return null;
-      }
       return TypeArgument.forType(ArrayType.ofComponentType(componentType));
     }
 
@@ -198,26 +178,13 @@ class LazyParameterBound extends ParameterBound {
       java.lang.reflect.Type[] lowerBounds = wildcardType.getLowerBounds();
       if (lowerBounds.length > 0) {
         assert lowerBounds.length == 1 : "a wildcard is defined by the JLS to only have one bound";
-        java.lang.reflect.Type lowerBound = lowerBounds[0];
-        ParameterBound bound;
-        if (lowerBound instanceof java.lang.reflect.TypeVariable) {
-          ReferenceType boundType = substitution.get(lowerBound);
-          if (boundType != null) {
-            bound = forType(boundType);
-          } else {
-            bound = new LazyParameterBound(lowerBound);
-          }
-        } else {
-          bound = forType(new HashSet<>(0), lowerBound).substitute(substitution);
-        }
-
+        ParameterBound bound = substituteWildcardBound(lowerBounds[0], substitution);
         return new WildcardArgument(new WildcardType(bound, false));
       }
       // a wildcard always has an upper bound
-      assert wildcardType.getUpperBounds().length == 1
-          : "a wildcard is defined by the JLS to only have one bound";
-      ParameterBound bound = forTypes(new HashSet<>(0), wildcardType.getUpperBounds());
-      bound = bound.substitute(substitution);
+      java.lang.reflect.Type[] upperBounds = wildcardType.getUpperBounds();
+      assert upperBounds.length == 1 : "a wildcard is defined by the JLS to only have one bound";
+      ParameterBound bound = substituteWildcardBound(upperBounds[0], substitution);
       return new WildcardArgument(new WildcardType(bound, true));
     }
 
@@ -225,37 +192,257 @@ class LazyParameterBound extends ParameterBound {
   }
 
   /**
+   * Returns the class or interface type that results from applying {@code substitution} to {@code
+   * type}. The result retains the owner type of a member class, which can supply type arguments, as
+   * in {@code Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}.
+   *
+   * <p>A type variable that {@code substitution} does not map to a type remains a type variable in
+   * the result.
+   *
+   * @param type a reflection parameterized type
+   * @param substitution a type substitution
+   * @return the type that results from applying {@code substitution} to {@code type}, or null under
+   *     the conditions that {@link #substitute(java.lang.reflect.Type, Substitution)} describes
+   */
+  private static @Nullable ClassOrInterfaceType substituteParameterized(
+      ParameterizedType type, Substitution substitution) {
+    Class<?> rawType = (Class<?>) type.getRawType();
+    // The enclosing type of the result, or null if the raw type is not a member class.
+    ClassOrInterfaceType ownerClassType = null;
+    // As in ParameterizedType.forType, keep the owner type as written, as in Owner<String> for
+    // Owner<String>.Member<V>, with the substitution applied.  Keep it even if it is the generic
+    // form of its class, as in Owner<T>.Member<V>:  its type variables are type parameters of this
+    // type, and the substitution can change their bounds.
+    java.lang.reflect.Type ownerType = getConvertedOwnerType(type);
+    if (ownerType instanceof ParameterizedType) {
+      ownerClassType = substituteParameterized((ParameterizedType) ownerType, substitution);
+      if (ownerClassType == null) {
+        return null;
+      }
+    } else if (ownerType instanceof Class<?>) {
+      // Match ParameterizedType.forType, which attaches a non-generic owner class, as in
+      // Plain.Inner<T>.
+      ownerClassType = ClassOrInterfaceType.forType(ownerType);
+    }
+
+    if (rawType.getTypeParameters().length == 0) {
+      if (ownerClassType == null) {
+        return ClassOrInterfaceType.forClass(rawType);
+      }
+      // Do not use NonParameterizedType.forClass, which returns a shared cached object.
+      NonParameterizedType result = new NonParameterizedType(rawType);
+      result.enclosingType = ownerClassType;
+      return result;
+    }
+
+    java.lang.reflect.Type[] actualTypeArgs = type.getActualTypeArguments();
+    List<TypeArgument> argumentList = new ArrayList<>(actualTypeArgs.length);
+    for (java.lang.reflect.Type parameter : actualTypeArgs) {
+      TypeArgument typeArgument = substitute(parameter, substitution);
+      if (typeArgument == null) {
+        return null;
+      }
+      argumentList.add(typeArgument);
+    }
+    GenericClassType classType = GenericClassType.forClass(rawType);
+    InstantiatedType result = new InstantiatedType(classType, argumentList);
+    if (ownerClassType != null) {
+      result.enclosingType = ownerClassType;
+    }
+    return result;
+  }
+
+  /**
+   * Applies a substitution to the bound of a wildcard that occurs in a type argument of a
+   * parameterized type bound, as in {@code Comparable<? extends T>}.
+   *
+   * <p>A bound that is a type variable that {@code substitution} maps becomes the type that {@link
+   * #replacement} returns for it. In particular, a type variable that {@code substitution} maps to
+   * itself remains the same object, rather than becoming a new copy, unless {@code substitution}
+   * changes its bounds: comparisons such as {@link TypeVariable#isIdenticalTo(TypeVariable)} recur
+   * through bounds such as {@code T extends Comparable<? extends T>} and terminate only if they
+   * reach the same objects again.
+   *
+   * @param boundType the reflection type of a wildcard's upper or lower bound
+   * @param substitution a type substitution
+   * @return the bound with {@code substitution} applied
+   */
+  private static ParameterBound substituteWildcardBound(
+      java.lang.reflect.Type boundType, Substitution substitution) {
+    if (boundType instanceof java.lang.reflect.TypeVariable) {
+      ReferenceType replacement = replacement(boundType, substitution);
+      if (replacement != null) {
+        return forType(replacement);
+      }
+      // The substitution can still change the bounds of the type variable.
+      return new LazyParameterBound(boundType).substitute(substitution);
+    }
+    return forType(new HashSet<>(0), boundType).substitute(substitution);
+  }
+
+  /**
+   * Returns the result of applying the given substitution to the given type variable, or null if
+   * the substitution does not map the type variable.
+   *
+   * <p>If the substitution maps the type variable to another type, the result is that type. If the
+   * substitution maps the type variable to itself, the substitution is applied to the bounds of the
+   * type that it maps the variable to, not to the declared bounds of {@code variable}: that type is
+   * a copy of the variable that carries its own bounds, which can differ from the declared bounds,
+   * for example because a substitution was already applied to them. If the substitution changes
+   * nothing in those bounds, as for a substitution that maps every type variable to itself, the
+   * result is the type that the substitution maps the variable to, not a new copy of the variable:
+   * comparisons such as {@link TypeVariable#isIdenticalTo(TypeVariable)} recur through bounds such
+   * as {@code E extends Enum<E>} and terminate only if they reach the same objects again. Applying
+   * the substitution would not give the same object, because it rebuilds a bound such as {@code
+   * Enum<E>} that contains a type variable; so this method applies it only if {@link
+   * #changesBounds} says that the substitution changes the bounds.
+   *
+   * @param variable a reflection type variable
+   * @param substitution a type substitution
+   * @return the result of applying {@code substitution} to {@code variable}, or null if {@code
+   *     substitution} does not map {@code variable}
+   */
+  private static @Nullable ReferenceType replacement(
+      java.lang.reflect.Type variable, Substitution substitution) {
+    ReferenceType type = substitution.get(variable);
+    if (type == null) {
+      return null;
+    }
+    if (substitution.mapsToItself(TypeVariable.forType(variable))
+        && changesBounds(
+            (TypeVariable) type,
+            substitution,
+            Collections.newSetFromMap(new IdentityHashMap<>()))) {
+      // The substitution maps the copy to itself, so this applies the substitution to the copy's
+      // bounds.
+      return type.substitute(substitution);
+    }
+    return type;
+  }
+
+  /**
+   * Returns true if the given substitution maps, to a type other than itself, some type variable
+   * that occurs in the bounds of the given type variable, or in the bounds of a type variable that
+   * occurs in them, transitively. For a type variable that the substitution maps to itself, this
+   * examines both its own bounds and those of the copy of it that the substitution maps it to,
+   * which can differ. Does not examine the bounds of the type variables in {@code visited}.
+   *
+   * @param variable a type variable
+   * @param substitution a type substitution
+   * @param visited the type variables whose bounds have been examined, compared by identity,
+   *     because copies of a type variable are equal but can have different bounds; modified by this
+   *     method
+   * @return true if applying {@code substitution} to {@code variable} can change its bounds
+   */
+  private static boolean changesBounds(
+      TypeVariable variable, Substitution substitution, Set<TypeVariable> visited) {
+    if (!visited.add(variable)) {
+      return false;
+    }
+    for (ParameterBound bound :
+        Arrays.asList(variable.getLowerTypeBound(), variable.getUpperTypeBound())) {
+      for (TypeVariable variableInBound : bound.getTypeParameters()) {
+        ReferenceType type = substitution.get(variableInBound);
+        if (type != null && !substitution.mapsToItself(variableInBound)) {
+          return true;
+        }
+        if (changesBounds(variableInBound, substitution, visited)) {
+          return true;
+        }
+        if (type != null && changesBounds((TypeVariable) type, substitution, visited)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns the bound that results from applying the given substitution to the bounds of the given
+   * type variable, which the substitution does not map. The type variable remains a type variable
+   * in the result.
+   *
+   * @param variable a reflection type variable that {@code substitution} does not map
+   * @param substitution a type substitution
+   * @return the bound that results from applying {@code substitution} to the bounds of {@code
+   *     variable}, or null if {@code substitution} instantiates no type variable in those bounds
+   */
+  private static @Nullable ParameterBound substituteIntoBounds(
+      java.lang.reflect.Type variable, Substitution substitution) {
+    if (!instantiatesAny(variable, substitution)) {
+      return null;
+    }
+    return ReferenceBound.forTypeLazyIfGeneric(
+        TypeVariable.forType(variable).substitute(substitution));
+  }
+
+  /**
    * Returns true if {@code substitution} instantiates some type variable that occurs in {@code
-   * type}.
+   * type}, or in the bounds of a type variable that occurs in {@code type}, transitively. A type
+   * variable that {@code substitution} maps to itself counts as instantiated.
    *
    * @param type a reflection type
    * @param substitution a type substitution
    * @return true if {@code substitution} instantiates a type variable that occurs in {@code type}
+   *     or in the bounds of the type variables in it
    */
   private static boolean instantiatesAny(java.lang.reflect.Type type, Substitution substitution) {
+    return instantiatesAny(type, substitution, new HashSet<>());
+  }
+
+  /**
+   * Returns true if {@code substitution} instantiates some type variable that occurs in {@code
+   * type}, or in the bounds of a type variable that occurs in {@code type}, transitively. A type
+   * variable that {@code substitution} maps to itself counts as instantiated. Does not examine the
+   * bounds of the type variables in {@code visited}.
+   *
+   * @param type a reflection type
+   * @param substitution a type substitution
+   * @param visited the type variables whose bounds have been examined; modified by this method
+   * @return true if {@code substitution} instantiates a type variable that occurs in {@code type}
+   *     or in the bounds of the type variables in it
+   */
+  private static boolean instantiatesAny(
+      java.lang.reflect.Type type,
+      Substitution substitution,
+      Set<java.lang.reflect.TypeVariable<?>> visited) {
     if (type instanceof java.lang.reflect.TypeVariable) {
-      return substitution.get(type) != null;
-    }
-    if (type instanceof ParameterizedType) {
-      for (java.lang.reflect.Type argType : ((ParameterizedType) type).getActualTypeArguments()) {
-        if (instantiatesAny(argType, substitution)) {
+      if (substitution.get(type) != null) {
+        return true;
+      }
+      java.lang.reflect.TypeVariable<?> variable = (java.lang.reflect.TypeVariable<?>) type;
+      if (!visited.add(variable)) {
+        return false;
+      }
+      for (java.lang.reflect.Type boundType : variable.getBounds()) {
+        if (instantiatesAny(boundType, substitution, visited)) {
           return true;
         }
       }
       return false;
     }
+    if (type instanceof ParameterizedType) {
+      for (java.lang.reflect.Type argType : ((ParameterizedType) type).getActualTypeArguments()) {
+        if (instantiatesAny(argType, substitution, visited)) {
+          return true;
+        }
+      }
+      java.lang.reflect.Type ownerType = getConvertedOwnerType((ParameterizedType) type);
+      return ownerType != null && instantiatesAny(ownerType, substitution, visited);
+    }
     if (type instanceof GenericArrayType) {
-      return instantiatesAny(((GenericArrayType) type).getGenericComponentType(), substitution);
+      return instantiatesAny(
+          ((GenericArrayType) type).getGenericComponentType(), substitution, visited);
     }
     if (type instanceof java.lang.reflect.WildcardType) {
       java.lang.reflect.WildcardType wt = (java.lang.reflect.WildcardType) type;
       for (java.lang.reflect.Type boundType : wt.getUpperBounds()) {
-        if (instantiatesAny(boundType, substitution)) {
+        if (instantiatesAny(boundType, substitution, visited)) {
           return true;
         }
       }
       for (java.lang.reflect.Type boundType : wt.getLowerBounds()) {
-        if (instantiatesAny(boundType, substitution)) {
+        if (instantiatesAny(boundType, substitution, visited)) {
           return true;
         }
       }
@@ -266,7 +453,19 @@ class LazyParameterBound extends ParameterBound {
 
   @Override
   public List<TypeVariable> getTypeParameters() {
-    return getTypeParameters(boundType);
+    return new ArrayList<>(getTypeParameterList());
+  }
+
+  /**
+   * Returns the type variables in this bound. The result must not be modified.
+   *
+   * @return the type variables in this bound
+   */
+  private List<TypeVariable> getTypeParameterList() {
+    if (typeParameters == null) {
+      typeParameters = getTypeParameters(boundType);
+    }
+    return typeParameters;
   }
 
   /**
@@ -281,6 +480,11 @@ class LazyParameterBound extends ParameterBound {
       variableList.add(TypeVariable.forType(type));
     } else if (type instanceof ParameterizedType) {
       ParameterizedType pt = (ParameterizedType) type;
+      // The type variables of the owner type come first, as in ClassOrInterfaceType.
+      java.lang.reflect.Type ownerType = getConvertedOwnerType(pt);
+      if (ownerType != null) {
+        variableList.addAll(getTypeParameters(ownerType));
+      }
       for (java.lang.reflect.Type argType : pt.getActualTypeArguments()) {
         variableList.addAll(getTypeParameters(argType));
       }
@@ -314,33 +518,16 @@ class LazyParameterBound extends ParameterBound {
     return true;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>A type variable in this bound that the substitution does not replace stands for an unknown
+   * type, as in {@link #isUpperBound(Type, Substitution)}.
+   */
   @Override
   public boolean isLowerBound(Type argType, Substitution substitution) {
-    ParameterBound b = this.substitute(substitution);
-    if (b.equals(this)) {
-      checkSubstitutionMapsAllTypeParameters(substitution);
-      // The substitution maps an array component type to the null type, so no type satisfies it.
-      return false;
-    }
-    return b.isLowerBound(argType, substitution);
-  }
-
-  /**
-   * Throws an exception if the substitution does not map every type parameter of this bound. If the
-   * substitution maps every type parameter but does not instantiate this bound, then it maps the
-   * component type of an array type to the null type, for which there is no array type.
-   *
-   * @param substitution the substitution
-   * @throws IllegalArgumentException if the substitution does not map a type parameter of this
-   *     bound
-   */
-  private void checkSubstitutionMapsAllTypeParameters(Substitution substitution) {
-    for (TypeVariable parameter : getTypeParameters()) {
-      if (substitution.get(parameter) == null) {
-        throw new IllegalArgumentException(
-            "substitution " + substitution + " does not instantiate " + this);
-      }
-    }
+    ParameterBound b = substituteWithUnknowns(substitution);
+    return b != null && b.isLowerBound(argType, substitution);
   }
 
   @Override
@@ -359,25 +546,69 @@ class LazyParameterBound extends ParameterBound {
    * {@inheritDoc}
    *
    * <p>This generic type bound is satisfied by a concrete type if the concrete type formed by
-   * applying the substitution to this generic bound is satisfied by the concrete type.
+   * applying the substitution to this generic bound is satisfied by the concrete type. A type
+   * variable in this bound that the substitution does not replace stands for an unknown type, which
+   * may be any type that satisfies its bound.
    */
   @Override
   public boolean isUpperBound(Type argType, Substitution substitution) {
-    ParameterBound b = this.substitute(substitution);
-    if (b.equals(this)) {
-      checkSubstitutionMapsAllTypeParameters(substitution);
-      // The substitution maps an array component type to the null type, so no type satisfies it.
-      return false;
-    }
-    return b.isUpperBound(argType, substitution);
+    ParameterBound b = substituteWithUnknowns(substitution);
+    return b != null && b.isUpperBound(argType, substitution);
   }
 
+  /**
+   * Returns this bound with the given substitution applied, after the substitution is extended to
+   * map each unmapped type variable. An unmapped type variable is one that is in this bound but
+   * that the substitution does not map. The extended substitution maps each unmapped type variable
+   * to itself, but with the substitution applied to its bounds.
+   *
+   * <p>Each unmapped type variable stands for an unknown type in the result. Its bounds reflect the
+   * substitution, so that a comparison with the result checks it under the mappings of the type
+   * variables in its bounds. For example, for {@code <X, U extends X, V extends Map<V, U>>} and a
+   * substitution that maps {@code X} to {@code String}, the bound of {@code U} in the result is
+   * {@code String}.
+   *
+   * <p>Returns null if the result is still this bound, which happens only for a kind of type that
+   * {@link #substitute(Substitution)} does not handle; then this method also fails an assertion.
+   * Comparing the unchanged bound would recurse forever. (A non-generic member class of a generic
+   * class whose owner type has no type variable, as in {@code Outer<String>.Inner}, has an eager
+   * bound, not a lazy one.)
+   *
+   * @param substitution a type substitution
+   * @return this bound with the substitution applied, or null
+   */
+  @Nullable ParameterBound substituteWithUnknowns(Substitution substitution) {
+    Substitution completeSubstitution = substitution;
+    for (TypeVariable variable : getTypeParameterList()) {
+      if (completeSubstitution.get(variable) == null) {
+        // Map `variable` to itself, with the substitution applied to its bounds.  Because the
+        // substitution does not map `variable`, `variable.substitute(substitution)` is that type:
+        // `variable` if the substitution does not change its bounds, and otherwise a copy of
+        // `variable` with the changed bounds.
+        completeSubstitution =
+            completeSubstitution.withMapping(variable, variable.substitute(substitution));
+      }
+    }
+    ParameterBound b = this.substitute(completeSubstitution);
+    if (b.equals(this)) {
+      assert false : "substitution " + completeSubstitution + " does not instantiate " + this;
+      return null;
+    }
+    return b;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Converts this bound to the equivalent {@link ReferenceBound}, in which each type variable
+   * remains a type variable, and compares that with {@code bound}. Returns false if this bound
+   * cannot be converted.
+   */
   /*package*/
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
-    throw new LazyBoundException();
-    // assert false : " not quite sure what to do with lazy type bound";
-    // return false;
+    ReferenceBound converted = toReferenceBound();
+    return converted != null && converted.isUpperBound(bound, substitution);
   }
 
   @Override

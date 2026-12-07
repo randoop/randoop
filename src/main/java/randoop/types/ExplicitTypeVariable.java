@@ -11,14 +11,13 @@ public class ExplicitTypeVariable extends TypeVariable {
   private final java.lang.reflect.TypeVariable<?> variable;
 
   /**
-   * The type parameters for which {@link #substitute(Substitution)} is executing on the current
-   * thread. A type parameter can occur in its own bound, as {@code T} does in {@code T extends
-   * Comparable<? extends T>}. When the substitution reaches such an occurrence, it does not apply
-   * the substitution to the variable's bound again.
+   * The type parameters for which {@link #substitute(Substitution)} is executing. A type parameter
+   * can occur in its own bound, as {@code T} does in {@code T extends Comparable<? extends T>}.
+   * When the substitution reaches such an occurrence, it does not apply the substitution to the
+   * variable's bound again.
    */
-  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
-  private static final ThreadLocal<Set<java.lang.reflect.TypeVariable<?>>> substituteIsExecuting =
-      ThreadLocal.withInitial(HashSet::new);
+  private static final Set<java.lang.reflect.TypeVariable<?>> substituteIsExecuting =
+      new HashSet<>();
 
   /**
    * Create an {@code ExplicitTypeVariable} for the given type parameter.
@@ -94,8 +93,9 @@ public class ExplicitTypeVariable extends TypeVariable {
     if (type != null && (!type.isVariable() || type.equals(this))) {
       return type;
     }
-    Set<java.lang.reflect.TypeVariable<?>> substituteIsExecutingSet = substituteIsExecuting.get();
-    if (!substituteIsExecutingSet.add(variable)) {
+    // A type variable can occur in its own bound, directly as in `T extends Comparable<T>` or
+    // through the bounds of other type variables.  Such an occurrence remains as it is.
+    if (!substituteIsExecuting.add(variable)) {
       // This variable occurs in its own bound, which the substitution is already being applied to.
       // Applying the substitution to the bound again would not terminate.  If the enclosing call
       // creates a copy with new bounds, this occurrence in the copy's bound is this variable, not
@@ -105,7 +105,7 @@ public class ExplicitTypeVariable extends TypeVariable {
     try {
       return substituteIntoBound(type, substitution);
     } finally {
-      substituteIsExecutingSet.remove(variable);
+      substituteIsExecuting.remove(variable);
     }
   }
 

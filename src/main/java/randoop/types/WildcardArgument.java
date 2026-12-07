@@ -89,10 +89,29 @@ public class WildcardArgument extends TypeArgument {
     return new WildcardArgument(argType);
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>For a non-wildcard argument {@code R}, considers the cases (JLS section 4.5.1):
+   *
+   * <ul>
+   *   <li>{@code ? extends B} (including {@code ?}) contains {@code R} if {@code R} is a subtype of
+   *       {@code B}
+   *   <li>{@code ? super B} contains {@code R} if {@code B} is a subtype of {@code R}
+   * </ul>
+   */
   @Override
   public boolean contains(TypeArgument argument) {
-    return argument.isWildcard()
-        && argumentType.contains(((WildcardArgument) argument).argumentType);
+    if (argument.isWildcard()) {
+      WildcardType otherWildcard = ((WildcardArgument) argument).argumentType;
+      if (argumentType.equals(otherWildcard)) {
+        return true;
+      }
+      // WildcardType.contains converts lazy bounds.
+      return argumentType.contains(otherWildcard);
+    } else {
+      return argumentType.containsType(((ReferenceArgument) argument).getReferenceType());
+    }
   }
 
   /**
@@ -141,39 +160,25 @@ public class WildcardArgument extends TypeArgument {
   /*package*/
   @Override
   boolean isInstantiationOfTypeArgument(TypeArgument otherArgument) {
-    if (this.equals(otherArgument)) {
-      return true;
-    }
-
-    if (otherArgument instanceof ReferenceArgument) {
-      ReferenceType otherReferenceType = ((ReferenceArgument) otherArgument).getReferenceType();
-      if (otherReferenceType instanceof CaptureTypeVariable) {
-        CaptureTypeVariable otherCaptureTypeVar = (CaptureTypeVariable) otherReferenceType;
-        if (this.equals(otherCaptureTypeVar.getWildcard())) {
-          return true;
-        }
-      }
-    }
-    return false;
+    // Consistent with getInstantiatingSubstitution:  ? super String instantiates ? super T.  A
+    // wildcard does not instantiate a capture variable, even the capture of an equal wildcard:  the
+    // capture variable stands for one unknown type, and no substitution of a type for it yields a
+    // wildcard.
+    return getInstantiatingSubstitution(otherArgument) != null;
   }
 
   @Override
   public @Nullable Substitution getInstantiatingSubstitution(TypeArgument goalType) {
     if (this.equals(goalType)) {
-      return new Substitution();
+      return Substitution.EMPTY;
     }
 
     if (goalType instanceof WildcardArgument) {
       return argumentType.getInstantiatingSubstitution(((WildcardArgument) goalType).argumentType);
     }
 
-    if (goalType instanceof ReferenceArgument) {
-      ReferenceType otherReferenceType = ((ReferenceArgument) goalType).getReferenceType();
-      if (otherReferenceType instanceof CaptureTypeVariable) {
-        CaptureTypeVariable otherCaptureTypeVar = (CaptureTypeVariable) otherReferenceType;
-        return this.getInstantiatingSubstitution(otherCaptureTypeVar.getWildcard());
-      }
-    }
+    // A wildcard does not instantiate a type variable, such as a capture variable; see
+    // isInstantiationOfTypeArgument.
     return null;
   }
 

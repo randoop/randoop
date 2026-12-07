@@ -1,0 +1,1089 @@
+package randoop.types;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import org.junit.Test;
+
+public class InstantiatedTypeTest {
+
+  /**
+   * A generic class with a generic member class.
+   *
+   * @param <T> the type parameter
+   */
+  static class Outer<T> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> the type parameter
+     */
+    class Inner<U> {}
+
+    /** A field whose type has the owner type {@code Outer<T>}, the generic form of Outer. */
+    @SuppressWarnings("unused")
+    Inner<String> innerOfString;
+
+    /**
+     * Another generic member class, unrelated to {@link Inner}.
+     *
+     * @param <V> the type parameter
+     */
+    class Other<V> {}
+
+    /**
+     * A generic member class whose superclass has an array of the enclosing class's type parameter
+     * as its type argument.
+     *
+     * @param <U> the type parameter
+     */
+    class ArrayParentInner<U> extends ArrayParent<T[]> {}
+
+    /**
+     * A generic member class whose type parameter is bounded by the enclosing class's.
+     *
+     * @param <U> the type parameter
+     */
+    class BoundedInner<U extends T> {}
+
+    /** A non-generic member class. */
+    class A {}
+
+    /** A non-generic member class, unrelated to {@link A}. */
+    class B {}
+
+    /** A non-generic member class that has a generic member class. */
+    class Middle {
+      /**
+       * A generic member class of a non-generic member class.
+       *
+       * @param <W> the type parameter
+       */
+      class Deep<W> {}
+    }
+
+    /**
+     * A generic member class that has a non-generic member class.
+     *
+     * @param <M> the type parameter
+     */
+    class GenericMiddle<M> {
+      /** A non-generic member class of a generic member class. */
+      class Leaf {}
+    }
+
+    /** A field whose type is {@code Outer<T>.Inner<Integer>}. */
+    @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+    private Inner<Integer> innerOfInteger;
+  }
+
+  /**
+   * A generic class that is the superclass of {@link Outer.ArrayParentInner}.
+   *
+   * @param <P> the type parameter
+   */
+  static class ArrayParent<P> {}
+
+  /** A field whose type is a member type, with an owner that has a wildcard. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<?>.ArrayParentInner<String> wildcardOwnerArrayParentInner;
+
+  /**
+   * The superclass of {@code Outer<?>.ArrayParentInner<String>} can be computed, although the
+   * wildcard cannot be substituted for {@code T} in {@code ArrayParent<T[]>}: the type argument of
+   * the superclass is projected upward, giving {@code ArrayParent<? extends Object[]>}. The
+   * superclass of {@code Outer<String>.ArrayParentInner<Integer>} is {@code ArrayParent<String[]>}.
+   */
+  @Test
+  public void superclassOfWildcardOwnerWithArrayTest() throws NoSuchFieldException {
+    ClassOrInterfaceType wildcardOwner = ownFieldType("wildcardOwnerArrayParentInner");
+    ClassOrInterfaceType wildcardSuperclass = wildcardOwner.getSuperclass();
+    assertTrue(wildcardSuperclass.runtimeClassIs(ArrayParent.class));
+    TypeArgument superclassArgument = wildcardSuperclass.getTypeArguments().get(0);
+    assertTrue(superclassArgument.isWildcard());
+    WildcardArgument wildcard = (WildcardArgument) superclassArgument;
+    assertTrue(wildcard.hasUpperBound());
+    assertEquals(
+        ArrayType.ofComponentType(JavaTypes.OBJECT_TYPE),
+        ((ReferenceBound) wildcard.getTypeBound()).getBoundType());
+
+    GenericClassType inner =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.ArrayParentInner.class);
+    InstantiatedType concrete =
+        inner.instantiate(JavaTypes.STRING_TYPE, ReferenceType.forClass(Integer.class));
+    GenericClassType arrayParent =
+        (GenericClassType) ClassOrInterfaceType.forClass(ArrayParent.class);
+    assertEquals(
+        arrayParent.instantiate(ArrayType.ofComponentType(JavaTypes.STRING_TYPE)),
+        concrete.getSuperclass());
+  }
+
+  /** A field whose type is a member type with a wildcard whose bound comes from the owner. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<Number>.BoundedInner<?> numberOwnerBoundedInner;
+
+  /**
+   * Capture conversion of {@code Outer<Number>.BoundedInner<?>}, where {@code BoundedInner<U
+   * extends T>}, gives the capture variable the upper bound {@code Number}.
+   */
+  @Test
+  public void captureConversionUsesOwnerBindingsTest() throws NoSuchFieldException {
+    ClassOrInterfaceType converted =
+        ownFieldType("numberOwnerBoundedInner").applyCaptureConversion();
+    TypeVariable capture =
+        (TypeVariable) ((ReferenceArgument) converted.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(capture.isCaptureVariable());
+    assertEquals(
+        ReferenceType.forClass(Number.class),
+        ((ReferenceBound) capture.getUpperTypeBound()).getBoundType());
+  }
+
+  @Test
+  public void isInstantiationOfSharesEnclosingBindingsTest() {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    List<TypeVariable> innerParameters = inner.getTypeParameters();
+    // Outer<T>.Inner<T>
+    InstantiatedType innerSharedVariable =
+        inner.substitute(new Substitution(innerParameters.get(1), innerParameters.get(0)));
+
+    InstantiatedType innerOfStringString =
+        inner.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    InstantiatedType innerOfStringInteger = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
+    assertTrue(innerOfStringString.isInstantiationOf(innerSharedVariable));
+    assertFalse(innerOfStringInteger.isInstantiationOf(innerSharedVariable));
+  }
+
+  /** A field whose type is a reflected member type, with an owner that has a wildcard. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Outer<?>.Inner<Integer> reflectedWildcardOwner;
+
+  @Test
+  public void captureConversionOfWildcardOwnerTest() throws NoSuchFieldException {
+    // Sets the enclosing type of the cached generic class.
+    ClassOrInterfaceType.forClass(Outer.Inner.class);
+    ClassOrInterfaceType reflected =
+        ClassOrInterfaceType.forType(
+            InstantiatedTypeTest.class.getDeclaredField("reflectedWildcardOwner").getGenericType());
+    assertTrue(reflected.hasWildcardArgument());
+    ClassOrInterfaceType converted = reflected.applyCaptureConversion();
+    assertFalse(converted.hasWildcardArgument());
+    assertEquals(
+        ReferenceType.forClass(Integer.class),
+        ((ReferenceArgument) converted.getTypeArguments().get(0)).getReferenceType());
+  }
+
+  /** A field whose type is a reflected member type of a different member class. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Outer<String>.Other<Integer> reflectedOther;
+
+  @Test
+  public void isInstantiationOfChecksMemberClassTest() throws NoSuchFieldException {
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    ClassOrInterfaceType reflected =
+        ClassOrInterfaceType.forType(
+            InstantiatedTypeTest.class.getDeclaredField("reflectedOther").getGenericType());
+    assertFalse(reflected.isInstantiationOf(inner));
+    assertNull(reflected.getMatchingSupertype(inner));
+  }
+
+  @Test
+  public void getInstantiatingSubstitutionRejectsUnrelatedMemberTest() {
+    ClassOrInterfaceType a = ClassOrInterfaceType.forClass(Outer.A.class);
+    ClassOrInterfaceType b = ClassOrInterfaceType.forClass(Outer.B.class);
+    TypeVariable outerParameter =
+        ((GenericClassType) ClassOrInterfaceType.forClass(Outer.class)).getTypeParameters().get(0);
+    // Outer<String>.A
+    ClassOrInterfaceType aOfString =
+        a.substitute(new Substitution(outerParameter, JavaTypes.STRING_TYPE));
+    // b is Outer<T>.B
+    assertTrue(b.isGeneric());
+    assertNull(aOfString.getInstantiatingSubstitution(b));
+    // a is Outer<T>.A
+    Substitution substitution = aOfString.getInstantiatingSubstitution(a);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+  }
+
+  /** A field whose type is a reflected member type, with an owner that has no type parameters. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Outer<String>.Middle.Deep<Integer> reflectedDeep;
+
+  @Test
+  public void reflectedOwnerWithoutTypeParametersTest() throws NoSuchFieldException {
+    ClassOrInterfaceType reflected =
+        ClassOrInterfaceType.forType(
+            InstantiatedTypeTest.class.getDeclaredField("reflectedDeep").getGenericType());
+    GenericClassType deep =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.Middle.Deep.class);
+    InstantiatedType constructed =
+        deep.instantiate(JavaTypes.STRING_TYPE, ReferenceType.forClass(Integer.class));
+    assertEquals(constructed, reflected);
+    assertEquals(constructed.hashCode(), reflected.hashCode());
+  }
+
+  /** A field whose type is a member class of a generic member class of {@code Outer<String>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Outer<String>.GenericMiddle<Integer>.Leaf stringOuterLeaf;
+
+  /** A field of the same type as {@link #stringOuterLeaf}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Outer<String>.GenericMiddle<Integer>.Leaf stringOuterLeaf2;
+
+  /**
+   * A field whose type differs from that of {@link #stringOuterLeaf} only in the outermost type.
+   */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Outer<Long>.GenericMiddle<Integer>.Leaf longOuterLeaf;
+
+  /**
+   * Returns the type of the given field of this class.
+   *
+   * @param fieldName the name of a field of this class
+   * @return the type of the field
+   * @throws NoSuchFieldException if there is no such field
+   */
+  private static ClassOrInterfaceType ownFieldType(String fieldName) throws NoSuchFieldException {
+    return ClassOrInterfaceType.forType(
+        InstantiatedTypeTest.class.getDeclaredField(fieldName).getGenericType());
+  }
+
+  @Test
+  public void ownerOfGenericIntermediateOwnerTest() throws NoSuchFieldException {
+    ClassOrInterfaceType stringLeaf = ownFieldType("stringOuterLeaf");
+    ClassOrInterfaceType stringLeaf2 = ownFieldType("stringOuterLeaf2");
+    ClassOrInterfaceType longLeaf = ownFieldType("longOuterLeaf");
+    assertEquals(stringLeaf, stringLeaf2);
+    assertEquals(stringLeaf.hashCode(), stringLeaf2.hashCode());
+    assertNotEquals(stringLeaf, longLeaf);
+  }
+
+  /**
+   * A generic class whose type parameter's bound mentions a member class of this class, with a
+   * wildcard owner type.
+   *
+   * @param <T> the type parameter
+   */
+  static class SelfReferentialOwner<T extends Comparable<SelfReferentialOwner<?>.Inner>> {
+    /** A non-generic member class. */
+    class Inner {}
+  }
+
+  /**
+   * Creating the type parameter of {@link SelfReferentialOwner} converts its bound, which contains
+   * {@code SelfReferentialOwner<?>.Inner}. That conversion does not create the type parameter
+   * again, which would recurse without end.
+   */
+  @Test
+  public void ownerTypeInBoundOfOwnTypeParameterTest() {
+    GenericClassType owner =
+        (GenericClassType) ClassOrInterfaceType.forClass(SelfReferentialOwner.class);
+    List<TypeVariable> parameters = owner.getTypeParameters();
+    assertEquals(1, parameters.size());
+    assertFalse(parameters.get(0).getUpperTypeBound().isObject());
+  }
+
+  @Test
+  public void equalsComparesEnclosingTypeTest() {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+
+    InstantiatedType innerOfStringOuter = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
+    InstantiatedType innerOfObjectOuter = inner.instantiate(JavaTypes.OBJECT_TYPE, integerType);
+    assertNotEquals(innerOfStringOuter, innerOfObjectOuter);
+
+    InstantiatedType innerOfStringOuter2 = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
+    assertEquals(innerOfStringOuter, innerOfStringOuter2);
+    assertEquals(innerOfStringOuter.hashCode(), innerOfStringOuter2.hashCode());
+  }
+
+  @Test
+  public void isInstantiationOfComparesEnclosingTypeTest() {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    List<TypeVariable> innerParameters = inner.getTypeParameters();
+
+    InstantiatedType innerOfStringOuter = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
+    InstantiatedType innerOfObjectOuter = inner.instantiate(JavaTypes.OBJECT_TYPE, integerType);
+    assertTrue(innerOfStringOuter.isInstantiationOf(innerOfStringOuter));
+    assertFalse(innerOfStringOuter.isInstantiationOf(innerOfObjectOuter));
+
+    // Outer<T>.Inner<Integer>, whose enclosing type is generic.
+    InstantiatedType innerOfGenericOuter =
+        inner.substitute(new Substitution(innerParameters.get(1), integerType));
+    assertTrue(innerOfStringOuter.isInstantiationOf(innerOfGenericOuter));
+  }
+
+  /** A non-generic class with a generic member class. */
+  static class NonGenericOuter {
+    /**
+     * A generic member class of a non-generic class.
+     *
+     * @param <E> the type parameter
+     */
+    class Member<E> {}
+  }
+
+  /** Fields and methods whose types are used in the tests. */
+  @SuppressWarnings("unused")
+  abstract static class TypeHolder {
+    /** A member class whose owner type, as written, is a {@code Class}. */
+    NonGenericOuter.Member<String> memberOfNonGenericOuter;
+
+    /** A map whose keys and values have different types. */
+    java.util.Map<String, Integer> stringToInteger;
+
+    /** A map whose keys and values have the same type. */
+    java.util.Map<String, String> stringToString;
+
+    /**
+     * A method whose parameter is a map whose keys and values have the same type.
+     *
+     * @param <K> the type of the keys and values
+     * @param map a map
+     */
+    abstract <K> void sameKeyAndValue(java.util.Map<K, K> map);
+  }
+
+  /**
+   * Returns the Randoop type of the given field of {@link TypeHolder}.
+   *
+   * @param fieldName the name of a field of {@link TypeHolder}
+   * @return the type of the field
+   */
+  private static Type fieldType(String fieldName) {
+    try {
+      return Type.forType(TypeHolder.class.getDeclaredField(fieldName).getGenericType());
+    } catch (NoSuchFieldException e) {
+      throw new Error(e);
+    }
+  }
+
+  @Test
+  public void equalsReflectionAndInstantiationOfMemberOfNonGenericClassTest() {
+    Type fromReflection = fieldType("memberOfNonGenericOuter");
+    InstantiatedType fromInstantiation =
+        ((GenericClassType) ClassOrInterfaceType.forClass(NonGenericOuter.Member.class))
+            .instantiate(JavaTypes.STRING_TYPE);
+    assertEquals(fromReflection, fromInstantiation);
+    assertEquals(fromInstantiation, fromReflection);
+    assertEquals(fromReflection.hashCode(), fromInstantiation.hashCode());
+  }
+
+  @Test
+  public void equalsReflectionAndInstantiationWithGenericFormOwnerTest() {
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable t = inner.getTypeParameters().get(0);
+    // Outer<T>.Inner<String>, where T is the type parameter of Outer.
+    InstantiatedType fromInstantiation = inner.instantiate(t, JavaTypes.STRING_TYPE);
+    // The owner type of this reflection type is Outer<T>, the generic form of Outer.
+    java.lang.reflect.Type reflectionType;
+    try {
+      reflectionType = Outer.class.getDeclaredField("innerOfString").getGenericType();
+    } catch (NoSuchFieldException e) {
+      throw new Error(e);
+    }
+    Type fromReflection = Type.forType(reflectionType);
+    assertEquals(fromReflection, fromInstantiation);
+    assertEquals(fromInstantiation, fromReflection);
+    assertEquals(fromReflection.hashCode(), fromInstantiation.hashCode());
+  }
+
+  @Test
+  public void getInstantiatingSubstitutionConflictingArgumentsTest() throws NoSuchMethodException {
+    ReferenceType goalType =
+        (ReferenceType)
+            Type.forType(
+                TypeHolder.class.getDeclaredMethod("sameKeyAndValue", java.util.Map.class)
+                    .getGenericParameterTypes()[0]);
+    InstantiatedType stringToInteger = (InstantiatedType) fieldType("stringToInteger");
+    InstantiatedType stringToString = (InstantiatedType) fieldType("stringToString");
+    // Map<String, Integer> would map K to both String and Integer.
+    assertNull(stringToInteger.getInstantiatingSubstitution(goalType));
+    Substitution substitution = stringToString.getInstantiatingSubstitution(goalType);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(goalType.getTypeParameters().get(0)));
+  }
+
+  /**
+   * Tests that getInstantiatingSubstitution takes time polynomial, not exponential, in the depth of
+   * nesting of the type arguments, and that it still rejects a nested type argument of another
+   * class.
+   */
+  @Test(timeout = 60000)
+  public void getInstantiatingSubstitutionDeeplyNestedTest() {
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    GenericClassType arrayListType = GenericClassType.forClass(ArrayList.class);
+    TypeVariable e = listType.getTypeParameters().get(0);
+    ReferenceType concrete = JavaTypes.STRING_TYPE;
+    ReferenceType generic = e;
+    for (int i = 0; i < 30; i++) {
+      concrete = listType.instantiate(concrete);
+      generic = listType.instantiate(generic);
+    }
+    Substitution substitution = concrete.getInstantiatingSubstitution(generic);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(e));
+
+    // List<ArrayList<String>> does not instantiate List<List<E>>, though ArrayList<String> is a
+    // subtype of List<String>.
+    InstantiatedType listOfArrayList =
+        listType.instantiate(arrayListType.instantiate(JavaTypes.STRING_TYPE));
+    InstantiatedType listOfListOfE = listType.instantiate(listType.instantiate(e));
+    assertNull(listOfArrayList.getInstantiatingSubstitution(listOfListOfE));
+  }
+
+  /** A field whose type is a member class, with a wildcard, of {@code Outer<String>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<String>.Inner<?> stringOuterWildcardInner;
+
+  /** A field whose type is a member class, with a wildcard, of {@code Outer<Integer>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<Integer>.Inner<?> integerOuterWildcardInner;
+
+  /** A field whose type is a member class, with a wildcard, of {@code Outer<?>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<?>.Inner<?> wildcardOuterWildcardInner;
+
+  @Test
+  public void isSubtypeOfOrEqualToComparesEnclosingTypeTest() throws NoSuchFieldException {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+
+    // Outer<String>.Inner<Integer> and Outer<Integer>.Inner<Integer>
+    InstantiatedType innerOfStringOuter = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
+    InstantiatedType innerOfIntegerOuter = inner.instantiate(integerType, integerType);
+    ClassOrInterfaceType stringOuterWildcardInner = ownFieldType("stringOuterWildcardInner");
+    ClassOrInterfaceType integerOuterWildcardInner = ownFieldType("integerOuterWildcardInner");
+    ClassOrInterfaceType wildcardOuterWildcardInner = ownFieldType("wildcardOuterWildcardInner");
+
+    assertTrue(innerOfStringOuter.isSubtypeOfOrEqualTo(innerOfStringOuter));
+    assertFalse(innerOfIntegerOuter.isSubtypeOfOrEqualTo(innerOfStringOuter));
+    assertTrue(innerOfStringOuter.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertFalse(innerOfIntegerOuter.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertTrue(stringOuterWildcardInner.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertFalse(integerOuterWildcardInner.isSubtypeOfOrEqualTo(stringOuterWildcardInner));
+    assertTrue(integerOuterWildcardInner.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner));
+    assertTrue(innerOfIntegerOuter.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner));
+    // Every instantiation is a subtype of the generic form.
+    assertTrue(innerOfIntegerOuter.isSubtypeOfOrEqualTo(inner));
+  }
+
+  /** A field whose type is a member class of {@code Outer<? extends Number>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private Outer<? extends Number>.Inner<Integer> numberOuterInner;
+
+  /**
+   * An enclosing type in declaration form, such as {@code Outer<T>}, is related to a wildcard
+   * instantiation by containment of its type parameter: for an unbounded {@code T}, it is a subtype
+   * of {@code Outer<?>} but not of {@code Outer<? extends Number>}.
+   */
+  @Test
+  public void isSubtypeOfOrEqualToDeclarationFormEnclosingTypeTest() throws NoSuchFieldException {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    // Outer<T>.Inner<Integer>, whose enclosing type is the GenericClassType for Outer
+    ClassOrInterfaceType genericOuterInner =
+        ClassOrInterfaceType.forType(
+            Outer.class.getDeclaredField("innerOfInteger").getGenericType());
+    // Outer<T>.Inner<Integer>, whose enclosing type is an InstantiatedType
+    InstantiatedType instantiatedGenericOuterInner =
+        inner.instantiate(inner.getTypeParameters().get(0), integerType);
+    InstantiatedType integerOuterInner = inner.instantiate(integerType, integerType);
+    ClassOrInterfaceType numberOuterInner = ownFieldType("numberOuterInner");
+    ClassOrInterfaceType wildcardOuterWildcardInner = ownFieldType("wildcardOuterWildcardInner");
+
+    assertFalse(genericOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));
+    assertFalse(instantiatedGenericOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));
+    assertTrue(integerOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));
+    assertTrue(genericOuterInner.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner));
+
+    GenericClassType outer = (GenericClassType) ClassOrInterfaceType.forClass(Outer.class);
+    assertFalse(outer.isSubtypeOfOrEqualTo(numberOuterInner.enclosingType));
+    assertTrue(outer.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner.enclosingType));
+    // Outer<T>.Inner<U> and Outer<?>.Inner<?>
+    assertTrue(inner.isSubtypeOfOrEqualTo(wildcardOuterWildcardInner));
+  }
+
+  /** A field whose type is a reflected member type. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Outer<String>.Inner<Integer> reflectedInner;
+
+  @Test
+  public void reflectedMemberTypeEqualsConstructedTest() throws NoSuchFieldException {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    InstantiatedType constructed = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
+
+    ClassOrInterfaceType reflected =
+        ClassOrInterfaceType.forType(
+            InstantiatedTypeTest.class.getDeclaredField("reflectedInner").getGenericType());
+    assertEquals(constructed, reflected);
+    assertEquals(constructed.hashCode(), reflected.hashCode());
+  }
+
+  @Test
+  public void getInstantiatingSubstitutionUnifiesEnclosingTypeTest() {
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    List<TypeVariable> innerParameters = inner.getTypeParameters();
+    TypeVariable outerParameter = innerParameters.get(0);
+
+    InstantiatedType innerOfStringOuter = inner.instantiate(JavaTypes.STRING_TYPE, integerType);
+    // Outer<T>.Inner<Integer>
+    InstantiatedType innerOfGenericOuter =
+        inner.substitute(new Substitution(innerParameters.get(1), integerType));
+
+    Substitution substitution =
+        innerOfStringOuter.getInstantiatingSubstitution(innerOfGenericOuter);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+
+    // Outer<Object>.Inner<U> does not unify with Outer<String>.Inner<Integer>.
+    InstantiatedType innerOfObjectOuterGeneric =
+        inner.substitute(new Substitution(outerParameter, JavaTypes.OBJECT_TYPE));
+    assertNull(innerOfStringOuter.getInstantiatingSubstitution(innerOfObjectOuterGeneric));
+  }
+
+  /**
+   * A list whose elements are arrays of its type parameter.
+   *
+   * @param <X> the component type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class ArrayElements<X> extends ArrayList<X[]> {}
+
+  /**
+   * A list whose elements are lists of its type parameter.
+   *
+   * @param <X> the element type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class ListElements<X> extends ArrayList<List<X>> {}
+
+  /**
+   * A list whose type parameter has a bound.
+   *
+   * @param <X> the element type
+   */
+  @SuppressWarnings("serial")
+  private static class NumberElements<X extends Number> extends ArrayList<X> {}
+
+  /** A field whose type has a wildcard argument for a type parameter that has a bound. */
+  @SuppressWarnings("unused")
+  private static NumberElements<?> wildcardNumberElements;
+
+  /** A field whose type has a wildcard argument and a superclass with an array of it. */
+  @SuppressWarnings("unused")
+  private static ArrayElements<?> wildcardArrayElements;
+
+  /** A field whose type has a wildcard argument and a superclass with a list of it. */
+  @SuppressWarnings("unused")
+  private static ListElements<?> wildcardListElements;
+
+  /** A field whose type is {@code ArrayList<?>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<?> wildcardArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends Object[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Object[]> objectArrayArrayList;
+
+  /** A field whose type is {@code ArrayList<List<?>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<List<?>> wildcardListArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends List<?>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends List<?>> boundedWildcardListArrayList;
+
+  /**
+   * Tests the superclass of {@code ArrayElements<?>}, where {@code ArrayElements<X> extends
+   * ArrayList<X[]>}. Substituting the wildcard for {@code X} would yield {@code ArrayList<?[]>},
+   * which is not a type. The superclass is {@code ArrayList<? extends Object[]>}.
+   */
+  @Test
+  public void superclassWithArrayOfWildcardTest() throws NoSuchFieldException {
+    ClassOrInterfaceType type = ownFieldType("wildcardArrayElements");
+    ClassOrInterfaceType objectArrayArrayList = ownFieldType("objectArrayArrayList");
+    assertEquals(objectArrayArrayList, type.getSuperclass());
+    assertTrue(type.isSubtypeOfOrEqualTo(objectArrayArrayList));
+    assertTrue(type.isSubtypeOfOrEqualTo(ownFieldType("wildcardArrayList")));
+    assertTrue(type.isSubtypeOfOrEqualTo(JavaTypes.SERIALIZABLE_TYPE));
+  }
+
+  /**
+   * Tests the superclass of {@code ListElements<?>}, where {@code ListElements<X> extends
+   * ArrayList<List<X>>}. The superclass of {@code ListElements<CAP>}, the capture conversion of
+   * {@code ListElements<?>}, is {@code ArrayList<List<CAP>>}, which is a subtype of {@code
+   * ArrayList<? extends List<?>>} but not of {@code ArrayList<List<?>>}.
+   */
+  @Test
+  public void superclassWithListOfWildcardTest() throws NoSuchFieldException {
+    ClassOrInterfaceType type = ownFieldType("wildcardListElements");
+    ClassOrInterfaceType boundedWildcardListArrayList =
+        ownFieldType("boundedWildcardListArrayList");
+    assertEquals(boundedWildcardListArrayList, type.getSuperclass());
+    assertTrue(type.isSubtypeOfOrEqualTo(boundedWildcardListArrayList));
+    assertTrue(type.isSubtypeOfOrEqualTo(ownFieldType("wildcardArrayList")));
+    assertFalse(type.isSubtypeOfOrEqualTo(ownFieldType("wildcardListArrayList")));
+  }
+
+  /**
+   * A list whose elements are arrays of its type parameter, which has a bound.
+   *
+   * @param <X> the component type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class NumberArrayElements<X extends Number> extends ArrayList<X[]> {}
+
+  /** A field whose type has a wildcard argument for a type parameter with a bound. */
+  @SuppressWarnings("unused")
+  private static NumberArrayElements<?> wildcardNumberArrayElements;
+
+  /** A field whose type has a bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ArrayElements<? extends Integer> integerWildcardArrayElements;
+
+  /** A field whose type is {@code ArrayList<? extends Number[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Number[]> numberArrayArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends Integer[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Integer[]> integerArrayArrayList;
+
+  /**
+   * Tests that the superclass of a wildcard-parameterized type keeps the bound of the type
+   * parameter or of the wildcard, for an array of the type parameter. The superclass of {@code
+   * NumberArrayElements<?>}, where {@code NumberArrayElements<X extends Number> extends
+   * ArrayList<X[]>}, is {@code ArrayList<? extends Number[]>}, and the superclass of {@code
+   * ArrayElements<? extends Integer>} is {@code ArrayList<? extends Integer[]>}.
+   */
+  @Test
+  public void superclassWithArrayOfBoundedWildcardTest() throws NoSuchFieldException {
+    ClassOrInterfaceType numberType = ownFieldType("wildcardNumberArrayElements");
+    ClassOrInterfaceType numberArrayArrayList = ownFieldType("numberArrayArrayList");
+    assertEquals(numberArrayArrayList, numberType.getSuperclass());
+    assertTrue(numberType.isSubtypeOfOrEqualTo(numberArrayArrayList));
+
+    ClassOrInterfaceType integerType = ownFieldType("integerWildcardArrayElements");
+    ClassOrInterfaceType integerArrayArrayList = ownFieldType("integerArrayArrayList");
+    assertEquals(integerArrayArrayList, integerType.getSuperclass());
+    assertTrue(integerType.isSubtypeOfOrEqualTo(integerArrayArrayList));
+    assertTrue(integerType.isSubtypeOfOrEqualTo(numberArrayArrayList));
+  }
+
+  /**
+   * A list whose elements are lists whose elements are bounded by its type parameter.
+   *
+   * @param <X> the bound of the element type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class UpperBoundedListElements<X> extends ArrayList<List<? extends X>> {}
+
+  /**
+   * A list whose elements are lists whose elements are bounded below by its type parameter.
+   *
+   * @param <X> the lower bound of the element type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class LowerBoundedListElements<X> extends ArrayList<List<? super X>> {}
+
+  /** A field whose type has an upper-bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static UpperBoundedListElements<? extends Number> numberUpperBoundedListElements;
+
+  /** A field whose type has a lower-bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static LowerBoundedListElements<? super Integer> integerLowerBoundedListElements;
+
+  /** A field whose type is {@code ArrayList<? extends List<? extends Number>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends List<? extends Number>> numberListArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends List<? super Integer>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends List<? super Integer>> superIntegerListArrayList;
+
+  /**
+   * Tests that the superclass of a wildcard-parameterized type keeps the bound of a wildcard in its
+   * superclass's type argument. The superclass of {@code UpperBoundedListElements<? extends
+   * Number>}, where {@code UpperBoundedListElements<X> extends ArrayList<List<? extends X>>}, is
+   * {@code ArrayList<? extends List<? extends Number>>}. The superclass of {@code
+   * LowerBoundedListElements<? super Integer>}, where {@code LowerBoundedListElements<X> extends
+   * ArrayList<List<? super X>>}, is {@code ArrayList<? extends List<? super Integer>>}.
+   */
+  @Test
+  public void superclassWithBoundedWildcardOfWildcardTest() throws NoSuchFieldException {
+    ClassOrInterfaceType upperType = ownFieldType("numberUpperBoundedListElements");
+    ClassOrInterfaceType numberListArrayList = ownFieldType("numberListArrayList");
+    assertEquals(numberListArrayList, upperType.getSuperclass());
+    assertTrue(upperType.isSubtypeOfOrEqualTo(numberListArrayList));
+
+    ClassOrInterfaceType lowerType = ownFieldType("integerLowerBoundedListElements");
+    ClassOrInterfaceType superIntegerListArrayList = ownFieldType("superIntegerListArrayList");
+    assertEquals(superIntegerListArrayList, lowerType.getSuperclass());
+    assertTrue(lowerType.isSubtypeOfOrEqualTo(superIntegerListArrayList));
+  }
+
+  /**
+   * A list whose elements are lists of its second type parameter, whose bound is its first.
+   *
+   * @param <X> the bound of {@code Y}
+   * @param <Y> the element type of the elements
+   */
+  @SuppressWarnings("serial")
+  private static class BoundedListElements<X, Y extends X> extends ArrayList<List<Y>> {}
+
+  /** A field whose first type argument is a wildcard, which only the bound of Y mentions. */
+  @SuppressWarnings("unused")
+  private static BoundedListElements<? super String, String> wildcardBoundListElements;
+
+  /** A field whose type is {@code ArrayList<List<String>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<List<String>> stringListArrayList;
+
+  /**
+   * Tests the superclass of {@code BoundedListElements<? super String, String>}, where {@code
+   * BoundedListElements<X, Y extends X> extends ArrayList<List<Y>>}. The type argument {@code
+   * List<Y>} does not mention {@code X}, though the bound of {@code Y} does, so the superclass is
+   * {@code ArrayList<List<String>>}.
+   */
+  @Test
+  public void superclassWithVariableBoundedByWildcardTest() throws NoSuchFieldException {
+    ClassOrInterfaceType type = ownFieldType("wildcardBoundListElements");
+    ClassOrInterfaceType stringListArrayList = ownFieldType("stringListArrayList");
+    assertEquals(stringListArrayList, type.getSuperclass());
+    assertTrue(type.isSubtypeOfOrEqualTo(stringListArrayList));
+  }
+
+  /**
+   * A map whose keys have its type parameter's type and whose values are a static nested class.
+   *
+   * @param <X> the key type
+   */
+  @SuppressWarnings("serial")
+  private static class StaticNestedValues<X> extends HashMap<X, StaticNestedValues.Value> {
+    /** A static nested class of a generic class. */
+    private static class Value {}
+  }
+
+  /** A field whose type has a wildcard argument and a superclass with a static nested class. */
+  @SuppressWarnings("unused")
+  private static StaticNestedValues<?> wildcardStaticNestedValues;
+
+  /** A field whose type is {@code HashMap<?, StaticNestedValues.Value>}. */
+  @SuppressWarnings("unused")
+  private static HashMap<?, StaticNestedValues.Value> wildcardStaticNestedHashMap;
+
+  /**
+   * Tests the superclass of {@code StaticNestedValues<?>}, where {@code StaticNestedValues<X>
+   * extends HashMap<X, StaticNestedValues.Value>}. The type argument {@code
+   * StaticNestedValues.Value} does not mention {@code X}, because {@code Value} is a static nested
+   * class, so the superclass is {@code HashMap<?, StaticNestedValues.Value>}.
+   */
+  @Test
+  public void superclassWithStaticNestedClassTest() throws NoSuchFieldException {
+    ClassOrInterfaceType type = ownFieldType("wildcardStaticNestedValues");
+    ClassOrInterfaceType wildcardStaticNestedHashMap = ownFieldType("wildcardStaticNestedHashMap");
+    assertEquals(wildcardStaticNestedHashMap, type.getSuperclass());
+    assertTrue(type.isSubtypeOfOrEqualTo(wildcardStaticNestedHashMap));
+  }
+
+  /**
+   * A class that is comparable to the rawtype of itself.
+   *
+   * @param <T> a type parameter that the supertype does not use
+   */
+  @SuppressWarnings("rawtypes")
+  private static class RawComparable<T> implements Comparable<RawComparable> {
+    @Override
+    public int compareTo(RawComparable other) {
+      return 0;
+    }
+  }
+
+  /** A field whose type is a parameterization of {@link RawComparable}. */
+  @SuppressWarnings("unused")
+  private static RawComparable<String> stringRawComparable;
+
+  /** A field whose type is a parameterization of {@link RawComparable} by a wildcard. */
+  @SuppressWarnings("unused")
+  private static RawComparable<?> wildcardRawComparable;
+
+  /** A field whose type is {@code Comparable<RawComparable>}, whose type argument is raw. */
+  @SuppressWarnings({"unused", "rawtypes"})
+  private static Comparable<RawComparable> rawComparableComparable;
+
+  /**
+   * Tests that a raw type argument of a supertype is unaffected by the type arguments of the
+   * subtype, including a wildcard. The interface of {@code RawComparable<String>}, where {@code
+   * RawComparable<T> implements Comparable<RawComparable>}, is {@code Comparable<RawComparable>},
+   * not {@code Comparable<RawComparable<String>>}.
+   */
+  @Test
+  public void rawTypeArgumentOfSupertypeTest() throws NoSuchFieldException {
+    ClassOrInterfaceType rawComparableComparable = ownFieldType("rawComparableComparable");
+    TypeArgument argument = ((InstantiatedType) rawComparableComparable).getTypeArguments().get(0);
+    assertTrue(((ReferenceArgument) argument).getReferenceType().isRawtype());
+
+    for (String fieldName : new String[] {"stringRawComparable", "wildcardRawComparable"}) {
+      ClassOrInterfaceType type = ownFieldType(fieldName);
+      List<ClassOrInterfaceType> interfaces = type.getInterfaces();
+      assertEquals(fieldName, 1, interfaces.size());
+      assertEquals(fieldName, rawComparableComparable, interfaces.get(0));
+      assertTrue(fieldName, type.isSubtypeOfOrEqualTo(rawComparableComparable));
+    }
+  }
+
+  /**
+   * A class whose member classes extend lists of its type parameter or of arrays of it.
+   *
+   * @param <T> the element type, or the component type of the elements
+   */
+  @SuppressWarnings("UnusedVariable") // the member classes are used via field types
+  private static class ListsOuter<T> {
+    /** A member class with no type parameters of its own, whose elements are arrays. */
+    @SuppressWarnings("serial")
+    class ArrayInner extends ArrayList<T[]> {}
+
+    /** A member class with no type parameters of its own. */
+    @SuppressWarnings("serial")
+    class ListInner extends ArrayList<T> {}
+
+    /**
+     * A member class that declares a type parameter, whose elements are arrays.
+     *
+     * @param <U> a type parameter that the superclass does not use
+     */
+    @SuppressWarnings("serial")
+    class GenericArrayInner<U> extends ArrayList<T[]> {}
+
+    /** A member class whose elements are comparators. */
+    @SuppressWarnings("serial")
+    class ComparatorInner extends ArrayList<Comparator<? super T>> {}
+
+    /**
+     * A member class whose type parameter is bounded by the type parameter of the enclosing class.
+     *
+     * @param <U> the element type
+     */
+    @SuppressWarnings("serial")
+    class BoundedInner<U extends T> extends ArrayList<U> {}
+
+    /** A member class that is not generic and that encloses a member class. */
+    class Middle {
+      /** A member class of a member class, whose elements are arrays. */
+      @SuppressWarnings("serial")
+      class DeepArrayInner extends ArrayList<T[]> {}
+    }
+  }
+
+  /**
+   * A class whose type parameter has a bound that mentions the type parameter.
+   *
+   * @param <T> the component type of the elements of the member class
+   */
+  @SuppressWarnings("UnusedVariable") // the member class is used via a field type
+  private static class ComparableOuter<T extends Comparable<T>> {
+    /** A member class whose elements are arrays. */
+    @SuppressWarnings("serial")
+    class ArrayInner extends ArrayList<T[]> {}
+  }
+
+  /**
+   * A class whose type parameter has a bound that mentions an array of the type parameter.
+   *
+   * @param <T> the component type of the elements of the member class
+   */
+  @SuppressWarnings("UnusedVariable") // the member class is used via a field type
+  private static class ArrayComparableOuter<T extends Comparable<T[]>> {
+    /** A member class whose elements are arrays. */
+    @SuppressWarnings("serial")
+    class ArrayInner extends ArrayList<T[]> {}
+  }
+
+  /** A field whose type's enclosing type has a wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<?>.ArrayInner wildcardArrayInner;
+
+  /** A field whose type's enclosing type has a bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<? extends Number>.ListInner numberListInner;
+
+  /** A field whose type's enclosing type has a lower-bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<? super Integer>.ListInner superIntegerListInner;
+
+  /** A field whose type's enclosing type has a lower-bounded wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<? super Integer>.ComparatorInner superIntegerComparatorInner;
+
+  /** A field whose type's enclosing type's enclosing type has a wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<?>.Middle.DeepArrayInner wildcardDeepArrayInner;
+
+  /**
+   * A field whose type has a type parameter that is bounded by a type parameter of the enclosing
+   * class, whose enclosing type has a bounded wildcard argument.
+   */
+  @SuppressWarnings("unused")
+  private static ListsOuter<? extends Number>.BoundedInner<?> numberBoundedInner;
+
+  /** A field whose type's enclosing type has a wildcard argument with a recursive bound. */
+  @SuppressWarnings("unused")
+  private static ComparableOuter<?>.ArrayInner wildcardComparableArrayInner;
+
+  /**
+   * A field whose type's enclosing type has a wildcard argument with a bound that mentions an array
+   * of the type parameter.
+   */
+  @SuppressWarnings("unused")
+  private static ArrayComparableOuter<?>.ArrayInner wildcardArrayComparableArrayInner;
+
+  /** A field whose type is generic and whose enclosing type has a wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<?>.GenericArrayInner<String> wildcardGenericArrayInner;
+
+  /** A field whose type's enclosing type has no wildcard argument. */
+  @SuppressWarnings("unused")
+  private static ListsOuter<String>.ArrayInner stringArrayInner;
+
+  /** A field whose type is {@code ArrayList<? extends Number>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Number> numberArrayList;
+
+  /** A field whose type is {@code ArrayList<? super Integer>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? super Integer> superIntegerArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends Comparator<? super Integer>>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Comparator<? super Integer>> superIntegerComparatorArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends Comparable<?>[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Comparable<?>[]> comparableArrayArrayList;
+
+  /** A field whose type is {@code ArrayList<? extends Comparable<? extends Object[]>[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<? extends Comparable<? extends Object[]>[]>
+      arrayComparableArrayArrayList;
+
+  /** A field whose type is {@code ArrayList<String[]>}. */
+  @SuppressWarnings("unused")
+  private static ArrayList<String[]> stringArrayArrayList;
+
+  /**
+   * Tests the superclass of a member class whose enclosing type has a wildcard argument. The
+   * superclass of {@code ListsOuter<?>.ArrayInner}, where {@code ArrayInner extends
+   * ArrayList<T[]>}, is {@code ArrayList<? extends Object[]>}, as for a generic member class such
+   * as {@code ListsOuter<?>.GenericArrayInner<String>}. The superclass of {@code ListsOuter<?
+   * extends Number>.ListInner}, where {@code ListInner extends ArrayList<T>}, is {@code ArrayList<?
+   * extends Number>}. The same holds for a lower-bounded wildcard, as in {@code ListsOuter<? super
+   * Integer>.ListInner}, and for a member class of a member class, as in {@code
+   * ListsOuter<?>.Middle.DeepArrayInner}.
+   */
+  @Test
+  public void superclassOfMemberOfWildcardTypeTest() throws NoSuchFieldException {
+    ClassOrInterfaceType objectArrayArrayList = ownFieldType("objectArrayArrayList");
+    for (String fieldName :
+        new String[] {
+          "wildcardArrayInner", "wildcardGenericArrayInner", "wildcardDeepArrayInner"
+        }) {
+      assertSuperclass(fieldName, objectArrayArrayList);
+    }
+    assertSuperclass("numberListInner", ownFieldType("numberArrayList"));
+    assertSuperclass("superIntegerListInner", ownFieldType("superIntegerArrayList"));
+    assertSuperclass(
+        "superIntegerComparatorInner", ownFieldType("superIntegerComparatorArrayList"));
+    assertSuperclass("stringArrayInner", ownFieldType("stringArrayArrayList"));
+  }
+
+  /**
+   * Tests the superclass of a type with a wildcard argument, where the superclass mentions a type
+   * parameter that has a declared bound. The superclass of {@code NumberElements<?>}, where {@code
+   * NumberElements<X extends Number> extends ArrayList<X>}, is {@code ArrayList<? extends Number>}.
+   * The declared bound can mention a type parameter: the superclass of {@code ListsOuter<? extends
+   * Number>.BoundedInner<?>}, where {@code BoundedInner<U extends T> extends ArrayList<U>}, is also
+   * {@code ArrayList<? extends Number>}.
+   */
+  @Test
+  public void superclassWithTypeParameterBoundTest() throws NoSuchFieldException {
+    assertSuperclass("wildcardNumberElements", ownFieldType("numberArrayList"));
+    assertSuperclass("numberBoundedInner", ownFieldType("numberArrayList"));
+    assertSuperclass("wildcardComparableArrayInner", ownFieldType("comparableArrayArrayList"));
+    assertSuperclass(
+        "wildcardArrayComparableArrayInner", ownFieldType("arrayComparableArrayArrayList"));
+  }
+
+  /**
+   * Asserts that the type of the given field of this class has the given superclass, and is a
+   * subtype of it.
+   *
+   * @param fieldName the name of a field of this class
+   * @param superclass the expected superclass of the type of the field
+   * @throws NoSuchFieldException if there is no such field
+   */
+  private static void assertSuperclass(String fieldName, ClassOrInterfaceType superclass)
+      throws NoSuchFieldException {
+    ClassOrInterfaceType type = ownFieldType(fieldName);
+    assertEquals(fieldName, superclass, type.getSuperclass());
+    assertTrue(fieldName, type.isSubtypeOfOrEqualTo(superclass));
+  }
+
+  /** A field of type {@code Comparator<? super String>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static Comparator<? super String> superStringComparator;
+
+  /** A field of type {@code Comparator<? extends String>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static Comparator<? extends String> extendsStringComparator;
+
+  /**
+   * Tests that {@code isInstantiationOf} and {@code getInstantiatingSubstitution} agree for a type
+   * argument that is a wildcard whose bound is a type variable: {@code Comparator<? super String>}
+   * instantiates {@code Comparator<? super T>}, but {@code Comparator<? extends String>} does not.
+   */
+  @Test
+  public void wildcardInstantiatesWildcardWithTypeVariableBoundTest()
+      throws NoSuchFieldException, NoSuchMethodException {
+    InstantiatedType superString =
+        (InstantiatedType)
+            ClassOrInterfaceType.forType(
+                InstantiatedTypeTest.class
+                    .getDeclaredField("superStringComparator")
+                    .getGenericType());
+    InstantiatedType extendsString =
+        (InstantiatedType)
+            ClassOrInterfaceType.forType(
+                InstantiatedTypeTest.class
+                    .getDeclaredField("extendsStringComparator")
+                    .getGenericType());
+    // Comparator<? super T>, the second parameter type of <T> void Arrays.sort(T[], Comparator<?
+    // super T>).
+    InstantiatedType superT =
+        (InstantiatedType)
+            ClassOrInterfaceType.forType(
+                Arrays.class.getMethod("sort", Object[].class, Comparator.class)
+                    .getGenericParameterTypes()[1]);
+    TypeVariable t = superT.getTypeParameters().get(0);
+
+    assertTrue(superString.isInstantiationOf(superT));
+    Substitution substitution = superString.getInstantiatingSubstitution(superT);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(t));
+
+    assertFalse(extendsString.isInstantiationOf(superT));
+    assertNull(extendsString.getInstantiatingSubstitution(superT));
+  }
+}

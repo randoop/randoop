@@ -108,6 +108,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (sameType(convertedEnclosingType, enclosingType)) {
       return this;
     }
+    // Convert into a new object, so that this type, such as Outer<?>.Inner, retains its wildcard.
     NonParameterizedType result = new NonParameterizedType(this.runtimeType);
     result.enclosingType = convertedEnclosingType;
     return result;
@@ -122,13 +123,38 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   }
 
   /**
-   * Returns the list of direct interfaces for this class.
+   * Returns the list of direct interfaces for this class. For a member class, such as {@code
+   * Outer<Integer>.Inner}, the interfaces are instantiated by the type arguments of the enclosing
+   * types.
    *
    * @return the list of direct interfaces for this class or interface type
    */
   private List<ClassOrInterfaceType> getGenericInterfaces() {
-    return CollectionsPlume.mapList(
-        ClassOrInterfaceType::forType, runtimeType.getGenericInterfaces());
+    return CollectionsPlume.mapList(this::forSupertype, runtimeType.getGenericInterfaces());
+  }
+
+  /**
+   * Returns the Randoop type for the given direct supertype of this type's class. For a member
+   * class, such as {@code Outer<Integer>.Inner}, the supertype is instantiated by the type
+   * arguments of the enclosing types. A type argument that is a wildcard, as in {@code
+   * Outer<?>.Inner}, is substituted as by {@link GenericClassType#substituteIntoSupertype}: for
+   * {@code Inner extends ArrayList<T[]>}, the superclass of {@code Outer<?>.Inner} is {@code
+   * ArrayList<? extends Object[]>}. If there are no such type arguments, as for {@code
+   * Outer<T>.Inner} in generic form, the result is the type that {@link
+   * ClassOrInterfaceType#forType} returns.
+   *
+   * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
+   *     or {@code getGenericInterfaces()}
+   * @return the Randoop type for {@code supertype}
+   */
+  private ClassOrInterfaceType forSupertype(java.lang.reflect.Type supertype) {
+    ClassOrInterfaceType result = forType(supertype);
+    Substitution substitution = getEnclosingTypeSubstitution();
+    // Substituting even an empty substitution can change the representation of a generic-form
+    // enclosing type, making the result unequal to the canonical type.
+    return substitution.isEmpty()
+        ? result
+        : GenericClassType.substituteIntoSupertype(result, substitution);
   }
 
   @Override
@@ -162,13 +188,13 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   }
 
   @Override
-  public ClassOrInterfaceType getSuperclass() {
+  public @Nullable ClassOrInterfaceType getSuperclass() {
     if (this.isRawtype()) {
       Class<?> superclass = this.runtimeType.getSuperclass();
       return superclass == null ? null : forClass(superclass);
     } else {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
-      return supertype == null ? null : forType(supertype);
+      return supertype == null ? null : forSupertype(supertype);
     }
   }
 
@@ -260,15 +286,45 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * JLS subtyping rule. Raw {@code List} is not a subtype of any other parameterized type, such as
    * {@code List<T>} for a type variable {@code T}; it is assignable to such a parameterized type
    * only by unchecked conversion.
+   *
+   * <p>A member class with no type parameters of its own is a subtype of a member class of the same
+   * class whose enclosing type is a supertype of this type's enclosing type; that is, the enclosing
+   * types are related by containment of their type arguments. For example, {@code
+   * Outer<String>.Inner} is a subtype of {@code Outer<? extends CharSequence>.Inner}, but not of
+   * {@code Outer<Long>.Inner}; and {@code Outer<Integer>.Inner} is a subtype of {@code Outer<?
+   * extends Number>.Inner}, but not of {@code Outer<String>.Inner}.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }
-    return otherType instanceof ClassOrInterfaceType
-        && otherType.runtimeClassIs(runtimeType)
-        && ((ClassOrInterfaceType) otherType).isGenericForm();
+    if (!(otherType instanceof ClassOrInterfaceType) || !otherType.runtimeClassIs(runtimeType)) {
+      return false;
+    }
+    ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
+    if (otherClassType.isGenericForm()) {
+      return true;
+    }
+    // As in InstantiatedType.isSubtypeOfOrEqualTo, the enclosing types are of the same class, so
+    // subtyping between them is containment of their type arguments.  An InstantiatedType of this
+    // class, such as Outer<String>.GenericInner<Integer>, is not a supertype of a rawtype.
+    if (!(!this.isRawtype()
+        && otherType instanceof NonParameterizedType
+        && this.isMemberClass()
+        && otherClassType.isMemberClass())) {
+      return false;
+    }
+    ClassOrInterfaceType enclosing = this.enclosingType;
+    ClassOrInterfaceType otherEnclosing = otherClassType.enclosingType;
+    if (enclosing instanceof GenericClassType) {
+      // GenericClassType.isSubtypeOfOrEqualTo accepts any instantiation of its class whose type
+      // arguments are all wildcards, without checking the wildcard bounds.  The generic form
+      // Outer<T> must contain T in each wildcard, so that Outer<T>.Inner is a subtype of
+      // Outer<? extends Number>.Inner only if the bound of T is a subtype of Number.
+      enclosing = ((GenericClassType) enclosing).toInstantiatedType();
+    }
+    return enclosing.isSubtypeOfOrEqualTo(otherEnclosing);
   }
 
   /**

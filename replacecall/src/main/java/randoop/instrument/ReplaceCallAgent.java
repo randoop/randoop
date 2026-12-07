@@ -113,6 +113,7 @@ public final class ReplaceCallAgent {
    * @param instrumentation the {@code Instrumentation} object
    * @throws IOException if there is an error reading a file
    */
+  @SuppressWarnings("PMD.NonThreadSafeSingleton") // the JVM calls premain once, before main
   public static void premain(String agentArgs, Instrumentation instrumentation) throws IOException {
     try {
       // The JVM calls premain once per -javaagent option, so this may not be the first call.
@@ -294,8 +295,8 @@ public final class ReplaceCallAgent {
   /**
    * Parses a method signature and adds it to the given set. The signature is interpreted as an
    * original method in a replacement file is, so a constructor may be written as {@code
-   * java.util.Random()} or as {@code java.util.Random.<init>()}. Exits if the text cannot be parsed,
-   * including if it is blank, or if it does not denote an existing method or constructor.
+   * java.util.Random()} or as {@code java.util.Random.<init>()}. Exits if the text cannot be
+   * parsed, including if it is blank, or if it does not denote an existing method or constructor.
    *
    * @param signatures the set to which the parsed signature is added
    * @param text the method signature, in the format used in replacement files

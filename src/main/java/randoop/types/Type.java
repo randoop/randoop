@@ -36,6 +36,9 @@ import org.plumelib.reflection.Signatures;
  * <p>{@link Type} objects are constructed using the methods {@link
  * #forType(java.lang.reflect.Type)}, {@link #forClass(Class)}, or {@link #forName(String)}. These
  * methods translate the reflection types into objects of subclasses of this type.
+ *
+ * <p>The classes in this package are not thread-safe: they keep caches and records of computations
+ * in progress in static fields, without synchronization.
  */
 public abstract class Type implements Comparable<Type> {
 
@@ -283,13 +286,15 @@ public abstract class Type implements Comparable<Type> {
   }
 
   /**
-   * Returns true if the given {@code Class<?>} object is the runtime class of this type.
+   * Returns true if the given {@code Class<?>} object is the runtime class of this type. Returns
+   * false for the null type, which has no runtime class.
    *
    * @param c the {@code Class<?>} to check
    * @return true if {@code c} is the runtime {@code Class<?>} of this type, false otherwise
    */
   public boolean runtimeClassIs(Class<?> c) {
-    return this.getRuntimeClass().equals(c);
+    Class<?> runtimeClass = this.getRuntimeClass();
+    return runtimeClass != null && runtimeClass.equals(c);
   }
 
   /**

@@ -1,14 +1,84 @@
 package randoop.types;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /** An abstract class representing type variables. */
 public abstract class TypeVariable extends ParameterType {
+
+  /**
+   * The checks by {@link #canBeInstantiatedBy(ReferenceType, Substitution)} that are in progress,
+   * outermost first.
+   */
+  private static final List<InstantiationCheck> instantiationChecks = new ArrayList<>();
+
+  /**
+   * The comparisons by {@link #isIdenticalTo(TypeVariable)} that are in progress, outermost first.
+   * Each element is a pair of type variables, compared by object identity.
+   */
+  private static final List<TypeVariable[]> identityChecks = new ArrayList<>();
+
+  /**
+   * A check of whether a type variable can be instantiated by a type, with the other type variables
+   * instantiated as by a substitution.
+   */
+  private static final class InstantiationCheck {
+    /** The type variable. */
+    final TypeVariable variable;
+
+    /** The type that might instantiate the variable. */
+    final ReferenceType type;
+
+    /** The substitution for all the type variables, including {@code variable}. */
+    final Substitution substitution;
+
+    /**
+     * Creates a check of whether a type variable can be instantiated by a type.
+     *
+     * @param variable a type variable
+     * @param type the type that might instantiate the variable
+     * @param substitution the substitution for all the type variables, including {@code variable}
+     */
+    InstantiationCheck(TypeVariable variable, ReferenceType type, Substitution substitution) {
+      this.variable = variable;
+      this.type = type;
+      this.substitution = substitution;
+    }
+
+    /**
+     * Returns true if this check asks the same question as the given one: the type variables are
+     * identical, including their bounds, and the types and substitutions are equal.
+     *
+     * @param variable a type variable
+     * @param type the type that might instantiate the variable
+     * @param substitution the substitution for all the type variables, including {@code variable}
+     * @return true if this check asks the same question as the given one
+     */
+    boolean isSameCheck(TypeVariable variable, ReferenceType type, Substitution substitution) {
+      return this.type.equals(type)
+          && this.substitution.equals(substitution)
+          && this.variable.isIdenticalTo(variable);
+    }
+  }
+
+  /**
+   * The type variable that {@link #forType(java.lang.reflect.Type)} returns for each type
+   * parameter, with the bounds that the type parameter declares.
+   *
+   * <p>Reusing these objects keeps finite the structure that {@link #isIdenticalTo(TypeVariable)}
+   * compares: {@link LazyParameterBound#getTypeParameters()} returns the type variables of its
+   * bound by calling {@link #forType(java.lang.reflect.Type)}, so creating new objects there would
+   * create new bounds to compare, without end, for bounds such as {@code <V extends Map<W, A>, W
+   * extends List<V>, A extends V>}.
+   */
+  private static final Map<java.lang.reflect.TypeVariable<?>, TypeVariable> declaredTypeVariables =
+      new HashMap<>();
 
   /**
    * Creates a type variable with {@link NullReferenceType} as the lower bound, and the {@code
@@ -41,9 +111,17 @@ public abstract class TypeVariable extends ParameterType {
       throw new IllegalArgumentException("type must be a type variable, got " + type);
     }
     java.lang.reflect.TypeVariable<?> v = (java.lang.reflect.TypeVariable) type;
+    TypeVariable result = declaredTypeVariables.get(v);
+    if (result != null) {
+      return result;
+    }
     Set<java.lang.reflect.TypeVariable<?>> variableSet = new HashSet<>(1);
     variableSet.add(v);
-    return new ExplicitTypeVariable(v, ParameterBound.forTypes(variableSet, v.getBounds()));
+    // Computing the bound can call this method for other type variables, so this method does not
+    // use Map.computeIfAbsent, which forbids such a recursive update.
+    result = new ExplicitTypeVariable(v, ParameterBound.forTypes(variableSet, v.getBounds()));
+    TypeVariable previous = declaredTypeVariables.putIfAbsent(v, result);
+    return previous != null ? previous : result;
   }
 
   @Override
@@ -73,7 +151,7 @@ public abstract class TypeVariable extends ParameterType {
 
     if (otherType.isVariable()) {
       TypeVariable otherVariable = (TypeVariable) otherType;
-      Substitution substitution = getSubstitution(otherVariable, this);
+      Substitution substitution = otherVariable.getSubstitution(this);
       boolean lowerboundOk =
           otherVariable.getLowerTypeBound().isLowerBound(getLowerTypeBound(), substitution);
       boolean upperboundOk =
@@ -90,29 +168,55 @@ public abstract class TypeVariable extends ParameterType {
       return true;
     }
     if (otherType.isReferenceType()) {
-      // A type variable is a subtype of its upper bound.  The test below does not always recognize
-      // that:  if the bound refers to this variable, as in `T extends Comparable<T>`, it
-      // substitutes otherType for this variable within the bound.
-      ParameterBound upperBound = getUpperTypeBound();
-      if (upperBound instanceof ReferenceBound
-          && ((ReferenceBound) upperBound).getBoundType().equals(otherType)) {
-        return true;
-      }
-      Substitution substitution = getSubstitution(this, (ReferenceType) otherType);
-      return this.getUpperTypeBound().isLowerBound(otherType, substitution);
+      // A type variable is a subtype of every supertype of its upper bound.
+      return isSubtypeOfOrEqualTo(getUpperTypeBound(), otherType);
     }
     return false;
   }
 
   /**
-   * Creates a substitution of the given {@link ReferenceType} for the {@link TypeVariable}.
+   * Returns true if the type of the given bound is a subtype of the given type. An intersection
+   * bound is a subtype of the type if any of its members is.
    *
-   * @param variable the variable
-   * @param otherType the replacement type
-   * @return a substitution that replaces {@code variable} with {@code otherType}
+   * <p>This method compares the bound type as written, without substituting for the type variables
+   * in it. So, a variable {@code E} whose bound is {@code Enum<E>} is a subtype of {@code Enum<E>}.
+   * Substituting {@code otherType} for {@code E} would instead compare {@code Enum<Enum<E>>} with
+   * {@code Enum<E>}.
+   *
+   * <p>A {@link LazyParameterBound}, which can mention type variables other than the bounded one
+   * (as in {@code T extends Comparable<U>}), is converted to the equivalent {@link ReferenceBound},
+   * in which every type variable remains a type variable.
+   *
+   * @param upperBound an upper bound of a type variable
+   * @param otherType the possible supertype
+   * @return true if the type of {@code upperBound} is a subtype of {@code otherType}
    */
-  private static Substitution getSubstitution(TypeVariable variable, ReferenceType otherType) {
-    return new Substitution(variable, otherType);
+  private static boolean isSubtypeOfOrEqualTo(ParameterBound upperBound, Type otherType) {
+    if (upperBound instanceof LazyParameterBound) {
+      ReferenceBound converted = ((LazyParameterBound) upperBound).toReferenceBound();
+      return converted != null && isSubtypeOfOrEqualTo(converted, otherType);
+    }
+    if (upperBound instanceof ReferenceBound) {
+      return ((ReferenceBound) upperBound).getBoundType().isSubtypeOfOrEqualTo(otherType);
+    }
+    if (upperBound instanceof IntersectionTypeBound) {
+      for (ParameterBound member : ((IntersectionTypeBound) upperBound).getBounds()) {
+        if (isSubtypeOfOrEqualTo(member, otherType)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns a substitution of the given {@link ReferenceType} for this variable.
+   *
+   * @param otherType a replacement type
+   * @return a substitution that replaces this variable with {@code otherType}
+   */
+  private Substitution getSubstitution(ReferenceType otherType) {
+    return new Substitution(this, otherType);
   }
 
   @Override
@@ -124,34 +228,771 @@ public abstract class TypeVariable extends ParameterType {
    * Returns true if this {@link TypeVariable} can be instantiated by the {@link ReferenceType}.
    * Does not require that all bounds of this variable be instantiated.
    *
+   * <p>A type variable in the bounds that is not instantiated stands for an unknown type, as in
+   * {@link LazyParameterBound#isUpperBound(Type, Substitution)}, and each occurrence of it is
+   * checked separately. So the result can be true even if no single type for that type variable
+   * satisfies every occurrence. For example, for {@code <S extends Map<T, T>, T>}, {@code S} can be
+   * instantiated by a class that implements {@code Map<A, B>}. A client that instantiates all the
+   * type variables should check the bounds again with all of them instantiated, as {@link
+   * randoop.reflection.TypeInstantiator} does.
+   *
    * @param otherType the possibly instantiating type, not a variable
    * @return true if the given type can instantiate this variable, false otherwise
    */
   /*package*/ boolean canBeInstantiatedBy(ReferenceType otherType) {
-    Substitution substitution;
+    return canBeInstantiatedBy(otherType, Substitution.EMPTY);
+  }
+
+  /**
+   * Returns true if this {@link TypeVariable} can be instantiated by the {@link ReferenceType},
+   * when the other type variables are instantiated as by the given substitution. Like {@link
+   * #canBeInstantiatedBy(ReferenceType)}, but checks this variable's bounds with the mappings of
+   * {@code context} for the type variables in them, rather than treating all of those type
+   * variables as unknown.
+   *
+   * @param otherType the possibly instantiating type, not a variable
+   * @param context a substitution for other type variables; any mapping of this variable in it is
+   *     ignored
+   * @return true if the given type can instantiate this variable, false otherwise
+   */
+  boolean canBeInstantiatedBy(ReferenceType otherType, Substitution context) {
+    Substitution substitution = context.withMapping(this, otherType);
+    // Checking a bound can check the same instantiation again, through mutually recursive bounds.
+    // As for any recursive bound, assume that the inner check succeeds.  Only an inner check of
+    // the same question can be assumed to succeed:  a check with other bounds or another
+    // substitution can fail when this one does not.
+    for (InstantiationCheck check : instantiationChecks) {
+      if (check.isSameCheck(this, otherType, substitution)) {
+        return true;
+      }
+    }
+    instantiationChecks.add(new InstantiationCheck(this, otherType, substitution));
+    try {
+      return canBeInstantiatedByUnchecked(otherType, substitution);
+    } finally {
+      instantiationChecks.remove(instantiationChecks.size() - 1);
+    }
+  }
+
+  /**
+   * Returns true if this {@link TypeVariable} can be instantiated by the {@link ReferenceType}.
+   * Does not guard against recursion; see {@link #canBeInstantiatedBy(ReferenceType,
+   * Substitution)}.
+   *
+   * @param otherType a possibly instantiating type, not a variable
+   * @param substitution a substitution for the other type variables, which maps this variable to
+   *     {@code otherType}
+   * @return true if the given type can instantiate this variable, false otherwise
+   */
+  private boolean canBeInstantiatedByUnchecked(ReferenceType otherType, Substitution substitution) {
     if (getLowerTypeBound().isVariable()) {
-      substitution = getSubstitution(this, otherType);
-      ParameterBound boundType = getLowerTypeBound().substitute(substitution);
-      TypeVariable checkType = (TypeVariable) ((ReferenceBound) boundType).getBoundType();
-      if (!checkType.canBeInstantiatedBy(otherType)) {
+      if (!variableBoundAllows(getLowerTypeBound(), false, substitution, otherType)) {
         return false;
       }
     } else {
-      substitution = getSubstitution(this, otherType);
       if (!getLowerTypeBound().isLowerBound(otherType, substitution)) {
         return false;
       }
     }
     if (getUpperTypeBound().isVariable()) {
-      substitution = getSubstitution(this, otherType);
-      ParameterBound boundType = getUpperTypeBound().substitute(substitution);
-      TypeVariable checkType = (TypeVariable) ((ReferenceBound) boundType).getBoundType();
-      if (!checkType.canBeInstantiatedBy(otherType)) {
+      if (!variableBoundAllows(getUpperTypeBound(), true, substitution, otherType)) {
         return false;
       }
     } else {
-      substitution = getSubstitution(this, otherType);
       if (!getUpperTypeBound().isUpperBound(otherType, substitution)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns true if the given type is within the given bound of this variable, where the bound is a
+   * type variable. If the substitution instantiates that type variable, the instantiated bound is
+   * compared with the given type. Otherwise, that type variable stands for an unknown type: for an
+   * upper bound, the given type is within it if that type variable can be a supertype of the given
+   * type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if that type variable can
+   * be a subtype of the given type, as determined by {@link #canBeSubtypeOf}.
+   *
+   * @param bound a bound of this variable that is a type variable
+   * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is
+   *     the lower bound
+   * @param substitution the substitution of {@code otherType} for this variable
+   * @param otherType the possibly instantiating type, not a variable
+   * @return true if {@code otherType} is within {@code bound}
+   */
+  private boolean variableBoundAllows(
+      ParameterBound bound,
+      boolean isUpperBound,
+      Substitution substitution,
+      ReferenceType otherType) {
+    ParameterBound substituted = bound.substitute(substitution);
+    TypeVariable variable;
+    if (substituted instanceof ReferenceBound
+        && ((ReferenceBound) substituted).getBoundType().isVariable()) {
+      variable = (TypeVariable) ((ReferenceBound) substituted).getBoundType();
+    } else if (substituted instanceof LazyParameterBound) {
+      // The substitution does not instantiate the type variable.
+      variable = substituted.getTypeParameters().get(0);
+    } else {
+      // The substitution instantiates the type variable, so the bound is a known type.
+      return isUpperBound
+          ? substituted.isUpperBound(otherType, substitution)
+          : substituted.isLowerBound(otherType, substitution);
+    }
+    return isUpperBound
+        ? variable.canBeSupertypeOf(otherType, substitution)
+        : variable.canBeSubtypeOf(otherType, substitution);
+  }
+
+  /**
+   * Returns true if some instantiation of this type variable can be a subtype of the given type,
+   * when the other type variables are instantiated as by the given substitution. The instantiations
+   * that this considers are {@code otherType} itself, as {@link #canBeInstantiatedBy(ReferenceType,
+   * Substitution)} checks, and the upper bound of this variable, which is a subtype of every
+   * supertype of it. It considers the upper bound only if the upper bound does not contain this
+   * variable, as in {@code T extends Comparable<T>}, because the upper bound is then not a type
+   * that this variable can be. Likewise, it considers the upper bound only if the lower bound of
+   * this variable is a subtype of it. So the result can be false even if some other subtype of
+   * {@code otherType} can instantiate this variable.
+   *
+   * <p>For example, for {@code U extends Integer}, the result is true for {@code Number}, because
+   * {@code U} can be {@code Integer}.
+   *
+   * @param otherType a type, not a variable
+   * @param context a substitution for other type variables
+   * @return true if some instantiation of this variable can be a subtype of {@code otherType}
+   */
+  boolean canBeSubtypeOf(ReferenceType otherType, Substitution context) {
+    if (canBeInstantiatedBy(otherType, context)) {
+      return true;
+    }
+    ParameterBound upperBound = getUpperTypeBound();
+    return !upperBound.getTypeParameters().contains(this)
+        && upperBound.isLowerBound(otherType, context)
+        && upperBoundIsAboveLowerBound(context);
+  }
+
+  /**
+   * Returns true unless the lower bound of this variable is a type, not a type variable, that is
+   * not a subtype of the upper bound of this variable, when the other type variables are
+   * instantiated as by the given substitution. If the lower bound is not a subtype of the upper
+   * bound, then the upper bound cannot instantiate this variable. For example, a capture variable
+   * with lower bound {@code String} and upper bound {@code K} cannot be instantiated by {@code K}
+   * if {@code K} is {@code Integer}.
+   *
+   * @param context a substitution for other type variables
+   * @return false if the lower bound of this variable is a type that is not within its upper bound
+   */
+  private boolean upperBoundIsAboveLowerBound(Substitution context) {
+    ParameterBound lowerBound = getLowerTypeBound();
+    if (!(lowerBound instanceof ReferenceBound)) {
+      return true;
+    }
+    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType().substitute(context);
+    if (lowerType.isVariable() || lowerType instanceof NullReferenceType) {
+      return true;
+    }
+    return getUpperTypeBound().isUpperBound(lowerType, context);
+  }
+
+  /**
+   * Returns true if some instantiation of this type variable can be a supertype of the given type,
+   * when the other type variables are instantiated as by the given substitution. The instantiations
+   * that this considers are the lower bound of this variable, which is a supertype of every subtype
+   * of it, if it is within the upper bound of this variable; {@code otherType} itself; each type in
+   * the upper bound of this variable, with the substitution applied, that is a supertype of {@code
+   * otherType} and has no type variables, such as {@code Tag<?>} for {@code Tag<Integer>}; and each
+   * of the strict supertypes of {@code otherType} that {@link #strictSupertypes(ReferenceType)}
+   * returns, such as {@code Object}. For example, for {@code <T extends Comparable<T>, V extends
+   * T>}, {@code java.sql.Date} can instantiate {@code V}, because {@code java.util.Date} can
+   * instantiate {@code T}. The instantiations also include the supertypes of {@code otherType} that
+   * its supertypes imply for this variable, as determined by {@link
+   * #upperBoundWitnesses(ReferenceType)}. For example, for {@code <K extends Comparable<K>, V
+   * extends K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<? extends CharSequence>>},
+   * then a class that implements {@code Carrier<String>} can instantiate {@code V}, because {@code
+   * Carrier<? extends CharSequence>} can instantiate {@code K}. Each instantiation other than the
+   * lower bound is checked as by {@link #canBeInstantiatedBy(ReferenceType, Substitution)}.
+   *
+   * @param otherType a type, not a variable
+   * @param context a substitution for other type variables
+   * @return true if some instantiation of this variable can be a supertype of {@code otherType}
+   */
+  boolean canBeSupertypeOf(ReferenceType otherType, Substitution context) {
+    if ((getLowerTypeBound().isUpperBound(otherType, context) && lowerBoundCanInstantiate(context))
+        || canBeInstantiatedBy(otherType, context)) {
+      return true;
+    }
+    // A type in the upper bound of this variable can be a supertype of otherType that is not a
+    // declared supertype, as Tag<?> is of Tag<Integer>, and Tag<? extends CharSequence> is of a
+    // class that implements Tag<StringBuilder>.
+    for (ReferenceType boundType : getUpperBoundTypes(getUpperTypeBound())) {
+      ReferenceType witness = boundType.substitute(context);
+      if (!witness.isVariable()
+          && !witness.isGeneric(/* ignoreWildcards= */ true)
+          && (otherType instanceof ClassOrInterfaceType
+              ? isSupertypeOrEqual(witness, (ClassOrInterfaceType) otherType)
+              : otherType.isSubtypeOfOrEqualTo(witness))
+          && canBeInstantiatedBy(witness, context)) {
+        return true;
+      }
+    }
+    for (ReferenceType supertype : strictSupertypes(otherType)) {
+      if (canBeInstantiatedBy(supertype, context)) {
+        return true;
+      }
+    }
+    for (ReferenceType witness : upperBoundWitnesses(otherType)) {
+      if (canBeInstantiatedBy(witness, context)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns the supertypes of the given type that its supertypes imply for this variable. For each
+   * member of the upper bound of this variable that is a parameterized type, such as {@code
+   * Comparable<K>} for {@code K extends Comparable<K>}, the result contains each type argument of
+   * the supertype of {@code otherType} with the same generic class, such as {@code Carrier<?
+   * extends CharSequence>} in {@code Comparable<Carrier<? extends CharSequence>>}, whose
+   * corresponding type argument in the member is this variable, if that type argument is a
+   * supertype of {@code otherType}.
+   *
+   * @param otherType a type, not a variable
+   * @return the type arguments of the supertypes of {@code otherType} that correspond to this
+   *     variable in its upper bound and that are supertypes of {@code otherType}
+   */
+  private List<ReferenceType> upperBoundWitnesses(ReferenceType otherType) {
+    List<ReferenceType> result = new ArrayList<>();
+    if (!(otherType instanceof ClassOrInterfaceType)) {
+      return result;
+    }
+    for (ReferenceType boundType : getUpperBoundTypes(getUpperTypeBound())) {
+      if (!(boundType instanceof InstantiatedType)) {
+        continue;
+      }
+      InstantiatedType pattern = (InstantiatedType) boundType;
+      InstantiatedType supertype =
+          ((ClassOrInterfaceType) otherType).getMatchingSupertype(pattern.getGenericClassType());
+      if (supertype == null) {
+        continue;
+      }
+      List<TypeArgument> patternArguments = pattern.getTypeArguments();
+      List<TypeArgument> arguments = supertype.getTypeArguments();
+      for (int i = 0; i < patternArguments.size(); i++) {
+        TypeArgument patternArgument = patternArguments.get(i);
+        TypeArgument argument = arguments.get(i);
+        if (patternArgument instanceof ReferenceArgument
+            && equals(((ReferenceArgument) patternArgument).getReferenceType())
+            && argument instanceof ReferenceArgument) {
+          ReferenceType witness = ((ReferenceArgument) argument).getReferenceType();
+          if (!result.contains(witness)
+              && isSupertypeOrEqual(witness, (ClassOrInterfaceType) otherType)) {
+            result.add(witness);
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns true if the first type is a supertype of, or equal to, the second type. The type
+   * arguments of a parameterized supertype are compared by containment, so {@code Carrier<? extends
+   * CharSequence>} is a supertype of a class that implements {@code Carrier<String>}.
+   *
+   * @param supertype a possible supertype of {@code type}
+   * @param type a class or interface type
+   * @return true if {@code supertype} is a supertype of, or equal to, {@code type}
+   */
+  private static boolean isSupertypeOrEqual(ReferenceType supertype, ClassOrInterfaceType type) {
+    if (type.isSubtypeOfOrEqualTo(supertype)) {
+      return true;
+    }
+    // For a type that is not an InstantiatedType, ClassOrInterfaceType.isSubtypeOfOrEqualTo
+    // compares a parameterized supertype by equality, not by containment of its type arguments.
+    // InstantiatedType.isSubtypeOfOrEqualTo compares by containment.
+    if (supertype instanceof InstantiatedType) {
+      InstantiatedType matching =
+          type.getMatchingSupertype(((InstantiatedType) supertype).getGenericClassType());
+      return matching != null && matching.isSubtypeOfOrEqualTo(supertype);
+    }
+    return false;
+  }
+
+  /**
+   * Returns true unless the lower bound of this variable is a type, not a type variable, that
+   * cannot instantiate this variable when the other type variables are instantiated as by the given
+   * substitution. For example, a capture variable with lower bound {@code String} and upper bound
+   * {@code K} cannot be instantiated by {@code String} if {@code K} is {@code Integer}, so no type
+   * can instantiate it.
+   *
+   * @param context a substitution for other type variables
+   * @return false if the lower bound of this variable is a type that cannot instantiate it
+   */
+  private boolean lowerBoundCanInstantiate(Substitution context) {
+    ParameterBound lowerBound = getLowerTypeBound();
+    if (lowerBound instanceof LazyParameterBound) {
+      // For example, the lower bound of a capture variable can be a non-generic member class of a
+      // generic class, as in Outer<String>.Inner.
+      ReferenceBound converted = ((LazyParameterBound) lowerBound).toReferenceBound();
+      if (converted != null) {
+        lowerBound = converted;
+      }
+    }
+    if (!(lowerBound instanceof ReferenceBound)) {
+      return true;
+    }
+    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType().substitute(context);
+    if (lowerType.isVariable() || lowerType instanceof NullReferenceType) {
+      return true;
+    }
+    return canBeInstantiatedBy(lowerType, context);
+  }
+
+  /**
+   * Returns strict supertypes of the given type, including {@code Object}, for {@link
+   * #canBeSupertypeOf(ReferenceType, Substitution)}:
+   *
+   * <ul>
+   *   <li>For a class or interface type, its strict supertypes, as computed by {@link
+   *       ClassOrInterfaceType#getSupertypesStrict()}, and {@code Object}, which that method omits
+   *       for an interface. For the type and each of those supertypes that is a parameterized type
+   *       {@code C<T1, ..., Tn>}, also {@code C<?, ..., ?>}. Other wildcard-widened types, such as
+   *       {@code C<? extends T1>}, are omitted.
+   *   <li>For an array type {@code C[]}, {@code Object}, {@code Cloneable}, {@code Serializable};
+   *       if {@code C} is a reference type other than {@code Object}, {@code Object[]}; and, if
+   *       {@code C} is a reference type, {@code S[]} for each strict supertype {@code S} of {@code
+   *       C} that this method returns. For example, the result for {@code String[]} includes {@code
+   *       Object[]} and {@code CharSequence[]}, and the result for {@code U[]}, for {@code U
+   *       extends Number}, includes {@code Number[]} and {@code Object[]}.
+   *   <li>For a type variable, the types in its upper bound and their strict supertypes, and {@code
+   *       Object}.
+   *   <li>For any other type, {@code Object}.
+   * </ul>
+   *
+   * <p>A supertype of a class or interface type that mentions a type variable that the class or
+   * interface type does not is omitted. The supertypes of a GenericClassType are computed as
+   * declared, as {@code Parent<String>} for {@code Child<X> extends Parent<String>}, so they
+   * mention only its type variables, but this guards against any supertype that does not preserve
+   * the relationship between the type parameters. A supertype that mentions only the type variables
+   * of the type, such as {@code List<E>} for {@code ArrayList<E>}, is a supertype of the type. For
+   * a class or interface type with a wildcard argument, the supertypes are those of its capture
+   * conversion, so the supertypes that mention a capture variable are omitted; but the widening
+   * {@code C<?, ..., ?>} of such a supertype {@code C<CAP>} is included.
+   *
+   * @param type a reference type
+   * @return strict supertypes of {@code type}
+   */
+  private static Set<ReferenceType> strictSupertypes(ReferenceType type) {
+    Set<ReferenceType> result = new LinkedHashSet<>();
+    if (type instanceof ClassOrInterfaceType) {
+      List<TypeVariable> typeParameters = type.getTypeParameters();
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      // The type to widen to C<?, ..., ?>.  For a GenericClassType, it is the equivalent
+      // InstantiatedType, since addWildcardWidening widens only an InstantiatedType.  For a type
+      // with a wildcard argument, it is the type itself, whose enclosing type has no capture
+      // variable.
+      ClassOrInterfaceType typeToWiden = classType;
+      if (classType instanceof GenericClassType) {
+        // The supertypes of a GenericClassType are those of its raw class, as in Parent<P> for
+        // `Child<X> extends Parent<String>`.  The supertypes of the equivalent InstantiatedType,
+        // whose type arguments are the class's own type parameters, are as declared, as in
+        // Parent<String>.
+        InstantiatedType instantiated = ((GenericClassType) classType).toInstantiatedType();
+        classType = instantiated;
+        typeToWiden = instantiated;
+      } else if (classType.hasWildcardArgument()) {
+        // Computing the supertypes of a type with a wildcard argument would substitute the
+        // wildcard for a type parameter, which fails if the type parameter is the component type of
+        // an array type in a supertype, as for `C<T> extends Base<T[]>`.  The supertypes of the
+        // capture conversion that mention a capture variable are omitted by the test below.
+        classType = classType.applyCaptureConversion();
+      }
+      addWildcardWidening(typeToWiden, typeParameters, result);
+      for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
+        if (typeParameters.containsAll(supertype.getTypeParameters())) {
+          result.add(supertype);
+        }
+        // A supertype that mentions a capture variable, such as Parent<CAP> for Child<?>, is
+        // omitted, but its widening Parent<?> is a supertype.
+        addWildcardWidening(supertype, typeParameters, result);
+      }
+    } else if (type instanceof ArrayType) {
+      result.add(JavaTypes.OBJECT_TYPE);
+      result.add(JavaTypes.CLONEABLE_TYPE);
+      result.add(JavaTypes.SERIALIZABLE_TYPE);
+      Type componentType = ((ArrayType) type).getComponentType();
+      if (componentType.isReferenceType() && !componentType.isObject()) {
+        // Object[] is a supertype even if the component type is a type variable or an interface.
+        ArrayType objectArray = ArrayType.ofComponentType(JavaTypes.OBJECT_TYPE);
+        result.add(objectArray);
+        // Arrays are covariant:  S[] is a subtype of T[] if S is a subtype of T.
+        for (ReferenceType componentSupertype : strictSupertypes((ReferenceType) componentType)) {
+          result.add(ArrayType.ofComponentType(componentSupertype));
+        }
+      }
+    } else if (type instanceof TypeVariable) {
+      ParameterBound upperBound = ((TypeVariable) type).getUpperTypeBound();
+      for (ReferenceType boundType : getUpperBoundTypes(upperBound)) {
+        result.add(boundType);
+        result.addAll(strictSupertypes(boundType));
+      }
+    }
+    result.add(JavaTypes.OBJECT_TYPE);
+    result.remove(type);
+    return result;
+  }
+
+  /**
+   * If the given type is a parameterized type {@code C<T1, ..., Tn>} whose type arguments are not
+   * all {@code ?}, adds {@code C<?, ..., ?>}, which is a supertype of it, to the given set. For
+   * example, for {@code C<X> implements Comparable<C<?>>}, {@code C<?>} is a supertype of {@code
+   * C<String>} that is comparable to itself, though {@code C<String>} is not.
+   *
+   * <p>Does not add the widened type if it mentions a type variable that is not in {@code
+   * allowedVariables}, as its enclosing type can.
+   *
+   * @param type a reference type
+   * @param allowedVariables the type variables that the widened type may mention
+   * @param result the set to which to add the widened type; side-effected
+   */
+  private static void addWildcardWidening(
+      ReferenceType type, List<TypeVariable> allowedVariables, Set<ReferenceType> result) {
+    if (!(type instanceof InstantiatedType)) {
+      return;
+    }
+    InstantiatedType instantiatedType = (InstantiatedType) type;
+    List<TypeArgument> wildcards = new ArrayList<>();
+    boolean changed = false;
+    for (TypeArgument argument : instantiatedType.getTypeArguments()) {
+      if (!isUnboundedWildcard(argument)) {
+        changed = true;
+      }
+      wildcards.add(
+          new WildcardArgument(
+              new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
+    }
+    if (!changed) {
+      return;
+    }
+    InstantiatedType widened =
+        new InstantiatedType(instantiatedType.getGenericClassType(), wildcards);
+    if (instantiatedType.isMemberClass()) {
+      widened.enclosingType = instantiatedType.enclosingType;
+    }
+    if (allowedVariables.containsAll(widened.getTypeParameters())) {
+      result.add(widened);
+    }
+  }
+
+  /**
+   * Returns true if the given type argument is the unbounded wildcard {@code ?}.
+   *
+   * @param argument a type argument
+   * @return true if {@code argument} is {@code ?}
+   */
+  private static boolean isUnboundedWildcard(TypeArgument argument) {
+    if (!(argument instanceof WildcardArgument)) {
+      return false;
+    }
+    WildcardArgument wildcard = (WildcardArgument) argument;
+    if (!wildcard.hasUpperBound()) {
+      return false;
+    }
+    ReferenceType boundType = ReferenceBound.asReferenceType(wildcard.getTypeBound());
+    return boundType != null && boundType.isObject();
+  }
+
+  /**
+   * Returns the types in the given upper bound of a type variable: the type of a {@link
+   * ReferenceBound}, the equivalent type of a {@link LazyParameterBound}, or the types of the
+   * members of an {@link IntersectionTypeBound}.
+   *
+   * @param upperBound an upper bound of a type variable
+   * @return the types in {@code upperBound}
+   */
+  private static List<ReferenceType> getUpperBoundTypes(ParameterBound upperBound) {
+    List<ReferenceType> result = new ArrayList<>();
+    if (upperBound instanceof LazyParameterBound) {
+      ReferenceBound converted = ((LazyParameterBound) upperBound).toReferenceBound();
+      if (converted != null) {
+        result.add(converted.getBoundType());
+      }
+    } else if (upperBound instanceof ReferenceBound) {
+      result.add(((ReferenceBound) upperBound).getBoundType());
+    } else if (upperBound instanceof IntersectionTypeBound) {
+      for (ParameterBound member : ((IntersectionTypeBound) upperBound).getBounds()) {
+        result.addAll(getUpperBoundTypes(member));
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns true if this type variable and the given one are the same type variable with identical
+   * bounds. Unlike {@link #equals(Object)}, which treats copies of a type variable as equal even if
+   * their bounds differ, this compares the bounds, including the bounds of the type variables in
+   * them. This applies to capture variables too, whose bounds can refer to the capture variable
+   * itself; a comparison that recurs to the same pair of type variables is assumed to succeed.
+   *
+   * @param other a type variable
+   * @return true if {@code other} is this type variable with identical bounds
+   */
+  @SuppressWarnings("ReferenceEquality") // fast path; pairs are compared by identity
+  boolean isIdenticalTo(TypeVariable other) {
+    if (this == other) {
+      return true;
+    }
+    if (!this.equals(other)) {
+      return false;
+    }
+    // The bounds of a type variable, such as a capture variable, can refer to the type variable
+    // itself, so the comparison of the bounds can compare the same pair of type variables again.
+    // As for a recursive bound in canBeInstantiatedBy, assume that the inner comparison succeeds:
+    // any difference is found by the comparison of the other parts of the bounds.
+    for (TypeVariable[] pair : identityChecks) {
+      if (pair[0] == this && pair[1] == other) {
+        return true;
+      }
+    }
+    identityChecks.add(new TypeVariable[] {this, other});
+    try {
+      return areIdentical(getLowerTypeBound(), other.getLowerTypeBound())
+          && areIdentical(getUpperTypeBound(), other.getUpperTypeBound());
+    } finally {
+      identityChecks.remove(identityChecks.size() - 1);
+    }
+  }
+
+  /**
+   * Returns true if the given types are equal and the type variables in them are identical, as
+   * determined by {@link #isIdenticalTo(TypeVariable)}.
+   *
+   * <p>This compares the types structurally, occurrence by occurrence. Comparing the lists returned
+   * by {@link ReferenceType#getTypeParameters()} would not suffice: those lists contain only one of
+   * several copies of a type variable, because the copies are equal. So, for copies {@code XS} and
+   * {@code XI} of a type variable {@code X} with other bounds, they would not distinguish {@code
+   * Map<X, XS>} from {@code Map<X, XI>}.
+   *
+   * @param type1 a type
+   * @param type2 a type
+   * @return true if the types are equal and the type variables in them are identical
+   */
+  @SuppressWarnings("ReferenceEquality") // fast path for the same object
+  static boolean areIdentical(ReferenceType type1, ReferenceType type2) {
+    if (type1 == type2) {
+      return true;
+    }
+    if (type1 instanceof ClassOrInterfaceType && type2 instanceof ClassOrInterfaceType) {
+      return areIdentical((ClassOrInterfaceType) type1, (ClassOrInterfaceType) type2);
+    }
+    if (type1 instanceof ArrayType && type2 instanceof ArrayType) {
+      // Compare the component types before testing equality, because ArrayType.equals compares
+      // them with equals, which distinguishes representations of the generic form of a class that
+      // areIdentical(ClassOrInterfaceType, ClassOrInterfaceType) treats as the same.
+      Type component1 = ((ArrayType) type1).getComponentType();
+      Type component2 = ((ArrayType) type2).getComponentType();
+      if (component1.isReferenceType() && component2.isReferenceType()) {
+        return areIdentical((ReferenceType) component1, (ReferenceType) component2);
+      }
+      return component1.equals(component2);
+    }
+    if (type1 instanceof WildcardType && type2 instanceof WildcardType) {
+      // As for array types, compare the bounds before testing equality, because WildcardType.equals
+      // compares them with equals.
+      WildcardType wildcard1 = (WildcardType) type1;
+      WildcardType wildcard2 = (WildcardType) type2;
+      return wildcard1.hasUpperBound() == wildcard2.hasUpperBound()
+          && areIdentical(wildcard1.getTypeBound(), wildcard2.getTypeBound());
+    }
+    if (!type1.equals(type2)) {
+      return false;
+    }
+    if (type1 instanceof TypeVariable && type2 instanceof TypeVariable) {
+      return ((TypeVariable) type1).isIdenticalTo((TypeVariable) type2);
+    }
+    return areIdentical(type1.getTypeParameters(), type2.getTypeParameters());
+  }
+
+  /**
+   * Returns true if the given class or interface types are equal and the type variables in them are
+   * identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
+   *
+   * <p>The generic form of a class can be represented by a {@link GenericClassType} or by an {@link
+   * InstantiatedType} whose type arguments are the class's own type parameters. For example, in
+   * {@code Outer<T>.Middle.Inner<String>}, the enclosing type {@code Outer<T>} of {@code Middle} is
+   * a {@link GenericClassType} if the type comes from reflection, but an {@link InstantiatedType}
+   * if it comes from {@link GenericClassType#instantiate}. {@link NonParameterizedType#equals}
+   * distinguishes these representations in the enclosing type of {@code Middle}, so this method
+   * compares a {@link GenericClassType} as an {@link InstantiatedType}, and compares the enclosing
+   * types of member classes with this method rather than with {@code equals}. It still compares the
+   * bounds of the type variables, so that copies of a type variable with other bounds are not
+   * identical.
+   *
+   * @param type1 a class or interface type
+   * @param type2 a class or interface type
+   * @return true if the types are equal and the type variables in them are identical
+   */
+  private static boolean areIdentical(ClassOrInterfaceType type1, ClassOrInterfaceType type2) {
+    ClassOrInterfaceType classType1 =
+        type1 instanceof GenericClassType ? ((GenericClassType) type1).toInstantiatedType() : type1;
+    ClassOrInterfaceType classType2 =
+        type2 instanceof GenericClassType ? ((GenericClassType) type2).toInstantiatedType() : type2;
+    // For example, raw Outer and Outer<T> are not identical.
+    if (!classType1.runtimeClassIs(classType2.getRuntimeClass())
+        || (classType1 instanceof InstantiatedType) != (classType2 instanceof InstantiatedType)) {
+      return false;
+    }
+    if (classType1.isMemberClass() && classType2.isMemberClass()) {
+      if (!areIdentical(classType1.enclosingType, classType2.enclosingType)) {
+        return false;
+      }
+    } else if (classType1 instanceof InstantiatedType) {
+      // For example, a nested class that is not a member class, or a member class for which one of
+      // the types records no enclosing type.  As InstantiatedType.equals does, treat an enclosing
+      // type that is the generic form of its class as no enclosing type.  Unlike that method,
+      // compare the type arguments structurally, below, rather than with equals.
+      if (hasDistinguishingEnclosingType(classType1)
+          || hasDistinguishingEnclosingType(classType2)) {
+        return false;
+      }
+    } else if (!classType1.equals(classType2)) {
+      // A NonParameterizedType, which has no type arguments.
+      return false;
+    }
+    List<TypeArgument> arguments1 = classType1.getTypeArguments();
+    List<TypeArgument> arguments2 = classType2.getTypeArguments();
+    if (arguments1.size() != arguments2.size()) {
+      return false;
+    }
+    for (int i = 0; i < arguments1.size(); i++) {
+      if (!areIdentical(arguments1.get(i), arguments2.get(i))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns true if the given type is a member class whose enclosing type is not the generic form
+   * of its class, as {@code Outer<String>} is for {@code Outer<String>.Inner<Integer>}. Such an
+   * enclosing type distinguishes the type from one with the same class and type arguments but no
+   * enclosing type.
+   *
+   * <p>An enclosing type is the generic form of its class only if its type variables have the
+   * bounds that the class declares. {@link ClassOrInterfaceType#isGenericForm()} compares type
+   * arguments with {@code equals}, which treats a copy of a type parameter with other bounds as the
+   * type parameter, so this method also compares the enclosing type structurally with the
+   * declaration of its class. For example, {@code Outer<Tcopy>}, where {@code Tcopy} is a copy of
+   * the type parameter {@code T} of {@code Outer} with upper bound {@code String}, is not the
+   * generic form.
+   *
+   * @param type a class or interface type
+   * @return true if {@code type} has an enclosing type that is not a generic form
+   */
+  private static boolean hasDistinguishingEnclosingType(ClassOrInterfaceType type) {
+    if (!type.isMemberClass()) {
+      return false;
+    }
+    ClassOrInterfaceType enclosing = type.enclosingType;
+    if (!enclosing.isGenericForm()) {
+      return true;
+    }
+    ClassOrInterfaceType declaration = ClassOrInterfaceType.forClass(enclosing.getRuntimeClass());
+    return !areIdentical(enclosing, declaration);
+  }
+
+  /**
+   * Returns true if the given type arguments are equal and the type variables in them are
+   * identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
+   *
+   * @param argument1 a type argument
+   * @param argument2 a type argument
+   * @return true if the type arguments are equal and the type variables in them are identical
+   */
+  private static boolean areIdentical(TypeArgument argument1, TypeArgument argument2) {
+    if (argument1 instanceof ReferenceArgument && argument2 instanceof ReferenceArgument) {
+      return areIdentical(
+          ((ReferenceArgument) argument1).getReferenceType(),
+          ((ReferenceArgument) argument2).getReferenceType());
+    }
+    if (argument1 instanceof WildcardArgument && argument2 instanceof WildcardArgument) {
+      WildcardArgument wildcard1 = (WildcardArgument) argument1;
+      WildcardArgument wildcard2 = (WildcardArgument) argument2;
+      return wildcard1.hasUpperBound() == wildcard2.hasUpperBound()
+          && areIdentical(wildcard1.getTypeBound(), wildcard2.getTypeBound());
+    }
+    return argument1.equals(argument2);
+  }
+
+  /**
+   * Returns true if the given bounds represent the same type and the type variables in them are
+   * identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
+   *
+   * @param bound1 a bound
+   * @param bound2 a bound
+   * @return true if the bounds represent the same type and the type variables in them are identical
+   */
+  @SuppressWarnings("ReferenceEquality") // fast path for the same object
+  static boolean areIdentical(ParameterBound bound1, ParameterBound bound2) {
+    if (bound1 == bound2) {
+      return true;
+    }
+    if (bound1 instanceof LazyParameterBound && bound2 instanceof LazyParameterBound) {
+      // The type variables in each are created from the same reflection type.
+      return bound1.equals(bound2);
+    }
+    if (bound1 instanceof LazyParameterBound) {
+      ParameterBound converted = ((LazyParameterBound) bound1).toReferenceBound();
+      return converted != null && areIdentical(converted, bound2);
+    }
+    if (bound2 instanceof LazyParameterBound) {
+      ParameterBound converted = ((LazyParameterBound) bound2).toReferenceBound();
+      return converted != null && areIdentical(bound1, converted);
+    }
+    // As in areIdentical(ReferenceType, ReferenceType), compare the bounds structurally, rather
+    // than comparing their getTypeParameters(), which contain only one of several copies of a type
+    // variable.  Do not first compare the bounds with equals, which distinguishes representations
+    // of a generic-form enclosing type that areIdentical(ClassOrInterfaceType,
+    // ClassOrInterfaceType) treats as the same.
+    if (bound1 instanceof ReferenceBound && bound2 instanceof ReferenceBound) {
+      return areIdentical(
+          ((ReferenceBound) bound1).getBoundType(), ((ReferenceBound) bound2).getBoundType());
+    }
+    if (bound1 instanceof IntersectionTypeBound && bound2 instanceof IntersectionTypeBound) {
+      List<ParameterBound> members1 = ((IntersectionTypeBound) bound1).getBounds();
+      List<ParameterBound> members2 = ((IntersectionTypeBound) bound2).getBounds();
+      if (members1.size() != members2.size()) {
+        return false;
+      }
+      for (int i = 0; i < members1.size(); i++) {
+        if (!areIdentical(members1.get(i), members2.get(i))) {
+          return false;
+        }
+      }
+      return true;
+    }
+    return bound1.equals(bound2)
+        && areIdentical(bound1.getTypeParameters(), bound2.getTypeParameters());
+  }
+
+  /**
+   * Returns true if the given lists have the same length and their corresponding elements are
+   * identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
+   *
+   * @param variables1 a list of type variables
+   * @param variables2 a list of type variables
+   * @return true if the lists have identical elements
+   */
+  private static boolean areIdentical(
+      List<TypeVariable> variables1, List<TypeVariable> variables2) {
+    if (variables1.size() != variables2.size()) {
+      return false;
+    }
+    for (int i = 0; i < variables1.size(); i++) {
+      if (!variables1.get(i).isIdenticalTo(variables2.get(i))) {
         return false;
       }
     }
