@@ -719,6 +719,34 @@ public class OrderedTypeInstantiationTest {
     }
   }
 
+  /** An ordering of threads, tagged with {@code Integer}. */
+  public static class IntegerTaggedThreadOrder implements TaggedOrder<Integer, Thread> {
+    @Override
+    public int compare(Thread o1, Thread o2) {
+      return o1.getName().compareTo(o2.getName());
+    }
+  }
+
+  /** An ordering of {@code BitSet}, which is not comparable, tagged with {@code String}. */
+  public static class BitSetTaggedOrder implements TaggedOrder<String, BitSet> {
+    @Override
+    public int compare(BitSet o1, BitSet o2) {
+      return Integer.compare(o1.cardinality(), o2.cardinality());
+    }
+  }
+
+  /** A comparable class with a subclass. */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
+  public static class Parent implements Comparable<Parent> {
+    @Override
+    public int compareTo(Parent other) {
+      return 0;
+    }
+  }
+
+  /** A subclass of a comparable class, so it is comparable too. */
+  public static class Child extends Parent {}
+
   /** A class that a generated test cannot name. */
   @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
   private static class Hidden implements Comparable<Hidden> {
@@ -1178,13 +1206,20 @@ public class OrderedTypeInstantiationTest {
     }
   }
 
-  /** If a comparable choice cannot be completed, the instantiation tries other comparable types. */
+  /**
+   * If a comparable choice cannot be completed, the instantiation tries other comparable types.
+   * Here, {@code String} cannot be completed, because it is not a {@code Number}. {@code Integer}
+   * is a comparable choice only as the type argument of the input type {@code Comparable<Integer>}:
+   * it is not an input type, so an instantiation that does not retry, but instantiates the class as
+   * for any other generic class, chooses {@code Number} instead.
+   */
   @Test
   public void testRetryComparableCandidates() throws NoSuchMethodException {
     TypedClassOperation constructor =
         TypedOperation.forConstructor(ChainedBoundNaturalTreeSet.class.getConstructor());
-    List<List<Type>> instantiations =
-        instantiatedTypeArguments(constructor, typesFor(String.class, Integer.class));
+    Set<Type> inputTypes = typesFor(String.class, Number.class);
+    inputTypes.add(JavaTypes.COMPARABLE_TYPE.instantiate(ReferenceType.forClass(Integer.class)));
+    List<List<Type>> instantiations = instantiatedTypeArguments(constructor, inputTypes);
     assertEquals(TRIALS, instantiations.size());
     for (List<Type> typeArguments : instantiations) {
       assertEquals(ReferenceType.forClass(Integer.class), typeArguments.get(0));
@@ -1213,27 +1248,68 @@ public class OrderedTypeInstantiationTest {
    * An ordering input type supplies the ordered type argument only if it matches a wildcard type
    * argument of the formal parameter type: {@code MySortedMap<String,Thread>} is not a {@code
    * MySortedMap<? extends Number,Thread>}, but {@code MySortedMap<Integer,BitSet>} is a {@code
-   * MySortedMap<? extends Number,BitSet>}.
+   * MySortedMap<? extends Number,BitSet>}. No input type can be passed for the formal parameter
+   * type of the natural choice, {@code MySortedMap<? extends Number,String>}, so every
+   * instantiation uses {@code IntegerBitSetMap}.
    */
   @Test
   public void testOrderingInputMatchesWildcardTypeArgument() throws NoSuchMethodException {
     TypedClassOperation constructor =
         TypedOperation.forConstructor(NumberValueCopySet.class.getConstructor(MySortedMap.class));
+    TypeInstantiator instantiator =
+        new TypeInstantiator(typesFor(String.class, StringThreadMap.class, IntegerBitSetMap.class));
+    Type integerBitSetMap = ClassOrInterfaceType.forClass(IntegerBitSetMap.class);
+    for (int i = 0; i < TRIALS; i++) {
+      TypedClassOperation instantiated = instantiator.instantiate(constructor);
+      assertNotNull("instantiation of " + constructor, instantiated);
+      InstantiatedType outputType = (InstantiatedType) instantiated.getOutputType();
+      assertEquals(
+          outputType.toString(),
+          ReferenceType.forClass(BitSet.class),
+          ((ReferenceArgument) outputType.getTypeArguments().get(0)).getReferenceType());
+      Type formal = instantiated.getInputTypes().get(0);
+      assertTrue(formal.toString(), formal.isAssignableFrom(integerBitSetMap));
+    }
+  }
+
+  /**
+   * An ordering input type supplies the ordered type argument only if some input type can be passed
+   * for the completed formal parameter type: {@code TaggedOrder<Integer,Thread>} yields {@code
+   * E=Thread}, but it cannot be passed for {@code TaggedOrder<String,Thread>}.
+   */
+  @Test
+  public void testOrderingInputMustSupplyCompletedFormal() throws NoSuchMethodException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(TaggedOrderSet.class.getConstructor(TaggedOrder.class));
     List<List<Type>> instantiations =
         instantiatedTypeArguments(
-            constructor, typesFor(String.class, StringThreadMap.class, IntegerBitSetMap.class));
-    assertTrue("no instantiation of " + constructor, !instantiations.isEmpty());
-    ReferenceType bitSetType = ReferenceType.forClass(BitSet.class);
-    boolean bitSetElement = false;
+            constructor,
+            typesFor(String.class, IntegerTaggedThreadOrder.class, BitSetTaggedOrder.class));
+    assertEquals(TRIALS, instantiations.size());
     for (List<Type> typeArguments : instantiations) {
-      Type elementType = typeArguments.get(0);
-      if (elementType.equals(bitSetType)) {
-        bitSetElement = true;
-      } else {
-        assertEquals(JavaTypes.STRING_TYPE, elementType);
-      }
+      assertEquals(ReferenceType.forClass(BitSet.class), typeArguments.get(0));
     }
-    assertTrue("IntegerBitSetMap never supplied the element type", bitSetElement);
+  }
+
+  /**
+   * A comparable choice is one for which an input type can be passed for each formal parameter
+   * type, if there is such a choice. {@code Child} and {@code Parent} are both comparable, but only
+   * {@code Collection<Parent>} can be passed to {@code TreeSet(Collection<? extends E>)}.
+   */
+  @Test
+  public void testComparableChoiceMustSupplyFormals() throws NoSuchMethodException {
+    Set<Type> inputTypes = typesFor(Child.class);
+    inputTypes.addAll(
+        GenericClassType.forClass(java.util.Collection.class)
+            .instantiate(ReferenceType.forClass(Parent.class))
+            .getSupertypesInclusive());
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(TreeSet.class.getConstructor(java.util.Collection.class));
+    List<List<Type>> instantiations = instantiatedTypeArguments(constructor, inputTypes);
+    assertEquals(TRIALS, instantiations.size());
+    for (List<Type> typeArguments : instantiations) {
+      assertEquals(ReferenceType.forClass(Parent.class), typeArguments.get(0));
+    }
   }
 
   /**
