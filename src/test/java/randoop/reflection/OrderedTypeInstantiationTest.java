@@ -637,7 +637,7 @@ public class OrderedTypeInstantiationTest {
   public static class ThreadSameOrder implements SameOrder<Thread> {
     @Override
     public int compare(Thread o1, Thread o2) {
-      return Long.compare(o1.getId(), o2.getId());
+      return o1.getName().compareTo(o2.getName());
     }
   }
 
