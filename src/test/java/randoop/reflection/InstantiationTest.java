@@ -890,6 +890,26 @@ public class InstantiationTest {
     /** A member class whose superclass mentions the type parameter of the enclosing class. */
     abstract class ListInner extends java.util.AbstractList<E> {}
 
+    /** A member class with no type parameters of its own, which has a member class. */
+    class Mid {
+      /** A member class two levels in, with no type parameters of its own. */
+      class Deep {}
+    }
+
+    /**
+     * A member class with a type parameter of its own.
+     *
+     * @param <U> a type parameter
+     */
+    class Holder<U> {}
+
+    /**
+     * A member class with a type parameter of its own, whose superclass is a member class.
+     *
+     * @param <U> a type parameter
+     */
+    class Child<U> extends Inner {}
+
     /**
      * A method whose parameter type is the generic form of a member class.
      *
@@ -1066,6 +1086,56 @@ public class InstantiationTest {
     ClassOrInterfaceType genericOther = ClassOrInterfaceType.forClass(Outer.Other.class);
     assertNotNull(stringInner.getInstantiatingSubstitution(genericInner));
     assertNull(stringInner.getInstantiatingSubstitution(genericOther));
+  }
+
+  /**
+   * A method whose parameter type has type arguments only on an owner two levels out.
+   *
+   * @param deep a deep object
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static void deepParameter(Outer<String>.Mid.Deep deep) {}
+
+  /**
+   * The conversion of {@code Outer<String>.Mid.Deep}, where neither {@code Mid} nor {@code Deep}
+   * declares type parameters, retains the type argument {@code String}.
+   */
+  @Test
+  public void testTwoLevelMemberClassParameter() throws Exception {
+    Method m = InstantiationTest.class.getDeclaredMethod("deepParameter", Outer.Mid.Deep.class);
+    ClassOrInterfaceType deepType = ClassOrInterfaceType.forType(m.getGenericParameterTypes()[0]);
+    TypeVariable outerParameter = GenericClassType.forClass(Outer.class).getTypeParameters().get(0);
+    ClassOrInterfaceType expected =
+        ClassOrInterfaceType.forClass(Outer.Mid.Deep.class)
+            .substitute(new Substitution(outerParameter, JavaTypes.STRING_TYPE));
+    assertEquals(expected, deepType);
+    assertFalse(deepType.isGeneric());
+    assertFalse(deepType.isGenericForm());
+  }
+
+  /**
+   * {@code Outer<String>.Holder<Integer>} does not instantiate {@code Outer<Long>.Holder<V>},
+   * because the enclosing types differ.
+   */
+  @Test
+  public void testMemberClassWithFixedEnclosingTypeSubstitution() {
+    TypeVariable outerParameter = GenericClassType.forClass(Outer.class).getTypeParameters().get(0);
+    ClassOrInterfaceType genericHolder = ClassOrInterfaceType.forClass(Outer.Holder.class);
+    List<TypeVariable> holderParameters = new ArrayList<>(genericHolder.getTypeParameters());
+    holderParameters.remove(outerParameter);
+    assertEquals(1, holderParameters.size());
+    TypeVariable holderParameter = holderParameters.get(0);
+    ClassOrInterfaceType stringIntegerHolder =
+        genericHolder.substitute(
+            new Substitution(outerParameter, JavaTypes.STRING_TYPE)
+                .extend(
+                    new Substitution(
+                        holderParameter, ClassOrInterfaceType.forClass(Integer.class))));
+    ClassOrInterfaceType longHolder =
+        genericHolder.substitute(
+            new Substitution(outerParameter, ClassOrInterfaceType.forClass(Long.class)));
+    assertTrue(longHolder.isGeneric());
+    assertNull(stringIntegerHolder.getInstantiatingSubstitution(longHolder));
   }
 
   /**
@@ -1473,6 +1543,113 @@ public class InstantiationTest {
   }
 
   /**
+   * Returns {@code Outer<outerArgument>.Holder<holderArgument>}.
+   *
+   * @param outerArgument a type argument for {@code Outer}
+   * @param holderArgument a type argument for {@code Outer.Holder}
+   * @return the member type {@code Outer<outerArgument>.Holder<holderArgument>}
+   */
+  private static ClassOrInterfaceType holderType(
+      ReferenceType outerArgument, ReferenceType holderArgument) {
+    ClassOrInterfaceType genericHolder = ClassOrInterfaceType.forClass(Outer.Holder.class);
+    // The type parameters of Outer<E>.Holder<U> are E and U, in that order.
+    return genericHolder.substitute(
+        new Substitution(genericHolder.getTypeParameters(), outerArgument, holderArgument));
+  }
+
+  /**
+   * A method whose parameter type mentions its type parameter in the enclosing type and in the type
+   * argument.
+   *
+   * @param <T> the type parameter
+   * @param holder a holder
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T> void sameArguments(Outer<T>.Holder<T> holder) {}
+
+  /**
+   * {@code Outer<String>.Holder<Integer>} does not instantiate {@code Outer<T>.Holder<T>}, because
+   * it would bind {@code T} to two types; and the instantiation of {@code sameArguments} chooses
+   * {@code Outer<String>.Holder<String>} instead.
+   */
+  @Test
+  public void testMemberClassWithRepeatedTypeVariable() throws Exception {
+    Method m = InstantiationTest.class.getDeclaredMethod("sameArguments", Outer.Holder.class);
+    TypedClassOperation operation = TypedOperation.forMethod(m);
+    ReferenceType goalType = (ReferenceType) operation.getInputTypes().get(0);
+    TypeVariable t = goalType.getTypeParameters().get(0);
+    ReferenceType integerType = (ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive();
+    ClassOrInterfaceType stringInteger = holderType(JavaTypes.STRING_TYPE, integerType);
+    ClassOrInterfaceType stringString = holderType(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+
+    assertNull(stringInteger.getInstantiatingSubstitution(goalType));
+    Substitution substitution = stringString.getInstantiatingSubstitution(goalType);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(t));
+
+    // Positive control:  the only member type input is Outer<String>.Holder<String>.
+    Set<Type> onlyMatchingInputTypes = new LinkedHashSet<>();
+    onlyMatchingInputTypes.add(JavaTypes.OBJECT_TYPE);
+    onlyMatchingInputTypes.add(stringString);
+    TypedClassOperation onlyMatchingInstance =
+        new TypeInstantiator(onlyMatchingInputTypes).instantiate(operation);
+    assertNotNull("instantiation failed for " + operation, onlyMatchingInstance);
+    assertEquals(stringString, onlyMatchingInstance.getInputTypes().get(0));
+
+    // The candidate input types exclude Outer<String>.Holder<Integer>, so instantiation never
+    // chooses it, and it always succeeds.
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    inputTypes.add(JavaTypes.OBJECT_TYPE);
+    inputTypes.add(stringInteger);
+    inputTypes.add(stringString);
+    for (int seed = 0; seed < 10; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = new TypeInstantiator(inputTypes).instantiate(operation);
+      assertNotNull("instantiation failed for " + operation, instance);
+      assertEquals(stringString, instance.getInputTypes().get(0));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * A fixed type argument of a goal type must equal the corresponding type argument: {@code
+   * Outer<String>.Holder<Integer>} does not instantiate {@code Outer<E>.Holder<Long>}, but {@code
+   * Outer<String>.Holder<Long>} does.
+   */
+  @Test
+  public void testMemberClassWithFixedTypeArgument() {
+    ClassOrInterfaceType genericHolder = ClassOrInterfaceType.forClass(Outer.Holder.class);
+    TypeVariable outerParameter = genericHolder.getTypeParameters().get(0);
+    TypeVariable holderParameter = genericHolder.getTypeParameters().get(1);
+    ReferenceType integerType = (ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive();
+    ReferenceType longType = (ReferenceType) JavaTypes.LONG_TYPE.toBoxedPrimitive();
+    // Outer<E>.Holder<Long>
+    ClassOrInterfaceType goalType =
+        genericHolder.substitute(new Substitution(holderParameter, longType));
+    assertTrue(goalType.isGeneric());
+
+    assertNull(
+        holderType(JavaTypes.STRING_TYPE, integerType).getInstantiatingSubstitution(goalType));
+    Substitution substitution =
+        holderType(JavaTypes.STRING_TYPE, longType).getInstantiatingSubstitution(goalType);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+  }
+
+  /**
+   * {@code Outer<String>.Holder<Integer>} is not a subtype of {@code Outer<Long>.Holder<Integer>},
+   * because the enclosing types differ.
+   */
+  @Test
+  public void testMemberTypeSubtypeRequiresSameEnclosingType() {
+    ReferenceType integerType = (ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive();
+    ReferenceType longType = (ReferenceType) JavaTypes.LONG_TYPE.toBoxedPrimitive();
+    ClassOrInterfaceType stringInteger = holderType(JavaTypes.STRING_TYPE, integerType);
+    assertTrue(stringInteger.isSubtypeOfOrEqualTo(holderType(JavaTypes.STRING_TYPE, integerType)));
+    assertFalse(stringInteger.isSubtypeOfOrEqualTo(holderType(longType, integerType)));
+  }
+
+  /**
    * A method whose parameter type is a generic member class of a class that is not generic.
    *
    * @param <T> the type parameter
@@ -1517,6 +1694,37 @@ public class InstantiationTest {
     ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
     return genericInner.substitute(
         new Substitution(genericInner.getTypeParameters(), typeArgument));
+  }
+
+  /**
+   * The superclass of {@code Outer<String>.Child<Integer>} is {@code Outer<String>.Inner}, not
+   * {@code Outer<Long>.Inner}.
+   */
+  @Test
+  public void testMemberSubclassOfMemberClass() {
+    ClassOrInterfaceType genericChild = ClassOrInterfaceType.forClass(Outer.Child.class);
+    // The type parameters of Outer<E>.Child<U> are E and U, in that order.
+    ClassOrInterfaceType stringIntegerChild =
+        genericChild.substitute(
+            new Substitution(
+                genericChild.getTypeParameters(),
+                JavaTypes.STRING_TYPE,
+                (ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive()));
+    ReferenceType longType = (ReferenceType) JavaTypes.LONG_TYPE.toBoxedPrimitive();
+    assertTrue(stringIntegerChild.isSubtypeOfOrEqualTo(outerInnerType(JavaTypes.STRING_TYPE)));
+    assertFalse(stringIntegerChild.isSubtypeOfOrEqualTo(outerInnerType(longType)));
+  }
+
+  /**
+   * A bound that is a member type with no type parameters of its own, such as {@code
+   * Outer<String>.Inner}, contains that type.
+   */
+  @Test
+  public void testMemberTypeBound() {
+    ClassOrInterfaceType stringInner = outerInnerType(JavaTypes.STRING_TYPE);
+    ParameterBound bound = ParameterBound.forType(stringInner);
+    assertTrue(bound.isLowerBound(stringInner, Substitution.EMPTY));
+    assertTrue(bound.isUpperBound(stringInner, Substitution.EMPTY));
   }
 
   /**
@@ -1651,5 +1859,135 @@ public class InstantiationTest {
     Substitution kIsInteger =
         new Substitution(k, (ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive());
     assertFalse(bound.isUpperBound(stringInner, kIsInteger));
+  }
+
+  /** A class with a member class that extends {@code Outer<String>.Inner}. */
+  private static class OwnerC {
+    /** A member class that extends a member class, of another class, with no type parameters. */
+    class SubOfInner extends Outer<String>.Inner {
+      /**
+       * Creates a SubOfInner.
+       *
+       * @param outer the enclosing instance of the superclass
+       */
+      SubOfInner(Outer<String> outer) {
+        outer.super();
+      }
+    }
+  }
+
+  /**
+   * {@code OwnerC.SubOfInner}, which extends {@code Outer<String>.Inner}, instantiates {@code
+   * Outer<E>.Inner} by binding {@code E} to {@code String}, though {@code Inner} declares no type
+   * parameters and the enclosing classes differ.
+   */
+  @Test
+  public void testMemberSubclassOfNonParameterizedMemberClass() {
+    ClassOrInterfaceType sub = ClassOrInterfaceType.forClass(OwnerC.SubOfInner.class);
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable outerParameter = genericInner.getTypeParameters().get(0);
+    Substitution substitution = sub.getInstantiatingSubstitution(genericInner);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+  }
+
+  /**
+   * A generic class whose member class has a type parameter bounded by the enclosing class's type
+   * parameter.
+   *
+   * @param <T> the type parameter
+   */
+  private static class BoundedOuter<T extends Number> {
+    /**
+     * A member class whose type parameter is bounded by that of the enclosing class.
+     *
+     * @param <U> the type parameter
+     */
+    class Inner<U extends T> {}
+  }
+
+  /**
+   * A method whose parameter type is a member type with a wildcard type argument.
+   *
+   * @param inner an inner object
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static void boundedWildcardInner(BoundedOuter<Integer>.Inner<?> inner) {}
+
+  /**
+   * The capture variable of {@code BoundedOuter<Integer>.Inner<?>}, where the type parameter of
+   * {@code Inner} is bounded by the type parameter of {@code BoundedOuter}, has upper bound {@code
+   * Integer}.
+   */
+  @Test
+  public void testMemberTypeCaptureBoundFromEnclosingType() throws Exception {
+    Method m =
+        InstantiationTest.class.getDeclaredMethod("boundedWildcardInner", BoundedOuter.Inner.class);
+    InstantiatedType wildcardInner =
+        (InstantiatedType) ClassOrInterfaceType.forType(m.getGenericParameterTypes()[0]);
+    InstantiatedType captured = wildcardInner.applyCaptureConversion();
+    TypeVariable capture =
+        (TypeVariable) ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
+    ParameterBound upperBound = capture.getUpperTypeBound();
+    assertTrue(upperBound.toString(), upperBound.getTypeParameters().isEmpty());
+    assertTrue(
+        upperBound.toString(),
+        upperBound.isUpperBound(ReferenceType.forClass(Integer.class), Substitution.EMPTY));
+    // The declaration-level bound Number would accept Long.
+    assertFalse(
+        upperBound.toString(),
+        upperBound.isUpperBound(ReferenceType.forClass(Long.class), Substitution.EMPTY));
+  }
+
+  /**
+   * Applying the substitution from {@link InstantiatedType#getTypeSubstitution()} to the generic
+   * class type yields the instantiated type, including its enclosing type.
+   */
+  @Test
+  public void testTypeSubstitutionWithEnclosingTypes() {
+    ReferenceType integerType = (ReferenceType) JavaTypes.INT_TYPE.toBoxedPrimitive();
+    InstantiatedType stringInteger =
+        (InstantiatedType) holderType(JavaTypes.STRING_TYPE, integerType);
+    Substitution substitution = stringInteger.getTypeSubstitution();
+    assertNotNull(substitution);
+    ClassOrInterfaceType genericHolder = ClassOrInterfaceType.forClass(Outer.Holder.class);
+    assertEquals(stringInteger, genericHolder.substitute(substitution));
+  }
+
+  /**
+   * A method whose type parameter is bounded by a member type that has no type parameters of its
+   * own.
+   *
+   * @param <T> the type parameter
+   * @param inner an inner object
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T extends Outer<String>.Inner> void boundedByInner(T inner) {}
+
+  /**
+   * A method whose type parameter is bounded by a member type whose owner type mentions the type
+   * parameter.
+   *
+   * @param <T> the type parameter
+   * @param holder a holder
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T extends Outer<T>.Holder<Integer>> void boundedByRecursiveOwner(T holder) {}
+
+  /**
+   * Converting a type variable whose bound is a member type, such as {@code T extends
+   * Outer<String>.Inner} or {@code T extends Outer<T>.Holder<Integer>}, succeeds.
+   */
+  @Test
+  public void testMemberTypeBoundsFromReflection() throws Exception {
+    Method inner = InstantiationTest.class.getDeclaredMethod("boundedByInner", Outer.Inner.class);
+    TypeVariable t = (TypeVariable) TypedOperation.forMethod(inner).getInputTypes().get(0);
+    ClassOrInterfaceType stringInner = outerInnerType(JavaTypes.STRING_TYPE);
+    assertTrue(t.getUpperTypeBound().isUpperBound(stringInner, Substitution.EMPTY));
+
+    Method recursive =
+        InstantiationTest.class.getDeclaredMethod("boundedByRecursiveOwner", Outer.Holder.class);
+    TypeVariable u = (TypeVariable) TypedOperation.forMethod(recursive).getInputTypes().get(0);
+    assertTrue(u.getUpperTypeBound().getTypeParameters().contains(u));
   }
 }
