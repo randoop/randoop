@@ -84,11 +84,13 @@ class LazyParameterBound extends ParameterBound {
     // A parameterized type includes a non-generic member class of a generic class, in whose owner
     // type a type variable can occur, as in Outer<K>.Inner.
     if (boundType instanceof ParameterizedType || boundType instanceof GenericArrayType) {
-      // A type that contains no type variable, such as `List<String>[]` or `Outer<String>.Inner`,
-      // is materialized even by an empty substitution, so that the result can be compared with
-      // types.  ParameterBound.forType creates an eager bound for such a type, but a caller can
-      // construct a LazyParameterBound for it.
-      if (!instantiatesAny(boundType, substitution) && !getTypeParameterList().isEmpty()) {
+      // ParameterBound.forType creates an eager bound for a type that contains no type variable,
+      // such as `List<String>[]` or `Outer<String>.Inner`, but a test can construct a
+      // LazyParameterBound for such a type.  This method materializes such a bound even for an
+      // empty substitution, so that isUpperBound and isLowerBound can compare the result with a
+      // type.
+      if (!getTypeParameterList().isEmpty()
+          && (substitution.isEmpty() || !instantiatesAny(boundType, substitution))) {
         return this;
       }
       // Type variables that the substitution does not map to a type remain type variables, so a
@@ -115,16 +117,10 @@ class LazyParameterBound extends ParameterBound {
   @Nullable ReferenceBound toReferenceBound() {
     List<TypeVariable> parameters = getTypeParameters();
     // Map each type variable to itself, so that the conversion does not change the type that this
-    // bound represents.  This calls the static substitute() method directly, rather than the
-    // instance method, because the instance method returns this bound, rather than null, for a
-    // kind of type that the static method does not handle.
+    // bound represents.
     Substitution identity = new Substitution(parameters, new ArrayList<>(parameters));
-    TypeArgument typeArgument = substitute(boundType, identity);
-    if (!(typeArgument instanceof ReferenceArgument)) {
-      return null;
-    }
-    return ReferenceBound.forTypeLazyIfGeneric(
-        ((ReferenceArgument) typeArgument).getReferenceType());
+    ParameterBound result = substitute(identity);
+    return result instanceof ReferenceBound ? (ReferenceBound) result : null;
   }
 
   /**
@@ -173,14 +169,11 @@ class LazyParameterBound extends ParameterBound {
       if (componentArgument instanceof ReferenceArgument) {
         componentType = ((ReferenceArgument) componentArgument).getReferenceType();
       } else if (componentArgument instanceof WildcardArgument) {
-        // The substitution maps a type variable component to a wildcard, as when a supertype is
-        // instantiated by a wildcard type argument.  ArrayType.ofComponentType accepts a wildcard.
+        // The substitution maps a type variable component to a wildcard, as when a wildcard type
+        // argument instantiates a supertype.  ArrayType.ofComponentType accepts a wildcard.
         // The result, such as `(? extends Object)[]`, is not a Java type, but ArrayType.substitute
-        // builds the same array type for an eager bound.  As a type argument, the result contains
-        // no other type argument, such as `String[]`.  That agrees with capture conversion, which
-        // would replace the wildcard by a fresh type variable `CAP`:  `CAP[]` contains no other
-        // type argument either.  Returning null instead would leave this bound unchanged, which
-        // substituteWithUnknowns cannot compare.
+        // builds the same array type for an eager bound.  Returning null instead would leave this
+        // bound unchanged, which substituteWithUnknowns cannot compare.
         componentType = ((WildcardArgument) componentArgument).getWildcardType();
       } else {
         return null;
