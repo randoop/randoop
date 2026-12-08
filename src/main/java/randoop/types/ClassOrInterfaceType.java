@@ -95,9 +95,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // Outer<E>.Inner<String>, to the enclosing type of the result.  A generic member class,
         // such as Middle in Outer<String>.Middle<Integer>, keeps its owner type, whose type
         // arguments its own member classes and supertypes can use.  This is also true of an owner
-        // type in declaration form, as in Outer<T>.Middle<Integer>, unlike forClass for a
-        // non-generic member class.  Converting the owner type here as well would convert each
-        // owner in a chain of generic member classes repeatedly.
+        // type in declaration form, as in Outer<T>.Middle<Integer>, unlike
+        // forNonGenericMemberClass for a non-generic member class.  Converting the owner type here
+        // as well would convert each owner in a chain of generic member classes repeatedly.
         return ParameterizedType.forType(t);
       }
       // A member class with no type parameters of its own, such as Outer<String>.Inner, shows up
@@ -121,11 +121,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
-   * Returns true if the given parameterized type is the type that its class declaration denotes:
-   * its type arguments are the type parameters of its class, and, if it is a member class, the same
-   * holds for its owner type. For example, this returns false for {@code Outer<String>.Middle},
-   * where {@code Middle} declares no type parameters, though its own type arguments are the (empty)
-   * type parameters of {@code Middle}.
+   * Returns true if {@code type} is the type that its class declaration denotes: its type arguments
+   * are the type parameters of its class, and, if it is a member class, the same holds for its
+   * owner type. For example, this returns false for {@code Outer<String>.Middle}, where {@code
+   * Middle} declares no type parameters, though its own type arguments are the (empty) type
+   * parameters of {@code Middle}.
    *
    * @param type a parameterized type
    * @return true if {@code type} is the type that its class declaration denotes
@@ -142,16 +142,16 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
-   * Returns the type for the given non-generic member class of a generic class, with the owner type
-   * of the given parameterized type. The owner type gives the type arguments of the enclosing
-   * class, as {@code Outer<String>} does for {@code Outer<String>.Inner}, so that {@code
+   * Returns the type for the raw type of {@code type}, a non-generic member class of a generic
+   * class, with the owner type of {@code type}. The owner type gives the type arguments of the
+   * enclosing class, as {@code Outer<String>} does for {@code Outer<String>.Inner}, so that {@code
    * Outer<String>.Inner} and {@code Outer<Integer>.Inner} are different types.
    *
-   * <p>The owner type is preserved if it is parameterized and is not in declaration form (see
-   * {@link #isDeclarationForm}). It can mention a type variable, as in {@code Outer<K>.Inner},
-   * which a substitution instantiates; so code that converts bounds, such as {@link
-   * ParameterBound#forType}, examines owner types. If the owner type is in declaration form, as for
-   * {@code Inner} written within {@code Outer<T>}, then the result is the type that {@link
+   * <p>The result keeps the owner type if the owner type is parameterized and is not in declaration
+   * form (see {@link #isDeclarationForm}). It can mention a type variable, as in {@code
+   * Outer<K>.Inner}, which a substitution instantiates; so code that converts bounds, such as
+   * {@link ParameterBound#forType}, examines owner types. If the owner type is in declaration form,
+   * as for {@code Inner} written within {@code Outer<T>}, then the result is the type that {@link
    * #forClass(Class)} returns, whose enclosing type is the generic class. If the class is not an
    * inner class, then the result is also the type that {@link #forClass(Class)} returns.
    *
@@ -165,8 +165,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         ParameterBound.getParameterizedMemberOwnerType(type);
     // If the type arguments of the owner type, and of its own owner types, are the type
     // parameters of the declarations of the enclosing classes, then the enclosing type that
-    // forClass supplies from the declaration of the member class is correct.  Otherwise, the
-    // owner type is preserved.
+    // forClass supplies from the declaration of the member class is correct.  Otherwise, this
+    // method keeps the owner type.
     // This method determines whether the owner type is in declaration form from the reflection
     // type, because converting the owner type and calling isGenericForm() would create the type
     // parameters of its class.  That recurses without end if this type occurs in the bound of one
