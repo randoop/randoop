@@ -20,7 +20,7 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * The comparisons by {@link #isIdenticalTo(TypeVariable)} that are in progress, outermost first.
-   * Each element is a pair of type variables, compared by object identity.
+   * Each element is a pair of the receiver and the argument, compared by object identity.
    */
   private static final List<TypeVariable[]> identityChecks = new ArrayList<>();
 
@@ -892,7 +892,7 @@ public abstract class TypeVariable extends ParameterType {
    * @param type a class or interface type
    * @return true if {@code type} has an enclosing type that is not a generic form
    */
-  private static boolean hasDistinguishingEnclosingType(ClassOrInterfaceType type) {
+  /*package*/ static boolean hasDistinguishingEnclosingType(ClassOrInterfaceType type) {
     if (!type.isMemberClass()) {
       return false;
     }

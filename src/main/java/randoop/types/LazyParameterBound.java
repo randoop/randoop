@@ -209,10 +209,18 @@ class LazyParameterBound extends ParameterBound {
     Class<?> rawType = (Class<?>) type.getRawType();
     // The enclosing type of the result, or null if the raw type is not a member class.
     ClassOrInterfaceType ownerClassType = null;
-    // As in ParameterizedType.forType, keep the owner type as written, as in Owner<String> for
-    // Owner<String>.Member<V>, with the substitution applied.  Keep it even if it is the generic
-    // form of its class, as in Owner<T>.Member<V>:  its type variables are type parameters of this
-    // type, and the substitution can change their bounds.
+    // As ClassOrInterfaceType.forType does, preserve the owner type of a member class, as in
+    // `Outer<String>.Middle<Integer>` or `Outer<String>.Inner`, with the substitution applied.
+    // This method also preserves an owner type in declaration form, as in
+    // `Outer<X>.Middle<Integer>`:  its type variables are type parameters of this type, and the
+    // substitution can instantiate them or change their bounds.  This method, rather than
+    // ClassOrInterfaceType.forType, converts
+    // the owner type, so that it treats type variables in the owner type as in type arguments:
+    // for `Outer<Y, X>.Inner` and `class Outer<Y, X extends Y>`, the substitution changes the bound
+    // of `X` if it maps `Y` to `Number`, even if it maps `X` to itself.  By contrast,
+    // GenericClassType.substitute would not apply the substitution to those bounds.  This method
+    // also preserves an owner type that is a class, as in `NonGenericOuter.Inner<String>`, as
+    // ParameterizedType.forType does.
     java.lang.reflect.Type ownerType = getConvertedOwnerType(type);
     if (ownerType instanceof ParameterizedType) {
       ownerClassType = substituteParameterized((ParameterizedType) ownerType, substitution);
@@ -427,7 +435,7 @@ class LazyParameterBound extends ParameterBound {
           return true;
         }
       }
-      java.lang.reflect.Type ownerType = getConvertedOwnerType((ParameterizedType) type);
+      ParameterizedType ownerType = getParameterizedMemberOwnerType((ParameterizedType) type);
       return ownerType != null && instantiatesAny(ownerType, substitution, visited);
     }
     if (type instanceof GenericArrayType) {
@@ -481,7 +489,7 @@ class LazyParameterBound extends ParameterBound {
     } else if (type instanceof ParameterizedType) {
       ParameterizedType pt = (ParameterizedType) type;
       // The type variables of the owner type come first, as in ClassOrInterfaceType.
-      java.lang.reflect.Type ownerType = getConvertedOwnerType(pt);
+      ParameterizedType ownerType = getParameterizedMemberOwnerType(pt);
       if (ownerType != null) {
         variableList.addAll(getTypeParameters(ownerType));
       }
