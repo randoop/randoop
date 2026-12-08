@@ -649,7 +649,6 @@ public class Substitution {
           result = new Substitution(this);
         }
         result.map.remove(variable);
-        result.selfMappedKeys.remove(variable);
         if (variable instanceof ExplicitTypeVariable) {
           result.rawMap.remove(((ExplicitTypeVariable) variable).getReflectionTypeVariable());
         }
