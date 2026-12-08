@@ -505,7 +505,7 @@ public class ClassOrInterfaceTypeTest {
       class Inner {}
     }
 
-    /** An inner class that is extended by an inner class with a different enclosing type. */
+    /** An inner class that an inner class with a different enclosing type extends. */
     class Parent {}
 
     /** An inner class whose superclass has an enclosing type that differs from its own. */
@@ -1019,7 +1019,7 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(JDKTypes.LIST_TYPE.instantiate(inner).isSubtypeOfOrEqualTo(extendsInner));
   }
 
-  /** Declares methods whose parameter types are used in supertype tests. */
+  /** Declares methods whose parameter types the supertype tests use. */
   static class SupertypeHolder {
     /**
      * A method whose parameter types are non-generic member classes of parameterized types.
@@ -1062,8 +1062,8 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * The supertypes of a non-generic member class of a parameterized type are instantiated by the
-   * type arguments of the enclosing type.
+   * The type arguments of the enclosing type instantiate the supertypes of a non-generic member
+   * class of a parameterized type.
    */
   @Test
   public void nonGenericMemberClassSupertypesTest() throws NoSuchMethodException {
@@ -2212,9 +2212,9 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * The supertypes of a generic member class of a parameterized type, as in {@code
-   * Outer<String>.GenericListOfT<Integer>}, are instantiated by the type arguments of both the
-   * member class and its enclosing type.
+   * The type arguments of both a generic member class of a parameterized type and its enclosing
+   * type instantiate the supertypes of the member class, as in {@code
+   * Outer<String>.GenericListOfT<Integer>}.
    */
   @Test
   public void genericMemberClassSupertypesTest() throws NoSuchMethodException {
@@ -2274,7 +2274,7 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * The supertypes of a member class of {@code Outer<Integer>} are instantiated by {@code Integer}
+   * {@code Integer} instantiates the supertypes of a member class of {@code Outer<Integer>}
    * wherever they use the type parameter of {@link Outer}, including in their enclosing types.
    */
   @Test
