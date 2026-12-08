@@ -1,7 +1,6 @@
 package randoop.types;
 
 import java.lang.reflect.Modifier;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -117,23 +116,10 @@ public abstract class ParameterBound {
     if (hasTypeVariable(type, variableSet)) {
       return new LazyParameterBound(type);
     }
+    // ReferenceType.forType uses ClassOrInterfaceType.forType.  Not ParameterizedType.forType,
+    // which cannot convert a member class with no type parameters of its own, such as
+    // Outer<String>.Inner.
     return new EagerReferenceBound(ReferenceType.forType(type));
-  }
-
-  /**
-   * Returns true if the given (reflection) type is a non-generic member class of a generic class,
-   * as in {@code Outer<String>.Inner}. Reflection represents such a type as a parameterized type
-   * whose raw type has no type parameters.
-   *
-   * @param type a reflection type
-   * @return true if {@code type} is a non-generic member class of a generic class
-   */
-  /*package*/ static boolean isNonGenericMemberClass(java.lang.reflect.Type type) {
-    return type instanceof java.lang.reflect.ParameterizedType
-        && ((Class<?>) ((java.lang.reflect.ParameterizedType) type).getRawType())
-                .getTypeParameters()
-                .length
-            == 0;
   }
 
   /**
@@ -156,39 +142,6 @@ public abstract class ParameterBound {
       return ownerType;
     }
     return null;
-  }
-
-  /**
-   * Returns true if the given reflection type, which is a class or a parameterized type, is the
-   * generic form of its class, as determined by {@link ClassOrInterfaceType#isGenericForm()} for
-   * its conversion: its type arguments, and those of its converted owner type, are the type
-   * parameters that the class declares. Examples are {@code Outer<T>} within {@code Outer} and
-   * {@code Outer<T>.Inner}.
-   *
-   * <p>Unlike converting the type and calling {@link ClassOrInterfaceType#isGenericForm()}, this
-   * does not create the type parameters of the class. So, it can be called while the bounds of
-   * those type parameters are being created, as for {@code class Outer<T extends
-   * Comparable<Outer<?>.Inner>>}, without unbounded recursion.
-   *
-   * @param type a class or a reflection parameterized type
-   * @return true if {@code type} is the generic form of its class
-   */
-  /*package*/ static boolean isGenericForm(java.lang.reflect.Type type) {
-    if (type instanceof Class<?>) {
-      // A raw type is not a generic form.
-      return ((Class<?>) type).getTypeParameters().length == 0;
-    }
-    if (!(type instanceof java.lang.reflect.ParameterizedType)) {
-      return false;
-    }
-    java.lang.reflect.ParameterizedType parameterizedType =
-        (java.lang.reflect.ParameterizedType) type;
-    Class<?> rawType = (Class<?>) parameterizedType.getRawType();
-    if (!Arrays.equals(parameterizedType.getActualTypeArguments(), rawType.getTypeParameters())) {
-      return false;
-    }
-    java.lang.reflect.Type ownerType = getConvertedOwnerType(parameterizedType);
-    return ownerType == null || isGenericForm(ownerType);
   }
 
   /**
@@ -227,11 +180,11 @@ public abstract class ParameterBound {
    * Such a type variable is a member of {@code variableSet}, or a type variable whose bound has
    * such a type variable. Either would make an eager bound recursive.
    *
-   * <p>The owner type of a parameterized type is examined if the conversion of a reflection type to
-   * a {@link ReferenceType} uses it, as determined by {@link #getConvertedOwnerType}. The
-   * conversion keeps such an owner type as written, as in {@code Outer<String>} for {@code
-   * Outer<String>.Inner<Integer>}, so a type variable in it, as in {@code T extends
-   * Outer<T>.Inner<String>}, would also make an eager bound recursive.
+   * <p>This method examines the owner type of an inner class (see {@link
+   * #getParameterizedMemberOwnerType}), because the conversion of a reflection type to a {@link
+   * ReferenceType} preserves the owner type, which can mention a type variable, as in {@code
+   * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}. An eager bound {@code
+   * Comparable<Outer<T>.Inner>} or {@code Outer<T>.Inner<String>} for {@code T} would be recursive.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type
@@ -259,7 +212,7 @@ public abstract class ParameterBound {
           return true;
         }
       }
-      java.lang.reflect.Type ownerType = getConvertedOwnerType(pt);
+      java.lang.reflect.ParameterizedType ownerType = getParameterizedMemberOwnerType(pt);
       if (ownerType != null && hasTypeVariable(ownerType, variableSet)) {
         return true;
       }
@@ -282,6 +235,31 @@ public abstract class ParameterBound {
       }
     }
     return false;
+  }
+
+  /**
+   * Returns the owner type of {@code type}, if the owner type is a parameterized type and {@code
+   * type} is an inner class (a non-static member class). The type arguments of such an owner type
+   * are part of {@code type}, as in {@code Outer<String>.Inner}, and {@link
+   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} preserves the owner type.
+   *
+   * <p>The result includes an owner type in declaration form, such as {@code Outer<T>} where {@code
+   * T} is the type parameter of {@code Outer}, because it mentions type variables.
+   *
+   * @param type a parameterized type
+   * @return the parameterized owner type of {@code type}, or null if {@code type} is not an inner
+   *     class of a parameterized type
+   */
+  /*package*/ static java.lang.reflect.@Nullable ParameterizedType getParameterizedMemberOwnerType(
+      java.lang.reflect.ParameterizedType type) {
+    java.lang.reflect.Type ownerType = type.getOwnerType();
+    Class<?> rawType = (Class<?>) type.getRawType();
+    if (ownerType instanceof java.lang.reflect.ParameterizedType
+        && rawType.getEnclosingClass() != null
+        && !Modifier.isStatic(rawType.getModifiers())) {
+      return (java.lang.reflect.ParameterizedType) ownerType;
+    }
+    return null;
   }
 
   /**
