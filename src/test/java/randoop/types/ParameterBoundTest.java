@@ -1521,6 +1521,85 @@ public class ParameterBoundTest {
   }
 
   /**
+   * {@link ReferenceBound#hasLowerBound} applies the substitution once, not twice, to a lazy
+   * component of an intersection lower bound: under {@code {T -> U, U -> String}}, the component
+   * {@code T[]} is {@code U[]}, not {@code String[]}.
+   */
+  @Test
+  public void testLazyIntersectionComponentSubstitutedOnce() throws NoSuchFieldException {
+    java.lang.reflect.TypeVariable<?>[] parameters = TwoUnbounded.class.getTypeParameters();
+    TypeVariable t = TypeVariable.forType(parameters[0]);
+    TypeVariable u = TypeVariable.forType(parameters[1]);
+    ParameterBound lazyTArrayBound =
+        new LazyParameterBound(TwoUnbounded.class.getDeclaredField("tArray").getGenericType());
+    ParameterBound intersection =
+        new IntersectionTypeBound(
+            Arrays.asList(
+                lazyTArrayBound,
+                new EagerReferenceBound(ClassOrInterfaceType.forClass(Serializable.class))));
+    ReferenceBound stringArrayBound =
+        new EagerReferenceBound(ArrayType.ofComponentType(JavaTypes.STRING_TYPE));
+    Substitution chained = new Substitution(Arrays.asList(t, u), u, JavaTypes.STRING_TYPE);
+    Substitution direct = new Substitution(t, JavaTypes.STRING_TYPE);
+    assertFalse(stringArrayBound.hasLowerBound(intersection, chained));
+    assertTrue(stringArrayBound.hasLowerBound(intersection, direct));
+  }
+
+  /**
+   * An eager bound and a lazy bound of the same type have the same lower bounds: {@code
+   * List<String>} is not a subtype of {@code List<T>} for every {@code T}, but {@code ArrayList<T>}
+   * is.
+   */
+  @Test
+  public void testEagerAndLazyBoundsOfSameTypeHaveSameLowerBounds() {
+    Substitution empty = Substitution.EMPTY;
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    ReferenceType listOfT = listType.instantiate(arrayHolderVariable);
+    ParameterBound stringListBound =
+        new EagerReferenceBound(listType.instantiate(JavaTypes.STRING_TYPE));
+    ParameterBound arrayListOfTBound =
+        new EagerReferenceBound(
+            GenericClassType.forClass(ArrayList.class).instantiate(arrayHolderVariable));
+    for (ReferenceBound bound :
+        Arrays.asList(new EagerReferenceBound(listOfT), new LazyReferenceBound(listOfT))) {
+      assertFalse(bound.toString(), bound.hasLowerBound(stringListBound, empty));
+      assertTrue(bound.toString(), bound.hasLowerBound(arrayListOfTBound, empty));
+      assertTrue(bound.toString(), bound.hasLowerBound(nullBound, empty));
+    }
+  }
+
+  /**
+   * A class whose third type parameter is bounded by the first.
+   *
+   * @param <X> an unbounded type parameter
+   * @param <T> an unbounded type parameter
+   * @param <U> a type parameter bounded by {@code X}
+   */
+  @SuppressWarnings("unused")
+  private static class ThirdBoundedByFirst<X, T, U extends X> {}
+
+  /**
+   * When a lazy lower bound becomes a type variable under a substitution, the comparison applies
+   * the substitution to the bounds of that type variable: under {@code {T -> U, X -> Integer}}, the
+   * lower bound {@code T} is {@code U}, whose bound is {@code Integer}, so it is not a lower bound
+   * of {@code String}.
+   */
+  @Test
+  public void testLazyLowerBoundVariableBoundsUseSubstitution() {
+    java.lang.reflect.TypeVariable<?>[] parameters = ThirdBoundedByFirst.class.getTypeParameters();
+    TypeVariable x = TypeVariable.forType(parameters[0]);
+    TypeVariable t = TypeVariable.forType(parameters[1]);
+    TypeVariable u = TypeVariable.forType(parameters[2]);
+    ParameterBound lazyTBound = new LazyParameterBound(parameters[1]);
+    ReferenceBound stringBoundAsReference = (ReferenceBound) stringBound;
+    Substitution xIsInteger =
+        new Substitution(Arrays.asList(t, x), u, ReferenceType.forClass(Integer.class));
+    Substitution xIsString = new Substitution(Arrays.asList(t, x), u, JavaTypes.STRING_TYPE);
+    assertFalse(stringBoundAsReference.hasLowerBound(lazyTBound, xIsInteger));
+    assertTrue(stringBoundAsReference.hasLowerBound(lazyTBound, xIsString));
+  }
+
+  /**
    * A class with an unbounded type parameter and a type parameter bounded by a list of strings.
    *
    * @param <T> an unbounded type parameter
