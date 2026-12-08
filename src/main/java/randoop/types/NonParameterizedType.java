@@ -204,11 +204,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   }
 
   /**
-   * Returns true if this type is a raw type (JLS section 4.8), whose supertypes are erased. That
-   * is, this type is the rawtype of a generic class, or it is a member class of a raw type, such as
-   * raw {@code Outer.Inner} for {@code class Outer<T> { class Inner extends ArrayList<T> {} }}.
-   * {@link #isRawtype()} is false for raw {@code Outer.Inner}, because {@code Inner} has no type
-   * parameters of its own.
+   * Returns true if this type is a raw type (JLS section 4.8), whose supertypes are the erasures of
+   * the declared supertypes. That is, this type is the rawtype of a generic class, or it is a
+   * member class of a raw type, such as raw {@code Outer.Inner} for {@code class Outer<T> { class
+   * Inner extends ArrayList<T> {} }}. {@link #isRawtype()} is false for raw {@code Outer.Inner},
+   * because {@code Inner} has no type parameters of its own.
    *
    * @return true if this type is the rawtype of a generic class or a member class of a raw type
    */
@@ -238,7 +238,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   public @Nullable ClassOrInterfaceType getSuperclass() {
     if (this.isRawOrMemberOfRaw()) {
       Class<?> superclass = this.runtimeType.getSuperclass();
-      return superclass == null ? null : forClass(superclass);
+      // forClass gives a member class its generic enclosing type, as in Outer<T>.Parent, so
+      // getRawtype() is needed to erase it to raw Outer.Parent.
+      return superclass == null ? null : forClass(superclass).getRawtype();
     } else {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
       // For a member class, such as Outer<Integer>.Inner, instantiate the superclass by the type

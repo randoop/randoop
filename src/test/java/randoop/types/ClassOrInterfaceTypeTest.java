@@ -588,8 +588,12 @@ public class ClassOrInterfaceTypeTest {
      *
      * @param list an {@code Outer<String>.ListOfT}
      * @param deep an {@code Outer<String>.Middle.DeepList}
+     * @param child an {@code Outer<String>.Child}
      */
-    static void m(Outer<String>.ListOfT list, Outer<String>.Middle.DeepList deep) {}
+    static void m(
+        Outer<String>.ListOfT list,
+        Outer<String>.Middle.DeepList deep,
+        Outer<String>.Child child) {}
   }
 
   /**
@@ -600,7 +604,8 @@ public class ClassOrInterfaceTypeTest {
   public void nonGenericMemberClassSupertypesTest() throws NoSuchMethodException {
     java.lang.reflect.Type[] parameterTypes =
         SupertypeHolder.class
-            .getDeclaredMethod("m", Outer.ListOfT.class, Outer.Middle.DeepList.class)
+            .getDeclaredMethod(
+                "m", Outer.ListOfT.class, Outer.Middle.DeepList.class, Outer.Child.class)
             .getGenericParameterTypes();
     ClassOrInterfaceType listOfString = ClassOrInterfaceType.forType(parameterTypes[0]);
     InstantiatedType arrayListOfString =
@@ -620,14 +625,16 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * The supertypes of a raw member class, such as raw {@code Outer.ListOfT}, are erased (JLS
-   * section 4.8), although the member class has no type parameters of its own.
+   * {@code getSuperclass} and {@code getInterfaces} return the erasures (JLS section 4.8) of the
+   * declared supertypes of a raw member class, such as raw {@code Outer.ListOfT}, although the
+   * member class has no type parameters of its own.
    */
   @Test
   public void rawMemberClassSupertypesTest() throws NoSuchMethodException {
     java.lang.reflect.Type[] parameterTypes =
         SupertypeHolder.class
-            .getDeclaredMethod("m", Outer.ListOfT.class, Outer.Middle.DeepList.class)
+            .getDeclaredMethod(
+                "m", Outer.ListOfT.class, Outer.Middle.DeepList.class, Outer.Child.class)
             .getGenericParameterTypes();
     NonParameterizedType rawArrayList = NonParameterizedType.forClass(ArrayList.class);
 
@@ -641,6 +648,13 @@ public class ClassOrInterfaceTypeTest {
     // type is raw.
     NonParameterizedType rawDeep = ClassOrInterfaceType.forType(parameterTypes[1]).getRawtype();
     assertEquals(rawArrayList, rawDeep.getSuperclass());
+
+    // The superclass of raw Outer.Child, whose declared superclass is Outer<Integer>.Parent, is raw
+    // Outer.Parent, not the generic form Outer<T>.Parent.
+    NonParameterizedType rawChild = ClassOrInterfaceType.forType(parameterTypes[2]).getRawtype();
+    ClassOrInterfaceType rawParent = rawChild.getSuperclass();
+    assertEquals(ClassOrInterfaceType.forClass(Outer.Parent.class).getRawtype(), rawParent);
+    assertFalse(rawParent.isGeneric());
   }
 
   /**
