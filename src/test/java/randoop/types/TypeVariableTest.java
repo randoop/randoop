@@ -1915,6 +1915,39 @@ public class TypeVariableTest {
     assertFalse(firstTypeArgument("superStringListArrayListField").contains(stringArray));
   }
 
+  /** A field of type {@code List<? extends Outer<String>.Inner<String>[]>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  List<? extends Outer<String>.Inner<String>[]> extendsStringOuterInnerArrayListField;
+
+  /** A field of type {@code List<? extends Outer<Object>.Inner<String>[]>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  List<? extends Outer<Object>.Inner<String>[]> extendsObjectOuterInnerArrayListField;
+
+  /** A field of type {@code Outer<String>.Inner<String>[]}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  Outer<String>.Inner<String>[] stringOuterInnerArrayField;
+
+  /** A field of type {@code Outer<Object>.Inner<String>[]}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  Outer<Object>.Inner<String>[] objectOuterInnerArrayField;
+
+  /** A generic array bound retains the owner type of its component type. */
+  @Test
+  public void testWildcardWithMemberClassGenericArrayBound() throws NoSuchFieldException {
+    TypeArgument stringOuter =
+        TypeArgument.forType(
+            TypeVariableTest.class.getDeclaredField("stringOuterInnerArrayField").getGenericType());
+    TypeArgument objectOuter =
+        TypeArgument.forType(
+            TypeVariableTest.class.getDeclaredField("objectOuterInnerArrayField").getGenericType());
+    TypeArgument extendsStringOuter = firstTypeArgument("extendsStringOuterInnerArrayListField");
+    TypeArgument extendsObjectOuter = firstTypeArgument("extendsObjectOuterInnerArrayListField");
+    assertTrue(extendsStringOuter.contains(stringOuter));
+    assertFalse(extendsStringOuter.contains(objectOuter));
+    assertTrue(extendsObjectOuter.contains(objectOuter));
+    assertFalse(extendsObjectOuter.contains(stringOuter));
+  }
+
   /** A field of type {@code List<? extends Collection<?>>}. */
   @SuppressWarnings("UnusedVariable") // the field is read reflectively
   List<? extends Collection<?>> collectionListField;
@@ -2609,6 +2642,44 @@ public class TypeVariableTest {
     TypeVariable numberSecond = typeArgument(capturedFieldType("superIntegerField"), 1);
     assertFalse(numberSecond.canBeInstantiatedBy(runnable));
     assertTrue(numberSecond.canBeInstantiatedBy(ClassOrInterfaceType.forClass(Integer.class)));
+  }
+
+  /**
+   * A parameterized type instantiates the capture conversion of a type whose second type argument
+   * is bounded by its first, if the type arguments of the parameterized type are within the bounds
+   * of the capture variables taken together. {@code TypeInstantiator} matches an input type against
+   * the capture conversion of a parameter type in this way. For example, {@code
+   * SecondBoundedByFirst<Object, Runnable>} is a legal argument for a parameter of type {@code
+   * SecondBoundedByFirst<? super String, ?>}, because {@code Object} is a supertype of {@code
+   * String} and {@code Runnable} is a subtype of {@code Object}.
+   */
+  @Test
+  public void testInstantiationOfCaptureWithSiblingBound() throws NoSuchFieldException {
+    GenericClassType secondBoundedByFirst = GenericClassType.forClass(SecondBoundedByFirst.class);
+    ReferenceType runnable = ClassOrInterfaceType.forClass(Runnable.class);
+    ReferenceType number = ClassOrInterfaceType.forClass(Number.class);
+    ReferenceType integer = ClassOrInterfaceType.forClass(Integer.class);
+
+    // SecondBoundedByFirst<CAP1 super String, CAP2 extends CAP1>
+    InstantiatedType superString = capturedFieldType("superStringField");
+    for (InstantiatedType inputType :
+        Arrays.asList(
+            secondBoundedByFirst.instantiate(JavaTypes.OBJECT_TYPE, JavaTypes.OBJECT_TYPE),
+            secondBoundedByFirst.instantiate(JavaTypes.OBJECT_TYPE, runnable),
+            secondBoundedByFirst.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE))) {
+      assertTrue(inputType.toString(), inputType.isInstantiationOf(superString));
+      assertNotNull(inputType.toString(), inputType.getInstantiatingSubstitution(superString));
+    }
+    // Integer is not a supertype of String.
+    assertFalse(secondBoundedByFirst.instantiate(integer, integer).isInstantiationOf(superString));
+
+    // SecondBoundedByFirst<CAP1 super Number, CAP2 extends CAP1>
+    InstantiatedType superNumber = capturedFieldType("superNumberUnboundedField");
+    InstantiatedType numberInteger = secondBoundedByFirst.instantiate(number, integer);
+    assertTrue(numberInteger.isInstantiationOf(superNumber));
+    assertNotNull(numberInteger.getInstantiatingSubstitution(superNumber));
+    // Integer is not a supertype of Number.
+    assertFalse(secondBoundedByFirst.instantiate(integer, integer).isInstantiationOf(superNumber));
   }
 
   /**
