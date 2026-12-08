@@ -167,12 +167,23 @@ public abstract class ReferenceBound extends ParameterBound {
   /*package*/ boolean hasLowerBound(
       ParameterBound lowerBound, Substitution substitution, ReferenceType substitutedType) {
     if (lowerBound instanceof LazyParameterBound) {
-      // Compare the equivalent reference bound, which applies the substitution once.
-      // LazyParameterBound.isLowerBound(Type, Substitution) would apply it twice:  once to
-      // materialize the bound, and again in the comparison.  A bound that cannot be converted, such
-      // as a wildcard, is not a lower bound.
-      ReferenceBound converted = ((LazyParameterBound) lowerBound).toReferenceBound();
-      return converted != null && converted.isLowerBound(substitutedType, substitution);
+      // Materialize the lazy bound, as LazyParameterBound.hasLowerBound does, and compare the
+      // result under the empty substitution, so that the substitution is applied once.
+      // LazyParameterBound.isLowerBound(Type, Substitution) would apply it twice:  under
+      // {T -> U, U -> String}, it would compare `String[]` rather than `U[]` for the bound `T[]`.
+      // Materializing replaces a type variable by the type variable that the substitution maps it
+      // to, which keeps its own bounds:  under {X -> Number, T -> U} for `<X, T extends X, U
+      // extends
+      // Integer>`, the bound `T[]` is `U[]` for `U extends Integer`.  By contrast, substituting
+      // into the equivalent reference bound would give `U` the substituted bound of `T`, `Number`.
+      // A bound that cannot be converted, such as a wildcard, is not one that
+      // substituteWithUnknowns handles, and it is not a lower bound.
+      LazyParameterBound lazyBound = (LazyParameterBound) lowerBound;
+      if (lazyBound.toReferenceBound() == null) {
+        return false;
+      }
+      ParameterBound materialized = lazyBound.substituteWithUnknowns(substitution);
+      return materialized != null && materialized.isLowerBound(substitutedType, Substitution.EMPTY);
     }
     return lowerBound.isLowerBound(substitutedType, substitution);
   }

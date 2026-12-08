@@ -124,8 +124,8 @@ public class NonParameterizedType extends ClassOrInterfaceType {
 
   /**
    * Returns the list of direct interfaces for this class. For a member class, such as {@code
-   * Outer<Integer>.Inner}, the interfaces are instantiated by the type arguments of the enclosing
-   * types.
+   * Outer<Integer>.Inner}, this method instantiates the interfaces by the type arguments of the
+   * enclosing types.
    *
    * @return the list of direct interfaces for this class or interface type
    */
@@ -162,10 +162,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (!TypeVariable.hasDistinguishingEnclosingType(this)) {
       return null;
     }
-    // A type parameter can be mapped to a wildcard.  Substituting the wildcard directly would put
-    // it where it does not belong, as in Holder<List<? extends Number>> for a class that implements
-    // Holder<List<T>>, or would yield Holder<?[]>, which is not a type, for one that implements
-    // Holder<T[]>; so substituteEnclosing projects the supertype upward instead.
+    // The substitution can map a type parameter to a wildcard.  Substituting the wildcard directly
+    // would put it where it does not belong, as in Holder<List<? extends Number>> for a class that
+    // implements Holder<List<T>>, or would yield Holder<?[]>, which is not a type, for one that
+    // implements Holder<T[]>; so substituteEnclosing projects the supertype upward instead.
     Substitution result =
         InstantiatedType.extendWithEnclosingTypes(Substitution.EMPTY, enclosingType);
     return result.isEmpty() ? null : result;
