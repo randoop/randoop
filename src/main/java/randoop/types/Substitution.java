@@ -697,6 +697,31 @@ public class Substitution {
   }
 
   /**
+   * Returns a substitution that is like this one, but that maps none of {@code variables}. Returns
+   * this substitution if it maps none of them. For example, for {@code {T -> U, X -> Integer}} and
+   * the list {@code [T]}, the result is {@code {X -> Integer}}.
+   *
+   * @param variables the type variables to remove the mappings of
+   * @return a substitution that is like this one, but that maps none of {@code variables}
+   */
+  Substitution withoutMappings(List<TypeVariable> variables) {
+    // A copy of this substitution, made when the first of `variables` that this maps is found.
+    Substitution result = null;
+    for (TypeVariable variable : variables) {
+      if (map.containsKey(variable)) {
+        if (result == null) {
+          result = new Substitution(this);
+        }
+        result.map.remove(variable);
+        if (variable instanceof ExplicitTypeVariable) {
+          result.rawMap.remove(((ExplicitTypeVariable) variable).getReflectionTypeVariable());
+        }
+      }
+    }
+    return result == null ? this : result;
+  }
+
+  /**
    * Returns the concrete type mapped from the type variable by this substitution. Returns null if
    * the variable is not in the substitution.
    *

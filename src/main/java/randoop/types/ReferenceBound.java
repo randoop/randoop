@@ -132,9 +132,29 @@ public abstract class ReferenceBound extends ParameterBound {
    * capture variable, as for a capture of {@code ? super String}. The comparison includes enclosing
    * types, so {@code Outer<Integer>.Inner<T>} is not a lower bound of {@code
    * Outer<Number>.Inner<T>}.
+   *
+   * <p>The result depends on the type of this bound, not on whether this bound is lazy or eager. In
+   * either case, an intersection is a lower bound if one of its components is.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
+    if (lowerBound.isNullType(substitution)) {
+      return true;
+    }
+    if (lowerBound instanceof IntersectionTypeBound) {
+      // An intersection is a subtype of each of its components, so it is a lower bound if one of
+      // its components is, as `ArrayList<T> & Serializable` is of `List<T>`.  This method compares
+      // each component itself, because IntersectionTypeBound.isLowerBound(Type, Substitution) would
+      // apply the substitution twice to a lazy component.  Comparing each component by this method
+      // also keeps this bound fixed:  `List<String> & Serializable` is not a lower bound of
+      // `List<T>`, though `List<String>` is an instantiation of `List<T>`.
+      for (ParameterBound component : ((IntersectionTypeBound) lowerBound).getBounds()) {
+        if (hasLowerBound(component, substitution)) {
+          return true;
+        }
+      }
+      return false;
+    }
     if (lowerBound instanceof LazyParameterBound) {
       // LazyParameterBound.isLowerBound(ParameterBound, Substitution) materializes the lazy bound
       // and compares the result with this bound, so that the substitution is applied once.
@@ -143,13 +163,10 @@ public abstract class ReferenceBound extends ParameterBound {
       // Materializing replaces a type variable by the type variable that the substitution maps it
       // to, which keeps its own bounds:  under {X -> Number, T -> U} for
       // `<X, T extends X, U extends Integer>`, the bound `T[]` is `U[]` for `U extends Integer`.
-      // A bound that cannot be converted, such as a wildcard, is not a lower bound.
+      // A bound that has no equivalent reference bound, such as a wildcard, is not a lower bound.
       return lowerBound.isLowerBound(this, substitution);
     }
     if (boundType.isGeneric() && !(boundType instanceof CaptureTypeVariable)) {
-      if (lowerBound.isNullType(substitution)) {
-        return true;
-      }
       // With an empty substitution, no type variable stands for an unknown type.  The comparison
       // includes enclosing types, which InstantiatedType.equals ignores:  Outer<Integer>.Inner<X>
       // is not Outer<Number>.Inner<X>.
@@ -173,17 +190,6 @@ public abstract class ReferenceBound extends ParameterBound {
     // every reference type, including a type variable, so array covariance makes, for example,
     // `NullType[]` a subtype of `T[]`.  For target T with T := Number, Integer is not known to be a
     // subtype of T.
-    if (lowerBound instanceof IntersectionTypeBound) {
-      // An intersection type is a subtype of each supertype of one of its members.  Each member is
-      // compared by this method, so that this bound stays fixed:  `List<String> & Serializable` is
-      // not a lower bound of `List<T>`, though `List<String>` is an instantiation of `List<T>`.
-      for (ParameterBound member : ((IntersectionTypeBound) lowerBound).getBounds()) {
-        if (hasLowerBound(member, substitution)) {
-          return true;
-        }
-      }
-      return false;
-    }
     // A lazy bound whose type is compound, such as ArrayList<T>, is compared as an eager one:  the
     // type variables of this bound are fixed, so they must not be inferred.  Only a lazy bound
     // whose type is a type variable is compared by isLowerBound, which lets the variable be chosen.
