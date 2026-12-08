@@ -159,7 +159,7 @@ public class WildcardArgument extends TypeArgument {
    *
    * @return true if this wildcard argument has an upper bound, false if it has a lower bound
    */
-  /*package*/ boolean hasUpperBound() {
+  public boolean hasUpperBound() {
     return argumentType.hasUpperBound();
   }
 
