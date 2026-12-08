@@ -1375,7 +1375,8 @@ public class TypeInstantiator {
       TypeVariable typeParameter,
       List<TypeVariable> classTypeParameters,
       TypeTuple formals) {
-    // Try the choices of the input types in a random order until one yields a substitution, or until
+    // Try the choices of the input types in a random order until one yields a substitution, or
+    // until
     // MAX_ORDERED_CANDIDATES ordered types have been completed without success.
     Set<ReferenceType> inputCandidates =
         new LinkedHashSet<>(matchingInputTypes(formal.getGenericClassType()).keySet());
@@ -1391,7 +1392,8 @@ public class TypeInstantiator {
       }
     }
     // Each input type's first choice, which is its own ordered type argument, comes before every
-    // other choice.  Otherwise one input type whose ordered type argument has many subtypes, such as
+    // other choice.  Otherwise one input type whose ordered type argument has many subtypes, such
+    // as
     // a Comparator<Object> for a Comparator<? super T>, could use up all the tries before any other
     // input type is tried.
     List<OrderedChoice> firstChoices = new ArrayList<>();
@@ -1420,15 +1422,19 @@ public class TypeInstantiator {
     Map<ReferenceType, Set<Substitution>> triedSubstitutions = new HashMap<>();
     // The number of ordered types that this has tried to complete.
     int tries = 0;
-    while (tries < MAX_ORDERED_CANDIDATES
-        && !(firstChoices.isEmpty() && laterChoices.isEmpty())) {
+    while (tries < MAX_ORDERED_CANDIDATES && !(firstChoices.isEmpty() && laterChoices.isEmpty())) {
       List<OrderedChoice> choices = firstChoices.isEmpty() ? laterChoices : firstChoices;
       OrderedChoice choice = choices.remove(Randomness.nextRandomInt(choices.size()));
       ReferenceType candidate = choice.inputType;
       InstantiatedType projected = choice.projected;
       Substitution result =
           orderingSubstitution(
-              formal, projected, searchIndex, typeParameter, choice.orderedType, classTypeParameters);
+              formal,
+              projected,
+              searchIndex,
+              typeParameter,
+              choice.orderedType,
+              classTypeParameters);
       if (result == null
           || !triedSubstitutions.computeIfAbsent(candidate, k -> new HashSet<>()).add(result)) {
         continue;
@@ -1448,10 +1454,12 @@ public class TypeInstantiator {
                   return completedFormal.isAssignableFrom(candidate);
                 }
                 // The formal parameter type still contains type variables, such as those of the
-                // constructor, which a later choice binds.  Reject the candidate if it binds them in
+                // constructor, which a later choice binds.  Reject the candidate if it binds them
+                // in
                 // violation of their bounds:  for `<X extends Number> Copy(SortedMap<K,X>)`, a
                 // SortedMap<Thread,String> cannot be passed, but a SortedMap<BitSet,Integer> can.
-                Substitution laterBindings = projected.getInstantiatingSubstitution(completedFormal);
+                Substitution laterBindings =
+                    projected.getInstantiatingSubstitution(completedFormal);
                 if (laterBindings == null) {
                   // getInstantiatingSubstitution returns null if a binding violates a bound, but
                   // also if `completedFormal` has a wildcard, such as in SortedMap<K, ? extends X>,
@@ -1489,8 +1497,8 @@ public class TypeInstantiator {
      * Creates an OrderedChoice.
      *
      * @param inputType an input type that can supply the ordered type
-     * @param projected {@code inputType} as an instance of the generic class of the formal parameter
-     *     type
+     * @param projected {@code inputType} as an instance of the generic class of the formal
+     *     parameter type
      * @param orderedType the type to try for the ordered type parameter
      */
     OrderedChoice(ReferenceType inputType, InstantiatedType projected, ReferenceType orderedType) {
