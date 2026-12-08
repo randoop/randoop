@@ -1343,16 +1343,18 @@ public class TypeInstantiator {
    * maps {@code K} to {@code Thread} and {@code V} to {@code String}.
    *
    * <p>An input type can be a subtype of the generic class of the formal parameter type, such as a
-   * {@code Reversed<V,K>} that implements {@code SortedMap<K,V>}. Its type arguments are read from
-   * its supertype of that generic class.
+   * {@code Reversed<V,K>} that implements {@code SortedMap<K,V>}. This method reads the type
+   * arguments of such an input type from its supertype of that generic class.
    *
-   * <p>The result is completed to all of {@code classTypeParameters} (see {@link
+   * <p>This method completes the result to all of {@code classTypeParameters} (see {@link
    * #completeSubstitution}). The chosen input type must be assignable to the formal parameter type
    * that the completed substitution yields, unless that type still contains type variables, such as
    * those of the constructor, which are chosen later. If an input type yields no such substitution,
    * or yields one for which no input type can be passed for some formal parameter type of the
    * constructor (see {@link #canSupplyAll}), this tries other choices, up to {@link
-   * #MAX_ORDERED_CANDIDATES} choices of the ordered type in all.
+   * #MAX_ORDERED_CANDIDATES} choices of the ordered type in all. This method tries the first of the
+   * {@link #orderedTypeChoices} of each input type before any other choice, and it does not count a
+   * choice that yields the same substitution for the same input type as an earlier choice.
    *
    * <p>For example, for a constructor {@code TaggedOrderSet(TaggedOrder<String,E>)}, an input type
    * {@code TaggedOrder<Integer,Thread>} yields {@code E=Thread}. But that input type cannot be
@@ -1373,7 +1375,7 @@ public class TypeInstantiator {
       TypeVariable typeParameter,
       List<TypeVariable> classTypeParameters,
       TypeTuple formals) {
-    // Try the input types in a random order until one yields a substitution, or until
+    // Try the choices of the input types in a random order until one yields a substitution, or until
     // MAX_ORDERED_CANDIDATES ordered types have been completed without success.
     Set<ReferenceType> inputCandidates =
         new LinkedHashSet<>(matchingInputTypes(formal.getGenericClassType()).keySet());
@@ -1388,68 +1390,114 @@ public class TypeInstantiator {
         inputCandidates.add((ReferenceType) inputType);
       }
     }
-    List<ReferenceType> untried = new ArrayList<>(inputCandidates);
-    // The number of ordered types that this has tried to complete.
-    int tries = 0;
-    while (!untried.isEmpty() && tries < MAX_ORDERED_CANDIDATES) {
-      ReferenceType candidate = untried.remove(Randomness.nextRandomInt(untried.size()));
+    // Each input type's first choice, which is its own ordered type argument, comes before every
+    // other choice.  Otherwise one input type whose ordered type argument has many subtypes, such as
+    // a Comparator<Object> for a Comparator<? super T>, could use up all the tries before any other
+    // input type is tried.
+    List<OrderedChoice> firstChoices = new ArrayList<>();
+    List<OrderedChoice> laterChoices = new ArrayList<>();
+    List<ReferenceType> typeParameterCandidates = candidateTypes(typeParameter);
+    for (ReferenceType candidate : inputCandidates) {
       if (!(candidate instanceof ClassOrInterfaceType)) {
         continue;
       }
-      // The candidate as an instance of the generic class of `formal`; the candidate itself if it
-      // is one.
       InstantiatedType projected =
           ((ClassOrInterfaceType) candidate).getMatchingSupertype(formal.getGenericClassType());
       if (projected == null) {
         continue;
       }
-      for (ReferenceType orderedType :
-          orderedTypeChoices(formal, projected, searchIndex, typeParameter)) {
-        Substitution result =
-            orderingSubstitution(
-                formal, projected, searchIndex, typeParameter, orderedType, classTypeParameters);
-        if (result == null) {
-          continue;
-        }
-        if (tries == MAX_ORDERED_CANDIDATES) {
-          break;
-        }
-        tries++;
-        // orderingSubstitution does not check every type argument, such as a wildcard type
-        // argument of `formal`, as in SortedMap<K, ? extends Number>.  The completion must let
-        // `candidate` be passed for `formal`.  For example, for SortedMap<K, ? extends V> and
-        // a SortedMap<Thread,Integer>, if V=Thread fails then the completion tries V=Object.
-        Substitution completed =
-            completeSubstitution(
-                result,
-                classTypeParameters,
-                s -> {
-                  ParameterizedType completedFormal = formal.substitute(s);
-                  if (!completedFormal.isGeneric()) {
-                    return completedFormal.isAssignableFrom(candidate);
-                  }
-                  // The formal parameter type still contains type variables, such as those of the
-                  // constructor, which a later choice binds.  Reject the candidate if it binds them
-                  // in violation of their bounds:  for `<X extends Number> Copy(SortedMap<K,X>)`, a
-                  // SortedMap<Thread,String> cannot be passed, but a SortedMap<BitSet,Integer> can.
-                  Substitution laterBindings =
-                      projected.getInstantiatingSubstitution(completedFormal);
-                  if (laterBindings == null) {
-                    // getInstantiatingSubstitution returns null if a binding violates a bound, but
-                    // also if `completedFormal` has a wildcard, such as in SortedMap<K, ? extends
-                    // X>, because it does not match a wildcard with a type.  Then a later choice
-                    // checks the candidate.
-                    return completedFormal.hasWildcard();
-                  }
-                  return s.isConsistentWith(laterBindings)
-                      && satisfiesBounds(s.extend(laterBindings));
-                });
-        if (completed != null && canSupplyAll(formals, completed)) {
-          return completed;
-        }
+      List<ReferenceType> orderedTypes =
+          orderedTypeChoices(formal, projected, searchIndex, typeParameterCandidates);
+      for (int i = 0; i < orderedTypes.size(); i++) {
+        (i == 0 ? firstChoices : laterChoices)
+            .add(new OrderedChoice(candidate, projected, orderedTypes.get(i)));
+      }
+    }
+    // For each input type, the substitutions that orderingSubstitution has returned for it.  A
+    // choice that yields one of them again, as each choice of a supertype of Thread does for
+    // TaggedOrder<T, ? super T> and an input type TaggedOrder<Thread,Object>, would repeat the
+    // completion of that substitution.
+    Map<ReferenceType, Set<Substitution>> triedSubstitutions = new HashMap<>();
+    // The number of ordered types that this has tried to complete.
+    int tries = 0;
+    while (tries < MAX_ORDERED_CANDIDATES
+        && !(firstChoices.isEmpty() && laterChoices.isEmpty())) {
+      List<OrderedChoice> choices = firstChoices.isEmpty() ? laterChoices : firstChoices;
+      OrderedChoice choice = choices.remove(Randomness.nextRandomInt(choices.size()));
+      ReferenceType candidate = choice.inputType;
+      InstantiatedType projected = choice.projected;
+      Substitution result =
+          orderingSubstitution(
+              formal, projected, searchIndex, typeParameter, choice.orderedType, classTypeParameters);
+      if (result == null
+          || !triedSubstitutions.computeIfAbsent(candidate, k -> new HashSet<>()).add(result)) {
+        continue;
+      }
+      tries++;
+      // orderingSubstitution does not check every type argument, such as a wildcard type argument
+      // of `formal`, as in SortedMap<K, ? extends Number>.  The completion must let `candidate` be
+      // passed for `formal`.  For example, for SortedMap<K, ? extends V> and a
+      // SortedMap<Thread,Integer>, if V=Thread fails then the completion tries V=Object.
+      Substitution completed =
+          completeSubstitution(
+              result,
+              classTypeParameters,
+              s -> {
+                ParameterizedType completedFormal = formal.substitute(s);
+                if (!completedFormal.isGeneric()) {
+                  return completedFormal.isAssignableFrom(candidate);
+                }
+                // The formal parameter type still contains type variables, such as those of the
+                // constructor, which a later choice binds.  Reject the candidate if it binds them in
+                // violation of their bounds:  for `<X extends Number> Copy(SortedMap<K,X>)`, a
+                // SortedMap<Thread,String> cannot be passed, but a SortedMap<BitSet,Integer> can.
+                Substitution laterBindings = projected.getInstantiatingSubstitution(completedFormal);
+                if (laterBindings == null) {
+                  // getInstantiatingSubstitution returns null if a binding violates a bound, but
+                  // also if `completedFormal` has a wildcard, such as in SortedMap<K, ? extends X>,
+                  // because it does not match a wildcard with a type.  Then a later choice checks
+                  // the candidate.
+                  return completedFormal.hasWildcard();
+                }
+                return s.isConsistentWith(laterBindings)
+                    && satisfiesBounds(s.extend(laterBindings));
+              });
+      if (completed != null && canSupplyAll(formals, completed)) {
+        return completed;
       }
     }
     return null;
+  }
+
+  /**
+   * A choice of an ordered type, from an input type, for {@link #selectSubstitutionForOrderedType}.
+   */
+  private static final class OrderedChoice {
+    /** An input type that can supply the ordered type. */
+    final ReferenceType inputType;
+
+    /**
+     * {@link #inputType} as an instance of the generic class of the formal parameter type; that is,
+     * its supertype of that generic class, or {@link #inputType} itself if it is one.
+     */
+    final InstantiatedType projected;
+
+    /** The type to try for the ordered type parameter; one of the {@link #orderedTypeChoices}. */
+    final ReferenceType orderedType;
+
+    /**
+     * Creates an OrderedChoice.
+     *
+     * @param inputType an input type that can supply the ordered type
+     * @param projected {@code inputType} as an instance of the generic class of the formal parameter
+     *     type
+     * @param orderedType the type to try for the ordered type parameter
+     */
+    OrderedChoice(ReferenceType inputType, InstantiatedType projected, ReferenceType orderedType) {
+      this.inputType = inputType;
+      this.projected = projected;
+      this.orderedType = orderedType;
+    }
   }
 
   /**
@@ -1461,9 +1509,9 @@ public class TypeInstantiator {
    * formal parameter type orders a contravariant wildcard, such as {@code Comparator<? super T>},
    * then any subtype of that type argument can also be {@code T}; for example, a {@code
    * Comparator<Object>} can order {@code Thread} values. Then the remaining choices are the
-   * candidate types for {@code T} that are proper subtypes of the type argument, in a random order.
-   * They let the choice satisfy a bound of {@code T}, such as {@code T extends Runnable}, that the
-   * type argument does not satisfy.
+   * candidate types for {@code T} that are proper subtypes of the type argument. They let the
+   * choice satisfy a bound of {@code T}, such as {@code T extends Runnable}, that the type argument
+   * does not satisfy.
    *
    * <p>If the type argument of {@code inputType} is itself a contravariant wildcard, such as in
    * {@code Comparator<? super Thread>}, then its lower bound takes the place of the type argument,
@@ -1471,21 +1519,23 @@ public class TypeInstantiator {
    * Comparator<? super Thread>} can be passed for a {@code Comparator<? super T>} if {@code T} is
    * {@code Thread} or a subtype of it, but not for a {@code Comparator<T>}.
    *
-   * <p>A type that a generated test cannot name (see {@link #isNameable}) is not a choice.
+   * <p>The result can contain a type that a generated test cannot name (see {@link #isNameable});
+   * {@link #orderingSubstitution} rejects such a type unless another type argument binds {@code T}
+   * to a type that a generated test can name.
    *
    * @param formal a formal parameter type that orders one of its type arguments
    * @param inputType an input type, as an instance of the generic class of {@code formal}; that is,
    *     its supertype of that generic class
    * @param searchIndex the index of the type argument of {@code formal} that it orders
-   * @param typeParameter the ordered type parameter {@code T}
-   * @return the types to try for {@code typeParameter}; empty if {@code inputType} cannot supply
-   *     one
+   * @param candidates the candidate types for the ordered type parameter {@code T} (see {@link
+   *     #candidateTypes(TypeVariable)})
+   * @return the types to try for {@code T}; empty if {@code inputType} cannot supply one
    */
-  private List<ReferenceType> orderedTypeChoices(
+  private static List<ReferenceType> orderedTypeChoices(
       ParameterizedType formal,
       InstantiatedType inputType,
       int searchIndex,
-      TypeVariable typeParameter) {
+      List<ReferenceType> candidates) {
     TypeArgument formalArgument = formal.getTypeArguments().get(searchIndex);
     boolean contravariant =
         formalArgument instanceof WildcardArgument
@@ -1504,19 +1554,12 @@ public class TypeInstantiator {
       return new ArrayList<>();
     }
     List<ReferenceType> result = new ArrayList<>();
-    if (isNameable(argumentType)) {
-      result.add(argumentType);
-    }
+    result.add(argumentType);
     if (contravariant) {
-      // Each candidate type is an input type, so a generated test can name it.
-      List<ReferenceType> subtypes = new ArrayList<>();
-      for (ReferenceType candidate : candidateTypes(typeParameter)) {
+      for (ReferenceType candidate : candidates) {
         if (!candidate.equals(argumentType) && candidate.isSubtypeOfOrEqualTo(argumentType)) {
-          subtypes.add(candidate);
+          result.add(candidate);
         }
-      }
-      while (!subtypes.isEmpty()) {
-        result.add(subtypes.remove(Randomness.nextRandomInt(subtypes.size())));
       }
     }
     return result;
@@ -1540,7 +1583,7 @@ public class TypeInstantiator {
    *     {@code formal} binds it to a subtype of {@code orderedType} and the ordered type argument
    *     of {@code formal} is a contravariant wildcard such as {@code ? super T}; one of the {@link
    *     #orderedTypeChoices}
-   * @param classTypeParameters the type parameters of the class, which the result may bind
+   * @param classTypeParameters the type parameters of the class, which the result can bind
    * @return a substitution for {@code typeParameter} and possibly other type parameters, or null if
    *     none is found
    */
@@ -1592,15 +1635,18 @@ public class TypeInstantiator {
         variable = typeParameter;
         argumentType = orderedType;
       } else {
-        TypeArgument inputArgument = inputArguments.get(i);
-        if (!(inputArgument instanceof ReferenceArgument)) {
-          continue;
-        }
-        argumentType = ((ReferenceArgument) inputArgument).getReferenceType();
         TypeArgument formalArgument = formalArguments.get(i);
         if (!(formalArgument instanceof ReferenceArgument)) {
           continue;
         }
+        TypeArgument inputArgument = inputArguments.get(i);
+        if (!(inputArgument instanceof ReferenceArgument)) {
+          // An input type with a wildcard type argument, such as SortedMap<Thread,?>, cannot be
+          // passed for a formal parameter type whose type argument is not a wildcard, such as
+          // SortedMap<K,V>, whatever V is.
+          return null;
+        }
+        argumentType = ((ReferenceArgument) inputArgument).getReferenceType();
         ReferenceType formalType = ((ReferenceArgument) formalArgument).getReferenceType();
         if (!(formalType instanceof TypeVariable)) {
           if (formalType.isGeneric()) {

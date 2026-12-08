@@ -50,7 +50,7 @@ java7.util7.Arrays.mergeSort(java.lang.Object[], java.lang.Object[], int, int, i
 java7.util7.Arrays.mergeSort(java.lang.Object[], java.lang.Object[], int, int, int, java7.util7.Comparator) exclude
 java7.util7.Arrays.sort(float[]) ignore
 java7.util7.Arrays.sort(float[], int, int) ignore
-java7.util7.Arrays.sort(int[], int, int) exclude11
+java7.util7.Arrays.sort(int[], int, int) ignore
 java7.util7.Arrays.sort(java.lang.Object[], int, int, java7.util7.Comparator) ignore
 java7.util7.Arrays.sort(java.lang.Object[], java7.util7.Comparator) ignore
 java7.util7.Arrays.sort(java.lang.Object[], java7.util7.Comparator) include11

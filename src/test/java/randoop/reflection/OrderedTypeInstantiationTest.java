@@ -1093,9 +1093,9 @@ public class OrderedTypeInstantiationTest {
 
   /**
    * An ordering input type supplies the ordered type argument only if it matches the fixed type
-   * arguments of the formal parameter type: {@code MySortedMap<Thread,BitSet>} is not a {@code
-   * MySortedMap<String,BitSet>}, but {@code MySortedMap<String,Thread>} is a {@code
-   * MySortedMap<String,Thread>}.
+   * arguments of the formal parameter type {@code MySortedMap<String,K>}: {@code
+   * MySortedMap<Thread,BitSet>} is not a {@code MySortedMap<String,BitSet>}, but {@code
+   * MySortedMap<String,Thread>} matches {@code MySortedMap<String,K>} with {@code K=Thread}.
    */
   @Test
   public void testOrderingInputMatchesFixedTypeArgument() throws NoSuchMethodException {
