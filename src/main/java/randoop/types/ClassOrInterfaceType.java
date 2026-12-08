@@ -2,6 +2,7 @@ package randoop.types;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -77,8 +78,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * reference. If type is a {@code java.lang.reflect.ParameterizedType}, then calls {@link
    * ParameterizedType#forType(java.lang.reflect.Type)}; but for a non-generic member class of a
    * generic class, as in {@code Outer<String>.Inner}, creates a {@link NonParameterizedType} whose
-   * enclosing type is the owner type unless the owner type is the generic form of its class.
-   * Otherwise, if type is a {@code Class} object, creates a {@link NonParameterizedType}.
+   * enclosing type is the owner type unless the owner type is in declaration form (see {@link
+   * #isDeclarationForm}). Otherwise, if type is a {@code Class} object, creates a {@link
+   * NonParameterizedType}.
    *
    * @param type the type reference
    * @return the {@code ClassOrInterfaceType} object for the given type
@@ -87,18 +89,22 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
     if (type instanceof java.lang.reflect.ParameterizedType) {
       java.lang.reflect.ParameterizedType t = (java.lang.reflect.ParameterizedType) type;
+      Class<?> rawType = (Class<?>) t.getRawType();
+      if (rawType.getTypeParameters().length > 0) {
+        // ParameterizedType.forType converts the owner type, such as Outer<E> in
+        // Outer<E>.Inner<String>, to the enclosing type of the result.  A generic member class,
+        // such as Middle in Outer<String>.Middle<Integer>, keeps its owner type, whose type
+        // arguments its own member classes and supertypes can use.  This is also true of an owner
+        // type in declaration form, as in Outer<T>.Middle<Integer>, unlike
+        // forNonGenericMemberClass for a non-generic member class.  Converting the owner type here
+        // as well would convert each owner in a chain of generic member classes repeatedly.
+        return ParameterizedType.forType(t);
+      }
       // A member class with no type parameters of its own, such as Outer<String>.Inner, shows up
       // as a ParameterizedType whose owner type supplies the type arguments.  Its enclosing type is
       // the owner type, Outer<String>, rather than the generic form Outer<T> that forClass would
       // give it.
-      Class<?> rawType = (Class<?>) t.getRawType();
-      if (rawType.getTypeParameters().length > 0) {
-        // ParameterizedType.forType converts the owner type, such as Outer<E> in
-        // Outer<E>.Inner<String>, to the enclosing type of the result.  Converting the owner type
-        // here as well would convert each owner in a chain of generic member classes repeatedly.
-        return ParameterizedType.forType(t);
-      }
-      return forNonGenericMemberClass(rawType, t.getOwnerType());
+      return forNonGenericMemberClass(t);
     }
 
     if (type instanceof Class<?>) {
@@ -115,47 +121,66 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
-   * Returns the type for the given non-generic member class of a generic class, with the given
-   * owner type. The owner type gives the type arguments of the enclosing class, as {@code
-   * Outer<String>} does for {@code Outer<String>.Inner}, so that {@code Outer<String>.Inner} and
-   * {@code Outer<Integer>.Inner} are different types.
+   * Returns true if {@code type} is the type that its class declaration denotes: its type arguments
+   * are the type parameters of its class, and, if it is a member class, the same holds for its
+   * owner type. For example, this returns false for {@code Outer<String>.Middle}, where {@code
+   * Middle} declares no type parameters, though its own type arguments are the (empty) type
+   * parameters of {@code Middle}.
    *
-   * <p>The owner type is preserved if it is parameterized and is not the generic form of its class.
-   * It can mention a type variable, as in {@code Outer<K>.Inner}, which a substitution
-   * instantiates; so code that converts bounds, such as {@link ParameterBound#forType}, examines
-   * owner types. If the owner type is the generic form of its class, as for {@code Inner} written
-   * within {@code Outer<T>}, then the result is the type that {@link #forClass(Class)} returns,
-   * whose enclosing type is the generic class. The owner type is the generic form of its class only
-   * if each owner type in the chain, such as {@code A<U>} in {@code A<U>.B.C}, is the generic form
-   * of its class. If the class is not an inner class, then the result is also the type that {@link
-   * #forClass(Class)} returns.
+   * @param type a parameterized type
+   * @return true if {@code type} is the type that its class declaration denotes
+   */
+  /*package*/ static boolean isDeclarationForm(java.lang.reflect.ParameterizedType type) {
+    Class<?> rawType = (Class<?>) type.getRawType();
+    if (!Arrays.equals(type.getActualTypeArguments(), rawType.getTypeParameters())) {
+      return false;
+    }
+    java.lang.reflect.Type ownerType = type.getOwnerType();
+    return !(ownerType instanceof java.lang.reflect.ParameterizedType)
+        || java.lang.reflect.Modifier.isStatic(rawType.getModifiers())
+        || isDeclarationForm((java.lang.reflect.ParameterizedType) ownerType);
+  }
+
+  /**
+   * Returns the type for the raw type of {@code type}, a non-generic member class of a generic
+   * class, with the owner type of {@code type}. The owner type gives the type arguments of the
+   * enclosing class, as {@code Outer<String>} does for {@code Outer<String>.Inner}, so that {@code
+   * Outer<String>.Inner} and {@code Outer<Integer>.Inner} are different types.
    *
-   * @param memberClass a non-generic member class
-   * @param ownerType the reflected owner type of the member class, or null
-   * @return the type for {@code memberClass} with the given owner type
+   * <p>The result keeps the owner type if the owner type is parameterized and is not in declaration
+   * form (see {@link #isDeclarationForm}). It can mention a type variable, as in {@code
+   * Outer<K>.Inner}, which a substitution instantiates; so code that converts bounds, such as
+   * {@link ParameterBound#forType}, examines owner types. If the owner type is in declaration form,
+   * as for {@code Inner} written within {@code Outer<T>}, then the result is the type that {@link
+   * #forClass(Class)} returns, whose enclosing type is the generic class. If the class is not an
+   * inner class, then the result is also the type that {@link #forClass(Class)} returns.
+   *
+   * @param type a parameterized type whose raw type is a non-generic member class
+   * @return the type for the member class of {@code type} with the owner type of {@code type}
    */
   private static ClassOrInterfaceType forNonGenericMemberClass(
-      Class<?> memberClass, java.lang.reflect.@Nullable Type ownerType) {
+      java.lang.reflect.ParameterizedType type) {
+    Class<?> memberClass = (Class<?>) type.getRawType();
+    java.lang.reflect.ParameterizedType ownerType =
+        ParameterBound.getParameterizedMemberOwnerType(type);
+    // If the type arguments of the owner type, and of its own owner types, are the type
+    // parameters of the declarations of the enclosing classes, then the enclosing type that
+    // forClass supplies from the declaration of the member class is correct.  Otherwise, this
+    // method keeps the owner type.
+    // This method determines whether the owner type is in declaration form from the reflection
+    // type, because converting the owner type and calling isGenericForm() would create the type
+    // parameters of its class.  That recurses without end if this type occurs in the bound of one
+    // of them, as in
+    // `class Outer<T extends Comparable<Outer<?>.Inner>>`.
+    if (ownerType == null || isDeclarationForm(ownerType)) {
+      // The result is the generic form of the member class.  Use forClass, whose enclosing type is
+      // the GenericClassType, so that the result is equal to forClass(memberClass).
+      return forClass(memberClass);
+    }
     // Use the owner type rather than the enclosing class, because the owner type's type arguments
     // may differ from the enclosing class's type parameters.  For example, in
     // `<E> void m(Outer<E>.Inner inner)`, the owner type is `Outer<E>` where `E` is the method's
     // type parameter, not the type parameter declared by `Outer`.
-    if (!(ownerType instanceof java.lang.reflect.ParameterizedType)
-        || memberClass.getEnclosingClass() == null
-        || java.lang.reflect.Modifier.isStatic(memberClass.getModifiers())) {
-      return forClass(memberClass);
-    }
-    // Whether the owner type is the generic form of its class is determined from the reflection
-    // type, because converting it and calling isGenericForm() would create the type parameters
-    // of its class.  That recurses without end if this type occurs in the bound of one of them,
-    // as in `class Outer<T extends Comparable<Outer<?>.Inner>>`.
-    if (ParameterBound.isGenericForm(ownerType)) {
-      // The owner type is the generic form of its class, as for Inner written within Outer<T>.
-      // Its conversion is an InstantiatedType, but the enclosing type of forClass(memberClass) is
-      // a GenericClassType.  A result whose enclosing type is that conversion would not be equal
-      // to forClass(memberClass), though both represent the same type.
-      return forClass(memberClass);
-    }
     // Do not use NonParameterizedType.forClass, which returns a shared cached object.
     NonParameterizedType result = new NonParameterizedType(memberClass);
     // Convert the complete owner chain, because the type arguments can be on an owner that is
@@ -222,41 +247,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   /*package*/ final @Nullable ClassOrInterfaceType substituteEnclosingType(
       Substitution substitution) {
     return isMemberClass() ? enclosingType.substitute(substitution) : enclosingType;
-  }
-
-  /**
-   * Returns the substitution that maps the type parameters of the classes that enclose this member
-   * class to the type arguments of the enclosing types of this type. For example, for {@code
-   * Outer<Integer>.Inner<String>}, where {@code Outer} declares type parameter {@code T}, the
-   * result maps {@code T} to {@code Integer}. For {@code Outer<? extends Number>.Inner}, the result
-   * maps {@code T} to the wildcard {@code ? extends Number}. The result is empty if this type is
-   * not a member class.
-   *
-   * <p>Applying the result to a supertype that {@code Class.getGenericSuperclass()} or {@code
-   * Class.getGenericInterfaces()} returns for this type's class, with {@link
-   * GenericClassType#substituteIntoSupertype}, instantiates the uses of those type parameters in
-   * the supertype, including in its enclosing type.
-   *
-   * @return the substitution for the type parameters of the classes that enclose this type's class
-   */
-  /*package*/ final Substitution getEnclosingTypeSubstitution() {
-    if (!isMemberClass()) {
-      return Substitution.EMPTY;
-    }
-    return enclosingType.getTypeArgumentSubstitution();
-  }
-
-  /**
-   * Returns the substitution that maps the type parameters of this type's class, and of the classes
-   * that enclose it, to the type arguments of this type and of its enclosing types. For example,
-   * for {@code Outer<Integer>.Inner<String>}, where {@code Outer} declares type parameter {@code T}
-   * and {@code Inner} declares type parameter {@code I}, the result maps {@code T} to {@code
-   * Integer} and {@code I} to {@code String}.
-   *
-   * @return the substitution for the type parameters of this type's class and its enclosing classes
-   */
-  /*package*/ Substitution getTypeArgumentSubstitution() {
-    return getEnclosingTypeSubstitution();
   }
 
   @Override
@@ -376,7 +366,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * generic class. For example, if {@code class C<T> implements Comparator<T>} and {@code class A
    * extends C<String>}, then when applied to {@code A}, this method would return {@code C<String>}
    * when given {@code C<T>}, and {@code Comparator<String>} when given {@code Comparator<E>}.
-   * Returns null if there is no such type.
+   * Returns null if there is no such type, as when a supertype of this type is the raw type of the
+   * goal type's class.
    *
    * <p>Performs a depth-first search of the supertype relation for this type. If the goal type is
    * an interface, then searches the interfaces of this type first.
