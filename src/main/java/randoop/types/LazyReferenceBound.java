@@ -1,6 +1,5 @@
 package randoop.types;
 
-import java.util.Collections;
 import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
@@ -225,30 +224,17 @@ class LazyReferenceBound extends ReferenceBound {
     // if its supertype of the generic form's class is the generic form itself, as `List<E>` is of
     // `ArrayList<E>`.  A class that has no type variables, such as `Object`, is also its own
     // generic form, but ordinary subtyping holds for it, as for raw `List` and `Object`.
-    boolean boundIsGenericForm =
-        boundType instanceof ClassOrInterfaceType
-            && ((ClassOrInterfaceType) boundType).isGenericForm()
-            && boundType.isGeneric();
-    if (boundIsGenericForm && lowerType instanceof ClassOrInterfaceType) {
+    if (isGenericForm(boundType) && lowerType instanceof ClassOrInterfaceType) {
       return hasGenericFormAsSupertype(
           (ClassOrInterfaceType) lowerType, (ClassOrInterfaceType) boundType);
     }
-    // A type variable is a subtype of a generic form only through its upper bound, which is
-    // compared by the same rules, so that `U extends List<String>` is not a lower bound of
-    // `List<E>`, but `U extends ArrayList<E>` is.
-    if (boundIsGenericForm && lowerType.isVariable()) {
-      ParameterBound upperBound = ((TypeVariable) lowerType).getUpperTypeBound();
-      List<ParameterBound> components =
-          upperBound instanceof IntersectionTypeBound
-              ? ((IntersectionTypeBound) upperBound).getBounds()
-              : Collections.singletonList(upperBound);
-      for (ParameterBound component : components) {
-        ReferenceType componentType = ReferenceBound.asReferenceType(component);
-        if (componentType != null && isSubtypeForEveryInstantiation(componentType, boundType)) {
-          return true;
-        }
-      }
-      return false;
+    // A type variable is a subtype of a generic form, or of an array of one, only through its upper
+    // bound, which is compared by the same rules, so that `U extends List<String>` is not a lower
+    // bound of `List<E>`, but `U extends ArrayList<E>` is, and `U extends List<String>[]` is not a
+    // lower bound of `List<E>[]`.
+    if (lowerType.isVariable() && isGenericFormOrArrayOfOne(boundType)) {
+      return isUpperBoundSubtypeForEveryInstantiation(
+          ((TypeVariable) lowerType).getUpperTypeBound(), boundType);
     }
     // Subtyping that holds with the type variables standing for themselves holds for every type
     // that instantiates them.  A type variable is a subtype of its upper bound, so `U` is a subtype
@@ -256,6 +242,66 @@ class LazyReferenceBound extends ReferenceBound {
     // every reference type, including a type variable, so `NullType[]` is a subtype of `T[]`.  A
     // declared supertype makes `ArrayList<T>` a subtype of `List<T>`.
     return lowerType.isSubtypeOfOrEqualTo(boundType);
+  }
+
+  /**
+   * Returns true if {@code type} is the generic form of a generic class, such as {@code List<E>}
+   * for the type parameter {@code E} of {@code List}, or {@code O<T>.Base} for a member class
+   * {@code Base} of {@code class O<T>}. Returns false for a class that has no type variables, such
+   * as {@code Object}, which is its own generic form.
+   *
+   * @param type a reference type
+   * @return true if {@code type} is the generic form of a generic class
+   */
+  private static boolean isGenericForm(ReferenceType type) {
+    return type instanceof ClassOrInterfaceType
+        && ((ClassOrInterfaceType) type).isGenericForm()
+        && type.isGeneric();
+  }
+
+  /**
+   * Returns true if {@code type} is the generic form of a generic class (see {@link
+   * #isGenericForm}), or an array whose innermost component type is, as {@code List<E>[][]} is.
+   *
+   * @param type a reference type
+   * @return true if {@code type} is a generic form or an array of one
+   */
+  private static boolean isGenericFormOrArrayOfOne(ReferenceType type) {
+    ReferenceType t = type;
+    while (t instanceof ArrayType) {
+      Type component = ((ArrayType) t).getComponentType();
+      if (!component.isReferenceType()) {
+        return false;
+      }
+      t = (ReferenceType) component;
+    }
+    return isGenericForm(t);
+  }
+
+  /**
+   * Returns true if {@code upperBound}, the upper bound of a type variable, is a subtype of {@code
+   * boundType} whatever types instantiate the type variables in them, as {@link
+   * #isSubtypeForEveryInstantiation} determines. An intersection is a subtype if one of its
+   * components is, including a component that is itself an intersection, as the upper bound {@code
+   * (O<T>.Base & Serializable) & Cloneable} of a capture variable is.
+   *
+   * @param upperBound the upper bound of a type variable
+   * @param boundType a type
+   * @return true if {@code upperBound} is a subtype of {@code boundType} whatever types instantiate
+   *     the type variables in them
+   */
+  private static boolean isUpperBoundSubtypeForEveryInstantiation(
+      ParameterBound upperBound, ReferenceType boundType) {
+    if (upperBound instanceof IntersectionTypeBound) {
+      for (ParameterBound component : ((IntersectionTypeBound) upperBound).getBounds()) {
+        if (isUpperBoundSubtypeForEveryInstantiation(component, boundType)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    ReferenceType upperType = ReferenceBound.asReferenceType(upperBound);
+    return upperType != null && isSubtypeForEveryInstantiation(upperType, boundType);
   }
 
   /**
@@ -315,7 +361,7 @@ class LazyReferenceBound extends ReferenceBound {
    * @return true if {@code type} or one of its enclosing types is a raw type
    */
   private static boolean isRawOrMemberOfRaw(ClassOrInterfaceType type) {
-    @Nullable ClassOrInterfaceType t = type;
+    ClassOrInterfaceType t = type;
     while (t != null) {
       if (t.isRawtype()) {
         return true;

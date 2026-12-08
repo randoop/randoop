@@ -200,7 +200,7 @@ public class ClassOrInterfaceTypeTest {
       class Inner {}
     }
 
-    /** An inner class that is extended by an inner class with a different enclosing type. */
+    /** An inner class that an inner class with a different enclosing type extends. */
     class Parent {}
 
     /** An inner class whose superclass has an enclosing type that differs from its own. */
@@ -541,14 +541,34 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * The supertypes of a member class whose enclosing type has a wildcard argument are upward
-   * projections of the declared supertypes. They can be computed even if they mention an array of a
-   * type parameter of the enclosing class.
+   * projections of the declared supertypes. Randoop computes them even if they mention an array of
+   * a type parameter of the enclosing class.
    */
   @Test
   public void memberOfWildcardTypeSupertypesTest() throws NoSuchMethodException {
     ClassOrInterfaceType arrays = ClassOrInterfaceType.forType(ownerHolderParameterTypes()[2]);
-    assertEquals(ArrayList.class, arrays.getSuperclass().getRuntimeClass());
-    assertEquals(1, arrays.getInterfaces().size());
+    assertIsExtendsNumberArray(ArrayList.class, arrays.getSuperclass());
+    List<ClassOrInterfaceType> interfaces = arrays.getInterfaces();
+    assertEquals(1, interfaces.size());
+    assertIsExtendsNumberArray(Supplier.class, interfaces.get(0));
+  }
+
+  /**
+   * Asserts that {@code type} is {@code C<? extends Number[]>}, where {@code C} is {@code
+   * typeClass}.
+   *
+   * @param typeClass the generic class of which {@code type} is an instantiation
+   * @param type a type
+   */
+  private static void assertIsExtendsNumberArray(Class<?> typeClass, ClassOrInterfaceType type) {
+    assertTrue(type.runtimeClassIs(typeClass));
+    List<TypeArgument> arguments = ((InstantiatedType) type).getTypeArguments();
+    assertEquals(1, arguments.size());
+    WildcardArgument wildcard = (WildcardArgument) arguments.get(0);
+    assertTrue(wildcard.hasUpperBound());
+    assertEquals(
+        ArrayType.ofComponentType(ClassOrInterfaceType.forClass(Number.class)),
+        ((ReferenceBound) wildcard.getTypeBound()).getBoundType());
   }
 
   /** A parameterized type is not a subtype of a member class of a parameterized type. */
@@ -572,7 +592,7 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(JDKTypes.LIST_TYPE.instantiate(inner).isSubtypeOfOrEqualTo(extendsInner));
   }
 
-  /** Declares methods whose parameter types are used in supertype tests. */
+  /** Declares methods whose parameter types the supertype tests use. */
   static class SupertypeHolder {
     /**
      * A method whose parameter types are non-generic member classes of parameterized types.
@@ -584,8 +604,8 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * The supertypes of a non-generic member class of a parameterized type are instantiated by the
-   * type arguments of the enclosing type.
+   * The type arguments of the enclosing type instantiate the supertypes of a non-generic member
+   * class of a parameterized type.
    */
   @Test
   public void nonGenericMemberClassSupertypesTest() throws NoSuchMethodException {
@@ -1433,15 +1453,12 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * The supertypes of a generic member class of a parameterized type, as in {@code
-   * Outer<String>.GenericListOfT<Integer>}, are instantiated by the type arguments of both the
-   * member class and its enclosing type.
+   * The type arguments of both a generic member class of a parameterized type and its enclosing
+   * type instantiate the supertypes of the member class, as in {@code
+   * Outer<String>.GenericListOfT<Integer>}.
    */
   @Test
   public void genericMemberClassSupertypesTest() throws NoSuchMethodException {
-    // This gives the cached generic class an enclosing type, so its type parameters include those
-    // of the enclosing class.
-    ClassOrInterfaceType.forClass(Outer.GenericListOfT.class);
     ClassOrInterfaceType type =
         ClassOrInterfaceType.forType(
             GenericMemberHolder.class.getDeclaredMethod("m", Outer.GenericListOfT.class)
@@ -1470,7 +1487,7 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * The supertypes of a member class of {@code Outer<Integer>} are instantiated by {@code Integer}
+   * {@code Integer} instantiates the supertypes of a member class of {@code Outer<Integer>}
    * wherever they use the type parameter of {@link Outer}, including in their enclosing types.
    */
   @Test

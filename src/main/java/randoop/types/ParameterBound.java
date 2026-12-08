@@ -123,22 +123,6 @@ public abstract class ParameterBound {
   }
 
   /**
-   * Returns true if the given (reflection) type is a non-generic member class of a generic class,
-   * as in {@code Outer<String>.Inner}. Reflection represents such a type as a parameterized type
-   * whose raw type has no type parameters.
-   *
-   * @param type a reflection type
-   * @return true if {@code type} is a non-generic member class of a generic class
-   */
-  /*package*/ static boolean isNonGenericMemberClass(java.lang.reflect.Type type) {
-    return type instanceof java.lang.reflect.ParameterizedType
-        && ((Class<?>) ((java.lang.reflect.ParameterizedType) type).getRawType())
-                .getTypeParameters()
-                .length
-            == 0;
-  }
-
-  /**
    * Returns the owner type of {@code type}, if {@link
    * ParameterizedType#forType(java.lang.reflect.Type)} uses it as the enclosing type of the result:
    * that is, if the class has an enclosing class and is not static. The owner type is a
@@ -196,12 +180,13 @@ public abstract class ParameterBound {
    * Such a type variable is a member of {@code variableSet}, or a type variable whose bound has
    * such a type variable. Either would make an eager bound recursive.
    *
-   * <p>The owner type of a member class is examined (see {@link #getParameterizedMemberOwnerType}),
-   * because the conversion of a reflection type to a {@link ReferenceType} preserves it, as in
-   * {@code Outer<String>} for {@code Outer<String>.Inner<Integer>}. The owner type can mention a
-   * type variable, as in {@code Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}, including in
-   * declaration form. An eager bound {@code Comparable<Outer<T>.Inner>} or {@code
-   * Outer<T>.GenericInner<String>} for {@code T} would be recursive.
+   * <p>This method examines the owner type of an inner class (see {@link
+   * #getParameterizedMemberOwnerType}), because the conversion of a reflection type to a {@link
+   * ReferenceType} preserves the owner type, as in {@code Outer<String>} for {@code
+   * Outer<String>.Inner<Integer>}. The owner type can mention a type variable, as in {@code
+   * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}, including in declaration form. An eager
+   * bound {@code Comparable<Outer<T>.Inner>} or {@code Outer<T>.GenericInner<String>} for {@code T}
+   * would be recursive.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type
@@ -255,17 +240,16 @@ public abstract class ParameterBound {
   }
 
   /**
-   * Returns the owner type of the given parameterized type, if it is a parameterized type and the
-   * given type is a member class (an inner class, not a static nested class) that has an enclosing
-   * class. The type arguments of such an owner type are part of the type, as in {@code
-   * Outer<String>.Inner}, and {@link ClassOrInterfaceType#forType(java.lang.reflect.Type)}
-   * preserves it.
+   * Returns the owner type of {@code type}, if the owner type is a parameterized type and {@code
+   * type} is an inner class (a non-static member class). The type arguments of such an owner type
+   * are part of {@code type}, as in {@code Outer<String>.Inner}, and {@link
+   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} preserves the owner type.
    *
    * <p>The result includes an owner type in declaration form, such as {@code Outer<T>} where {@code
    * T} is the type parameter of {@code Outer}, because it mentions type variables.
    *
    * @param type a parameterized type
-   * @return the parameterized owner type of {@code type}, or null if {@code type} is not a member
+   * @return the parameterized owner type of {@code type}, or null if {@code type} is not an inner
    *     class of a parameterized type
    */
   /*package*/ static java.lang.reflect.@Nullable ParameterizedType getParameterizedMemberOwnerType(
