@@ -108,13 +108,30 @@ class LazyParameterBound extends ParameterBound {
   }
 
   /**
+   * Returns true if {@link #substitute(Substitution)} handles the type of this bound: a type
+   * variable, a parameterized type, or a generic array type. It does not handle a wildcard, as
+   * {@code ? extends Number}, which can be the type of a lazy bound but is not a type that a bound
+   * can be converted to.
+   *
+   * @return true if {@link #substitute(Substitution)} handles the type of this bound
+   */
+  private boolean isSubstitutable() {
+    return boundType instanceof java.lang.reflect.TypeVariable
+        || boundType instanceof ParameterizedType
+        || boundType instanceof GenericArrayType;
+  }
+
+  /**
    * Returns a {@link ReferenceBound} that represents the same type as this bound. Each type
    * variable that occurs in this bound remains a type variable in the result.
    *
-   * @return a reference bound equivalent to this bound, or null if this bound contains a kind of
-   *     type that {@link #substitute(Substitution)} does not handle
+   * @return a reference bound equivalent to this bound, or null if this bound is or contains a kind
+   *     of type that {@link #substitute(Substitution)} does not handle, such as a wildcard
    */
   @Nullable ReferenceBound toReferenceBound() {
+    if (!isSubstitutable()) {
+      return null;
+    }
     List<TypeVariable> parameters = getTypeParameters();
     // Map each type variable to itself, so that the conversion does not change the type that this
     // bound represents.
@@ -612,9 +629,9 @@ class LazyParameterBound extends ParameterBound {
   /*package*/
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
-    // A bound that cannot be converted, such as a wildcard, is not one that substituteCompleted
-    // handles.
-    if (toReferenceBound() == null) {
+    // A bound that has no equivalent reference bound, such as a wildcard, is not one that
+    // substituteCompleted handles.
+    if (!isSubstitutable()) {
       return false;
     }
     Substitution completeSubstitution = completeSubstitution(substitution);
@@ -662,14 +679,18 @@ class LazyParameterBound extends ParameterBound {
    * substitution that maps {@code X} to {@code String}, the bound of {@code U} in the result is
    * {@code String}.
    *
-   * <p>Returns null if the result is still this bound, which happens only if this bound contains a
-   * kind of type that {@link #substitute(Substitution)} does not handle; then this method also
-   * fails an assertion. Comparing the unchanged bound would recurse forever.
+   * <p>Returns null if this bound is a kind of type that {@link #substitute(Substitution)} does not
+   * handle, such as a wildcard. Also returns null if the result is still this bound, which happens
+   * only if this bound contains such a kind of type; then this method also fails an assertion.
+   * Comparing the unchanged bound would recurse forever.
    *
    * @param substitution a type substitution
    * @return this bound with the substitution applied, or null
    */
   @Nullable ParameterBound substituteWithUnknowns(Substitution substitution) {
+    if (!isSubstitutable()) {
+      return null;
+    }
     return substituteCompleted(completeSubstitution(substitution));
   }
 
@@ -692,9 +713,10 @@ class LazyParameterBound extends ParameterBound {
    * {@inheritDoc}
    *
    * <p>Compares {@code upperBound} with the {@link ReferenceBound} that {@link #toReferenceBound()}
-   * converts this bound to. If this bound cannot be converted, returns true only if {@code
-   * upperBound} is {@code Object}, which is an upper bound of every reference type, because the
-   * type of this bound cannot be determined without a substitution for its type variables.
+   * converts this bound to. If this bound has no equivalent {@link ReferenceBound}, as for a
+   * wildcard, returns true only if {@code upperBound} is {@code Object}, which is an upper bound of
+   * every reference type, because the type of this bound cannot be determined without a
+   * substitution for its type variables.
    */
   @Override
   boolean hasUpperBound(ReferenceType upperBound, Substitution substitution) {
@@ -709,42 +731,63 @@ class LazyParameterBound extends ParameterBound {
    * {@inheritDoc}
    *
    * <p>A type variable in this bound that the substitution does not replace stands for an unknown
-   * type, as in {@link #isUpperBound(Type, Substitution)}. Returns false if this bound cannot be
-   * converted to a {@link ReferenceBound}, as for a wildcard.
+   * type, as in {@link #isUpperBound(Type, Substitution)}. Returns false if this bound has no
+   * equivalent {@link ReferenceBound}, as for a wildcard.
    */
   @Override
   boolean isLowerBound(ParameterBound bound, Substitution substitution) {
-    // A bound that cannot be converted, such as a wildcard, is not one that substituteWithUnknowns
-    // handles.
-    if (toReferenceBound() == null) {
-      return false;
-    }
+    // A bound that has no equivalent reference bound, such as a wildcard, is not a lower bound.
     ParameterBound b = substituteWithUnknowns(substitution);
     // The comparison applies its substitution to b, which already has the substitution applied.
-    // Compare with a substitution that leaves b unchanged, so that a type variable that the
-    // substitution put in b, such as U in U[] for T[] and [T := U, U := String], is not replaced
-    // again.  It keeps the other mappings, which determine the unknowns.
+    // Compare with a substitution that leaves the type variables in b unchanged, so that a type
+    // variable that the substitution put in b, such as U in U[] for T[] and [T := U, U := String],
+    // is not replaced again.  It keeps the other mappings, which determine the unknowns, and the
+    // mappings for type variables that occur only in the bounds of the type variables in b.
     return b != null && b.isLowerBound(bound, withIdentityFor(b, substitution));
   }
 
   /**
-   * Returns the given substitution, changed to map to itself each type variable in the given bound
-   * that it maps to a different type. Applying the result to {@code bound} does not change it.
+   * Returns the given substitution, changed to map to itself each type variable that occurs in the
+   * given bound, other than in the bounds of a type variable, and that the substitution maps to a
+   * different type. Applying the result to {@code bound} does not change the type variables in it,
+   * but it applies the substitution to their bounds: under {@code {T -> U, U -> String, X ->
+   * Integer}} for {@code <X, T, U extends X>}, the bound {@code T} becomes {@code U}, which the
+   * result maps to itself, and whose bound is {@code Integer}, so {@code U} is not a subtype of
+   * {@code String}.
    *
    * @param bound a bound to which {@code substitution} has been applied
    * @param substitution a type substitution
-   * @return a substitution like {@code substitution}, but that maps each type variable in {@code
-   *     bound} to itself
+   * @return a substitution like {@code substitution}, but that maps each type variable that occurs
+   *     in {@code bound}, other than in the bounds of a type variable, to itself
    */
   private static Substitution withIdentityFor(ParameterBound bound, Substitution substitution) {
+    ReferenceType boundType = ReferenceBound.asReferenceType(bound);
     Substitution result = substitution;
     for (TypeVariable variable : bound.getTypeParameters()) {
       ReferenceType mapped = result.get(variable);
-      if (mapped != null && !TypeVariable.areIdentical(mapped, variable)) {
+      if (mapped != null
+          && !TypeVariable.areIdentical(mapped, variable)
+          && (boundType == null || occursOutsideBounds(variable, boundType))) {
         result = result.replace(variable, variable);
       }
     }
     return result;
+  }
+
+  /**
+   * Returns true if the given type variable occurs in the given type other than in the bounds of a
+   * type variable. For example, for {@code List<U>}, where {@code U extends X}, the result is true
+   * for {@code U} but false for {@code X}.
+   *
+   * @param variable a type variable
+   * @param type a reference type
+   * @return true if {@code variable} occurs in {@code type} other than in the bounds of a type
+   *     variable
+   */
+  private static boolean occursOutsideBounds(TypeVariable variable, ReferenceType type) {
+    // Equality of types ignores the bounds of a type variable, so replacing `variable` changes
+    // `type` only if `variable` occurs in it other than in such a bound.
+    return !type.substitute(new Substitution(variable, JavaTypes.NULL_TYPE)).equals(type);
   }
 
   /**
@@ -754,7 +797,8 @@ class LazyParameterBound extends ParameterBound {
    * bound: this bound is compared as written, by converting it with {@link #toReferenceBound()}.
    * So, with {@code T := String}, the bound {@code String[]} is not a lower bound of {@code T[]}.
    * Returns true if {@code lowerBound} is the null type, which is a lower bound of every reference
-   * type. Otherwise, returns false if this bound cannot be converted.
+   * type. Otherwise, returns false if this bound has no equivalent {@link ReferenceBound}, as for a
+   * wildcard.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
@@ -768,13 +812,13 @@ class LazyParameterBound extends ParameterBound {
   /**
    * {@inheritDoc}
    *
-   * <p>Returns false if this bound cannot be converted to a {@link ReferenceBound}, as for a
-   * wildcard, which is not the null type and which {@link #substitute(Substitution)} does not
-   * handle.
+   * <p>Only a type variable can become the null type under a substitution, so this method returns
+   * false for any other bound, including a wildcard, which {@link #substitute(Substitution)} does
+   * not handle.
    */
   @Override
   boolean isNullType(Substitution substitution) {
-    return toReferenceBound() != null && super.isNullType(substitution);
+    return isVariable() && super.isNullType(substitution);
   }
 
   @Override
