@@ -124,8 +124,8 @@ public class NonParameterizedType extends ClassOrInterfaceType {
 
   /**
    * Returns the list of direct interfaces for this class. For a member class, such as {@code
-   * Outer<Integer>.Inner}, the interfaces are instantiated by the type arguments of the enclosing
-   * types.
+   * Outer<Integer>.Inner}, this method instantiates the interfaces by the type arguments of the
+   * enclosing types.
    *
    * @return the list of direct interfaces for this class or interface type
    */

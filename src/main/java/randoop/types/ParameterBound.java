@@ -196,12 +196,13 @@ public abstract class ParameterBound {
    * Such a type variable is a member of {@code variableSet}, or a type variable whose bound has
    * such a type variable. Either would make an eager bound recursive.
    *
-   * <p>The owner type of a member class is examined (see {@link #getParameterizedMemberOwnerType}),
-   * because the conversion of a reflection type to a {@link ReferenceType} can preserve it, which
-   * can mention a type variable, as in {@code Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}.
-   * An eager bound {@code Comparable<Outer<T>.Inner>} or {@code Outer<T>.Inner<String>} for {@code
-   * T} would be recursive: converting such an owner type eagerly can recursively convert a type
-   * variable that is being converted.
+   * <p>This method examines the owner type of an inner class (see {@link
+   * #getParameterizedMemberOwnerType}), because the conversion of a reflection type to a {@link
+   * ReferenceType} can preserve the owner type, which can mention a type variable, as in {@code
+   * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}. An eager bound {@code
+   * Comparable<Outer<T>.Inner>} or {@code Outer<T>.Inner<String>} for {@code T} would be recursive:
+   * converting such an owner type eagerly can recursively convert a type variable that is being
+   * converted.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type
@@ -255,10 +256,9 @@ public abstract class ParameterBound {
   }
 
   /**
-   * Returns the owner type of the given parameterized type, if it is a parameterized type and the
-   * given type is a member class (an inner class, not a static nested class) that has an enclosing
-   * class. The type arguments of such an owner type are part of the type, as in {@code
-   * Outer<String>.Inner}.
+   * Returns the owner type of {@code type}, if the owner type is a parameterized type and {@code
+   * type} is an inner class (a non-static member class). The type arguments of such an owner type
+   * are part of {@code type}, as in {@code Outer<String>.Inner}.
    *
    * <p>Unlike {@link ClassOrInterfaceType#getPreservedOwnerType}, the result includes an owner type
    * in declaration form, such as {@code Outer<T>} where {@code T} is the type parameter of {@code
@@ -267,7 +267,7 @@ public abstract class ParameterBound {
    * uses the declaration of the enclosing class, which mentions the same type variables.
    *
    * @param type a parameterized type
-   * @return the parameterized owner type of {@code type}, or null if {@code type} is not a member
+   * @return the parameterized owner type of {@code type}, or null if {@code type} is not an inner
    *     class of a parameterized type
    */
   /*package*/ static java.lang.reflect.@Nullable ParameterizedType getParameterizedMemberOwnerType(
@@ -349,8 +349,8 @@ public abstract class ParameterBound {
    * the bound {@code String[]}. {@code b.hasLowerBound(lowerBound, substitution)} is equivalent to
    * {@code lowerBound.isLowerBound(b, substitution)}.
    *
-   * @param lowerBound the possible lower bound
-   * @param substitution the type substitution to apply to {@code lowerBound}
+   * @param lowerBound a possible lower bound
+   * @param substitution a type substitution to apply to {@code lowerBound}
    * @return true if {@code lowerBound} is a lower bound on the type of this bound
    */
   abstract boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution);
@@ -358,10 +358,10 @@ public abstract class ParameterBound {
   /**
    * Returns true if this bound, after applying the substitution to it, is the null type.
    *
-   * @param substitution the type substitution to apply to this bound
+   * @param substitution a type substitution to apply to this bound
    * @return true if this bound is the null type
    */
-  final boolean isNullType(Substitution substitution) {
+  boolean isNullType(Substitution substitution) {
     ParameterBound b = this.substitute(substitution);
     return b instanceof ReferenceBound
         && ((ReferenceBound) b).getBoundType().equals(JavaTypes.NULL_TYPE);
