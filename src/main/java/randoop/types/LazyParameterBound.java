@@ -854,9 +854,11 @@ class LazyParameterBound extends ParameterBound {
    *     variable
    */
   private static boolean occursOutsideBounds(TypeVariable variable, ReferenceType type) {
-    // Equality of types ignores the bounds of a type variable, so replacing `variable` changes
-    // `type` only if `variable` occurs in it other than in such a bound.
-    return !type.substitute(new Substitution(variable, JavaTypes.NULL_TYPE)).equals(type);
+    // A structural check, rather than a test of whether substituting for `variable` changes
+    // `type`:  substitution can change the representation of a type without changing the type, as
+    // it changes the generic-form owner type of Outer<A>.Inner from a GenericClassType to an
+    // InstantiatedType, which are not equal.
+    return GenericClassType.mentionsAny(type, Collections.singleton(variable));
   }
 
   /**

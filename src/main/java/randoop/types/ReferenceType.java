@@ -194,6 +194,14 @@ public abstract class ReferenceType extends Type {
           && variable.getUpperTypeBound().isUpperBound(instantiatedType, substitution)) {
         return substitution;
       }
+      // A type variable that TypeVariable.isInstantiationOf accepts, by the same check.  The check
+      // above can reject it:  for T extends Comparable<T> and <S extends Comparable<S>, U extends
+      // S>, the upper bound of U accepts T by choosing T for S, but the check above compares T
+      // with Comparable<S>, of which a type variable is not an instantiation.
+      if (instantiatedType instanceof TypeVariable
+          && variable.boundsAllowVariable((TypeVariable) instantiatedType, substitution)) {
+        return substitution;
+      }
     }
     return null;
   }

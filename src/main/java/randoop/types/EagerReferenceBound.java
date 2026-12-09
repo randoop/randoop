@@ -201,6 +201,8 @@ class EagerReferenceBound extends ReferenceBound {
         upperBoundChecksInProgress.remove(check);
       }
     }
+    // True if Subtyping.isSubtypeOrEqual found argType within this bound, which mentions unknowns.
+    boolean isSubtypeForSomeUnknowns = false;
     // thisBoundType can be a member class of a parameterized type, such as `Outer<String>.Inner`,
     // which is parameterized but is not an InstantiatedType.
     if (isMemberOfParameterizedType(thisBoundType) && argType.isReferenceType()) {
@@ -208,7 +210,14 @@ class EagerReferenceBound extends ReferenceBound {
       // `Outer<Integer>.Inner` is within the upper bound `Outer<? extends Number>.Inner`.
       if (Subtyping.isSubtypeOrEqual(
           withDeclaredSupertypes((ReferenceType) argType), thisBoundType, subst)) {
-        return true;
+        if (!mentionsUnknown(thisBoundType, subst)) {
+          return true;
+        }
+        // Subtyping.isSubtypeOrEqual does not require two occurrences of an unknown, or an unknown
+        // and another unknown whose bound mentions it, to stand for consistent types:  for
+        // <L, K extends L, V extends Outer<L, K>.Inner>, it accepts Outer<String, Integer>.Inner,
+        // choosing String for L and Integer for K.  So check the bindings jointly, below.
+        isSubtypeForSomeUnknowns = true;
       }
     } else if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
       return true;
@@ -235,16 +244,42 @@ class EagerReferenceBound extends ReferenceBound {
         // fails on its own.
         return true;
       }
+      // True if a supertype of argType instantiates thisBoundType, so that its bindings can be
+      // checked.
+      boolean isInstantiation = false;
       try {
         for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
           if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
-              && supertype.isInstantiationOf(thisBoundType)
-              && ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {
-            return true;
+              && supertype.isInstantiationOf(thisBoundType)) {
+            isInstantiation = true;
+            if (ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {
+              return true;
+            }
           }
         }
       } finally {
         upperBoundChecksInProgress.remove(check);
+      }
+      // If no supertype instantiates thisBoundType, as when argType is within it only by
+      // containment, as Outer<Integer>.Inner is within Outer<? extends L>.Inner, then there are no
+      // bindings to check, and the result of Subtyping.isSubtypeOrEqual stands.
+      return isSubtypeForSomeUnknowns && !isInstantiation;
+    }
+    return isSubtypeForSomeUnknowns;
+  }
+
+  /**
+   * Returns true if the given type mentions a type variable that stands for an unknown type, as
+   * determined by {@link Substitution#isUnknown(ReferenceType)}.
+   *
+   * @param type a type
+   * @param subst the type substitution, which determines the unknowns
+   * @return true if {@code type} mentions an unknown
+   */
+  private static boolean mentionsUnknown(ReferenceType type, Substitution subst) {
+    for (TypeVariable variable : type.getTypeParameters()) {
+      if (subst.isUnknown(variable)) {
+        return true;
       }
     }
     return false;

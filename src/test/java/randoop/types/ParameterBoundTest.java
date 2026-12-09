@@ -1147,9 +1147,11 @@ public class ParameterBoundTest {
     InstantiatedType listOfU =
         (InstantiatedType) ((ReferenceArgument) mapArguments.get(1)).getReferenceType();
     assertTrue(listOfU.toString(), listOfU.runtimeClassIs(List.class));
-    assertTrue(
+    // The type argument of the list is still U, not another type variable such as K.
+    assertEquals(
         listOfU.toString(),
-        ((ReferenceArgument) listOfU.getTypeArguments().get(0)).getReferenceType().isVariable());
+        parameters.get(1),
+        ((ReferenceArgument) listOfU.getTypeArguments().get(0)).getReferenceType());
   }
 
   /**
@@ -1770,10 +1772,10 @@ public class ParameterBoundTest {
    * A class whose fields have the same type: a list of a wildcard bounded by a parameterized type
    * that contains an array of the type parameter.
    *
-   * @param <U> the type parameter
+   * @param <U> the type parameter, whose recursive bound makes the wildcard bounds lazy
    */
   @SuppressWarnings("unused")
-  private static class WildcardWithArrayOfVariable<U> {
+  private static class WildcardWithArrayOfVariable<U extends Comparable<U>> {
     /** A field whose type is a list of a wildcard bounded by a list of arrays of {@code U}. */
     List<? extends List<U[]>> first;
 
@@ -1791,6 +1793,12 @@ public class ParameterBoundTest {
     assertTrue(firstType.isSubtypeOfOrEqualTo(secondType));
     // The wildcards differ, so the comparison resolves their bounds.
     Type arrayListType = Type.forType(fieldType(WildcardWithArrayOfVariable.class, "arrayList"));
+    // The comparison converts the lazy wildcard bounds to reference bounds.
+    for (Type type : Arrays.asList(firstType, arrayListType)) {
+      ParameterBound bound =
+          ((WildcardArgument) ((InstantiatedType) type).getTypeArguments().get(0)).getTypeBound();
+      assertTrue(bound.toString(), bound instanceof LazyParameterBound);
+    }
     assertTrue(arrayListType.isSubtypeOfOrEqualTo(firstType));
     assertFalse(firstType.isSubtypeOfOrEqualTo(arrayListType));
   }
@@ -2699,5 +2707,34 @@ public class ParameterBoundTest {
       assertTrue(lazyGenericListBound.hasLowerBound(tBound, xIsArrayListOfE));
       assertFalse(lazyGenericListBound.hasLowerBound(tBound, xIsArrayListOfString));
     }
+  }
+
+  /**
+   * A class with two unbounded type parameters and a type parameter bounded by a list of the first.
+   *
+   * @param <X> an unbounded type parameter
+   * @param <Y> an unbounded type parameter
+   * @param <U> a type parameter bounded by {@code List<X>}
+   */
+  @SuppressWarnings("unused")
+  private static class ChainedBoundMapping<X, Y, U extends List<X>> {}
+
+  /**
+   * Under {@code {X -> Y, Y -> String}}, a bound {@code U}, whose upper bound is {@code List<X>},
+   * is a copy of {@code U} whose upper bound is {@code List<Y>}, so it is a lower bound of {@code
+   * List<Y>}. The substitution is not applied to the bound of the copy a second time, which would
+   * make it {@code List<String>}.
+   */
+  @Test
+  public void testChainedMappingAppliedOnceToBoundOfVariable() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(ChainedBoundMapping.class).getTypeParameters();
+    TypeVariable x = parameters.get(0);
+    TypeVariable y = parameters.get(1);
+    TypeVariable u = parameters.get(2);
+    ParameterBound listOfYBound =
+        new LazyReferenceBound(GenericClassType.forClass(List.class).instantiate(y));
+    Substitution chained = new Substitution(Arrays.asList(x, y), y, JavaTypes.STRING_TYPE);
+    assertTrue(listOfYBound.hasLowerBound(new EagerReferenceBound(u), chained));
   }
 }
