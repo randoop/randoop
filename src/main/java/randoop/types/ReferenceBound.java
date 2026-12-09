@@ -348,7 +348,7 @@ public abstract class ReferenceBound extends ParameterBound {
    * @return the type variables that {@code substitution} maps and that occur in {@code type} other
    *     than in the bounds of a type variable
    */
-  private static List<TypeVariable> occurringMappedVariables(
+  /*package*/ static List<TypeVariable> occurringMappedVariables(
       ReferenceType type, Substitution substitution) {
     List<TypeVariable> result = new ArrayList<>();
     for (TypeVariable variable : type.getTypeParameters()) {
