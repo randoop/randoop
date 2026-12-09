@@ -543,7 +543,7 @@ public abstract class TypeVariable extends ParameterType {
         continue;
       }
       ReferenceType replacement = result.get(variable);
-      // As in LazyParameterBound.withoutReplacingTypeVariablesOf, only a mapping of the type
+      // As in LazyParameterBound.substitutionAfterMaterializing, only a mapping of the type
       // variable to itself is kept; a mapping to a copy of it with other bounds would replace it.
       if (replacement != null && !result.mapsToItself(variable)) {
         result = result.withMapping(variable, variable);
