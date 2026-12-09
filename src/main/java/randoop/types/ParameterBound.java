@@ -204,8 +204,8 @@ public abstract class ParameterBound {
    * bound {@code Comparable<Outer<T>.Inner>} or {@code Outer<T>.GenericInner<String>} for {@code T}
    * would be recursive: converting such an owner type eagerly can recursively convert a type
    * variable that is being converted. For example, in {@code class Outer<T extends Comparable<?
-   * extends Outer<T>.Inner[]>>}, an eager bound for {@code T} would convert {@code Outer<T>}, and so
-   * {@code T}, again.
+   * extends Outer<T>.Inner[]>>}, an eager bound for {@code T} would convert {@code Outer<T>}, and
+   * so {@code T}, again.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type
