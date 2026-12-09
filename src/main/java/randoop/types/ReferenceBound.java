@@ -246,6 +246,32 @@ public abstract class ReferenceBound extends ParameterBound {
   }
 
   /**
+   * Returns the type variables that {@code substitution} maps and that occur in {@code type} other
+   * than in the bounds of a type variable. For example, for {@code List<U>}, where {@code U extends
+   * X}, and a substitution that maps both {@code U} and {@code X}, the result is {@code [U]}. By
+   * contrast, {@link ReferenceType#getTypeParameters()} also returns the type variables in the
+   * bounds, such as {@code X}.
+   *
+   * @param type a reference type
+   * @param substitution a type substitution
+   * @return the type variables that {@code substitution} maps and that occur in {@code type} other
+   *     than in the bounds of a type variable
+   */
+  /*package*/ static List<TypeVariable> occurringMappedVariables(
+      ReferenceType type, Substitution substitution) {
+    List<TypeVariable> result = new ArrayList<>();
+    for (TypeVariable variable : type.getTypeParameters()) {
+      // Equality of types ignores the bounds of a type variable, so replacing `variable` changes
+      // `type` only if `variable` occurs in it other than in such a bound.
+      if (substitution.get(variable) != null
+          && !type.substitute(new Substitution(variable, JavaTypes.NULL_TYPE)).equals(type)) {
+        result.add(variable);
+      }
+    }
+    return result;
+  }
+
+  /**
    * Returns the type of the given bound, if it is a {@link ReferenceBound} or a {@link
    * LazyParameterBound} that can be converted to a {@link ReferenceBound}. Otherwise, returns null.
    *

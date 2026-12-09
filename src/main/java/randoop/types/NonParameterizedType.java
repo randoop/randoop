@@ -204,6 +204,8 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       // If that is a member class of a generic class, such as Outer<String>.Inner, then the erasure
       // is a member of the raw type Outer, whose supertypes are erased too.
       Class<?> superclass = this.runtimeType.getSuperclass();
+      // forClass gives a member class its generic enclosing type, as in Outer<T>.Parent, so
+      // getRawtype() is needed to erase it to raw Outer.Parent.
       return superclass == null ? null : forClass(superclass).getRawtype();
     } else {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
