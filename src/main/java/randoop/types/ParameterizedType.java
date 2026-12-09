@@ -86,16 +86,16 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     // as substitute() does for a member class.  Otherwise, a reflected member type would not equal
     // the same type constructed by substitution.
     java.lang.reflect.ParameterizedType ownerType = ClassOrInterfaceType.getPreservedOwnerType(t);
+    Type owner = t.getOwnerType();
     if (ownerType != null) {
       result.enclosingType = ClassOrInterfaceType.forType(ownerType);
-    } else if (t.getOwnerType() != null
+    } else if (owner != null
         && !java.lang.reflect.Modifier.isStatic(((Class<?>) rawType).getModifiers())) {
       // For a member class whose owner type is the type that the declaration of the enclosing
       // class denotes, such as Outer<E>.Inner<Integer> within Outer, use that declaration, as
       // ClassOrInterfaceType.forType does.  Its type parameters, such as E, are those of the type.
       // The owner type of a member class of a non-generic class, such as Plain.Inner<String>, is
       // a Class; use its declaration too, as GenericClassType.substitute does.
-      Type owner = t.getOwnerType();
       Class<?> enclosingClass =
           owner instanceof java.lang.reflect.ParameterizedType
               ? (Class<?>) ((java.lang.reflect.ParameterizedType) owner).getRawType()

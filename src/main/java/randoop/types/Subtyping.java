@@ -35,7 +35,7 @@ final class Subtyping {
    * Returns true if {@code type} is a subtype of, or equal to, {@code otherType}.
    *
    * @param type the possible subtype
-   * @param otherType the possible supertype, which may contain unknowns
+   * @param otherType the possible supertype, which can contain unknowns
    * @param substitution the type substitution, which determines the unknowns
    * @return true if {@code type} is a subtype of, or equal to, {@code otherType}
    */
@@ -48,9 +48,19 @@ final class Subtyping {
     if (type.equals(JavaTypes.NULL_TYPE)) {
       return true;
     }
+    if (type instanceof GenericClassType) {
+      // Compare the generic form of a class as an InstantiatedType, whose supertypes are the ones
+      // that its class declares.  The strict supertypes of a GenericClassType are the generic
+      // forms of their classes:  for `class Child<X> extends Parent<String>`, the superclass of the
+      // GenericClassType is Parent<P>, where P is the type parameter of Parent, not Parent<String>.
+      // Likewise, getMatchingSupertype, below, searches only the strict supertypes of a
+      // GenericClassType, so List<E> would not be a subtype of List<?>.  A raw type is a
+      // NonParameterizedType, not a GenericClassType, so it remains distinct from the generic form.
+      type = ((GenericClassType) type).toInstantiatedType();
+    }
     if (substitution.isUnknown(otherType)) {
       TypeVariable unknown = (TypeVariable) otherType;
-      // The unknown may be the type or any of its supertypes.
+      // The unknown can be the type or any of its supertypes.
       if (satisfiesBound(type, unknown, substitution)) {
         return true;
       }
@@ -102,14 +112,6 @@ final class Subtyping {
       // that is not an unknown does.  (A GenericClassType that equals otherType is identical to it,
       // as tested above.)
       otherType = ((GenericClassType) otherType).toInstantiatedType();
-    }
-    if (type instanceof GenericClassType) {
-      // Likewise, compare the generic form of a class as an InstantiatedType, whose supertypes are
-      // the ones that its class declares.  getMatchingSupertype, below, searches only the strict
-      // supertypes of a GenericClassType, so List<E> would not be a subtype of List<?>.  A raw type
-      // is a NonParameterizedType, not a GenericClassType, so it remains distinct from the generic
-      // form.
-      type = ((GenericClassType) type).toInstantiatedType();
     }
     if (type.isArray() && otherType.isArray()) {
       Type componentType = ((ArrayType) type).getComponentType();
@@ -233,7 +235,7 @@ final class Subtyping {
    * classes. The two types must be instantiations of the same generic class.
    *
    * @param type a type, to which capture conversion has been applied
-   * @param otherType a type, which may contain unknowns
+   * @param otherType a type, which can contain unknowns
    * @param substitution the type substitution, which determines the unknowns
    * @return true if the type arguments of {@code otherType} contain those of {@code type}
    */
@@ -301,7 +303,7 @@ final class Subtyping {
    * Returns true if the type argument {@code otherArgument} contains {@code argument} (JLS section
    * 4.5.1).
    *
-   * @param otherArgument the possibly containing type argument, which may contain unknowns
+   * @param otherArgument the possibly containing type argument, which can contain unknowns
    * @param argument the possibly contained type argument
    * @param substitution the type substitution, which determines the unknowns
    * @return true if {@code otherArgument} contains {@code argument}
@@ -359,7 +361,7 @@ final class Subtyping {
    * contains unknowns, as {@code List<B>} does, compares its components with those of {@code type},
    * or, if {@code type} is a type variable, with those of the lower bound of {@code type}.
    *
-   * @param lowerType the possible subtype, which may be or contain unknowns
+   * @param lowerType the possible subtype, which can be or contain unknowns
    * @param type the possible supertype
    * @param substitution the type substitution, which determines the unknowns
    * @return true if {@code lowerType} is, or can be chosen to be, a subtype of {@code type}
@@ -465,10 +467,14 @@ final class Subtyping {
       }
       return componentType.equals(otherComponentType);
     }
+    // As in isSubtypeOrEqual, compare the generic form of a class as an InstantiatedType, so that
+    // both representations of it give the same result, and so that the supertypes of lowerType
+    // are the ones that its class declares.
     if (type instanceof GenericClassType) {
-      // As in isSubtypeOrEqual, compare the generic form of a class as an InstantiatedType, so that
-      // both representations of it give the same result.
       type = ((GenericClassType) type).toInstantiatedType();
+    }
+    if (lowerType instanceof GenericClassType) {
+      lowerType = ((GenericClassType) lowerType).toInstantiatedType();
     }
     if (type instanceof InstantiatedType && lowerType instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType lowerClassType = (ClassOrInterfaceType) lowerType;
@@ -536,7 +542,7 @@ final class Subtyping {
    * This is {@link #argumentsContained}, but with the unknowns in the contained type arguments. The
    * two types must be instantiations of the same generic class.
    *
-   * @param lowerType a type, which may contain unknowns
+   * @param lowerType a type, which can contain unknowns
    * @param type a type
    * @param substitution the type substitution, which determines the unknowns
    * @return true if the type arguments of {@code type} can contain those of {@code lowerType}
@@ -567,11 +573,11 @@ final class Subtyping {
   }
 
   /**
-   * Returns true if the type argument {@code argument} can contain {@code lowerArgument}, which may
+   * Returns true if the type argument {@code argument} can contain {@code lowerArgument}, which can
    * contain unknowns (JLS section 4.5.1).
    *
    * @param argument the possibly containing type argument
-   * @param lowerArgument the possibly contained type argument, which may contain unknowns
+   * @param lowerArgument the possibly contained type argument, which can contain unknowns
    * @param substitution the type substitution, which determines the unknowns
    * @return true if {@code argument} can contain {@code lowerArgument}
    */
@@ -637,7 +643,7 @@ final class Subtyping {
    * Returns true if {@code type} is the same type as {@code otherType}.
    *
    * @param type a type
-   * @param otherType a type, which may contain unknowns
+   * @param otherType a type, which can contain unknowns
    * @param substitution the type substitution, which determines the unknowns
    * @return true if {@code type} is the same type as {@code otherType}
    */
@@ -723,7 +729,7 @@ final class Subtyping {
    * are upper-bounded or both are lower-bounded, and their bounds are the same type.
    *
    * @param argument a type argument
-   * @param otherWildcard a wildcard, whose bound may contain unknowns
+   * @param otherWildcard a wildcard, whose bound can contain unknowns
    * @param substitution the type substitution, which determines the unknowns
    * @return true if {@code argument} is the same wildcard as {@code otherWildcard}
    */
@@ -859,6 +865,6 @@ final class Subtyping {
     // Replacing the unknown by the type ensures termination, because there are fewer unknowns.
     return unknown
         .getUpperTypeBound()
-        .isUpperBound(new EagerReferenceBound(type), substitution.replace(unknown, type));
+        .isUpperBound(new EagerReferenceBound(type), substitution.withMapping(unknown, type));
   }
 }
