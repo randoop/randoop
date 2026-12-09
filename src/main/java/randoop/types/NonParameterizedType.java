@@ -145,11 +145,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
 
   /**
    * Returns the type for a supertype that a class declares, given by reflection. A supertype that
-   * reflection gives as a {@link Class} is a raw type, or is a member class of a raw type, as {@code
-   * Outer.Inner} is in {@code class Child extends Outer.Inner}, where {@code Outer} is generic. The
-   * enclosing type of the result is then the raw type {@code Outer}, rather than the generic form
-   * {@code Outer<T>} that {@link ClassOrInterfaceType#forType(java.lang.reflect.Type)} gives it, so
-   * that the supertypes of the result are erased.
+   * reflection gives as a {@link Class} is a raw type, or is a member class of a raw type, as
+   * {@code Outer.Inner} is in {@code class Child extends Outer.Inner}, where {@code Outer} is
+   * generic. The enclosing type of the result is then the raw type {@code Outer}, rather than the
+   * generic form {@code Outer<T>} that {@link ClassOrInterfaceType#forType(java.lang.reflect.Type)}
+   * gives it, so that the supertypes of the result are erased.
    *
    * @param type a declared supertype of a class, as reflection gives it
    * @return the type for {@code type}
@@ -245,9 +245,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * {@inheritDoc}
    *
    * <p>The superclass of a raw type, or of a member class of a raw type, such as {@code
-   * Outer.ListOfT} for raw {@code Outer}, is erased (JLS section 4.8). The erasure of a member class
-   * of a generic class, such as {@code Outer.Inner}, has the raw type {@code Outer} as its enclosing
-   * type.
+   * Outer.ListOfT} for raw {@code Outer}, is erased (JLS section 4.8). The erasure of a member
+   * class of a generic class, such as {@code Outer.Inner}, has the raw type {@code Outer} as its
+   * enclosing type.
    */
   @Override
   public @Nullable ClassOrInterfaceType getSuperclass() {
