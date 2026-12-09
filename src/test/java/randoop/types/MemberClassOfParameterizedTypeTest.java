@@ -541,6 +541,93 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
+   * A class whose second type parameter is bounded by a member class whose owner type mentions the
+   * first type parameter.
+   *
+   * @param <K> an unbounded type parameter
+   * @param <V> a type parameter bounded by {@code Outer<K>.Inner}
+   */
+  static class MemberBoundHolder<K, V extends Outer<K>.Inner> {}
+
+  /**
+   * As in {@link #testGenericFormWithinBoundOfMemberClass()}, raw {@code Sub}, whose superclass is
+   * erased, cannot instantiate {@code V extends Outer<K>.Inner}, even when {@code K} stands for an
+   * unknown type. {@code Sub<Integer>}, whose superclass is {@code Outer<String>.Inner}, can.
+   */
+  @Test
+  public void testRawSubclassNotWithinBoundWithUnknownOwnerArgument() throws NoSuchMethodException {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(MemberBoundHolder.class).getTypeParameters();
+    TypeVariable k = parameters.get(0);
+    TypeVariable v = parameters.get(1);
+    Substitution kIsUnknown = new Substitution(k, k);
+    assertFalse(v.canBeInstantiatedBy(NonParameterizedType.forClass(Sub.class), kIsUnknown));
+    assertTrue(v.canBeInstantiatedBy(returnType("subType"), kIsUnknown));
+  }
+
+  /**
+   * A generic class with two type parameters and a non-generic member class.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter
+   */
+  static class PairOuter<A, B> {
+    /** A non-generic member class of a generic class. */
+    class Inner {}
+  }
+
+  /**
+   * A class whose third type parameter is bounded by a member class whose owner type mentions the
+   * other type parameters, one of which is bounded by the other.
+   *
+   * @param <L> an unbounded type parameter
+   * @param <K> a type parameter bounded by {@code L}
+   * @param <V> a type parameter bounded by {@code PairOuter<L, K>.Inner}
+   */
+  static class JointOwnerBound<L, K extends L, V extends PairOuter<L, K>.Inner> {}
+
+  /** Methods whose return types are used in {@link #testOwnerBindingsCheckedJointly()}. */
+  @SuppressWarnings("unused")
+  abstract static class PairOuterTypeHolder {
+    abstract PairOuter<String, Integer>.Inner stringIntegerInner();
+
+    abstract PairOuter<String, String>.Inner stringStringInner();
+  }
+
+  /**
+   * For {@code <L, K extends L, V extends PairOuter<L, K>.Inner>}, where {@code L} and {@code K}
+   * stand for unknown types, {@code PairOuter<String, Integer>.Inner} cannot instantiate {@code V}:
+   * it chooses {@code String} for {@code L}, so {@code Integer} is not within the bound of {@code
+   * K}. {@code PairOuter<String, String>.Inner} can.
+   */
+  @Test
+  public void testOwnerBindingsCheckedJointly() throws NoSuchMethodException {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(JointOwnerBound.class).getTypeParameters();
+    TypeVariable l = parameters.get(0);
+    TypeVariable k = parameters.get(1);
+    TypeVariable v = parameters.get(2);
+    Substitution unknowns = new Substitution(Arrays.asList(l, k), l, k);
+    assertFalse(v.canBeInstantiatedBy(pairOuterInner("stringIntegerInner"), unknowns));
+    assertTrue(v.canBeInstantiatedBy(pairOuterInner("stringStringInner"), unknowns));
+  }
+
+  /**
+   * Returns the Randoop type for the return type of the given method of {@link
+   * PairOuterTypeHolder}.
+   *
+   * @param methodName a method name of {@link PairOuterTypeHolder}
+   * @return the return type of the method
+   * @throws NoSuchMethodException if {@link PairOuterTypeHolder} has no method named {@code
+   *     methodName}
+   */
+  private static ReferenceType pairOuterInner(String methodName) throws NoSuchMethodException {
+    return (ReferenceType)
+        Type.forType(
+            PairOuterTypeHolder.class.getDeclaredMethod(methodName).getGenericReturnType());
+  }
+
+  /**
    * A generic class with a generic member class, used only by {@link
    * #testGenericFormOfReflectedMemberClassHasEnclosingType}, so that the first conversion of its
    * member class is the one in that test.
