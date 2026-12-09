@@ -397,7 +397,7 @@ public abstract class ParameterBound {
    * Returns true if this bound is an upper bound on the type of the given bound with respect to the
    * type substitution.
    *
-   * <p>Some type variables in this bound stand for unknown types, which may be any types that
+   * <p>Some type variables in this bound stand for unknown types, which can be any types that
    * satisfy their bounds; see {@link Substitution#isUnknown(ReferenceType)}. An example is another
    * type parameter of the declaration of the variable whose bound this is. Every other type
    * variable, such as one in the given bound, stands for itself.

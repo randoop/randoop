@@ -322,45 +322,6 @@ public class Substitution {
   }
 
   /**
-   * Returns a copy of this substitution in which the given type variable maps to the given type,
-   * whether or not this substitution maps the type variable.
-   *
-   * @param parameter the type variable
-   * @param argument the type that {@code parameter} maps to
-   * @return a copy of this substitution that maps {@code parameter} to {@code argument}
-   */
-  Substitution replace(TypeVariable parameter, ReferenceType argument) {
-    boolean oldIsReplacement = get(parameter) != null && !mapsToItself(parameter);
-    Substitution result = new Substitution(this);
-    result.put(parameter, argument);
-    // Update the caches instead of recomputing them, if this substitution did not replace the
-    // type variable by a different type (or by a distinct copy of it), and the result does.
-    if (!oldIsReplacement && !isIdentityEntry(parameter, argument)) {
-      Set<TypeVariable> oldReplacementVariables = replacementVariables;
-      if (oldReplacementVariables != null) {
-        // The cached set has only type variables with complete bounds.  addVariables checks those
-        // of `argument` as it finds them, before a set can drop a capture variable that is equal to
-        // a copy of it.
-        Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
-        if (addVariables(argument, newReplacementVariables)) {
-          result.replacementVariables = newReplacementVariables;
-        }
-      }
-      Set<GenericDeclaration> oldInstantiatedDeclarations = instantiatedDeclarations;
-      if (oldInstantiatedDeclarations != null) {
-        Set<GenericDeclaration> newInstantiatedDeclarations =
-            new HashSet<>(oldInstantiatedDeclarations);
-        GenericDeclaration declaration = getDeclaration(parameter);
-        if (declaration != null) {
-          newInstantiatedDeclarations.add(declaration);
-        }
-        result.instantiatedDeclarations = newInstantiatedDeclarations;
-      }
-    }
-    return result;
-  }
-
-  /**
    * Returns a substitution that extends this one by mapping to itself each of the given type
    * variables that this one does not map. Returns this substitution if it maps all of them.
    *
@@ -435,7 +396,7 @@ public class Substitution {
     Set<TypeVariable> result = replacementVariables;
     if (result == null) {
       result = new HashSet<>();
-      // Whether every capture variable in a replacement has complete bounds.
+      // True if every capture variable in a replacement has complete bounds.
       boolean allConverted = true;
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         if (!isIdentityEntry(entry.getKey(), entry.getValue())) {
@@ -627,8 +588,33 @@ public class Substitution {
         && isIdentityEntry(key, type) == isIdentityEntry(variable, type)) {
       return this;
     }
+    boolean oldIsReplacement = get(variable) != null && !mapsToItself(variable);
     Substitution result = new Substitution(this);
     result.put(variable, type);
+    // Update the caches instead of recomputing them, if this substitution did not replace the
+    // type variable by a different type (or by a distinct copy of it), and the result does.
+    if (!oldIsReplacement && !isIdentityEntry(variable, type)) {
+      Set<TypeVariable> oldReplacementVariables = replacementVariables;
+      if (oldReplacementVariables != null) {
+        // The cached set has only type variables with complete bounds.  addVariables checks those
+        // of `type` as it finds them, before a set can drop a capture variable that is equal to a
+        // copy of it.
+        Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
+        if (addVariables(type, newReplacementVariables)) {
+          result.replacementVariables = newReplacementVariables;
+        }
+      }
+      Set<GenericDeclaration> oldInstantiatedDeclarations = instantiatedDeclarations;
+      if (oldInstantiatedDeclarations != null) {
+        Set<GenericDeclaration> newInstantiatedDeclarations =
+            new HashSet<>(oldInstantiatedDeclarations);
+        GenericDeclaration declaration = getDeclaration(variable);
+        if (declaration != null) {
+          newInstantiatedDeclarations.add(declaration);
+        }
+        result.instantiatedDeclarations = newInstantiatedDeclarations;
+      }
+    }
     return result;
   }
 
