@@ -101,6 +101,8 @@ public class GenericClassTypeTest {
     assertEquals(2, inner.getTypeParameters().size());
     InstantiatedType instantiated = inner.instantiate(concreteType, stringType);
     assertEquals(Arrays.asList(TypeArgument.forType(stringType)), instantiated.getTypeArguments());
+    GenericClassType selfOuter = (GenericClassType) ClassOrInterfaceType.forClass(SelfOuter.class);
+    assertEquals(selfOuter.instantiate(concreteType), instantiated.enclosingType);
     inner.instantiate(Arrays.asList(concreteType, stringType));
     assertThrows(IllegalArgumentException.class, () -> inner.instantiate(stringType, stringType));
     assertThrows(
