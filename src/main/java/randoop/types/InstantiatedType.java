@@ -173,7 +173,7 @@ public class InstantiatedType extends ParameterizedType {
   /**
    * Returns the substitution from type parameters to the type arguments of this type and of its
    * enclosing types. {@link #getSuperclass()} and {@link #getInterfaces()} apply it to the declared
-   * supertypes of the generic class of this type, and {@link #getTypeSubstitution()} returns it. It
+   * supertypes of the generic class of this type, and {@link #getTypeSubstitution()} extends it. It
    * maps the type parameters declared by the class of this type to the type arguments of this type,
    * and, for a member class, the type parameters declared by each parameterized enclosing class to
    * the type arguments of the corresponding enclosing type. For example, for {@code
@@ -316,8 +316,10 @@ public class InstantiatedType extends ParameterizedType {
    * substitution also maps each type parameter of each parameterized enclosing class to the
    * corresponding type argument of the enclosing type. For example, for {@code
    * Outer<String>.Inner<Integer>}, where {@code Inner<U>} is a member class of {@code Outer<T>},
-   * the result maps {@code T} to {@code String} and {@code U} to {@code Integer}. Returns null if
-   * any of those type arguments is a wildcard.
+   * the result maps {@code T} to {@code String} and {@code U} to {@code Integer}. For an enclosing
+   * type that is the generic form of its class, as {@code Outer<T>} is for {@code
+   * Outer<T>.Inner<Integer>}, the result maps each type parameter of that class to itself. Returns
+   * null if any of those type arguments is a wildcard.
    *
    * @return the substitution from the type parameters of the generic class and of its enclosing
    *     classes to the type arguments of this type and of its enclosing types, or null if any of
@@ -327,7 +329,18 @@ public class InstantiatedType extends ParameterizedType {
     if (hasWildcardArgument()) {
       return null;
     }
-    return getTypeArgumentSubstitution();
+    Substitution substitution = getTypeArgumentSubstitution();
+    // getTypeArgumentSubstitution has no entries for an enclosing type that is a GenericClassType,
+    // which setEnclosingType uses to represent the generic form of its class.
+    ClassOrInterfaceType enclosing = isMemberClass() ? enclosingType : null;
+    while (enclosing != null) {
+      if (enclosing instanceof GenericClassType) {
+        List<TypeVariable> parameters = ((GenericClassType) enclosing).directTypeParameters();
+        substitution = substitution.extend(parameters, new ArrayList<ReferenceType>(parameters));
+      }
+      enclosing = enclosing.isMemberClass() ? enclosing.enclosingType : null;
+    }
+    return substitution;
   }
 
   @Override

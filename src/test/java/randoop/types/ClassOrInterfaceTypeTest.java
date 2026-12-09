@@ -350,6 +350,15 @@ public class ClassOrInterfaceTypeTest {
      * @param list an {@code Outer<String>.GenericListOfT<Integer>}
      */
     static void m(Outer<String>.GenericListOfT<Integer> list) {}
+
+    /**
+     * A method whose parameter type has an owner type whose type argument is a type parameter of
+     * the method.
+     *
+     * @param inner an {@code Outer<X>.GenericInner<String>}
+     * @param <X> the type argument of the owner type
+     */
+    static <X> void ownerVariable(Outer<X>.GenericInner<String> inner) {}
   }
 
   /** Methods whose return types the tests use. */
@@ -1609,6 +1618,39 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(substituted, fromField);
     assertEquals(fromField.hashCode(), substituted.hashCode());
     assertFalse(fromField.equals(genericInnerType(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE)));
+  }
+
+  /**
+   * {@code Outer<T>.GenericInner<String>}, whose owner type is the generic form of {@code Outer},
+   * instantiates {@code Outer<X>.GenericInner<String>}, where {@code X} is a type parameter of a
+   * method, by the substitution that maps {@code X} to {@code T}. The type substitution of {@code
+   * Outer<T>.GenericInner<String>} maps {@code T} to itself.
+   */
+  @Test
+  public void genericFormOwnerInstantiatesVariableOwnerTest()
+      throws NoSuchFieldException, NoSuchMethodException {
+    InstantiatedType fromField =
+        (InstantiatedType)
+            ClassOrInterfaceType.forType(
+                Outer.class.getField("ownGenericInnerOfString").getGenericType());
+    assertTrue(fromField.enclosingType instanceof GenericClassType);
+    java.lang.reflect.Method method =
+        GenericMemberHolder.class.getDeclaredMethod("ownerVariable", Outer.GenericInner.class);
+    ClassOrInterfaceType goal = ClassOrInterfaceType.forType(method.getGenericParameterTypes()[0]);
+    TypeVariable x = TypeVariable.forType(method.getTypeParameters()[0]);
+    TypeVariable t = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
+
+    assertTrue(fromField.isInstantiationOf(goal));
+    Substitution substitution = fromField.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(t, substitution.get(x));
+    assertEquals(fromField, goal.substitute(substitution));
+
+    Substitution typeSubstitution = fromField.getTypeSubstitution();
+    assertNotNull(typeSubstitution);
+    assertEquals(t, typeSubstitution.get(t));
+    TypeVariable u = TypeVariable.forType(Outer.GenericInner.class.getTypeParameters()[0]);
+    assertEquals(JavaTypes.STRING_TYPE, typeSubstitution.get(u));
   }
 
   /**
