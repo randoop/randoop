@@ -52,7 +52,9 @@ class LazyReferenceBound extends ReferenceBound {
   public boolean isLowerBound(Type argType, Substitution substitution) {
     TypeVariable unknown = getUnknownTypeVariable(argType, substitution);
     if (unknown != null) {
-      // The unknown type variable can be argType itself, or its upper bound.
+      // The unknown type variable can be argType itself, or its upper bound.  canBeSubtypeOf
+      // checks its bounds with the mappings of the substitution, because they can mention type
+      // variables that the substitution instantiates.
       return unknown.canBeSubtypeOf((ReferenceType) argType, substitution);
     }
     return new EagerReferenceBound(getBoundType()).isLowerBound(argType, substitution);
@@ -78,7 +80,9 @@ class LazyReferenceBound extends ReferenceBound {
   public boolean isUpperBound(Type argType, Substitution substitution) {
     TypeVariable unknown = getUnknownTypeVariable(argType, substitution);
     if (unknown != null) {
-      // The unknown type variable can be argType itself, one of its supertypes, or its lower bound.
+      // The unknown type variable can be argType itself, one of its supertypes, or its lower
+      // bound.  canBeSupertypeOf checks its bounds with the mappings of the substitution, because
+      // they can mention type variables that the substitution instantiates.
       return unknown.canBeSupertypeOf((ReferenceType) argType, substitution);
     }
     return new EagerReferenceBound(getBoundType()).isUpperBound(argType, substitution);
