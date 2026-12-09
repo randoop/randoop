@@ -214,10 +214,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * @return true if this type is the rawtype of a generic class or a member class of a raw type
    */
   private boolean isRawOrMemberOfRaw() {
-    ClassOrInterfaceType memberEnclosingType = getEnclosingType();
-    return isRawtype()
-        || (memberEnclosingType instanceof NonParameterizedType
-            && ((NonParameterizedType) memberEnclosingType).isRawOrMemberOfRaw());
+    if (isRawtype()) {
+      return true;
+    }
+    return getEnclosingType() instanceof NonParameterizedType npt && npt.isRawOrMemberOfRaw();
   }
 
   /**
