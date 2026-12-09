@@ -50,6 +50,7 @@ java7.util7.Arrays.mergeSort(java.lang.Object[], java.lang.Object[], int, int, i
 java7.util7.Arrays.mergeSort(java.lang.Object[], java.lang.Object[], int, int, int, java7.util7.Comparator) exclude
 java7.util7.Arrays.sort(float[]) ignore
 java7.util7.Arrays.sort(float[], int, int) ignore
+java7.util7.Arrays.sort(int[], int, int) ignore
 java7.util7.Arrays.sort(java.lang.Object[], int, int, java7.util7.Comparator) ignore
 java7.util7.Arrays.sort(java.lang.Object[], java7.util7.Comparator) ignore
 java7.util7.Arrays.sort(java.lang.Object[], java7.util7.Comparator) include11
@@ -117,7 +118,6 @@ java7.util7.TreeMap.addAllForTreeSet(java7.util7.SortedSet, java.lang.Object) ig
 java7.util7.TreeMap.colorOf(java7.util7.TreeMap.Entry) ignore
 java7.util7.TreeMap.deleteEntry(java7.util7.TreeMap.Entry) ignore
 java7.util7.TreeMap.descendingKeyIterator() exclude
-java7.util7.TreeMap.firstKey() exclude17+
 java7.util7.TreeMap.fixAfterDeletion(java7.util7.TreeMap.Entry) exclude
 java7.util7.TreeMap.get(java.lang.Object) ignore
 java7.util7.TreeMap.getPrecedingEntry(java.lang.Object) exclude
@@ -136,6 +136,7 @@ java7.util7.TreeMap.rotateRight(java7.util7.TreeMap.Entry) ignore
 java7.util7.TreeMap.setColor(java7.util7.TreeMap.Entry, boolean) ignore
 java7.util7.TreeMap.subMap(java.lang.Object, java.lang.Object) ignore
 java7.util7.TreeMap.tailMap(java.lang.Object) exclude17+
+java7.util7.TreeMap.valEquals(java.lang.Object, java.lang.Object) ignore
 java7.util7.TreeMap.writeObject(java.io.ObjectOutputStream) exclude
 java7.util7.TreeSet.ceiling(java.lang.Object) ignore8
 java7.util7.TreeSet.contains(java.lang.Object) ignore8
