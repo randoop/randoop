@@ -130,7 +130,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * @return the list of direct interfaces for this class or interface type
    */
   private List<ClassOrInterfaceType> getGenericInterfaces() {
-    return CollectionsPlume.mapList(this::forSupertype, runtimeType.getGenericInterfaces());
+    // Compute the substitution once, rather than once per interface.
+    Substitution substitution = getEnclosingTypeSubstitution();
+    return CollectionsPlume.mapList(
+        (java.lang.reflect.Type supertype) -> forSupertype(supertype, substitution),
+        runtimeType.getGenericInterfaces());
   }
 
   /**
@@ -148,14 +152,15 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    *
    * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
    *     or {@code getGenericInterfaces()}
+   * @param substitution the result of {@link #getEnclosingTypeSubstitution()}
    * @return the Randoop type for {@code supertype}
    */
-  private ClassOrInterfaceType forSupertype(java.lang.reflect.Type supertype) {
+  private ClassOrInterfaceType forSupertype(
+      java.lang.reflect.Type supertype, Substitution substitution) {
     ClassOrInterfaceType result = forType(supertype);
     if (!isMemberClass() || enclosingType == null) {
       return result;
     }
-    Substitution substitution = getEnclosingTypeSubstitution();
     if (substitution.mapsEveryVariableToItself()) {
       return result;
     }
@@ -220,7 +225,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       return superclass == null ? null : forClass(superclass).getRawtype();
     } else {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
-      return supertype == null ? null : forSupertype(supertype);
+      return supertype == null ? null : forSupertype(supertype, getEnclosingTypeSubstitution());
     }
   }
 
