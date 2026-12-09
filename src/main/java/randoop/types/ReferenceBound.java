@@ -176,7 +176,8 @@ public abstract class ReferenceBound extends ParameterBound {
       return true;
     }
     // Apply the substitution to the bounds of each type variable in substituted that the
-    // substitution does not map, as LazyParameterBound.completeSubstitution does for an upper bound.
+    // substitution does not map, as LazyParameterBound.completeSubstitution does for an upper
+    // bound.
     // Under {T -> U, X -> ArrayList<E>} for <X, T, U extends X>, the bound T is U, whose bound is
     // ArrayList<E>, so it is a subtype of List<E>.  A type variable that the substitution maps,
     // such as U under {T -> U, U -> String}, stays as it is, because substituted is already the
