@@ -159,7 +159,7 @@ public class SubstitutionTest {
     Substitution right = new Substitution(sCopy, s);
     for (Substitution merged : Arrays.asList(left.extend(right), right.extend(left))) {
       assertTrue(merged.isFixed(t));
-      assertFalse(merged.replace(u, JavaTypes.STRING_TYPE).isFixed(t));
+      assertFalse(merged.withMapping(u, JavaTypes.STRING_TYPE).isFixed(t));
     }
   }
 
