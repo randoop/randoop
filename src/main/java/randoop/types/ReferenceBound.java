@@ -357,6 +357,7 @@ public abstract class ReferenceBound extends ParameterBound {
      * @param boundType the type that the upper bound of {@code variable} is compared with
      * @return true if the comparison was recorded, false if it was already being made
      */
+    @SuppressWarnings("ReferenceEquality") // an equal copy of a type variable can have other bounds
     boolean startFollowing(TypeVariable variable, ReferenceType boundType) {
       for (Map.Entry<TypeVariable, ReferenceType> entry : followed) {
         if (entry.getKey() == variable && entry.getValue().equals(boundType)) {
