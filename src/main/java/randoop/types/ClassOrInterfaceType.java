@@ -715,7 +715,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * Returns true if this type is a raw type or a member class of a raw type, as {@code Outer.Inner}
    * is for raw {@code Outer}. A member class of a raw type is raw (JLS section 4.8), though {@link
    * #isRawtype()} is false for it if it declares no type parameters. The supertypes of such a type
-   * are erased.
+   * are erased. A local or anonymous class is not a member class, so its supertypes are not erased
+   * even if its enclosing class is raw.
    *
    * @return true if this type or one of its enclosing types is a raw type
    */
@@ -725,7 +726,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       if (type.isRawtype()) {
         return true;
       }
-      type = type.isMemberClass() ? type.enclosingType : null;
+      type = type.getEnclosingType();
     }
     return false;
   }

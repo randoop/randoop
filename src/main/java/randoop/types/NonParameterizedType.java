@@ -253,6 +253,8 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   public @Nullable ClassOrInterfaceType getSuperclass() {
     if (this.isRawOrMemberOfRaw()) {
       Class<?> superclass = this.runtimeType.getSuperclass();
+      // forClass gives a member class its generic enclosing type, as in Outer<T>.Parent, so
+      // getRawtype() is needed to erase it to raw Outer.Parent.
       return superclass == null ? null : forClass(superclass).getRawtype();
     } else {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
