@@ -453,8 +453,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
               : this.getInterfaces();
       for (ClassOrInterfaceType interfaceType : interfaces) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
-          // A member interface of a parameterized type, such as Outer<String>.Iface, is
-          // parameterized but is not an InstantiatedType.
+          // A non-generic member interface of a parameterized type, such as Outer<String>.Iface,
+          // is parameterized but is not an InstantiatedType.
           if (interfaceType instanceof InstantiatedType) {
             InstantiatedType type = (InstantiatedType) interfaceType;
             if (type.isInstantiationOf(goalType)) {
@@ -480,7 +480,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       if (superclass.isInstantiationOf(goalType)) {
         // The superclass can be a raw type of the goal type's class, as raw `Plain.Base` is for
         // `class Sub extends Plain.Base`, where `Plain` is not generic:  its owner type makes it an
-        // instantiation of the goal type.  A raw type supplies no type arguments.
+        // instantiation of the goal type.  Likewise, a non-generic member class of a parameterized
+        // type, such as Outer<String>.Inner, is parameterized but is not an InstantiatedType.  Such
+        // a type supplies no type arguments.
         return superclass instanceof InstantiatedType ? (InstantiatedType) superclass : null;
       }
 
@@ -788,6 +790,26 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   public boolean isGenericForm() {
     return !isMemberClass() || enclosingType.isGenericForm();
+  }
+
+  /**
+   * Returns true if this type is a raw type or a member class of a raw type, as {@code Outer.Inner}
+   * is for raw {@code Outer}. A member class of a raw type is raw (JLS section 4.8), though {@link
+   * #isRawtype()} is false for it if it declares no type parameters. The supertypes of such a type
+   * are erased. A local or anonymous class is not a member class, so its supertypes are not erased
+   * even if its enclosing class is raw.
+   *
+   * @return true if this type or one of its enclosing types is a raw type
+   */
+  /*package*/ final boolean isRawOrMemberOfRaw() {
+    ClassOrInterfaceType type = this;
+    while (type != null) {
+      if (type.isRawtype()) {
+        return true;
+      }
+      type = type.getEnclosingType();
+    }
+    return false;
   }
 
   @Override
