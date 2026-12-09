@@ -319,7 +319,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     String prefix = "";
     if (this.isNestedClass()) {
       // The type parameters of the enclosing classes are not in scope in a static nested class.
-      ClassOrInterfaceType enclosing = this.isStatic() ? enclosingType.getRawtype() : enclosingType;
+      ClassOrInterfaceType enclosing = enclosingType;
+      if (this.isStatic()) {
+        enclosing = enclosing.getRawtype();
+      }
       prefix = enclosing.getUnqualifiedBinaryName() + "$";
     }
     return prefix + this.getSimpleName();
@@ -655,7 +658,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (super.isInstantiationOf(otherType)) {
       return true;
     }
-    if (this.isNestedClass() && (otherType instanceof ClassOrInterfaceType)) {
+    if (this.isMemberClass() && (otherType instanceof ClassOrInterfaceType)) {
       ClassOrInterfaceType thisEnclosingType = this.enclosingType;
       ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
       ClassOrInterfaceType otherEnclosingType = otherClassType.enclosingType;
