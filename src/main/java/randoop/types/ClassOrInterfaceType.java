@@ -721,7 +721,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * @return true if this type or one of its enclosing types is a raw type
    */
   /*package*/ final boolean isRawOrMemberOfRaw() {
-    @Nullable ClassOrInterfaceType type = this;
+    ClassOrInterfaceType type = this;
     while (type != null) {
       if (type.isRawtype()) {
         return true;
