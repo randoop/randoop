@@ -44,6 +44,12 @@ public class OrienteeringSelection extends InputSequenceSelector {
    */
   private final Map<Sequence, Double> weightMap = new HashMap<>();
 
+  /**
+   * The size of {@link #sequenceDetailsMap} immediately after {@link #componentsCleared} last ran,
+   * or after construction if it has never run.
+   */
+  private int detailsMapSizeAfterClear = 0;
+
   /** Information used by Orienteering to compute a weight for a sequence. */
   private static class SequenceDetails {
     /** The square root of the number of method calls in the sequence. */
@@ -130,6 +136,7 @@ public class OrienteeringSelection extends InputSequenceSelector {
       // Treat every seed sequence as having an execution time of 1 nanosecond.
       createSequenceDetailsWithExecutionTime(seedSequence, 1L);
     }
+    detailsMapSizeAfterClear = sequenceDetailsMap.size();
   }
 
   /**
@@ -207,6 +214,13 @@ public class OrienteeringSelection extends InputSequenceSelector {
   public void componentsCleared(Set<Sequence> retainedSequences) {
     sequenceDetailsMap.keySet().retainAll(retainedSequences);
     weightMap.keySet().retainAll(retainedSequences);
+    detailsMapSizeAfterClear = sequenceDetailsMap.size();
+  }
+
+  @Override
+  public boolean hasDataSinceClear() {
+    // Entries are removed only by componentsCleared, so a size change means an entry was added.
+    return sequenceDetailsMap.size() != detailsMapSizeAfterClear;
   }
 
   /**
@@ -217,6 +231,16 @@ public class OrienteeringSelection extends InputSequenceSelector {
    */
   @Nullable Double getWeight(Sequence sequence) {
     return weightMap.get(sequence);
+  }
+
+  /**
+   * Returns true if this has details for the given sequence. For use by tests.
+   *
+   * @param sequence a sequence
+   * @return true if this has details for the sequence
+   */
+  boolean hasDetails(Sequence sequence) {
+    return sequenceDetailsMap.containsKey(sequence);
   }
 
   /**
