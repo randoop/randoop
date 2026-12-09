@@ -350,14 +350,17 @@ public abstract class TypeVariable extends ParameterType {
    * when the other type variables are instantiated as by the given substitution. The instantiations
    * that this considers are {@code otherType} itself, as {@link #canBeInstantiatedBy(ReferenceType,
    * Substitution)} checks, and the upper bound of this variable, which is a subtype of every
-   * supertype of it. It considers the upper bound only if the upper bound does not contain this
-   * variable, as in {@code T extends Comparable<T>}, because the upper bound is then not a type
-   * that this variable can be. Likewise, it considers the upper bound only if the lower bound of
-   * this variable is a subtype of it. So the result can be false even if some other subtype of
+   * supertype of it. For an intersection upper bound, each member is considered separately, since
+   * this variable is a subtype of each member. It considers a member only if the member does not
+   * contain this variable, as in {@code T extends Comparable<T>}, because the member is then not a
+   * type that this variable can be. Likewise, it considers the upper bound only if the lower bound
+   * of this variable is a subtype of it. So the result can be false even if some other subtype of
    * {@code otherType} can instantiate this variable.
    *
    * <p>For example, for {@code U extends Integer}, the result is true for {@code Number}, because
-   * {@code U} can be {@code Integer}.
+   * {@code U} can be {@code Integer}. For a capture variable {@code A} with upper bound {@code
+   * Comparable<A> & D}, where {@code D} is a subclass of {@code C}, the result is true for {@code
+   * C}, because {@code A} is a subtype of {@code D}.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
@@ -367,10 +370,17 @@ public abstract class TypeVariable extends ParameterType {
     if (canBeInstantiatedBy(otherType, context)) {
       return true;
     }
-    ParameterBound upperBound = getUpperTypeBound();
-    return !upperBound.getTypeParameters().contains(this)
-        && upperBound.isLowerBound(otherType, context)
-        && upperBoundIsAboveLowerBound(context);
+    // A member of an intersection upper bound that mentions this variable, such as Comparable<A>
+    // in Comparable<A> & D, does not prevent another member, such as D, from establishing that
+    // this variable is a subtype of otherType.
+    for (ParameterBound member : getUpperTypeBound().getMembers()) {
+      if (!member.getTypeParameters().contains(this)
+          && member.isLowerBound(otherType, context)
+          && upperBoundIsAboveLowerBound(context)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

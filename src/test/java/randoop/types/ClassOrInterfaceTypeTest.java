@@ -1756,6 +1756,60 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * A generic class whose type parameter has a recursive bound, with a generic member class.
+   *
+   * @param <T> a type that is comparable to itself
+   */
+  @SuppressWarnings("unused")
+  static class SelfBoundedOuter<T extends Comparable<T>> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> a type
+     */
+    class GenericInner<U> {}
+
+    /** A field whose owner type is the generic form of {@code SelfBoundedOuter}. */
+    public GenericInner<String> ownGenericInnerOfString;
+
+    /**
+     * A method whose parameter type has an owner type with a type variable that has a recursive
+     * bound.
+     *
+     * @param inner an inner object
+     * @param <X> the type argument of the owner type
+     */
+    static <X extends Comparable<X>> void ownerVariable(
+        SelfBoundedOuter<X>.GenericInner<String> inner) {}
+  }
+
+  /**
+   * As in {@link #genericFormOwnerInstantiatesVariableOwnerTest}, but the type parameter of the
+   * owner type has a recursive bound: {@code SelfBoundedOuter<T>.GenericInner<String>} instantiates
+   * {@code SelfBoundedOuter<X>.GenericInner<String>}, where {@code X extends Comparable<X>}, by the
+   * substitution that maps {@code X} to {@code T}.
+   */
+  @Test
+  public void selfBoundedGenericFormOwnerInstantiatesVariableOwnerTest()
+      throws NoSuchFieldException, NoSuchMethodException {
+    ClassOrInterfaceType fromField =
+        ClassOrInterfaceType.forType(
+            SelfBoundedOuter.class.getField("ownGenericInnerOfString").getGenericType());
+    java.lang.reflect.Method method =
+        SelfBoundedOuter.class.getDeclaredMethod(
+            "ownerVariable", SelfBoundedOuter.GenericInner.class);
+    ClassOrInterfaceType goal = ClassOrInterfaceType.forType(method.getGenericParameterTypes()[0]);
+    TypeVariable x = TypeVariable.forType(method.getTypeParameters()[0]);
+    TypeVariable t = TypeVariable.forType(SelfBoundedOuter.class.getTypeParameters()[0]);
+
+    assertTrue(fromField.isInstantiationOf(goal));
+    Substitution substitution = fromField.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(t, substitution.get(x));
+    assertEquals(fromField, goal.substitute(substitution));
+  }
+
+  /**
    * {@code Outer<T>.GenericInner<String>} converted from reflection and {@code
    * GenericInner<String>} constructed without an enclosing type are the same type: the constructor
    * gives the second one the enclosing type {@code Outer<T>}. So the two are equal, behave the

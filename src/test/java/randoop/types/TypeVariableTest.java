@@ -3070,4 +3070,65 @@ public class TypeVariableTest {
     assertFalse(capture.canBeInstantiatedBy(stringBuilderTag));
     assertTrue(capture.canBeSupertypeOf(stringBuilderTag, Substitution.EMPTY));
   }
+
+  /**
+   * A generic interface whose type parameter has a recursive bound.
+   *
+   * @param <T> a type that is comparable to itself
+   */
+  interface SelfBoundedHolder<T extends Comparable<T>> {}
+
+  /** A class that is comparable to itself. */
+  abstract static class ComparableBase implements Comparable<ComparableBase> {}
+
+  /** A subclass of a class that is comparable to itself. */
+  abstract static class ComparableSub extends ComparableBase {}
+
+  /**
+   * The capture variable {@code A} of {@code SelfBoundedHolder<? extends ComparableSub>} has the
+   * upper bound {@code Comparable<A> & ComparableSub}. The member {@code Comparable<A>} mentions
+   * {@code A}, but the member {@code ComparableSub} establishes that {@code A} is a subtype of
+   * {@code ComparableBase}.
+   */
+  @Test
+  public void testCaptureVariableIsSubtypeThroughIntersectionMember() {
+    GenericClassType holder =
+        (GenericClassType) ClassOrInterfaceType.forClass(SelfBoundedHolder.class);
+    ClassOrInterfaceType sub = ClassOrInterfaceType.forClass(ComparableSub.class);
+    InstantiatedType wildcardHolder =
+        new InstantiatedType(
+            holder,
+            Collections.singletonList(
+                new WildcardArgument(new WildcardType(new EagerReferenceBound(sub), true))));
+    TypeVariable capture =
+        (TypeVariable)
+            ((ReferenceArgument) wildcardHolder.applyCaptureConversion().getTypeArguments().get(0))
+                .getReferenceType();
+    assertTrue(
+        capture.canBeSubtypeOf(
+            ClassOrInterfaceType.forClass(ComparableBase.class), Substitution.EMPTY));
+    assertTrue(capture.canBeSubtypeOf(sub, Substitution.EMPTY));
+    assertFalse(capture.canBeSubtypeOf(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+  }
+
+  /**
+   * A type variable whose upper bound is a subtype of a parameterized bound is within that bound,
+   * as {@code T extends Comparable<T>} is within {@code Comparable<T>}. An unbounded type variable
+   * is not.
+   */
+  @Test
+  public void testTypeVariableWithinParameterizedBound() {
+    TypeVariable selfBounded = typeParameter(SelfBoundedHolder.class, 0);
+    GenericClassType comparable =
+        (GenericClassType) ClassOrInterfaceType.forClass(Comparable.class);
+    InstantiatedType comparableOfSelfBounded = comparable.instantiate(selfBounded);
+    assertTrue(
+        new EagerReferenceBound(comparableOfSelfBounded)
+            .isUpperBound(selfBounded, Substitution.EMPTY));
+
+    TypeVariable unbounded = typeParameter(List.class, 0);
+    assertFalse(
+        new EagerReferenceBound(comparable.instantiate(unbounded))
+            .isUpperBound(unbounded, Substitution.EMPTY));
+  }
 }
