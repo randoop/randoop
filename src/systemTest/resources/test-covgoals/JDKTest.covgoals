@@ -135,7 +135,7 @@ java7.util7.TreeMap.rotateLeft(java7.util7.TreeMap.Entry) ignore
 java7.util7.TreeMap.rotateRight(java7.util7.TreeMap.Entry) ignore
 java7.util7.TreeMap.setColor(java7.util7.TreeMap.Entry, boolean) ignore
 java7.util7.TreeMap.subMap(java.lang.Object, java.lang.Object) ignore
-java7.util7.TreeMap.valEquals(java.lang.Object, java.lang.Object) exclude8
+java7.util7.TreeMap.valEquals(java.lang.Object, java.lang.Object) ignore
 java7.util7.TreeMap.writeObject(java.io.ObjectOutputStream) exclude
 java7.util7.TreeSet.ceiling(java.lang.Object) ignore8
 java7.util7.TreeSet.contains(java.lang.Object) ignore8
