@@ -129,9 +129,27 @@ public abstract class ReferenceBound extends ParameterBound {
    * for the lower bound of the capture variable, as for a capture of {@code ? super String}.
    * Otherwise, if the type of this bound contains type variables, it is compared as by {@link
    * #hasLowerBoundWithFixedVariables}.
+   *
+   * <p>The result depends on the type of this bound, not on whether this bound is lazy or eager. In
+   * either case, an intersection is a lower bound if one of its components is.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
+    if (lowerBound.isNullType(substitution)) {
+      return true;
+    }
+    if (lowerBound instanceof IntersectionTypeBound) {
+      // An intersection is a subtype of each of its components, so it is a lower bound if one of
+      // its components is, as `ArrayList<T> & Serializable` is of `List<T>`.  This method compares
+      // each component itself, because IntersectionTypeBound.isLowerBound(Type, Substitution) would
+      // apply the substitution twice to a lazy component.
+      for (ParameterBound component : ((IntersectionTypeBound) lowerBound).getBounds()) {
+        if (hasLowerBound(component, substitution)) {
+          return true;
+        }
+      }
+      return false;
+    }
     if (lowerBound instanceof LazyParameterBound) {
       // LazyParameterBound.isLowerBound(ParameterBound, Substitution) materializes the lazy bound
       // and compares the result with this bound, so that the substitution is applied once.
@@ -140,7 +158,7 @@ public abstract class ReferenceBound extends ParameterBound {
       // Materializing replaces a type variable by the type variable that the substitution maps it
       // to, which keeps its own bounds:  under {X -> Number, T -> U} for
       // `<X, T extends X, U extends Integer>`, the bound `T[]` is `U[]` for `U extends Integer`.
-      // A bound that cannot be converted, such as a wildcard, is not a lower bound.
+      // A bound that has no equivalent reference bound, such as a wildcard, is not a lower bound.
       return lowerBound.isLowerBound(this, substitution);
     }
     if (!boundType.isGeneric() || boundType instanceof CaptureTypeVariable) {
