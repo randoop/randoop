@@ -186,18 +186,31 @@ public abstract class TypeVariable extends ParameterType {
 
     if (otherType.isVariable()) {
       TypeVariable otherVariable = (TypeVariable) otherType;
-      Substitution substitution = otherVariable.getSubstitution(this);
-      // Compare this variable, not its bound, so that an unknown in otherVariable's bound can be
-      // this variable.
-      return otherVariable
-              .getUpperTypeBound()
-              .isUpperBound(new EagerReferenceBound(this), substitution)
-          && otherVariable
-              .getLowerTypeBound()
-              .isLowerBound(getResolvedLowerTypeBound(), substitution);
+      return otherVariable.boundsAllowVariable(this, otherVariable.getSubstitution(this));
     }
 
     return false;
+  }
+
+  /**
+   * Returns true if the bounds of this type variable allow the given type variable to instantiate
+   * it. This is the check that {@link #isInstantiationOf(ReferenceType)} makes for a type variable
+   * that might instantiate another; {@link
+   * ReferenceType#getInstantiatingSubstitutionforTypeVariable} makes it too, so that it returns a
+   * substitution whenever that check succeeds.
+   *
+   * <p>The given type variable is compared as itself, not by its bound, so that an unknown in the
+   * bound of this type variable can be the given type variable. For example, for {@code T extends
+   * Comparable<T>} and {@code <S extends Comparable<S>, U extends S>}, {@code T} can instantiate
+   * {@code U} by choosing {@code T} for {@code S}.
+   *
+   * @param variable a type variable that might instantiate this one
+   * @param substitution the substitution of {@code variable} for this type variable
+   * @return true if the bounds of this type variable allow {@code variable} to instantiate it
+   */
+  /*package*/ boolean boundsAllowVariable(TypeVariable variable, Substitution substitution) {
+    return getUpperTypeBound().isUpperBound(new EagerReferenceBound(variable), substitution)
+        && getLowerTypeBound().isLowerBound(variable.getResolvedLowerTypeBound(), substitution);
   }
 
   @Override
@@ -223,7 +236,8 @@ public abstract class TypeVariable extends ParameterType {
   ParameterBound getResolvedUpperTypeBound() {
     ParameterBound result = resolvedUpperBound;
     if (result == null) {
-      result = getUpperTypeBound().substitute(getIdentitySubstitution());
+      ParameterBound upperBound = getUpperTypeBound();
+      result = upperBound.substitute(getIdentitySubstitution(upperBound));
       resolvedUpperBound = result;
     }
     return result;
@@ -239,25 +253,34 @@ public abstract class TypeVariable extends ParameterType {
   ParameterBound getResolvedLowerTypeBound() {
     ParameterBound result = resolvedLowerBound;
     if (result == null) {
-      result = getLowerTypeBound().substitute(getIdentitySubstitution());
+      ParameterBound lowerBound = getLowerTypeBound();
+      result = lowerBound.substitute(getIdentitySubstitution(lowerBound));
       resolvedLowerBound = result;
     }
     return result;
   }
 
   /**
-   * Returns a substitution of each type variable in the bounds of this variable, and of this
-   * variable, for itself. Applying it to a bound resolves the bound's lazy parts.
+   * Returns a substitution of each type variable in the given bound of this variable, and of this
+   * variable, for itself. Applying it to the bound resolves the bound's lazy parts.
    *
-   * @return a substitution that replaces this variable and each type variable in its bounds with
+   * <p>The substitution is built from the given bound alone, not from both bounds of this variable.
+   * The other bound can contain a copy of a type variable with other bounds, such as a copy of
+   * {@code Y} with bound {@code String} in the lower bound of a capture variable whose upper bound
+   * mentions the original {@code Y}. A copy is equal to the original, so a substitution built from
+   * both bounds would map {@code Y} to whichever came first, and could give the resolved bound a
+   * type variable with bounds that the bound does not have.
+   *
+   * @param bound the lower or upper bound of this variable
+   * @return a substitution that replaces this variable and each type variable in {@code bound} with
    *     itself
    */
-  private Substitution getIdentitySubstitution() {
-    // A copy of a type variable equals the original, so it is not a separate entry.
+  private Substitution getIdentitySubstitution(ParameterBound bound) {
+    // A copy of a type variable equals the original, so it is not a separate entry.  This variable
+    // comes first, for a self-reference such as T in `T extends Comparable<T>`.
     Set<TypeVariable> variables = new LinkedHashSet<>();
     variables.add(this);
-    variables.addAll(getLowerTypeBound().getTypeParameters());
-    variables.addAll(getUpperTypeBound().getTypeParameters());
+    variables.addAll(bound.getTypeParameters());
     List<TypeVariable> parameters = new ArrayList<>(variables);
     return new Substitution(parameters, new ArrayList<ReferenceType>(parameters));
   }

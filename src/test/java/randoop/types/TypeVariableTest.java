@@ -1196,6 +1196,20 @@ public class TypeVariableTest {
   }
 
   /**
+   * For {@link ListOfMapBound}, under {@code {X -> X, Y -> Z}}, {@code X} occurs in the bound of
+   * {@code Y}, which occurs in the lazy bound of the replacement {@code Z}. So {@code X} stands for
+   * itself, not for an unknown.
+   */
+  @Test
+  public void testIsUnknownFollowsBoundsOfVariablesInLazyBound() {
+    TypeVariable x = typeParameter(ListOfMapBound.class, 0);
+    TypeVariable y = typeParameter(ListOfMapBound.class, 1);
+    TypeVariable z = typeParameter(ListOfMapBound.class, 2);
+    assertTrue(z.getUpperTypeBound() instanceof LazyParameterBound);
+    assertFalse(new Substitution(Arrays.asList(x, y), x, z).isUnknown(x));
+  }
+
+  /**
    * Copies of a capture variable are not identical if their bounds contain copies of a type
    * variable with different bounds.
    */
@@ -1925,10 +1939,30 @@ public class TypeVariableTest {
     assertFalse(u.isInstantiationOf(typeParameter(SelfComparableBound.class)));
   }
 
+  /**
+   * As in {@link #testSiblingIsThisVariable()}, {@code T extends Comparable<T>} instantiates {@code
+   * U extends S}, for {@code S extends Comparable<S>}. So {@code List<T>} instantiates {@code
+   * List<U>}, by the substitution that maps {@code U} to {@code T}.
+   */
+  @Test
+  public void testInstantiatingSubstitutionForSiblingBoundedVariable() {
+    TypeVariable t = typeParameter(SelfComparableBound.class);
+    TypeVariable u = typeParameter(SelfComparableSiblingBound.class, 1);
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType listOfT = listType.instantiate(t);
+    InstantiatedType listOfU = listType.instantiate(u);
+    Substitution substitution = listOfT.getInstantiatingSubstitution(listOfU);
+    assertNotNull(substitution);
+    assertEquals(t, substitution.get(u));
+    assertTrue(listOfT.isInstantiationOf(listOfU));
+  }
+
   @Test
   public void testInstantiationOfCopyWithResolvedBound() {
     TypeVariable t = typeParameter(SelfComparableBound.class);
-    TypeVariable copy = (TypeVariable) t.substitute(new Substitution(t, t));
+    TypeVariable copy = copyWithResolvedBound(t);
+    assertNotSame(t, copy);
+    assertTrue(copy.getUpperTypeBound() instanceof ReferenceBound);
     assertTrue(copy.isInstantiationOf(t));
     assertTrue(t.isInstantiationOf(copy));
     assertFalse(typeParameter(ComparableStringBound.class).isInstantiationOf(copy));
@@ -4648,7 +4682,7 @@ public class TypeVariableTest {
   }
 
   /**
-   * A generic interface for {@link #testCaptureVariableIsSupertypeOnlyThroughLowerBound()}.
+   * A generic interface for {@link #testWildcardUpperBoundIsSupertypeOfNonGenericClass()}.
    *
    * @param <X> a type parameter
    */

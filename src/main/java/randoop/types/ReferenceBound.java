@@ -1,6 +1,9 @@
 package randoop.types;
 
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /** Represents a bound on a type variable where the bound is a {@link ReferenceType}. */
@@ -167,14 +170,26 @@ public abstract class ReferenceBound extends ParameterBound {
       return false;
     }
     // Apply the substitution to the bounds of each type variable in lowerType that the substitution
-    // does not map, as LazyParameterBound.completeSubstitution does for an upper bound.  Under
-    // {T -> U, X -> ArrayList<E>} for <X, T, U extends X>, the bound T is U, whose bound is
-    // ArrayList<E>, so it is a subtype of List<E>.  A type variable that the substitution maps,
-    // such as U under {T -> U, U -> String}, stays as it is, because lowerType is already the
-    // result of applying the substitution.
+    // does not map and that a replacement put there, as LazyParameterBound.completeSubstitution
+    // does for an upper bound.  Under {T -> U, X -> ArrayList<E>} for <X, T, U extends X>, the
+    // bound T is U, whose bound is ArrayList<E>, so it is a subtype of List<E>.  A type variable
+    // that the substitution maps, such as U under {T -> U, U -> String}, stays as it is, because
+    // lowerType is already the result of applying the substitution.  So does a type variable that
+    // occurs in lowerBound itself, whose bounds the substitution has already been applied to:
+    // under {X -> Y, Y -> String} for <X, Y, U extends List<X>>, the bound U is a copy of U whose
+    // bound is List<Y>, and applying the substitution again would make it List<String>.
+    List<TypeVariable> lowerBoundVariables = lowerBound.getTypeParameters();
+    Set<TypeVariable> replacementVariables = new HashSet<>();
+    for (TypeVariable variable : lowerBoundVariables) {
+      ReferenceType replacement = variable.getSubstitutedType(substitution);
+      if (replacement != null) {
+        replacementVariables.addAll(replacement.getTypeParameters());
+      }
+    }
+    replacementVariables.removeAll(lowerBoundVariables);
     Substitution boundSubstitution = Substitution.EMPTY;
     for (TypeVariable variable : lowerType.getTypeParameters()) {
-      if (substitution.get(variable) == null) {
+      if (substitution.get(variable) == null && replacementVariables.contains(variable)) {
         boundSubstitution =
             boundSubstitution.withMapping(variable, variable.substitute(substitution));
       }
