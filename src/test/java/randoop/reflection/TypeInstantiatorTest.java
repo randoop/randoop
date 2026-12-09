@@ -2,6 +2,7 @@ package randoop.reflection;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -220,6 +221,10 @@ public class TypeInstantiatorTest {
   @SuppressWarnings("UnusedVariable") // the field is read reflectively
   private static Outer<?>.A wildcardA;
 
+  /** A field of type {@code Outer<Integer>.A}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static Outer<Integer>.A integerA;
+
   /**
    * Tests instantiating a method whose parameter type is a member class of the declaring type.
    * {@code Outer<T>.take(A)} is instantiated as {@code Outer<String>.take(Outer<String>.A)}.
@@ -305,11 +310,18 @@ public class TypeInstantiatorTest {
   /**
    * Tests instantiating a generic method whose return type, {@code Outer<String>.A}, is assignable
    * to the goal type {@code Outer<?>.A}, though no substitution makes it equal to the goal type.
+   * The method's return type is not assignable to {@code Outer<Integer>.A}, so no instantiation of
+   * the method has that goal type.
    */
   @Test
   public void testMemberClassOutputTypeAssignableToWildcardGoal()
       throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
     ClassOrInterfaceType wildcardAType = fieldType("wildcardA");
+    ClassOrInterfaceType stringAType = fieldType("stringA");
+    ClassOrInterfaceType integerAType = fieldType("integerA");
+    // The conversions keep the enclosing types, which distinguish the types.
+    assertNotEquals(wildcardAType, stringAType);
+    assertNotEquals(integerAType, stringAType);
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
@@ -319,7 +331,93 @@ public class TypeInstantiatorTest {
     for (int i = 0; i < ATTEMPTS; i++) {
       TypedClassOperation operation = instantiator.instantiate(makeStringA, wildcardAType);
       assertNotNull("no instantiation of " + makeStringA, operation);
-      assertEquals(fieldType("stringA"), operation.getOutputType());
+      assertEquals(stringAType, operation.getOutputType());
+      assertNull(instantiator.instantiate(makeStringA, integerAType));
+    }
+  }
+
+  /**
+   * A generic method whose return type is a parameterized type of the class of its parameter type.
+   *
+   * @param <T> the element type
+   * @param list a list
+   * @return {@code list}
+   */
+  public static <T> List<T> copyOf(List<T> list) {
+    return list;
+  }
+
+  /** A field of type {@code List<? extends Number>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static List<? extends Number> numberWildcardList;
+
+  /** A field of type {@code List<? extends CharSequence>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static List<? extends CharSequence> charSequenceWildcardList;
+
+  /**
+   * Tests instantiating a generic method for a goal type with a wildcard. No substitution makes the
+   * return type {@code List<T>} of {@code <T> List<T> copyOf(List<T>)} equal to {@code List<?
+   * extends Number>}, and {@code List<T>} is not assignable to it, but the instantiation {@code
+   * List<Integer> copyOf(List<Integer>)} is. No instantiation of the method is assignable to {@code
+   * List<? extends CharSequence>}, because the only list in the input types is {@code
+   * List<Integer>}.
+   */
+  @Test
+  public void testOutputTypeInstantiationAssignableToWildcardGoal()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    ClassOrInterfaceType numberWildcardListType = fieldType("numberWildcardList");
+    ClassOrInterfaceType charSequenceWildcardListType = fieldType("charSequenceWildcardList");
+    InstantiatedType integerListType =
+        GenericClassType.forClass(List.class).instantiate(INTEGER_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(integerListType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation copyOf =
+        TypedOperation.forMethod(TypeInstantiatorTest.class.getMethod("copyOf", List.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(copyOf, numberWildcardListType);
+      assertNotNull("no instantiation of " + copyOf, operation);
+      assertEquals(integerListType, operation.getOutputType());
+      assertNull(instantiator.instantiate(copyOf, charSequenceWildcardListType));
+    }
+  }
+
+  /**
+   * Tests instantiating a generic method for a goal type with a wildcard when several input types
+   * could instantiate the method. For {@code <T> List<T> copyOf(List<T>)} and the input types
+   * {@code List<Integer>} and {@code List<String>}, each instantiation for the goal type {@code
+   * List<? extends Number>} chooses {@code Integer} for {@code T}, never {@code String}, and each
+   * instantiation for the goal type {@code List<? extends CharSequence>} chooses {@code String}.
+   */
+  @Test
+  public void testWildcardGoalChoosesAssignableInstantiation()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    ClassOrInterfaceType numberWildcardListType = fieldType("numberWildcardList");
+    ClassOrInterfaceType charSequenceWildcardListType = fieldType("charSequenceWildcardList");
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType integerListType = listType.instantiate(INTEGER_TYPE);
+    InstantiatedType stringListType = listType.instantiate(JavaTypes.STRING_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(integerListType, inputTypes);
+    addTypes(stringListType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation copyOf =
+        TypedOperation.forMethod(TypeInstantiatorTest.class.getMethod("copyOf", List.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation numberOperation =
+          instantiator.instantiate(copyOf, numberWildcardListType);
+      assertNotNull(
+          "no instantiation of " + copyOf + " for " + numberWildcardListType, numberOperation);
+      assertEquals(integerListType, numberOperation.getOutputType());
+      TypedClassOperation charSequenceOperation =
+          instantiator.instantiate(copyOf, charSequenceWildcardListType);
+      assertNotNull(
+          "no instantiation of " + copyOf + " for " + charSequenceWildcardListType,
+          charSequenceOperation);
+      assertEquals(stringListType, charSequenceOperation.getOutputType());
     }
   }
 
@@ -349,6 +447,37 @@ public class TypeInstantiatorTest {
       assertEquals(superStringComparatorType, operation.getInputTypes().get(0));
     }
     assertTrue("no instantiation of " + constructor, instantiated > 0);
+  }
+
+  /**
+   * A method whose parameter type has a wildcard and no type variable.
+   *
+   * @param comparator a comparator
+   */
+  public static void useSuperStringComparator(Comparator<? super String> comparator) {}
+
+  /**
+   * Tests that an input type with a wildcard matches a parameter type with the same wildcard, in a
+   * method with no type parameters. After capture conversion, the parameter type of {@code
+   * useSuperStringComparator(Comparator<? super String>)} is {@code Comparator<CaptureN>}.
+   */
+  @Test
+  public void testWildcardInputTypeMatchesNonGenericWildcardParameterType()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    ClassOrInterfaceType superStringComparatorType = fieldType("superStringComparator");
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(superStringComparatorType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation method =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getMethod("useSuperStringComparator", Comparator.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(method);
+      assertNotNull("no instantiation of " + method, operation);
+      assertEquals(superStringComparatorType, operation.getInputTypes().get(0));
+    }
   }
 
   /**
@@ -450,6 +579,39 @@ public class TypeInstantiatorTest {
     TypeInstantiator instantiatorWithoutKey = new TypeInstantiator(inputTypesWithoutKey);
     for (int i = 0; i < ATTEMPTS; i++) {
       TypedClassOperation operation = instantiatorWithoutKey.instantiate(kOnlyInBound);
+      assertNotNull("no instantiation of " + kOnlyInBound, operation);
+      assertEquals(nodeType, typeArgument(operation.getInputTypes().get(0), 0));
+    }
+  }
+
+  /** A private key class, which a generated test might not be able to name. */
+  private static class PrivateKey {}
+
+  /** A map whose keys are of a private class and whose values are of the map's own type. */
+  private static class PrivateKeyNode extends HashMap<PrivateKey, PrivateKeyNode> {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261201;
+  }
+
+  /**
+   * Tests that a non-public type argument of a supertype is a candidate for a type variable whose
+   * type a generated test does not name. In {@code <K, V extends Map<K, V>> void
+   * kOnlyInBound(List<V> list)}, {@code K} does not occur in the output type, so {@code
+   * PrivateKey}, a type argument of {@code HashMap<PrivateKey, PrivateKeyNode>}, is a candidate for
+   * it.
+   */
+  @Test
+  public void testBoundMentionsUninstantiatedVariablePrivateKey()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType nodeType = ClassOrInterfaceType.forClass(PrivateKeyNode.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(GenericClassType.forClass(List.class).instantiate(nodeType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation kOnlyInBound =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("kOnlyInBound", List.class));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(kOnlyInBound);
       assertNotNull("no instantiation of " + kOnlyInBound, operation);
       assertEquals(nodeType, typeArgument(operation.getInputTypes().get(0), 0));
     }
@@ -1244,6 +1406,61 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /** A class that is comparable to arrays of strings. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class ArrayRanked implements Comparable<String[]> {
+    @Override
+    public int compareTo(String[] other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose return type mentions only a type variable whose bound mentions another type
+   * variable as the component type of an array type, which occurs nowhere else.
+   *
+   * @param <T> the result element type
+   * @param <U> the component type of the arrays that the elements are comparable to
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <T extends Comparable<U[]>, U> List<T> arrayComparableList() {
+    return Collections.emptyList();
+  }
+
+  /**
+   * Tests that instantiating an operation for a goal type derives the type of a type variable that
+   * occurs only in bounds, as the component type of an array type. For the goal type {@code
+   * List<ArrayRanked>}, {@code <T extends Comparable<U[]>, U> List<T> arrayComparableList()} is
+   * instantiated with {@code String} for {@code U}, because {@code ArrayRanked} is a {@code
+   * Comparable<String[]>}. For the goal type {@code List<Ranked>}, there is no instantiation,
+   * because {@code String} is not an array type.
+   */
+  @Test
+  public void testGoalTypeImpliesArrayComponentOnlyInBounds()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation arrayComparableList =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("arrayComparableList"));
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType listOfArrayRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(ArrayRanked.class));
+    InstantiatedType listOfRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(Ranked.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation =
+          instantiator.instantiate(arrayComparableList, listOfArrayRanked);
+      assertNotNull(operation);
+      assertEquals(listOfArrayRanked, operation.getOutputType());
+      assertNull(instantiator.instantiate(arrayComparableList, listOfRanked));
+    }
+  }
+
   /** A serializable class that is comparable to strings. */
   @SuppressWarnings({
     "ComparableType", // comparable to another type, to test bounds
@@ -1404,6 +1621,12 @@ public class TypeInstantiatorTest {
    * SerializableWildcardListRanked} include {@code List<? extends String>} but not {@code String},
    * the bound of a wildcard; only matching the member {@code Comparable<List<? extends U>>} of the
    * bound of {@code T} with the supertype {@code Comparable<List<? extends String>>} yields it.
+   *
+   * <p>For the goal type {@code List<SerializableListRanked>}, there is no instantiation: {@code
+   * SerializableListRanked} implements {@code Comparable<List<String>>}, and although {@code
+   * List<String>} is a subtype of {@code List<? extends String>}, type arguments are invariant, so
+   * {@code Comparable<List<String>>} is not {@code Comparable<List<? extends U>>} for any {@code
+   * U}.
    */
   @Test
   public void testGoalTypeInfersWildcardBoundThroughIntersectionBound()
@@ -1412,14 +1635,17 @@ public class TypeInstantiatorTest {
     TypedClassOperation operation =
         TypedOperation.forMethod(
             TypeInstantiatorTest.class.getDeclaredMethod("serializableWildcardListComparableList"));
+    GenericClassType listType = GenericClassType.forClass(List.class);
     InstantiatedType goalType =
-        GenericClassType.forClass(List.class)
-            .instantiate(ClassOrInterfaceType.forClass(SerializableWildcardListRanked.class));
+        listType.instantiate(ClassOrInterfaceType.forClass(SerializableWildcardListRanked.class));
+    InstantiatedType listOfSerializableListRanked =
+        listType.instantiate(ClassOrInterfaceType.forClass(SerializableListRanked.class));
 
     for (int i = 0; i < ATTEMPTS; i++) {
       TypedClassOperation instance = instantiator.instantiate(operation, goalType);
       assertNotNull(instance);
       assertEquals(goalType, instance.getOutputType());
+      assertNull(instantiator.instantiate(operation, listOfSerializableListRanked));
     }
   }
 

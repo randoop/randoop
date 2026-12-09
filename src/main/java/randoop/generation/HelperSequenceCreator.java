@@ -81,8 +81,9 @@ final class HelperSequenceCreator {
     if (componentType.isArray()) {
       candidates = createArraySequence(components, componentType);
     } else {
-      // Not `isParameterized()`:  a non-generic member class of a parameterized type, such as
-      // `Outer<String>.Inner`, is parameterized but is not an InstantiatedType.
+      // Not `isParameterized()`:  a member class with no type parameters of its own, such as
+      // `Outer<String>.Inner`, is parameterized but is not an InstantiatedType; use it as the
+      // component type unchanged.
       if (componentType instanceof InstantiatedType) {
         // XXX build elementType default construction sequence here, if cannot build one then stop
         InstantiatedType creationType =

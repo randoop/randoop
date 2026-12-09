@@ -17,10 +17,7 @@ import org.plumelib.util.CollectionsPlume;
  */
 public abstract class ParameterizedType extends ClassOrInterfaceType {
 
-  /**
-   * A cache of all ParameterizedTypes that have been created. Accessed only while holding the lock
-   * on {@code ParameterizedType.class}; see {@link #forClass}.
-   */
+  /** A cache of all ParameterizedTypes that have been created. */
   private static final Map<Class<?>, GenericClassType> cache = new HashMap<>();
 
   /** Creates a ParameterizedType. */
@@ -34,10 +31,7 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
    * @param typeClass the class type
    * @return a generic class type for the given type
    */
-  // This method is synchronized so that concurrent calls do not corrupt the cache, and so that an
-  // uninitialized generic class type in the cache is visible only to the thread that is
-  // initializing it.  The lock is reentrant, so recursive calls from that thread find it.
-  public static synchronized GenericClassType forClass(Class<?> typeClass) {
+  public static GenericClassType forClass(Class<?> typeClass) {
     if (typeClass.getTypeParameters().length == 0) {
       throw new IllegalArgumentException(
           "class must be a generic type, have " + typeClass.getName());
@@ -84,29 +78,29 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     // When building parameterized type, first create generic class from the
     // rawtype, and then instantiate with the arguments collected from the
     // java.lang.reflect.ParameterizedType interface.
+    // forClass sets the enclosing type of the generic class.
     GenericClassType genericClass = forClass((Class<?>) rawType);
     InstantiatedType result = new InstantiatedType(genericClass, typeArguments);
-    // For a member class, record the enclosing type, as GenericClassType.substitute does.
-    // Otherwise, a reflected member type would not equal the same type constructed by
-    // substitution.  For a member class such as Outer<String>.Middle<Integer>, keep the owner type
-    // as written.
+    // For a member class, such as Outer<String>.Middle<Integer> or Outer<X>.Inner<Integer>, the
+    // owner type can supply type arguments, such as String or X.  Keep the owner type as written,
+    // as substitute() does for a member class.  Otherwise, a reflected member type would not equal
+    // the same type constructed by substitution.
     java.lang.reflect.ParameterizedType ownerType = ClassOrInterfaceType.getPreservedOwnerType(t);
+    Type owner = t.getOwnerType();
     if (ownerType != null) {
       result.enclosingType = ClassOrInterfaceType.forType(ownerType);
-    } else if (t.getOwnerType() instanceof java.lang.reflect.ParameterizedType
+    } else if (owner != null
         && !java.lang.reflect.Modifier.isStatic(((Class<?>) rawType).getModifiers())) {
       // For a member class whose owner type is the type that the declaration of the enclosing
       // class denotes, such as Outer<E>.Inner<Integer> within Outer, use that declaration, as
       // ClassOrInterfaceType.forType does.  Its type parameters, such as E, are those of the type.
+      // The owner type of a member class of a non-generic class, such as Plain.Inner<String>, is
+      // a Class; use its declaration too, as GenericClassType.substitute does.
       Class<?> enclosingClass =
-          (Class<?>) ((java.lang.reflect.ParameterizedType) t.getOwnerType()).getRawType();
+          owner instanceof java.lang.reflect.ParameterizedType
+              ? (Class<?>) ((java.lang.reflect.ParameterizedType) owner).getRawType()
+              : (Class<?>) owner;
       result.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
-    } else if (t.getOwnerType() instanceof Class<?>
-        && !java.lang.reflect.Modifier.isStatic(((Class<?>) rawType).getModifiers())) {
-      // The owner type supplies no type arguments, as for NonGenericOuter.Base<String> or
-      // Plain.Inner<String>.  Set the enclosing type as GenericClassType#substitute does for a
-      // member class, so that the two representations of the type are equal.
-      result.enclosingType = ClassOrInterfaceType.forClass((Class<?>) t.getOwnerType());
     }
     return result;
   }
@@ -135,6 +129,16 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
         + "<"
         + getTypeArguments().stream()
             .map(TypeArgument::getBinaryName)
+            .collect(Collectors.joining(","))
+        + ">";
+  }
+
+  @Override
+  /*package*/ String getOrderingName() {
+    return super.getOrderingName()
+        + "<"
+        + getTypeArguments().stream()
+            .map(TypeArgument::getOrderingName)
             .collect(Collectors.joining(","))
         + ">";
   }

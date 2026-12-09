@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.junit.Test;
 
@@ -31,6 +32,28 @@ public class MemberClassOfParameterizedTypeTest {
 
     /** A non-generic member class of a generic class, whose superclass is a member class. */
     class InnerSub extends Inner {}
+
+    /**
+     * A non-generic member class of a generic class, whose superclass is a member class of a
+     * parameterized type.
+     */
+    class StringInnerSub extends Outer<String>.Inner {
+      /**
+       * Creates a StringInnerSub.
+       *
+       * @param outer an enclosing instance for the superclass
+       */
+      StringInnerSub(Outer<String> outer) {
+        outer.super();
+      }
+    }
+
+    /**
+     * A generic member class of a generic class.
+     *
+     * @param <V> the type parameter
+     */
+    class GenericInner<V> {}
 
     /**
      * A generic member class of a generic class.
@@ -71,6 +94,22 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
+   * A class whose type parameter's bound is a generic member class whose owner type and type
+   * argument contain the type parameter.
+   *
+   * @param <T> the type parameter
+   */
+  static class GenericMemberBound<T extends Outer<T>.GenericInner<T>> {}
+
+  /**
+   * A class whose type parameter's bound is a generic member class whose owner type, but not its
+   * type argument, contains the type parameter.
+   *
+   * @param <T> the type parameter
+   */
+  static class OwnerOnlyBound<T extends Outer<T>.GenericInner<String>> {}
+
+  /**
    * A generic subclass of a member class of a parameterized type.
    *
    * @param <U> the type parameter
@@ -108,6 +147,13 @@ public class MemberClassOfParameterizedTypeTest {
    * @param <K> the type parameter
    */
   static class CharSequenceHolder<K extends CharSequence> {}
+
+  /**
+   * A class whose type parameter is unbounded.
+   *
+   * @param <K> the type parameter
+   */
+  static class UnboundedHolder<K> {}
 
   /** A non-generic subclass of a member class of a parameterized type. */
   static class NonGenericSub extends Outer<String>.Inner {
@@ -151,6 +197,12 @@ public class MemberClassOfParameterizedTypeTest {
 
     abstract List<Integer> integerList();
 
+    abstract Outer<?>.Inner unboundedWildcardInnerType();
+
+    abstract Outer<? extends Number>.Inner numberInnerType();
+
+    abstract Outer<String>.GenericInner<String> stringGenericInnerType();
+
     abstract List<? extends Outer<String>.Inner> innerUpperWildcardList();
 
     abstract List<? super Outer<String>.Inner> innerLowerWildcardList();
@@ -160,6 +212,20 @@ public class MemberClassOfParameterizedTypeTest {
     abstract java.util.function.Supplier<?> wildcardSupplier();
 
     abstract Comparable<?> wildcardComparable();
+
+    abstract Outer<? super Integer>.Inner superIntegerInnerType();
+  }
+
+  /**
+   * A class with a method whose return type is a member class of a parameterized type that mentions
+   * a type parameter of the class.
+   *
+   * @param <U> a type parameter
+   * @param <S> a sibling of {@code U}
+   */
+  @SuppressWarnings("unused")
+  abstract static class SiblingHolder<U, S> {
+    abstract Outer<U>.Inner siblingInner();
   }
 
   /**
@@ -281,6 +347,52 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   @Test
+  public void testSubtypeOfMemberClassWithWildcardOwner() throws NoSuchMethodException {
+    ReferenceType sub = returnType("subType");
+    // Sub<Integer> extends Outer<String>.Inner, and Outer<String> is a subtype of Outer<?>.
+    assertTrue(sub.isSubtypeOfOrEqualTo(returnType("unboundedWildcardInnerType")));
+    assertTrue(sub.isSubtypeOfOrEqualTo(returnType("innerType")));
+    assertFalse(sub.isSubtypeOfOrEqualTo(returnType("integerInnerType")));
+    assertFalse(sub.isSubtypeOfOrEqualTo(returnType("numberInnerType")));
+
+    ReferenceType integerInner = returnType("integerInnerType");
+    assertTrue(integerInner.isSubtypeOfOrEqualTo(returnType("numberInnerType")));
+    assertTrue(integerInner.isSubtypeOfOrEqualTo(returnType("unboundedWildcardInnerType")));
+    assertFalse(integerInner.isSubtypeOfOrEqualTo(returnType("innerType")));
+    assertFalse(returnType("innerType").isSubtypeOfOrEqualTo(returnType("numberInnerType")));
+  }
+
+  @Test
+  public void testEagerBoundOfMemberClassWithWildcardOwner() throws NoSuchMethodException {
+    Substitution empty = Substitution.EMPTY;
+    EagerReferenceBound numberInnerBound = new EagerReferenceBound(returnType("numberInnerType"));
+    assertTrue(numberInnerBound.isUpperBound(returnType("integerInnerType"), empty));
+    assertFalse(numberInnerBound.isUpperBound(returnType("innerType"), empty));
+    assertFalse(numberInnerBound.isUpperBound(returnType("subType"), empty));
+  }
+
+  @Test
+  public void testLazyBoundOfGenericMemberClassKeepsOwner() throws NoSuchMethodException {
+    TypeVariable t = GenericClassType.forClass(GenericMemberBound.class).getTypeParameters().get(0);
+    ParameterBound bound = t.getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    ParameterBound substituted = bound.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
+    assertEquals(
+        returnType("stringGenericInnerType"), ((ReferenceBound) substituted).getBoundType());
+  }
+
+  @Test
+  public void testBoundWithTypeVariableOnlyInOwnerIsLazy() throws NoSuchMethodException {
+    TypeVariable t = GenericClassType.forClass(OwnerOnlyBound.class).getTypeParameters().get(0);
+    ParameterBound bound = t.getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    assertEquals(Collections.singletonList(t), bound.getTypeParameters());
+    ParameterBound substituted = bound.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
+    assertEquals(
+        returnType("stringGenericInnerType"), ((ReferenceBound) substituted).getBoundType());
+  }
+
+  @Test
   public void testSubstitutedMemberClassOfParameterizedType() throws NoSuchMethodException {
     ClassOrInterfaceType inner = memberOfOuterOfString(Outer.Inner.class);
     assertTrue(inner.isParameterized());
@@ -318,6 +430,29 @@ public class MemberClassOfParameterizedTypeTest {
     Substitution empty = Substitution.EMPTY;
     assertTrue(new EagerReferenceBound(wildcardInner).isUpperBound(inner, empty));
     assertTrue(new EagerReferenceBound(inner).isLowerBound(wildcardInner, empty));
+  }
+
+  /**
+   * A type variable in the owner type of a bound stands for an unknown if the substitution makes it
+   * one. For sibling type parameters {@code U} and {@code S} and the substitution {@code [U := U, S
+   * := String]}, {@code Outer<U>.Inner} is a lower bound of {@code Outer<? super Integer>.Inner},
+   * by choosing {@code Integer} for {@code U}. With no substitution, {@code U} stands for itself,
+   * and {@code Outer<U>.Inner} is not a lower bound of {@code Outer<? super Integer>.Inner}.
+   */
+  @Test
+  public void testUnknownInOwnerOfLowerBound() throws NoSuchMethodException {
+    ReferenceType siblingInner =
+        (ReferenceType)
+            Type.forType(
+                SiblingHolder.class.getDeclaredMethod("siblingInner").getGenericReturnType());
+    ReferenceType superIntegerInner = returnType("superIntegerInnerType");
+    TypeVariable u = TypeVariable.forType(SiblingHolder.class.getTypeParameters()[0]);
+    TypeVariable s = TypeVariable.forType(SiblingHolder.class.getTypeParameters()[1]);
+    Substitution siblingSubstitution =
+        new Substitution(Arrays.asList(u, s), Arrays.asList(u, JavaTypes.STRING_TYPE));
+    EagerReferenceBound bound = new EagerReferenceBound(siblingInner);
+    assertTrue(bound.isLowerBound(superIntegerInner, siblingSubstitution));
+    assertFalse(bound.isLowerBound(superIntegerInner, Substitution.EMPTY));
   }
 
   /**
@@ -423,16 +558,40 @@ public class MemberClassOfParameterizedTypeTest {
   /**
    * The generic form {@code Sub<U>} is within the bound {@code Outer<K>.Inner}, where {@code K
    * extends CharSequence}, because the superclass that {@code Sub} declares, {@code
-   * Outer<String>.Inner}, instantiates it.
+   * Outer<String>.Inner}, instantiates it. So is {@code Sub<Integer>}. But raw {@code Sub}, whose
+   * superclass is erased, is not.
    */
   @Test
-  public void testGenericFormWithinBoundOfMemberClass() {
+  public void testGenericFormWithinBoundOfMemberClass() throws NoSuchMethodException {
     ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
     TypeVariable k = TypeVariable.forType(CharSequenceHolder.class.getTypeParameters()[0]);
     ClassOrInterfaceType boundedOwnerInner =
         genericInner.substitute(new Substitution(genericInner.getTypeParameters(), k));
     ParameterBound bound = new EagerReferenceBound(boundedOwnerInner);
     assertTrue(bound.isUpperBound(ClassOrInterfaceType.forClass(Sub.class), Substitution.EMPTY));
+    assertTrue(bound.isUpperBound(returnType("subType"), Substitution.EMPTY));
+    ReferenceType rawSub = NonParameterizedType.forClass(Sub.class);
+    assertTrue(rawSub.isRawtype());
+    assertFalse(bound.isUpperBound(rawSub, Substitution.EMPTY));
+  }
+
+  /**
+   * Raw {@code Outer.StringInnerSub}, a member class of a raw type, is not within the bound {@code
+   * Outer<K>.Inner}, where {@code K} is unbounded, because its superclass is raw {@code
+   * Outer.Inner}, the erasure of the declared superclass {@code Outer<String>.Inner}. Raw {@code
+   * Outer.StringInnerSub} is assignable to {@code Outer<K>.Inner} only by unchecked conversion.
+   */
+  @Test
+  public void testRawMemberClassNotWithinBoundOfMemberClass() {
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable k = TypeVariable.forType(UnboundedHolder.class.getTypeParameters()[0]);
+    ClassOrInterfaceType outerOfKInner =
+        genericInner.substitute(new Substitution(genericInner.getTypeParameters(), k));
+    ParameterBound bound = new EagerReferenceBound(outerOfKInner);
+    ClassOrInterfaceType rawStringInnerSub =
+        ClassOrInterfaceType.forClass(Outer.StringInnerSub.class).getRawtype();
+    assertFalse(rawStringInnerSub.isRawtype());
+    assertFalse(bound.isUpperBound(rawStringInnerSub, Substitution.EMPTY));
   }
 
   /**

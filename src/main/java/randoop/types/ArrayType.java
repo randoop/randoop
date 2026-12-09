@@ -165,6 +165,11 @@ public final class ArrayType extends ReferenceType {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    return componentType.getOrderingName() + "[]";
+  }
+
+  @Override
   public String getSimpleName() {
     return componentType.getSimpleName() + "[]";
   }
@@ -216,6 +221,47 @@ public final class ArrayType extends ReferenceType {
   @Override
   public boolean isGeneric(boolean ignoreWildcards) {
     return componentType.isGeneric(ignoreWildcards);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>This array type also instantiates an array type whose component type its own component type
+   * instantiates, as {@code String[]} instantiates {@code U[]} if {@code String} is within the
+   * bounds of {@code U}.
+   */
+  @Override
+  public boolean isInstantiationOf(ReferenceType otherType) {
+    if (super.isInstantiationOf(otherType)) {
+      return true;
+    }
+    if (!(otherType instanceof ArrayType)) {
+      return false;
+    }
+    Type otherComponentType = ((ArrayType) otherType).componentType;
+    return componentType.isReferenceType()
+        && otherComponentType.isReferenceType()
+        && ((ReferenceType) componentType).isInstantiationOf((ReferenceType) otherComponentType);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>For a goal type that is an array type, returns the substitution that unifies the component
+   * types, as {@code [U := String]} for this type {@code String[]} and the goal type {@code U[]}.
+   */
+  @Override
+  public @Nullable Substitution getInstantiatingSubstitution(ReferenceType goalType) {
+    Substitution substitution = super.getInstantiatingSubstitution(goalType);
+    if (substitution != null || !(goalType instanceof ArrayType)) {
+      return substitution;
+    }
+    Type goalComponentType = ((ArrayType) goalType).componentType;
+    if (!(componentType.isReferenceType() && goalComponentType.isReferenceType())) {
+      return null;
+    }
+    return ((ReferenceType) componentType)
+        .getInstantiatingSubstitution((ReferenceType) goalComponentType);
   }
 
   /**

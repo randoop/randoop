@@ -11,11 +11,14 @@ import randoop.NotExecuted;
 import randoop.condition.RandoopSpecificationError;
 import randoop.contract.ObjectContract;
 import randoop.main.ExceptionBehaviorClassifier;
+import randoop.main.RandoopBug;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.ReferenceValue;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
+import randoop.types.JavaTypes;
+import randoop.types.ReferenceArgument;
 import randoop.types.ReferenceType;
 import randoop.types.Substitution;
 import randoop.types.Type;
@@ -185,6 +188,12 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
    * have generic input types, so this method checks for consistent substitutions across value
    * types.
    *
+   * <p>For the input type {@code Comparable<T>}, each value must also be an instance of the type
+   * that T is bound to, because each contract with such inputs passes them to compareTo. This
+   * method does not require that if the binding of T has a capture variable: then the contract code
+   * casts the receiver to the raw type {@code Comparable}, so whether compareTo accepts the value
+   * depends on the run-time class of the value.
+   *
    * @param inputTypes the expected types for contract input
    * @param valueTuple the values to match against input types
    * @return true if the types of the values are assignable to the expected types, false otherwise
@@ -199,7 +208,7 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
     while (i < inputTypes.size()) {
       Type inputType = inputTypes.get(i);
       ReferenceType valueType = valueTuple.get(i).getType();
-      if (inputType.isGeneric()) { // check substitutions
+      if (inputType instanceof GenericClassType) { // check substitutions
         if (valueType instanceof ClassOrInterfaceType) {
           ClassOrInterfaceType classType = (ClassOrInterfaceType) valueType;
           InstantiatedType superType =
@@ -207,29 +216,72 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
           if (superType == null) {
             return false;
           }
-          if (superType.hasWildcardArgument()) {
-            // A type argument of the supertype, or of an enclosing type, is a wildcard.  As when
-            // passing such a value to a generic method, apply capture conversion so that the type
-            // parameters are bound to capture variables.
-            superType = superType.applyCaptureConversion();
-          }
+          // If a type argument of the supertype, or of an enclosing type, is a wildcard, then as
+          // when passing such a value to a generic method, apply capture conversion so that the
+          // type parameters are bound to capture variables.  Otherwise, applyCaptureConversion
+          // returns its receiver.
+          superType = superType.applyCaptureConversion();
           Substitution subst = superType.getTypeSubstitution();
-          // The substitution is null only if a type argument of superType, or of an enclosing
-          // type, is a wildcard.  That is unreachable:  capture conversion replaces every wildcard
-          // type argument.
-          if (subst == null || !substitution.isConsistentWith(subst)) {
+          if (subst == null) {
+            // Capture conversion replaces every wildcard type argument of superType and of its
+            // enclosing types, so getTypeSubstitution() does not return null.
+            throw new RandoopBug("No type substitution for captured type " + superType);
+          }
+          if (!substitution.isConsistentWith(subst)) {
+            return false;
+          }
+          if (inputType.equals(JavaTypes.COMPARABLE_TYPE)
+              && !isComparableTo(superType, valueType)) {
             return false;
           }
           substitution = substitution.extend(subst);
         } else { // have generic input type, and non-class value
           return false;
         }
+      } else if (inputType.isGeneric()) {
+        // The input type is generic but is not a generic class.  An example is Outer<T>.Inner, a
+        // non-generic member class of a generic class, which is the receiver type of a
+        // CheckRepContract for a method of Inner.  A value of type Outer<String>.Inner matches it,
+        // binding T to String.  As in the GenericClassType case, a value of a raw type does not
+        // match, nor does a value whose type has a wildcard, such as Outer<?>.Inner.  Randoop
+        // represents the raw type Outer.Inner as the generic type Outer<T>.Inner, which this test
+        // rejects.  A wildcard is not a type variable, so a value of type Outer<?>.Inner or
+        // Outer<List<?>>.Inner passes this test.  For the former, getInstantiatingSubstitution
+        // returns null because a type argument of Outer is a wildcard.  The latter matches,
+        // binding T to List<?>.
+        if (valueType.isGeneric()) {
+          return false;
+        }
+        Substitution subst = valueType.getInstantiatingSubstitution((ReferenceType) inputType);
+        if (subst == null || !substitution.isConsistentWith(subst)) {
+          return false;
+        }
+        substitution = substitution.extend(subst);
       } else if (!inputType.isAssignableFrom(valueType)) {
         return false;
       }
       i++;
     }
     return true;
+  }
+
+  /**
+   * Returns true if contract code can pass a value of type {@code valueType} to the compareTo
+   * method of a value whose type has the supertype {@code comparableType}: that is, if {@code
+   * valueType} is assignable to the type argument of {@code comparableType}, or if that type
+   * argument has a capture variable. For a type argument that has a capture variable, the contract
+   * code casts the receiver to the raw type {@code Comparable}.
+   *
+   * @param comparableType a parameterization of {@code Comparable} that has no wildcard type
+   *     argument
+   * @param valueType a type of a value that contract code passes to compareTo
+   * @return true if contract code can pass a value of type {@code valueType} to the compareTo
+   *     method of a value whose type has the supertype {@code comparableType}
+   */
+  private static boolean isComparableTo(InstantiatedType comparableType, ReferenceType valueType) {
+    ReferenceType comparedType =
+        ((ReferenceArgument) comparableType.getTypeArguments().get(0)).getReferenceType();
+    return comparedType.hasCaptureVariable() || comparedType.isAssignableFrom(valueType);
   }
 
   /**

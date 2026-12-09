@@ -72,6 +72,11 @@ public final class ReferenceArgument extends TypeArgument {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    return referenceType.getOrderingName();
+  }
+
+  @Override
   public String toString() {
     return referenceType.toString();
   }
@@ -118,9 +123,8 @@ public final class ReferenceArgument extends TypeArgument {
 
   @Override
   public boolean hasCaptureVariable() {
-    return referenceType instanceof CaptureTypeVariable
-        || (referenceType.isParameterized()
-            && ((ClassOrInterfaceType) referenceType).hasCaptureVariable());
+    // The reference type can be an array type, as in `ArrayList<CAP[]>`.
+    return referenceType.hasCaptureVariable();
   }
 
   /**

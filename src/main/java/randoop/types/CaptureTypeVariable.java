@@ -5,7 +5,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /**
@@ -22,11 +21,10 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 class CaptureTypeVariable extends TypeVariable {
 
   /**
-   * The ID counter for capture conversion variables. It is atomic so that concurrent capture
-   * conversions give distinct IDs to distinct capture variables, which {@link #equals(Object)}
-   * relies on.
+   * The ID counter for capture conversion variables. It does not give distinct variables the same
+   * ID, which would make them equal according to {@link #equals(Object)}.
    */
-  private static final AtomicInteger count = new AtomicInteger();
+  private static int count = 0;
 
   /** The integer ID of this capture variable. */
   private final int varID;
@@ -41,22 +39,18 @@ class CaptureTypeVariable extends TypeVariable {
   private boolean converted;
 
   /**
-   * The ids of the capture variables whose {@link #substitute(Substitution)} is executing on the
-   * current thread. A capture variable can occur in its own bound, as {@code Capture0} does in
-   * {@code Capture0 extends Comparable<? super Capture0>}. When the substitution reaches such an
-   * occurrence, it does not apply the substitution to the variable's bounds again.
+   * The ids of the capture variables whose {@link #substitute(Substitution)} is executing. A
+   * capture variable can occur in its own bound, as {@code Capture0} does in {@code Capture0
+   * extends Comparable<? super Capture0>}. When the substitution reaches such an occurrence, it
+   * does not apply the substitution to the variable's bounds again.
    */
-  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
-  private static final ThreadLocal<Set<Integer>> substituteIsExecuting =
-      ThreadLocal.withInitial(HashSet::new);
+  private static final Set<Integer> substituteIsExecuting = new HashSet<>();
 
   /**
-   * The ids of the capture variables whose {@link #getTypeParameters()} is executing on the current
-   * thread. See {@link #substituteIsExecuting}.
+   * The ids of the capture variables whose {@link #getTypeParameters()} is executing. See {@link
+   * #substituteIsExecuting}.
    */
-  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
-  private static final ThreadLocal<Set<Integer>> getTypeParametersIsExecuting =
-      ThreadLocal.withInitial(HashSet::new);
+  private static final Set<Integer> getTypeParametersIsExecuting = new HashSet<>();
 
   /**
    * Creates a {@link CaptureTypeVariable} for the given wildcard. Created object is not complete
@@ -68,7 +62,7 @@ class CaptureTypeVariable extends TypeVariable {
   @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
   CaptureTypeVariable(WildcardArgument wildcard) {
     super();
-    this.varID = count.getAndIncrement();
+    this.varID = count++;
     this.wildcard = wildcard;
     this.converted = false;
 
@@ -213,8 +207,7 @@ class CaptureTypeVariable extends TypeVariable {
 
   @Override
   public List<TypeVariable> getTypeParameters() {
-    Set<Integer> getTypeParametersIsExecutingSet = getTypeParametersIsExecuting.get();
-    if (!getTypeParametersIsExecutingSet.add(varID)) {
+    if (!getTypeParametersIsExecuting.add(varID)) {
       // This variable occurs in its own bound, whose type parameters the enclosing call for this
       // variable is already computing.  Computing them again would not terminate.  The enclosing
       // call adds this variable to the result.
@@ -223,7 +216,7 @@ class CaptureTypeVariable extends TypeVariable {
     try {
       return super.getTypeParameters();
     } finally {
-      getTypeParametersIsExecutingSet.remove(varID);
+      getTypeParametersIsExecuting.remove(varID);
     }
   }
 
@@ -235,8 +228,7 @@ class CaptureTypeVariable extends TypeVariable {
     if (type != null && (!type.isVariable() || type.equals(this))) {
       return type;
     }
-    Set<Integer> substituteIsExecutingSet = substituteIsExecuting.get();
-    if (!substituteIsExecutingSet.add(varID)) {
+    if (!substituteIsExecuting.add(varID)) {
       // This variable occurs in its own bound, which the substitution is already being applied to.
       // Applying the substitution to the bound again would not terminate.  If the enclosing call
       // creates a copy with new bounds, this occurrence in the copy's bound is this variable, not
@@ -246,7 +238,7 @@ class CaptureTypeVariable extends TypeVariable {
     try {
       return substituteIntoBounds(type, substitution);
     } finally {
-      substituteIsExecutingSet.remove(varID);
+      substituteIsExecuting.remove(varID);
     }
   }
 

@@ -198,8 +198,6 @@ public class InstantiatedTypeTest {
 
   @Test
   public void captureConversionOfWildcardOwnerTest() throws NoSuchFieldException {
-    // Sets the enclosing type of the cached generic class.
-    ClassOrInterfaceType.forClass(Outer.Inner.class);
     ClassOrInterfaceType reflected =
         ClassOrInterfaceType.forType(
             InstantiatedTypeTest.class.getDeclaredField("reflectedWildcardOwner").getGenericType());
@@ -445,6 +443,34 @@ public class InstantiatedTypeTest {
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(goalType.getTypeParameters().get(0)));
   }
 
+  /**
+   * Tests that getInstantiatingSubstitution takes time polynomial, not exponential, in the depth of
+   * nesting of the type arguments, and that it still rejects a nested type argument of another
+   * class.
+   */
+  @Test(timeout = 60000)
+  public void getInstantiatingSubstitutionDeeplyNestedTest() {
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    GenericClassType arrayListType = GenericClassType.forClass(ArrayList.class);
+    TypeVariable e = listType.getTypeParameters().get(0);
+    ReferenceType concrete = JavaTypes.STRING_TYPE;
+    ReferenceType generic = e;
+    for (int i = 0; i < 30; i++) {
+      concrete = listType.instantiate(concrete);
+      generic = listType.instantiate(generic);
+    }
+    Substitution substitution = concrete.getInstantiatingSubstitution(generic);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(e));
+
+    // List<ArrayList<String>> does not instantiate List<List<E>>, though ArrayList<String> is a
+    // subtype of List<String>.
+    InstantiatedType listOfArrayList =
+        listType.instantiate(arrayListType.instantiate(JavaTypes.STRING_TYPE));
+    InstantiatedType listOfListOfE = listType.instantiate(listType.instantiate(e));
+    assertNull(listOfArrayList.getInstantiatingSubstitution(listOfListOfE));
+  }
+
   /** A field whose type is a member class, with a wildcard, of {@code Outer<String>}. */
   @SuppressWarnings("UnusedVariable")
   private Outer<String>.Inner<?> stringOuterWildcardInner;
@@ -502,8 +528,8 @@ public class InstantiatedTypeTest {
     InstantiatedType instantiatedGenericOuterInner =
         inner.instantiate(inner.getTypeParameters().get(0), integerType);
     InstantiatedType integerOuterInner = inner.instantiate(integerType, integerType);
-    ClassOrInterfaceType numberOuterInner = fieldType("numberOuterInner");
-    ClassOrInterfaceType wildcardOuterWildcardInner = fieldType("wildcardOuterWildcardInner");
+    ClassOrInterfaceType numberOuterInner = ownFieldType("numberOuterInner");
+    ClassOrInterfaceType wildcardOuterWildcardInner = ownFieldType("wildcardOuterWildcardInner");
 
     assertFalse(genericOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));
     assertFalse(instantiatedGenericOuterInner.isSubtypeOfOrEqualTo(numberOuterInner));

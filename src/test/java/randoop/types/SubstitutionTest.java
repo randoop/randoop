@@ -49,6 +49,7 @@ public class SubstitutionTest {
     assertFalse(once.isUnknown(u));
     assertTrue(once.isUnknown(r));
     // The classification survives copying.
+    @SuppressWarnings("deprecation") // Tests the copy constructor.
     Substitution copy = new Substitution(once);
     assertFalse(copy.isUnknown(t));
     assertFalse(copy.isUnknown(u));
@@ -158,7 +159,7 @@ public class SubstitutionTest {
     Substitution right = new Substitution(sCopy, s);
     for (Substitution merged : Arrays.asList(left.extend(right), right.extend(left))) {
       assertTrue(merged.isFixed(t));
-      assertFalse(merged.replace(u, JavaTypes.STRING_TYPE).isFixed(t));
+      assertFalse(merged.withMapping(u, JavaTypes.STRING_TYPE).isFixed(t));
     }
   }
 

@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
 
@@ -24,10 +25,9 @@ public class GenericClassType extends ParameterizedType {
    * The type parameters that the generic class declares, not including those of an enclosing class.
    * Null until first needed: computing them computes their bounds, which may refer to this class,
    * as in {@code Builder<T extends Builder<?>>}. Computing them in the constructor would recurse
-   * infinitely for such a class. Use {@link #directTypeParameters()} instead of reading this field.
+   * infinitely for such a class.
    */
-  // Volatile so that a thread that reads a non-null value also sees the contents of the list.
-  private volatile @Nullable List<TypeVariable> directTypeParameters = null;
+  private @MonotonicNonNull List<TypeVariable> directTypeParameters;
 
   /**
    * Creates a {@link GenericClassType} for the given raw type.
@@ -47,12 +47,11 @@ public class GenericClassType extends ParameterizedType {
    * @return the type parameters that this generic class declares
    */
   /*package*/ List<TypeVariable> directTypeParameters() {
-    List<TypeVariable> result = directTypeParameters;
-    if (result == null) {
-      result = CollectionsPlume.mapList(TypeVariable::forType, rawType.getTypeParameters());
-      directTypeParameters = result;
+    if (directTypeParameters == null) {
+      directTypeParameters =
+          CollectionsPlume.mapList(TypeVariable::forType, rawType.getTypeParameters());
     }
-    return result;
+    return directTypeParameters;
   }
 
   /**
@@ -501,13 +500,14 @@ public class GenericClassType extends ParameterizedType {
 
   /**
    * Returns true if one of the given type variables occurs in the given type, as for {@link
-   * #mentionsAny(TypeArgument, Set)}.
+   * #mentionsAny(TypeArgument, Set)}: a type variable that occurs only in the bounds of a type
+   * variable in {@code type} does not occur in {@code type}.
    *
    * @param type a reference type
    * @param variables type variables
    * @return true if one of {@code variables} occurs in {@code type}
    */
-  private static boolean mentionsAny(ReferenceType type, Set<TypeVariable> variables) {
+  public static boolean mentionsAny(ReferenceType type, Set<TypeVariable> variables) {
     if (type instanceof TypeVariable) {
       return variables.contains(type);
     } else if (type instanceof ArrayType) {
@@ -539,18 +539,6 @@ public class GenericClassType extends ParameterizedType {
   @Override
   public List<TypeArgument> getTypeArguments() {
     return CollectionsPlume.mapList(TypeArgument::forType, directTypeParameters());
-  }
-
-  /**
-   * Returns the type parameters that this generic class declares. Unlike {@link
-   * #getTypeParameters()}, the result omits the type parameters of enclosing classes. For example,
-   * for {@code Outer<T>.Inner<U>}, the result is {@code [U]}. The result corresponds to the type
-   * arguments of an instantiation of this class.
-   *
-   * @return the type parameters that this generic class declares
-   */
-  /*package*/ List<TypeVariable> getDeclaredTypeParameters() {
-    return directTypeParameters();
   }
 
   /**
