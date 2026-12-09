@@ -594,7 +594,7 @@ class LazyParameterBound extends ParameterBound {
   @Override
   public boolean isLowerBound(Type argType, Substitution substitution) {
     ParameterBound b = substituteWithUnknowns(substitution);
-    return b != null && b.isLowerBound(argType, substitution);
+    return b != null && b.isLowerBound(argType, substitutionAfterMaterializing(b, substitution));
   }
 
   @Override
@@ -620,7 +620,31 @@ class LazyParameterBound extends ParameterBound {
   @Override
   public boolean isUpperBound(Type argType, Substitution substitution) {
     ParameterBound b = substituteWithUnknowns(substitution);
-    return b != null && b.isUpperBound(argType, substitution);
+    return b != null && b.isUpperBound(argType, substitutionAfterMaterializing(b, substitution));
+  }
+
+  /**
+   * Returns the substitution with which to compare {@code materialized}, the result of {@link
+   * #substituteWithUnknowns(Substitution)}, with a type. The substitution has already been applied
+   * to {@code materialized}, so the result does not map the type variables that occur in it, other
+   * than in the bounds of a type variable: under {@code {T -> U, U -> String}}, the bound {@code
+   * T[]} is {@code U[]}, and applying the substitution again would make it {@code String[]}. The
+   * result still maps the other type variables, which the bounds of the type variables in {@code
+   * materialized} can mention, as in {@link #isLowerBound(ParameterBound, Substitution)}.
+   *
+   * @param materialized this bound, with {@code substitution} applied
+   * @param substitution the substitution that was applied
+   * @return {@code substitution}, without the mappings of the type variables that occur in {@code
+   *     materialized}
+   */
+  private static Substitution substitutionAfterMaterializing(
+      ParameterBound materialized, Substitution substitution) {
+    if (!(materialized instanceof ReferenceBound)) {
+      return substitution;
+    }
+    ReferenceType materializedType = ((ReferenceBound) materialized).getBoundType();
+    return substitution.withoutMappings(
+        ReferenceBound.occurringMappedVariables(materializedType, substitution));
   }
 
   /**

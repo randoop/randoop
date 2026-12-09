@@ -116,7 +116,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
 
   @Override
   public List<ClassOrInterfaceType> getInterfaces() {
-    if (this.isRawtype()) {
+    if (this.isRawOrMemberOfRaw()) {
       return this.getRawTypeInterfaces();
     }
     return getGenericInterfaces();
@@ -178,6 +178,25 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   }
 
   /**
+   * Returns true if this type is a raw type (JLS section 4.8), whose supertypes are the erasures of
+   * the declared supertypes. That is, this type is the rawtype of a generic class, or it is a
+   * member class of a raw type, such as raw {@code Outer.Inner} for {@code class Outer<T> { class
+   * Inner extends ArrayList<T> {} }}. {@link #isRawtype()} is false for raw {@code Outer.Inner},
+   * because {@code Inner} has no type parameters of its own. A local or anonymous class is not a
+   * member class, so its supertypes are not erased even if its enclosing class is raw.
+   *
+   * @return true if this type is the rawtype of a generic class or a member class of a raw type
+   */
+  private boolean isRawOrMemberOfRaw() {
+    if (isRawtype()) {
+      return true;
+    }
+    ClassOrInterfaceType enclosing = getEnclosingType();
+    return enclosing instanceof NonParameterizedType
+        && ((NonParameterizedType) enclosing).isRawOrMemberOfRaw();
+  }
+
+  /**
    * Returns the list of rawtypes for the direct interfaces for this type.
    *
    * @return the list of rawtypes for the direct interfaces of this type
@@ -194,9 +213,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
 
   @Override
   public @Nullable ClassOrInterfaceType getSuperclass() {
-    if (this.isRawtype()) {
+    if (this.isRawOrMemberOfRaw()) {
       Class<?> superclass = this.runtimeType.getSuperclass();
-      return superclass == null ? null : forClass(superclass);
+      // forClass gives a member class its generic enclosing type, as in Outer<T>.Parent, so
+      // getRawtype() is needed to erase it to raw Outer.Parent.
+      return superclass == null ? null : forClass(superclass).getRawtype();
     } else {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
       return supertype == null ? null : forSupertype(supertype);
