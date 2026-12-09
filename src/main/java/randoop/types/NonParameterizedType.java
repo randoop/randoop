@@ -217,7 +217,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (isRawtype()) {
       return true;
     }
-    return getEnclosingType() instanceof NonParameterizedType npt && npt.isRawOrMemberOfRaw();
+    ClassOrInterfaceType enclosing = getEnclosingType();
+    return enclosing instanceof NonParameterizedType
+        && ((NonParameterizedType) enclosing).isRawOrMemberOfRaw();
   }
 
   /**
