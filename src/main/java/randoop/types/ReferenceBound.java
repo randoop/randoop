@@ -126,11 +126,28 @@ public abstract class ReferenceBound extends ParameterBound {
    * capture variable, then {@code lowerBound} is compared with it as with a type, which accounts
    * for the lower bound of the capture variable, as for a capture of {@code ? super String}. The
    * comparison includes enclosing types, so {@code Outer<Integer>.Inner<T>} is not a lower bound of
-   * {@code Outer<Number>.Inner<T>}. An intersection {@code lowerBound} is a lower bound if any of
-   * its members is.
+   * {@code Outer<Number>.Inner<T>}.
+   *
+   * <p>The result depends on the type of this bound, not on whether this bound is lazy or eager. In
+   * either case, an intersection is a lower bound if one of its components is.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
+    if (lowerBound.isNullType(substitution)) {
+      return true;
+    }
+    if (lowerBound instanceof IntersectionTypeBound) {
+      // An intersection is a subtype of each of its components, so it is a lower bound if one of
+      // its components is, as `ArrayList<T> & Serializable` is of `List<T>`.  This method compares
+      // each component itself, because IntersectionTypeBound.isLowerBound(Type, Substitution) would
+      // apply the substitution twice to a lazy component.
+      for (ParameterBound component : ((IntersectionTypeBound) lowerBound).getBounds()) {
+        if (hasLowerBound(component, substitution)) {
+          return true;
+        }
+      }
+      return false;
+    }
     if (lowerBound instanceof LazyParameterBound) {
       // LazyParameterBound.isLowerBound(ParameterBound, Substitution) materializes the lazy bound
       // and compares the result with this bound, so that the substitution is applied once.
@@ -139,24 +156,12 @@ public abstract class ReferenceBound extends ParameterBound {
       // Materializing replaces a type variable by the type variable that the substitution maps it
       // to, which keeps its own bounds:  under {X -> Number, T -> U} for
       // `<X, T extends X, U extends Integer>`, the bound `T[]` is `U[]` for `U extends Integer`.
-      // A bound that cannot be converted, such as a wildcard, is not a lower bound.
+      // A bound that has no equivalent reference bound, such as a wildcard, is not a lower bound.
       return lowerBound.isLowerBound(this, substitution);
     }
     if (!boundType.isGeneric() || boundType instanceof CaptureTypeVariable) {
       // The substitution applies to lowerBound but not to this bound.
       return lowerBound.isLowerBound(boundType, substitution);
-    }
-    if (lowerBound.isNullType(substitution)) {
-      return true;
-    }
-    if (lowerBound instanceof IntersectionTypeBound) {
-      // An intersection is a subtype of a type if any of its members is.
-      for (ParameterBound member : ((IntersectionTypeBound) lowerBound).getBounds()) {
-        if (hasLowerBound(member, substitution)) {
-          return true;
-        }
-      }
-      return false;
     }
     ReferenceType lowerType = asReferenceType(lowerBound.substitute(substitution));
     if (lowerType == null) {
