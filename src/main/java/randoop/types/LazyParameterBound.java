@@ -602,7 +602,7 @@ class LazyParameterBound extends ParameterBound {
     ParameterBound b = substituteWithUnknowns(substitution);
     // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without
     // applying the substitution to it again.
-    return b != null && b.isLowerBound(argType, comparisonSubstitution(substitution, b));
+    return b != null && b.isLowerBound(argType, substitutionAfterMaterializing(b, substitution));
   }
 
   @Override
@@ -649,7 +649,29 @@ class LazyParameterBound extends ParameterBound {
     // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without
     // applying the substitution to it again.  For the bound T[] and the substitution
     // [T := U, U := String], the instantiated bound is U[], not String[].
-    return b != null && b.isUpperBound(argType, comparisonSubstitution(substitution, b));
+    return b != null && b.isUpperBound(argType, substitutionAfterMaterializing(b, substitution));
+  }
+
+  /**
+   * Returns the substitution with which to compare {@code materialized}, the result of {@link
+   * #substituteWithUnknowns(Substitution)}, with a type. It is the completed substitution (see
+   * {@link #completeSubstitution(Substitution)}), so that each type variable of this bound that
+   * {@code substitution} does not map stands for an unknown type. The substitution has already been
+   * applied to {@code materialized}, so the result maps to itself each type variable that occurs in
+   * it, other than in the bounds of a type variable: under {@code {T -> U, U -> String}}, the bound
+   * {@code T[]} is {@code U[]}, and applying the substitution again would make it {@code String[]}.
+   * The result still maps the other type variables, which the bounds of the type variables in
+   * {@code materialized} can mention, as in {@link #isLowerBound(ParameterBound, Substitution)}.
+   * Each type variable is an unknown for the result if and only if it is one for the completed
+   * substitution; see {@link Substitution#withIdentityFor(java.util.Collection)}.
+   *
+   * @param materialized this bound, with {@code substitution} applied
+   * @param substitution the substitution that was applied
+   * @return the substitution with which to compare {@code materialized}
+   */
+  private Substitution substitutionAfterMaterializing(
+      ParameterBound materialized, Substitution substitution) {
+    return completeSubstitution(substitution).withIdentityFor(variablesOutsideBounds(materialized));
   }
 
   /**
