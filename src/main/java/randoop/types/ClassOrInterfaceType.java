@@ -524,8 +524,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
               : this.getInterfaces();
       for (ClassOrInterfaceType interfaceType : interfaces) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
-          // A member interface that declares no type parameters, of a parameterized type, is
-          // parameterized but is not an InstantiatedType.
+          // A non-generic member interface of a parameterized type, such as Outer<String>.Iface,
+          // is parameterized but is not an InstantiatedType.
           if (interfaceType instanceof InstantiatedType) {
             InstantiatedType type = (InstantiatedType) interfaceType;
             if (type.isInstantiationOf(goalType)) {
@@ -553,6 +553,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // InstantiatedType and does not instantiate the goal type.  Neither do its supertypes,
         // which are erased.  The same holds for raw `Plain.Base` for `class Sub extends
         // Plain.Base`, where `Plain` is not generic:  a raw type supplies no type arguments.
+        // Likewise, a non-generic member class of a parameterized type, such as
+        // Outer<String>.Inner, is parameterized but is not an InstantiatedType.  Such a type
+        // supplies no type arguments.
         return superclass instanceof InstantiatedType && superclass.isInstantiationOf(goalType)
             ? (InstantiatedType) superclass
             : null;
@@ -626,6 +629,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // This type is the goal type's class itself, in generic form or as a rawtype.
         matchingType = this;
       }
+      // Otherwise, if matchingType is null, no supertype instantiates the goal type, as for a class
+      // that extends the raw type of the goal type's class, so no substitution binds the goal
+      // type's type parameters.
     } else if (goalType instanceof NonParameterizedType) {
       // The goal type is a member class of a generic class, such as Outer<E>.Inner; a
       // NonParameterizedType is generic only if it is such a type.  A member class is not an
@@ -700,7 +706,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // type variables binds none, so it must match exactly, as isInstantiationOf requires.  For
         // example, Outer<Integer>.Inner2<Long> does not instantiate Outer<String>.Inner2<U>, nor
         // Outer<? extends Number>.Inner2<U>, even though Outer<Integer> is a subtype of
-        // Outer<? extends Number>.
+        // Outer<? extends Number>.  The enclosing types of the enclosing types are compared too:
+        // Outer<String>.Middle<Integer> is not Outer<Number>.Middle<Integer>.
         return null;
       }
     }
@@ -709,7 +716,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // The type substitution of the matching type maps the type parameters of the goal type,
       // including those of its enclosing classes.  The enclosing type of the matching type can
       // differ from that of this type, as for Outer<String>.Sub that extends Outer<Integer>.Inner,
-      // so the enclosing type of this type does not contribute to the substitution.
+      // so the enclosing type of this type does not contribute to the substitution.  The
+      // substitution above is from the enclosing type of the matching type, so it is consistent
+      // with the matching type's substitution.
       Substitution typeArgumentSubstitution =
           ((InstantiatedType) matchingType).getTypeSubstitution();
       if (typeArgumentSubstitution == null
@@ -1003,6 +1012,26 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   public boolean isGenericForm() {
     return !isMemberClass() || enclosingType.isGenericForm();
+  }
+
+  /**
+   * Returns true if this type is a raw type or a member class of a raw type, as {@code Outer.Inner}
+   * is for raw {@code Outer}. A member class of a raw type is raw (JLS section 4.8), though {@link
+   * #isRawtype()} is false for it if it declares no type parameters. The supertypes of such a type
+   * are erased. A local or anonymous class is not a member class, so its supertypes are not erased
+   * even if its enclosing class is raw.
+   *
+   * @return true if this type or one of its enclosing types is a raw type
+   */
+  /*package*/ final boolean isRawOrMemberOfRaw() {
+    ClassOrInterfaceType type = this;
+    while (type != null) {
+      if (type.isRawtype()) {
+        return true;
+      }
+      type = type.getEnclosingType();
+    }
+    return false;
   }
 
   @Override

@@ -67,6 +67,56 @@ public class ReferenceBoundTest {
   }
 
   /**
+   * A generic interface, used to make a lower bound whose check depends on itself.
+   *
+   * @param <T> the type parameter
+   */
+  interface SuperCycle<T> {}
+
+  /**
+   * A class that is a subtype of {@code SuperCycle<? super SuperCycleImpl>} only if that same
+   * subtype relationship holds, because its supertype is {@code SuperCycle<SuperCycle<? super
+   * SuperCycleImpl>>}.
+   */
+  static class SuperCycleImpl implements SuperCycle<SuperCycle<? super SuperCycleImpl>> {}
+
+  /**
+   * Returns {@code SuperCycle<? super SuperCycleImpl>}.
+   *
+   * @return null
+   */
+  public static SuperCycle<? super SuperCycleImpl> superCycle() {
+    return null;
+  }
+
+  /**
+   * A generic interface with two type parameters, used to make a lower bound whose check depends on
+   * itself through its first type argument.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter
+   */
+  interface PairSuperCycle<A, B> {}
+
+  /**
+   * A class whose supertype is {@code PairSuperCycle<PairSuperCycle<? super PairSuperCycleImpl,
+   * String>, Integer>}. Checking that it is a lower bound of {@code PairSuperCycle<? super
+   * PairSuperCycleImpl, String>} repeats that check for the first type argument, but the second
+   * type argument, {@code Integer}, does not match {@code String}.
+   */
+  static class PairSuperCycleImpl
+      implements PairSuperCycle<PairSuperCycle<? super PairSuperCycleImpl, String>, Integer> {}
+
+  /**
+   * Returns {@code PairSuperCycle<? super PairSuperCycleImpl, String>}.
+   *
+   * @return null
+   */
+  public static PairSuperCycle<? super PairSuperCycleImpl, String> pairSuperCycle() {
+    return null;
+  }
+
+  /**
    * Returns the given method of this class.
    *
    * @param methodName the name of a method of this class that has no parameters
@@ -105,6 +155,34 @@ public class ReferenceBoundTest {
     return (TypeVariable)
         ((ReferenceArgument) listType.applyCaptureConversion().getTypeArguments().get(0))
             .getReferenceType();
+  }
+
+  @Test
+  public void testLowerBoundCheckThatDependsOnItself() throws NoSuchMethodException {
+    ReferenceBound bound =
+        new EagerReferenceBound(ClassOrInterfaceType.forClass(SuperCycleImpl.class));
+    ReferenceType superCycle =
+        (ReferenceType) Type.forType(method("superCycle").getGenericReturnType());
+    assertTrue(bound.isLowerBound(superCycle, Substitution.EMPTY));
+    assertFalse(
+        bound.isLowerBound(
+            GenericClassType.forClass(SuperCycle.class).instantiate(JavaTypes.STRING_TYPE),
+            Substitution.EMPTY));
+  }
+
+  /**
+   * A check that depends on itself can still fail because of another part of the check, and the
+   * failure does not leave the check marked as in progress.
+   */
+  @Test
+  public void testLowerBoundCheckThatDependsOnItselfAndFails() throws NoSuchMethodException {
+    ReferenceBound bound =
+        new EagerReferenceBound(ClassOrInterfaceType.forClass(PairSuperCycleImpl.class));
+    ReferenceType pairSuperCycle =
+        (ReferenceType) Type.forType(method("pairSuperCycle").getGenericReturnType());
+    assertFalse(bound.isLowerBound(pairSuperCycle, Substitution.EMPTY));
+    // A check left in progress by the first call would make this call return true.
+    assertFalse(bound.isLowerBound(pairSuperCycle, Substitution.EMPTY));
   }
 
   @Test

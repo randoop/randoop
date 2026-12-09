@@ -15,6 +15,25 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 class EagerReferenceBound extends ReferenceBound {
 
   /**
+   * The (bound type, argument type) pairs whose {@link #isLowerBound(Type, Substitution)} check of
+   * a parameterized argument type is executing. The check captures the argument type, and a capture
+   * variable's lower bound can lead back to the same check. For example, checking that {@code C} is
+   * a lower bound of {@code G<? super C>}, where {@code C} implements {@code G<G<? super C>>},
+   * checks that {@code G<? super C>} is within the bounds of the capture variable of {@code ? super
+   * C}, which checks that {@code C} is a lower bound of {@code G<? super C>} again. The repeated
+   * check returns true: it succeeds if the rest of the original check succeeds.
+   *
+   * <p>Checks are compared by {@link TypeVariable#areIdentical(ReferenceType, ReferenceType)},
+   * which compares types structurally, so that a check repeated on rebuilt types is found, but
+   * which also compares the bounds of type variables. A check of types with a copy of a type
+   * variable whose bounds differ is not a repetition: for example, {@code C<Ts>}, where {@code Ts}
+   * is a copy of {@code T} with another upper bound, can be a lower bound of a type that {@code
+   * C<T>} is not. Because {@code areIdentical} does not agree with {@code hashCode}, this is a list
+   * that is searched linearly; its length is the depth of nesting of the checks.
+   */
+  private static final List<ReferenceType[]> lowerBoundChecksInProgress = new ArrayList<>();
+
+  /**
    * The upper-bound checks of a parameterized bound that are executing. The check captures the
    * bound, and a capture variable's upper bound can be the bound itself, as for {@code T extends
    * Builder<?>} in {@code Builder<T extends Builder<?>>}. Checking that the argument instantiates
@@ -116,37 +135,49 @@ class EagerReferenceBound extends ReferenceBound {
       if (!(thisBoundType instanceof ClassOrInterfaceType)) {
         return false;
       }
-      InstantiatedType argClassType = ((InstantiatedType) argType).applyCaptureConversion();
-      InstantiatedType boundSuperType =
-          capturedMatchingSupertype(
-              (ClassOrInterfaceType) thisBoundType, argClassType.getGenericClassType());
-      if (boundSuperType == null) {
-        return false;
+      ReferenceType[] check = {thisBoundType, (ReferenceType) argType};
+      if (isLowerBoundCheckInProgress(check)) {
+        // This check depends on itself, so assume it holds. Any other condition still holds or
+        // fails on its own.
+        return true;
       }
-      if (!boundSuperType.isInstantiationOf(argClassType)) {
+      lowerBoundChecksInProgress.add(check);
+      try {
+        InstantiatedType argClassType = ((InstantiatedType) argType).applyCaptureConversion();
+        InstantiatedType boundSuperType =
+            capturedMatchingSupertype(
+                (ClassOrInterfaceType) thisBoundType, argClassType.getGenericClassType());
+        if (boundSuperType == null) {
+          return false;
+        }
+        if (!boundSuperType.isInstantiationOf(argClassType)) {
+          return !argType.hasWildcard()
+              && !boundSuperType.isMemberClass()
+              && unknownsInstantiate(boundSuperType, argClassType, subst);
+        }
+        // isInstantiationOf can bind every type variable in argType, but a type parameter in it
+        // stands for itself, as in the member class case below:  List<String> is not a lower bound
+        // of List<E>.  A capture variable of argType can still be bound.
+        List<TypeVariable> rigid = explicitTypeVariables(argClassType);
+        if (!bindsOnlyToThemselves(boundSuperType, argClassType, rigid)) {
+          return false;
+        }
+        // Capture conversion moves a type parameter in a wildcard bound of argType into the bound
+        // of a capture variable, which matching can bind without binding the type parameter:
+        // matching accepts List<Integer> for List<? extends F>.  So also compare by containment.
+        // As above, a type parameter in argType stands for itself, even if the substitution would
+        // make it an unknown, as for sibling type parameters F and S and the substitution
+        // [F := F, S := String].  A type variable of this bound stands for an unknown if the
+        // substitution makes it one, as for X in List<X> and the argument type
+        // List<? super Integer>.
         return !argType.hasWildcard()
-            && !boundSuperType.isMemberClass()
-            && unknownsInstantiate(boundSuperType, argClassType, subst);
+            || Subtyping.isSubtypeOrEqual(
+                thisBoundType,
+                (ReferenceType) argType,
+                subst.withFixed(explicitTypeVariables((ReferenceType) argType)));
+      } finally {
+        lowerBoundChecksInProgress.remove(lowerBoundChecksInProgress.size() - 1);
       }
-      // isInstantiationOf can bind every type variable in argType, but a type parameter in it
-      // stands for itself, as in the member class case below:  List<String> is not a lower bound
-      // of List<E>.  A capture variable of argType can still be bound.
-      List<TypeVariable> rigid = explicitTypeVariables(argClassType);
-      if (!bindsOnlyToThemselves(boundSuperType, argClassType, rigid)) {
-        return false;
-      }
-      // Capture conversion moves a type parameter in a wildcard bound of argType into the bound of
-      // a capture variable, which matching can bind without binding the type parameter:  matching
-      // accepts List<Integer> for List<? extends F>.  So also compare by containment.  As above, a
-      // type parameter in argType stands for itself, even if the substitution would make it an
-      // unknown, as for sibling type parameters F and S and the substitution [F := F, S := String].
-      // A type variable of this bound stands for an unknown if the substitution makes it one, as
-      // for X in List<X> and the argument type List<? super Integer>.
-      return !argType.hasWildcard()
-          || Subtyping.isSubtypeOrEqual(
-              thisBoundType,
-              (ReferenceType) argType,
-              subst.withFixed(explicitTypeVariables((ReferenceType) argType)));
     }
     // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`, which
     // is parameterized but is not an InstantiatedType.
@@ -207,24 +238,51 @@ class EagerReferenceBound extends ReferenceBound {
   }
 
   /**
-   * Returns the given type, or its strict supertype, whose runtime class is the given class.
+   * Returns the given type, or its strict supertype, whose runtime class is the given class and
+   * that is not a raw type or a member class of a raw type.
+   *
+   * <p>The supertypes of a raw type are erased (JLS section 4.8): for raw {@code Sub}, where {@code
+   * Sub<U>} extends {@code Outer<String>.Inner}, the superclass is {@code Outer.Inner}, a member
+   * class of raw {@code Outer}, which supplies no type arguments. Raw {@code Sub} is assignable to
+   * a parameterization of such a type only by unchecked conversion. A raw type can still inherit a
+   * parameterized supertype through a class that is not generic, whose supertypes are not erased:
+   * raw {@code Child}, where {@code Child<X>} extends {@code Bridge} and {@code Bridge} extends
+   * {@code Outer<String>.Inner}, has the supertype {@code Outer<String>.Inner}.
    *
    * @param type a class or interface type
    * @param c a class
-   * @return {@code type} or a supertype of it whose runtime class is {@code c}, or null if there is
-   *     none
+   * @return {@code type} or a supertype of it whose runtime class is {@code c} and that is not raw
+   *     or a member of a raw type, or null if there is none
    */
   private static @Nullable ClassOrInterfaceType supertypeOfClass(
       ClassOrInterfaceType type, Class<?> c) {
-    if (type.runtimeClassIs(c)) {
+    if (type.runtimeClassIs(c) && !type.isRawOrMemberOfRaw()) {
       return type;
     }
     for (ClassOrInterfaceType supertype : type.getSupertypesStrict()) {
-      if (supertype.runtimeClassIs(c)) {
+      if (supertype.runtimeClassIs(c) && !supertype.isRawOrMemberOfRaw()) {
         return supertype;
       }
     }
     return null;
+  }
+
+  /**
+   * Returns true if a check that is identical to the given one, as determined by {@link
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}, is in {@link
+   * #lowerBoundChecksInProgress}.
+   *
+   * @param check a (bound type, argument type) pair
+   * @return true if an identical check is executing
+   */
+  private static boolean isLowerBoundCheckInProgress(ReferenceType[] check) {
+    for (ReferenceType[] inProgress : lowerBoundChecksInProgress) {
+      if (TypeVariable.areIdentical(inProgress[0], check[0])
+          && TypeVariable.areIdentical(inProgress[1], check[1])) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @Override
@@ -336,13 +394,9 @@ class EagerReferenceBound extends ReferenceBound {
         // Outer<X, ?>.Inner, Outer<X, ?>.Inner is within the bound.  Containment does not require
         // two occurrences of an unknown to stand for the same type, so it is used only for a bound
         // that has a wildcard.
-        if (argReferenceType.isRawtype()) {
-          // The supertypes of a raw type are erased (JLS section 4.8):  for raw Sub, where Sub<U>
-          // extends Outer<String>.Inner, the superclass is the erasure of Outer<String>.Inner,
-          // which the search below would see as the generic form Outer<T>.Inner and match against
-          // Outer<K>.Inner.  Raw Sub is assignable to such a type only by unchecked conversion.
-          return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, subst);
-        }
+        // The search for a supertype of argType skips a raw type and a member class of a raw type,
+        // whose supertypes are erased (JLS section 4.8); see supertypeOfClass.  If it finds none,
+        // as for raw Sub, where Sub<U> extends Outer<String>.Inner, then Subtyping decides.
         // Checking the bindings checks the bounds of the type variables in the owner type, which
         // can mention this bound type and so repeat this check.
         UpperBoundCheck check = new UpperBoundCheck(thisBoundType, argType);
