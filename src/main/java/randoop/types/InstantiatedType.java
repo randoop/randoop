@@ -720,16 +720,9 @@ public class InstantiatedType extends ParameterizedType {
 
     // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`.  The
     // superclass test compares enclosing types, so it reports that a generic subclass of
-    // `Outer<Integer>.Inner` is a subtype of `Outer<? extends Number>.Inner`.
+    // `Outer<Integer>.Inner` is a subtype of `Outer<? extends Number>.Inner`.  A member interface
+    // is static, so it has no parameterized enclosing type to compare.
     if (super.isSubtypeOfOrEqualTo(otherType)) {
-      return true;
-    }
-
-    // A non-generic member class of a generic class, as in `Outer<?>.Inner`, is parameterized but
-    // is not an InstantiatedType.  The interface search in super.isSubtypeOfOrEqualTo compares it
-    // by equality, so compare the enclosing type of the matching supertype by subtyping:  a type
-    // that implements `Outer<String>.Iface` is a subtype of `Outer<?>.Iface`.
-    if (isSubtypeOfMemberClass(otherType)) {
       return true;
     }
 

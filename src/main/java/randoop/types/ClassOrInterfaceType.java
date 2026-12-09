@@ -711,6 +711,25 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     return !isMemberClass() || enclosingType.isGenericForm();
   }
 
+  /**
+   * Returns true if this type is a raw type or a member class of a raw type, as {@code Outer.Inner}
+   * is for raw {@code Outer}. A member class of a raw type is raw (JLS section 4.8), though {@link
+   * #isRawtype()} is false for it if it declares no type parameters. The supertypes of such a type
+   * are erased.
+   *
+   * @return true if this type or one of its enclosing types is a raw type
+   */
+  /*package*/ final boolean isRawOrMemberOfRaw() {
+    @Nullable ClassOrInterfaceType type = this;
+    while (type != null) {
+      if (type.isRawtype()) {
+        return true;
+      }
+      type = type.isMemberClass() ? type.enclosingType : null;
+    }
+    return false;
+  }
+
   @Override
   @EnsuresNonNullIf(expression = "enclosingType", result = true)
   public boolean isParameterized() {
@@ -877,50 +896,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // for GSub<X> extends Outer<String>.Base<Integer>, it is the generic form Outer<T>.Base<U>.
         ClassOrInterfaceType superclass = getSuperclassOfClass(otherClass.getRuntimeClass());
         return superclass != null && superclass.isSubtypeOfOrEqualTo(otherClass);
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Returns true if {@code otherType} is a non-generic member class of a parameterized type, such
-   * as {@code Outer<?>.Inner}, and this type has a supertype of the same class whose enclosing type
-   * is a subtype of the enclosing type of {@code otherType}. For example, a subclass of {@code
-   * Outer<String>.Inner} is a subtype of {@code Outer<?>.Inner} but not of {@code
-   * Outer<Integer>.Inner}.
-   *
-   * <p>The interface search in {@link #isSubtypeOfOrEqualTo(Type)} compares such supertypes by
-   * equality, so it does not handle this case for a member interface, such as {@code
-   * Outer<?>.Iface}.
-   *
-   * @param otherType the possible supertype
-   * @return true if this type is a subtype of {@code otherType}, which is a non-generic member
-   *     class
-   */
-  /*package*/ boolean isSubtypeOfMemberClass(Type otherType) {
-    if (!(otherType instanceof NonParameterizedType)) {
-      return false;
-    }
-    NonParameterizedType otherClassType = (NonParameterizedType) otherType;
-    ClassOrInterfaceType otherEnclosingType =
-        otherClassType.isMemberClass() ? otherClassType.enclosingType : null;
-    if (otherEnclosingType == null) {
-      return false;
-    }
-    for (ClassOrInterfaceType supertype : getSupertypesInclusive()) {
-      if (supertype.runtimeClassIs(otherClassType.getRuntimeClass())) {
-        if (!supertype.isMemberClass()) {
-          return false;
-        }
-        ClassOrInterfaceType enclosing = supertype.enclosingType;
-        if (enclosing instanceof GenericClassType) {
-          // As in NonParameterizedType.isSubtypeOfOrEqualTo:  GenericClassType.isSubtypeOfOrEqualTo
-          // accepts any instantiation of its class whose type arguments are all wildcards, without
-          // checking the wildcard bounds.  The generic form Outer<T> must contain T in each
-          // wildcard.
-          enclosing = ((GenericClassType) enclosing).toInstantiatedType();
-        }
-        return enclosing.isSubtypeOfOrEqualTo(otherEnclosingType);
       }
     }
     return false;

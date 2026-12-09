@@ -1,6 +1,6 @@
 package randoop.types;
 
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -22,8 +22,16 @@ class EagerReferenceBound extends ReferenceBound {
    * checks that {@code G<? super C>} is within the bounds of the capture variable of {@code ? super
    * C}, which checks that {@code C} is a lower bound of {@code G<? super C>} again. The repeated
    * check returns true: it succeeds if the rest of the original check succeeds.
+   *
+   * <p>Checks are compared by {@link TypeVariable#areIdentical(ReferenceType, ReferenceType)},
+   * which compares types structurally, so that a check repeated on rebuilt types is found, but
+   * which also compares the bounds of type variables. A check of types with a copy of a type
+   * variable whose bounds differ is not a repetition: for example, {@code C<Ts>}, where {@code Ts}
+   * is a copy of {@code T} with another upper bound, can be a lower bound of a type that {@code
+   * C<T>} is not. Because {@code areIdentical} does not agree with {@code hashCode}, this is a list
+   * that is searched linearly; its length is the depth of nesting of the checks.
    */
-  private static final Set<List<Type>> lowerBoundChecksInProgress = new HashSet<>();
+  private static final List<ReferenceType[]> lowerBoundChecksInProgress = new ArrayList<>();
 
   /**
    * The upper-bound checks of a parameterized bound that are executing. The check captures the
@@ -127,12 +135,13 @@ class EagerReferenceBound extends ReferenceBound {
       if (!(thisBoundType instanceof ClassOrInterfaceType)) {
         return false;
       }
-      List<Type> check = Arrays.asList(thisBoundType, argType);
-      if (!lowerBoundChecksInProgress.add(check)) {
+      ReferenceType[] check = {thisBoundType, (ReferenceType) argType};
+      if (isLowerBoundCheckInProgress(check)) {
         // This check depends on itself, so assume it holds. Any other condition still holds or
         // fails on its own.
         return true;
       }
+      lowerBoundChecksInProgress.add(check);
       try {
         InstantiatedType argClassType = ((InstantiatedType) argType).applyCaptureConversion();
         InstantiatedType boundSuperType =
@@ -144,13 +153,31 @@ class EagerReferenceBound extends ReferenceBound {
         boundSuperType = boundSuperType.applyCaptureConversion();
         return boundSuperType.isInstantiationOf(argClassType);
       } finally {
-        lowerBoundChecksInProgress.remove(check);
+        lowerBoundChecksInProgress.remove(lowerBoundChecksInProgress.size() - 1);
       }
     }
     // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`.  The
     // subtype test compares enclosing types, so it reports that `Outer<Integer>.Inner` is a lower
     // bound for `Outer<? extends Number>.Inner`.
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
+  }
+
+  /**
+   * Returns true if a check that is identical to the given one, as determined by {@link
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}, is in {@link
+   * #lowerBoundChecksInProgress}.
+   *
+   * @param check a (bound type, argument type) pair
+   * @return true if an identical check is executing
+   */
+  private static boolean isLowerBoundCheckInProgress(ReferenceType[] check) {
+    for (ReferenceType[] inProgress : lowerBoundChecksInProgress) {
+      if (TypeVariable.areIdentical(inProgress[0], check[0])
+          && TypeVariable.areIdentical(inProgress[1], check[1])) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @Override
@@ -237,13 +264,6 @@ class EagerReferenceBound extends ReferenceBound {
         // Outer<String>.Inner`.
         argClassType = ((GenericClassType) argClassType).toInstantiatedType();
       }
-      if (argClassType.isRawtype()) {
-        // The supertypes of a raw type are erased (JLS section 4.8):  for raw Sub, where Sub<U>
-        // extends Outer<String>.Inner, the superclass is the erasure of Outer<String>.Inner, which
-        // the search below would see as the generic form Outer<T>.Inner and match against
-        // Outer<K>.Inner.  Raw Sub is assignable to such a type only by unchecked conversion.
-        return false;
-      }
       // Checking the bindings checks the bounds of the type variables in the owner type, which can
       // mention this bound type and so repeat this check.
       UpperBoundCheck check = new UpperBoundCheck(thisBoundType, argType);
@@ -254,6 +274,16 @@ class EagerReferenceBound extends ReferenceBound {
       }
       try {
         for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
+          // The supertypes of a raw type are erased (JLS section 4.8):  for raw Sub, where Sub<U>
+          // extends Outer<String>.Inner, the superclass is Outer.Inner, a member class of raw
+          // Outer, which supplies no type argument for K in Outer<K>.Inner.  Raw Sub is assignable
+          // to such a type only by unchecked conversion.  A raw type can still inherit a
+          // parameterized supertype through a class that is not generic, whose supertypes are not
+          // erased:  raw Child, where Child<X> extends Bridge and Bridge extends
+          // Outer<String>.Inner, has the supertype Outer<String>.Inner.
+          if (supertype.isRawOrMemberOfRaw()) {
+            continue;
+          }
           if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
               && supertype.isInstantiationOf(thisBoundType)
               && ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {

@@ -651,9 +651,9 @@ public abstract class ReferenceBound extends ParameterBound {
     if (isRawOrMemberOfRaw(searched)) {
       return false;
     }
-    // Search the supertypes, but not those of a raw type, which are erased.  The representation of
-    // an erased supertype can restore type arguments:  for `G<U> extends O<U>.Base` and
-    // `RawLeaf extends G`, where G is raw, the superclass of raw G is O<T>.Base, the generic form.
+    // Search the supertypes, but not those of a raw type, which are erased:  for `G<U> extends
+    // O<U>.Base` and `RawLeaf extends G`, where G is raw, the superclass of raw G is the erasure
+    // O.Base, not O<T>.Base, the generic form.
     Queue<ClassOrInterfaceType> worklist = new ArrayDeque<>(searched.getImmediateSupertypes());
     Set<ClassOrInterfaceType> visited = new HashSet<>();
     while (!worklist.isEmpty()) {

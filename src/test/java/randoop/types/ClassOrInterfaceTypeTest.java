@@ -1543,6 +1543,51 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(memberOfString.isSubtypeOfOrEqualTo(supplierOfWildcard));
   }
 
+  /** A class whose superclass is {@code Outer.ListOfT}, a member class of the raw type Outer. */
+  @SuppressWarnings({"rawtypes", "serial"})
+  abstract static class RawListOfTChild extends Outer.ListOfT {
+    /**
+     * Creates a RawListOfTChild.
+     *
+     * @param outer an enclosing instance for the superclass
+     */
+    RawListOfTChild(Outer outer) {
+      outer.super();
+    }
+  }
+
+  /** A class whose superclass is {@code Outer<String>.ListOfT}. */
+  @SuppressWarnings("serial")
+  abstract static class StringListOfTChild extends Outer<String>.ListOfT {
+    /**
+     * Creates a StringListOfTChild.
+     *
+     * @param outer an enclosing instance for the superclass
+     */
+    StringListOfTChild(Outer<String> outer) {
+      outer.super();
+    }
+  }
+
+  /**
+   * A class whose superclass is a member class of a raw type, {@code Outer.ListOfT}, inherits only
+   * erased supertypes, so it is not a subtype of {@code Supplier<?>}. A class whose superclass is
+   * {@code Outer<String>.ListOfT} is.
+   */
+  @Test
+  public void subclassOfMemberOfRawTypeIsNotSubtypeOfWildcardTypeTest()
+      throws NoSuchMethodException {
+    InstantiatedType suppliers = (InstantiatedType) subtypeHolderParameterTypes()[0];
+    TypeArgument wildcard = suppliers.getTypeArguments().get(0);
+    ReferenceType supplierOfWildcard =
+        ReferenceBound.asReferenceType(((WildcardArgument) wildcard).getTypeBound());
+    ClassOrInterfaceType rawChild = ClassOrInterfaceType.forClass(RawListOfTChild.class);
+    assertFalse(rawChild.isRawtype());
+    assertFalse(rawChild.isSubtypeOfOrEqualTo(supplierOfWildcard));
+    ClassOrInterfaceType stringChild = ClassOrInterfaceType.forClass(StringListOfTChild.class);
+    assertTrue(stringChild.isSubtypeOfOrEqualTo(supplierOfWildcard));
+  }
+
   /**
    * A non-generic member class of a parameterized type is a subtype of the same member class of a
    * parameterized type whose type arguments contain those of its enclosing type.
