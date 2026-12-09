@@ -292,45 +292,6 @@ public class Substitution {
   }
 
   /**
-   * Returns a copy of this substitution in which the given type variable maps to the given type,
-   * whether or not this substitution maps the type variable.
-   *
-   * @param parameter the type variable
-   * @param argument the type that {@code parameter} maps to
-   * @return a copy of this substitution that maps {@code parameter} to {@code argument}
-   */
-  Substitution replace(TypeVariable parameter, ReferenceType argument) {
-    ReferenceType oldArgument = get(parameter);
-    Substitution result = new Substitution(this);
-    result.put(parameter, argument);
-    // Update the caches instead of recomputing them, if this substitution did not replace the
-    // type variable by a different type.
-    if ((oldArgument == null || oldArgument.equals(parameter)) && !argument.equals(parameter)) {
-      Set<TypeVariable> oldReplacementVariables = replacementVariables;
-      if (oldReplacementVariables != null) {
-        // The cached set has only type variables with complete bounds.  addVariables checks those
-        // of `argument` as it finds them, before a set can drop a capture variable that is equal to
-        // a copy of it.
-        Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
-        if (addVariables(argument, newReplacementVariables)) {
-          result.replacementVariables = newReplacementVariables;
-        }
-      }
-      Set<GenericDeclaration> oldInstantiatedDeclarations = instantiatedDeclarations;
-      if (oldInstantiatedDeclarations != null) {
-        Set<GenericDeclaration> newInstantiatedDeclarations =
-            new HashSet<>(oldInstantiatedDeclarations);
-        GenericDeclaration declaration = getDeclaration(parameter);
-        if (declaration != null) {
-          newInstantiatedDeclarations.add(declaration);
-        }
-        result.instantiatedDeclarations = newInstantiatedDeclarations;
-      }
-    }
-    return result;
-  }
-
-  /**
    * Returns a substitution that extends this one by mapping to itself each of the given type
    * variables that this one does not map. Returns this substitution if it maps all of them.
    *
@@ -429,7 +390,7 @@ public class Substitution {
     Set<TypeVariable> result = replacementVariables;
     if (result == null) {
       result = new HashSet<>();
-      // Whether every capture variable in a replacement has complete bounds.
+      // True if every capture variable in a replacement has complete bounds.
       boolean allConverted = true;
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         if (!entry.getKey().equals(entry.getValue())) {
@@ -612,13 +573,38 @@ public class Substitution {
    */
   @SuppressWarnings("ReferenceEquality") // an equal copy of a type variable can have other bounds
   Substitution withMapping(TypeVariable variable, ReferenceType type) {
+    ReferenceType oldType = map.get(variable);
     // The existing entry can have a copy of `variable` as its key.  Reuse this substitution only if
     // the entry has the same effect:  {X := Xcopy} replaces X, but {Xcopy := Xcopy} does not.
-    if (map.get(variable) == type && mapsToItself(variable) == (type == variable)) {
+    if (oldType == type && mapsToItself(variable) == (type == variable)) {
       return this;
     }
     Substitution result = new Substitution(this);
     result.put(variable, type);
+    // Update the caches instead of recomputing them, if this substitution did not replace the
+    // type variable by a different type.
+    if ((oldType == null || oldType.equals(variable)) && !type.equals(variable)) {
+      Set<TypeVariable> oldReplacementVariables = replacementVariables;
+      if (oldReplacementVariables != null) {
+        // The cached set has only type variables with complete bounds.  addVariables checks those
+        // of `type` as it finds them, before a set can drop a capture variable that is equal to a
+        // copy of it.
+        Set<TypeVariable> newReplacementVariables = new HashSet<>(oldReplacementVariables);
+        if (addVariables(type, newReplacementVariables)) {
+          result.replacementVariables = newReplacementVariables;
+        }
+      }
+      Set<GenericDeclaration> oldInstantiatedDeclarations = instantiatedDeclarations;
+      if (oldInstantiatedDeclarations != null) {
+        Set<GenericDeclaration> newInstantiatedDeclarations =
+            new HashSet<>(oldInstantiatedDeclarations);
+        GenericDeclaration declaration = getDeclaration(variable);
+        if (declaration != null) {
+          newInstantiatedDeclarations.add(declaration);
+        }
+        result.instantiatedDeclarations = newInstantiatedDeclarations;
+      }
+    }
     return result;
   }
 
