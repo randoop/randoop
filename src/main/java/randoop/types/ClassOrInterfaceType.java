@@ -200,7 +200,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * one, such as {@code Outer<Tcopy>} where {@code Tcopy} is a copy of {@code T} whose upper bound
    * is {@code String}.
    *
-   * @param enclosingType the enclosing type of this type, or null if this type is not nested
+   * @param enclosingType an enclosing type for this type, or null if this type is not nested
    */
   /*package*/ final void setEnclosingType(@Nullable ClassOrInterfaceType enclosingType) {
     if (enclosingType instanceof InstantiatedType && enclosingType.isGenericForm()) {
@@ -318,7 +318,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   public String getUnqualifiedBinaryName() {
     String prefix = "";
     if (this.isNestedClass()) {
-      prefix = enclosingType.getUnqualifiedBinaryName() + "$";
+      // The type parameters of the enclosing classes are not in scope in a static nested class.
+      ClassOrInterfaceType enclosing = this.isStatic() ? enclosingType.getRawtype() : enclosingType;
+      prefix = enclosing.getUnqualifiedBinaryName() + "$";
     }
     return prefix + this.getSimpleName();
   }

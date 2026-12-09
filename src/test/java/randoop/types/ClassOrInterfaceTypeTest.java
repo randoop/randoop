@@ -1984,7 +1984,7 @@ public class ClassOrInterfaceTypeTest {
         (InstantiatedType)
             genericForm.substitute(
                 new Substitution(genericForm.getTypeParameters().get(1), existingCapture));
-    type.enclosingType = wildcardOuter;
+    type.setEnclosingType(wildcardOuter);
     InstantiatedType converted = type.applyCaptureConversion();
     assertTrue(converted.enclosingType.hasCaptureVariable());
     assertEquals(
@@ -2339,20 +2339,20 @@ public class ClassOrInterfaceTypeTest {
 
     // Outer<?>.Inner and Outer<String>.Inner
     NonParameterizedType wildcardInner = new NonParameterizedType(Outer.Inner.class);
-    wildcardInner.enclosingType = wildcardOuter;
+    wildcardInner.setEnclosingType(wildcardOuter);
     assertTrue(wildcardInner.hasWildcard());
     NonParameterizedType stringInner = new NonParameterizedType(Outer.Inner.class);
-    stringInner.enclosingType = stringOuter;
+    stringInner.setEnclosingType(stringOuter);
     assertFalse(stringInner.hasWildcard());
 
     // Outer<?>.GenericInner<String> and Outer<String>.GenericInner<String>
     InstantiatedType wildcardGenericInner =
         (InstantiatedType) wildcardHolderReturnType("genericInner");
-    wildcardGenericInner.enclosingType = wildcardOuter;
+    wildcardGenericInner.setEnclosingType(wildcardOuter);
     assertTrue(wildcardGenericInner.hasWildcard());
     InstantiatedType stringGenericInner =
         (InstantiatedType) wildcardHolderReturnType("genericInner");
-    stringGenericInner.enclosingType = stringOuter;
+    stringGenericInner.setEnclosingType(stringOuter);
     assertFalse(stringGenericInner.hasWildcard());
 
     // A type that contains Outer<?>.Inner:  List<Outer<?>.Inner> and Outer<?>.Inner[]

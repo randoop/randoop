@@ -147,13 +147,12 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * {@code ArrayList<? extends Object[]>}.
    *
    * <p>Returns null if this is not a member class, if its enclosing type is in generic form (so the
-   * declared supertypes are already correct), or if no enclosing type is parameterized.
-   * Substituting even an empty substitution can change the representation of a generic-form
-   * enclosing type, making the result unequal to the canonical type. An enclosing type whose type
-   * arguments are copies of the type parameters of its class with other bounds, as in {@code
-   * Outer<Tcopy>}, is not in generic form, though {@link ClassOrInterfaceType#isGenericForm()}
-   * treats it as such; see {@link TypeVariable#hasDistinguishingEnclosingType}. For it, the
-   * substitution maps {@code T} to {@code Tcopy}.
+   * declared supertypes are already correct), or if no enclosing type is parameterized. An
+   * enclosing type whose type arguments are copies of the type parameters of its class with other
+   * bounds, as in {@code Outer<Tcopy>}, is not in generic form, though {@link
+   * ClassOrInterfaceType#isGenericForm()} treats it as such; see {@link
+   * TypeVariable#hasDistinguishingEnclosingType}. For it, the substitution maps {@code T} to {@code
+   * Tcopy}.
    *
    * @return the substitution for the type parameters of the enclosing types, or null if none is
    *     needed

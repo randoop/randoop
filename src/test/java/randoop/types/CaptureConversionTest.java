@@ -393,7 +393,7 @@ public class CaptureConversionTest {
             Type.forType(
                 CaptureConversionTest.class.getField("wildcardOuterField").getGenericType());
     NonParameterizedType memberType = new NonParameterizedType(Outer.Plain.class);
-    memberType.enclosingType = wildcardOuter;
+    memberType.setEnclosingType(wildcardOuter);
 
     NonParameterizedType substituted = memberType.substitute(Substitution.EMPTY);
     NonParameterizedType capturedType = substituted.applyCaptureConversion();

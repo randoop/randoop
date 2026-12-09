@@ -747,8 +747,7 @@ public class InstantiatedType extends ParameterizedType {
     }
     // If thisEnclosingType is the generic form, its type arguments are its own type parameters, so
     // it is a subtype of otherEnclosingType if each type argument of otherEnclosingType contains
-    // the
-    // corresponding type parameter, as for Outer<T> and Outer<?>.
+    // the corresponding type parameter, as for Outer<T> and Outer<?>.
     return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
   }
 

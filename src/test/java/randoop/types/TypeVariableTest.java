@@ -3078,12 +3078,6 @@ public class TypeVariableTest {
    */
   interface SelfBoundedHolder<T extends Comparable<T>> {}
 
-  /** A class that is comparable to itself. */
-  abstract static class ComparableBase implements Comparable<ComparableBase> {}
-
-  /** A subclass of a class that is comparable to itself. */
-  abstract static class ComparableSub extends ComparableBase {}
-
   /**
    * The capture variable {@code A} of {@code SelfBoundedHolder<? extends ComparableSub>} has the
    * upper bound {@code Comparable<A> & ComparableSub}. The member {@code Comparable<A>} mentions
