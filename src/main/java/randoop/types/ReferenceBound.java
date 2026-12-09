@@ -169,6 +169,20 @@ public abstract class ReferenceBound extends ParameterBound {
     if (lowerType == null) {
       return false;
     }
+    // Apply the substitution to the bounds of each type variable in lowerType that the substitution
+    // does not map, as LazyParameterBound.completeSubstitution does for an upper bound.  Under
+    // {T -> U, X -> ArrayList<E>} for <X, T, U extends X>, the bound T is U, whose bound is
+    // ArrayList<E>, so it is a subtype of List<E>.  A type variable that the substitution maps,
+    // such as U under {T -> U, U -> String}, stays as it is, because lowerType is already the
+    // result of applying the substitution.
+    Substitution boundSubstitution = Substitution.EMPTY;
+    for (TypeVariable variable : lowerType.getTypeParameters()) {
+      if (substitution.get(variable) == null) {
+        boundSubstitution =
+            boundSubstitution.withMapping(variable, variable.substitute(substitution));
+      }
+    }
+    lowerType = lowerType.substitute(boundSubstitution);
     // A substitution with no unknowns makes each type variable stand for itself, so that
     // ArrayList<T> is a subtype of List<T> but List<String> is not, and isInstantiationOf does not
     // bind the type variables of this bound.  The comparison includes enclosing types, which

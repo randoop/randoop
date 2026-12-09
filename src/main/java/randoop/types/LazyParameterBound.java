@@ -799,7 +799,7 @@ class LazyParameterBound extends ParameterBound {
       if (mapped != null
           && !TypeVariable.areIdentical(mapped, variable)
           && (boundType == null || occursOutsideBounds(variable, boundType))) {
-        result = result.replace(variable, variable);
+        result = result.withMapping(variable, variable);
       }
     }
     return result;
