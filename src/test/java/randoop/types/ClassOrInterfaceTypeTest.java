@@ -657,6 +657,39 @@ public class ClassOrInterfaceTypeTest {
     assertFalse(rawParent.isGeneric());
   }
 
+  /** A non-generic class with a generic nested class. */
+  static class NonGenericHolder {
+    /**
+     * A generic class whose enclosing class is not generic.
+     *
+     * @param <E> a type parameter
+     */
+    static class Base<E> {}
+  }
+
+  /**
+   * A generic class with a member class whose superclass is a generic class nested in a non-generic
+   * class.
+   *
+   * @param <T> a type parameter
+   */
+  static class BaseOuter<T> {
+    /** A member class whose superclass is {@code NonGenericHolder.Base<T>}. */
+    class BaseChild extends NonGenericHolder.Base<T> {}
+  }
+
+  /**
+   * {@code getMatchingSupertype} returns null for raw {@code BaseOuter.BaseChild}, whose superclass
+   * is raw {@code NonGenericHolder.Base}, because a raw type supplies no type arguments.
+   */
+  @Test
+  public void rawSuperclassMatchingSupertypeTest() {
+    NonParameterizedType rawChild =
+        ClassOrInterfaceType.forClass(BaseOuter.BaseChild.class).getRawtype();
+    assertNull(
+        rawChild.getMatchingSupertype(GenericClassType.forClass(NonGenericHolder.Base.class)));
+  }
+
   /**
    * A generic class whose instance method declares a local class.
    *

@@ -416,7 +416,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         && goalType.getRuntimeClass().isAssignableFrom(superclass.getRuntimeClass())) {
 
       if (superclass.isInstantiationOf(goalType)) {
-        return (InstantiatedType) superclass;
+        // The superclass can be a raw type of the goal type's class, as raw `Plain.Base` is for
+        // `class Sub extends Plain.Base`, where `Plain` is not generic:  its owner type makes it an
+        // instantiation of the goal type.  A raw type supplies no type arguments.
+        return superclass instanceof InstantiatedType ? (InstantiatedType) superclass : null;
       }
 
       return superclass.getMatchingSupertype(goalType);
