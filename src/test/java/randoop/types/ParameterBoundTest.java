@@ -535,9 +535,9 @@ public class ParameterBoundTest {
   private static class IntegerOwnerBound<V extends GenericOuter<Integer>.NonGenericInner> {}
 
   /**
-   * Tests that a type variable bounded by a non-generic member class of a generic class, as in
-   * {@code T extends GenericOuter<String>.NonGenericInner}, is compared with another type variable
-   * by comparing their bounds, including the owner types of the bounds.
+   * Tests that comparing a type variable bounded by a non-generic member class of a generic class,
+   * as in {@code T extends GenericOuter<String>.NonGenericInner}, with another type variable
+   * compares their bounds, including the owner types of the bounds.
    */
   @Test
   public void testNonGenericMemberClassBoundComparedWithBound() {
@@ -600,6 +600,48 @@ public class ParameterBoundTest {
         (TypeVariable) ((ReferenceArgument) ownerArguments.get(1)).getReferenceType();
     assertEquals(x, xInOwner);
     assertEquals(numberType, ((ReferenceBound) xInOwner.getUpperTypeBound()).getBoundType());
+  }
+
+  /**
+   * Substituting into a lazy bound for a non-generic member class whose owner type is in
+   * declaration form keeps the owner type, rather than replacing the result by the generic form of
+   * the member class, if the substitution maps a type variable of the owner type to a copy of it
+   * with other bounds. The generic form would discard the bounds of the copy.
+   */
+  @Test
+  public void testSubstitutionOfTypeVariableCopyIntoDeclarationFormOwner()
+      throws NoSuchFieldException {
+    java.lang.reflect.Type innerType =
+        DeclarationFormOwner.class.getDeclaredField("inner").getGenericType();
+    java.lang.reflect.TypeVariable<?>[] parameters = DeclarationFormOwner.class.getTypeParameters();
+    TypeVariable y = TypeVariable.forType(parameters[0]);
+    TypeVariable x = TypeVariable.forType(parameters[1]);
+    ReferenceType numberType = ClassOrInterfaceType.forClass(Number.class);
+    TypeVariable yCopy =
+        y.createCopyWithBounds(y.getLowerTypeBound(), new EagerReferenceBound(numberType));
+    assertEquals(y, yCopy);
+    assertFalse(y.isIdenticalTo(yCopy));
+    Substitution substitution =
+        new Substitution(Arrays.asList(y, x), Arrays.<ReferenceType>asList(yCopy, x));
+
+    ParameterBound result = new LazyParameterBound(innerType).substitute(substitution);
+    assertTrue(result instanceof ReferenceBound);
+    ClassOrInterfaceType resultType =
+        (ClassOrInterfaceType) ((ReferenceBound) result).getBoundType();
+    // The owner type's type arguments are copies of its type parameters, so the result is in
+    // generic form.
+    assertTrue(resultType.isGenericForm());
+    assertTrue(resultType.enclosingType instanceof InstantiatedType);
+    List<TypeArgument> ownerArguments =
+        ((InstantiatedType) resultType.enclosingType).getTypeArguments();
+    TypeVariable yInOwner =
+        (TypeVariable) ((ReferenceArgument) ownerArguments.get(0)).getReferenceType();
+    assertTrue(yInOwner.isIdenticalTo(yCopy));
+    TypeVariable xInOwner =
+        (TypeVariable) ((ReferenceArgument) ownerArguments.get(1)).getReferenceType();
+    TypeVariable xBound =
+        (TypeVariable) ((ReferenceBound) xInOwner.getUpperTypeBound()).getBoundType();
+    assertTrue(xBound.isIdenticalTo(yCopy));
   }
 
   /**
@@ -1792,11 +1834,11 @@ public class ParameterBoundTest {
   private static GenericOuter<String>.NonGenericInner stringOwnerInner;
 
   /**
-   * Tests that a reference bound is compared with the bound for a non-generic member class of a
-   * generic class, through the overloads of isLowerBound and isUpperBound that take a bound. The
-   * bound that ParameterBound.forType creates is eager, because its owner type has no type
-   * variable. A lazy bound for the same type is materialized, even with an empty substitution, as
-   * {@code GenericOuter<String>.NonGenericInner}, so it compares the same way.
+   * Tests comparing a reference bound with the bound for a non-generic member class of a generic
+   * class, through the overloads of isLowerBound and isUpperBound that take a bound. The bound that
+   * ParameterBound.forType creates is eager, because its owner type has no type variable.
+   * Substitution materializes a lazy bound for the same type, even an empty substitution, as {@code
+   * GenericOuter<String>.NonGenericInner}, so it compares the same way.
    */
   @Test
   public void testReferenceBoundComparedWithNonGenericMemberClassBound() {

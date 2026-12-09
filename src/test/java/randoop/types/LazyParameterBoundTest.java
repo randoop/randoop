@@ -327,7 +327,7 @@ public class LazyParameterBoundTest {
    *
    * @param <T> the type parameter
    */
-  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  @SuppressWarnings("UnusedVariable") // the tests read the fields reflectively
   static class SelfComparableFields<T extends Comparable<T>> {
     /** A field of type {@code List<List<T>>}. */
     List<List<T>> listOfListField;

@@ -2897,7 +2897,8 @@ public class TypeVariableTest {
    *
    * @param <E> a type parameter
    */
-  @SuppressWarnings({"ClassCanBeStatic", "UnusedTypeParameter"}) // the member class is an inner
+  // The member class must be an inner class, so that its owner type can supply E; nothing uses E.
+  @SuppressWarnings({"ClassCanBeStatic", "UnusedTypeParameter"})
   static class OuterOfComparable<E> {
     /** A non-generic member class that is comparable to strings. */
     @SuppressWarnings("ComparableType") // comparable to another type, to test bounds
