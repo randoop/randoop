@@ -839,8 +839,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * {@inheritDoc}
    *
    * <p>For a {@link ClassOrInterfaceType} that is a member class, if {@code otherType} is also a
-   * member class, then the enclosing type of this type must instantiate the enclosing type of
-   * {@code otherType}.
+   * member class, then this type and {@code otherType} must have the same runtime class, and the
+   * enclosing type of this type must instantiate the enclosing type of {@code otherType}.
    */
   @Override
   public boolean isInstantiationOf(ReferenceType otherType) {
@@ -852,7 +852,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
       ClassOrInterfaceType otherEnclosingType = otherClassType.enclosingType;
       // Both must be the same nested class, such as Outer<String>.A and Outer<T>.A, not
-      // Outer<String>.A and Outer<T>.B.
+      // Outer<String>.A and Outer<T>.B:  matching enclosing types do not make unrelated member
+      // classes, such as Container.Other and Container.Generic<T>, instantiations of one another.
+      // TODO: For a member class with type parameters of its own, this does not check them.
       return otherEnclosingType != null
           && otherClassType.runtimeClassIs(this.getRuntimeClass())
           && thisEnclosingType.isInstantiationOf(otherEnclosingType);
