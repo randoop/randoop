@@ -629,8 +629,8 @@ class LazyParameterBound extends ParameterBound {
    * T[]} is {@code U[]}, and applying the substitution again would make it {@code String[]}. The
    * result still maps the other type variables, which the bounds of the type variables in {@code
    * materialized} can mention, as in {@link #isLowerBound(ParameterBound, Substitution)}. It also
-   * keeps a mapping of a type variable to a copy of itself, with other bounds, which does not change
-   * the copy again.
+   * keeps a mapping of a type variable to a copy of itself, with other bounds, which does not
+   * change the copy again.
    *
    * @param materialized this bound, with {@code substitution} applied
    * @param substitution the substitution that was applied
