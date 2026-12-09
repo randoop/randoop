@@ -119,7 +119,7 @@ java7.util7.TreeMap.addAllForTreeSet(java7.util7.SortedSet, java.lang.Object) ig
 java7.util7.TreeMap.colorOf(java7.util7.TreeMap.Entry) ignore
 java7.util7.TreeMap.deleteEntry(java7.util7.TreeMap.Entry) ignore
 java7.util7.TreeMap.descendingKeyIterator() exclude
-java7.util7.TreeMap.firstKey() exclude17+
+java7.util7.TreeMap.firstKey() ignore17+ # called by TreeSet.first()
 java7.util7.TreeMap.fixAfterDeletion(java7.util7.TreeMap.Entry) exclude
 java7.util7.TreeMap.get(java.lang.Object) ignore
 java7.util7.TreeMap.getEntryUsingComparator(java.lang.Object) exclude11-
@@ -155,7 +155,7 @@ java7.util7.TreeSet.pollFirst() ignore8
 java7.util7.TreeSet.readObject(java.io.ObjectInputStream) exclude
 java7.util7.TreeSet.remove(java.lang.Object) ignore
 java7.util7.TreeSet.remove(java.lang.Object) include11
-java7.util7.TreeSet.subSet(java.lang.Object, boolean, java.lang.Object, boolean) exclude17+
+java7.util7.TreeSet.subSet(java.lang.Object, boolean, java.lang.Object, boolean) ignore17+ # called by subSet(Object, Object)
 java7.util7.TreeSet.subSet(java.lang.Object, java.lang.Object) ignore
 java7.util7.TreeSet.writeObject(java.io.ObjectOutputStream) exclude
 java7.util7.Vector.addAll(int, java7.util7.Collection) ignore
