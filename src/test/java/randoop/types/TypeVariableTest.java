@@ -1213,9 +1213,9 @@ public class TypeVariableTest {
   /**
    * As in {@link #testIsUnknownAfterCaptureVariableConversionWithCopy()}, but a single replacement,
    * {@code Map<copy, capture>}, contains both the copy and the capture variable. They are equal, so
-   * the type parameters of the replacement include only the copy, which comes first; neither the
-   * capture variable's incomplete bounds nor the type variables that its conversion adds to them
-   * may be overlooked.
+   * the type parameters of the replacement include only the copy, which comes first. The
+   * substitution must still account for the capture variable's incomplete bounds and for the type
+   * variables that its conversion adds to them.
    */
   @Test
   public void testIsUnknownAfterCaptureVariableConversionWithCopyInOneReplacement() {
@@ -1939,7 +1939,7 @@ public class TypeVariableTest {
   @Test
   public void testSuperWildcardContainment() {
     TypeVariable t = typeParameter(ListSuperIntegerBound.class);
-    // List<?> may be a List<String>, which is not a List<? super Integer>.
+    // List<?> can be a List<String>, which is not a List<? super Integer>.
     assertFalse(typeParameter(ListWildcardBound.class).isInstantiationOf(t));
     assertTrue(typeParameter(ListSuperNumberBound.class).isInstantiationOf(t));
   }
@@ -1947,7 +1947,7 @@ public class TypeVariableTest {
   @Test
   public void testWildcardInSiblingArgument() {
     TypeVariable t = typeParameter(SiblingArgumentBound.class, 1);
-    // S may be the capture of ? extends Integer, but not of ? extends String.
+    // S can be the capture of ? extends Integer, but not of ? extends String.
     assertTrue(typeParameter(ListExtendsIntegerBound.class).isInstantiationOf(t));
     assertFalse(typeParameter(ListExtendsStringBound.class).isInstantiationOf(t));
 
@@ -5432,5 +5432,94 @@ public class TypeVariableTest {
     assertTrue(Subtyping.isSubtypeOrEqual(superListOfString, superListOfX, substitution));
     assertFalse(Subtyping.isSubtypeOrEqual(superListOfString, superListOfX, Substitution.EMPTY));
     assertFalse(Subtyping.isSubtypeOrEqual(superArrayListOfString, superListOfX, substitution));
+  }
+
+  /**
+   * A generic class that is comparable to one parameterized type of itself.
+   *
+   * @param <X> the type parameter
+   */
+  abstract static class StringComparableBase<X>
+      implements Comparable<StringComparableBase<String>> {}
+
+  /**
+   * A generic class whose superclass is a parameterized type, not the generic form of its class.
+   *
+   * @param <Y> the type parameter
+   */
+  abstract static class StringComparableSub<Y> extends StringComparableBase<String> {}
+
+  /**
+   * A generic class whose superclass is a member class of a parameterized type that mentions its
+   * first type parameter.
+   *
+   * @param <Y> the type parameter in the superclass
+   * @param <Z> a type parameter that is not in the superclass
+   */
+  abstract static class PlainInnerSub<Y, Z> extends OuterWithPlainInner<Y>.Inner {
+    /**
+     * Creates a member of the given enclosing instance.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    PlainInnerSub(OuterWithPlainInner<Y> outer) {
+      outer.super();
+    }
+  }
+
+  /**
+   * A class with a type parameter that is comparable to itself.
+   *
+   * @param <U> a type parameter that is comparable to itself
+   * @param <S> another type parameter
+   */
+  static class SelfComparableHolder<U extends Comparable<U>, S> {}
+
+  /**
+   * The generic form of a class is a subtype of an unknown if one of its declared supertypes
+   * satisfies the bound of the unknown, whether the generic form is represented as a {@link
+   * GenericClassType} or as an {@link InstantiatedType}. Under {@code [U := U, S := Integer]}, in
+   * which {@code U extends Comparable<U>} is an unknown, {@code U} can be {@code
+   * StringComparableBase<String>}, the superclass of {@code StringComparableSub<Y>}. It cannot be
+   * the generic form {@code StringComparableBase<X>}.
+   */
+  @Test
+  public void testGenericClassTypeIsSubtypeOfUnknownThroughSupertype() {
+    GenericClassType sub = GenericClassType.forClass(StringComparableSub.class);
+    TypeVariable u = typeParameter(SelfComparableHolder.class, 0);
+    TypeVariable s = typeParameter(SelfComparableHolder.class, 1);
+    Substitution substitution =
+        new Substitution(
+            Arrays.asList(u, s), Arrays.asList(u, JavaTypes.INT_TYPE.toBoxedPrimitive()));
+    assertTrue(substitution.isUnknown(u));
+    assertTrue(Subtyping.isSubtypeOrEqual(sub.toInstantiatedType(), u, substitution));
+    assertTrue(Subtyping.isSubtypeOrEqual(sub, u, substitution));
+  }
+
+  /**
+   * The generic form of a class whose type parameter is an unknown can be a subtype of a member
+   * class of a parameterized type, whether the generic form is represented as a {@link
+   * GenericClassType} or as an {@link InstantiatedType}. Under {@code [Y := Y, Z := Integer]}, in
+   * which {@code Y} is an unknown, the wildcard {@code ? super PlainInnerSub<Y, Z>} contains {@code
+   * OuterWithPlainInner<String>.Inner}, by choosing {@code String} for {@code Y}.
+   */
+  @Test
+  public void testGenericClassTypeWithUnknownCanBeSubtypeOfMemberClass()
+      throws NoSuchFieldException {
+    GenericClassType sub = GenericClassType.forClass(PlainInnerSub.class);
+    TypeVariable y = typeParameter(PlainInnerSub.class, 0);
+    TypeVariable z = typeParameter(PlainInnerSub.class, 1);
+    Substitution substitution =
+        new Substitution(
+            Arrays.asList(y, z), Arrays.asList(y, JavaTypes.INT_TYPE.toBoxedPrimitive()));
+    assertTrue(substitution.isUnknown(y));
+    TypeArgument stringInner = TypeArgument.forType(plainInnerFieldType("stringInner"));
+    for (ReferenceType subType : Arrays.<ReferenceType>asList(sub.toInstantiatedType(), sub)) {
+      TypeArgument superSub =
+          new WildcardArgument(new WildcardType(new EagerReferenceBound(subType), false));
+      assertTrue(
+          subType.getClass().getSimpleName(),
+          Subtyping.contains(superSub, stringInner, substitution));
+    }
   }
 }
