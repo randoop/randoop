@@ -1,6 +1,9 @@
 package randoop.types;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.types.LazyParameterBound.LazyBoundException;
 
@@ -23,6 +26,12 @@ import randoop.types.LazyParameterBound.LazyBoundException;
  * for the same type.
  */
 final class Subtyping {
+
+  /**
+   * The type variables whose upper bounds {@link #upperBoundCanBeSubtype} is comparing. Copies of a
+   * type variable are equal, so a copy with other bounds counts as the type variable.
+   */
+  private static final Set<TypeVariable> upperBoundsInProgress = new HashSet<>();
 
   /** Do not instantiate. */
   private Subtyping() {
@@ -149,8 +158,12 @@ final class Subtyping {
       // not, so compare the enclosing types here.  This includes a member class of the generic
       // form of a class, such as Outer<T>.Inner, whose enclosing type can be a GenericClassType;
       // isSubtypeOfOrEqualTo would treat every Outer<...>.Inner as a subtype of it, but here, T
-      // stands for itself.  As above, the type is captured before its supertype is found, and the
-      // supertype is captured too.
+      // stands for itself.
+      // As above, capture this type before finding its supertype, and then capture the wildcard
+      // arguments of the supertype, here those of the enclosing types.  For
+      // `Child<N extends Number> extends Outer<N>.Inner`, the supertype of Child<?> is
+      // Outer<CAP>.Inner, where CAP extends Number, not Outer<?>.Inner, whose capture would lose
+      // the bound of N.
       ClassOrInterfaceType supertype;
       try {
         ClassOrInterfaceType capturedType =
@@ -320,7 +333,9 @@ final class Subtyping {
    * upper bound. If the unknown's upper bound is an intersection, returns true if some member of it
    * is a subtype of {@code type}, since every type within the intersection is. If {@code lowerType}
    * contains unknowns, as {@code List<B>} does, compares its components with those of {@code type},
-   * or, if {@code type} is a type variable, with those of the lower bound of {@code type}.
+   * or, if {@code type} is a type variable, with those of the lower bound of {@code type}. If
+   * {@code lowerType} is a type variable that stands for itself, but whose upper bound contains
+   * unknowns, also compares its upper bound with {@code type}.
    *
    * @param lowerType the possible subtype, which can be or contain unknowns
    * @param type the possible supertype
@@ -338,6 +353,14 @@ final class Subtyping {
         return false;
       }
       if (compoundCanBeSubtype(lowerType, type, substitution)) {
+        return true;
+      }
+      // A type variable that stands for itself, but whose upper bound contains unknowns, is a
+      // subtype of whatever a choice of its upper bound is a subtype of.  For Z extends List<X>,
+      // where X is an unknown, Z can be a subtype of List<String> by choosing String for X, which
+      // isSubtypeOrEqual cannot do, because it recognizes unknowns only in its second argument.
+      if (lowerType.isVariable()
+          && upperBoundCanBeSubtype((TypeVariable) lowerType, type, substitution)) {
         return true;
       }
       // A type variable that stands for itself, such as a capture variable, is a supertype of its
@@ -392,6 +415,46 @@ final class Subtyping {
   }
 
   /**
+   * Returns true if a type in the upper bound of {@code variable}, a type variable that stands for
+   * itself, can be chosen to be a subtype of, or equal to, {@code type}, as determined by {@link
+   * #canBeSubtype}. Then {@code variable} is a subtype of {@code type} for that choice of the
+   * unknowns in its upper bound.
+   *
+   * @param variable a type variable that is not an unknown
+   * @param type the possible supertype
+   * @param substitution the type substitution, which determines the unknowns
+   * @return true if a type in the upper bound of {@code variable} can be chosen to be a subtype of
+   *     {@code type}
+   */
+  private static boolean upperBoundCanBeSubtype(
+      TypeVariable variable, ReferenceType type, Substitution substitution) {
+    // An upper bound can mention the type variable itself, as in Z extends Comparable<Z>, so the
+    // comparison of the upper bound can reach the same type variable again.  The repeated
+    // comparison fails, which leaves the result to the rest of the original comparison.
+    if (!upperBoundsInProgress.add(variable)) {
+      return false;
+    }
+    try {
+      ParameterBound upperBound = variable.getResolvedUpperTypeBound();
+      List<ParameterBound> members =
+          upperBound instanceof IntersectionTypeBound
+              ? ((IntersectionTypeBound) upperBound).getBounds()
+              : Collections.singletonList(upperBound);
+      for (ParameterBound member : members) {
+        ReferenceType memberType = ReferenceBound.asReferenceType(member);
+        if (memberType != null
+            && !memberType.isObject()
+            && canBeSubtype(memberType, type, substitution)) {
+          return true;
+        }
+      }
+      return false;
+    } finally {
+      upperBoundsInProgress.remove(variable);
+    }
+  }
+
+  /**
    * Returns true if the given type contains an unknown.
    *
    * @param type a type
@@ -438,9 +501,18 @@ final class Subtyping {
       lowerType = ((GenericClassType) lowerType).toInstantiatedType();
     }
     if (type instanceof InstantiatedType && lowerType instanceof ClassOrInterfaceType) {
-      InstantiatedType supertype =
-          ((ClassOrInterfaceType) lowerType)
-              .getMatchingSupertype(((InstantiatedType) type).getGenericClassType());
+      // As in isSubtypeOrEqual, capture lowerType before finding its supertype.  For
+      // `C<A, B> implements Pair<A, B[]>`, the supertype of C<X, ? super String> is
+      // Pair<X, CAP[]>, where CAP super String, not Pair<X, ? extends Object[]>.
+      InstantiatedType supertype;
+      try {
+        supertype =
+            ((ClassOrInterfaceType) lowerType)
+                .applyCaptureConversion()
+                .getMatchingSupertype(((InstantiatedType) type).getGenericClassType());
+      } catch (LazyBoundException e) {
+        return false;
+      }
       return supertype != null
           && argumentsCanBeContained(supertype, (ClassOrInterfaceType) type, substitution);
     }
@@ -448,9 +520,17 @@ final class Subtyping {
         && hasNonRawOwner((NonParameterizedType) type)
         && lowerType instanceof ClassOrInterfaceType) {
       // A member class that declares no type parameters, of a parameterized type, such as
-      // Outer<String>.Inner; compare the enclosing types, as in isSubtypeOrEqual.
-      ClassOrInterfaceType supertype =
-          findSupertypeOfClass((ClassOrInterfaceType) lowerType, type.getRuntimeClass());
+      // Outer<String>.Inner; compare the enclosing types, as in isSubtypeOrEqual, which also
+      // captures lowerType first.
+      ClassOrInterfaceType supertype;
+      try {
+        supertype =
+            findSupertypeOfClass(
+                ((ClassOrInterfaceType) lowerType).applyCaptureConversion(),
+                type.getRuntimeClass());
+      } catch (LazyBoundException e) {
+        return false;
+      }
       return supertype != null
           && argumentsCanBeContained(supertype, (ClassOrInterfaceType) type, substitution);
     }
