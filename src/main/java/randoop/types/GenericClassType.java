@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
 
@@ -26,7 +27,7 @@ public class GenericClassType extends ParameterizedType {
    * as in {@code Builder<T extends Builder<?>>}. Computing them in the constructor would recurse
    * infinitely for such a class.
    */
-  private @Nullable List<TypeVariable> directTypeParameters = null;
+  private @MonotonicNonNull List<TypeVariable> directTypeParameters;
 
   /**
    * Creates a {@link GenericClassType} for the given raw type.

@@ -964,12 +964,13 @@ public abstract class TypeVariable extends ParameterType {
     if (!type.isMemberClass()) {
       return null;
     }
+    ClassOrInterfaceType enclosingType = type.enclosingType;
     if (type instanceof InstantiatedType
-        && type.enclosingType.isGenericForm()
-        && isIdenticalToDeclaration(type.enclosingType)) {
+        && enclosingType.isGenericForm()
+        && isIdenticalToDeclaration(enclosingType)) {
       return null;
     }
-    return type.enclosingType;
+    return enclosingType;
   }
 
   /**
