@@ -310,8 +310,8 @@ public abstract class ReferenceBound extends ParameterBound {
      * @param substitution the substitution to apply to the upper bound of a replacement variable
      * @param substitutedVariables the type variables to whose bounds the substitution has already
      *     been applied
-     * @param followed the type variables whose upper bounds are being followed, with the types
-     *     that their upper bounds are being compared with
+     * @param followed the type variables whose upper bounds are being followed, with the types that
+     *     their upper bounds are being compared with
      */
     private BoundContext(
         Substitution substitution,
@@ -334,8 +334,8 @@ public abstract class ReferenceBound extends ParameterBound {
 
     /**
      * Returns a context that does not apply the substitution to the bounds of the given type
-     * variables either, such as capture variables whose bounds were created from types to which
-     * the substitution has already been applied.
+     * variables either, such as capture variables whose bounds were created from types to which the
+     * substitution has already been applied.
      *
      * @param variables type variables to whose bounds the substitution has already been applied
      * @return a context that does not apply the substitution to the bounds of {@code variables}
@@ -586,9 +586,9 @@ public abstract class ReferenceBound extends ParameterBound {
   /**
    * Returns {@code type}, or its supertype, whose class is the class of {@code goalType}. A {@link
    * GenericClassType} is represented as the equivalent {@link InstantiatedType}, whose type
-   * arguments are the type parameters of its class. {@code goalType} can be a member class that
-   * has no type parameters of its own, as {@code Outer<? extends W<E>>.Inner} is, so that the
-   * caller compares the type arguments of the owner type of the supertype, as of {@code
+   * arguments are the type parameters of its class. {@code goalType} can be a member class that has
+   * no type parameters of its own, as {@code Outer<? extends W<E>>.Inner} is, so that the caller
+   * compares the type arguments of the owner type of the supertype, as of {@code
    * Outer<W<String>>.Inner} for {@code Child extends Outer<W<String>>.Inner}.
    *
    * @param type a class or interface type
