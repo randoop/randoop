@@ -1500,6 +1500,12 @@ public class ParameterBoundTest {
     assertTrue(lazyTArrayBound.isLowerBound(stringArrayBound, direct));
     assertFalse(stringArrayBound.hasLowerBound(lazyTArrayBound, chained));
     assertTrue(stringArrayBound.hasLowerBound(lazyTArrayBound, direct));
+    // The same holds when the lazy bound is compared with a type rather than with a bound.
+    ReferenceType stringArray = ArrayType.ofComponentType(JavaTypes.STRING_TYPE);
+    assertFalse(lazyTArrayBound.isUpperBound(stringArray, chained));
+    assertTrue(lazyTArrayBound.isUpperBound(stringArray, direct));
+    assertFalse(lazyTArrayBound.isLowerBound(stringArray, chained));
+    assertTrue(lazyTArrayBound.isLowerBound(stringArray, direct));
   }
 
   /**
