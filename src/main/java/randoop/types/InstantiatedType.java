@@ -674,11 +674,12 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
 
-    // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`.
-    // ClassOrInterfaceType.isSubtypeOfOrEqualTo compares the supertype of this type that is of that
-    // class with `otherType` by containment of the enclosing types.  For example, a generic
-    // subclass of `Outer<Integer>.Inner` is a subtype of `Outer<? extends Number>.Inner`, but not
-    // of `Outer<Long>.Inner`.
+    // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`, which
+    // is parameterized through its enclosing type but is not an InstantiatedType, so the clauses
+    // above do not apply to it.  ClassOrInterfaceType.isSubtypeOfOrEqualTo compares the supertype
+    // of this type that is of that class with `otherType` by containment of the enclosing types.
+    // For example, a generic subclass of `Outer<Integer>.Inner` is a subtype of
+    // `Outer<? extends Number>.Inner`, but not of `Outer<Long>.Inner`.
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }
