@@ -1,11 +1,12 @@
 package randoop.types;
 
+import java.util.AbstractMap;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Queue;
 import java.util.Set;
@@ -278,11 +279,15 @@ public abstract class ReferenceBound extends ParameterBound {
     final List<TypeVariable> substitutedVariables;
 
     /**
-     * The type variables whose upper bounds are being followed, compared by identity. Applying the
+     * The type variables whose upper bounds are being followed, each with the type that its upper
+     * bound is being compared with. The type variables are compared by identity. Applying the
      * substitution to a bound can make the bounds cyclic, as {@code {X -> U}} does for {@code U
-     * extends X}, so following such a bound again fails.
+     * extends X}, so following such a bound again for the same type fails. Following a bound again
+     * for another type, as for {@code U extends Comparable<U>} compared with {@code Comparable<?
+     * extends Comparable<U>>}, compares a type argument, which is part of the type that the bound
+     * was first compared with. Every context derived from this one shares this list.
      */
-    final Set<TypeVariable> followed = Collections.newSetFromMap(new IdentityHashMap<>());
+    final List<Map.Entry<TypeVariable, ReferenceType>> followed;
 
     /**
      * Creates the context in which a lower type is compared, for a lower bound to which a
@@ -295,7 +300,8 @@ public abstract class ReferenceBound extends ParameterBound {
     BoundContext(ParameterBound lowerBound, ReferenceType lowerType, Substitution substitution) {
       this(
           substitution.withoutMappings(occurringMappedVariables(lowerType, substitution)),
-          lowerBound.getTypeParameters());
+          lowerBound.getTypeParameters(),
+          new ArrayList<>());
     }
 
     /**
@@ -304,10 +310,16 @@ public abstract class ReferenceBound extends ParameterBound {
      * @param substitution the substitution to apply to the upper bound of a replacement variable
      * @param substitutedVariables the type variables to whose bounds the substitution has already
      *     been applied
+     * @param followed the type variables whose upper bounds are being followed, with the types
+     *     that their upper bounds are being compared with
      */
-    private BoundContext(Substitution substitution, List<TypeVariable> substitutedVariables) {
+    private BoundContext(
+        Substitution substitution,
+        List<TypeVariable> substitutedVariables,
+        List<Map.Entry<TypeVariable, ReferenceType>> followed) {
       this.substitution = substitution;
       this.substitutedVariables = substitutedVariables;
+      this.followed = followed;
     }
 
     /**
@@ -316,8 +328,48 @@ public abstract class ReferenceBound extends ParameterBound {
      *
      * @return a context that applies no substitution
      */
-    static BoundContext withoutSubstitution() {
-      return new BoundContext(Substitution.EMPTY, Collections.emptyList());
+    BoundContext withoutSubstitution() {
+      return new BoundContext(Substitution.EMPTY, Collections.emptyList(), followed);
+    }
+
+    /**
+     * Returns a context that does not apply the substitution to the bounds of the given type
+     * variables either, such as capture variables whose bounds were created from types to which
+     * the substitution has already been applied.
+     *
+     * @param variables type variables to whose bounds the substitution has already been applied
+     * @return a context that does not apply the substitution to the bounds of {@code variables}
+     */
+    BoundContext withSubstitutedVariables(List<TypeVariable> variables) {
+      if (variables.isEmpty() || substitution.isEmpty()) {
+        return this;
+      }
+      List<TypeVariable> all = new ArrayList<>(substitutedVariables);
+      all.addAll(variables);
+      return new BoundContext(substitution, all, followed);
+    }
+
+    /**
+     * Records that the upper bound of {@code variable} is being compared with {@code boundType},
+     * unless it already is.
+     *
+     * @param variable a type variable
+     * @param boundType the type that the upper bound of {@code variable} is compared with
+     * @return true if the comparison was recorded, false if it was already being made
+     */
+    boolean startFollowing(TypeVariable variable, ReferenceType boundType) {
+      for (Map.Entry<TypeVariable, ReferenceType> entry : followed) {
+        if (entry.getKey() == variable && entry.getValue().equals(boundType)) {
+          return false;
+        }
+      }
+      followed.add(new AbstractMap.SimpleImmutableEntry<>(variable, boundType));
+      return true;
+    }
+
+    /** Removes the comparison that the last successful call to {@link #startFollowing} recorded. */
+    void stopFollowing() {
+      followed.remove(followed.size() - 1);
     }
 
     /**
@@ -407,20 +459,22 @@ public abstract class ReferenceBound extends ParameterBound {
       return hasGenericFormAsSupertype(
           (ClassOrInterfaceType) lowerType, (ClassOrInterfaceType) boundType);
     }
-    // A type variable is a subtype of a generic form, or of an array of one, only through its upper
-    // bound, which this method compares by the same rules, so that `U extends List<String>` is not
-    // a lower bound of `List<E>`, but `U extends ArrayList<E>` is, and `U extends List<String>[]`
-    // is not a lower bound of `List<E>[]`.
-    if (lowerType.isVariable() && isGenericFormOrArrayOfOne(boundType)) {
+    // A type variable is a subtype of a type other than a type variable only through its upper
+    // bound, which this method compares by the same rules.  So `U extends List<String>` is not a
+    // lower bound of `List<E>`, but `U extends ArrayList<E>` is; `U extends List<String>[]` is not
+    // a lower bound of `List<E>[]`; and `U extends List<W<String>>` is not a lower bound of
+    // `List<? extends W<E>>`, but `U extends List<W<E>>` is.  Every reference type is a subtype of
+    // Object, which ordinary subtyping below accounts for.
+    if (lowerType.isVariable() && !boundType.isVariable() && !boundType.isObject()) {
       TypeVariable variable = (TypeVariable) lowerType;
-      if (!context.followed.add(variable)) {
+      if (!context.startFollowing(variable, boundType)) {
         return false;
       }
       try {
         return isUpperBoundSubtypeForEveryInstantiation(
             context.upperBound(variable), boundType, context);
       } finally {
-        context.followed.remove(variable);
+        context.stopFollowing();
       }
     }
     // Subtyping that holds with the type variables standing for themselves holds for every type
@@ -451,6 +505,11 @@ public abstract class ReferenceBound extends ParameterBound {
    * ordinary subtyping, which the caller has checked, requires it to equal the corresponding type
    * argument of the supertype.
    *
+   * <p>As in ordinary subtyping, a wildcard type argument of the supertype with an upper bound is
+   * compared by its capture variable, whose upper bound includes the bound of the type parameter.
+   * So {@code B<?, T>} is a subtype of {@code B<? extends Number, T>} for {@code B<A extends
+   * Number, Z>}.
+   *
    * <p>Returns true if {@code lowerType} has no such supertype with type arguments, as for a raw
    * type.
    *
@@ -470,14 +529,37 @@ public abstract class ReferenceBound extends ParameterBound {
     if (boundType instanceof InstantiatedType && matching instanceof InstantiatedType) {
       List<TypeArgument> lowerArguments = matching.getTypeArguments();
       List<TypeArgument> boundArguments = boundType.getTypeArguments();
+      // The capture conversion of `matching`, computed when it is needed.
+      List<TypeArgument> capturedArguments = null;
+      BoundContext capturedContext = context;
       for (int i = 0; i < boundArguments.size() && i < lowerArguments.size(); i++) {
         if (!(boundArguments.get(i) instanceof WildcardArgument)) {
           continue;
         }
         WildcardArgument wildcard = (WildcardArgument) boundArguments.get(i);
         ReferenceType wildcardBound = asReferenceType(wildcard.getTypeBound());
+        TypeArgument lowerArgumentOrWildcard = lowerArguments.get(i);
+        BoundContext argumentContext = context;
+        if (wildcard.hasUpperBound()
+            && lowerArgumentOrWildcard instanceof WildcardArgument
+            && ((WildcardArgument) lowerArgumentOrWildcard).hasUpperBound()) {
+          // Ordinary subtyping captures a wildcard type argument, whose capture variable is also
+          // bounded by the bound of the type parameter, as `?` is by `Number` in `B<?>` for `B<A
+          // extends Number>`.  So compare the capture variable, which this method follows to its
+          // upper bound.  The bound of the capture variable was created from types to which the
+          // substitution has already been applied.
+          if (capturedArguments == null) {
+            ClassOrInterfaceType captured = matching.applyCaptureConversion();
+            capturedArguments = captured.getTypeArguments();
+            List<TypeVariable> fresh = new ArrayList<>(captured.getTypeParameters());
+            fresh.removeAll(matching.getTypeParameters());
+            capturedContext = context.withSubstitutedVariables(fresh);
+          }
+          lowerArgumentOrWildcard = capturedArguments.get(i);
+          argumentContext = capturedContext;
+        }
         ReferenceType lowerArgument =
-            containedType(lowerArguments.get(i), wildcard.hasUpperBound());
+            containedType(lowerArgumentOrWildcard, wildcard.hasUpperBound());
         if (wildcardBound == null || lowerArgument == null) {
           continue;
         }
@@ -485,9 +567,9 @@ public abstract class ReferenceBound extends ParameterBound {
         // the type of the upper bound, to whose bounds the substitution has already been applied.
         boolean contained =
             wildcard.hasUpperBound()
-                ? isSubtypeForEveryInstantiation(lowerArgument, wildcardBound, context)
+                ? isSubtypeForEveryInstantiation(lowerArgument, wildcardBound, argumentContext)
                 : isSubtypeForEveryInstantiation(
-                    wildcardBound, lowerArgument, BoundContext.withoutSubstitution());
+                    wildcardBound, lowerArgument, context.withoutSubstitution());
         if (!contained) {
           return false;
         }
@@ -503,12 +585,15 @@ public abstract class ReferenceBound extends ParameterBound {
   /**
    * Returns {@code type}, or its supertype, whose class is the class of {@code goalType}. A {@link
    * GenericClassType} is represented as the equivalent {@link InstantiatedType}, whose type
-   * arguments are the type parameters of its class.
+   * arguments are the type parameters of its class. {@code goalType} can be a member class that
+   * has no type parameters of its own, as {@code Outer<? extends W<E>>.Inner} is, so that the
+   * caller compares the type arguments of the owner type of the supertype, as of {@code
+   * Outer<W<String>>.Inner} for {@code Child extends Outer<W<String>>.Inner}.
    *
    * @param type a class or interface type
    * @param goalType a class or interface type
    * @return the type or supertype of {@code type} whose class is that of {@code goalType}, or null
-   *     if there is none with type arguments
+   *     if there is none or it is found only through a raw supertype, whose supertypes are erased
    */
   private static @Nullable ClassOrInterfaceType matchingSupertype(
       ClassOrInterfaceType type, ClassOrInterfaceType goalType) {
@@ -520,7 +605,7 @@ public abstract class ReferenceBound extends ParameterBound {
     if (goalType instanceof ParameterizedType) {
       return t.getMatchingSupertype(((ParameterizedType) goalType).getGenericClassType());
     }
-    return null;
+    return supertypeOfClass(t, goalType.getRuntimeClass());
   }
 
   /**
@@ -560,25 +645,6 @@ public abstract class ReferenceBound extends ParameterBound {
     return type instanceof ClassOrInterfaceType
         && ((ClassOrInterfaceType) type).isGenericForm()
         && type.isGeneric();
-  }
-
-  /**
-   * Returns true if {@code type} is the generic form of a generic class (see {@link
-   * #isGenericForm}), or an array whose innermost component type is, as {@code List<E>[][]} is.
-   *
-   * @param type a reference type
-   * @return true if {@code type} is a generic form or an array of one
-   */
-  private static boolean isGenericFormOrArrayOfOne(ReferenceType type) {
-    ReferenceType t = type;
-    while (t instanceof ArrayType) {
-      Type component = ((ArrayType) t).getComponentType();
-      if (!component.isReferenceType()) {
-        return false;
-      }
-      t = (ReferenceType) component;
-    }
-    return isGenericForm(t);
   }
 
   /**
@@ -644,12 +710,30 @@ public abstract class ReferenceBound extends ParameterBound {
           type.getMatchingSupertype(((ParameterizedType) genericForm).getGenericClassType());
       return supertype != null && TypeVariable.areIdentical(supertype, genericForm);
     }
+    ClassOrInterfaceType supertype = supertypeOfClass(type, genericForm.getRuntimeClass());
+    return supertype != null && TypeVariable.areIdentical(supertype, genericForm);
+  }
+
+  /**
+   * Returns the strict supertype of {@code type} whose class is {@code goalClass}, searching the
+   * supertypes of {@code type} but not those of a raw type, which are erased. This method is for a
+   * {@code goalClass} that is a member class with no type parameters of its own, for which {@link
+   * ClassOrInterfaceType#getMatchingSupertype} cannot be used.
+   *
+   * @param type a class or interface type
+   * @param goalClass a class
+   * @return the strict supertype of {@code type} whose class is {@code goalClass}, or null if there
+   *     is none, if {@code type} is raw or a member class of a raw type, or if the supertype is
+   *     found only through a raw supertype
+   */
+  private static @Nullable ClassOrInterfaceType supertypeOfClass(
+      ClassOrInterfaceType type, Class<?> goalClass) {
     // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form are the
     // ones that its class declares.
     ClassOrInterfaceType searched =
         type instanceof GenericClassType ? ((GenericClassType) type).toInstantiatedType() : type;
     if (isRawOrMemberOfRaw(searched)) {
-      return false;
+      return null;
     }
     // Search the supertypes, but not those of a raw type, which are erased:  for `G<U> extends
     // O<U>.Base` and `RawLeaf extends G`, where G is raw, the superclass of raw G is the erasure
@@ -661,8 +745,8 @@ public abstract class ReferenceBound extends ParameterBound {
       if (!visited.add(supertype)) {
         continue;
       }
-      if (supertype.runtimeClassIs(genericForm.getRuntimeClass())) {
-        return TypeVariable.areIdentical(supertype, genericForm);
+      if (supertype.runtimeClassIs(goalClass)) {
+        return isRawOrMemberOfRaw(supertype) ? null : supertype;
       }
       if (!isRawOrMemberOfRaw(supertype)) {
         ClassOrInterfaceType expanded =
@@ -672,7 +756,7 @@ public abstract class ReferenceBound extends ParameterBound {
         worklist.addAll(expanded.getImmediateSupertypes());
       }
     }
-    return false;
+    return null;
   }
 
   /**
