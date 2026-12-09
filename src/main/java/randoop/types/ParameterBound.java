@@ -182,9 +182,11 @@ public abstract class ParameterBound {
    *
    * <p>This method examines the owner type of an inner class (see {@link
    * #getParameterizedMemberOwnerType}), because the conversion of a reflection type to a {@link
-   * ReferenceType} preserves the owner type, which can mention a type variable, as in {@code
-   * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}. An eager bound {@code
-   * Comparable<Outer<T>.Inner>} or {@code Outer<T>.Inner<String>} for {@code T} would be recursive.
+   * ReferenceType} preserves the owner type, as in {@code Outer<String>} for {@code
+   * Outer<String>.Inner<Integer>}. The owner type can mention a type variable, as in {@code
+   * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}, including in declaration form. An eager
+   * bound {@code Comparable<Outer<T>.Inner>} or {@code Outer<T>.GenericInner<String>} for {@code T}
+   * would be recursive.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type
