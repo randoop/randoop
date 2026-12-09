@@ -221,8 +221,8 @@ class EagerReferenceBound extends ReferenceBound {
    *
    * <p>The supertypes of a raw type are erased (JLS section 4.8): for raw {@code Sub}, where {@code
    * Sub<U>} extends {@code Outer<String>.Inner}, the superclass is {@code Outer.Inner}, a member
-   * class of raw {@code Outer}, which supplies no type arguments. Raw {@code Sub} is assignable to a
-   * parameterization of such a type only by unchecked conversion. A raw type can still inherit a
+   * class of raw {@code Outer}, which supplies no type arguments. Raw {@code Sub} is assignable to
+   * a parameterization of such a type only by unchecked conversion. A raw type can still inherit a
    * parameterized supertype through a class that is not generic, whose supertypes are not erased:
    * raw {@code Child}, where {@code Child<X>} extends {@code Bridge} and {@code Bridge} extends
    * {@code Outer<String>.Inner}, has the supertype {@code Outer<String>.Inner}.
