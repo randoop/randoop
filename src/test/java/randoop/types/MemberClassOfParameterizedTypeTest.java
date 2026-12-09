@@ -168,19 +168,21 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * A generic subclass of a non-generic class that extends a member class of a parameterized type.
-   * The erasure of its superclass {@link NonGenericSub} is {@link NonGenericSub} itself, whose
-   * superclass is {@code Outer<String>.Inner}.
+   * A generic subclass of a non-generic class, {@link NonGenericSub}, that extends a member class
+   * of a parameterized type. The erasure of its superclass {@link NonGenericSub} is {@link
+   * NonGenericSub} itself, whose superclass is {@code Outer<String>.Inner}. The raw type inherits
+   * {@code Outer<String>.Inner} through {@link NonGenericSub}, whose supertypes are not erased.
    *
-   * @param <U> the type parameter
+   * @param <X> the type parameter
    */
-  static class BridgedSub<U> extends NonGenericSub {
+  @SuppressWarnings("UnusedTypeParameter") // only the type is of interest
+  static class GenericSubOfNonGenericSub<X> extends NonGenericSub {
     /**
-     * Creates a BridgedSub.
+     * Creates a GenericSubOfNonGenericSub.
      *
      * @param outer an enclosing instance for the superclass
      */
-    BridgedSub(Outer<String> outer) {
+    GenericSubOfNonGenericSub(Outer<String> outer) {
       super(outer);
     }
   }
@@ -199,6 +201,10 @@ public class MemberClassOfParameterizedTypeTest {
     abstract Outer<String>.Other otherType();
 
     abstract Sub<Integer> subType();
+
+    abstract Outer<?>.Inner wildcardOwnerInnerType();
+
+    abstract Outer<Integer>.Inner integerOwnerInnerType();
 
     abstract List<Integer> integerList();
 
@@ -377,13 +383,14 @@ public class MemberClassOfParameterizedTypeTest {
 
   /**
    * Erasure applies to the direct supertypes of a raw type, not to the declared supertypes of a
-   * non-generic superclass. Raw {@code BridgedSub}, where {@code BridgedSub<U> extends
-   * NonGenericSub} and {@code NonGenericSub extends Outer<String>.Inner}, is a subtype of {@code
-   * Outer<String>.Inner} and of {@code Outer<?>.Inner}, but not of {@code Outer<Long>.Inner}.
+   * non-generic superclass. Raw {@code GenericSubOfNonGenericSub}, where {@code
+   * GenericSubOfNonGenericSub<X> extends NonGenericSub} and {@code NonGenericSub extends
+   * Outer<String>.Inner}, is a subtype of {@code Outer<String>.Inner} and of {@code
+   * Outer<?>.Inner}, but not of {@code Outer<Long>.Inner}.
    */
   @Test
   public void testRawSubclassThroughNonGenericSuperclass() throws NoSuchMethodException {
-    ReferenceType rawBridgedSub = NonParameterizedType.forClass(BridgedSub.class);
+    ReferenceType rawBridgedSub = NonParameterizedType.forClass(GenericSubOfNonGenericSub.class);
     assertTrue(rawBridgedSub.isRawtype());
     ReferenceType wildcardInner = returnType("wildcardInnerType");
     assertTrue(rawBridgedSub.isSubtypeOfOrEqualTo(returnType("innerType")));
@@ -468,6 +475,16 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   @Test
+  public void testSubclassOfMemberClassWithWildcardOwner() throws NoSuchMethodException {
+    ReferenceType sub = returnType("subType");
+    assertTrue(sub instanceof InstantiatedType);
+    // The superclass of Sub<Integer> is Outer<String>.Inner, whose enclosing type is contained in
+    // Outer<?> but not in Outer<Integer>.
+    assertTrue(sub.isSubtypeOfOrEqualTo(returnType("wildcardOwnerInnerType")));
+    assertFalse(sub.isSubtypeOfOrEqualTo(returnType("integerOwnerInnerType")));
+  }
+
+  @Test
   public void testSuperclassOfGenericFormMemberClass() {
     ClassOrInterfaceType innerSub = ClassOrInterfaceType.forClass(Outer.InnerSub.class);
     ClassOrInterfaceType inner = ClassOrInterfaceType.forClass(Outer.Inner.class);
@@ -530,7 +547,8 @@ public class MemberClassOfParameterizedTypeTest {
 
   /**
    * The generic form {@code Outer<T>.Inner} is a subtype of {@code Outer<? extends B>.Inner} only
-   * if the bound of {@code T} is a subtype of {@code B}.
+   * if the bound of {@code T} is a subtype of {@code B}. The same holds for a member class whose
+   * superclass is {@code Outer<T>.Inner}.
    */
   @Test
   public void testGenericFormMemberClassSubtypeOfBoundedWildcard() throws NoSuchMethodException {
@@ -541,6 +559,19 @@ public class MemberClassOfParameterizedTypeTest {
     assertTrue(
         ClassOrInterfaceType.forClass(NumberOuter.Inner.class)
             .isSubtypeOfOrEqualTo(returnType("numberOuterWildcardInnerType")));
+
+    // The same holds for a member class whose superclass is Outer<T>.Inner:  Outer<T>.InnerSub is
+    // not a subtype of Outer<? extends Number>.Inner, nor is Outer<String>.InnerSub, but
+    // Outer<Integer>.InnerSub is.
+    ClassOrInterfaceType genericInnerSub = ClassOrInterfaceType.forClass(Outer.InnerSub.class);
+    assertFalse(genericInnerSub.isSubtypeOfOrEqualTo(numberWildcardInner));
+    assertFalse(
+        memberOfOuterOfString(Outer.InnerSub.class).isSubtypeOfOrEqualTo(numberWildcardInner));
+    ClassOrInterfaceType integerInnerSub =
+        genericInnerSub.substitute(
+            new Substitution(
+                genericInnerSub.getTypeParameters(), ReferenceType.forClass(Integer.class)));
+    assertTrue(integerInnerSub.isSubtypeOfOrEqualTo(numberWildcardInner));
   }
 
   /**
@@ -597,7 +628,8 @@ public class MemberClassOfParameterizedTypeTest {
    * The generic form {@code Sub<U>} is within the bound {@code Outer<K>.Inner}, where {@code K
    * extends CharSequence}, because the superclass that {@code Sub} declares, {@code
    * Outer<String>.Inner}, instantiates it. So is {@code Sub<Integer>}. But raw {@code Sub}, whose
-   * superclass is erased, is not.
+   * superclass is erased, is not. Raw {@code GenericSubOfNonGenericSub} is, because it inherits
+   * {@code Outer<String>.Inner} through a non-generic superclass, whose supertypes are not erased.
    */
   @Test
   public void testGenericFormWithinBoundOfMemberClass() throws NoSuchMethodException {
@@ -611,6 +643,10 @@ public class MemberClassOfParameterizedTypeTest {
     ReferenceType rawSub = NonParameterizedType.forClass(Sub.class);
     assertTrue(rawSub.isRawtype());
     assertFalse(bound.isUpperBound(rawSub, Substitution.EMPTY));
+    ReferenceType rawSubOfNonGenericSub =
+        NonParameterizedType.forClass(GenericSubOfNonGenericSub.class);
+    assertTrue(rawSubOfNonGenericSub.isRawtype());
+    assertTrue(bound.isUpperBound(rawSubOfNonGenericSub, Substitution.EMPTY));
   }
 
   /**
