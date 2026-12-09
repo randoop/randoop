@@ -134,7 +134,8 @@ public abstract class ReferenceBound extends ParameterBound {
    * Outer<Number>.Inner<T>}.
    *
    * <p>The result depends on the type of this bound, not on whether this bound is lazy or eager. In
-   * either case, an intersection is a lower bound if one of its components is.
+   * either case, an intersection, such as {@code List<T> & Serializable}, is a lower bound if one
+   * of its components is.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
