@@ -34,6 +34,21 @@ public class MemberClassOfParameterizedTypeTest {
     class InnerSub extends Inner {}
 
     /**
+     * A non-generic member class of a generic class, whose superclass is a member class of a
+     * parameterized type.
+     */
+    class StringInnerSub extends Outer<String>.Inner {
+      /**
+       * Creates a StringInnerSub.
+       *
+       * @param outer an enclosing instance for the superclass
+       */
+      StringInnerSub(Outer<String> outer) {
+        outer.super();
+      }
+    }
+
+    /**
      * A generic member class of a generic class.
      *
      * @param <V> the type parameter
@@ -132,6 +147,13 @@ public class MemberClassOfParameterizedTypeTest {
    * @param <K> the type parameter
    */
   static class CharSequenceHolder<K extends CharSequence> {}
+
+  /**
+   * A class whose type parameter is unbounded.
+   *
+   * @param <K> the type parameter
+   */
+  static class UnboundedHolder<K> {}
 
   /** A non-generic subclass of a member class of a parameterized type. */
   static class NonGenericSub extends Outer<String>.Inner {
@@ -478,6 +500,25 @@ public class MemberClassOfParameterizedTypeTest {
     ReferenceType rawSub = NonParameterizedType.forClass(Sub.class);
     assertTrue(rawSub.isRawtype());
     assertFalse(bound.isUpperBound(rawSub, Substitution.EMPTY));
+  }
+
+  /**
+   * Raw {@code Outer.StringInnerSub}, a member class of a raw type, is not within the bound {@code
+   * Outer<K>.Inner}, where {@code K} is unbounded, because its superclass is raw {@code
+   * Outer.Inner}, the erasure of the declared superclass {@code Outer<String>.Inner}. Raw {@code
+   * Outer.StringInnerSub} is assignable to {@code Outer<K>.Inner} only by unchecked conversion.
+   */
+  @Test
+  public void testRawMemberClassNotWithinBoundOfMemberClass() {
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable k = TypeVariable.forType(UnboundedHolder.class.getTypeParameters()[0]);
+    ClassOrInterfaceType outerOfKInner =
+        genericInner.substitute(new Substitution(genericInner.getTypeParameters(), k));
+    ParameterBound bound = new EagerReferenceBound(outerOfKInner);
+    ClassOrInterfaceType rawStringInnerSub =
+        ClassOrInterfaceType.forClass(Outer.StringInnerSub.class).getRawtype();
+    assertFalse(rawStringInnerSub.isRawtype());
+    assertFalse(bound.isUpperBound(rawStringInnerSub, Substitution.EMPTY));
   }
 
   /**
