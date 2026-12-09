@@ -641,7 +641,7 @@ public class ClassOrInterfaceTypeTest {
     NonParameterizedType rawListOfT = ClassOrInterfaceType.forType(parameterTypes[0]).getRawtype();
     assertEquals(rawArrayList, rawListOfT.getSuperclass());
     assertEquals(
-        java.util.Collections.singletonList(NonParameterizedType.forClass(Supplier.class)),
+        Collections.singletonList(NonParameterizedType.forClass(Supplier.class)),
         rawListOfT.getInterfaces());
 
     // The enclosing type Middle of raw Outer.Middle.DeepList is not generic, but its own enclosing
@@ -655,6 +655,37 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType rawParent = rawChild.getSuperclass();
     assertEquals(ClassOrInterfaceType.forClass(Outer.Parent.class).getRawtype(), rawParent);
     assertFalse(rawParent.isGeneric());
+  }
+
+  /**
+   * A generic class whose instance method declares a local class.
+   *
+   * @param <T> a type parameter
+   */
+  static class LocalClassHolder<T> {
+    /**
+     * Returns a local class whose enclosing class is generic.
+     *
+     * @return a local class whose superclass is {@code ArrayList<String>}
+     */
+    Class<?> localClass() {
+      @SuppressWarnings("serial")
+      class Local extends ArrayList<String> {}
+      return Local.class;
+    }
+  }
+
+  /**
+   * {@code getSuperclass} does not erase the superclass of a local class, which is not a member
+   * class (JLS section 4.8), even if the enclosing class of the local class is raw.
+   */
+  @Test
+  public void localClassOfRawTypeSupertypesTest() {
+    ClassOrInterfaceType local =
+        ClassOrInterfaceType.forClass(new LocalClassHolder<String>().localClass());
+    assertEquals(
+        JDKTypes.ARRAY_LIST_TYPE.instantiate(JavaTypes.STRING_TYPE),
+        local.getRawtype().getSuperclass());
   }
 
   /**

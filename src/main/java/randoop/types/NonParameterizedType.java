@@ -208,15 +208,16 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * the declared supertypes. That is, this type is the rawtype of a generic class, or it is a
    * member class of a raw type, such as raw {@code Outer.Inner} for {@code class Outer<T> { class
    * Inner extends ArrayList<T> {} }}. {@link #isRawtype()} is false for raw {@code Outer.Inner},
-   * because {@code Inner} has no type parameters of its own.
+   * because {@code Inner} has no type parameters of its own. A local or anonymous class is not a
+   * member class, so its supertypes are not erased even if its enclosing class is raw.
    *
    * @return true if this type is the rawtype of a generic class or a member class of a raw type
    */
   private boolean isRawOrMemberOfRaw() {
+    ClassOrInterfaceType memberEnclosingType = getEnclosingType();
     return isRawtype()
-        || (isMemberClass()
-            && enclosingType instanceof NonParameterizedType
-            && ((NonParameterizedType) enclosingType).isRawOrMemberOfRaw());
+        || (memberEnclosingType instanceof NonParameterizedType
+            && ((NonParameterizedType) memberEnclosingType).isRawOrMemberOfRaw());
   }
 
   /**
