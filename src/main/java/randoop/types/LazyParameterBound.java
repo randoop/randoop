@@ -217,10 +217,10 @@ class LazyParameterBound extends ParameterBound {
   }
 
   /**
-   * Returns true if each type argument of the given type and of the types that enclose it as a
-   * member class is identical, as determined by {@link TypeVariable#isIdenticalTo(TypeVariable)},
-   * to the corresponding type parameter declared by its class. This is false if some type argument
-   * is a copy of the declared type parameter whose bounds differ from the declared bounds.
+   * Returns true if each type argument of {@code type} and of the types that enclose it as a member
+   * class is identical, as determined by {@link TypeVariable#isIdenticalTo(TypeVariable)}, to the
+   * corresponding type parameter declared by its class. This is false if some type argument is a
+   * copy of the declared type parameter whose bounds differ from the declared bounds.
    *
    * @param type a type that is in generic form (see {@link ClassOrInterfaceType#isGenericForm()})
    * @return true if the type arguments of {@code type} and of its enclosing types are the declared
@@ -270,16 +270,17 @@ class LazyParameterBound extends ParameterBound {
     // As ClassOrInterfaceType.forType does, preserve the owner type of a member class, as in
     // `Outer<String>.Middle<Integer>` or `Outer<String>.Inner`, with the substitution applied.
     // Otherwise, the result would not equal the same type converted from reflection.  For example,
-    // substituting String for K in Outer<K>.Inner gives Outer<String>.Inner, which is not equal to
-    // Outer<Integer>.Inner.  This method also preserves an owner type in declaration form, as in
-    // `Outer<X>.Middle<Integer>`:  its type variables are type parameters of this type, and the
-    // substitution can instantiate them or change their bounds.  This method, rather than
-    // ClassOrInterfaceType.forType, converts the owner type, so that it treats type variables in
-    // the owner type as in type arguments:  for `Outer<Y, X>.Inner` and `class Outer<Y, X extends
-    // Y>`, the substitution changes the bound of `X` if it maps `Y` to `Number`, even if it maps
-    // `X` to itself.  By contrast, GenericClassType.substitute would not apply the substitution to
-    // those bounds.  This method also preserves an owner type that is a class, as in
-    // `NonGenericOuter.Inner<String>`, as
+    // substituting String for K in Outer<K>.Inner must give Outer<String>.Inner, which is the
+    // conversion of a field of type Outer<String>.Inner, not a type without an owner type, which
+    // would also be the result of substituting Integer for K.  This method also preserves an owner
+    // type in declaration form, as in `Outer<X>.Middle<Integer>`:  its type variables are type
+    // parameters of this type, and the substitution can instantiate them or change their
+    // bounds.  This method, rather than ClassOrInterfaceType.forType, converts the owner type, so
+    // that it treats type variables in the owner type as in type arguments:  for
+    // `Outer<Y, X>.Inner` and `class Outer<Y, X extends Y>`, the substitution changes the bound of
+    // `X` if it maps `Y` to `Number`, even if it maps `X` to itself.  By contrast,
+    // GenericClassType.substitute would not apply the substitution to those bounds.  This method
+    // also preserves an owner type that is a class, as in `NonGenericOuter.Inner<String>`, as
     // ParameterizedType.forType does.
     java.lang.reflect.Type ownerType = getConvertedOwnerType(type);
     if (ownerType instanceof ParameterizedType) {

@@ -2246,8 +2246,8 @@ public class ClassOrInterfaceTypeTest {
    */
   @Test
   public void instantiateMemberClassBoundsTest() {
-    // The type arguments of Outer<T>.NumberInner<U extends Number> are for T, then for U.  The
-    // bound of U is checked against the type argument for U, not the one for T.
+    // The type arguments of Outer<T>.NumberInner<U extends Number> are for T, then for U.
+    // instantiate checks the bound of U against the type argument for U, not the one for T.
     GenericClassType numberInner =
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.NumberInner.class);
     ReferenceType integerType = ReferenceType.forClass(Integer.class);
