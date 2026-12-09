@@ -302,7 +302,10 @@ public class RandoopSystemTest {
     CoverageChecker coverageChecker =
         new CoverageChecker(
             options,
-            44,
+            43,
+            // Whether this is covered depends on whether Randoop happens to generate a
+            // transitivity-violating triple, so don't require that it is or isn't covered.
+            "examples.Buggy.BuggyEqualsTransitive.getTwo() ignore",
             "examples.Buggy.throwStackOverflowError() ignore",
             "examples.Buggy.toString() ignore",
 
