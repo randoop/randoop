@@ -953,8 +953,12 @@ public class ClassOrInterfaceTypeTest {
      *
      * @param list an {@code Outer<String>.ListOfT}
      * @param deep an {@code Outer<String>.Middle.DeepList}
+     * @param child an {@code Outer<String>.Child}
      */
-    static void m(Outer<String>.ListOfT list, Outer<String>.Middle.DeepList deep) {}
+    static void m(
+        Outer<String>.ListOfT list,
+        Outer<String>.Middle.DeepList deep,
+        Outer<String>.Child child) {}
 
     /**
      * A method whose parameter types are member classes of parameterized types.
@@ -996,7 +1000,8 @@ public class ClassOrInterfaceTypeTest {
   public void nonGenericMemberClassSupertypesTest() throws NoSuchMethodException {
     java.lang.reflect.Type[] parameterTypes =
         SupertypeHolder.class
-            .getDeclaredMethod("m", Outer.ListOfT.class, Outer.Middle.DeepList.class)
+            .getDeclaredMethod(
+                "m", Outer.ListOfT.class, Outer.Middle.DeepList.class, Outer.Child.class)
             .getGenericParameterTypes();
     ClassOrInterfaceType listOfString = ClassOrInterfaceType.forType(parameterTypes[0]);
     InstantiatedType arrayListOfString =
@@ -1046,6 +1051,103 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType genericInnermost =
         ClassOrInterfaceType.forClass(Outer.Middle.Innermost.class);
     assertTrue(genericInnermost.isGenericForm());
+  }
+
+  /**
+   * {@code getSuperclass} and {@code getInterfaces} return the erasures (JLS section 4.8) of the
+   * declared supertypes of a raw member class, such as raw {@code Outer.ListOfT}, although the
+   * member class has no type parameters of its own.
+   */
+  @Test
+  public void rawMemberClassSupertypesTest() throws NoSuchMethodException {
+    java.lang.reflect.Type[] parameterTypes =
+        SupertypeHolder.class
+            .getDeclaredMethod(
+                "m", Outer.ListOfT.class, Outer.Middle.DeepList.class, Outer.Child.class)
+            .getGenericParameterTypes();
+    NonParameterizedType rawArrayList = NonParameterizedType.forClass(ArrayList.class);
+
+    NonParameterizedType rawListOfT = ClassOrInterfaceType.forType(parameterTypes[0]).getRawtype();
+    assertEquals(rawArrayList, rawListOfT.getSuperclass());
+    assertEquals(
+        Collections.singletonList(NonParameterizedType.forClass(Supplier.class)),
+        rawListOfT.getInterfaces());
+
+    // The enclosing type Middle of raw Outer.Middle.DeepList is not generic, but its own enclosing
+    // type is raw.
+    NonParameterizedType rawDeep = ClassOrInterfaceType.forType(parameterTypes[1]).getRawtype();
+    assertEquals(rawArrayList, rawDeep.getSuperclass());
+
+    // The superclass of raw Outer.Child, whose declared superclass is Outer<Integer>.Parent, is raw
+    // Outer.Parent, not the generic form Outer<T>.Parent.
+    NonParameterizedType rawChild = ClassOrInterfaceType.forType(parameterTypes[2]).getRawtype();
+    ClassOrInterfaceType rawParent = rawChild.getSuperclass();
+    assertEquals(ClassOrInterfaceType.forClass(Outer.Parent.class).getRawtype(), rawParent);
+    assertFalse(rawParent.isGeneric());
+  }
+
+  /** A non-generic class with a generic nested class. */
+  static class NonGenericHolder {
+    /**
+     * A generic class whose enclosing class is not generic.
+     *
+     * @param <E> a type parameter
+     */
+    static class Base<E> {}
+  }
+
+  /**
+   * A generic class with a member class whose superclass is a generic class nested in a non-generic
+   * class.
+   *
+   * @param <T> a type parameter
+   */
+  static class BaseOuter<T> {
+    /** A member class whose superclass is {@code NonGenericHolder.Base<T>}. */
+    class BaseChild extends NonGenericHolder.Base<T> {}
+  }
+
+  /**
+   * {@code getMatchingSupertype} returns null for raw {@code BaseOuter.BaseChild}, whose superclass
+   * is raw {@code NonGenericHolder.Base}, because a raw type supplies no type arguments.
+   */
+  @Test
+  public void rawSuperclassMatchingSupertypeTest() {
+    NonParameterizedType rawChild =
+        ClassOrInterfaceType.forClass(BaseOuter.BaseChild.class).getRawtype();
+    assertNull(
+        rawChild.getMatchingSupertype(GenericClassType.forClass(NonGenericHolder.Base.class)));
+  }
+
+  /**
+   * A generic class whose instance method declares a local class.
+   *
+   * @param <T> a type parameter
+   */
+  static class LocalClassHolder<T> {
+    /**
+     * Returns a local class whose enclosing class is generic.
+     *
+     * @return a local class whose superclass is {@code ArrayList<String>}
+     */
+    Class<?> localClass() {
+      @SuppressWarnings("serial")
+      class Local extends ArrayList<String> {}
+      return Local.class;
+    }
+  }
+
+  /**
+   * {@code getSuperclass} does not erase the superclass of a local class, which is not a member
+   * class (JLS section 4.8), even if the enclosing class of the local class is raw.
+   */
+  @Test
+  public void localClassOfRawTypeSupertypesTest() {
+    ClassOrInterfaceType local =
+        ClassOrInterfaceType.forClass(new LocalClassHolder<String>().localClass());
+    assertEquals(
+        JDKTypes.ARRAY_LIST_TYPE.instantiate(JavaTypes.STRING_TYPE),
+        local.getRawtype().getSuperclass());
   }
 
   /**

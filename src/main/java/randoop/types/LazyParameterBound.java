@@ -591,7 +591,7 @@ class LazyParameterBound extends ParameterBound {
   @Override
   public boolean isLowerBound(Type argType, Substitution substitution) {
     ParameterBound b = substituteWithUnknowns(substitution);
-    return b != null && b.isLowerBound(argType, substitution);
+    return b != null && b.isLowerBound(argType, substitutionAfterMaterializing(b, substitution));
   }
 
   @Override
@@ -618,42 +618,41 @@ class LazyParameterBound extends ParameterBound {
   public boolean isUpperBound(Type argType, Substitution substitution) {
     ParameterBound b = substituteWithUnknowns(substitution);
     // Comparing b with the substitution would apply the substitution to b again.
-    return b != null && b.isUpperBound(argType, withoutReplacingTypeVariablesOf(b, substitution));
+    return b != null && b.isUpperBound(argType, substitutionAfterMaterializing(b, substitution));
   }
 
   /**
-   * Returns a substitution that is like the given one, but that maps to itself each type variable
-   * that occurs in {@code bound} and that the given substitution maps to a type other than a copy
-   * of the type variable. The given substitution has already been applied to {@code bound}, so each
-   * such type variable came from a type that the substitution maps another type variable to;
-   * applying the result to {@code bound} does not substitute for it again. For example, for {@code
-   * [T := U, U := Integer]}, the bound {@code T[]} becomes {@code U[]}, and {@code U} in it stands
-   * for itself, not for {@code Integer}. The other mappings remain available for comparisons, such
-   * as for the bounds of type variables.
+   * Returns the substitution with which to compare {@code materialized}, the result of {@link
+   * #substituteWithUnknowns(Substitution)}, with a type. The substitution has already been applied
+   * to {@code materialized}, so the result does not map the type variables that occur in it, other
+   * than in the bounds of a type variable: under {@code {T -> U, U -> String}}, the bound {@code
+   * T[]} is {@code U[]}, and applying the substitution again would make it {@code String[]}. The
+   * result still maps the other type variables, which the bounds of the type variables in {@code
+   * materialized} can mention, as in {@link #isLowerBound(ParameterBound, Substitution)}. It also
+   * keeps a mapping of a type variable to a copy of itself, with other bounds, which does not change
+   * the copy again.
    *
-   * <p>Does not examine the bounds of the type variables in {@code bound}.
-   *
-   * @param bound a bound to which {@code substitution} has been applied
-   * @param substitution a type substitution
-   * @return a substitution that does not replace the type variables in {@code bound}
+   * @param materialized this bound, with {@code substitution} applied
+   * @param substitution the substitution that was applied
+   * @return {@code substitution}, without the mappings of the type variables that occur in {@code
+   *     materialized}
    */
-  private static Substitution withoutReplacingTypeVariablesOf(
-      ParameterBound bound, Substitution substitution) {
-    // A bound that contains a type variable is a LazyReferenceBound, whose getTypeParameters()
-    // does not examine the bounds of the type variables.  See ReferenceBound.forTypeLazyIfGeneric.
-    if (!(bound instanceof LazyReferenceBound)) {
+  private static Substitution substitutionAfterMaterializing(
+      ParameterBound materialized, Substitution substitution) {
+    if (!(materialized instanceof ReferenceBound)) {
       return substitution;
     }
-    Substitution result = substitution;
-    for (TypeVariable variable : bound.getTypeParameters()) {
-      ReferenceType replacement = result.get(variable);
+    ReferenceType materializedType = ((ReferenceBound) materialized).getBoundType();
+    List<TypeVariable> replaced = new ArrayList<>();
+    for (TypeVariable variable :
+        ReferenceBound.occurringMappedVariables(materializedType, substitution)) {
       // A mapping to a copy of the type variable, with other bounds, does not change the copy
       // again, so it is kept.
-      if (replacement != null && !replacement.equals(variable)) {
-        result = result.withMapping(variable, variable);
+      if (!variable.equals(substitution.get(variable))) {
+        replaced.add(variable);
       }
     }
-    return result;
+    return substitution.withoutMappings(replaced);
   }
 
   /**
@@ -679,7 +678,7 @@ class LazyParameterBound extends ParameterBound {
     return b instanceof ReferenceBound
         && bound.hasUpperBound(
             ((ReferenceBound) b).getBoundType(),
-            withoutReplacingTypeVariablesOf(b, completeSubstitution));
+            substitutionAfterMaterializing(b, completeSubstitution));
   }
 
   /**
