@@ -43,13 +43,9 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     GenericClassType cached = cache.get(typeClass);
     if (cached == null) {
       cached = new GenericClassType(typeClass);
-      // Set the enclosing type before publishing the type in the cache, so that every caller
-      // receives a complete declaration, whose type parameters include those of the enclosing
-      // classes.  The recursive call is for an enclosing class, so it does not reach this class.
-      Class<?> enclosingClass = typeClass.getEnclosingClass();
-      if (enclosingClass != null) {
-        cached.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
-      }
+      // The constructor sets the enclosing type before the type is published in the cache, so that
+      // every caller receives a complete declaration, whose type parameters include those of the
+      // enclosing classes.
       cache.put(typeClass, cached);
     }
     return cached;
@@ -85,22 +81,13 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     // owner type can supply type arguments, such as String or X.  Keep the owner type as written,
     // as substitute() does for a member class.  Otherwise, a reflected member type would not equal
     // the same type constructed by substitution.
+    // Otherwise, as for a member class whose owner type is the type that the declaration of the
+    // enclosing class denotes, such as Outer<E>.Inner<Integer> within Outer, or a member class of a
+    // non-generic class, such as Plain.Inner<String>, the InstantiatedType constructor has given
+    // the result the enclosing type of the declaration, as ClassOrInterfaceType.forType does.
     java.lang.reflect.ParameterizedType ownerType = ClassOrInterfaceType.getPreservedOwnerType(t);
-    Type owner = t.getOwnerType();
     if (ownerType != null) {
-      result.enclosingType = ClassOrInterfaceType.forType(ownerType);
-    } else if (owner != null
-        && !java.lang.reflect.Modifier.isStatic(((Class<?>) rawType).getModifiers())) {
-      // For a member class whose owner type is the type that the declaration of the enclosing
-      // class denotes, such as Outer<E>.Inner<Integer> within Outer, use that declaration, as
-      // ClassOrInterfaceType.forType does.  Its type parameters, such as E, are those of the type.
-      // The owner type of a member class of a non-generic class, such as Plain.Inner<String>, is
-      // a Class; use its declaration too, as GenericClassType.substitute does.
-      Class<?> enclosingClass =
-          owner instanceof java.lang.reflect.ParameterizedType
-              ? (Class<?>) ((java.lang.reflect.ParameterizedType) owner).getRawType()
-              : (Class<?>) owner;
-      result.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
+      result.setEnclosingType(ClassOrInterfaceType.forType(ownerType));
     }
     return result;
   }

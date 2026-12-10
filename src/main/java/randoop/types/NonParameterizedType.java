@@ -87,7 +87,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     }
     NonParameterizedType result = new NonParameterizedType(this.runtimeType);
     if (isMemberClass()) {
-      result.enclosingType = enclosing;
+      result.setEnclosingType(enclosing);
     }
     return result;
   }
@@ -110,7 +110,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     }
     // Convert into a new object, so that this type, such as Outer<?>.Inner, retains its wildcard.
     NonParameterizedType result = new NonParameterizedType(this.runtimeType);
-    result.enclosingType = convertedEnclosingType;
+    result.setEnclosingType(convertedEnclosingType);
     return result;
   }
 
@@ -167,8 +167,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * ArrayList<T[]>}, the superclass of {@code Outer<?>.Inner} is {@code ArrayList<? extends
    * Object[]>}. If the substitution for the enclosing types maps each type variable to itself, as
    * for the generic form {@code Outer<T>.Inner}, the result is the type that {@link
-   * #forDeclaredSupertype} returns: substituting would change only the representation of the
-   * generic-form enclosing type, making the result unequal to the canonical type. The test is not
+   * #forDeclaredSupertype} returns, without substitution. The test is not
    * {@link #isGenericForm()}, which is also true if the enclosing type has a copy of {@code T} with
    * other bounds; the substitution must put that copy in the result.
    *
@@ -194,10 +193,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (this.isMemberClass()) {
       // Special case: non-parameterized member classes can still carry type variables from
       // their enclosing type. Rawifying only the member class is not enough.
-      NonParameterizedType rawEnclosingType = enclosingType.getRawtype();
-      if (!enclosingType.equals(rawEnclosingType)) {
+      ClassOrInterfaceType enclosing = enclosingType;
+      NonParameterizedType rawEnclosingType = enclosing.getRawtype();
+      if (!enclosing.equals(rawEnclosingType)) {
         NonParameterizedType rawType = new NonParameterizedType(runtimeType);
-        rawType.enclosingType = rawEnclosingType;
+        rawType.setEnclosingType(rawEnclosingType);
         return rawType;
       }
     }
