@@ -187,7 +187,7 @@ public class ClassOrInterfaceTypeTest {
 
   /** A non-generic class with a generic member class. */
   @SuppressWarnings("ClassCanBeStatic")
-  static class BaseOuter {
+  static class BaseHolder {
     /**
      * A generic member class.
      *
@@ -196,7 +196,7 @@ public class ClassOrInterfaceTypeTest {
     class Base<T> {}
   }
 
-  /** Another non-generic class, whose member class extends a member class of {@link BaseOuter}. */
+  /** Another non-generic class, whose member class extends a member class of {@link BaseHolder}. */
   @SuppressWarnings("ClassCanBeStatic")
   static class DerivedOuter {
     /**
@@ -204,26 +204,26 @@ public class ClassOrInterfaceTypeTest {
      *
      * @param <U> the type parameter
      */
-    class Derived<U> extends BaseOuter.Base<U> {
+    class Derived<U> extends BaseHolder.Base<U> {
       /**
        * Creates a Derived.
        *
        * @param outer the enclosing instance of the superclass
        */
-      Derived(BaseOuter outer) {
+      Derived(BaseHolder outer) {
         outer.super();
       }
     }
   }
 
   /**
-   * {@code DerivedOuter.Derived<String>} instantiates {@code BaseOuter.Base<T>}, though their
+   * {@code DerivedOuter.Derived<String>} instantiates {@code BaseHolder.Base<T>}, though their
    * enclosing classes differ.
    */
   @Test
   public void instantiatingSubstitutionForMemberClassInheritedFromOtherClass() {
     GenericClassType baseType =
-        (GenericClassType) ClassOrInterfaceType.forClass(BaseOuter.Base.class);
+        (GenericClassType) ClassOrInterfaceType.forClass(BaseHolder.Base.class);
     GenericClassType derivedType =
         (GenericClassType) ClassOrInterfaceType.forClass(DerivedOuter.Derived.class);
     InstantiatedType derivedString = derivedType.instantiate(JavaTypes.STRING_TYPE);
@@ -242,13 +242,13 @@ public class ClassOrInterfaceTypeTest {
   @SuppressWarnings("ClassCanBeStatic")
   static class EnclosingOuter<T> {
     /** A member class that declares no type parameters. */
-    class Child extends BaseOuter.Base<T> {
+    class Child extends BaseHolder.Base<T> {
       /**
        * Creates a Child.
        *
        * @param outer the enclosing instance of the superclass
        */
-      Child(BaseOuter outer) {
+      Child(BaseHolder outer) {
         outer.super();
       }
     }
@@ -258,26 +258,26 @@ public class ClassOrInterfaceTypeTest {
      *
      * @param <U> the type parameter
      */
-    class GenericChild<U> extends BaseOuter.Base<T> {
+    class GenericChild<U> extends BaseHolder.Base<T> {
       /**
        * Creates a GenericChild.
        *
        * @param outer the enclosing instance of the superclass
        */
-      GenericChild(BaseOuter outer) {
+      GenericChild(BaseHolder outer) {
         outer.super();
       }
     }
   }
 
   /**
-   * In {@code EnclosingOuter<String>.Child}, which extends {@code BaseOuter.Base<T>}, the type
+   * In {@code EnclosingOuter<String>.Child}, which extends {@code BaseHolder.Base<T>}, the type
    * argument of the enclosing type replaces {@code T} in the superclass.
    */
   @Test
   public void instantiatingSubstitutionForSuperclassMentioningEnclosingParameter() {
     GenericClassType baseType =
-        (GenericClassType) ClassOrInterfaceType.forClass(BaseOuter.Base.class);
+        (GenericClassType) ClassOrInterfaceType.forClass(BaseHolder.Base.class);
     TypeVariable baseParameter = baseType.getTypeParameters().get(0);
     TypeVariable outerParameter =
         GenericClassType.forClass(EnclosingOuter.class).getTypeParameters().get(0);

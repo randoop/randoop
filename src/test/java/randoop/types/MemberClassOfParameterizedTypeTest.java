@@ -197,8 +197,6 @@ public class MemberClassOfParameterizedTypeTest {
     abstract List<? super Outer<String>.Inner> innerLowerWildcardList();
 
     abstract Outer<? extends CharSequence>.Inner charSequenceInnerType();
-
-    abstract Outer<? extends Number>.Inner numberInnerType();
   }
 
   /**
