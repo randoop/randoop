@@ -45,6 +45,10 @@ public class GenericClassType extends ParameterizedType {
   /*package*/ GenericClassType(Class<?> rawType) {
     super();
     this.rawType = rawType;
+    Class<?> enclosingClass = rawType.getEnclosingClass();
+    if (enclosingClass != null) {
+      this.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
+    }
   }
 
   /**
@@ -105,9 +109,15 @@ public class GenericClassType extends ParameterizedType {
         substitute(substitution, new InstantiatedType(new GenericClassType(rawType), argumentList));
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Returns this type: it has no wildcards, and neither has its enclosing type, which the
+   * constructor sets to the type of the enclosing class.
+   */
   @Override
   public GenericClassType applyCaptureConversion() {
-    return (GenericClassType) applyCaptureConversion(this);
+    return this;
   }
 
   /**
@@ -158,8 +168,43 @@ public class GenericClassType extends ParameterizedType {
    */
   /*package*/ InstantiatedType toInstantiatedType() {
     InstantiatedType result = new InstantiatedType(this, getTypeArguments());
-    result.enclosingType = enclosingType;
+    result.setEnclosingType(enclosingType);
     return result;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>If {@code goalType} is an {@link InstantiatedType} of the class of this type, such as {@code
+   * Outer<X>} for this type {@code Outer<T>}, then matches the type arguments of {@code goalType}
+   * against those of this type, the type parameters of its class, as for the equivalent {@link
+   * InstantiatedType} (see {@link #toInstantiatedType()}). The result maps {@code X} to {@code T}.
+   * This type can be the enclosing type of a member class, as for {@code Outer<T>.Inner<Integer>},
+   * because {@link ClassOrInterfaceType#setEnclosingType} represents an enclosing type that is the
+   * generic form of its class as a {@link GenericClassType}.
+   */
+  @Override
+  public @Nullable Substitution getInstantiatingSubstitution(ReferenceType goalType) {
+    if (goalType instanceof InstantiatedType && goalType.runtimeClassIs(rawType)) {
+      return toInstantiatedType().getInstantiatingSubstitution(goalType);
+    }
+    return super.getInstantiatingSubstitution(goalType);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>If {@code otherType} is an {@link InstantiatedType} of the class of this type, then compares
+   * it with the equivalent {@link InstantiatedType} (see {@link #toInstantiatedType()}), as {@link
+   * #getInstantiatingSubstitution} does. For example, {@code Outer<T>} is an instantiation of
+   * {@code Outer<X>}.
+   */
+  @Override
+  public boolean isInstantiationOf(ReferenceType otherType) {
+    if (otherType instanceof InstantiatedType && otherType.runtimeClassIs(rawType)) {
+      return toInstantiatedType().isInstantiationOf(otherType);
+    }
+    return super.isInstantiationOf(otherType);
   }
 
   @Override
@@ -278,8 +323,8 @@ public class GenericClassType extends ParameterizedType {
       return type.substitute(substitution);
     }
     if (type.isMemberClass()) {
-      result.enclosingType =
-          projectUpward(type.enclosingType, substitution, variables, boundsInProgress);
+      result.setEnclosingType(
+          projectUpward(type.enclosingType, substitution, variables, boundsInProgress));
     }
     return result;
   }
