@@ -163,11 +163,55 @@ public abstract class ReferenceBound extends ParameterBound {
     }
     if (!boundType.isGeneric() || boundType instanceof CaptureTypeVariable) {
       // The substitution applies to lowerBound but not to this bound.
+      if (lowerBound instanceof ReferenceBound) {
+        // A type variable that the substitution put in lowerBound stands for itself, but with the
+        // substitution applied to its bounds, as for a generic bound below.  Under
+        // {T -> U, X -> String} for <X, T, U extends X>, the bound T is U, whose bound is String,
+        // so it is a lower bound of String.  lowerBound.isLowerBound(Type, Substitution) would
+        // leave the bound of U as X.
+        ReferenceType lowerType = asReferenceType(lowerBound.substitute(substitution));
+        ReferenceType withReplacementBounds =
+            substituteWithReplacementBounds(lowerBound, substitution);
+        if (lowerType != null
+            && withReplacementBounds != null
+            && !TypeVariable.areIdentical(lowerType, withReplacementBounds)) {
+          return new EagerReferenceBound(withReplacementBounds)
+              .isLowerBound(boundType, Substitution.EMPTY);
+        }
+      }
       return lowerBound.isLowerBound(boundType, substitution);
     }
-    ReferenceType lowerType = asReferenceType(lowerBound.substitute(substitution));
+    ReferenceType lowerType = substituteWithReplacementBounds(lowerBound, substitution);
     if (lowerType == null) {
       return false;
+    }
+    // With an empty substitution, no type variable is an unknown:  each type variable stands for
+    // itself, so that ArrayList<T> is a subtype of List<T> but List<String> is not, and
+    // isInstantiationOf does not bind the type variables of this bound.  For target T with
+    // T := Number, Integer is not known to be a subtype of T.  Subtyping.isSubtypeOrEqual compares
+    // enclosing types too:  Outer<Integer>.Inner<X> is not Outer<Number>.Inner<X>.  The null type
+    // is a subtype of every reference type, including a type variable, so array covariance makes,
+    // for example, `NullType[]` a subtype of `T[]`.
+    return Subtyping.isSubtypeOrEqual(lowerType, boundType, Substitution.EMPTY);
+  }
+
+  /**
+   * Returns the type of {@code lowerBound} with {@code substitution} applied, and with {@code
+   * substitution} also applied to the bounds of each type variable that a replacement put there and
+   * that {@code substitution} does not map. For example, under {@code {T -> U, X -> String}} for
+   * {@code <X, T, U extends X>}, the result for the bound {@code T} is {@code U}, whose bound is
+   * {@code String}.
+   *
+   * @param lowerBound a bound
+   * @param substitution a type substitution to apply to {@code lowerBound}
+   * @return the type of {@code lowerBound} with {@code substitution} applied, or null if the result
+   *     is not a reference type
+   */
+  private static @Nullable ReferenceType substituteWithReplacementBounds(
+      ParameterBound lowerBound, Substitution substitution) {
+    ReferenceType lowerType = asReferenceType(lowerBound.substitute(substitution));
+    if (lowerType == null) {
+      return null;
     }
     // Apply the substitution to the bounds of each type variable in lowerType that the substitution
     // does not map and that a replacement put there, as LazyParameterBound.completeSubstitution
@@ -194,15 +238,7 @@ public abstract class ReferenceBound extends ParameterBound {
             boundSubstitution.withMapping(variable, variable.substitute(substitution));
       }
     }
-    lowerType = lowerType.substitute(boundSubstitution);
-    // With an empty substitution, no type variable is an unknown:  each type variable stands for
-    // itself, so that ArrayList<T> is a subtype of List<T> but List<String> is not, and
-    // isInstantiationOf does not bind the type variables of this bound.  For target T with
-    // T := Number, Integer is not known to be a subtype of T.  Subtyping.isSubtypeOrEqual compares
-    // enclosing types too:  Outer<Integer>.Inner<X> is not Outer<Number>.Inner<X>.  The null type
-    // is a subtype of every reference type, including a type variable, so array covariance makes,
-    // for example, `NullType[]` a subtype of `T[]`.
-    return Subtyping.isSubtypeOrEqual(lowerType, boundType, Substitution.EMPTY);
+    return lowerType.substitute(boundSubstitution);
   }
 
   @Override
