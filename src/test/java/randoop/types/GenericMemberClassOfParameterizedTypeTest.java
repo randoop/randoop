@@ -68,9 +68,9 @@ public class GenericMemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * The superclass of {@code Outer<? extends Number>.Inner<String>} is the upward projection of the
-   * declared superclass: it is {@code ArrayList<? extends Number[]>}, which mentions neither an
-   * array of a wildcard nor {@link Outer}'s type parameter.
+   * The superclass of {@code Outer<? extends Number>.Inner<String>} is the upward projection of
+   * {@code ArrayList<T[]>}: it is {@code ArrayList<? extends Number[]>}, not an array of a wildcard
+   * and not of {@link Outer}'s type parameter.
    */
   @Test
   public void testSuperclassOfMemberOfWildcardOwner() throws NoSuchMethodException {
@@ -79,11 +79,12 @@ public class GenericMemberClassOfParameterizedTypeTest {
     assertTrue(superclass.runtimeClassIs(ArrayList.class));
     TypeArgument argument = ((InstantiatedType) superclass).getTypeArguments().get(0);
     assertTrue(argument.isWildcard());
-    WildcardArgument wildcard = (WildcardArgument) argument;
+    WildcardType wildcard = ((WildcardArgument) argument).getWildcardType();
     assertTrue(wildcard.hasUpperBound());
     assertEquals(
-        ArrayType.ofComponentType(ClassOrInterfaceType.forClass(Number.class)),
-        ((ReferenceBound) wildcard.getTypeBound()).getBoundType());
+        ArrayType.ofComponentType(ReferenceType.forClass(Number.class)),
+        ReferenceBound.asReferenceType(wildcard.getTypeBound()));
+    assertTrue(inner.isSubtypeOfOrEqualTo(superclass));
   }
 
   @Test

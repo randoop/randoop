@@ -157,9 +157,14 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`, which
-    // is parameterized but is not an InstantiatedType.  This subtype test compares such types.  It
-    // compares enclosing types, so it reports that `Outer<Integer>.Inner` is a lower bound for
-    // `Outer<? extends Number>.Inner`.
+    // is parameterized but is not an InstantiatedType.
+    if (isMemberOfParameterizedType(argType)) {
+      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
+      // `Outer<Integer>.Inner` is a lower bound for `Outer<? extends Number>.Inner`.  The type
+      // variables in argType, which the substitution does not apply to, stand for themselves.
+      return Subtyping.isSubtypeOrEqual(
+          withDeclaredSupertypes(thisBoundType), (ReferenceType) argType, Substitution.EMPTY);
+    }
     return thisBoundType.isSubtypeOfOrEqualTo(argType);
   }
 
@@ -252,11 +257,25 @@ class EagerReferenceBound extends ReferenceBound {
         upperBoundChecksInProgress.remove(check);
       }
     }
+    // True if Subtyping.isSubtypeOrEqual found argType within this bound, which mentions unknowns.
+    boolean isSubtypeForSomeUnknowns = false;
     // thisBoundType can be a member class of a parameterized type, such as `Outer<String>.Inner`,
-    // which is parameterized but is not an InstantiatedType.  This subtype test compares such
-    // types.  It compares enclosing types, so it reports that `Outer<Integer>.Inner` is within the
-    // upper bound `Outer<? extends Number>.Inner`.
-    if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
+    // which is parameterized but is not an InstantiatedType.
+    if (isMemberOfParameterizedType(thisBoundType) && argType.isReferenceType()) {
+      // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
+      // `Outer<Integer>.Inner` is within the upper bound `Outer<? extends Number>.Inner`.
+      if (Subtyping.isSubtypeOrEqual(
+          withDeclaredSupertypes((ReferenceType) argType), thisBoundType, subst)) {
+        if (!mentionsUnknown(thisBoundType, subst)) {
+          return true;
+        }
+        // Subtyping.isSubtypeOrEqual does not require two occurrences of an unknown, or an unknown
+        // and another unknown whose bound mentions it, to stand for consistent types:  for
+        // <L, K extends L, V extends Outer<L, K>.Inner>, it accepts Outer<String, Integer>.Inner,
+        // choosing String for L and Integer for K.  So check the bindings jointly, below.
+        isSubtypeForSomeUnknowns = true;
+      }
+    } else if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
       return true;
     }
     // The owner type of such a member class can contain type variables that the substitution does
@@ -281,6 +300,9 @@ class EagerReferenceBound extends ReferenceBound {
         // fails on its own.
         return true;
       }
+      // True if a supertype of argType instantiates thisBoundType, so that its bindings can be
+      // checked.
+      boolean isInstantiation = false;
       try {
         for (ClassOrInterfaceType supertype : argClassType.getSupertypesInclusive()) {
           // The supertypes of a raw type are erased (JLS section 4.8):  for raw Sub, where Sub<U>
@@ -294,16 +316,69 @@ class EagerReferenceBound extends ReferenceBound {
             continue;
           }
           if (supertype.runtimeClassIs(thisBoundType.getRuntimeClass())
-              && supertype.isInstantiationOf(thisBoundType)
-              && ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {
-            return true;
+              && supertype.isInstantiationOf(thisBoundType)) {
+            isInstantiation = true;
+            if (ownerBindingsAreWithinBounds(supertype, thisBoundType, subst)) {
+              return true;
+            }
           }
         }
       } finally {
         upperBoundChecksInProgress.remove(check);
       }
+      // If no supertype instantiates thisBoundType, as when argType is within it only by
+      // containment, as Outer<Integer>.Inner is within Outer<? extends L>.Inner, then there are no
+      // bindings to check, and the result of Subtyping.isSubtypeOrEqual stands.
+      return isSubtypeForSomeUnknowns && !isInstantiation;
+    }
+    return isSubtypeForSomeUnknowns;
+  }
+
+  /**
+   * Returns true if the given type mentions a type variable that stands for an unknown type, as
+   * determined by {@link Substitution#isUnknown(ReferenceType)}.
+   *
+   * @param type a type
+   * @param subst the type substitution, which determines the unknowns
+   * @return true if {@code type} mentions an unknown
+   */
+  private static boolean mentionsUnknown(ReferenceType type, Substitution subst) {
+    for (TypeVariable variable : type.getTypeParameters()) {
+      if (subst.isUnknown(variable)) {
+        return true;
+      }
     }
     return false;
+  }
+
+  /**
+   * Returns a type equal to the given type whose supertypes are its declared supertypes. The
+   * supertypes of a {@link GenericClassType} are those of its erased class, which lose the type
+   * arguments of the enclosing types in the declared supertypes: for {@code Child<U> extends
+   * Outer<String>.Inner}, the superclass would be {@code Outer<T>.Inner}. The instantiation of the
+   * class by its own type parameters has the declared supertypes.
+   *
+   * @param type a type
+   * @return the instantiation of {@code type} by its own type parameters, if {@code type} is a
+   *     {@link GenericClassType}; otherwise {@code type}
+   */
+  private static ReferenceType withDeclaredSupertypes(ReferenceType type) {
+    if (type instanceof GenericClassType) {
+      return ((GenericClassType) type).substitute(Substitution.EMPTY);
+    }
+    return type;
+  }
+
+  /**
+   * Returns true if the given type is a member class that declares no type parameters, of a
+   * parameterized type, such as {@code Outer<String>.Inner}. Such a type is parameterized, but is
+   * not an {@link InstantiatedType}.
+   *
+   * @param type a type
+   * @return true if {@code type} is a non-generic member class of a parameterized type
+   */
+  private static boolean isMemberOfParameterizedType(Type type) {
+    return type instanceof NonParameterizedType && type.isParameterized();
   }
 
   /**
