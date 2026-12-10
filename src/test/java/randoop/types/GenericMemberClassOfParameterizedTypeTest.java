@@ -2,6 +2,7 @@ package randoop.types;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -46,6 +47,10 @@ public class GenericMemberClassOfParameterizedTypeTest {
     abstract Outer<? super Integer>.Middle<Integer> wildcardOwnerMiddle();
 
     abstract Outer<String>.Middle<?> wildcardArgumentMiddle();
+
+    abstract Outer<? extends Number>.Middle<?> wildcardOwnerWildcardArgumentMiddle();
+
+    abstract Outer<String>.Inner<Integer> stringOwnerInner();
 
     abstract Outer<Number>.Middle<Integer> concreteMiddle();
   }
@@ -106,15 +111,46 @@ public class GenericMemberClassOfParameterizedTypeTest {
   }
 
   @Test
+  public void testCaptureConversionOfWildcardArgumentOfMemberOfWildcardOwner()
+      throws NoSuchMethodException {
+    InstantiatedType middle = returnType("wildcardOwnerWildcardArgumentMiddle");
+    InstantiatedType captured = middle.applyCaptureConversion();
+    assertFalse(captured.hasWildcardArgument());
+    ReferenceType argument =
+        ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(argument.isCaptureVariable());
+    // The bound of `U` is `T`, which the captured enclosing type maps to the capture of
+    // `? extends Number`.
+    ReferenceType ownerArgument =
+        ((ReferenceArgument) ((InstantiatedType) captured.enclosingType).getTypeArguments().get(0))
+            .getReferenceType();
+    assertTrue(ownerArgument.isCaptureVariable());
+    assertTrue(
+        ((CaptureTypeVariable) argument)
+            .getUpperTypeBound()
+            .isSubtypeOfOrEqualTo(new EagerReferenceBound(ownerArgument)));
+  }
+
+  @Test
   public void testTypeSubstitutionOfMemberOfParameterizedType() throws NoSuchMethodException {
-    InstantiatedType middle = returnType("concreteMiddle");
-    Substitution substitution = middle.getTypeSubstitution();
+    Substitution substitution = returnType("stringOwnerInner").getTypeSubstitution();
+    TypeVariable outerParameter = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
+    TypeVariable innerParameter = TypeVariable.forType(Outer.Inner.class.getTypeParameters()[0]);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+    assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(innerParameter));
+
+    Substitution middleSubstitution = returnType("concreteMiddle").getTypeSubstitution();
     // The substitution maps the type parameters of both Middle and its enclosing class Outer.
     assertEquals(
         ClassOrInterfaceType.forClass(Integer.class),
-        substitution.get(TypeVariable.forType(Outer.Middle.class.getTypeParameters()[0])));
+        middleSubstitution.get(TypeVariable.forType(Outer.Middle.class.getTypeParameters()[0])));
     assertEquals(
         ClassOrInterfaceType.forClass(Number.class),
-        substitution.get(TypeVariable.forType(Outer.class.getTypeParameters()[0])));
+        middleSubstitution.get(TypeVariable.forType(Outer.class.getTypeParameters()[0])));
+
+    // As for a wildcard type argument of the member class, there is no substitution for a wildcard
+    // type argument of the enclosing type.
+    assertNull(returnType("wildcardOwnerInner").getTypeSubstitution());
+    assertNull(returnType("wildcardArgumentMiddle").getTypeSubstitution());
   }
 }
