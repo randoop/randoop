@@ -1,8 +1,11 @@
 package randoop.types;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /** Represents a bound on a type variable where the bound is a {@link ReferenceType}. */
@@ -188,15 +191,27 @@ public abstract class ReferenceBound extends ParameterBound {
       return true;
     }
     // Apply the substitution to the bounds of each type variable in substituted that the
-    // substitution does not map, as LazyParameterBound.completeSubstitution does for an upper
-    // bound.
-    // Under {T -> U, X -> ArrayList<E>} for <X, T, U extends X>, the bound T is U, whose bound is
+    // substitution does not map and that a replacement put there, as
+    // LazyParameterBound.completeSubstitution does for an upper bound.  Under
+    // {T -> U, X -> ArrayList<E>} for <X, T, U extends X>, the bound T is U, whose bound is
     // ArrayList<E>, so it is a subtype of List<E>.  A type variable that the substitution maps,
     // such as U under {T -> U, U -> String}, stays as it is, because substituted is already the
-    // result of applying the substitution.
+    // result of applying the substitution.  So does a type variable that occurs in lowerBound
+    // itself, whose bounds the substitution has already been applied to:  under
+    // {X -> Y, Y -> String} for <X, Y, U extends List<X>>, the bound U is a copy of U whose bound
+    // is List<Y>, and applying the substitution again would make it List<String>.
+    List<TypeVariable> lowerBoundVariables = lowerBound.getTypeParameters();
+    Set<TypeVariable> replacementVariables = new HashSet<>();
+    for (TypeVariable variable : lowerBoundVariables) {
+      ReferenceType replacement = variable.getSubstitutedType(substitution);
+      if (replacement != null) {
+        replacementVariables.addAll(replacement.getTypeParameters());
+      }
+    }
+    replacementVariables.removeAll(lowerBoundVariables);
     Substitution boundSubstitution = Substitution.EMPTY;
     for (TypeVariable variable : substituted.getTypeParameters()) {
-      if (substitution.get(variable) == null) {
+      if (substitution.get(variable) == null && replacementVariables.contains(variable)) {
         boundSubstitution =
             boundSubstitution.withMapping(variable, variable.substitute(substitution));
       }
@@ -270,10 +285,11 @@ public abstract class ReferenceBound extends ParameterBound {
       ReferenceType type, Substitution substitution) {
     List<TypeVariable> result = new ArrayList<>();
     for (TypeVariable variable : type.getTypeParameters()) {
-      // Equality of types ignores the bounds of a type variable, so replacing `variable` changes
-      // `type` only if `variable` occurs in it other than in such a bound.
+      // A structural check, which does not follow the bounds of type variables.  A test of whether
+      // substituting for `variable` changes `type` could report a change of representation, as of
+      // the generic-form owner type of Outer<A>.Inner, as an occurrence.
       if (substitution.get(variable) != null
-          && !type.substitute(new Substitution(variable, JavaTypes.NULL_TYPE)).equals(type)) {
+          && GenericClassType.mentionsAny(type, Collections.singleton(variable))) {
         result.add(variable);
       }
     }

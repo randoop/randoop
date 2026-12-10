@@ -548,8 +548,28 @@ public class Substitution {
       }
       return noCapture;
     }
-    // A generic class or the null type, which contain no capture variable.
-    return addAll(type.getTypeParameters(), variables);
+    // A generic class or the null type.  Visit each type parameter, so that the type variables in
+    // its bounds are added too.
+    return addVariables(type.getTypeParameters(), variables, visited);
+  }
+
+  /**
+   * Adds to {@code variables} the given type variables and the type variables that occur in their
+   * bounds; see {@link #addVariables(ReferenceType, Set)}.
+   *
+   * @param newVariables the type variables to add
+   * @param variables the set to add the type variables to
+   * @param visited the types already visited, compared by identity
+   * @return true if each capture variable that is or occurs in the bounds of {@code newVariables}
+   *     has complete bounds
+   */
+  private static boolean addVariables(
+      List<TypeVariable> newVariables, Set<TypeVariable> variables, Set<Object> visited) {
+    boolean converted = true;
+    for (TypeVariable variable : newVariables) {
+      converted = addVariables(variable, variables, visited) && converted;
+    }
+    return converted;
   }
 
   /**
@@ -573,8 +593,11 @@ public class Substitution {
       }
       return noCapture;
     }
-    // A lazy bound, whose type variables are type parameters, not capture variables.
-    return addAll(bound.getTypeParameters(), variables);
+    // A lazy bound, whose type variables are type parameters, not capture variables.  Visit each of
+    // them, so that the type variables in their bounds are added too, as X is for List<Y> where Y
+    // extends Map<X, Z>.  The type variables of a lazy bound are the shared objects that
+    // TypeVariable.forType returns, so `visited` stops the traversal of mutually recursive bounds.
+    return addVariables(bound.getTypeParameters(), variables, visited);
   }
 
   /**
