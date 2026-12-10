@@ -350,14 +350,17 @@ public abstract class TypeVariable extends ParameterType {
    * when the other type variables are instantiated as by the given substitution. The instantiations
    * that this considers are {@code otherType} itself, as {@link #canBeInstantiatedBy(ReferenceType,
    * Substitution)} checks, and the upper bound of this variable, which is a subtype of every
-   * supertype of it. It considers the upper bound only if the upper bound does not contain this
-   * variable, as in {@code T extends Comparable<T>}, because the upper bound is then not a type
-   * that this variable can be. Likewise, it considers the upper bound only if the lower bound of
-   * this variable is a subtype of it. So the result can be false even if some other subtype of
-   * {@code otherType} can instantiate this variable.
+   * supertype of it. For an intersection upper bound, this method considers each member separately,
+   * since this variable is a subtype of each member. It considers a member only if the member does
+   * not contain this variable, as in {@code T extends Comparable<T>}, because the member is then
+   * not a type that this variable can be. Likewise, it considers the upper bound only if the lower
+   * bound of this variable is a subtype of it. So the result can be false even if some other
+   * subtype of {@code otherType} can instantiate this variable.
    *
    * <p>For example, for {@code U extends Integer}, the result is true for {@code Number}, because
-   * {@code U} can be {@code Integer}.
+   * {@code U} can be {@code Integer}. For a capture variable {@code A} with upper bound {@code
+   * Comparable<A> & D}, where {@code D} is a subclass of {@code C}, the result is true for {@code
+   * C}, because {@code A} is a subtype of {@code D}.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
@@ -367,10 +370,17 @@ public abstract class TypeVariable extends ParameterType {
     if (canBeInstantiatedBy(otherType, context)) {
       return true;
     }
-    ParameterBound upperBound = getUpperTypeBound();
-    return !upperBound.getTypeParameters().contains(this)
-        && upperBound.isLowerBound(otherType, context)
-        && upperBoundIsAboveLowerBound(context);
+    // A member of an intersection upper bound that mentions this variable, such as Comparable<A>
+    // in Comparable<A> & D, does not prevent another member, such as D, from establishing that
+    // this variable is a subtype of otherType.
+    for (ParameterBound member : getUpperTypeBound().getMembers()) {
+      if (!member.getTypeParameters().contains(this)
+          && member.isLowerBound(otherType, context)
+          && upperBoundIsAboveLowerBound(context)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -680,7 +690,7 @@ public abstract class TypeVariable extends ParameterType {
     InstantiatedType widened =
         new InstantiatedType(instantiatedType.getGenericClassType(), wildcards);
     if (instantiatedType.isMemberClass()) {
-      widened.enclosingType = instantiatedType.enclosingType;
+      widened.setEnclosingType(instantiatedType.enclosingType);
     }
     if (allowedVariables.containsAll(widened.getTypeParameters())) {
       result.add(widened);
@@ -821,15 +831,15 @@ public abstract class TypeVariable extends ParameterType {
    * identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
    *
    * <p>The generic form of a class can be represented by a {@link GenericClassType} or by an {@link
-   * InstantiatedType} whose type arguments are the class's own type parameters. For example, in
-   * {@code Outer<T>.Middle.Inner<String>}, the enclosing type {@code Outer<T>} of {@code Middle} is
-   * a {@link GenericClassType} if the type comes from reflection, but an {@link InstantiatedType}
-   * if it comes from {@link GenericClassType#instantiate}. {@link NonParameterizedType#equals}
-   * distinguishes these representations in the enclosing type of {@code Middle}, so this method
-   * compares a {@link GenericClassType} as an {@link InstantiatedType}, and compares the enclosing
-   * types of member classes with this method rather than with {@code equals}. It still compares the
-   * bounds of the type variables, so that copies of a type variable with other bounds are not
-   * identical.
+   * InstantiatedType} whose type arguments are the class's own type parameters. For example, {@link
+   * ClassOrInterfaceType#forClass} returns {@code Outer<T>} as a {@link GenericClassType}, but
+   * {@link GenericClassType#instantiate} returns it as an {@link InstantiatedType}. {@code equals}
+   * distinguishes these representations, so this method compares a {@link GenericClassType} as an
+   * {@link InstantiatedType}. ({@link ClassOrInterfaceType#setEnclosingType} calls this method to
+   * represent each generic-form enclosing type as a {@link GenericClassType}.) This method compares
+   * the enclosing types of member classes with this method rather than with {@code equals}, so that
+   * it compares the bounds of the type variables in them: copies of a type variable with other
+   * bounds are not identical.
    *
    * @param type1 a class or interface type
    * @param type2 a class or interface type
@@ -849,17 +859,9 @@ public abstract class TypeVariable extends ParameterType {
       if (!areIdentical(classType1.enclosingType, classType2.enclosingType)) {
         return false;
       }
-    } else if (classType1 instanceof InstantiatedType) {
-      // For example, a nested class that is not a member class, or a member class for which one of
-      // the types records no enclosing type.  As InstantiatedType.equals does, treat an enclosing
-      // type that is the generic form of its class as no enclosing type.  Unlike that method,
-      // compare the type arguments structurally, below, rather than with equals.
-      if (hasDistinguishingEnclosingType(classType1)
-          || hasDistinguishingEnclosingType(classType2)) {
-        return false;
-      }
-    } else if (!classType1.equals(classType2)) {
-      // A NonParameterizedType, which has no type arguments.
+    } else if (!(classType1 instanceof InstantiatedType) && !classType1.equals(classType2)) {
+      // A NonParameterizedType that is not a member class, which has no type arguments.  For an
+      // InstantiatedType, compare the type arguments structurally, below, rather than with equals.
       return false;
     }
     List<TypeArgument> arguments1 = classType1.getTypeArguments();
@@ -878,8 +880,8 @@ public abstract class TypeVariable extends ParameterType {
   /**
    * Returns true if the given type is a member class whose enclosing type is not the generic form
    * of its class, as {@code Outer<String>} is for {@code Outer<String>.Inner<Integer>}. Such an
-   * enclosing type distinguishes the type from one with the same class and type arguments but no
-   * enclosing type.
+   * enclosing type distinguishes the type from the type with the same class and type arguments
+   * whose enclosing type is the generic form.
    *
    * <p>An enclosing type is the generic form of its class only if its type variables have the
    * bounds that the class declares. {@link ClassOrInterfaceType#isGenericForm()} compares type
@@ -955,8 +957,8 @@ public abstract class TypeVariable extends ParameterType {
     // As in areIdentical(ReferenceType, ReferenceType), compare the bounds structurally, rather
     // than comparing their getTypeParameters(), which contain only one of several copies of a type
     // variable.  Do not first compare the bounds with equals, which distinguishes representations
-    // of a generic-form enclosing type that areIdentical(ClassOrInterfaceType,
-    // ClassOrInterfaceType) treats as the same.
+    // of the generic form of a class that areIdentical(ClassOrInterfaceType, ClassOrInterfaceType)
+    // treats as the same.
     if (bound1 instanceof ReferenceBound && bound2 instanceof ReferenceBound) {
       return areIdentical(
           ((ReferenceBound) bound1).getBoundType(), ((ReferenceBound) bound2).getBoundType());

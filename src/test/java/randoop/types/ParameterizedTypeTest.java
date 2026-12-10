@@ -174,6 +174,9 @@ public class ParameterizedTypeTest {
         "randoop.types.ExampleClassesForTests$GenericWithInnerClass$StaticInnerClass",
         staticInnerType.getBinaryName());
     assertEquals(
+        "ExampleClassesForTests$GenericWithInnerClass$StaticInnerClass",
+        staticInnerType.getUnqualifiedBinaryName());
+    assertEquals(
         (List<TypeVariable>) new ArrayList<TypeVariable>(), staticInnerType.getTypeParameters());
     assertEquals(
         (List<TypeArgument>) new ArrayList<TypeArgument>(), staticInnerType.getTypeArguments());
@@ -242,7 +245,7 @@ public class ParameterizedTypeTest {
         "randoop.types.ExampleClassesForTests$GenericWithInnerClass<java.lang.String>$GenericNestedClass<java.lang.Integer>",
         instantiatedGenericNestedType.getBinaryName());
     assertEquals(
-        "GenericWithInnerClass<java.lang.String>$GenericNestedClass<java.lang.Integer>",
+        "ExampleClassesForTests$GenericWithInnerClass<java.lang.String>$GenericNestedClass<java.lang.Integer>",
         instantiatedGenericNestedType.getUnqualifiedBinaryName());
     assertEquals(
         "randoop.types.ExampleClassesForTests.GenericWithInnerClass.GenericNestedClass",
@@ -453,6 +456,36 @@ public class ParameterizedTypeTest {
     assertTrue(listOfInteger.isSubtypeOfOrEqualTo(integerSuperCollection));
     assertFalse(fieldType("unknownList").isSubtypeOfOrEqualTo(integerSuperCollection));
     assertTrue(integerSuperCollection.isSubtypeOfOrEqualTo(fieldType("unknownCollection")));
+  }
+
+  /**
+   * A generic class with a generic static nested class, whose type parameter {@code T} is not in
+   * scope in the nested class.
+   *
+   * @param <T> a type parameter
+   */
+  static class GenericOuter<T> {
+    /**
+     * A generic static nested class.
+     *
+     * @param <U> a type parameter
+     */
+    static class StaticGeneric<U> {}
+  }
+
+  @Test
+  public void testStaticNestedNames() {
+    ClassOrInterfaceType genericForm =
+        ClassOrInterfaceType.forClass(GenericOuter.StaticGeneric.class);
+    ClassOrInterfaceType instantiated =
+        genericForm.substitute(
+            new Substitution(genericForm.getTypeParameters(), JavaTypes.STRING_TYPE));
+    assertEquals(
+        "randoop.types.ParameterizedTypeTest$GenericOuter$StaticGeneric<java.lang.String>",
+        instantiated.getBinaryName());
+    assertEquals(
+        "ParameterizedTypeTest$GenericOuter$StaticGeneric<java.lang.String>",
+        instantiated.getUnqualifiedBinaryName());
   }
 
   /**
