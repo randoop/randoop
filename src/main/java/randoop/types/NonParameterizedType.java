@@ -167,9 +167,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * ArrayList<T[]>}, the superclass of {@code Outer<?>.Inner} is {@code ArrayList<? extends
    * Object[]>}. If the substitution for the enclosing types maps each type variable to itself, as
    * for the generic form {@code Outer<T>.Inner}, the result is the type that {@link
-   * #forDeclaredSupertype} returns, without substitution. The test is not
-   * {@link #isGenericForm()}, which is also true if the enclosing type has a copy of {@code T} with
-   * other bounds; the substitution must put that copy in the result.
+   * #forDeclaredSupertype} returns, without substitution. The test is not {@link #isGenericForm()},
+   * which is also true if the enclosing type has a copy of {@code T} with other bounds; the
+   * substitution must put that copy in the result.
    *
    * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
    *     or {@code getGenericInterfaces()}
