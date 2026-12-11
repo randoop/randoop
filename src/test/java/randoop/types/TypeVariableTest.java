@@ -475,11 +475,16 @@ public class TypeVariableTest {
     TypeVariable copy =
         capture.createCopyWithBounds(
             capture.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.OBJECT_TYPE));
+    ParameterBound lowerBound = capture.getLowerTypeBound();
+    ParameterBound upperBound = capture.getUpperTypeBound();
     // An identity mapping keyed by an equal copy with other bounds preserves the receiver's bounds.
     ReferenceType result = capture.substitute(new Substitution(copy, copy));
     assertTrue(result instanceof TypeVariable);
-    assertEquals(capture.getLowerTypeBound(), ((TypeVariable) result).getLowerTypeBound());
-    assertEquals(capture.getUpperTypeBound(), ((TypeVariable) result).getUpperTypeBound());
+    assertEquals(lowerBound, ((TypeVariable) result).getLowerTypeBound());
+    assertEquals(upperBound, ((TypeVariable) result).getUpperTypeBound());
+    // The substitution does not change the receiver either.
+    assertEquals(lowerBound, capture.getLowerTypeBound());
+    assertEquals(upperBound, capture.getUpperTypeBound());
   }
 
   @Test
@@ -4571,11 +4576,12 @@ public class TypeVariableTest {
    * A generic class with a field whose capture conversion has a capture variable whose lower bound
    * is a member class of a parameterized type and whose upper bound is a type variable.
    *
-   * @param <S> the type argument of the owner type of the lower bound
+   * @param <S> the type argument of the owner type of the lower bound; its recursive bound makes
+   *     the lower bound lazy
    * @param <K> the upper bound
    */
   @SuppressWarnings("UnusedVariable") // the field is read reflectively
-  static class LowerMemberHolder<S, K> {
+  static class LowerMemberHolder<S extends Comparable<S>, K> {
     /** A box whose capture variable has lower bound {@code LowerOuter<S>.Inner}. */
     BoundedBox<K, ? super LowerOuter<S>.Inner> box;
   }
@@ -4592,6 +4598,7 @@ public class TypeVariableTest {
     TypeArgument captured = box.applyCaptureConversion().getTypeArguments().get(1);
     CaptureTypeVariable capture =
         (CaptureTypeVariable) ((ReferenceArgument) captured).getReferenceType();
+    assertTrue(capture.getLowerTypeBound() instanceof LazyParameterBound);
     TypeVariable s = typeParameter(LowerMemberHolder.class, 0);
     TypeVariable k = typeParameter(LowerMemberHolder.class, 1);
     Substitution context =
@@ -4599,6 +4606,43 @@ public class TypeVariableTest {
             Arrays.asList(s, k), JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
     assertFalse(
         capture.canBeSubtypeOf(ClassOrInterfaceType.forClass(java.io.Serializable.class), context));
+  }
+
+  /**
+   * A generic class with a field whose capture conversion has two capture variables with the lazy
+   * lower bound {@code List<T>}, the second bounded by the first.
+   *
+   * @param <T> a type parameter with a recursive bound, which makes the lower bounds lazy
+   */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  static class LazyLowerBoundsHolder<T extends Comparable<T>> {
+    /** A box whose capture variables have lower bound {@code List<T>}. */
+    BoundedBox<? super List<T>, ? super List<T>> box;
+  }
+
+  /**
+   * The second capture variable of {@code BoundedBox<? super List<T>, ? super List<T>>} is bounded
+   * by the first. If the first is {@code Integer}, then the lower bound {@code List<T>} of the
+   * second is not within its upper bound, so {@code List<T>} is not a witness that the second can
+   * be a supertype of {@code List<T>}. A substitution that does not map {@code T} leaves the lower
+   * bound lazy, and the check must still compare it with the upper bound.
+   */
+  @Test
+  public void testUnchangedLazyLowerBoundIsCheckedAgainstUpperBound() throws NoSuchFieldException {
+    InstantiatedType box =
+        (InstantiatedType)
+            ReferenceType.forType(
+                LazyLowerBoundsHolder.class.getDeclaredField("box").getGenericType());
+    List<TypeArgument> captured = box.applyCaptureConversion().getTypeArguments();
+    TypeVariable first = (TypeVariable) ((ReferenceArgument) captured.get(0)).getReferenceType();
+    TypeVariable second = (TypeVariable) ((ReferenceArgument) captured.get(1)).getReferenceType();
+    assertTrue(second.getLowerTypeBound() instanceof LazyParameterBound);
+    ReferenceType listOfT =
+        ((LazyParameterBound) second.getLowerTypeBound()).toReferenceBound().getBoundType();
+    assertFalse(
+        second.canBeSupertypeOf(
+            listOfT, new Substitution(first, JavaTypes.INT_TYPE.toBoxedPrimitive())));
+    assertTrue(second.canBeSupertypeOf(listOfT, new Substitution(first, JavaTypes.OBJECT_TYPE)));
   }
 
   /**

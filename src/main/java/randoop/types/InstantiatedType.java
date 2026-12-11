@@ -603,19 +603,20 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
-   * Returns true if each type variable that the given substitution maps to a type with no type
-   * variables can be instantiated by that type, with the other type variables instantiated as the
-   * substitution maps them. A type variable that is mapped to a type with type variables, such as a
-   * capture variable, is not checked.
+   * Returns true if each type variable that the given substitution maps to a type can be
+   * instantiated by that type, with the other type variables instantiated as the substitution maps
+   * them. A type variable in a replacement type, such as {@code T} in {@code List<T>}, stands for
+   * itself: for {@code Pair<X, Y>} where {@code Y extends X}, the mapping {@code {X -> String, Y ->
+   * List<T>}} violates the bound of {@code Y}.
    *
    * @param substitution a substitution
-   * @return true if each type variable that {@code substitution} maps to a type with no type
-   *     variables is within its bounds under {@code substitution}
+   * @return true if each type variable that {@code substitution} maps to a type is within its
+   *     bounds under {@code substitution}
    */
   private static boolean bindingsSatisfyBounds(Substitution substitution) {
     for (TypeVariable variable : substitution.keySet()) {
       ReferenceType type = substitution.get(variable);
-      if (type != null && !type.isGeneric() && !variable.canBeInstantiatedBy(type, substitution)) {
+      if (type != null && !variable.canBeInstantiatedBy(type, substitution)) {
         return false;
       }
     }

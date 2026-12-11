@@ -147,7 +147,7 @@ final class HelperSequenceCreator {
       ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
       // The type arguments of the enclosing type of a member class, as in Outer<String>.Inner, are
       // part of the type.
-      ClassOrInterfaceType enclosingType = classType.getEnclosingMemberType();
+      ClassOrInterfaceType enclosingType = classType.getEnclosingType();
       if (enclosingType != null && containsNullType(enclosingType)) {
         return true;
       }

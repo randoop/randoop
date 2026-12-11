@@ -438,11 +438,14 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * {@inheritDoc}
    *
    * <p>Like {@link #getBinaryName()}, but includes the enclosing type only if it constrains this
-   * type, as {@link #equals} does. A "." rather than a "$" precedes the simple name after an
-   * enclosing type, so that the result differs from that of the same class with no constraining
-   * enclosing type even when the enclosing type is raw. For example, the ordering name of the
-   * rawtype of {@code Outer<String>.Inner}, whose enclosing type is the raw type {@code Outer}, is
-   * {@code Outer.Inner}, and that of {@code Outer<T>.Inner} is {@code Outer$Inner}.
+   * type, as {@link #equals} does. A "/" precedes the simple name after an enclosing type. No
+   * binary name contains a "/", so the result differs from that of the same class with no
+   * constraining enclosing type even when the enclosing type is raw, and from the binary name of a
+   * top-level class whose package name is the name of the enclosing class. For example, the
+   * ordering name of the rawtype of {@code Outer<String>.Inner}, whose enclosing type is the raw
+   * type {@code Outer}, is {@code Outer/Inner}; that of {@code Outer<T>.Inner} is {@code
+   * Outer$Inner}; and that of a top-level class {@code Inner} in a package {@code Outer} is {@code
+   * Outer.Inner}.
    */
   @Override
   /*package*/ String getOrderingName() {
@@ -450,7 +453,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (enclosing == null) {
       return getRuntimeClass().getName();
     }
-    return enclosing.getOrderingName() + "." + this.getSimpleName();
+    return enclosing.getOrderingName() + "/" + this.getSimpleName();
   }
 
   @Override
@@ -1008,20 +1011,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
-   * Returns the enclosing type of this type, if this type is a member class (an inner class, which
-   * is not static). The type arguments of the enclosing type are part of this type, as in {@code
-   * Outer<String>.Inner}.
-   *
-   * <p>A local class, which is declared in a method, is not a member of the class that declares
-   * that method, so the result for it is null.
-   *
-   * @return the enclosing type of this member class, or null if this type is not a member class
-   */
-  public @Nullable ClassOrInterfaceType getEnclosingMemberType() {
-    return isMemberClass() && getRuntimeClass().isMemberClass() ? enclosingType : null;
-  }
-
-  /**
    * Returns true if this type is the generic form of its class: the type that the class declaration
    * denotes, in which the type arguments of the class and of its enclosing types are their own type
    * parameters. Examples are {@code List<E>}, {@code Outer<T>.Inner}, and {@code String}. Raw
@@ -1209,16 +1198,32 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return true;
     }
 
+    // These tests read no generic signature, which can name a class that is absent at run time.
+    if (!otherClass.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
+      return false;
+    }
+    if (otherClass instanceof NonParameterizedType
+        && !otherClass.isMemberClass()
+        && !otherClass.isRawtype()) {
+      // otherClass is the only type of its class, because the class has no type parameters and no
+      // enclosing type that constrains it.  Every type of a subclass of the class is a subtype of
+      // it.
+      return true;
+    }
+
     if (this.equals(otherClass)) {
       return true;
     }
     // The superclass of a GenericClassType is that of its erased class, which has lost the type
     // arguments of the declared superclass:  for Child<X> extends Parent<String>, it is the generic
-    // class Parent, which is a subtype of Parent<? extends Number>.  The instantiation of the class
-    // by its own type parameters has the declared superclass, Parent<String>.
-    ClassOrInterfaceType declared =
-        this instanceof GenericClassType ? ((GenericClassType) this).toInstantiatedType() : this;
-    for (ClassOrInterfaceType current = declared.getSuperclass();
+    // class Parent, which is a subtype of Parent<? extends Number>.  The declared superclass is
+    // Parent<String>.  Reading it does not compute the type parameters of this type, whose bounds
+    // can name a class that is absent at run time.
+    ClassOrInterfaceType declaredSuperclass =
+        this instanceof GenericClassType
+            ? ((GenericClassType) this).getSuperclass(Substitution.EMPTY)
+            : this.getSuperclass();
+    for (ClassOrInterfaceType current = declaredSuperclass;
         current != null;
         current = current.getSuperclass()) {
       if (current.equals(otherClass)) {

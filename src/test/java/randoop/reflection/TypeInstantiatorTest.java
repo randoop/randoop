@@ -222,7 +222,7 @@ public class TypeInstantiatorTest {
   private static Outer<?>.A wildcardA;
 
   /** A field of type {@code Outer<Integer>.A}. */
-  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private static Outer<Integer>.A integerA;
 
   /**
@@ -348,11 +348,11 @@ public class TypeInstantiatorTest {
   }
 
   /** A field of type {@code List<? extends Number>}. */
-  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private static List<? extends Number> numberWildcardList;
 
   /** A field of type {@code List<? extends CharSequence>}. */
-  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
   private static List<? extends CharSequence> charSequenceWildcardList;
 
   /**
