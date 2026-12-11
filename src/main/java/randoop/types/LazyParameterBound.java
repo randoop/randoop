@@ -218,39 +218,6 @@ class LazyParameterBound extends ParameterBound {
   }
 
   /**
-   * Returns true if each type argument of {@code type} and of the types that enclose it as a member
-   * class is identical, as determined by {@link TypeVariable#isIdenticalTo(TypeVariable)}, to the
-   * corresponding type parameter declared by its class. This is false if some type argument is a
-   * copy of the declared type parameter whose bounds differ from the declared bounds.
-   *
-   * @param type a type that is in generic form (see {@link ClassOrInterfaceType#isGenericForm()})
-   * @return true if the type arguments of {@code type} and of its enclosing types are the declared
-   *     type parameters, with their declared bounds
-   */
-  private static boolean hasDeclaredTypeParameters(ClassOrInterfaceType type) {
-    if (type instanceof InstantiatedType) {
-      List<TypeArgument> arguments = type.getTypeArguments();
-      List<TypeVariable> parameters =
-          ((InstantiatedType) type).getGenericClassType().directTypeParameters();
-      if (arguments.size() != parameters.size()) {
-        return false;
-      }
-      for (int i = 0; i < arguments.size(); i++) {
-        TypeArgument argument = arguments.get(i);
-        if (!(argument instanceof ReferenceArgument)) {
-          return false;
-        }
-        ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
-        if (!(argumentType instanceof TypeVariable)
-            || !((TypeVariable) argumentType).isIdenticalTo(parameters.get(i))) {
-          return false;
-        }
-      }
-    }
-    return !type.isMemberClass() || hasDeclaredTypeParameters(type.enclosingType);
-  }
-
-  /**
    * Returns the class or interface type that results from applying {@code substitution} to {@code
    * type}. The result retains the owner type of a member class, which can supply type arguments, as
    * in {@code Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}.
@@ -322,16 +289,7 @@ class LazyParameterBound extends ParameterBound {
       }
       // Do not use NonParameterizedType.forClass, which returns a shared cached object.
       NonParameterizedType result = new NonParameterizedType(rawType);
-      result.enclosingType = ownerClassType;
-      if (result.isGenericForm() && hasDeclaredTypeParameters(result)) {
-        // The owner type is still in declaration form, as in Outer<T>.Inner, but its
-        // representation differs from that of the generic form.  Use the representation that
-        // ClassOrInterfaceType.forType gives the generic form, so that the result equals the type
-        // converted from reflection.  Do not do so if a type argument of an owner type is a copy
-        // of the declared type parameter with different bounds, which the generic form would
-        // discard.
-        return ClassOrInterfaceType.forClass(rawType);
-      }
+      result.setEnclosingType(ownerClassType);
       return result;
     }
 
@@ -347,7 +305,9 @@ class LazyParameterBound extends ParameterBound {
     GenericClassType classType = GenericClassType.forClass(rawType);
     InstantiatedType result = new InstantiatedType(classType, argumentList);
     if (ownerClassType != null) {
-      result.enclosingType = ownerClassType;
+      // setEnclosingType represents an owner type that is the generic form of its class, such as
+      // Owner<T>, as the enclosing type that the InstantiatedType constructor gives the result.
+      result.setEnclosingType(ownerClassType);
     }
     return result;
   }
