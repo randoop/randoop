@@ -71,6 +71,16 @@ final class Subtyping {
         return true;
       }
     }
+    // An expansive declaration can make a query depend on a chain of queries none of which repeats
+    // an earlier one, because each step captures a wildcard and so creates new capture variables:
+    // for `class C<T> implements I<I<? super C<? extends T>>>`, whether C<?> <: I<? super C<?>>
+    // depends on whether C<?> <: I<? super C<? extends CAP1>>, which depends on whether
+    // C<? extends CAP1> <: I<? super C<? extends CAP2>>, and so on, with a new capture variable at
+    // each step.  Such a chain does not end, so give up once the queries are nested too deeply, and
+    // conservatively report that the type is not a subtype.
+    if (inProgress.size() >= MAX_QUERY_DEPTH) {
+      return false;
+    }
     inProgress.add(new SubtypeQuery(type, otherType, substitution));
     try {
       return isSubtypeOrEqualUnchecked(type, otherType, substitution);
@@ -78,6 +88,13 @@ final class Subtyping {
       inProgress.remove(inProgress.size() - 1);
     }
   }
+
+  /**
+   * The greatest number of nested queries by {@link #isSubtypeOrEqual(ReferenceType, ReferenceType,
+   * Substitution)}. A deeper query returns false. The types that Randoop compares are nested much
+   * less deeply.
+   */
+  private static final int MAX_QUERY_DEPTH = 50;
 
   /** The queries by {@link #isSubtypeOrEqual} that are in progress in the current thread. */
   @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
@@ -109,7 +126,12 @@ final class Subtyping {
     }
 
     /**
-     * Returns true if this query asks the same question as the given one.
+     * Returns true if this query asks the same question as the given one. The substitutions must
+     * map the same type variables to identical types, and must agree on which type variables they
+     * map to themselves. {@link Substitution#equals(Object)} does not suffice: a substitution that
+     * maps a type variable to itself, which can make it an unknown, is equal to one that maps it to
+     * a copy of it with other bounds, which fixes it (see {@link
+     * Substitution#isUnknown(ReferenceType)}).
      *
      * @param type the possible subtype
      * @param otherType the possible supertype
@@ -117,7 +139,10 @@ final class Subtyping {
      * @return true if this query asks the same question as the given one
      */
     boolean isSameQuery(ReferenceType type, ReferenceType otherType, Substitution substitution) {
+      // Equal substitutions have the same keys, so consistency means that they map each key to an
+      // identical type, and agree on whether they map it to itself.
       return this.substitution.equals(substitution)
+          && this.substitution.isConsistentWith(substitution)
           && TypeVariable.areIdentical(this.type, type)
           && TypeVariable.areIdentical(this.otherType, otherType);
     }
