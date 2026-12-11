@@ -1099,7 +1099,16 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // compares each enclosing type:  O<String>.Plain is a subtype of O<?>.Plain.
     boolean comparesEnclosingTypes =
         otherRefType instanceof NonParameterizedType && otherRefType.isParameterized();
+    // Subtyping compares a GenericClassType as the equivalent InstantiatedType, whose type
+    // arguments are the type parameters of the class.  Creating them resolves their bounds, which
+    // can name a class that is absent at run time, as for MissingBoundChild<X extends MissingArg>
+    // extends PlainParent<String>.  For a goal type of another class, the search of the declared
+    // supertypes below suffices:  it compares the supertype of the goal type's class with the goal
+    // type by containment, and it does not resolve the bounds of the type parameters of this type.
+    boolean otherClassOfGeneric =
+        this instanceof GenericClassType && !otherRefType.runtimeClassIs(getRuntimeClass());
     if ((comparesTypeArguments || comparesEnclosingTypes)
+        && !otherClassOfGeneric
         && Subtyping.isSubtypeOrEqual(this, otherRefType, Substitution.EMPTY)) {
       return true;
     }

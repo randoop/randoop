@@ -83,6 +83,17 @@ class LazyReferenceBound extends ReferenceBound {
    */
   @Override
   public boolean isUpperBound(Type argType, Substitution substitution) {
+    if (argType.isVariable() && getBoundType().isVariable()) {
+      // getUnknownTypeVariable returns null for a type-variable argType, but a replacement type
+      // variable still stands for itself:  a type variable V extends Integer is not known to be a
+      // subtype of a fixed replacement U extends Number.
+      ReferenceType replacement = getBoundType().substitute(substitution);
+      if (replacement.isVariable()
+          && (!replacement.equals(getBoundType())
+              || substitution.isFixed((TypeVariable) replacement))) {
+        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, replacement, substitution);
+      }
+    }
     TypeVariable unknown = getUnknownTypeVariable(argType, substitution);
     if (unknown != null) {
       if (!unknown.equals(getBoundType()) || substitution.isFixed(unknown)) {

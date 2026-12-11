@@ -3191,9 +3191,6 @@ public class ClassOrInterfaceTypeTest {
   /** A field whose type is {@code List<Integer>}. */
   public List<Integer> listOfInteger;
 
-  /** A field whose type is {@code List<?>}. */
-  public List<?> listOfWildcard;
-
   /**
    * A non-generic class is a subtype of a parameterized supertype whose type arguments contain
    * those of the supertype that the class declares, as {@code Integer} is a subtype of {@code
