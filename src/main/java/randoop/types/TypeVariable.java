@@ -462,9 +462,9 @@ public abstract class TypeVariable extends ParameterType {
    * member of it), with the substitution applied, is, and {@code otherType} mentions no type
    * variable; or if it is a lower bound of {@code otherType}, with the type variables in it that
    * the substitution does not instantiate standing for unknown types. A type variable in {@code
-   * otherType} stands for itself, so {@code List<String>} is not a subtype of {@code List<E>}.
-   * For an intersection upper bound, each member is considered separately, since this variable is
-   * a subtype of each member. Neither is considered for a member that contains this variable, as in
+   * otherType} stands for itself, so {@code List<String>} is not a subtype of {@code List<E>}. For
+   * an intersection upper bound, each member is considered separately, since this variable is a
+   * subtype of each member. Neither is considered for a member that contains this variable, as in
    * {@code T extends Comparable<T>}, because the member is then not a type that this variable can
    * be; nor if the lower bound of this variable is not a subtype of the upper bound. So the result
    * can be false even if some other subtype of {@code otherType} can instantiate this variable.
@@ -473,9 +473,9 @@ public abstract class TypeVariable extends ParameterType {
    * though {@code Number} cannot instantiate {@code U}, because {@code U} can be {@code Integer};
    * and for {@code B extends Number & Runnable}, {@code B} can be a subtype of {@code Runnable}.
    * For a capture variable {@code A} with upper bound {@code Comparable<A> & D}, where {@code D} is
-   * a subclass of {@code C}, {@code A} can be a subtype of {@code C}, because {@code A} is a subtype
-   * of {@code D}.
-   * Like {@link Subtyping}, this does not check that some type is within an intersection bound.
+   * a subclass of {@code C}, {@code A} can be a subtype of {@code C}, because {@code A} is a
+   * subtype of {@code D}. Like {@link Subtyping}, this does not check that some type is within an
+   * intersection bound.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
