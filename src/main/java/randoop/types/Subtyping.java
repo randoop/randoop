@@ -2,6 +2,7 @@ package randoop.types;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -71,8 +72,24 @@ final class Subtyping {
         return true;
       }
       if (type instanceof ClassOrInterfaceType) {
-        for (ClassOrInterfaceType supertype : ((ClassOrInterfaceType) type).getSupertypesStrict()) {
+        Set<ClassOrInterfaceType> supertypes =
+            ((ClassOrInterfaceType) type).getSupertypesStrict();
+        for (ClassOrInterfaceType supertype : supertypes) {
           if (satisfiesBound(supertype, unknown, substitution)) {
+            return true;
+          }
+        }
+        // The unknown can also be a wildcard widening C<?, ..., ?> of the type or of one of its
+        // supertypes.  For `C<X> implements Comparable<C<?>>`, C<?> satisfies the bound
+        // `K extends Comparable<K>`, though C<String> does not.
+        List<TypeVariable> allowedVariables = type.getTypeParameters();
+        Set<ReferenceType> widenings = new LinkedHashSet<>();
+        TypeVariable.addWildcardWidening(type, allowedVariables, widenings);
+        for (ClassOrInterfaceType supertype : supertypes) {
+          TypeVariable.addWildcardWidening(supertype, allowedVariables, widenings);
+        }
+        for (ReferenceType widening : widenings) {
+          if (satisfiesBound(widening, unknown, substitution)) {
             return true;
           }
         }
@@ -210,6 +227,11 @@ final class Subtyping {
   /**
    * Returns the given type or the supertype of it whose runtime class is the given class.
    *
+   * <p>If neither {@code type} nor the given class is an interface, searches only the superclasses
+   * of {@code type}. Reading the generic interfaces of a class can fail, with a {@code
+   * TypeNotPresentException}, if a type in them is not on the class path, though only the
+   * superclass is needed.
+   *
    * @param type a type
    * @param runtimeClass a class
    * @return {@code type} or its supertype whose runtime class is {@code runtimeClass}, or null if
@@ -219,6 +241,27 @@ final class Subtyping {
       ClassOrInterfaceType type, Class<?> runtimeClass) {
     if (type.runtimeClassIs(runtimeClass)) {
       return type;
+    }
+    if (!runtimeClass.isInterface() && !type.isInterface()) {
+      if (!runtimeClass.isAssignableFrom(type.getRuntimeClass())) {
+        return null;
+      }
+      // As in ClassOrInterfaceType.getSuperclassOfClass, use the declared superclass of a generic
+      // class type, whose own getSuperclass() is erased.
+      for (ClassOrInterfaceType t =
+              type instanceof GenericClassType
+                  ? ((GenericClassType) type).getSuperclass(Substitution.EMPTY)
+                  : type.getSuperclass();
+          t != null;
+          t =
+              t instanceof GenericClassType
+                  ? ((GenericClassType) t).getSuperclass(Substitution.EMPTY)
+                  : t.getSuperclass()) {
+        if (t.runtimeClassIs(runtimeClass)) {
+          return t;
+        }
+      }
+      return null;
     }
     for (ClassOrInterfaceType supertype : type.getSupertypesStrict()) {
       if (supertype.runtimeClassIs(runtimeClass)) {
