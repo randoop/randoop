@@ -567,10 +567,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return null;
     }
     if (!goalType.isGeneric()) {
-      // getInstantiatingSubstitutionforTypeVariable returned the empty substitution if the types
-      // are identical.  No substitution instantiates a different non-generic type, such as
-      // Outer<Long>.Inner for Outer<String>.Inner.
-      return null;
+      return substitutionForNonGenericGoal(goalType);
     }
 
     Substitution substitution = Substitution.EMPTY;
@@ -700,6 +697,32 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return ((GenericClassType) type).toInstantiatedType().getSuperclass();
     }
     return type.getSuperclass();
+  }
+
+  /**
+   * Returns the empty substitution if this type or a supertype of it is identical to {@code
+   * goalType}, which is not generic; otherwise returns null. No substitution makes a type, or a
+   * supertype of it, a different non-generic type. For example, for {@code Child extends
+   * Outer<String>.Inner}, the result is the empty substitution for the goal type {@code
+   * Outer<String>.Inner}, and null for the goal type {@code Outer<Long>.Inner}.
+   *
+   * @param goalType a type that is not generic
+   * @return the empty substitution if this type or a supertype of it is {@code goalType}, or null
+   */
+  /*package*/ @Nullable Substitution substitutionForNonGenericGoal(ReferenceType goalType) {
+    // getInstantiatingSubstitutionforTypeVariable returns the empty substitution if this type is
+    // identical to goalType, but that comparison does not examine the supertypes of this type.
+    if (!(goalType instanceof ClassOrInterfaceType)
+        || !goalType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
+      return null;
+    }
+    for (ClassOrInterfaceType supertype : getSupertypesInclusive()) {
+      // Subtyping.isIdentical compares the enclosing types, which InstantiatedType.equals does not.
+      if (Subtyping.isIdentical(supertype, goalType)) {
+        return Substitution.EMPTY;
+      }
+    }
+    return null;
   }
 
   /**

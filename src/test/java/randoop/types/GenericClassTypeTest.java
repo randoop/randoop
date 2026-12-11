@@ -169,5 +169,9 @@ public class GenericClassTypeTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> inner.instantiate(JavaTypes.OBJECT_TYPE, integerType));
+    // Integer implements Comparable<Integer>, not Comparable<String>, so it is not within the
+    // bound of T, though its erasure implements Comparable.
+    assertFalse(inner.areWithinBounds(Arrays.asList(integerType, stringType)));
+    assertThrows(IllegalArgumentException.class, () -> inner.instantiate(integerType, stringType));
   }
 }

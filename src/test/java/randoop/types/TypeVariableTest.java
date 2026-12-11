@@ -2376,9 +2376,11 @@ public class TypeVariableTest {
     Substitution context = new Substitution(w, ReferenceType.forClass(Number.class));
     assertTrue(v.canBeInstantiatedBy(JavaTypes.INT_TYPE.toBoxedPrimitive(), context));
     assertFalse(v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, context));
-    // With W := Object, V extends W is satisfied by String.
-    assertTrue(
-        v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, new Substitution(w, JavaTypes.OBJECT_TYPE)));
+    // Number satisfies V extends W with W := Number, but not with W := Integer.
+    ReferenceType number = ReferenceType.forClass(Number.class);
+    assertTrue(v.canBeInstantiatedBy(number, context));
+    assertFalse(
+        v.canBeInstantiatedBy(number, new Substitution(w, JavaTypes.INT_TYPE.toBoxedPrimitive())));
   }
 
   /**
@@ -3100,6 +3102,15 @@ public class TypeVariableTest {
 
     /** A field whose type is not a supertype of {@link #wildcardSource}. */
     ArrayBox<String> stringTarget;
+
+    /** A field whose type has a wildcard bounded below, which the supertype puts in an array. */
+    ArrayOfArgumentBox<? super String> superStringSource;
+
+    /**
+     * A field whose type is a supertype of {@link #superStringSource} only if the capture of {@code
+     * ? super String} precedes the supertype lookup.
+     */
+    ArrayBox<? super String[]> superStringArrayTarget;
   }
 
   /**
@@ -3126,6 +3137,13 @@ public class TypeVariableTest {
         Subtyping.isSubtypeOrEqual(source, arrayBoxFieldType("wildcardTarget"), substitution));
     assertFalse(
         Subtyping.isSubtypeOrEqual(source, arrayBoxFieldType("stringTarget"), substitution));
+    // Capturing ArrayOfArgumentBox<? super String> first keeps String as the lower bound of the
+    // array component type.  Projecting it to ArrayBox<? extends Object[]> first would lose it.
+    assertTrue(
+        Subtyping.isSubtypeOrEqual(
+            arrayBoxFieldType("superStringSource"),
+            arrayBoxFieldType("superStringArrayTarget"),
+            substitution));
   }
 
   /**
@@ -3271,6 +3289,9 @@ public class TypeVariableTest {
     assertTrue(integerCopy.isInstantiationOf(otherIntegerCopy));
     assertFalse(integerCopy.isInstantiationOf(stringCopy));
     assertFalse(stringCopy.isInstantiationOf(integerCopy));
+    assertNotNull(integerCopy.getInstantiatingSubstitution(otherIntegerCopy));
+    assertNull(integerCopy.getInstantiatingSubstitution(stringCopy));
+    assertNull(stringCopy.getInstantiatingSubstitution(integerCopy));
   }
 
   /**
@@ -3573,6 +3594,11 @@ public class TypeVariableTest {
         new WildcardArgument(new WildcardType(new EagerReferenceBound(variableInner), false));
     // U can be String.
     assertTrue(Subtyping.contains(superVariableInner, TypeArgument.forType(stringInner), unknownU));
+    // With U fixed, OuterWithPlainInner<U>.Inner is not a subtype of
+    // OuterWithPlainInner<String>.Inner.
+    assertFalse(
+        Subtyping.contains(
+            superVariableInner, TypeArgument.forType(stringInner), Substitution.EMPTY));
     assertFalse(Subtyping.contains(superVariableInner, TypeArgument.forType(stringList), unknownU));
   }
 
@@ -5212,7 +5238,9 @@ public class TypeVariableTest {
     // The lower bound of each capture variable is U, which is a lower bound of U.  U is not
     // recursive, so the bound is eager; ReferenceBound.hasLowerBound treats eager and lazy bounds
     // alike.
-    assertTrue(capture.getLowerTypeBound() instanceof ReferenceBound);
+    ParameterBound captureLowerBound = capture.getLowerTypeBound();
+    assertTrue(captureLowerBound instanceof EagerReferenceBound);
+    assertFalse(captureLowerBound instanceof LazyReferenceBound);
     assertTrue(otherCapture.isInstantiationOf(capture));
     // A lazy bound U also has U as a lower bound.
     ParameterBound lazyU = new LazyReferenceBound(typeParameter(SuperWildcardField.class, 0));

@@ -518,7 +518,9 @@ final class Subtyping {
       if (!hasUnknown(lowerType, substitution)) {
         return false;
       }
-      // compoundCanBeSubtype also compares lowerType with the lower bound of a type variable type.
+      // compoundCanBeSubtype also compares lowerType with the lower bound of a type variable type,
+      // such as the capture CAP of `? super List<String>`:  List<X> can be a subtype of CAP by
+      // choosing String for X.  The upper bound of `type` is no such evidence.
       if (compoundCanBeSubtype(lowerType, type, substitution)) {
         return true;
       }

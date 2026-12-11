@@ -687,8 +687,9 @@ class LazyParameterBound extends ParameterBound {
         ReferenceBound.occurringMappedVariables(materializedType, substitution)) {
       // Only a mapping of the type variable to itself is kept.  A mapping to a copy of the type
       // variable with other bounds, which is equal to it, would replace the type variable in the
-      // bound, which can be another copy, by that copy:  for `T := U1` and `U := U2`, the bound
-      // `T[]` is `U1[]`, which must not become `U2[]`.
+      // bound, which can be another copy or the type variable itself, by that copy:  for `T := U1`
+      // and `U := U2`, the bound `T[]` is `U1[]`, which must not become `U2[]`; and for `T[]` under
+      // `[T := CAP, CAP := CAP']`, the bound is `CAP[]`, which must not become `CAP'[]`.
       if (!substitution.mapsToItself(variable)) {
         replaced.add(variable);
       }
@@ -834,11 +835,12 @@ class LazyParameterBound extends ParameterBound {
    * <p>As for other bounds, the substitution is applied only to {@code lowerBound}, not to this
    * bound. {@code lowerBound} is compared with the {@link ReferenceBound} that {@link
    * #toReferenceBound()} converts this bound to, in which each type variable remains a type
-   * variable. That bound stands for every instantiation of its type variables, so only the null
-   * type and that bound's own type are lower bounds of it; see {@link
-   * LazyReferenceBound#hasLowerBound}. For example, for this bound {@code T[]} with {@code T :=
-   * String}, {@code String[]} is not known to be a subtype of {@code T[]}. Returns false if this
-   * bound has no equivalent {@link ReferenceBound}, as for a wildcard.
+   * variable that stands for itself. So a lower bound of it is the null type or a type that, after
+   * the substitution, is a subtype of that bound's type with its type variables fixed, as {@link
+   * ReferenceBound#hasLowerBound} determines. For example, for {@code <T, U extends T>}, {@code
+   * U[]} is a lower bound of this bound {@code T[]}, but with {@code T := String}, {@code String[]}
+   * is not known to be a subtype of {@code T[]}. Returns false if this bound has no equivalent
+   * {@link ReferenceBound}, as for a wildcard.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
