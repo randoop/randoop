@@ -197,9 +197,13 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       // The raw type of a ParameterizedType enclosing type, such as Middle in
       // Outer<T>.Middle<U>.Inner, is NonParameterizedType.forClass, whose own enclosing type is the
       // generic class Outer<T>.  Taking the raw type of that again erases the enclosing types at
-      // every level, giving Outer.Middle.Inner.  For a NonParameterizedType enclosing type, the
-      // second call has no effect.
-      NonParameterizedType rawEnclosingType = enclosing.getRawtype().getRawtype();
+      // every level, giving Outer.Middle.Inner.  The raw type of a NonParameterizedType enclosing
+      // type already has erased enclosing types at every level, so a second call would only
+      // traverse them again, which would double the work at each level of nesting.
+      NonParameterizedType rawEnclosingType = enclosing.getRawtype();
+      if (enclosing instanceof ParameterizedType) {
+        rawEnclosingType = rawEnclosingType.getRawtype();
+      }
       if (!enclosing.equals(rawEnclosingType)) {
         NonParameterizedType rawType = new NonParameterizedType(runtimeType);
         rawType.setEnclosingType(rawEnclosingType);

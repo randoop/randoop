@@ -245,9 +245,14 @@ public abstract class ReferenceBound extends ParameterBound {
     if (lowerBound instanceof LazyReferenceBound
         && ((LazyReferenceBound) lowerBound).getBoundType().isVariable()
         && !hasFixedVariableReplacement(
-            (TypeVariable) ((LazyReferenceBound) lowerBound).getBoundType(), substitution)) {
-      return lowerBound.isLowerBound(boundType, substitution);
+            (TypeVariable) ((LazyReferenceBound) lowerBound).getBoundType(), substitution)
+        && lowerBound.isLowerBound(boundType, substitution)) {
+      return true;
     }
+    // If no choice of the type variable is found, the type variable can still be a subtype of this
+    // bound whatever it is chosen to be:  that is, as a fixed type variable, within its bounds.
+    // For `V extends Comparable<V>`, the search finds no choice of V below Object, because it skips
+    // the member Comparable<V>, which mentions V; but every choice of V is a subtype of Object.
     return isSubtypeOfFixed(substituted, boundType);
   }
 
