@@ -472,15 +472,15 @@ public class InstantiatedTypeTest {
   }
 
   /** A field whose type is a member class, with a wildcard, of {@code Outer<String>}. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<String>.Inner<?> stringOuterWildcardInner;
 
   /** A field whose type is a member class, with a wildcard, of {@code Outer<Integer>}. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<Integer>.Inner<?> integerOuterWildcardInner;
 
   /** A field whose type is a member class, with a wildcard, of {@code Outer<?>}. */
-  @SuppressWarnings("UnusedVariable")
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
   private Outer<?>.Inner<?> wildcardOuterWildcardInner;
 
   @Test
@@ -1212,6 +1212,20 @@ public class InstantiatedTypeTest {
   static class NumberIntegerPair<C> extends BoundPair<Number, Integer> {}
 
   /**
+   * A subclass of {@code BoundPair<String, List<C>>}.
+   *
+   * @param <C> a type parameter
+   */
+  static class StringListPair<C> extends BoundPair<String, List<C>> {}
+
+  /**
+   * A subclass of {@code BoundPair<Object, List<C>>}.
+   *
+   * @param <C> a type parameter
+   */
+  static class ObjectListPair<C> extends BoundPair<Object, List<C>> {}
+
+  /**
    * A method whose parameter type mentions a type parameter whose bound is another one.
    *
    * @param <X> the first type argument
@@ -1245,5 +1259,78 @@ public class InstantiatedTypeTest {
     InstantiatedType numberIntegerChild =
         GenericClassType.forClass(NumberIntegerPair.class).instantiate(longType);
     assertNotNull(numberIntegerChild.getInstantiatingSubstitution(goal));
+  }
+
+  /**
+   * A generic class whose type parameter has a bound, with a generic member class.
+   *
+   * @param <T> a type parameter bounded by {@code Number}
+   */
+  static class NumberOuter<T extends Number> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> the type parameter
+     */
+    class Inner<U> {}
+  }
+
+  /** A field whose type is a member class of {@code NumberOuter<?>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private NumberOuter<?>.Inner<String> wildcardNumberOuterInner;
+
+  /** A field whose type is a member class of {@code NumberOuter<? extends Number>}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"})
+  private NumberOuter<? extends Number>.Inner<String> extendsNumberOuterInner;
+
+  /**
+   * The capture conversion of {@code NumberOuter<?>} is {@code NumberOuter<CAP>}, where {@code CAP}
+   * extends {@code Number}, so {@code NumberOuter<?>.Inner<String>} is a subtype of {@code
+   * NumberOuter<? extends Number>.Inner<String>}, though only the enclosing type has a wildcard
+   * argument.
+   */
+  @Test
+  public void enclosingWildcardIsCapturedForSubtypingTest() throws NoSuchFieldException {
+    InstantiatedType wildcardOwner =
+        (InstantiatedType)
+            Type.forType(
+                InstantiatedTypeTest.class
+                    .getDeclaredField("wildcardNumberOuterInner")
+                    .getGenericType());
+    InstantiatedType extendsNumberOwner =
+        (InstantiatedType)
+            Type.forType(
+                InstantiatedTypeTest.class
+                    .getDeclaredField("extendsNumberOuterInner")
+                    .getGenericType());
+    assertTrue(wildcardOwner.isSubtypeOfOrEqualTo(extendsNumberOwner));
+    assertTrue(extendsNumberOwner.isAssignableFrom(wildcardOwner));
+    assertTrue(extendsNumberOwner.isSubtypeOfOrEqualTo(wildcardOwner));
+  }
+
+  /**
+   * A binding to a type with a type variable is checked against bounds that mention other bound
+   * type variables: no choice of {@code C} makes {@code List<C>} a subtype of {@code String}, so
+   * {@code StringListPair<C>} does not instantiate {@code BoundPair<X, Y>} where {@code Y extends
+   * X}, but {@code ObjectListPair<C>} does.
+   */
+  @Test
+  public void instantiatingSubstitutionChecksDependentBoundsOfGenericBindingTest()
+      throws NoSuchMethodException {
+    InstantiatedType goal =
+        (InstantiatedType)
+            Type.forType(
+                InstantiatedTypeTest.class.getDeclaredMethod("takePair", BoundPair.class)
+                    .getGenericParameterTypes()[0]);
+    GenericClassType stringList = GenericClassType.forClass(StringListPair.class);
+    assertNull(
+        stringList
+            .instantiate(stringList.getTypeParameters().get(0))
+            .getInstantiatingSubstitution(goal));
+    GenericClassType objectList = GenericClassType.forClass(ObjectListPair.class);
+    assertNotNull(
+        objectList
+            .instantiate(objectList.getTypeParameters().get(0))
+            .getInstantiatingSubstitution(goal));
   }
 }

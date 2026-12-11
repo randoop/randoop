@@ -8,6 +8,9 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -283,14 +286,14 @@ public class ClassOrInterfaceTypeTest {
   interface Holder<H> {}
 
   /**
-   * A local class, which is declared in a method, has no enclosing member type, though it is not
-   * static. A non-static member class does.
+   * A local class, which is declared in a method, has no enclosing type, though it is not static. A
+   * non-static member class does.
    */
   @Test
-  public void testEnclosingMemberTypeOfLocalClass() {
+  public void testEnclosingTypeOfLocalClass() {
     class Local {}
-    assertNull(ClassOrInterfaceType.forClass(Local.class).getEnclosingMemberType());
-    assertNotNull(ClassOrInterfaceType.forClass(Outer.Inner.class).getEnclosingMemberType());
+    assertNull(ClassOrInterfaceType.forClass(Local.class).getEnclosingType());
+    assertNotNull(ClassOrInterfaceType.forClass(Outer.Inner.class).getEnclosingType());
   }
 
   /**
@@ -3372,5 +3375,134 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType tagGenericForm = ClassOrInterfaceType.forClass(Tag.class);
     assertTrue(fixedTag.isSubtypeOfOrEqualTo(tagGenericForm));
     assertTrue(fixedTagSub.isSubtypeOfOrEqualTo(tagGenericForm));
+  }
+
+  /** A class that {@link MissingArgLoader} does not load. */
+  static class MissingArg {}
+
+  /**
+   * A class loader that defines its own copy of {@link ClassOrInterfaceTypeTest} and of each class
+   * nested in it, except {@link MissingArg}, which it does not load. In a class that this loader
+   * defines, a generic signature that names {@link MissingArg} names a class that is absent at run
+   * time, so reading the signature throws {@link TypeNotPresentException}.
+   */
+  static class MissingArgLoader extends ClassLoader {
+    /** Creates a MissingArgLoader. */
+    MissingArgLoader() {
+      super(ClassOrInterfaceTypeTest.class.getClassLoader());
+    }
+
+    @Override
+    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+      if (name.equals(MissingArg.class.getName())) {
+        throw new ClassNotFoundException(name);
+      }
+      String testClassName = ClassOrInterfaceTypeTest.class.getName();
+      if (!name.equals(testClassName) && !name.startsWith(testClassName + "$")) {
+        return super.loadClass(name, resolve);
+      }
+      synchronized (getClassLoadingLock(name)) {
+        Class<?> result = findLoadedClass(name);
+        if (result == null) {
+          byte[] bytes = classBytes(name);
+          result = defineClass(name, bytes, 0, bytes.length);
+        }
+        return result;
+      }
+    }
+
+    /**
+     * Returns the contents of the class file of the class named {@code name}, which the parent of
+     * this loader can load.
+     *
+     * @param name the binary name of a class
+     * @return the contents of the class file of the class
+     * @throws ClassNotFoundException if the parent of this loader has no class file for the class
+     */
+    private byte[] classBytes(String name) throws ClassNotFoundException {
+      String resource = name.replace('.', '/') + ".class";
+      try (InputStream in = getParent().getResourceAsStream(resource)) {
+        if (in == null) {
+          throw new ClassNotFoundException(name);
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        int count;
+        while ((count = in.read(buffer)) != -1) {
+          out.write(buffer, 0, count);
+        }
+        return out.toByteArray();
+      } catch (IOException e) {
+        throw new ClassNotFoundException(name, e);
+      }
+    }
+  }
+
+  /**
+   * A generic class whose superclass, {@link Plain}, is not generic.
+   *
+   * @param <P> the type parameter
+   */
+  static class PlainParent<P> extends Plain {}
+
+  /**
+   * A generic class whose superclass has the type argument {@link MissingArg}.
+   *
+   * @param <X> the type parameter
+   */
+  static class MissingArgChild<X> extends PlainParent<MissingArg> {}
+
+  /**
+   * A generic class whose type parameter has the bound {@link MissingArg}.
+   *
+   * @param <X> the type parameter
+   */
+  static class MissingBoundChild<X extends MissingArg> extends PlainParent<String> {}
+
+  /**
+   * Returns the type of the copy, which {@link MissingArgLoader} defines, of the class nested in
+   * {@link ClassOrInterfaceTypeTest} whose simple name is {@code simpleName}.
+   *
+   * @param loader a MissingArgLoader
+   * @param simpleName the simple name of a class nested in {@link ClassOrInterfaceTypeTest}
+   * @return the type of the copy of the class that {@code loader} defines
+   * @throws ClassNotFoundException if {@link ClassOrInterfaceTypeTest} has no such nested class
+   */
+  private static ClassOrInterfaceType missingArgLoaderType(
+      MissingArgLoader loader, String simpleName) throws ClassNotFoundException {
+    return ClassOrInterfaceType.forClass(
+        loader.loadClass(ClassOrInterfaceTypeTest.class.getName() + "$" + simpleName));
+  }
+
+  /**
+   * A subclass check does not read the superclass signature of a class that is not a subclass of
+   * the goal, nor of a class that is a subclass of a goal class that has only one type. Reading the
+   * superclass signature of {@link MissingArgChild} throws {@link TypeNotPresentException}.
+   */
+  @Test
+  public void subclassOfWithMissingSuperclassArgumentTest() throws ClassNotFoundException {
+    MissingArgLoader loader = new MissingArgLoader();
+    ClassOrInterfaceType child = missingArgLoaderType(loader, "MissingArgChild");
+    assertThrows(
+        TypeNotPresentException.class, () -> child.getRuntimeClass().getGenericSuperclass());
+    assertFalse(child.isSubtypeOfOrEqualTo(ClassOrInterfaceType.forClass(Number.class)));
+    assertTrue(child.isSubtypeOfOrEqualTo(missingArgLoaderType(loader, "Plain")));
+  }
+
+  /**
+   * A subclass check of a generic class against its declared superclass does not resolve the bounds
+   * of the type parameters of the class. Resolving the bound of the type parameter of {@link
+   * MissingBoundChild} throws {@link TypeNotPresentException}.
+   */
+  @Test
+  public void subclassOfWithMissingParameterBoundTest() throws ClassNotFoundException {
+    MissingArgLoader loader = new MissingArgLoader();
+    ClassOrInterfaceType child = missingArgLoaderType(loader, "MissingBoundChild");
+    assertThrows(
+        TypeNotPresentException.class,
+        () -> child.getRuntimeClass().getTypeParameters()[0].getBounds());
+    ClassOrInterfaceType stringParent =
+        ClassOrInterfaceType.forType(child.getRuntimeClass().getGenericSuperclass());
+    assertTrue(child.isSubtypeOfOrEqualTo(stringParent));
   }
 }

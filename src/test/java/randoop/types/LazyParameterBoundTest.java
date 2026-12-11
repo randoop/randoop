@@ -744,7 +744,9 @@ public class LazyParameterBoundTest {
     assertFalse(bound.isUpperBound(listOfInteger, substitution));
     assertTrue(bound.isUpperBound(list.instantiate(f), substitution));
 
-    Substitution unknownT = new Substitution(Arrays.asList(t, k), t, k);
+    // Instantiating the sibling K makes T, which maps to itself, stand for an unknown.
+    Substitution unknownT = new Substitution(Arrays.asList(t, k), t, listOfInteger);
+    assertTrue(unknownT.isUnknown(t));
     assertTrue(bound.isUpperBound(listOfInteger, unknownT));
   }
 
@@ -775,5 +777,36 @@ public class LazyParameterBoundTest {
     GenericClassType list = GenericClassType.forClass(List.class);
     assertTrue(bound.isLowerBound(list.instantiate(JavaTypes.STRING_TYPE), substitution));
     assertFalse(bound.isLowerBound(list.instantiate(JavaTypes.OBJECT_TYPE), substitution));
+  }
+
+  /**
+   * A class with two unbounded type parameters.
+   *
+   * @param <T> a type parameter
+   * @param <U> a type parameter
+   */
+  static class TwoParameters<T, U> {}
+
+  /**
+   * Under {@code [T := U, U := String]}, the lazy bound {@code T} is {@code U}, which stands for
+   * itself. So {@code U} is within the bound, but neither {@code Integer} nor {@code String} is,
+   * though some choice of {@code U} would put either within it.
+   */
+  @Test
+  public void testReplacementVariableInLazyBoundIsFixed() {
+    java.lang.reflect.TypeVariable<?>[] reflectionParameters =
+        TwoParameters.class.getTypeParameters();
+    TypeVariable t = TypeVariable.forType(reflectionParameters[0]);
+    TypeVariable u = TypeVariable.forType(reflectionParameters[1]);
+    LazyParameterBound bound = new LazyParameterBound(reflectionParameters[0]);
+    Substitution substitution = new Substitution(Arrays.asList(t, u), u, JavaTypes.STRING_TYPE);
+    assertTrue(bound.isUpperBound(u, substitution));
+    assertFalse(bound.isUpperBound(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution));
+    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, substitution));
+    // A direct replacement is the bound.
+    Substitution direct =
+        new Substitution(
+            Arrays.asList(t, u), JavaTypes.INT_TYPE.toBoxedPrimitive(), JavaTypes.STRING_TYPE);
+    assertTrue(bound.isUpperBound(JavaTypes.INT_TYPE.toBoxedPrimitive(), direct));
   }
 }

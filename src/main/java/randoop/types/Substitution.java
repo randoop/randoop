@@ -292,10 +292,9 @@ public class Substitution {
         // This substitution maps the key to itself, as in [S' := S'], and `other` maps an equal key
         // to the same type, as in [S := S'], where S' is a copy of S with other bounds.  Keep the
         // replacement, whichever operand it comes from, so that the result does not depend on the
-        // order of the operands.  Remove the existing entry first:  Map.put would keep its key.
-        result.map.remove(key);
-        result.selfMappedKeys.remove(key);
-        result.map.put(key, entry.getValue());
+        // order of the operands.  `put` replaces the entry of both lookup maps, so that both
+        // `get` methods return the replacement, and it replaces the key of the existing entry.
+        result.put(key, entry.getValue());
         continue;
       }
       // The merge keeps an existing entry of this substitution, including its key.
@@ -452,13 +451,20 @@ public class Substitution {
    * (see {@link #isFixed(TypeVariable)}), so that it stands for itself rather than for an unknown
    * (see {@link #isUnknown(ReferenceType)}). The mappings are unchanged, so every other type
    * variable is an unknown exactly when it is one for this substitution. Returns this substitution
-   * if it already fixes each of the given type variables.
+   * if it already records the fix of each of the given type variables.
+   *
+   * <p>The result fixes each of the given type variables even after a later change to its mappings,
+   * such as by {@link #withMapping(TypeVariable, ReferenceType)}. For example, {@code [Y := X]}
+   * fixes {@code X}, because {@code X} occurs in a replacement; the result of this method for
+   * {@code [X]} still fixes {@code X} after {@code withMapping} maps {@code Y} to {@code Integer}.
    *
    * @param variables type variables
    * @return a substitution like this one, that fixes each of {@code variables}
    */
   Substitution withFixed(Collection<TypeVariable> variables) {
-    if (getReplacementVariables().containsAll(variables)) {
+    // Test fixedVariables, not getReplacementVariables():  a type variable that is fixed only
+    // because it occurs in a replacement could become an unknown if that replacement changed.
+    if (fixedVariables.containsAll(variables)) {
       return this;
     }
     Set<TypeVariable> newFixedVariables = new HashSet<>(fixedVariables);

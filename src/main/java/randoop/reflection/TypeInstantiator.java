@@ -2381,23 +2381,24 @@ public class TypeInstantiator {
    * instantiates is <i>constrained by</i> {@code X} if its bounds mention {@code X} and no other
    * type variable that {@code substitution} does not instantiate; see {@link
    * #constrainedVariables(Substitution)}. The map's value for {@code X} contains each type that
-   * satisfies all of these conditions:
+   * satisfies both of these conditions:
    *
    * <ul>
    *   <li>The type is one of the {@link #candidateTypes(TypeVariable)} of {@code X}; or it is one
    *       of the {@link #inferredTypes(Substitution)} that potentially satisfies the bounds of
-   *       {@code X} (such a type need not be an input type: it can be a type argument of one); or
-   *       it is the non-generic type that {@code substitution} gives to a type variable whose
-   *       bounds mention {@code X} (whether or not they mention other uninstantiated type
-   *       variables), or a supertype of that type, or a non-generic type argument, possibly nested,
-   *       of that type or of a supertype of it; see {@link #relatedTypes(ReferenceType, boolean)};
-   *       or, if {@code X} is the upper bound of that type variable, a non-generic supertype of
-   *       that type; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for {@code
-   *       X} that the type of such a variable implies; see {@link #boundWitnesses(TypeVariable,
-   *       TypeVariable, Substitution)}.
-   *   <li>If {@code X} is in {@code namedVariables}, the type is an input type or a public type, so
-   *       that a generated test can name it. A supertype or type argument through which a related
-   *       type is reached need not be, because a generated test names only the type itself.
+   *       {@code X} (such a type need not be an input type: it can be a type argument of one), and
+   *       that is a public type if {@code X} is in {@code namedVariables}; or it is the non-generic
+   *       type that {@code substitution} gives to a type variable whose bounds mention {@code X},
+   *       possibly among other uninstantiated type variables, or a supertype of that type, or a
+   *       non-generic type argument, possibly nested, of that type or of a supertype of it; see
+   *       {@link #relatedTypes(ReferenceType, boolean)}; or, if {@code X} is the upper bound of
+   *       that type variable, a non-generic supertype of that type, such as {@code Object[]} for
+   *       {@code String[]}; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for
+   *       {@code X} that the type of that type variable implies through its bounds; see {@link
+   *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. If {@code X} is in {@code
+   *       namedVariables}, such a type must be an input type or a public type. A supertype or type
+   *       argument through which it is reached need not be, because a generated test names only the
+   *       type itself.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -2419,87 +2420,81 @@ public class TypeInstantiator {
       List<TypeVariable> parameters,
       Substitution substitution,
       Collection<TypeVariable> namedVariables) {
-    Map<TypeVariable, List<TypeVariable>> constrainedVariables = constrainedVariables(substitution);
     Map<TypeVariable, List<TypeVariable>> mentioningVariables =
         mentioningVariables(substitution, /* onlySole= */ false);
+    Map<TypeVariable, List<TypeVariable>> constrainedVariables = constrainedVariables(substitution);
     List<ReferenceType> inferredTypes = inferredTypes(substitution);
     Map<TypeVariable, List<ReferenceType>> result = new LinkedHashMap<>();
     for (TypeVariable parameter : parameters) {
       List<TypeVariable> constrained =
           constrainedVariables.getOrDefault(parameter, Collections.emptyList());
-      List<TypeVariable> mentioning =
-          mentioningVariables.getOrDefault(parameter, Collections.emptyList());
       List<ReferenceType> candidates = candidateTypes(parameter);
       // True if the generated test names the type of `parameter`.
       boolean named = namedVariables.contains(parameter);
       // A type that the substitution gives to another type variable is also a candidate, if it is
       // within the bounds of `parameter`.  For example, for `<E extends Enum<E>, T extends E> void
       // consume(List<? super T>)`, if the substitution maps the capture of `? super T` to MyEnum,
-      // then MyEnum is a candidate for E, even if MyEnum is not an input type.
-      candidates.addAll(candidateTypes(parameter, inferredTypes));
-      // The types of the type variables whose bounds mention `parameter` are also candidates,
-      // even if they are not input types.  For example, an input type can be List<Foo> though Foo
-      // is not an input type.  If a capture of `? extends T` is instantiated to Foo, then Foo is a
-      // candidate for T.  selectSubstitutionSatisfyingBounds checks the bounds of `parameter`
-      // itself.  The supertypes of such a type, and the type arguments in it and its supertypes,
-      // are also candidates.  For example, for `<K, V extends Map<K, V>> void consume(List<V>)`,
-      // if V is instantiated to Node, which extends HashMap<Key, Node>, then Key is a candidate
-      // for K.  Likewise, for `<K, S extends Iterable<K>>`, if S is instantiated to
-      // Iterable<String> or to a class that implements Iterable<String>, then String is a
-      // candidate for K.  This includes a type variable whose bounds mention other uninstantiated
-      // type variables too:  for `<T extends Map<K, V>, K, V>`, if T is HashMap<String, Integer>,
-      // then String is a candidate for K and Integer for V.  If the generated test does not name
-      // the type of `parameter`, then a type that the test might not be able to name is a
-      // candidate too:  in the Node example above, if Key is a private class, then Key is still a
-      // candidate for K.
-      for (TypeVariable variable : mentioning) {
+      // then MyEnum is a candidate for E, even if MyEnum is not an input type.  But if the
+      // generated test names the type of `parameter`, then a type that the test might not be able
+      // to name, such as a private class, is not a candidate.  (An inferred type is not an input
+      // type.)
+      List<ReferenceType> inferredCandidates = candidateTypes(parameter, inferredTypes);
+      if (named) {
+        inferredCandidates.removeIf(type -> !isPublicType(type));
+      }
+      candidates.addAll(inferredCandidates);
+      // The types of the instantiated type variables whose bounds mention `parameter` are also
+      // candidates, even if they are not input types.  For example, an input type can be List<Foo>
+      // though Foo is not an input type.  If a capture of `? extends T` is instantiated to Foo,
+      // then Foo is a candidate for T.  selectSubstitutionSatisfyingBounds checks the bounds of
+      // `parameter` itself.  The supertypes of such a type, and the type arguments in it and its
+      // supertypes, are also candidates.  For example, for `<K, V extends Map<K, V>> void
+      // consume(List<V>)`, if V is instantiated to Node, which extends HashMap<Key, Node>, then
+      // Key is a candidate for K.  Likewise, for `<K, S extends Iterable<K>>`, if S is
+      // instantiated to Iterable<String> or to a class that implements Iterable<String>, then
+      // String is a candidate for K.  This holds even if the bounds mention other uninstantiated
+      // type variables:  for `<K, V, M extends Map<K, V>> Map<K, V> someMap(Collection<M>)`, if M
+      // is instantiated to HashMap<String, Integer>, then each of String and Integer is a
+      // candidate for both K and V.  As for an inferred type, if the generated test names the
+      // type of `parameter`, then a type that the test might not be able to name is not a
+      // candidate.  Otherwise, it is a candidate:  in the Node example above, if Key is a private
+      // class, then Key is still a candidate for K.
+      for (TypeVariable variable :
+          mentioningVariables.getOrDefault(parameter, Collections.emptyList())) {
         ReferenceType type = substitution.get(variable);
         if (type != null && !type.isGeneric()) {
           for (ReferenceType related : relatedTypes(type, named)) {
-            if (!candidates.contains(related)) {
-              candidates.add(related);
+            if (!named || isNameable(related)) {
+              addCandidate(related, candidates);
             }
           }
           // If `parameter` is the upper bound of the type variable, as for `T extends U`, then the
-          // non-generic supertypes of the type are candidates too, including Object and the
-          // supertypes of an array type.  For example, for `<U, T extends U, S extends U>`, if T
-          // is String and S is Integer, then only a common supertype, such as Object, satisfies
-          // both bounds.  As for the related types, a supertype that a generated test cannot name,
-          // such as a package-private superclass of a public class, is not a candidate.
+          // supertypes of the type are candidates too, including those of an array type, such as
+          // Object[] for String[].  For example, for `<U, T extends U, S extends U>`, if T is
+          // String and S is Integer, then only a common supertype, such as Object, satisfies both
+          // bounds.
           if (isUpperBoundVariable(parameter, variable)) {
             for (ReferenceType supertype : nonGenericSupertypes(type)) {
-              if ((inputTypes.contains(supertype) || isPublicType(supertype))
-                  && !candidates.contains(supertype)) {
-                candidates.add(supertype);
+              if (!named || isNameable(supertype)) {
+                addCandidate(supertype, candidates);
               }
             }
           }
         }
         // A type for `parameter` that the type of `variable` implies through its bounds is also a
         // candidate, even if those bounds mention other uninstantiated type variables, as for `T
-        // extends Map<K, V>`; see boundWitnesses.  As for the related types, a witness that a
-        // generated test might not be able to name is a candidate if the test does not name the
-        // type of `parameter`, as when `parameter` occurs only in a bound:  for `<T extends
-        // Comparable<U>, U> List<T> make()` and a goal element type that implements
-        // Comparable<Hidden>, where Hidden is a private class, Hidden is the only choice for U.
+        // extends Map<K, V>`; see boundWitnesses.
         for (ReferenceType witness : boundWitnesses(parameter, variable, substitution)) {
-          if ((!named || inputTypes.contains(witness) || isPublicType(witness))
-              && !candidates.contains(witness)) {
-            candidates.add(witness);
+          if (!named || isNameable(witness)) {
+            addCandidate(witness, candidates);
           }
         }
       }
-      // If the generated test names the type of `parameter`, then a type that the test might not
-      // be able to name, such as a private class that is neither an input type nor public, is not
-      // a candidate, whichever of the sources above supplied it.
-      if (named) {
-        candidates.removeIf(type -> !inputTypes.contains(type) && !isPublicType(type));
-      }
-      // The bounds of each type variable in `constrained` mention no uninstantiated type variable
-      // other than `parameter`, so this method checks them now, for each candidate for
-      // `parameter`.  selectSubstitutionSatisfyingBounds checks the other bounds, including those
-      // of `parameter` itself.
       if (!constrained.isEmpty()) {
+        // The bounds of each type variable in `constrained` mention no uninstantiated type variable
+        // other than `parameter`, so this method checks them now, for each candidate for
+        // `parameter`.  selectSubstitutionSatisfyingBounds checks the other bounds, including
+        // those of `parameter` itself.
         candidates.removeIf(
             candidate ->
                 !satisfiesBounds(
@@ -2578,9 +2573,9 @@ public class TypeInstantiator {
         addTypeArgumentCandidates(supertype, result, onlyNameable);
         // The type arguments of the enclosing types of a member class, such as String in
         // Outer<String>.Inner, are also candidates.
-        for (ClassOrInterfaceType enclosing = supertype.getEnclosingMemberType();
+        for (ClassOrInterfaceType enclosing = supertype.getEnclosingType();
             enclosing != null;
-            enclosing = enclosing.getEnclosingMemberType()) {
+            enclosing = enclosing.getEnclosingType()) {
           addTypeArgumentCandidates(enclosing, result, onlyNameable);
         }
       }
@@ -2603,8 +2598,8 @@ public class TypeInstantiator {
    *
    * @param parameter a type variable that {@code substitution} does not instantiate
    * @param constrained a type variable that {@code substitution} instantiates, whose bounds mention
-   *     {@code parameter}; they can also mention other type variables that {@code substitution}
-   *     does not instantiate, as {@code T extends Map<K, V>} mentions {@code K} and {@code V}
+   *     {@code parameter} and possibly other type variables that {@code substitution} does not
+   *     instantiate
    * @param substitution a substitution
    * @return the non-generic types for {@code parameter} that make the substitution's type for
    *     {@code constrained} a subtype of a member of its upper bound, as determined by a supertype
@@ -2779,9 +2774,9 @@ public class TypeInstantiator {
 
   /**
    * Returns the non-generic strict supertypes of the given type. The result includes {@code Object}
-   * for every type other than {@code Object}. For an array type, the result includes {@code
-   * Cloneable}, {@code Serializable}, and, if the component type is a reference type, the arrays
-   * whose component types are the non-generic strict supertypes of the component type.
+   * for every type other than {@code Object}. For an array type whose component type is a reference
+   * type, the result also includes the arrays of the component type's non-generic strict
+   * supertypes, as in {@code CharSequence[]} and {@code Object[]} for {@code String[]}.
    *
    * @param type a non-generic reference type
    * @return the non-generic strict supertypes of {@code type}
@@ -2805,9 +2800,9 @@ public class TypeInstantiator {
     } else if (type.isArray()) {
       result.add(JavaTypes.CLONEABLE_TYPE);
       result.add(JavaTypes.SERIALIZABLE_TYPE);
-      // Arrays are covariant:  for example, Object[] is a supertype of String[].
       Type componentType = ((ArrayType) type).getComponentType();
       if (componentType.isReferenceType()) {
+        // Arrays are covariant:  if A is a subtype of B, then A[] is a subtype of B[].
         for (ReferenceType componentSupertype :
             nonGenericSupertypes((ReferenceType) componentType)) {
           result.add(ArrayType.ofComponentType(componentSupertype));

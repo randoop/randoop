@@ -1,5 +1,6 @@
 package randoop.types;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -32,6 +33,12 @@ final class Subtyping {
    * type variable are equal, so a copy with other bounds counts as the type variable.
    */
   private static final Set<TypeVariable> upperBoundsInProgress = new HashSet<>();
+
+  /**
+   * The comparisons that {@link #isSubtypeOrEqual} is performing by comparing type arguments,
+   * innermost last; see {@link #supertypeArgumentsContained}.
+   */
+  private static final List<SubtypeCheck> subtypeChecksInProgress = new ArrayList<>();
 
   /** Do not instantiate. */
   private Subtyping() {
@@ -148,7 +155,7 @@ final class Subtyping {
       } catch (LazyBoundException e) {
         return false;
       }
-      return argumentsContained(supertype, otherInstantiatedType, substitution);
+      return supertypeArgumentsContained(type, supertype, otherInstantiatedType, substitution);
     }
     if (otherType instanceof NonParameterizedType
         && hasNonRawOwner((NonParameterizedType) otherType)
@@ -176,9 +183,90 @@ final class Subtyping {
       } catch (LazyBoundException e) {
         return false;
       }
-      return argumentsContained(supertype, (ClassOrInterfaceType) otherType, substitution);
+      return supertypeArgumentsContained(
+          type, supertype, (ClassOrInterfaceType) otherType, substitution);
     }
     return type.isSubtypeOfOrEqualTo(otherType);
+  }
+
+  /**
+   * Returns true if each type argument of {@code otherType} contains the corresponding type
+   * argument of {@code supertype}, as determined by {@link #argumentsContained}. This is the last
+   * step of {@link #isSubtypeOrEqual} for {@code type} and {@code otherType}.
+   *
+   * <p>If {@link #isSubtypeOrEqual} is already comparing {@code type} with {@code otherType} under
+   * {@code substitution}, then this comparison depends on itself, and this method returns true: it
+   * assumes that the comparison holds. For example, for {@code SuperCycleImpl implements
+   * SuperCycle<SuperCycle<? super SuperCycleImpl>>}, the comparison of {@code SuperCycleImpl} with
+   * {@code SuperCycle<? super SuperCycleImpl>} compares the type argument {@code SuperCycle<? super
+   * SuperCycleImpl>} with the wildcard {@code ? super SuperCycleImpl}, which repeats the original
+   * comparison. The assumption affects only the repeated comparison: the outer comparison still
+   * compares each of the other type arguments, and fails if one of them is not contained.
+   *
+   * @param type the possible subtype
+   * @param supertype the supertype of {@code type} whose class is that of {@code otherType}, to
+   *     which capture conversion has been applied
+   * @param otherType the possible supertype, which can contain unknowns
+   * @param substitution the type substitution, which determines the unknowns
+   * @return true if the type arguments of {@code otherType} contain those of {@code supertype}, or
+   *     if the comparison of {@code type} with {@code otherType} is already in progress
+   */
+  private static boolean supertypeArgumentsContained(
+      ReferenceType type,
+      ClassOrInterfaceType supertype,
+      ClassOrInterfaceType otherType,
+      Substitution substitution) {
+    SubtypeCheck check = new SubtypeCheck(type, otherType, substitution);
+    for (SubtypeCheck inProgress : subtypeChecksInProgress) {
+      if (inProgress.isIdenticalTo(check)) {
+        return true;
+      }
+    }
+    subtypeChecksInProgress.add(check);
+    try {
+      return argumentsContained(supertype, otherType, substitution);
+    } finally {
+      subtypeChecksInProgress.remove(subtypeChecksInProgress.size() - 1);
+    }
+  }
+
+  /** A comparison that {@link #isSubtypeOrEqual} performs. */
+  private static final class SubtypeCheck {
+    /** The possible subtype. */
+    private final ReferenceType type;
+
+    /** The possible supertype, which can contain unknowns. */
+    private final ReferenceType otherType;
+
+    /** The type substitution, which determines the unknowns. */
+    private final Substitution substitution;
+
+    /**
+     * Creates a comparison of {@code type} with {@code otherType}.
+     *
+     * @param type the possible subtype
+     * @param otherType the possible supertype
+     * @param substitution the type substitution, which determines the unknowns
+     */
+    SubtypeCheck(ReferenceType type, ReferenceType otherType, Substitution substitution) {
+      this.type = type;
+      this.otherType = otherType;
+      this.substitution = substitution;
+    }
+
+    /**
+     * Returns true if {@code other} compares the same types under an equal substitution. Types are
+     * compared by {@link TypeVariable#areIdentical(ReferenceType, ReferenceType)}, because copies
+     * of a type variable with other bounds are equal but not identical.
+     *
+     * @param other a comparison
+     * @return true if {@code other} compares the same types as this under an equal substitution
+     */
+    boolean isIdenticalTo(SubtypeCheck other) {
+      return TypeVariable.areIdentical(type, other.type)
+          && TypeVariable.areIdentical(otherType, other.otherType)
+          && substitution.equals(other.substitution);
+    }
   }
 
   /**
@@ -231,6 +319,19 @@ final class Subtyping {
       ClassOrInterfaceType type, Class<?> runtimeClass) {
     if (type.runtimeClassIs(runtimeClass)) {
       return type;
+    }
+    if (!runtimeClass.isInterface()) {
+      // Only a superclass can be of class runtimeClass, which is not an interface.  Searching the
+      // superclasses reads no interface of a type.  An interface can mention a type that is not on
+      // the classpath, so that reading the interface throws TypeNotPresentException.
+      for (ClassOrInterfaceType superclass = type.getSuperclass();
+          superclass != null;
+          superclass = superclass.getSuperclass()) {
+        if (superclass.runtimeClassIs(runtimeClass)) {
+          return superclass;
+        }
+      }
+      return null;
     }
     for (ClassOrInterfaceType supertype : type.getSupertypesStrict()) {
       if (supertype.runtimeClassIs(runtimeClass)) {
@@ -309,6 +410,11 @@ final class Subtyping {
       }
       // ? super B contains T if B <: T.
       return canBeSubtype(boundType, type, substitution);
+    }
+    // `?`, which is `? extends Object`, contains every wildcard, even one whose bound type is
+    // unavailable.
+    if (wildcard.hasUpperBound() && boundType.isObject()) {
+      return true;
     }
     WildcardArgument argumentWildcard = (WildcardArgument) argument;
     ReferenceType argumentBoundType = getBoundType(argumentWildcard);
