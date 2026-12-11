@@ -696,9 +696,36 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(instantiated.hashCode(), reflected.hashCode());
   }
 
+  /**
+   * A generic class whose type parameter has a bound, with a generic inner class.
+   *
+   * @param <T> the type parameter
+   */
+  static class BoundedOuter<T extends Number> {
+    /**
+     * A generic inner class.
+     *
+     * @param <U> the type parameter
+     */
+    class Inner<U> {}
+  }
+
   /** Each type argument is checked against the bound of its own type parameter. */
   @Test
   public void instantiateMemberClassChecksBoundsTest() {
+    GenericClassType boundedInner =
+        (GenericClassType) ClassOrInterfaceType.forClass(BoundedOuter.Inner.class);
+    // BoundedOuter<Integer>.Inner<String> is valid.
+    boundedInner.instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive(), JavaTypes.STRING_TYPE);
+    // BoundedOuter<String>.Inner<String> is not:  String is not within the bound of T.
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> boundedInner.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            boundedInner.instantiate(Arrays.asList(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE)));
+
     GenericClassType numberInner =
         (GenericClassType) ClassOrInterfaceType.forClass(Outer.NumberInner.class);
     ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();

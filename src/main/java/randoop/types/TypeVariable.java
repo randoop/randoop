@@ -492,7 +492,9 @@ public abstract class TypeVariable extends ParameterType {
       // The substitution instantiates the type variable, so the bound is a known type.  The
       // substitution has already been applied to it, so a type variable that the substitution put
       // in it stands for itself:  for `<K, V extends K>` with `K := List<E>` and `E := Integer`,
-      // the bound is List<E>, not List<Integer>.
+      // the bound is List<E>, not List<Integer>.  So the comparison applies the substitution
+      // exactly once:  for `<K, V extends K, W>` with `K := List<W>` and `W := String`, it
+      // compares List<String> with List<W>, not with List<String>.
       List<TypeVariable> boundVariables =
           substituted instanceof ReferenceBound
               ? new LazyReferenceBound(((ReferenceBound) substituted).getBoundType())

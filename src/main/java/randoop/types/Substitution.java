@@ -464,6 +464,7 @@ public class Substitution {
       // contains it.  So the result is not cached in that case.
       boolean cacheable = true;
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
+        // Not `equals`:  a copy of the key with other bounds is equal to it, but replaces it.
         if (!isIdentityEntry(entry.getKey(), entry.getValue())) {
           // The call comes first, so that it runs for every replacement:  `result` needs all their
           // variables, even if it is not cached.
@@ -642,6 +643,7 @@ public class Substitution {
       result = new HashSet<>();
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         GenericDeclaration declaration = getDeclaration(entry.getKey());
+        // Not `equals`:  a copy of the key with other bounds is equal to it, but replaces it.
         if (declaration != null && !isIdentityEntry(entry.getKey(), entry.getValue())) {
           result.add(declaration);
         }

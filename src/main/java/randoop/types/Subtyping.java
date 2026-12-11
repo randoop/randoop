@@ -20,8 +20,12 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * type variable {@code T}. Here, {@code E} stands for itself, as any other type variable does.
  *
  * <p>These relations also differ from {@link ParameterBound#isUpperBound(Type, Substitution)},
- * which, unless the bound or the argument is a type variable, treats every type variable in the
- * bound as an unknown.
+ * which, unless the bound or the argument is a type variable, compares the bound with the argument
+ * by instantiating the bound, and so treats as an unknown every type variable in the bound that
+ * does not stand for itself. A type variable stands for itself if the substitution put it in the
+ * bound, or if the substitution instantiates some type parameter and the type variable is not an
+ * unknown, as determined by {@link Substitution#isUnknown(ReferenceType)}, such as a type parameter
+ * of an enclosing class.
  *
  * <p>These relations are approximate: they do not require two occurrences of an unknown to stand
  * for the same type.

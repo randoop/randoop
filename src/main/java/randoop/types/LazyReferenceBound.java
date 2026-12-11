@@ -218,10 +218,11 @@ class LazyReferenceBound extends EagerReferenceBound {
     TypeVariable variable = (TypeVariable) boundType;
     // As in TypeVariable.variableBoundAllows, a type variable is fixed rather than unknown if the
     // substitution instantiates some type parameter and does not make the type variable an
-    // unknown, as for a type variable that the substitution put in the bound.  A fixed type
-    // variable stands for itself, so it is compared as an EagerReferenceBound would compare it:
-    // for bound `K` with `K` mapped to an unrelated type variable `E`, `String` is not known to
-    // be a subtype of `E`.
+    // unknown, as for a type variable that the substitution put in the bound, or a type parameter
+    // of a declaration that the substitution does not instantiate, such as an enclosing class.  A
+    // fixed type variable stands for itself, so it is compared as an EagerReferenceBound would
+    // compare it:  for bound `K` with `K` mapped to an unrelated type variable `E`, `String` is not
+    // known to be a subtype of `E`.
     Substitution completeSubstitution =
         substitution.extendWithIdentity(Collections.singletonList(variable));
     if (substitution.instantiatesTypeParameters() && !completeSubstitution.isUnknown(variable)) {

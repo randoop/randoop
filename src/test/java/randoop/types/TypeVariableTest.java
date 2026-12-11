@@ -2026,6 +2026,11 @@ public class TypeVariableTest {
     assertTrue(copy.getUpperTypeBound() instanceof ReferenceBound);
     assertTrue(copy.isInstantiationOf(t));
     assertTrue(t.isInstantiationOf(copy));
+    // A variable of another declaration is compared by its bound, not by its declaration.
+    TypeVariable other = typeParameter(OtherSelfComparableBound.class);
+    TypeVariable otherCopy = copyWithResolvedBound(other);
+    assertTrue(otherCopy.isInstantiationOf(t));
+    assertTrue(t.isInstantiationOf(otherCopy));
     assertFalse(typeParameter(ComparableStringBound.class).isInstantiationOf(copy));
   }
 
@@ -4591,8 +4596,12 @@ public class TypeVariableTest {
     assertNotNull(materializedSelfComparable);
     WildcardArgument extendsSelfComparable =
         new WildcardArgument(new WildcardType(selfComparable, true));
+    // The other wildcard has an eager bound for the same type, so that the comparison cannot
+    // succeed merely because the bounds are equal, and must resolve the lazy bound.
     WildcardArgument otherExtendsSelfComparable =
-        new WildcardArgument(new WildcardType(materializedSelfComparable, true));
+        new WildcardArgument(
+            new WildcardType(
+                new EagerReferenceBound(materializedSelfComparable.getBoundType()), true));
     assertTrue(extendsSelfComparable.contains(otherExtendsSelfComparable));
   }
 
