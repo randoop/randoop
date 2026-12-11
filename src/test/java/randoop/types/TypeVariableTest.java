@@ -2493,9 +2493,7 @@ public class TypeVariableTest {
     assertTrue(
         captureBound.isUpperBound(
             ClassOrInterfaceType.forClass(Integer.class), Substitution.EMPTY));
-    // The capture of ? super Number can also be Object, a supertype of String, as in
-    // testArraySupertypeCanInstantiateVariableBound.
-    assertTrue(captureBound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+    assertFalse(captureBound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
   }
 
   /**
