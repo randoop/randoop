@@ -275,6 +275,7 @@ public abstract class TypeVariable extends ParameterType {
    * @param bound the lower or upper bound of this variable
    * @return {@code bound}, with its lazy parts resolved
    */
+  @SuppressWarnings("ReferenceEquality") // an equal copy of a type variable can have other bounds
   private ParameterBound resolveBound(ParameterBound bound) {
     if (bound instanceof IntersectionTypeBound) {
       List<ParameterBound> members = ((IntersectionTypeBound) bound).getBounds();
