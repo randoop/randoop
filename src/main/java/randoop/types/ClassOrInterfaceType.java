@@ -584,13 +584,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         if (substitution == null) {
           return null;
         }
-      } else if (!Subtyping.isIdentical(matchingEnclosingType, enclosingGoalType)) {
+      } else if (!matchingEnclosingType.equals(enclosingGoalType)) {
         // No substitution instantiates a non-generic enclosing type:  an enclosing type with no
         // type variables binds none, so it must match exactly, as isInstantiationOf requires.  For
         // example, Outer<Integer>.Inner2<Long> does not instantiate Outer<String>.Inner2<U>, nor
         // Outer<? extends Number>.Inner2<U>, even though Outer<Integer> is a subtype of
-        // Outer<? extends Number>.  The comparison includes the enclosing types of the enclosing
-        // types.
+        // Outer<? extends Number>.
         return null;
       }
     }
@@ -634,68 +633,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
               : t.getSuperclass();
     }
     return null;
-  }
-
-  /**
-   * Returns this type, or the direct or indirect superclass of this type, whose class is the given
-   * class, unless erasure produced it. Returns null if there is no such type, or if a raw type in
-   * the superclass chain erased it.
-   *
-   * <p>The direct supertypes of a raw type are erased (JLS section 4.8). The erasure of a class
-   * that is generic, or that is a member class of a generic class, is raw, so its own supertypes
-   * are erased too. The erasure of any other class is the class itself, whose supertypes are the
-   * ones that it declares. For example, if {@code Sub<U> extends Outer<String>.Inner}, then the
-   * superclass of raw {@code Sub} is the erasure {@code Outer.Inner}, so the result for raw {@code
-   * Sub} and {@code Inner} is null. But if {@code Sub<U> extends Bridge} and {@code Bridge extends
-   * Outer<String>.Inner}, then the superclass of raw {@code Sub} is {@code Bridge}, whose
-   * superclass is {@code Outer<String>.Inner}, which is the result.
-   *
-   * <p>As in {@code getSuperclassOfClass}, the superclass of a {@link GenericClassType} that is not
-   * the erasure of a supertype of a raw type is the one that its class declares, with its type
-   * arguments.
-   *
-   * @param c a class
-   * @return this type or its superclass whose class is {@code c}, or null if there is none or a raw
-   *     type erased it
-   */
-  /*package*/ final @Nullable ClassOrInterfaceType getUnerasedSuperclassOfClass(Class<?> c) {
-    if (!c.isAssignableFrom(this.getRuntimeClass())) {
-      return null;
-    }
-    @Nullable ClassOrInterfaceType t = this;
-    // True if the supertypes of t are erased.
-    boolean erased = t.isRawtype();
-    while (t != null && !t.runtimeClassIs(c)) {
-      ClassOrInterfaceType superclass =
-          !erased && t instanceof GenericClassType
-              ? ((GenericClassType) t).getSuperclass(Substitution.EMPTY)
-              : t.getSuperclass();
-      if (superclass != null) {
-        erased =
-            erased ? hasGenericDeclaration(superclass.getRuntimeClass()) : superclass.isRawtype();
-      }
-      t = superclass;
-    }
-    return erased ? null : t;
-  }
-
-  /**
-   * Returns true if the given class, or a class that encloses it as a member class (not a static
-   * nested class), declares type parameters. The erasure of a type of such a class is raw.
-   *
-   * @param c a class
-   * @return true if {@code c} or a class that encloses it as a member class is generic
-   */
-  private static boolean hasGenericDeclaration(Class<?> c) {
-    for (Class<?> k = c; k != null; k = k.getEnclosingClass()) {
-      if (k.getTypeParameters().length > 0) {
-        return true;
-      }
-      if (!k.isMemberClass() || java.lang.reflect.Modifier.isStatic(k.getModifiers())) {
-        return false;
-      }
-    }
-    return false;
   }
 
   /**
@@ -929,25 +866,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return false;
     }
     ClassOrInterfaceType otherRefType = (ClassOrInterfaceType) otherType;
-    // For a member class that declares no type parameters, such as Outer<?>.Inner, compare this
-    // type's supertype of that class by containment of the enclosing type, as
-    // NonParameterizedType.isSubtypeOfOrEqualTo does.  The supertype search below compares with
-    // equals, so it would not report that a subclass of Outer<String>.Inner is a subtype of
-    // Outer<?>.Inner.  A member class is not an interface, so the supertype is a superclass.  A
-    // superclass that erasure produced is excluded:  raw Sub, where Sub<U> extends
-    // Outer<String>.Inner, has the erased superclass Outer.Inner, so raw Sub is assignable to
-    // Outer<?>.Inner only by unchecked conversion.  But if Sub<U> extends Bridge, which extends
-    // Outer<String>.Inner, then raw Sub is a subtype of Outer<?>.Inner.  The superclass of a
-    // GenericClassType, such as Sub<U>, has the type arguments that its class declares.
-    if (otherRefType instanceof NonParameterizedType
-        && otherRefType.isMemberClass()
-        && !this.runtimeClassIs(otherRefType.getRuntimeClass())
-        && otherRefType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
-      ClassOrInterfaceType supertype = getUnerasedSuperclassOfClass(otherRefType.getRuntimeClass());
-      if (supertype != null && supertype.isSubtypeOfOrEqualTo(otherRefType)) {
-        return true;
-      }
-    }
     if (otherRefType.isInterface()) {
       return this.isSubinterfaceOf(otherRefType);
     } else {
@@ -1063,16 +981,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // being equal to it, as Outer<String>.Inner is a subtype of Outer<T>.Inner and of
       // Outer<?>.Inner.  The recursive call does not recurse further, because the strict
       // superclasses of current are of other classes.  (This test is not applied to this type
-      // itself, because isSubtypeOfOrEqualTo calls this method.)  A superclass that erasure
-      // produced is excluded:  raw Sub, where Sub<U> extends Outer<String>.Inner, has the erased
-      // superclass Outer.Inner, so raw Sub is assignable to Outer<?>.Inner only by unchecked
-      // conversion.  But the erasure of a non-generic class, such as Bridge in Sub<U> extends
-      // Bridge, has the superclass that the class declares; see getUnerasedSuperclassOfClass.
+      // itself, because isSubtypeOfOrEqualTo calls this method.)
       if (current.runtimeClassIs(otherClass.getRuntimeClass())) {
         // Not `current`, which lacks the type arguments of the superclass of a generic-form type:
         // for GSub<X> extends Outer<String>.Base<Integer>, it is the generic form Outer<T>.Base<U>.
-        ClassOrInterfaceType superclass =
-            getUnerasedSuperclassOfClass(otherClass.getRuntimeClass());
+        ClassOrInterfaceType superclass = getSuperclassOfClass(otherClass.getRuntimeClass());
         return superclass != null && superclass.isSubtypeOfOrEqualTo(otherClass);
       }
     }
@@ -1118,23 +1031,6 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   public List<TypeArgument> getTypeArguments() {
     return new ArrayList<>(0);
-  }
-
-  /**
-   * Returns the type arguments of this type, followed by those of its enclosing types, if this type
-   * is a member class. For example, for {@code Outer<String>.Inner<Integer>}, the result is {@code
-   * [Integer, String]}, and for {@code Outer<String>.Inner}, where {@code Inner} declares no type
-   * parameters, the result is {@code [String]}.
-   *
-   * @return the type arguments of this type and of the types that enclose it as a member class
-   */
-  public List<TypeArgument> getTypeArgumentsWithEnclosing() {
-    List<TypeArgument> result = new ArrayList<>(getTypeArguments());
-    ClassOrInterfaceType enclosing = getEnclosingType();
-    if (enclosing != null) {
-      result.addAll(enclosing.getTypeArgumentsWithEnclosing());
-    }
-    return result;
   }
 
   @Override

@@ -169,9 +169,8 @@ public class MemberClassOfParameterizedTypeTest {
 
   /**
    * A generic subclass of a non-generic class, {@link NonGenericSub}, that extends a member class
-   * of a parameterized type. The erasure of its superclass {@link NonGenericSub} is {@link
-   * NonGenericSub} itself, whose superclass is {@code Outer<String>.Inner}. The raw type inherits
-   * {@code Outer<String>.Inner} through {@link NonGenericSub}, whose supertypes are not erased.
+   * of a parameterized type. The raw type inherits {@code Outer<String>.Inner} through {@link
+   * NonGenericSub}, whose supertypes are not erased.
    *
    * @param <X> the type parameter
    */
@@ -193,6 +192,8 @@ public class MemberClassOfParameterizedTypeTest {
     abstract Outer<String>.Inner innerType();
 
     abstract Outer<Integer>.Inner integerInnerType();
+
+    abstract Outer<? extends CharSequence>.Inner wildcardInnerType();
 
     abstract Outer<? extends Number>.Inner numberWildcardInnerType();
 
@@ -217,12 +218,6 @@ public class MemberClassOfParameterizedTypeTest {
     abstract List<? extends Outer<String>.Inner> innerUpperWildcardList();
 
     abstract List<? super Outer<String>.Inner> innerLowerWildcardList();
-
-    abstract Outer<?>.Inner wildcardInnerType();
-
-    abstract Outer<? extends CharSequence>.Inner charSequenceInnerType();
-
-    abstract Outer<Long>.Inner longInnerType();
   }
 
   /**
@@ -335,83 +330,12 @@ public class MemberClassOfParameterizedTypeTest {
    */
   @Test
   public void testOwnerTypeArgumentContainment() throws NoSuchMethodException {
-    ReferenceType charSequenceInner = returnType("charSequenceInnerType");
+    ReferenceType charSequenceInner = returnType("wildcardInnerType");
     assertTrue(returnType("innerType").isSubtypeOfOrEqualTo(charSequenceInner));
     assertTrue(returnType("subType").isSubtypeOfOrEqualTo(charSequenceInner));
     assertFalse(returnType("integerInnerType").isSubtypeOfOrEqualTo(charSequenceInner));
     assertFalse(charSequenceInner.isSubtypeOfOrEqualTo(returnType("innerType")));
     assertFalse(returnType("otherType").isSubtypeOfOrEqualTo(charSequenceInner));
-  }
-
-  @Test
-  public void testSubclassOfMemberClassWithWildcardEnclosingType() throws NoSuchMethodException {
-    ReferenceType inner = returnType("innerType");
-    ReferenceType sub = returnType("subType");
-    ReferenceType wildcardInner = returnType("wildcardInnerType");
-    ReferenceType charSequenceInner = returnType("charSequenceInnerType");
-    ReferenceType longInner = returnType("longInnerType");
-
-    assertTrue(inner.isSubtypeOfOrEqualTo(wildcardInner));
-    assertTrue(sub.isSubtypeOfOrEqualTo(inner));
-    assertTrue(sub.isSubtypeOfOrEqualTo(wildcardInner));
-    assertTrue(sub.isSubtypeOfOrEqualTo(charSequenceInner));
-    assertFalse(sub.isSubtypeOfOrEqualTo(longInner));
-    assertFalse(inner.isSubtypeOfOrEqualTo(longInner));
-
-    // Raw Sub is assignable to Outer<?>.Inner only by unchecked conversion, not by subtyping.
-    ReferenceType rawSub = NonParameterizedType.forClass(Sub.class);
-    assertTrue(rawSub.isRawtype());
-    assertFalse(rawSub.isSubtypeOfOrEqualTo(wildcardInner));
-  }
-
-  @Test
-  public void testEagerBoundRejectsRawSubclassOfMemberClass() throws NoSuchMethodException {
-    ReferenceType sub = returnType("subType");
-    ReferenceType wildcardInner = returnType("wildcardInnerType");
-    ReferenceType rawSub = NonParameterizedType.forClass(Sub.class);
-    Substitution empty = Substitution.EMPTY;
-
-    EagerReferenceBound wildcardInnerBound = new EagerReferenceBound(wildcardInner);
-    assertTrue(wildcardInnerBound.isUpperBound(sub, empty));
-    // Raw Sub is assignable to Outer<?>.Inner only by unchecked conversion, not by subtyping.
-    assertFalse(wildcardInnerBound.isUpperBound(rawSub, empty));
-
-    EagerReferenceBound rawSubBound = new EagerReferenceBound(rawSub);
-    assertFalse(rawSubBound.isLowerBound(wildcardInner, empty));
-    assertTrue(new EagerReferenceBound(sub).isLowerBound(wildcardInner, empty));
-  }
-
-  /**
-   * Erasure applies to the direct supertypes of a raw type, not to the declared supertypes of a
-   * non-generic superclass. Raw {@code GenericSubOfNonGenericSub}, where {@code
-   * GenericSubOfNonGenericSub<X> extends NonGenericSub} and {@code NonGenericSub extends
-   * Outer<String>.Inner}, is a subtype of {@code Outer<String>.Inner} and of {@code
-   * Outer<?>.Inner}, but not of {@code Outer<Long>.Inner}.
-   */
-  @Test
-  public void testRawSubclassThroughNonGenericSuperclass() throws NoSuchMethodException {
-    ReferenceType rawBridgedSub = NonParameterizedType.forClass(GenericSubOfNonGenericSub.class);
-    assertTrue(rawBridgedSub.isRawtype());
-    ReferenceType wildcardInner = returnType("wildcardInnerType");
-    assertTrue(rawBridgedSub.isSubtypeOfOrEqualTo(returnType("innerType")));
-    assertTrue(rawBridgedSub.isSubtypeOfOrEqualTo(wildcardInner));
-    assertFalse(rawBridgedSub.isSubtypeOfOrEqualTo(returnType("longInnerType")));
-    assertTrue(
-        new EagerReferenceBound(wildcardInner).isUpperBound(rawBridgedSub, Substitution.EMPTY));
-  }
-
-  /**
-   * The generic form {@code Sub<U>}, a {@link GenericClassType}, is a subtype of the superclass
-   * that its class declares, {@code Outer<String>.Inner}, and of {@code Outer<?>.Inner}, but not of
-   * {@code Outer<Long>.Inner}.
-   */
-  @Test
-  public void testGenericFormSubtypeOfDeclaredMemberSuperclass() throws NoSuchMethodException {
-    ClassOrInterfaceType genericSub = ClassOrInterfaceType.forClass(Sub.class);
-    assertTrue(genericSub instanceof GenericClassType);
-    assertTrue(genericSub.isSubtypeOfOrEqualTo(returnType("innerType")));
-    assertTrue(genericSub.isSubtypeOfOrEqualTo(returnType("wildcardInnerType")));
-    assertFalse(genericSub.isSubtypeOfOrEqualTo(returnType("longInnerType")));
   }
 
   @Test
@@ -500,7 +424,7 @@ public class MemberClassOfParameterizedTypeTest {
   @Test
   public void testMemberClassOfParameterizedTypeSubtypeOfWildcard() throws NoSuchMethodException {
     ReferenceType inner = returnType("innerType");
-    ReferenceType wildcardInner = returnType("charSequenceInnerType");
+    ReferenceType wildcardInner = returnType("wildcardInnerType");
     assertTrue(inner.isSubtypeOfOrEqualTo(wildcardInner));
     assertFalse(wildcardInner.isSubtypeOfOrEqualTo(inner));
     assertFalse(returnType("integerInnerType").isSubtypeOfOrEqualTo(wildcardInner));
@@ -519,7 +443,7 @@ public class MemberClassOfParameterizedTypeTest {
   public void testSubclassOfMemberClassOfParameterizedType() throws NoSuchMethodException {
     ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
     TypeVariable outerParameter = genericInner.getTypeParameters().get(0);
-    ReferenceType wildcardInner = returnType("charSequenceInnerType");
+    ReferenceType wildcardInner = returnType("wildcardInnerType");
     ReferenceType integerInner = returnType("integerInnerType");
     List<ClassOrInterfaceType> subclasses =
         Arrays.asList(

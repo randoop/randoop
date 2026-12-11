@@ -156,19 +156,6 @@ public class TypeVariableTest {
             ((TypeVariable) u.substitute(new Substitution(t, v)))
                 .substitute(new Substitution(v, JavaTypes.STRING_TYPE));
     TypeVariable direct = (TypeVariable) u.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
-    // Collection<? extends String[]>, constructed independently of substitution.
-    ParameterBound expected =
-        new EagerReferenceBound(
-            new InstantiatedType(
-                GenericClassType.forClass(Collection.class),
-                Collections.<TypeArgument>singletonList(
-                    new WildcardArgument(
-                        new WildcardType(
-                            new EagerReferenceBound(
-                                ArrayType.ofComponentType(JavaTypes.STRING_TYPE)),
-                            true)))));
-    assertEquals(expected, direct.getUpperTypeBound());
-    assertEquals(expected, throughV.getUpperTypeBound());
     assertEquals(direct.getUpperTypeBound(), throughV.getUpperTypeBound());
   }
 
@@ -554,32 +541,6 @@ public class TypeVariableTest {
         v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, new Substitution(k, JavaTypes.OBJECT_TYPE)));
     assertFalse(
         v.canBeInstantiatedBy(JavaTypes.OBJECT_TYPE, new Substitution(k, JavaTypes.STRING_TYPE)));
-  }
-
-  /**
-   * A bound that the substitution replaces by a type parameter of another declaration is fixed: no
-   * type is chosen for that type parameter.
-   */
-  @Test
-  public void testVariableBoundReplacedByOtherTypeParameter() {
-    TypeVariable k = typeParameter(UnboundedVariableBound.class, 0);
-    TypeVariable v = typeParameter(UnboundedVariableBound.class, 1);
-    // The type parameter E of List, which is unbounded.
-    TypeVariable other = typeParameter(List.class, 0);
-    Substitution substitution = new Substitution(Arrays.asList(k, v), other, JavaTypes.STRING_TYPE);
-    // String is not known to be a subtype of E.
-    assertFalse(v.getUpperTypeBound().isUpperBound(JavaTypes.STRING_TYPE, substitution));
-    assertFalse(new EagerReferenceBound(k).isUpperBound(JavaTypes.STRING_TYPE, substitution));
-    assertFalse(
-        GenericClassType.forClass(UnboundedVariableBound.class)
-            .areWithinBounds(Arrays.<ReferenceType>asList(other, JavaTypes.STRING_TYPE)));
-    assertTrue(
-        GenericClassType.forClass(UnboundedVariableBound.class)
-            .areWithinBounds(Arrays.<ReferenceType>asList(other, other)));
-    assertTrue(
-        GenericClassType.forClass(UnboundedVariableBound.class)
-            .areWithinBounds(
-                Arrays.<ReferenceType>asList(JavaTypes.OBJECT_TYPE, JavaTypes.STRING_TYPE)));
   }
 
   /** Mapping a capture variable to itself keeps a copy of it and the copy's bounds. */
@@ -3618,25 +3579,6 @@ public class TypeVariableTest {
     Substitution kIsInteger = new Substitution(k, ClassOrInterfaceType.forClass(Integer.class));
     assertFalse(t.canBeInstantiatedBy(stringInner, kIsInteger));
     assertTrue(t.canBeInstantiatedBy(integerInner, kIsInteger));
-  }
-
-  /**
-   * A type variable that a substitution puts in place of {@code K} in the bound {@code
-   * NonGenericInnerOuter<K>.Inner} is fixed, so {@code NonGenericInnerOuter<String>.Inner} is not
-   * within the bound unless that type variable is {@code String}. Without a type for {@code K},
-   * {@code K} stands for an unknown type, which {@code String} can be.
-   */
-  @Test
-  public void testMemberClassBoundWithReplacementVariableInOwner() {
-    TypeVariable k = typeParameter(MemberClassOfVariableBound.class, 0);
-    TypeVariable t = typeParameter(MemberClassOfVariableBound.class, 1);
-    // An unbounded type parameter of another declaration.
-    TypeVariable other = typeParameter(MemberClassOfMapField.class, 2);
-    ReferenceType stringInner = memberClassFieldType("stringInner");
-    ParameterBound bound = t.getUpperTypeBound();
-    assertFalse(bound.isUpperBound(stringInner, new Substitution(k, other)));
-    assertTrue(bound.isUpperBound(stringInner, new Substitution(k, JavaTypes.STRING_TYPE)));
-    assertTrue(bound.isUpperBound(stringInner, Substitution.EMPTY));
   }
 
   /** A field whose type has a wildcard bounded below by an array type. */

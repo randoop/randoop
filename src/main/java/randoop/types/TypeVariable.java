@@ -410,12 +410,11 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * Returns true if the given type is within the given bound of this variable, where the bound is a
-   * type variable. If the substitution instantiates that type variable with a type that is not a
-   * variable, or with a different type variable, the instantiated bound is compared with the given
-   * type. Otherwise, that type variable stands for an unknown type: for an upper bound, the given
-   * type is within it if that type variable can be a supertype of the given type, as determined by
-   * {@link #canBeSupertypeOf}; for a lower bound, if that type variable can be a subtype of the
-   * given type, as determined by {@link #canBeSubtypeOf}.
+   * type variable. If the substitution instantiates that type variable, the instantiated bound is
+   * compared with the given type. Otherwise, that type variable stands for an unknown type: for an
+   * upper bound, the given type is within it if that type variable can be a supertype of the given
+   * type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if that type variable can
+   * be a subtype of the given type, as determined by {@link #canBeSubtypeOf}.
    *
    * @param bound a bound of this variable that is a type variable
    * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is
@@ -434,16 +433,6 @@ public abstract class TypeVariable extends ParameterType {
     if (substituted instanceof ReferenceBound
         && ((ReferenceBound) substituted).getBoundType().isVariable()) {
       variable = (TypeVariable) ((ReferenceBound) substituted).getBoundType();
-      List<TypeVariable> boundVariables = bound.getTypeParameters();
-      if (!boundVariables.isEmpty() && !variable.equals(boundVariables.get(0))) {
-        // The substitution replaces the bound by a different type variable, such as a type
-        // parameter of another declaration.  No value is chosen for that type variable:
-        // otherType must be within the bound as it is.  (Subtyping treats the type variable as an
-        // unknown if the substitution makes it one.)
-        return isUpperBound
-            ? Subtyping.isSubtypeOrEqual(otherType, variable, substitution)
-            : Subtyping.isSubtypeOrEqual(variable, otherType, substitution);
-      }
     } else if (substituted instanceof LazyParameterBound) {
       // The substitution does not instantiate the type variable.
       variable = substituted.getTypeParameters().get(0);

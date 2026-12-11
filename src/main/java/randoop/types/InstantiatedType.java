@@ -144,9 +144,8 @@ public class InstantiatedType extends ParameterizedType {
     for (int i = 0; i < convertedTypeList.size(); i++) {
       // Set the bounds only of the capture variables that this conversion created.  A type argument
       // that is not a wildcard can be a capture variable from an earlier conversion, as in
-      // Map<?, CAP>, Outer<?>.Inner<CAP>, or when the enclosing type has a wildcard argument; its
-      // bounds are already set, it can be shared with other types, and converting it again would
-      // change its bound.
+      // Map<?, CAP> or when the enclosing type has a wildcard argument; its bounds are already
+      // set, and converting it again would change its bound.
       if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
         captureVariable.convert(typeParameters.get(i), substitution);
@@ -669,11 +668,10 @@ public class InstantiatedType extends ParameterizedType {
 
     // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`, which
     // is parameterized through its enclosing type but is not an InstantiatedType, so the clauses
-    // above do not apply to it.  ClassOrInterfaceType.isSubtypeOfOrEqualTo compares the supertype
-    // of this type that is of that class with `otherType` by containment of the enclosing types.
-    // For example, a generic subclass of `Outer<Integer>.Inner` is a subtype of
-    // `Outer<? extends Number>.Inner`, but not of `Outer<Long>.Inner`.  A member interface is
-    // static, so it has no parameterized enclosing type to compare.
+    // above do not apply to it.  The class and interface subtype check handles such a type.  Its
+    // superclass test compares enclosing types, so it reports that a generic subclass of
+    // `Outer<Integer>.Inner` is a subtype of `Outer<? extends Number>.Inner`.  A member interface
+    // is static, so it has no parameterized enclosing type to compare.
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }
@@ -687,37 +685,6 @@ public class InstantiatedType extends ParameterizedType {
     // The supertypes of a rawtype are erasures, so this is true for a parameterized `otherType`
     // only if `otherType` is the generic form of this type's class.
     return this.getRawtype().isSubtypeOfOrEqualTo(otherType);
-  }
-
-  /**
-   * Returns true if the given enclosing type is a subtype of, or equal to, the other enclosing
-   * type, which is of the same class. An enclosing type that declares no type parameters, such as
-   * {@code Middle} in {@code Outer<String>.Middle.Inner<Integer>}, is compared through its own
-   * enclosing type, so that, for example, {@code Outer<String>.Middle} is a subtype of {@code
-   * Outer<?>.Middle} but not of {@code Outer<Long>.Middle}.
-   *
-   * @param enclosing an enclosing type
-   * @param otherEnclosing an enclosing type of the same class as {@code enclosing}
-   * @return true if {@code enclosing} is a subtype of, or equal to, {@code otherEnclosing}
-   */
-  private static boolean isEnclosingSubtype(
-      ClassOrInterfaceType enclosing, ClassOrInterfaceType otherEnclosing) {
-    if (enclosing instanceof NonParameterizedType
-        && otherEnclosing instanceof NonParameterizedType
-        && enclosing.runtimeClassIs(otherEnclosing.getRuntimeClass())
-        && enclosing.isMemberClass()
-        && otherEnclosing.isMemberClass()) {
-      return isEnclosingSubtype(enclosing.enclosingType, otherEnclosing.enclosingType);
-    }
-    // An enclosing type in declaration form, such as Outer<T> in Outer<T>.Inner<String>, is a
-    // GenericClassType, as setEnclosingType represents it, and
-    // GenericClassType.isSubtypeOfOrEqualTo treats it as a raw type, which is a subtype of
-    // Outer<? extends Number>.  Compare its type arguments instead, as for the InstantiatedType
-    // Outer<T>.
-    if (enclosing instanceof GenericClassType) {
-      enclosing = ((GenericClassType) enclosing).toInstantiatedType();
-    }
-    return enclosing.isSubtypeOfOrEqualTo(otherEnclosing);
   }
 
   /**
@@ -748,10 +715,15 @@ public class InstantiatedType extends ParameterizedType {
     // If thisEnclosingType is the generic form, its type arguments are its own type parameters, so
     // it is a subtype of otherEnclosingType if each type argument of otherEnclosingType contains
     // the corresponding type parameter, as for Outer<T> and Outer<?>.
-    // isEnclosingSubtype compares a generic-form enclosing type, such as Outer<T>, by its type
-    // arguments, and compares an enclosing type that declares no type parameters, such as Middle in
-    // Outer<String>.Middle.Inner<Integer>, through its own enclosing type.
-    return isEnclosingSubtype(thisEnclosingType, otherEnclosingType);
+    // An enclosing type in declaration form, such as Outer<T> in Outer<T>.Inner<String>, is a
+    // GenericClassType, as setEnclosingType represents it, and
+    // GenericClassType.isSubtypeOfOrEqualTo treats it as a raw type, which is a subtype of
+    // Outer<? extends Number>.  Compare its type arguments instead, as for the InstantiatedType
+    // Outer<T>.
+    if (thisEnclosingType instanceof GenericClassType) {
+      thisEnclosingType = ((GenericClassType) thisEnclosingType).toInstantiatedType();
+    }
+    return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
   }
 
   /**

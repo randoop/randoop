@@ -204,15 +204,8 @@ class EagerReferenceBound extends ReferenceBound {
     }
     if (thisBoundType.isVariable()) {
       // This bound is a type variable, which the substitution does not instantiate with a
-      // non-variable type.  Unless the substitution fixes it, as below, the variable can still be
-      // chosen, within its own upper bound.
+      // non-variable type, so the variable can still be chosen, within its own upper bound.
       TypeVariable thisBoundAsVariable = (TypeVariable) thisBoundType;
-      if (argType.isReferenceType() && subst.isReplacementVariable(thisBoundAsVariable)) {
-        // The substitution replaces a type variable by `thisBoundAsVariable`, as when it maps K to
-        // a type parameter T of another declaration.  No type is chosen for T:  argType must be a
-        // subtype of T as it is.  This is as in TypeVariable.variableBoundAllows.
-        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundAsVariable, subst);
-      }
       if (argType.isReferenceType() && !argType.isVariable()) {
         // `thisBoundAsVariable` can be argType itself or one of its supertypes, as in
         // LazyReferenceBound.isUpperBound.  Checking argType against the upper bound of
@@ -288,13 +281,10 @@ class EagerReferenceBound extends ReferenceBound {
     // The owner type of such a member class can contain type variables that the substitution does
     // not instantiate, as in Outer<K>.Inner.  As for an InstantiatedType above, such a type
     // variable stands for an unknown type, so argType is within this bound if a supertype of it
-    // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.  But a type
-    // variable that the substitution put in place of another, as T for K when it maps K to T, is
-    // fixed, not unknown; the containment test above has compared argType with it as it is.
+    // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.
     if (thisBoundType instanceof NonParameterizedType
         && thisBoundType.isGeneric()
-        && argType instanceof ClassOrInterfaceType
-        && !mentionsReplacementVariable(thisBoundType, subst)) {
+        && argType instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType argClassType = (ClassOrInterfaceType) argType;
       if (argClassType instanceof GenericClassType) {
         // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form are
@@ -355,27 +345,6 @@ class EagerReferenceBound extends ReferenceBound {
   private static boolean mentionsUnknown(ReferenceType type, Substitution subst) {
     for (TypeVariable variable : type.getTypeParameters()) {
       if (subst.isUnknown(variable)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Returns true if the given type mentions a type variable that the given substitution puts in
-   * place of a different type variable; see {@link Substitution#isReplacementVariable}. Such a type
-   * variable is fixed: no type is chosen for it. A type variable that occurs only in the bounds of
-   * a type variable in {@code type} is not mentioned; see {@link
-   * GenericClassType#mentionsAny(ReferenceType, Set)}.
-   *
-   * @param type a type
-   * @param subst a substitution
-   * @return true if {@code type} mentions a replacement variable of {@code subst}
-   */
-  private static boolean mentionsReplacementVariable(ReferenceType type, Substitution subst) {
-    for (TypeVariable variable : type.getTypeParameters()) {
-      if (subst.isReplacementVariable(variable)
-          && GenericClassType.mentionsAny(type, Collections.singleton(variable))) {
         return true;
       }
     }

@@ -1,6 +1,5 @@
 package randoop.reflection;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -81,32 +80,6 @@ public class RelatedBoundsCase {
   /** A map from keys to nodes. */
   @SuppressWarnings("serial")
   public static class Node extends HashMap<Key, Node> {}
-
-  /**
-   * A generic class with a member class.
-   *
-   * @param <E> the type parameter
-   */
-  public static class Outer<E> {
-    /** A member class that declares no type parameters. */
-    public class Inner {}
-  }
-
-  /** A list whose elements are of a member class of a parameterized type. */
-  public static @Nullable ArrayList<Outer<Key>.Inner> innerList = null;
-
-  /**
-   * Returns null. {@code V} is instantiated by matching an input type, and {@code K} occurs only in
-   * the enclosing type in the bound of {@code V}.
-   *
-   * @param <K> the result type
-   * @param <V> the type of the elements
-   * @param elements a list of elements
-   * @return null
-   */
-  public static <K, V extends Outer<K>.Inner> @Nullable K ownerKey(List<V> elements) {
-    return null;
-  }
 
   /**
    * Returns null. {@code V} is instantiated by matching an input type, and {@code T} must then be a

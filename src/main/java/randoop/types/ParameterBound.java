@@ -203,9 +203,7 @@ public abstract class ParameterBound {
    * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}, including in declaration form. An eager
    * bound {@code Comparable<Outer<T>.Inner>} or {@code Outer<T>.GenericInner<String>} for {@code T}
    * would be recursive: converting such an owner type eagerly can recursively convert a type
-   * variable that is being converted. For example, in {@code class Outer<T extends Comparable<?
-   * extends Outer<T>.Inner[]>>}, an eager bound for {@code T} would convert {@code Outer<T>}, and
-   * so {@code T}, again.
+   * variable that is being converted.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type
@@ -225,10 +223,6 @@ public abstract class ParameterBound {
           return true;
         }
       }
-    }
-    if (isNonGenericMemberClass(type)) {
-      java.lang.reflect.Type owner = ((java.lang.reflect.ParameterizedType) type).getOwnerType();
-      return owner != null && hasTypeVariable(owner, variableSet);
     }
     if (type instanceof java.lang.reflect.ParameterizedType) {
       java.lang.reflect.ParameterizedType pt = (java.lang.reflect.ParameterizedType) type;
@@ -266,8 +260,7 @@ public abstract class ParameterBound {
    * Returns the owner type of {@code type}, if the owner type is a parameterized type and {@code
    * type} is an inner class (a non-static member class). The type arguments of such an owner type
    * are part of {@code type}, as in {@code Outer<String>.Inner}, and {@link
-   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} preserves the owner type unless it is in
-   * declaration form.
+   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} preserves the owner type.
    *
    * <p>The result includes an owner type in declaration form, such as {@code Outer<T>} where {@code
    * T} is the type parameter of {@code Outer}, because it mentions type variables. By contrast,
