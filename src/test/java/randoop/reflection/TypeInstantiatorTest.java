@@ -2093,6 +2093,55 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /** A field whose type is a list of a member class of a type whose type argument is an array. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private static List<MemberOuter<String[]>.Inner> stringArrayInnerList;
+
+  /**
+   * A method whose return type mentions only a type variable whose bound is a member class whose
+   * enclosing type mentions an array of another type variable.
+   *
+   * @param <U> the component type of the type argument of the enclosing type of the bound of {@code
+   *     T}
+   * @param <T> the element type
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <U, T extends MemberOuter<U[]>.Inner> List<T> arrayMemberClassBound() {
+    return Collections.emptyList();
+  }
+
+  /**
+   * Like {@link #testGoalTypeImpliesVariableInMemberClassBound}, but the type variable occurs as an
+   * array component in the enclosing type of the bound. For the goal type {@code
+   * List<MemberOuter<String[]>.Inner>}, {@code <U, T extends MemberOuter<U[]>.Inner> List<T>
+   * arrayMemberClassBound()} is instantiated with {@code String} for {@code U}. The types that occur
+   * in the goal type include {@code String[]} but not, at the top level, {@code String}, so matching
+   * the bound with the goal's element type must supply {@code String}.
+   */
+  @Test
+  public void testGoalTypeImpliesArrayComponentInMemberClassBound()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.OBJECT_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation arrayMemberClassBound =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("arrayMemberClassBound"));
+    ReferenceType goalType =
+        (ReferenceType)
+            Type.forType(
+                TypeInstantiatorTest.class
+                    .getDeclaredField("stringArrayInnerList")
+                    .getGenericType());
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(arrayMemberClassBound, goalType);
+      assertNotNull(operation);
+      assertEquals(goalType, operation.getOutputType());
+    }
+  }
+
   /**
    * A method whose return type mentions only type variables that are bounded by another type
    * variable, which occurs nowhere else.

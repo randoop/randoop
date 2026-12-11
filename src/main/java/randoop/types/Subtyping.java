@@ -853,13 +853,17 @@ final class Subtyping {
     ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
     ClassOrInterfaceType otherClassType = (ClassOrInterfaceType) otherType;
     // For a member class of a generic class, such as Outer<String>.Inner<Integer>, the enclosing
-    // types must also be the same.
-    if (classType.isMemberClass() != otherClassType.isMemberClass()) {
+    // types must also be the same.  As in argumentsContained, a missing enclosing type is
+    // equivalent to the generic form of the enclosing class, such as Outer<T>, so that the two
+    // representations of Outer<T>.Inner<String> are the same type.
+    ClassOrInterfaceType enclosingType = enclosingTypeOrGenericForm(classType);
+    ClassOrInterfaceType otherEnclosingType = enclosingTypeOrGenericForm(otherClassType);
+    if ((enclosingType == null) != (otherEnclosingType == null)) {
       return false;
     }
-    if (classType.isMemberClass()
-        && otherClassType.isMemberClass()
-        && !isSameType(classType.enclosingType, otherClassType.enclosingType, substitution)) {
+    if (enclosingType != null
+        && otherEnclosingType != null
+        && !isSameType(enclosingType, otherEnclosingType, substitution)) {
       return false;
     }
     // A raw type, such as List, is not the same type as its generic declaration, List<E>, though

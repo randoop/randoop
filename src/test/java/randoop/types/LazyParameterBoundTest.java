@@ -752,10 +752,14 @@ public class LazyParameterBoundTest {
 
     // A substitution that changes nothing in the owner leaves the declaration form.
     ParameterBound unchanged = bound.substitute(new Substitution(a, a));
+    ReferenceType unchangedType = ((ReferenceBound) unchanged).getBoundType();
     assertTrue(
         TypeVariable.areIdentical(
             ReferenceType.forType(DependentOuter.class.getDeclaredField("inner").getGenericType()),
-            ((ReferenceBound) unchanged).getBoundType()));
+            unchangedType));
+    // areIdentical treats a GenericClassType as the equivalent InstantiatedType, so check the
+    // representation of the owner too.
+    assertTrue(((ClassOrInterfaceType) unchangedType).enclosingType instanceof GenericClassType);
   }
 
   /** A generic class with an inner class that declares no type parameters. */

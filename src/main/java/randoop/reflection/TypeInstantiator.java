@@ -18,6 +18,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -85,6 +86,26 @@ public class TypeInstantiator {
    * terminate.
    */
   private static final int MAX_PROVISIONAL_WITNESS_ROUNDS = 10;
+
+  /**
+   * The maximum number of candidate types that {@link #addProvisionalBoundWitnesses(Map,
+   * Substitution, Collection)} adds. Limiting the rounds does not suffice: if a candidate type can
+   * imply two or more new candidate types, as when {@code Grow<X>} implements both {@code
+   * Left<Grow<List<X>>>} and {@code Right<Grow<Set<X>>>}, then the number of candidate types grows
+   * exponentially in the number of rounds.
+   */
+  private static final int MAX_PROVISIONAL_WITNESSES = 200;
+
+  /**
+   * The maximum nesting depth of a candidate type that {@link #addProvisionalBoundWitnesses(Map,
+   * Substitution, Collection)} adds or propagates from; see {@link #nestingDepthExceeds}. Each round
+   * can add a layer to a candidate type, as when {@code Growing<X>} implements {@code
+   * Comparable<Growing<Fan<X, X, X, X>>>}, and operations such as {@link ReferenceType#isGeneric()}
+   * and {@code equals} visit every argument position of each layer, even if the type arguments are
+   * the same object. So the cost of examining a deeply nested candidate type can be exponential in
+   * its depth.
+   */
+  private static final int MAX_PROVISIONAL_WITNESS_DEPTH = 5;
 
   /**
    * The maximum number of candidate types for an ordered type parameter that {@link
@@ -2539,7 +2560,9 @@ public class TypeInstantiator {
    * is for {@code A extends V}, the implied types are the candidate type and its non-generic
    * supertypes; see {@link #nonGenericSupertypes(ReferenceType)}. Repeats until no candidate type
    * is added, or for at most {@link #MAX_PROVISIONAL_WITNESS_ROUNDS} rounds, so that a chain of
-   * bounds propagates the types. For example, for {@code <V, U extends Comparable<V>, T extends
+   * bounds propagates the types. Adds at most {@link #MAX_PROVISIONAL_WITNESSES} candidate types,
+   * and neither adds nor propagates from a candidate type that is nested more deeply than {@link
+   * #MAX_PROVISIONAL_WITNESS_DEPTH}. For example, for {@code <V, U extends Comparable<V>, T extends
    * Comparable<U>>}, if {@code substitution} maps {@code T} to {@code Top}, which implements {@code
    * Comparable<Middle>}, then {@code Middle} is a candidate for {@code U}; and if {@code Middle}
    * implements {@code Comparable<String>}, then this adds {@code String} to the candidates for
@@ -2561,6 +2584,8 @@ public class TypeInstantiator {
       Substitution substitution,
       Collection<TypeVariable> namedVariables) {
     Set<TypeVariable> parameters = candidatesByVariable.keySet();
+    // The number of candidate types that this method has added; see MAX_PROVISIONAL_WITNESSES.
+    int added = 0;
     boolean changed = true;
     for (int round = 0; changed && round < MAX_PROVISIONAL_WITNESS_ROUNDS; round++) {
       changed = false;
@@ -2576,7 +2601,11 @@ public class TypeInstantiator {
         List<ReferenceType> variableCandidates = candidatesByVariable.get(variable);
         assert variableCandidates != null : "@AssumeAssertion(nullness): variable is a key";
         for (ReferenceType candidate : new ArrayList<>(variableCandidates)) {
-          if (candidate.isGeneric()) {
+          // A deeply nested candidate type, which earlier rounds can create, implies still more
+          // deeply nested witnesses, which are costly to compute and to compare.  The depth test
+          // comes first, because isGeneric can take time exponential in the depth.
+          if (nestingDepthExceeds(candidate, MAX_PROVISIONAL_WITNESS_DEPTH)
+              || candidate.isGeneric()) {
             continue;
           }
           Substitution provisional = substitution.extend(new Substitution(variable, candidate));
@@ -2601,9 +2630,18 @@ public class TypeInstantiator {
                   witness -> !inputTypes.contains(witness) && !isPublicType(witness));
             }
             for (ReferenceType witness : witnesses) {
+              if (nestingDepthExceeds(witness, MAX_PROVISIONAL_WITNESS_DEPTH)) {
+                continue;
+              }
               if (!boundCandidates.contains(witness)) {
                 boundCandidates.add(witness);
                 changed = true;
+                added++;
+                if (added >= MAX_PROVISIONAL_WITNESSES) {
+                  // The candidate types are only provisional, so stopping early loses candidates
+                  // but adds no incorrect ones.
+                  return;
+                }
               }
             }
           }
@@ -3037,6 +3075,63 @@ public class TypeInstantiator {
       }
     }
     return true;
+  }
+
+  /**
+   * Returns true if the nesting depth of the given type exceeds the given limit. The nesting depth
+   * of a type is 0 if it has no component type, type argument, wildcard bound, or enclosing type;
+   * otherwise it is one more than the greatest nesting depth of those. The bounds of a type variable
+   * are not examined. Each type object is examined once, so a type whose parts are shared, as in
+   * {@code Pair<P, P>}, is examined in time linear in the number of distinct objects in it.
+   *
+   * @param type a reference type
+   * @param limit the maximum nesting depth
+   * @return true if the nesting depth of {@code type} exceeds {@code limit}
+   */
+  private static boolean nestingDepthExceeds(ReferenceType type, int limit) {
+    return nestingDepth(type, new IdentityHashMap<>()) > limit;
+  }
+
+  /**
+   * Returns the nesting depth of the given type; see {@link #nestingDepthExceeds}.
+   *
+   * @param type a reference type
+   * @param depths the nesting depths of the types already examined, compared by identity; modified
+   *     by this method
+   * @return the nesting depth of {@code type}
+   */
+  private static int nestingDepth(ReferenceType type, Map<ReferenceType, Integer> depths) {
+    Integer known = depths.get(type);
+    if (known != null) {
+      return known;
+    }
+    List<ReferenceType> parts = new ArrayList<>();
+    if (type instanceof ArrayType) {
+      Type componentType = ((ArrayType) type).getComponentType();
+      if (componentType.isReferenceType()) {
+        parts.add((ReferenceType) componentType);
+      }
+    } else if (type instanceof ClassOrInterfaceType) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      ClassOrInterfaceType enclosingType = classType.getEnclosingType();
+      if (enclosingType != null) {
+        parts.add(enclosingType);
+      }
+      for (TypeArgument argument : classType.getTypeArguments()) {
+        if (argument instanceof ReferenceArgument) {
+          parts.add(((ReferenceArgument) argument).getReferenceType());
+        } else if (argument instanceof WildcardArgument
+            && ((WildcardArgument) argument).getTypeBound() instanceof ReferenceBound) {
+          parts.add(((ReferenceBound) ((WildcardArgument) argument).getTypeBound()).getBoundType());
+        }
+      }
+    }
+    int result = 0;
+    for (ReferenceType part : parts) {
+      result = Math.max(result, 1 + nestingDepth(part, depths));
+    }
+    depths.put(type, result);
+    return result;
   }
 
   /**
