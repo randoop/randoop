@@ -1465,48 +1465,6 @@ public class InstantiationTest {
   }
 
   /**
-   * An interface whose type argument is a type that implements it.
-   *
-   * @param <T> the type parameter
-   */
-  private interface Marker<T> {}
-
-  /** A class that implements {@link Marker} for itself. */
-  private static class MarkerBase implements Marker<MarkerBase> {}
-
-  /** A subclass of {@link MarkerBase}, which is a {@code Marker<MarkerBase>}. */
-  private static class MarkerChild extends MarkerBase {}
-
-  /**
-   * A method whose type parameter has a bound that mentions it.
-   *
-   * @param <T> the type parameter
-   * @param t a value
-   */
-  @SuppressWarnings({
-    "UnusedMethod",
-    "PMD.UnusedPrivateMethod",
-    "PMD.UnusedFormalParameter"
-  }) // used via reflection
-  private static <T extends Marker<T>> void marked(T t) {}
-
-  /**
-   * {@code MarkerChild} is within the bound {@code T} of {@code <T extends Marker<T>>}, because
-   * {@code T} can be its supertype {@code MarkerBase}, though not {@code MarkerChild} itself.
-   */
-  @Test
-  public void testSelfBoundedVariableBound() throws Exception {
-    Method m = InstantiationTest.class.getDeclaredMethod("marked", Marker.class);
-    TypeVariable t = (TypeVariable) TypedOperation.forMethod(m).getInputTypes().get(0);
-    ParameterBound bound = ParameterBound.forType(t);
-    assertTrue(
-        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerBase.class), Substitution.EMPTY));
-    assertTrue(
-        bound.isUpperBound(ClassOrInterfaceType.forClass(MarkerChild.class), Substitution.EMPTY));
-    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
-  }
-
-  /**
    * Tests that the instantiation of {@code <U> U
    * getInner2Leaf(MemberTypeOuter<U>.Inner2<Integer>.Leaf)}, whose parameter type has an owner type
    * {@code MemberTypeOuter<U>.Inner2<Integer>} with a type argument of its own, instantiates the

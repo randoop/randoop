@@ -446,13 +446,20 @@ public class Substitution {
    * (see {@link #isFixed(TypeVariable)}), so that it stands for itself rather than for an unknown
    * (see {@link #isUnknown(ReferenceType)}). The mappings are unchanged, so every other type
    * variable is an unknown exactly when it is one for this substitution. Returns this substitution
-   * if it already fixes each of the given type variables.
+   * if it already records the fix of each of the given type variables.
+   *
+   * <p>The result fixes each of the given type variables even after a later change to its mappings,
+   * such as by {@link #withMapping(TypeVariable, ReferenceType)}. For example, {@code [Y := X]}
+   * fixes {@code X}, because {@code X} occurs in a replacement; the result of this method for
+   * {@code [X]} still fixes {@code X} after {@code withMapping} maps {@code Y} to {@code Integer}.
    *
    * @param variables type variables
    * @return a substitution like this one, that fixes each of {@code variables}
    */
   Substitution withFixed(Collection<TypeVariable> variables) {
-    if (getReplacementVariables().containsAll(variables)) {
+    // Test fixedVariables, not getReplacementVariables():  a type variable that is fixed only
+    // because it occurs in a replacement could become an unknown if that replacement changed.
+    if (fixedVariables.containsAll(variables)) {
       return this;
     }
     Set<TypeVariable> newFixedVariables = new HashSet<>(fixedVariables);

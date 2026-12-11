@@ -7,9 +7,16 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 import org.junit.Test;
 
 /** Tests {@link ReferenceBound} and its subclasses. */
@@ -486,6 +493,301 @@ public class ReferenceBoundTest {
         new Substitution(parameters, parameters.get(0), JavaTypes.STRING_TYPE);
     assertFalse(new EagerReferenceBound(listOfInteger).isLowerBound(extendsF, siblingInstantiated));
     assertTrue(new EagerReferenceBound(listOfF).isLowerBound(extendsF, siblingInstantiated));
+  }
+
+  /**
+   * A generic class with two type parameters.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter
+   */
+  public static class Pair<A, B> {}
+
+  /**
+   * A class with fields whose types mention its type parameter {@code X}. A substitution that
+   * instantiates {@code S}, a sibling of {@code X}, makes {@code X} an unknown.
+   *
+   * @param <X> a type parameter
+   * @param <S> a sibling of {@code X}
+   */
+  private static class UnknownHolder<X, S> {
+    /** A list of {@code X}. */
+    List<X> listOfX;
+
+    /** A pair of {@code X} and a list with a wildcard argument. */
+    Pair<X, List<?>> xAndWildcardList;
+
+    /** A pair of {@code X} and {@code X}. */
+    Pair<X, X> xAndX;
+
+    /** A pair of {@code X} and {@code String}. */
+    Pair<X, String> xAndString;
+
+    /** A map from {@code X} to {@code X}. */
+    java.util.Map<X, X> mapXToX;
+  }
+
+  /**
+   * A class with fields whose types mention its type parameters, which stand for themselves.
+   *
+   * @param <F> a type parameter
+   * @param <Y> a type parameter whose bound is {@code F}
+   * @param <M> a type parameter whose bound is a map from {@code String} to {@code Integer}
+   * @param <N> a type parameter whose bound is a map from {@code String} to {@code String}
+   */
+  private static class RigidHolder<
+      F,
+      Y extends F,
+      M extends java.util.Map<String, Integer>,
+      N extends java.util.Map<String, String>> {
+    /** A list of {@code F}. */
+    List<F> listOfF;
+
+    /** A pair of {@code F} and {@code Y}. */
+    Pair<F, Y> fAndY;
+
+    /** A pair of {@code F} and {@code String}. */
+    Pair<F, String> fAndString;
+
+    /** A map from {@code String} to {@code Integer}. */
+    M stringToInteger;
+
+    /** A map from {@code String} to {@code String}. */
+    N stringToString;
+  }
+
+  /**
+   * Returns the substitution that instantiates the second type parameter of {@code c} by {@code
+   * String} and maps the first to itself, which makes the first an unknown.
+   *
+   * @param c a class with two type parameters
+   * @return the substitution that makes the first type parameter of {@code c} an unknown
+   */
+  private static Substitution firstUnknown(Class<?> c) {
+    List<TypeVariable> parameters = GenericClassType.forClass(c).getTypeParameters();
+    return new Substitution(parameters, parameters.get(0), JavaTypes.STRING_TYPE);
+  }
+
+  /**
+   * Returns {@code List<? super Integer>}.
+   *
+   * @return null
+   */
+  public static List<? super Integer> listSuperInteger() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Pair<String, List<?>>}.
+   *
+   * @return null
+   */
+  public static Pair<String, List<?>> stringAndWildcardList() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Pair<String, List<Integer>>}.
+   *
+   * @return null
+   */
+  public static Pair<String, List<Integer>> stringAndIntegerList() {
+    return null;
+  }
+
+  /**
+   * Tests that {@code List<X>}, for an unknown {@code X}, is a lower bound of {@code List<F>} by
+   * choosing {@code F} for {@code X}, where {@code F} stands for itself, but {@code List<String>}
+   * is not.
+   */
+  @Test
+  public void testLowerBoundChoosesTypeParameterForUnknown() throws NoSuchFieldException {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    ReferenceType listOfF = fieldType(RigidHolder.class, "listOfF");
+    assertTrue(
+        new EagerReferenceBound(fieldType(UnknownHolder.class, "listOfX"))
+            .isLowerBound(listOfF, subst));
+    assertFalse(
+        new EagerReferenceBound(JDKTypes.LIST_TYPE.instantiate(JavaTypes.STRING_TYPE))
+            .isLowerBound(listOfF, subst));
+  }
+
+  /**
+   * Tests that {@code Pair<String, Integer>} is not a lower bound of {@code Pair<F, Y>}, where
+   * {@code Y extends F}, though each of {@code String} and {@code Integer} alone is within the
+   * bound of the type variable that it would instantiate.
+   */
+  @Test
+  public void testLowerBoundRequiresConsistentMatch() throws NoSuchFieldException {
+    InstantiatedType stringAndInteger =
+        GenericClassType.forClass(Pair.class)
+            .instantiate(JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    assertFalse(
+        new EagerReferenceBound(stringAndInteger)
+            .isLowerBound(fieldType(RigidHolder.class, "fAndY"), Substitution.EMPTY));
+  }
+
+  /**
+   * Tests that {@code Pair<X, List<?>>}, for an unknown {@code X}, is a lower bound of {@code
+   * Pair<String, List<?>>}, but not of {@code Pair<String, List<Integer>>}.
+   */
+  @Test
+  public void testLowerBoundWithNestedWildcardChoosesUnknown() throws Exception {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound bound =
+        new EagerReferenceBound(fieldType(UnknownHolder.class, "xAndWildcardList"));
+    assertTrue(bound.isLowerBound(returnType("stringAndWildcardList"), subst));
+    assertFalse(bound.isLowerBound(returnType("stringAndIntegerList"), subst));
+  }
+
+  /**
+   * Tests that {@code Pair<X, X>}, for an unknown {@code X}, is not a lower bound of {@code Pair<X,
+   * String>}: choosing {@code String} for {@code X} makes {@code Pair<X, X>} {@code Pair<String,
+   * String>}.
+   */
+  @Test
+  public void testLowerBoundChoiceForUnknownMatchesWholeType() throws NoSuchFieldException {
+    assertFalse(
+        new EagerReferenceBound(fieldType(UnknownHolder.class, "xAndX"))
+            .isLowerBound(
+                fieldType(UnknownHolder.class, "xAndString"), firstUnknown(UnknownHolder.class)));
+  }
+
+  /**
+   * Tests that {@code List<X>}, for an unknown {@code X}, is a lower bound of {@code List<? super
+   * Integer>}, by choosing {@code Integer} for {@code X}, but that {@code List<X>} is not when
+   * {@code X} stands for itself.
+   */
+  @Test
+  public void testLowerBoundOfSuperWildcardChoosesUnknown() throws Exception {
+    EagerReferenceBound bound = new EagerReferenceBound(fieldType(UnknownHolder.class, "listOfX"));
+    ReferenceType listSuperInteger = returnType("listSuperInteger");
+    assertTrue(bound.isLowerBound(listSuperInteger, firstUnknown(UnknownHolder.class)));
+    assertFalse(bound.isLowerBound(listSuperInteger, Substitution.EMPTY));
+  }
+
+  /**
+   * Tests that, for an unknown {@code X}, {@code M extends Map<String, Integer>} is not within the
+   * upper bound {@code Map<X, X>}, because no one choice for {@code X} is both {@code String} and
+   * {@code Integer}, but {@code N extends Map<String, String>} is.
+   */
+  @Test
+  public void testVariableWithinUpperBoundBindsUnknownOnce() throws NoSuchFieldException {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound bound = new EagerReferenceBound(fieldType(UnknownHolder.class, "mapXToX"));
+    assertFalse(bound.isUpperBound(fieldType(RigidHolder.class, "stringToInteger"), subst));
+    assertTrue(bound.isUpperBound(fieldType(RigidHolder.class, "stringToString"), subst));
+  }
+
+  /**
+   * A class with a field whose type is a two-dimensional array that mentions its type parameter.
+   *
+   * @param <T> a type parameter
+   */
+  private static class ListArrayArrayHolder<T> {
+    /** A two-dimensional array of lists. */
+    List<T>[][] listArrays;
+  }
+
+  /**
+   * Tests that, when a substitution maps {@code T} to {@code E}, the type parameter of {@code
+   * List}, {@code List<String>[][]} is not within the upper bound {@code List<T>[][]}, but {@code
+   * List<E>[][]} is.
+   */
+  @Test
+  public void testTwoDimensionalArrayUpperBoundKeepsFixedVariable() throws NoSuchFieldException {
+    TypeVariable t =
+        GenericClassType.forClass(ListArrayArrayHolder.class).getTypeParameters().get(0);
+    TypeVariable e = JDKTypes.LIST_TYPE.getTypeParameters().get(0);
+    Substitution subst = new Substitution(t, e);
+    EagerReferenceBound bound =
+        new EagerReferenceBound(fieldType(ListArrayArrayHolder.class, "listArrays"));
+    InstantiatedType listOfString = JDKTypes.LIST_TYPE.instantiate(JavaTypes.STRING_TYPE);
+    assertFalse(
+        bound.isUpperBound(
+            ArrayType.ofComponentType(ArrayType.ofComponentType(listOfString)), subst));
+    assertTrue(
+        bound.isUpperBound(
+            ArrayType.ofComponentType(ArrayType.ofComponentType(JDKTypes.LIST_TYPE.instantiate(e))),
+            subst));
+  }
+
+  /**
+   * A class with a field whose type mentions both of its type parameters.
+   *
+   * @param <T> a type parameter
+   * @param <X> a type parameter
+   */
+  private static class PairHolder<T, X> {
+    /** A pair of {@code T} and {@code X}. */
+    Pair<T, X> tAndX;
+  }
+
+  /**
+   * Tests that, for the substitution {@code [T := F]}, which does not map {@code X}, {@code Pair<F,
+   * String>} is within the upper bound {@code Pair<T, X>}, which is {@code Pair<F, X>} after
+   * substitution.
+   */
+  @Test
+  public void testUpperBoundWithFixedAndUnmappedVariables() throws NoSuchFieldException {
+    TypeVariable t = GenericClassType.forClass(PairHolder.class).getTypeParameters().get(0);
+    TypeVariable f = GenericClassType.forClass(RigidHolder.class).getTypeParameters().get(0);
+    assertTrue(
+        new EagerReferenceBound(fieldType(PairHolder.class, "tAndX"))
+            .isUpperBound(fieldType(RigidHolder.class, "fAndString"), new Substitution(t, f)));
+  }
+
+  /**
+   * Tests that a class that extends {@code Outer<String>.Inner} is within the upper bound {@code
+   * Outer<X>.Inner}, for an unknown {@code X}, even if an interface of the class mentions a class
+   * that is not on the classpath. The test compiles the classes and then deletes the class file of
+   * the missing class.
+   */
+  @Test
+  public void testMemberClassUpperBoundIgnoresMissingInterface() throws Exception {
+    Path dir = Files.createTempDirectory("missing-interface");
+    Files.write(dir.resolve("Missing.java"), Collections.singletonList("public class Missing {}"));
+    Files.write(
+        dir.resolve("Outer.java"),
+        Collections.singletonList("public class Outer<T> { public class Inner {} }"));
+    Files.write(
+        dir.resolve("Holder.java"),
+        Collections.singletonList("public class Holder<X, S> { public Outer<X>.Inner inner; }"));
+    Files.write(
+        dir.resolve("Child.java"),
+        Arrays.asList(
+            "public class Child extends Outer<String>.Inner",
+            "    implements java.util.function.Supplier<Missing> {",
+            "  public Child(Outer<String> outer) {",
+            "    outer.super();",
+            "  }",
+            "  public Missing get() { return null; }",
+            "}"));
+    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    List<String> arguments = new ArrayList<>(Arrays.asList("-d", dir.toString()));
+    for (String name : Arrays.asList("Missing", "Outer", "Holder", "Child")) {
+      arguments.add(dir.resolve(name + ".java").toString());
+    }
+    assertEquals(0, compiler.run(null, null, null, arguments.toArray(new String[0])));
+    Files.delete(dir.resolve("Missing.class"));
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      Class<?> holder = loader.loadClass("Holder");
+      ClassOrInterfaceType child = ClassOrInterfaceType.forClass(loader.loadClass("Child"));
+      assertTrue(
+          new EagerReferenceBound(fieldType(holder, "inner"))
+              .isUpperBound(child, firstUnknown(holder)));
+    }
+  }
+
+  /**
+   * Returns the return type of the method of this class with the given name.
+   *
+   * @param methodName the name of a method of this class that has no parameters
+   * @return the return type of the method
+   * @throws NoSuchMethodException if this class has no such method
+   */
+  private static ReferenceType returnType(String methodName) throws NoSuchMethodException {
+    return ReferenceType.forType(method(methodName).getGenericReturnType());
   }
 
   /**

@@ -554,8 +554,7 @@ public abstract class TypeVariable extends ParameterType {
    * @return false if the lower bound of this variable is a type that is not within its upper bound
    */
   private boolean upperBoundIsAboveLowerBound(Substitution context) {
-    // As in lowerBoundCanInstantiate, substituting materializes a lazy lower bound that has a type.
-    ParameterBound lowerBound = getLowerTypeBound().substitute(context);
+    ParameterBound lowerBound = substitutedLowerBound(context);
     if (!(lowerBound instanceof ReferenceBound)) {
       return true;
     }
@@ -705,9 +704,7 @@ public abstract class TypeVariable extends ParameterType {
    * @return false if the lower bound of this variable is a type that cannot instantiate it
    */
   private boolean lowerBoundCanInstantiate(Substitution context) {
-    // Substituting materializes a lazy lower bound that has a type, such as the non-generic member
-    // class `Outer<String>.Inner`, so that it is checked too.
-    ParameterBound lowerBound = getLowerTypeBound().substitute(context);
+    ParameterBound lowerBound = substitutedLowerBound(context);
     if (!(lowerBound instanceof ReferenceBound)) {
       return true;
     }
@@ -716,6 +713,28 @@ public abstract class TypeVariable extends ParameterType {
       return true;
     }
     return canBeInstantiatedBy(lowerType, context);
+  }
+
+  /**
+   * Returns the lower bound of this variable, with the given substitution applied, as a {@link
+   * ReferenceBound} if the bound has a type. Substituting materializes a lazy lower bound that has
+   * a type, such as the non-generic member class {@code Outer<String>.Inner}. A lazy lower bound
+   * that {@code context} does not change, such as {@code List<T>} for a substitution that does not
+   * map {@code T}, is converted to a {@link ReferenceBound} too, so that a caller checks it.
+   *
+   * @param context a substitution for other type variables
+   * @return the lower bound of this variable, with {@code context} applied, as a {@link
+   *     ReferenceBound} if it has an equivalent one
+   */
+  private ParameterBound substitutedLowerBound(Substitution context) {
+    ParameterBound lowerBound = getLowerTypeBound().substitute(context);
+    if (lowerBound instanceof LazyParameterBound) {
+      ReferenceBound converted = ((LazyParameterBound) lowerBound).toReferenceBound();
+      if (converted != null) {
+        return converted;
+      }
+    }
+    return lowerBound;
   }
 
   /**
