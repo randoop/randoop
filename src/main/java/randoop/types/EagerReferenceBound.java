@@ -417,7 +417,8 @@ class EagerReferenceBound extends ReferenceBound {
    * Returns true if the given type contains a type variable that stands for itself rather than for
    * an unknown type. That is a type parameter that is not an unknown, as determined by {@link
    * Substitution#isUnknown(ReferenceType)}, or a capture variable that the substitution put in the
-   * type. Any other capture variable is not considered.
+   * type. Any other capture variable is not considered, nor is a type variable that occurs only in
+   * the bounds of a type variable in the type.
    *
    * @param type a type, to which {@code substitution} has been applied
    * @param substitution the substitution that was applied to the type
@@ -428,6 +429,14 @@ class EagerReferenceBound extends ReferenceBound {
   private static boolean hasFixedTypeVariable(
       ReferenceType type, Substitution substitution, Substitution completeSubstitution) {
     for (TypeVariable variable : type.getTypeParameters()) {
+      // getTypeParameters also returns the type variables in the bounds of each type variable in
+      // `type`.  A type variable that occurs only in the bound of an unknown, as E does in Map<U,
+      // U>
+      // for `U extends List<E>`, does not make `type` stand for a fixed type:  the comparison of
+      // the unknown with its bound handles it.
+      if (!GenericClassType.mentionsAny(type, Collections.singleton(variable))) {
+        continue;
+      }
       if (variable instanceof ExplicitTypeVariable) {
         if (!completeSubstitution.isUnknown(variable)) {
           return true;

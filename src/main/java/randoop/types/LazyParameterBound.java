@@ -672,8 +672,17 @@ class LazyParameterBound extends ParameterBound {
     // Compare the instantiated bound directly.  Calling b.isUpperBound would apply the
     // substitution again, which can change b, such as by substituting into the bounds of a type
     // variable that the substitution put in b.
+    // The comparison uses a substitution that maps each unmapped type variable to itself, so that
+    // the type variable is an unknown.  completeSubstitution maps it to a copy of itself whose
+    // bounds
+    // can differ, and so that copy would stand for itself:  for <X, U extends X, V extends Map<V,
+    // U>>
+    // and X := String, b is Map<V, Ucopy>, where Ucopy extends String, and Map<V, String> must be
+    // within it, with String chosen for U.
     return b instanceof ReferenceBound
-        && bound.hasUpperBound(((ReferenceBound) b).getBoundType(), completeSubstitution);
+        && bound.hasUpperBound(
+            ((ReferenceBound) b).getBoundType(),
+            substitution.extendWithIdentity(getTypeParameterList()));
   }
 
   /**

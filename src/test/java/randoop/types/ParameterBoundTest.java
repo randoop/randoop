@@ -3106,4 +3106,76 @@ public class ParameterBoundTest {
     Substitution chained = new Substitution(Arrays.asList(x, y), y, JavaTypes.STRING_TYPE);
     assertTrue(listOfYBound.hasLowerBound(new EagerReferenceBound(u), chained));
   }
+
+  /**
+   * A class whose method has a type parameter bounded by a type that mentions a type parameter of
+   * the class.
+   *
+   * @param <E> a type parameter of the class
+   */
+  @SuppressWarnings("unused")
+  private static class FixedVariableInBoundOfUnknown<E> {
+    /**
+     * A method whose second type parameter is bounded by {@code List<E>}.
+     *
+     * @param <S> an unbounded type parameter
+     * @param <U> a type parameter bounded by {@code List<E>}
+     */
+    <S, U extends List<E>> void m() {}
+  }
+
+  /**
+   * Under a substitution that maps only the sibling {@code S}, {@code U} in {@code Map<U, U>} is an
+   * unknown, and {@code E}, which occurs only in the bound of {@code U}, does not make the bound
+   * fixed. Both occurrences of {@code U} must stand for the same type, so {@code Map<List<E>,
+   * ArrayList<E>>} is not within the bound, though {@code Map<List<E>, List<E>>} is.
+   */
+  @Test
+  public void testFixedVariableOnlyInBoundOfRepeatedUnknown() throws NoSuchMethodException {
+    TypeVariable e =
+        GenericClassType.forClass(FixedVariableInBoundOfUnknown.class).getTypeParameters().get(0);
+    java.lang.reflect.TypeVariable<?>[] methodParameters =
+        FixedVariableInBoundOfUnknown.class.getDeclaredMethod("m").getTypeParameters();
+    TypeVariable s = TypeVariable.forType(methodParameters[0]);
+    TypeVariable u = TypeVariable.forType(methodParameters[1]);
+    GenericClassType map = GenericClassType.forClass(Map.class);
+    ParameterBound bound = new EagerReferenceBound(map.instantiate(u, u));
+    Substitution substitution = new Substitution(s, JavaTypes.STRING_TYPE);
+    InstantiatedType listOfE = GenericClassType.forClass(List.class).instantiate(e);
+    InstantiatedType arrayListOfE = GenericClassType.forClass(ArrayList.class).instantiate(e);
+    assertTrue(bound.isUpperBound(map.instantiate(listOfE, listOfE), substitution));
+    assertFalse(bound.isUpperBound(map.instantiate(listOfE, arrayListOfE), substitution));
+  }
+
+  /**
+   * A class with a type parameter bounded by its sibling and a type parameter whose bound mentions
+   * that one.
+   *
+   * @param <X> an unbounded type parameter
+   * @param <U> a type parameter bounded by {@code X}
+   * @param <V> a type parameter bounded by {@code Map<V, U>}
+   */
+  @SuppressWarnings("unused")
+  private static class UnmappedVariableInLazyBound<X, U extends X, V extends Map<V, U>> {}
+
+  /**
+   * Under {@code X := String}, the lazy bound {@code Map<V, U>} of {@code V} is an upper bound of
+   * {@code Map<V, String>}: {@code U}, which the substitution does not map, is an unknown, and
+   * {@code String} is within its bound. Its copy, whose bound is {@code String}, does not stand for
+   * itself.
+   */
+  @Test
+  public void testUnmappedVariableOfLazyBoundIsUnknown() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(UnmappedVariableInLazyBound.class).getTypeParameters();
+    TypeVariable x = parameters.get(0);
+    TypeVariable v = parameters.get(2);
+    ParameterBound lazyBound = v.getUpperTypeBound();
+    assertTrue(lazyBound instanceof LazyParameterBound);
+    InstantiatedType mapOfVString =
+        GenericClassType.forClass(Map.class).instantiate(v, JavaTypes.STRING_TYPE);
+    assertTrue(
+        lazyBound.isUpperBound(
+            new EagerReferenceBound(mapOfVString), new Substitution(x, JavaTypes.STRING_TYPE)));
+  }
 }
