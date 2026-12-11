@@ -1,5 +1,6 @@
 package randoop.types;
 
+import java.util.Collections;
 import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
@@ -138,6 +139,19 @@ class LazyReferenceBound extends ReferenceBound {
       return null;
     }
     ReferenceType boundType = getBoundType().substitute(substitution);
-    return boundType.isVariable() ? (TypeVariable) boundType : null;
+    if (!boundType.isVariable()) {
+      return null;
+    }
+    TypeVariable variable = (TypeVariable) boundType;
+    // As in EagerReferenceBound, a type variable that is a type parameter of a declaration that the
+    // substitution does not instantiate, such as a type parameter of an enclosing class, stands for
+    // itself, if the substitution instantiates some type parameter.
+    if (substitution.instantiatesTypeParameters()
+        && !substitution
+            .extendWithIdentity(Collections.singletonList(variable))
+            .isUnknown(variable)) {
+      return null;
+    }
+    return variable;
   }
 }

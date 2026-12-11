@@ -1,5 +1,6 @@
 package randoop.types;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -19,8 +20,12 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * type variable {@code T}. Here, {@code E} stands for itself, as any other type variable does.
  *
  * <p>These relations also differ from {@link ParameterBound#isUpperBound(Type, Substitution)},
- * which, unless the bound or the argument is a type variable, treats every type variable in the
- * bound as an unknown.
+ * which, unless the bound or the argument is a type variable, compares the bound with the argument
+ * by instantiating the bound, and so treats as an unknown every type variable in the bound that
+ * does not stand for itself. A type variable stands for itself if the substitution put it in the
+ * bound, or if the substitution instantiates some type parameter and the type variable is not an
+ * unknown, as determined by {@link Substitution#isUnknown(ReferenceType)}, such as a type parameter
+ * of an enclosing class.
  *
  * <p>These relations are approximate: they do not require two occurrences of an unknown to stand
  * for the same type.
@@ -32,6 +37,16 @@ final class Subtyping {
    * type variable are equal, so a copy with other bounds counts as the type variable.
    */
   private static final Set<TypeVariable> upperBoundsInProgress = new HashSet<>();
+
+  /**
+   * The (type, otherType, substitution) lists of the checks by {@link #isSubtypeOrEqual} of a
+   * parameterized supertype that are executing. Such a check can repeat itself: for {@code C<T>
+   * implements G<G<? super C<T>>>}, checking that {@code C<String>} is a subtype of {@code G<?
+   * super C<String>>} checks that {@code G<? super C<String>>} contains {@code G<? super
+   * C<String>>}, which checks that {@code C<String>} is a subtype of {@code G<? super C<String>>}.
+   * The repeated check returns true: it succeeds if the rest of the original check succeeds.
+   */
+  private static final Set<List<Object>> subtypeChecksInProgress = new HashSet<>();
 
   /** Do not instantiate. */
   private Subtyping() {
@@ -131,15 +146,25 @@ final class Subtyping {
       // section 4.10.2).  Capture this type before finding its supertype:  for
       // `C<T> implements Comparable<List<T>>`, the supertype of C<?> is Comparable<List<CAP>>, not
       // Comparable<List<?>>, whose nested wildcard capture conversion would not convert.
-      InstantiatedType supertype =
-          ((ClassOrInterfaceType) type)
-              .applyCaptureConversion()
-              .getMatchingSupertype(otherInstantiatedType.getGenericClassType());
-      if (supertype == null) {
-        return false;
+      List<Object> check = Arrays.asList(type, otherType, substitution);
+      if (!subtypeChecksInProgress.add(check)) {
+        // This check depends on itself, so assume it holds. Any other condition still holds or
+        // fails on its own.
+        return true;
       }
-      supertype = supertype.applyCaptureConversion();
-      return argumentsContained(supertype, otherInstantiatedType, substitution);
+      try {
+        InstantiatedType supertype =
+            ((ClassOrInterfaceType) type)
+                .applyCaptureConversion()
+                .getMatchingSupertype(otherInstantiatedType.getGenericClassType());
+        if (supertype == null) {
+          return false;
+        }
+        supertype = supertype.applyCaptureConversion();
+        return argumentsContained(supertype, otherInstantiatedType, substitution);
+      } finally {
+        subtypeChecksInProgress.remove(check);
+      }
     }
     if (otherType instanceof NonParameterizedType
         && hasNonRawOwner((NonParameterizedType) otherType)

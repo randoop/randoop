@@ -463,10 +463,14 @@ public abstract class TypeVariable extends ParameterType {
       // The substitution does not instantiate the type variable.
       variable = substituted.getTypeParameters().get(0);
     } else {
-      // The substitution instantiates the type variable, so the bound is a known type.
+      // The substitution instantiates the type variable, so the bound is a known type.  Compare
+      // with
+      // `bound`, not with `substituted`, so that the comparison applies the substitution exactly
+      // once:  for `<K, V extends K, W>` with `K := List<W>` and `W := String`, applying it to
+      // `substituted` too would compare List<String> with List<String>, not with List<W>.
       return isUpperBound
-          ? substituted.isUpperBound(otherType, substitution)
-          : substituted.isLowerBound(otherType, substitution);
+          ? bound.isUpperBound(otherType, substitution)
+          : bound.isLowerBound(otherType, substitution);
     }
     // As in EagerReferenceBound.isUpperBound, a type variable stands for an unknown type only if it
     // is not fixed.  A fixed type variable, such as one that the substitution put in the bound or a

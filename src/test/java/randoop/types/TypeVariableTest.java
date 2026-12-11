@@ -156,7 +156,14 @@ public class TypeVariableTest {
             ((TypeVariable) u.substitute(new Substitution(t, v)))
                 .substitute(new Substitution(v, JavaTypes.STRING_TYPE));
     TypeVariable direct = (TypeVariable) u.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
-    assertEquals(direct.getUpperTypeBound(), throughV.getUpperTypeBound());
+    ReferenceType expected =
+        GenericClassType.forClass(Collection.class)
+            .instantiate(
+                new WildcardType(
+                    ParameterBound.forType(ArrayType.ofComponentType(JavaTypes.STRING_TYPE)),
+                    true));
+    assertEquals(expected, ((ReferenceBound) direct.getUpperTypeBound()).getBoundType());
+    assertEquals(expected, ((ReferenceBound) throughV.getUpperTypeBound()).getBoundType());
   }
 
   /**
@@ -1966,6 +1973,11 @@ public class TypeVariableTest {
     assertTrue(copy.getUpperTypeBound() instanceof ReferenceBound);
     assertTrue(copy.isInstantiationOf(t));
     assertTrue(t.isInstantiationOf(copy));
+    // A variable of another declaration is compared by its bound, not by its declaration.
+    TypeVariable other = typeParameter(OtherSelfComparableBound.class);
+    TypeVariable otherCopy = copyWithResolvedBound(other);
+    assertTrue(otherCopy.isInstantiationOf(t));
+    assertTrue(t.isInstantiationOf(otherCopy));
     assertFalse(typeParameter(ComparableStringBound.class).isInstantiationOf(copy));
   }
 
@@ -4014,8 +4026,13 @@ public class TypeVariableTest {
     assertTrue(selfComparable instanceof LazyParameterBound);
     WildcardArgument extendsSelfComparable =
         new WildcardArgument(new WildcardType(selfComparable, true));
+    // The other wildcard has an eager bound for the same type, so that the comparison cannot
+    // succeed merely because the bounds are equal, and must resolve the lazy bound.
+    ReferenceBound converted = ((LazyParameterBound) selfComparable).toReferenceBound();
+    assertNotNull(converted);
     WildcardArgument otherExtendsSelfComparable =
-        new WildcardArgument(new WildcardType(selfComparable, true));
+        new WildcardArgument(
+            new WildcardType(new EagerReferenceBound(converted.getBoundType()), true));
     assertTrue(extendsSelfComparable.contains(otherExtendsSelfComparable));
   }
 

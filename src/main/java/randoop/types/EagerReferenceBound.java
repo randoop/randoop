@@ -265,13 +265,11 @@ class EagerReferenceBound extends ReferenceBound {
         // mapped to the capture of `? super Number`, List<Number> is not known to be List<CAP>.
         // Capture variables that the comparison below creates from wildcards in the bound are not
         // in the substitution, so they are still matched against the argument's type arguments.
-        if (subst.instantiatesTypeParameters()) {
-          Substitution completeSubstitution =
-              subst.extendWithIdentity(thisBoundType.getTypeParameters());
-          if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
-            return Subtyping.isSubtypeOrEqual(
-                (ReferenceType) argType, thisBoundType, completeSubstitution);
-          }
+        Substitution completeSubstitution =
+            subst.extendWithIdentity(thisBoundType.getTypeParameters());
+        if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
+          return Subtyping.isSubtypeOrEqual(
+              (ReferenceType) argType, thisBoundType, completeSubstitution);
         }
         InstantiatedType boundClassType =
             ((InstantiatedType) thisBoundType).applyCaptureConversion();
@@ -315,8 +313,7 @@ class EagerReferenceBound extends ReferenceBound {
       // type parameter of an enclosing class, stands for itself, so the comparison below, which
       // would treat it as an unknown, does not apply, and the result of Subtyping.isSubtypeOrEqual
       // stands.
-      if (subst.instantiatesTypeParameters()
-          && hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
+      if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
         return isSubtypeForSomeUnknowns;
       }
     } else if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
@@ -415,10 +412,11 @@ class EagerReferenceBound extends ReferenceBound {
 
   /**
    * Returns true if the given type contains a type variable that stands for itself rather than for
-   * an unknown type. That is a type parameter that is not an unknown, as determined by {@link
-   * Substitution#isUnknown(ReferenceType)}, or a capture variable that the substitution put in the
-   * type. Any other capture variable is not considered, nor is a type variable that occurs only in
-   * the bounds of a type variable in the type.
+   * an unknown type. That is a type variable that the substitution put in the type, or, if the
+   * substitution instantiates some type parameter, a type parameter that is not an unknown, as
+   * determined by {@link Substitution#isUnknown(ReferenceType)}. Any other capture variable is not
+   * considered, nor is a type variable that occurs only in the bounds of a type variable in the
+   * type.
    *
    * @param type a type, to which {@code substitution} has been applied
    * @param substitution the substitution that was applied to the type
@@ -430,18 +428,23 @@ class EagerReferenceBound extends ReferenceBound {
       ReferenceType type, Substitution substitution, Substitution completeSubstitution) {
     for (TypeVariable variable : type.getTypeParameters()) {
       // getTypeParameters also returns the type variables in the bounds of each type variable in
-      // `type`.  A type variable that occurs only in the bound of an unknown, as E does in Map<U,
-      // U>
-      // for `U extends List<E>`, does not make `type` stand for a fixed type:  the comparison of
-      // the unknown with its bound handles it.
+      // `type`.  A type variable that occurs only in the bound of an unknown, as E does in
+      // Map<U, U> for `U extends List<E>`, does not make `type` stand for a fixed type:  the
+      // comparison of the unknown with its bound handles it.
       if (!GenericClassType.mentionsAny(type, Collections.singleton(variable))) {
         continue;
       }
-      if (variable instanceof ExplicitTypeVariable) {
-        if (!completeSubstitution.isUnknown(variable)) {
-          return true;
-        }
-      } else if (substitution.isReplacementVariable(variable)) {
+      if (substitution.isReplacementVariable(variable)) {
+        // A type variable that the substitution put in the type stands for itself, even if the
+        // substitution maps only a capture variable:  for {CAP := E}, List<String> is not known to
+        // be List<E>.
+        return true;
+      }
+      // A substitution that instantiates no type parameter, such as an empty one, does not say
+      // which type parameters are fixed, so it fixes none.
+      if (variable instanceof ExplicitTypeVariable
+          && substitution.instantiatesTypeParameters()
+          && !completeSubstitution.isUnknown(variable)) {
         return true;
       }
     }
