@@ -172,6 +172,16 @@ public abstract class ReferenceBound extends ParameterBound {
       // A bound that has no equivalent reference bound, such as a wildcard, is not a lower bound.
       return lowerBound.isLowerBound(this, substitution);
     }
+    if (!boundType.isGeneric() && lowerBound instanceof ReferenceBound) {
+      // A lower bound that is an unknown of the substitution can be chosen to be a subtype of this
+      // bound, within its own bounds:  for `<V, W>` with W := Integer and V unknown, V is a lower
+      // bound of String.  This bound has no type variables, so none of them is mistaken for an
+      // unknown.  isSubtypeOfFixed, below, would treat the unknown as fixed.
+      ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType();
+      if (substitution.isUnknown(lowerType)) {
+        return ((TypeVariable) lowerType).canBeSubtypeOf(boundType, substitution);
+      }
+    }
     if (boundType.isGeneric() && !(boundType instanceof CaptureTypeVariable)) {
       // With an empty substitution, no type variable stands for an unknown type.  The comparison
       // includes enclosing types, which InstantiatedType.equals ignores:  Outer<Integer>.Inner<X>

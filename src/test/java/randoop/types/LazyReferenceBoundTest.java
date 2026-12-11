@@ -162,4 +162,21 @@ public class LazyReferenceBoundTest {
     assertTrue(
         ((LazyReferenceBound) resolvedBound).hasLowerBound(resolvedBound, Substitution.EMPTY));
   }
+
+  /**
+   * A lower bound that is an unknown type variable can be chosen to be a subtype of a bound type
+   * that is not generic. V is unknown because the substitution instantiates its sibling W but not
+   * V, so V can be String.
+   */
+  @Test
+  public void testUnknownIsLowerBoundOfNonGenericBound() {
+    Substitution substitution =
+        new Substitution(W, ReferenceType.forClass(Integer.class))
+            .extendWithIdentity(Collections.singletonList(V));
+    assertTrue(substitution.isUnknown(V));
+    LazyReferenceBound lowerBound = new LazyReferenceBound(V);
+    assertTrue(lowerBound.isLowerBound(JavaTypes.STRING_TYPE, substitution));
+    assertTrue(
+        new EagerReferenceBound(JavaTypes.STRING_TYPE).hasLowerBound(lowerBound, substitution));
+  }
 }
