@@ -211,7 +211,10 @@ class EagerReferenceBound extends ReferenceBound {
         // The substitution replaces a type variable by `thisBoundAsVariable`, as when it maps K to
         // a type parameter T of another declaration.  No type is chosen for T:  argType must be a
         // subtype of T as it is.  This is as in TypeVariable.variableBoundAllows.
-        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundAsVariable, subst);
+        return Subtyping.isSubtypeOrEqual(
+            (ReferenceType) argType,
+            subst.getReplacement(this.getBoundType(), thisBoundAsVariable),
+            subst);
       }
       if (argType.isReferenceType() && !argType.isVariable()) {
         // `thisBoundAsVariable` can be argType itself or one of its supertypes, as in

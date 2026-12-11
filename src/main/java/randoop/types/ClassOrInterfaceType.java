@@ -648,7 +648,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * superclass of raw {@code Sub} is the erasure {@code Outer.Inner}, so the result for raw {@code
    * Sub} and {@code Inner} is null. But if {@code Sub<U> extends Bridge} and {@code Bridge extends
    * Outer<String>.Inner}, then the superclass of raw {@code Sub} is {@code Bridge}, whose
-   * superclass is {@code Outer<String>.Inner}, which is the result.
+   * superclass is {@code Outer<String>.Inner}, which is the result. A raw superclass that a class
+   * declares, as in {@code Child extends Sub} for generic {@code Sub}, is not produced by erasure,
+   * so the result for {@code Child} and {@code Sub} is raw {@code Sub}.
    *
    * <p>As in {@code getSuperclassOfClass}, the superclass of a {@link GenericClassType} that is not
    * the erasure of a supertype of a raw type is the one that its class declares, with its type
@@ -665,18 +667,23 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     @Nullable ClassOrInterfaceType t = this;
     // True if the supertypes of t are erased.
     boolean erased = t.isRawtype();
+    // True if erasure produced t:  it is the erasure of a supertype of a raw type, and that erasure
+    // differs from the supertype.  A raw type that a class declares as its superclass, as in
+    // `Child extends Base` for generic Base, is not produced by erasure, though its own supertypes
+    // are erased.
+    boolean producedByErasure = false;
     while (t != null && !t.runtimeClassIs(c)) {
       ClassOrInterfaceType superclass =
           !erased && t instanceof GenericClassType
               ? ((GenericClassType) t).getSuperclass(Substitution.EMPTY)
               : t.getSuperclass();
       if (superclass != null) {
-        erased =
-            erased ? hasGenericDeclaration(superclass.getRuntimeClass()) : superclass.isRawtype();
+        producedByErasure = erased && hasGenericDeclaration(superclass.getRuntimeClass());
+        erased = producedByErasure || (!erased && superclass.isRawtype());
       }
       t = superclass;
     }
-    return erased ? null : t;
+    return producedByErasure ? null : t;
   }
 
   /**

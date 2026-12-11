@@ -166,10 +166,8 @@ final class Subtyping {
         if (type.isRawtype()) {
           // The supertypes of a raw type are erased (JLS section 4.8), so raw Sub, where Sub<U>
           // extends Outer<String>.Inner, is assignable to Outer<String>.Inner or Outer<?>.Inner
-          // only
-          // by unchecked conversion.  But the erasure of a non-generic superclass, such as Bridge
-          // in
-          // Sub<U> extends Bridge, has the superclass that Bridge declares, such as
+          // only by unchecked conversion.  But the erasure of a non-generic superclass, such as
+          // Bridge in Sub<U> extends Bridge, has the superclass that Bridge declares, such as
           // Outer<String>.Inner.  As in ClassOrInterfaceType.isSubtypeOfOrEqualTo, use only a
           // superclass that erasure did not produce.  (A member class that declares no type
           // parameters, like otherType, is never raw, and it is a class, not an interface.)  A raw

@@ -444,7 +444,11 @@ public abstract class TypeVariable extends ParameterType {
         // puts in place of another, as T is when the substitution maps K to T.  No value is chosen
         // for that type variable:  otherType must be within the bound as it is, as in
         // EagerReferenceBound.isUpperBound.  (Subtyping treats the type variable as an unknown if
-        // the substitution makes it one.)
+        // the substitution makes it one.)  The comparison uses the type variable that the
+        // substitution supplies, with its own bounds.
+        if (!boundVariables.isEmpty()) {
+          variable = substitution.getReplacement(boundVariables.get(0), variable);
+        }
         return isUpperBound
             ? Subtyping.isSubtypeOrEqual(otherType, variable, substitution)
             : Subtyping.isSubtypeOrEqual(variable, otherType, substitution);

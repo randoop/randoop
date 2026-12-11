@@ -400,6 +400,33 @@ public class MemberClassOfParameterizedTypeTest {
         new EagerReferenceBound(wildcardInner).isUpperBound(rawBridgedSub, Substitution.EMPTY));
   }
 
+  /** A class whose declared superclass is raw {@code Sub}. */
+  @SuppressWarnings({"rawtypes", "unchecked"}) // the superclass is raw by design
+  static class RawSubChild extends Sub {
+    /**
+     * Creates a RawSubChild.
+     *
+     * @param outer an enclosing instance for the superclass of Sub
+     */
+    RawSubChild(Outer<String> outer) {
+      super(outer);
+    }
+  }
+
+  /**
+   * A raw superclass that a class declares is not produced by erasure: {@code RawSubChild}, which
+   * extends raw {@code Sub}, is a subtype of raw {@code Sub} and of the generic class {@code
+   * Sub<U>}, but not of {@code Outer<?>.Inner}, which only the erased supertypes of raw {@code Sub}
+   * lead to.
+   */
+  @Test
+  public void testDeclaredRawSuperclass() throws NoSuchMethodException {
+    ClassOrInterfaceType child = ClassOrInterfaceType.forClass(RawSubChild.class);
+    assertTrue(child.isSubtypeOfOrEqualTo(NonParameterizedType.forClass(Sub.class)));
+    assertTrue(child.isSubtypeOfOrEqualTo(GenericClassType.forClass(Sub.class)));
+    assertFalse(child.isSubtypeOfOrEqualTo(returnType("wildcardInnerType")));
+  }
+
   /**
    * The generic form {@code Sub<U>}, a {@link GenericClassType}, is a subtype of the superclass
    * that its class declares, {@code Outer<String>.Inner}, and of {@code Outer<?>.Inner}, but not of
