@@ -72,8 +72,7 @@ final class Subtyping {
         return true;
       }
       if (type instanceof ClassOrInterfaceType) {
-        Set<ClassOrInterfaceType> supertypes =
-            ((ClassOrInterfaceType) type).getSupertypesStrict();
+        Set<ClassOrInterfaceType> supertypes = ((ClassOrInterfaceType) type).getSupertypesStrict();
         for (ClassOrInterfaceType supertype : supertypes) {
           if (satisfiesBound(supertype, unknown, substitution)) {
             return true;

@@ -1292,13 +1292,14 @@ public class TypeInstantiatorTest {
      * @param ignored an argument
      * @return null
      */
-    public static <X extends Number, U> BoundedDeepOuter<X>.Middle.@Nullable Deep make(
-        U ignored) {
+    public static <X extends Number, U> BoundedDeepOuter<X>.Middle.@Nullable Deep make(U ignored) {
       return null;
     }
   }
 
-  /** A field whose type is a member class of a member class of {@code BoundedDeepOuter<Integer>}. */
+  /**
+   * A field whose type is a member class of a member class of {@code BoundedDeepOuter<Integer>}.
+   */
   public BoundedDeepOuter<Integer>.Middle.@Nullable Deep integerBoundedDeep;
 
   /**
