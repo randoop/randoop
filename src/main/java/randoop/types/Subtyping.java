@@ -451,6 +451,23 @@ final class Subtyping {
   }
 
   /**
+   * Returns true if {@code lowerType}, which can be or contain unknowns, can be chosen to be a
+   * subtype of, or equal to, {@code type}. Unlike {@link #isSubtypeOrEqual}, this recognizes the
+   * unknowns in its first argument: for unknowns {@code X} and {@code Y}, {@code Pair<X, Y>} can be
+   * a subtype of {@code Pair<? super Integer, ? extends Number>}. As documented for this class,
+   * each occurrence of an unknown is chosen separately.
+   *
+   * @param lowerType the possible subtype, which can be or contain unknowns
+   * @param type the possible supertype
+   * @param substitution the type substitution, which determines the unknowns
+   * @return true if {@code lowerType} is, or can be chosen to be, a subtype of {@code type}
+   */
+  static boolean canBeSubtypeOrEqual(
+      ReferenceType lowerType, ReferenceType type, Substitution substitution) {
+    return canBeSubtype(lowerType, type, substitution);
+  }
+
+  /**
    * Returns true if {@code lowerType} is a subtype of, or equal to, {@code type}. If {@code
    * lowerType} is an unknown, returns true if some choice for it is a subtype of {@code type}:
    * {@code type} itself, the lower bound of {@code type} if it is a type variable, or the unknown's
