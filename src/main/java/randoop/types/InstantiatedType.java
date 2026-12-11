@@ -479,8 +479,12 @@ public class InstantiatedType extends ParameterizedType {
     // For a member class, such as Outer<String>.Inner<Integer>, the enclosing type must also be
     // an instantiation.
     if (this.isMemberClass() && otherInstType.isMemberClass()) {
-      ClassOrInterfaceType thisEnclosing = this.enclosingType;
-      ClassOrInterfaceType otherEnclosing = otherInstType.enclosingType;
+      // An enclosing type in declaration form, such as Outer<A, B> in Outer<A, B>.Inner<A>, can be
+      // a GenericClassType in one type and an InstantiatedType in the other.  Comparing both as
+      // InstantiatedTypes binds A even if the other enclosing type has a wildcard argument, as
+      // Outer<String, ?> does.
+      ClassOrInterfaceType thisEnclosing = asInstantiatedType(this.enclosingType);
+      ClassOrInterfaceType otherEnclosing = asInstantiatedType(otherInstType.enclosingType);
       if (thisEnclosing instanceof InstantiatedType && otherEnclosing instanceof InstantiatedType) {
         // Unlike getInstantiatingSubstitution, this keeps the bindings of the other type arguments
         // of an enclosing type that has a wildcard argument, as Outer<X, ?> does.
@@ -523,6 +527,17 @@ public class InstantiatedType extends ParameterizedType {
     return substitution;
   }
 
+  /**
+   * Returns the {@link InstantiatedType} form of {@code type} if it is a {@link GenericClassType},
+   * such as {@code Outer<T>} for the generic class {@code Outer}; otherwise returns {@code type}.
+   *
+   * @param type a type
+   * @return {@code type}, as an {@link InstantiatedType} if it is a {@link GenericClassType}
+   */
+  private static ClassOrInterfaceType asInstantiatedType(ClassOrInterfaceType type) {
+    return type instanceof GenericClassType ? ((GenericClassType) type).toInstantiatedType() : type;
+  }
+
   @Override
   public @Nullable Substitution getInstantiatingSubstitution(ReferenceType goalType) {
     Substitution superResult = getInstantiatingSubstitutionforTypeVariable(this, goalType);
@@ -530,10 +545,7 @@ public class InstantiatedType extends ParameterizedType {
       return superResult;
     }
     if (!goalType.isGeneric()) {
-      // getInstantiatingSubstitutionforTypeVariable returned the empty substitution if the types
-      // are identical.  No substitution instantiates a different non-generic type, such as
-      // Outer<Long>.Inner<Integer> for Outer<String>.Inner<Integer>.
-      return null;
+      return substitutionForNonGenericGoal(goalType);
     }
     Substitution substitution = super.getInstantiatingSubstitution(goalType);
     if (substitution == null) {

@@ -184,7 +184,10 @@ public abstract class ReferenceType extends Type {
    */
   public static @Nullable Substitution getInstantiatingSubstitutionforTypeVariable(
       ReferenceType instantiatedType, ReferenceType goalType) {
-    // Copies of a type variable with different bounds are equal, but not identical.
+    // InstantiatedType.equals ignores enclosing types, so Outer<String>.Inner<Integer> equals
+    // Outer<X>.Inner<Integer>.  The empty substitution would not instantiate X.  Copies of a type
+    // variable with different bounds are equal, but not identical; one need not be within the
+    // bounds of the other.
     if (Subtyping.isIdentical(instantiatedType, goalType)) {
       return Substitution.EMPTY;
     }
