@@ -283,7 +283,7 @@ public class ClassOrInterfaceTypeTest {
    *
    * @param <H> the type parameter
    */
-  interface Holder<H> {}
+  interface HolderInterface<H> {}
 
   /**
    * A local class, which is declared in a method, has no enclosing type, though it is not static. A
@@ -453,16 +453,16 @@ public class ClassOrInterfaceTypeTest {
      *
      * @param <S> the type parameter
      */
-    abstract class GenericSub<S> extends GenericInner<S> implements Holder<T> {}
+    abstract class GenericSub<S> extends GenericInner<S> implements HolderInterface<T> {}
 
     /** An inner class whose interface is instantiated by the type parameter of {@link Outer}. */
-    class HolderInner implements Holder<T> {}
+    class HolderInner implements HolderInterface<T> {}
 
     /** An inner class whose interface is instantiated by an array of the type parameter. */
-    class ArrayHolderInner implements Holder<T[]> {}
+    class ArrayHolderInner implements HolderInterface<T[]> {}
 
     /** An inner class whose interface is instantiated by a list of the type parameter. */
-    class ListHolderInner implements Holder<List<T>> {}
+    class ListHolderInner implements HolderInterface<List<T>> {}
   }
 
   /** Declares a method whose parameter type is a generic member class of a parameterized type. */
@@ -755,7 +755,7 @@ public class ClassOrInterfaceTypeTest {
 
     abstract Outer<? extends Number>.ListHolderInner wildcardListHolderInner();
 
-    abstract Holder<List<? extends Number>> holderOfWildcardList();
+    abstract HolderInterface<List<? extends Number>> holderOfWildcardList();
 
     abstract Collection<? extends CharSequence> collectionOfExtendsCharSequence();
 
@@ -763,9 +763,9 @@ public class ClassOrInterfaceTypeTest {
 
     abstract Outer<Long>.GenericInner<?> longOuterWildcardGenericInner();
 
-    abstract Holder<? extends Number[]> holderOfWildcardArray();
+    abstract HolderInterface<? extends Number[]> holderOfWildcardArray();
 
-    abstract Holder<? extends List<? extends Number>> wildcardHolderOfWildcardList();
+    abstract HolderInterface<? extends List<? extends Number>> wildcardHolderOfWildcardList();
   }
 
   /**
@@ -2075,8 +2075,10 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(integerType, substitution.get(genericInner.getTypeParameters().get(0)));
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(genericInner.getTypeParameters().get(1)));
 
-    // The supertype of the generic form Outer<T>.GenericSub<S> that matches Holder is Holder<T>.
-    GenericClassType holder = (GenericClassType) ClassOrInterfaceType.forClass(Holder.class);
+    // The supertype of the generic form Outer<T>.GenericSub<S> that matches HolderInterface is
+    // HolderInterface<T>.
+    GenericClassType holder =
+        (GenericClassType) ClassOrInterfaceType.forClass(HolderInterface.class);
     ClassOrInterfaceType genericSub = ClassOrInterfaceType.forClass(Outer.GenericSub.class);
     InstantiatedType holderSupertype = genericSub.getMatchingSupertype(holder);
     assertNotNull(holderSupertype);
@@ -2340,7 +2342,7 @@ public class ClassOrInterfaceTypeTest {
     ReferenceType longType = JavaTypes.LONG_TYPE.toBoxedPrimitive();
     ClassOrInterfaceType integerStringInner = genericInnerType(integerType, JavaTypes.STRING_TYPE);
     InstantiatedType holderOfInteger =
-        GenericClassType.forClass(Holder.class).instantiate(integerType);
+        GenericClassType.forClass(HolderInterface.class).instantiate(integerType);
 
     // Outer<Integer>.GenericSub<String>, an InstantiatedType
     ClassOrInterfaceType genericSub =
@@ -2389,7 +2391,8 @@ public class ClassOrInterfaceTypeTest {
         Collections.singletonList(fieldType("comparableOfWildcardNumberArray")), interfaces);
     assertTrue(inner.isSubtypeOfOrEqualTo(interfaces.get(0)));
 
-    // Substituting the wildcard for T in Holder<T[]> would yield an array of a wildcard, which is
+    // Substituting the wildcard for T in HolderInterface<T[]> would yield an array of a wildcard,
+    // which is
     // not a type.
     ClassOrInterfaceType arrayHolderInner = wildcardHolderReturnType("wildcardArrayHolderInner");
     ClassOrInterfaceType holderOfWildcardArray = wildcardHolderReturnType("holderOfWildcardArray");
@@ -2398,7 +2401,8 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(arrayHolderInner.isSubtypeOfOrEqualTo(holderOfWildcardArray));
     assertTrue(arrayHolderInner.getSupertypesInclusive().contains(arrayHolderInner));
 
-    // Substituting the wildcard for T in Holder<List<T>> would yield Holder<List<? extends
+    // Substituting the wildcard for T in HolderInterface<List<T>> would yield
+    // HolderInterface<List<? extends
     // Number>>, which is not a supertype.
     ClassOrInterfaceType listHolderInner = wildcardHolderReturnType("wildcardListHolderInner");
     ClassOrInterfaceType wildcardHolderOfWildcardList =
