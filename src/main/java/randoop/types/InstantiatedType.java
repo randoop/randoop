@@ -40,6 +40,9 @@ public class InstantiatedType extends ParameterizedType {
 
     this.genericType = genericType;
     this.argumentList = argumentList;
+    // The caller replaces this generic-form enclosing type, such as Outer<T>, if the type has a
+    // different one, such as Outer<String>.
+    this.enclosingType = genericType.enclosingType;
   }
 
   /**
@@ -79,7 +82,7 @@ public class InstantiatedType extends ParameterizedType {
     }
     InstantiatedType result = new InstantiatedType(genericType, argumentList);
     if (isMemberClass()) {
-      result.enclosingType = enclosing;
+      result.setEnclosingType(enclosing);
     }
     return result;
   }
@@ -129,6 +132,8 @@ public class InstantiatedType extends ParameterizedType {
 
     // Pair the type arguments with the type parameters that this class declares, not including
     // those of an enclosing class, which the converted enclosing type instantiates.  The type
+    // parameters of genericType also include those of the enclosing classes if genericType has an
+    // enclosing type, as the cached object from ClassOrInterfaceType.forClass does.  The type
     // parameters of the enclosing classes, which can occur in the bounds of those of this class,
     // are mapped to the type arguments of the enclosing type with capture conversion applied.
     List<TypeVariable> typeParameters = genericType.directTypeParameters();
@@ -152,8 +157,11 @@ public class InstantiatedType extends ParameterizedType {
         CollectionsPlume.mapList(TypeArgument::forType, convertedTypeList);
 
     InstantiatedType result = new InstantiatedType(genericType, convertedArgumentList);
+    // Use the enclosing type that was converted above, rather than converting it again, which
+    // would create different capture variables than those in the bounds of the converted
+    // arguments.
     if (convertedEnclosingType != null) {
-      result.enclosingType = convertedEnclosingType;
+      result.setEnclosingType(convertedEnclosingType);
     }
     return result;
   }
@@ -268,10 +276,12 @@ public class InstantiatedType extends ParameterizedType {
    * Returns the substitution that maps each type parameter of the generic class to the
    * corresponding type argument of this type. If the generic class is a member class, the
    * substitution also maps each type parameter of each enclosing class to the corresponding type
-   * argument of the enclosing type. For example, for {@code Outer<String>.Inner<Integer>}, where
-   * {@code Inner<U>} is a member class of {@code Outer<T>}, the result maps {@code T} to {@code
-   * String} and {@code U} to {@code Integer}. Returns null if any of those type arguments is a
-   * wildcard.
+   * argument of the enclosing type, as for {@link #getTypeArgumentSubstitution()}. For example, for
+   * {@code Outer<String>.Inner<Integer>}, where {@code Inner<U>} is a member class of {@code
+   * Outer<T>}, the result maps {@code T} to {@code String} and {@code U} to {@code Integer}. For an
+   * enclosing type that is the generic form of its class, as {@code Outer<T>} is for {@code
+   * Outer<T>.Inner<Integer>}, the result maps each type parameter of that class to itself. Returns
+   * null if any of those type arguments is a wildcard.
    *
    * @return the substitution from the type parameters of the generic class and of its enclosing
    *     classes to the type arguments of this type and of its enclosing types, or null if any of
@@ -281,7 +291,18 @@ public class InstantiatedType extends ParameterizedType {
     if (hasWildcardArgument()) {
       return null;
     }
-    return getTypeArgumentSubstitution();
+    Substitution substitution = getTypeArgumentSubstitution();
+    // getTypeArgumentSubstitution has no entries for an enclosing type that is a GenericClassType,
+    // which setEnclosingType uses to represent the generic form of its class.
+    ClassOrInterfaceType enclosing = isMemberClass() ? enclosingType : null;
+    while (enclosing != null) {
+      if (enclosing instanceof GenericClassType) {
+        List<TypeVariable> parameters = ((GenericClassType) enclosing).directTypeParameters();
+        substitution = substitution.extend(parameters, new ArrayList<ReferenceType>(parameters));
+      }
+      enclosing = enclosing.isMemberClass() ? enclosing.enclosingType : null;
+    }
+    return substitution;
   }
 
   @Override
@@ -354,9 +375,11 @@ public class InstantiatedType extends ParameterizedType {
    * of the class, so this method does not create the type parameters or compute their bounds. So,
    * {@link #equals(Object)} and {@link #hashCode()}, which call this method on an enclosing type,
    * can run while those bounds are being computed, as for {@code Outer<String>.Inner<Integer>} in
-   * {@code class Outer<T extends Comparable<Outer<String>.Inner<Integer>>>}. Like {@link
-   * ExplicitTypeVariable#equals(Object)}, this method treats a copy of a type parameter whose
-   * bounds differ as the type parameter.
+   * {@code class Outer<T extends Comparable<Outer<String>.Inner<Integer>>>}. So can {@link
+   * ClassOrInterfaceType#setEnclosingType}, which also calls this method on an enclosing type, as
+   * for {@code Outer<?>.Inner} in {@code class Outer<T extends Comparable<Outer<?>.Inner>>}. Like
+   * {@link ExplicitTypeVariable#equals(Object)}, this method treats a copy of a type parameter
+   * whose bounds differ as the type parameter.
    */
   @Override
   public boolean isGenericForm() {
@@ -688,7 +711,8 @@ public class InstantiatedType extends ParameterizedType {
     // is parameterized through its enclosing type but is not an InstantiatedType, so the clauses
     // above do not apply to it.  The class and interface subtype check handles such a type.  Its
     // superclass test compares enclosing types, so it reports that a generic subclass of
-    // `Outer<Integer>.Inner` is a subtype of `Outer<? extends Number>.Inner`.
+    // `Outer<Integer>.Inner` is a subtype of `Outer<? extends Number>.Inner`.  A member interface
+    // is static, so it has no parameterized enclosing type to compare.
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }

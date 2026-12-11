@@ -87,7 +87,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     }
     NonParameterizedType result = new NonParameterizedType(this.runtimeType);
     if (isMemberClass()) {
-      result.enclosingType = enclosing;
+      result.setEnclosingType(enclosing);
     }
     return result;
   }
@@ -110,10 +110,16 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     }
     // Convert into a new object, so that this type, such as Outer<?>.Inner, retains its wildcard.
     NonParameterizedType result = new NonParameterizedType(this.runtimeType);
-    result.enclosingType = convertedEnclosingType;
+    result.setEnclosingType(convertedEnclosingType);
     return result;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>The interfaces of a raw type, or of a member class of a raw type, such as {@code
+   * Outer.ListOfT} for raw {@code Outer}, are erased (JLS section 4.8).
+   */
   @Override
   public List<ClassOrInterfaceType> getInterfaces() {
     if (this.isRawtype()) {
@@ -130,7 +136,27 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * @return the list of direct interfaces for this class or interface type
    */
   private List<ClassOrInterfaceType> getGenericInterfaces() {
-    return CollectionsPlume.mapList(this::forSupertype, runtimeType.getGenericInterfaces());
+    // Compute the substitution once, rather than once per interface.
+    Substitution substitution = getEnclosingTypeSubstitution();
+    return CollectionsPlume.mapList(
+        (java.lang.reflect.Type supertype) -> forSupertype(supertype, substitution),
+        runtimeType.getGenericInterfaces());
+  }
+
+  /**
+   * Returns the type for a supertype that a class declares, given by reflection. A supertype that
+   * reflection gives as a {@link Class} is a raw type, or is a member class of a raw type, as
+   * {@code Outer.Inner} is in {@code class Child extends Outer.Inner}, where {@code Outer} is
+   * generic. The enclosing type of the result is then the raw type {@code Outer}, rather than the
+   * generic form {@code Outer<T>} that {@link ClassOrInterfaceType#forType(java.lang.reflect.Type)}
+   * gives it, so that the supertypes of the result are erased.
+   *
+   * @param type a declared supertype of a class, as reflection gives it
+   * @return the type for {@code type}
+   */
+  private static ClassOrInterfaceType forDeclaredSupertype(java.lang.reflect.Type type) {
+    ClassOrInterfaceType result = forType(type);
+    return type instanceof Class<?> ? result.getRawtype() : result;
   }
 
   /**
@@ -141,21 +167,21 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * ArrayList<T[]>}, the superclass of {@code Outer<?>.Inner} is {@code ArrayList<? extends
    * Object[]>}. If the substitution for the enclosing types maps each type variable to itself, as
    * for the generic form {@code Outer<T>.Inner}, the result is the type that {@link
-   * ClassOrInterfaceType#forType} returns: substituting would change only the representation of the
-   * generic-form enclosing type, making the result unequal to the canonical type. The test is not
-   * {@link #isGenericForm()}, which is also true if the enclosing type has a copy of {@code T} with
-   * other bounds; the substitution must put that copy in the result.
+   * #forDeclaredSupertype} returns, without substitution. The test is not {@link #isGenericForm()},
+   * which is also true if the enclosing type has a copy of {@code T} with other bounds; the
+   * substitution must put that copy in the result.
    *
    * @param supertype a direct supertype of this type's class, from {@code getGenericSuperclass()}
    *     or {@code getGenericInterfaces()}
+   * @param substitution the result of {@link #getEnclosingTypeSubstitution()}
    * @return the Randoop type for {@code supertype}
    */
-  private ClassOrInterfaceType forSupertype(java.lang.reflect.Type supertype) {
-    ClassOrInterfaceType result = forType(supertype);
+  private ClassOrInterfaceType forSupertype(
+      java.lang.reflect.Type supertype, Substitution substitution) {
+    ClassOrInterfaceType result = forDeclaredSupertype(supertype);
     if (!isMemberClass() || enclosingType == null) {
       return result;
     }
-    Substitution substitution = getEnclosingTypeSubstitution();
     if (substitution.mapsEveryVariableToItself()) {
       return result;
     }
@@ -169,10 +195,11 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     if (this.isMemberClass() && runtimeType.isMemberClass()) {
       // Special case: non-parameterized member classes can still carry type variables from
       // their enclosing type. Rawifying only the member class is not enough.
-      NonParameterizedType rawEnclosingType = enclosingType.getRawtype();
-      if (!enclosingType.equals(rawEnclosingType)) {
+      ClassOrInterfaceType enclosing = enclosingType;
+      NonParameterizedType rawEnclosingType = enclosing.getRawtype();
+      if (!enclosing.equals(rawEnclosingType)) {
         NonParameterizedType rawType = new NonParameterizedType(runtimeType);
-        rawType.enclosingType = rawEnclosingType;
+        rawType.setEnclosingType(rawEnclosingType);
         return rawType;
       }
     }
@@ -197,6 +224,14 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     return runtimeType;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>The superclass of a raw type, or of a member class of a raw type, such as {@code
+   * Outer.ListOfT} for raw {@code Outer}, is erased (JLS section 4.8). The erasure of a member
+   * class of a generic class, such as {@code Outer.Inner}, has the raw type {@code Outer} as its
+   * enclosing type.
+   */
   @Override
   public @Nullable ClassOrInterfaceType getSuperclass() {
     if (this.isRawtype()) {
@@ -209,7 +244,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       return superclass == null ? null : forClass(superclass).getRawtype();
     } else {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
-      return supertype == null ? null : forSupertype(supertype);
+      return supertype == null ? null : forSupertype(supertype, getEnclosingTypeSubstitution());
     }
   }
 
@@ -312,17 +347,35 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * {@code List<T>} for a type variable {@code T}; it is assignable to such a parameterized type
    * only by unchecked conversion.
    *
+   * <p>A supertype of this type that is a parameterized type, such as {@code Supplier<String>} for
+   * a class that implements {@code Supplier<String>}, is compared to {@code otherType} by
+   * containment of type arguments, so the class is a subtype of {@code Supplier<?>}.
+   *
    * <p>A member class with no type parameters of its own is a subtype of a member class of the same
    * class whose enclosing type is a supertype of this type's enclosing type; that is, the enclosing
    * types are related by containment of their type arguments. For example, {@code
    * Outer<String>.Inner} is a subtype of {@code Outer<? extends CharSequence>.Inner}, but not of
    * {@code Outer<Long>.Inner}; and {@code Outer<Integer>.Inner} is a subtype of {@code Outer<?
-   * extends Number>.Inner}, but not of {@code Outer<String>.Inner}.
+   * extends Number>.Inner}, but not of {@code Outer<String>.Inner}. Likewise, a supertype of this
+   * type that is a member class of another class is compared by the subtyping of enclosing types.
    */
   @Override
   public boolean isSubtypeOfOrEqualTo(Type otherType) {
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
+    }
+    // A member class of a raw type, such as `Outer.Inner` for raw `Outer`, is raw (JLS section
+    // 4.8), though isRawtype() is false for it if it declares no type parameters.  Its supertypes
+    // are erased, so they are not compared by containment of type arguments.
+    boolean isRawOrMemberOfRaw = isRawOrMemberOfRaw();
+    if (!isRawOrMemberOfRaw && otherType instanceof InstantiatedType) {
+      // The superclass and interface search in super.isSubtypeOfOrEqualTo compares parameterized
+      // supertypes by equality.
+      InstantiatedType superType =
+          getMatchingSupertype(((InstantiatedType) otherType).getGenericClassType());
+      if (superType != null && superType.isSubtypeOfOrEqualTo(otherType)) {
+        return true;
+      }
     }
     if (!(otherType instanceof ClassOrInterfaceType)) {
       return false;
