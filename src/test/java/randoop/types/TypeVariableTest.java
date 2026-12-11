@@ -671,6 +671,49 @@ public class TypeVariableTest {
     assertTrue(bound.isLowerBound(JavaTypes.OBJECT_TYPE, substitution));
   }
 
+  /**
+   * A class with a type parameter bounded by a type parameter that is bounded by another.
+   *
+   * @param <A> a type parameter
+   * @param <K> a type parameter bounded by {@code A}
+   * @param <V> a type parameter bounded by {@code K}
+   */
+  static class ChainedVariableBound<A, K extends A, V extends K> {}
+
+  /**
+   * Declares a method whose parameter type has a wildcard with a lower bound.
+   *
+   * @param list a list
+   */
+  static void superIntegers(List<? super Integer> list) {}
+
+  /**
+   * A capture variable that the substitution puts in place of a type parameter is fixed, and the
+   * comparison with it uses its own bounds, even when the substitution changes the bound of that
+   * type parameter: for {@code <A, K extends A, V extends K>} with {@code A := Number} and {@code K
+   * := CAP}, where {@code CAP} is the capture of {@code ? super Integer}, {@code Integer} is within
+   * the bound of {@code V}.
+   */
+  @Test
+  public void testReplacementCaptureVariableKeepsItsBounds() throws NoSuchMethodException {
+    java.lang.reflect.Type superInteger =
+        ((java.lang.reflect.ParameterizedType)
+                TypeVariableTest.class.getDeclaredMethod("superIntegers", List.class)
+                    .getGenericParameterTypes()[0])
+            .getActualTypeArguments()[0];
+    CaptureTypeVariable capture = new CaptureTypeVariable(WildcardArgument.forType(superInteger));
+    TypeVariable a = typeParameter(ChainedVariableBound.class, 0);
+    TypeVariable k = typeParameter(ChainedVariableBound.class, 1);
+    TypeVariable v = typeParameter(ChainedVariableBound.class, 2);
+    Substitution substitution =
+        new Substitution(Arrays.asList(a, k), ClassOrInterfaceType.forClass(Number.class), capture);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    assertTrue(v.canBeInstantiatedBy(integerType, substitution));
+    assertTrue(new EagerReferenceBound(k).isUpperBound(integerType, substitution));
+    assertTrue(new LazyReferenceBound(k).isUpperBound(integerType, substitution));
+    assertFalse(v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, substitution));
+  }
+
   /** Mapping a capture variable to itself keeps a copy of it and the copy's bounds. */
   @Test
   public void testIdentitySubstitutionKeepsCaptureVariableCopy() {

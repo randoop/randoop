@@ -245,8 +245,17 @@ class EagerReferenceBound extends ReferenceBound {
         return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, completeSubstitution);
       }
       // A type variable that the substitution put in the bound stands for itself.  A type variable
-      // argument satisfies this bound if its own upper bound does.
-      return isUpperBound(new EagerReferenceBound(argReferenceType), subst);
+      // argument satisfies this bound if its own upper bound does.  If the substitution replaces
+      // this bound by a different type variable, the comparison uses the type variable that the
+      // substitution supplies, with its own bounds; see Substitution.getReplacement.  Otherwise,
+      // this is isUpperBound(new EagerReferenceBound(argReferenceType), subst).
+      Substitution completeSubstitution = subst.extendWithIdentity(getTypeParameters());
+      ReferenceType boundType = getBoundType().substitute(completeSubstitution);
+      if (boundType.isVariable()) {
+        boundType = subst.getReplacement(getBoundType(), (TypeVariable) boundType);
+      }
+      return new EagerReferenceBound(argReferenceType)
+          .hasUpperBound(boundType, completeSubstitution);
     }
     if (thisBoundType instanceof InstantiatedType) {
       if (!(argType instanceof ClassOrInterfaceType)) {

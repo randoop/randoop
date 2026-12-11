@@ -131,7 +131,10 @@ class LazyReferenceBound extends EagerReferenceBound {
         // The substitution replaces a type variable by this one, as when it maps K to a type
         // parameter T of another declaration.  No type is chosen for T:  T must be a subtype of
         // argType as it is.  This is as in TypeVariable.variableBoundAllows.
-        return Subtyping.isSubtypeOrEqual(unknown, (ReferenceType) argType, substitution);
+        return Subtyping.isSubtypeOrEqual(
+            substitution.getReplacement(getBoundType(), unknown),
+            (ReferenceType) argType,
+            substitution);
       }
       // The unknown type variable can be argType itself, or its upper bound.  canBeSubtypeOf
       // checks its bounds with the mappings of the substitution, because they can mention type
@@ -168,7 +171,10 @@ class LazyReferenceBound extends EagerReferenceBound {
         // The substitution replaces a type variable by this one, as when it maps K to a type
         // parameter T of another declaration.  No type is chosen for T:  argType must be a subtype
         // of T as it is.  This is as in TypeVariable.variableBoundAllows.
-        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, unknown, substitution);
+        return Subtyping.isSubtypeOrEqual(
+            (ReferenceType) argType,
+            substitution.getReplacement(getBoundType(), unknown),
+            substitution);
       }
       // The unknown type variable can be argType itself, one of its supertypes, or its lower
       // bound.  canBeSupertypeOf checks its bounds with the mappings of the substitution, because

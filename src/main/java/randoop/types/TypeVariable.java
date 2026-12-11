@@ -487,6 +487,15 @@ public abstract class TypeVariable extends ParameterType {
     if (substituted instanceof ReferenceBound
         && ((ReferenceBound) substituted).getBoundType().isVariable()) {
       variable = (TypeVariable) ((ReferenceBound) substituted).getBoundType();
+      // If the substitution replaces the bound by a different type variable, the comparisons below
+      // use the type variable that the substitution supplies, with its own bounds; see
+      // Substitution.getReplacement.
+      variable =
+          substitution.getReplacement(
+              bound instanceof ReferenceBound
+                  ? ((ReferenceBound) bound).getBoundType()
+                  : bound.getTypeParameters().get(0),
+              variable);
     } else if (substituted instanceof LazyParameterBound) {
       // The substitution does not instantiate the type variable.
       variable = substituted.getTypeParameters().get(0);
