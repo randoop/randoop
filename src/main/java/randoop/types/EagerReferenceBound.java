@@ -233,6 +233,13 @@ class EagerReferenceBound extends ReferenceBound {
     // such as Outer<String>.Inner, is parameterized but is not an InstantiatedType.  The subtype
     // check below handles it.
     if (thisBoundType instanceof InstantiatedType) {
+      if (argType.isVariable()) {
+        // A type variable is within this bound if its upper bound is a subtype of this bound, as
+        // for T extends Comparable<T> and the bound Comparable<X>, where the substitution maps X to
+        // T.  Then T can instantiate X.  A type variable whose upper bound is not such a subtype,
+        // such as an unbounded one, is not within this bound.
+        return argType.isSubtypeOfOrEqualTo(thisBoundType);
+      }
       if (!(argType instanceof ClassOrInterfaceType)) {
         return false;
       }
