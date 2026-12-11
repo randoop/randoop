@@ -641,7 +641,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         || !goalType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
       return null;
     }
-    for (ClassOrInterfaceType supertype : getSupertypesInclusive()) {
+    // GenericClassType.getSuperclass() and GenericClassType.getInterfaces() are erased, so they
+    // would lose the type arguments of a declared supertype such as Outer<String>.Inner.  The
+    // equivalent InstantiatedType has the supertypes that the class declares.
+    ClassOrInterfaceType receiver =
+        this instanceof GenericClassType ? ((GenericClassType) this).toInstantiatedType() : this;
+    for (ClassOrInterfaceType supertype : receiver.getSupertypesInclusive()) {
       // Subtyping.isIdentical compares the enclosing types, which InstantiatedType.equals does not.
       if (Subtyping.isIdentical(supertype, goalType)) {
         return Substitution.EMPTY;

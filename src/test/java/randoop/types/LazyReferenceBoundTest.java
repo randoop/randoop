@@ -36,6 +36,14 @@ public class LazyReferenceBoundTest {
    */
   static class KeyAndSelfBound<K, V extends Map<K, V>> {}
 
+  /**
+   * A class with two type parameters, the first of which has a bound that contains itself.
+   *
+   * @param <V> the first type parameter
+   * @param <W> the second type parameter
+   */
+  static class SelfBoundAndOther<V extends Comparable<V>, W> {}
+
   /** A map whose values have the type of the map, so it satisfies the bound of the class above. */
   @SuppressWarnings("serial")
   static class SelfValuedMap extends HashMap<String, SelfValuedMap> {}
@@ -146,5 +154,25 @@ public class LazyReferenceBoundTest {
     assertTrue(lowerBound.isLowerBound(JavaTypes.STRING_TYPE, substitution));
     assertTrue(
         new EagerReferenceBound(JavaTypes.STRING_TYPE).hasLowerBound(lowerBound, substitution));
+  }
+
+  /**
+   * A lower bound that is an unknown type variable is a lower bound of Object even if no member of
+   * its upper bound shows that it can be a subtype of Object, as {@code Comparable<V>} does not for
+   * {@code V extends Comparable<V>}, because it mentions V.
+   */
+  @Test
+  public void testSelfBoundedUnknownIsLowerBoundOfObject() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(SelfBoundAndOther.class).getTypeParameters();
+    TypeVariable selfBounded = parameters.get(0);
+    Substitution substitution =
+        new Substitution(parameters.get(1), ReferenceType.forClass(Integer.class))
+            .extendWithIdentity(Collections.singletonList(selfBounded));
+    assertTrue(substitution.isUnknown(selfBounded));
+    LazyReferenceBound lowerBound = new LazyReferenceBound(selfBounded);
+    EagerReferenceBound objectBound = new EagerReferenceBound(JavaTypes.OBJECT_TYPE);
+    assertTrue(objectBound.hasLowerBound(lowerBound, substitution));
+    assertTrue(objectBound.hasLowerBound(lowerBound, Substitution.EMPTY));
   }
 }

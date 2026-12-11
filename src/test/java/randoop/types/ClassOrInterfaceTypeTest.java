@@ -2846,6 +2846,21 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * The empty substitution unifies the superclass {@code Outer<String>.Inner} of the generic class
+   * {@code GenericStringOuterInnerSubclass} with that superclass, but no substitution unifies it
+   * with {@code Outer<Long>.Inner}.
+   */
+  @Test
+  public void genericInheritedNonGenericMemberInstantiatingSubstitutionTest() {
+    ClassOrInterfaceType child =
+        ClassOrInterfaceType.forClass(GenericStringOuterInnerSubclass.class);
+    assertTrue(child instanceof GenericClassType);
+    assertEquals(
+        Substitution.EMPTY, child.getInstantiatingSubstitution(fieldType("innerOfString")));
+    assertNull(child.getInstantiatingSubstitution(fieldType("innerOfLong")));
+  }
+
+  /**
    * The supertypes of {@code Outer<?>.NonGenericSupertypeInner} and of {@code Outer<? extends
    * Number>.ArraySupertypeInner} are the same each time they are computed, so each type is a
    * subtype of a superclass or interface computed earlier.
