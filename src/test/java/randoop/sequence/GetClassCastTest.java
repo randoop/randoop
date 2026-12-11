@@ -154,8 +154,7 @@ public class GetClassCastTest {
     TypedClassOperation outerConstructorOp =
         TypedOperation.forConstructor(NumberOuter2.class.getConstructor());
     TypedClassOperation middleConstructorOp =
-        TypedOperation.forConstructor(
-            NumberOuter2.Middle.class.getConstructor(NumberOuter2.class));
+        TypedOperation.forConstructor(NumberOuter2.Middle.class.getConstructor(NumberOuter2.class));
     TypedClassOperation innerConstructorOp =
         TypedOperation.forConstructor(
             NumberOuter2.Middle.Inner.class.getConstructor(NumberOuter2.Middle.class));
@@ -172,9 +171,9 @@ public class GetClassCastTest {
   }
 
   /**
-   * Extends the given sequence by a call to {@code getClass()} on its last value, executes it, casts
-   * the result to its run-time type, and returns the type argument of the {@code Class} type of the
-   * cast.
+   * Extends the given sequence by a call to {@code getClass()} on its last value, executes it,
+   * casts the result to its run-time type, and returns the type argument of the {@code Class} type
+   * of the cast.
    *
    * @param sequence a sequence whose last value is a reference
    * @return the type argument of the type of the cast of the result of {@code getClass()}

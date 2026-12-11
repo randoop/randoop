@@ -940,7 +940,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // supertype of this type, as Outer<? extends Number> contains Outer<Integer>.  The supertype
     // search below compares enclosing types by equality instead.  A member class of a raw type,
     // whose owner chain reaches a raw type before any parameterized type, is raw (JLS section 4.8),
-    // so the supertype search handles it.  Subtyping.isSubtypeOrEqual would fall back to this method
+    // so the supertype search handles it.  Subtyping.isSubtypeOrEqual would fall back to this
+    // method
     // for it, and its recursion guard would then report a subtype.
     if (otherType instanceof NonParameterizedType
         && otherType.isParameterized()
