@@ -156,18 +156,26 @@ public class TypeVariableTest {
             ((TypeVariable) u.substitute(new Substitution(t, v)))
                 .substitute(new Substitution(v, JavaTypes.STRING_TYPE));
     TypeVariable direct = (TypeVariable) u.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
-    assertEquals(direct.getUpperTypeBound(), throughV.getUpperTypeBound());
+    ReferenceType expected =
+        GenericClassType.forClass(Collection.class)
+            .instantiate(
+                new WildcardType(
+                    ParameterBound.forType(ArrayType.ofComponentType(JavaTypes.STRING_TYPE)),
+                    true));
+    assertEquals(expected, ((ReferenceBound) direct.getUpperTypeBound()).getBoundType());
+    assertEquals(expected, ((ReferenceBound) throughV.getUpperTypeBound()).getBoundType());
   }
 
   /**
-   * Returns the type parameter at the given index of the given generic class.
+   * Returns the type parameter at {@code index} among those that {@code c} declares, not counting
+   * those of its enclosing classes.
    *
    * @param c a generic class
    * @param index the index of the type parameter
-   * @return the type parameter of {@code c} at {@code index}
+   * @return the type parameter that {@code c} declares at {@code index}
    */
   private static TypeVariable typeParameter(Class<?> c, int index) {
-    return GenericClassType.forClass(c).getTypeParameters().get(index);
+    return GenericClassType.forClass(c).directTypeParameters().get(index);
   }
 
   /**
@@ -1965,6 +1973,11 @@ public class TypeVariableTest {
     assertTrue(copy.getUpperTypeBound() instanceof ReferenceBound);
     assertTrue(copy.isInstantiationOf(t));
     assertTrue(t.isInstantiationOf(copy));
+    // A variable of another declaration is compared by its bound, not by its declaration.
+    TypeVariable other = typeParameter(OtherSelfComparableBound.class);
+    TypeVariable otherCopy = copyWithResolvedBound(other);
+    assertTrue(otherCopy.isInstantiationOf(t));
+    assertTrue(t.isInstantiationOf(otherCopy));
     assertFalse(typeParameter(ComparableStringBound.class).isInstantiationOf(copy));
   }
 
@@ -4015,8 +4028,13 @@ public class TypeVariableTest {
     assertTrue(selfComparable instanceof LazyParameterBound);
     WildcardArgument extendsSelfComparable =
         new WildcardArgument(new WildcardType(selfComparable, true));
+    // The other wildcard has an eager bound for the same type, so that the comparison cannot
+    // succeed merely because the bounds are equal, and must resolve the lazy bound.
+    ReferenceBound converted = ((LazyParameterBound) selfComparable).toReferenceBound();
+    assertNotNull(converted);
     WildcardArgument otherExtendsSelfComparable =
-        new WildcardArgument(new WildcardType(selfComparable, true));
+        new WildcardArgument(
+            new WildcardType(new EagerReferenceBound(converted.getBoundType()), true));
     assertTrue(extendsSelfComparable.contains(otherExtendsSelfComparable));
   }
 
@@ -4870,5 +4888,60 @@ public class TypeVariableTest {
           subType.getClass().getSimpleName(),
           Subtyping.contains(superSub, stringInner, substitution));
     }
+  }
+
+  /**
+   * A generic interface whose type parameter has a recursive bound.
+   *
+   * @param <T> a type that is comparable to itself
+   */
+  interface SelfBoundedHolder<T extends Comparable<T>> {}
+
+  /**
+   * The capture variable {@code A} of {@code SelfBoundedHolder<? extends ComparableSub>} has the
+   * upper bound {@code Comparable<A> & ComparableSub}. The member {@code Comparable<A>} mentions
+   * {@code A}, but the member {@code ComparableSub} establishes that {@code A} is a subtype of
+   * {@code ComparableBase}.
+   */
+  @Test
+  public void testCaptureVariableIsSubtypeThroughIntersectionMember() {
+    GenericClassType holder =
+        (GenericClassType) ClassOrInterfaceType.forClass(SelfBoundedHolder.class);
+    ClassOrInterfaceType sub = ClassOrInterfaceType.forClass(ComparableSub.class);
+    InstantiatedType wildcardHolder =
+        new InstantiatedType(
+            holder,
+            Collections.singletonList(
+                new WildcardArgument(new WildcardType(new EagerReferenceBound(sub), true))));
+    TypeVariable capture =
+        (TypeVariable)
+            ((ReferenceArgument) wildcardHolder.applyCaptureConversion().getTypeArguments().get(0))
+                .getReferenceType();
+    assertTrue(
+        capture.canBeSubtypeOf(
+            ClassOrInterfaceType.forClass(ComparableBase.class), Substitution.EMPTY));
+    assertTrue(capture.canBeSubtypeOf(sub, Substitution.EMPTY));
+    assertFalse(capture.canBeSubtypeOf(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+  }
+
+  /**
+   * A type variable whose upper bound is a subtype of a parameterized bound is within that bound,
+   * as {@code T extends Comparable<T>} is within {@code Comparable<T>}. An unbounded type variable
+   * is not.
+   */
+  @Test
+  public void testTypeVariableWithinParameterizedBound() {
+    TypeVariable selfBounded = typeParameter(SelfBoundedHolder.class, 0);
+    GenericClassType comparable =
+        (GenericClassType) ClassOrInterfaceType.forClass(Comparable.class);
+    InstantiatedType comparableOfSelfBounded = comparable.instantiate(selfBounded);
+    assertTrue(
+        new EagerReferenceBound(comparableOfSelfBounded)
+            .isUpperBound(selfBounded, Substitution.EMPTY));
+
+    TypeVariable unbounded = typeParameter(List.class, 0);
+    assertFalse(
+        new EagerReferenceBound(comparable.instantiate(unbounded))
+            .isUpperBound(unbounded, Substitution.EMPTY));
   }
 }

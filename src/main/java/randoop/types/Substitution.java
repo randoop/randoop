@@ -393,7 +393,8 @@ public class Substitution {
       // True if every capture variable in a replacement has complete bounds.
       boolean allConverted = true;
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
-        if (!entry.getKey().equals(entry.getValue())) {
+        // Not `equals`:  a copy of the key with other bounds is equal to it, but replaces it.
+        if (!mapsToItself(entry.getKey())) {
           // The call comes first, so that it runs for every replacement:  `result` needs all their
           // variables, even if it is not cached.
           allConverted = addVariables(entry.getValue(), result) && allConverted;
@@ -573,7 +574,8 @@ public class Substitution {
       result = new HashSet<>();
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         GenericDeclaration declaration = getDeclaration(entry.getKey());
-        if (declaration != null && !entry.getKey().equals(entry.getValue())) {
+        // Not `equals`:  a copy of the key with other bounds is equal to it, but replaces it.
+        if (declaration != null && !mapsToItself(entry.getKey())) {
           result.add(declaration);
         }
       }
@@ -606,7 +608,8 @@ public class Substitution {
     result.put(variable, type);
     // Update the caches instead of recomputing them, if this substitution did not replace the
     // type variable by a different type.
-    if ((oldType == null || oldType.equals(variable)) && !type.equals(variable)) {
+    if ((oldType == null || mapsToItself(variable))
+        && !randoop.types.Type.sameType(variable, type)) {
       Set<TypeVariable> oldReplacementVariables = replacementVariables;
       if (oldReplacementVariables != null) {
         // The cached set has only type variables with complete bounds.  addVariables checks those
