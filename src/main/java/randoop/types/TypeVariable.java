@@ -246,8 +246,7 @@ public abstract class TypeVariable extends ParameterType {
   ParameterBound getResolvedUpperTypeBound() {
     ParameterBound result = resolvedUpperBound;
     if (result == null) {
-      ParameterBound upperBound = getUpperTypeBound();
-      result = upperBound.substitute(getIdentitySubstitution(upperBound));
+      result = resolveBound(getUpperTypeBound());
       resolvedUpperBound = result;
     }
     return result;
@@ -263,11 +262,39 @@ public abstract class TypeVariable extends ParameterType {
   ParameterBound getResolvedLowerTypeBound() {
     ParameterBound result = resolvedLowerBound;
     if (result == null) {
-      ParameterBound lowerBound = getLowerTypeBound();
-      result = lowerBound.substitute(getIdentitySubstitution(lowerBound));
+      result = resolveBound(getLowerTypeBound());
       resolvedLowerBound = result;
     }
     return result;
+  }
+
+  /**
+   * Returns the given bound of this variable, with each type variable in its lazy parts substituted
+   * for itself.
+   *
+   * <p>Each member of an intersection bound is resolved with its own identity substitution. The
+   * members can contain copies of one type variable with different bounds, such as {@code
+   * List<Xcopy>} and a lazy {@code Comparable<X>}. A substitution shared by the members would map
+   * {@code X} to whichever copy came first, and would give the other member a type variable with
+   * bounds that it does not have.
+   *
+   * @param bound the lower or upper bound of this variable
+   * @return {@code bound}, with its lazy parts resolved
+   */
+  @SuppressWarnings("ReferenceEquality") // an equal copy of a type variable can have other bounds
+  private ParameterBound resolveBound(ParameterBound bound) {
+    if (bound instanceof IntersectionTypeBound) {
+      List<ParameterBound> members = ((IntersectionTypeBound) bound).getBounds();
+      List<ParameterBound> resolvedMembers = new ArrayList<>(members.size());
+      boolean changed = false;
+      for (ParameterBound member : members) {
+        ParameterBound resolvedMember = resolveBound(member);
+        resolvedMembers.add(resolvedMember);
+        changed |= resolvedMember != member;
+      }
+      return changed ? new IntersectionTypeBound(resolvedMembers) : bound;
+    }
+    return bound.substitute(getIdentitySubstitution(bound));
   }
 
   /**
@@ -814,7 +841,7 @@ public abstract class TypeVariable extends ParameterType {
    * @param allowedVariables the type variables that the widened type may mention
    * @param result the set to which to add the widened type; side-effected
    */
-  private static void addWildcardWidening(
+  /*package-private*/ static void addWildcardWidening(
       ReferenceType type, List<TypeVariable> allowedVariables, Set<ReferenceType> result) {
     if (!(type instanceof InstantiatedType)) {
       return;

@@ -1320,6 +1320,20 @@ public class ParameterBoundTest {
     ParameterBound bound = parameters.get(2).getUpperTypeBound();
     assertTrue(bound instanceof LazyParameterBound);
     ParameterBound substituted = bound.substitute(new Substitution(k, JavaTypes.STRING_TYPE));
+    assertWildcardLowerBoundSubstituted(substituted, parameters);
+  }
+
+  /**
+   * Asserts that {@code substituted} is {@code List<? super U>}, the upper bound of {@code V} in
+   * {@link WildcardLower}, with {@code K := String} applied to the bound of {@code U}: that is, the
+   * bound of {@code U} is {@code Map<String, List<U>>}.
+   *
+   * @param substituted the upper bound of {@code V}, with {@code K := String} applied
+   * @param parameters the type parameters {@code K}, {@code U}, and {@code V} of {@link
+   *     WildcardLower}
+   */
+  private static void assertWildcardLowerBoundSubstituted(
+      ParameterBound substituted, List<TypeVariable> parameters) {
     assertTrue(substituted instanceof ReferenceBound);
     InstantiatedType listType = (InstantiatedType) ((ReferenceBound) substituted).getBoundType();
     WildcardType wildcard =
@@ -1328,6 +1342,7 @@ public class ParameterBoundTest {
     assertFalse(wildcard.hasUpperBound());
     TypeVariable lowerBoundVariable =
         (TypeVariable) ((ReferenceBound) wildcard.getTypeBound()).getBoundType();
+    assertEquals(parameters.get(1), lowerBoundVariable);
     ParameterBound uBound = lowerBoundVariable.getUpperTypeBound();
     // The bound of U is Map<String, List<U>>:  String replaces K, and List<U> is unchanged.
     assertTrue(uBound.toString(), uBound instanceof ReferenceBound);
@@ -1358,15 +1373,7 @@ public class ParameterBoundTest {
     LazyParameterBound bound = (LazyParameterBound) parameters.get(2).getUpperTypeBound();
     ParameterBound substituted =
         bound.substituteWithUnknowns(new Substitution(k, JavaTypes.STRING_TYPE));
-    assertTrue(substituted instanceof ReferenceBound);
-    InstantiatedType listType = (InstantiatedType) ((ReferenceBound) substituted).getBoundType();
-    WildcardType wildcard =
-        ((WildcardArgument) listType.getTypeArguments().get(0)).getWildcardType();
-    TypeVariable lowerBoundVariable =
-        (TypeVariable) ((ReferenceBound) wildcard.getTypeBound()).getBoundType();
-    assertEquals(parameters.get(1), lowerBoundVariable);
-    ParameterBound uBound = lowerBoundVariable.getUpperTypeBound();
-    assertTrue(uBound.toString(), uBound.toString().contains("java.lang.String"));
+    assertWildcardLowerBoundSubstituted(substituted, parameters);
   }
 
   /**

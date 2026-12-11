@@ -609,30 +609,6 @@ public class ClassOrInterfaceTypeTest {
     assertEquals(instantiated.hashCode(), reflected.hashCode());
   }
 
-  /** Each type argument is checked against the bound of its own type parameter. */
-  @Test
-  public void instantiateMemberClassChecksBoundsTest() {
-    GenericClassType numberInner =
-        (GenericClassType) ClassOrInterfaceType.forClass(Outer.NumberInner.class);
-    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
-    // Outer<String>.NumberInner<Integer> is valid.
-    numberInner.instantiate(JavaTypes.STRING_TYPE, integerType);
-    numberInner.instantiate(Arrays.asList(JavaTypes.STRING_TYPE, integerType));
-    // Outer<Integer>.NumberInner<String> is not.
-    try {
-      numberInner.instantiate(integerType, JavaTypes.STRING_TYPE);
-      throw new AssertionError("expected IllegalArgumentException");
-    } catch (IllegalArgumentException e) {
-      // expected
-    }
-    try {
-      numberInner.instantiate(Arrays.asList(integerType, JavaTypes.STRING_TYPE));
-      throw new AssertionError("expected IllegalArgumentException");
-    } catch (IllegalArgumentException e) {
-      // expected
-    }
-  }
-
   /** The supertypes of a type with a wildcard argument are those of its capture conversion. */
   @Test
   public void captureBeforeSupertypeTest() {

@@ -1272,6 +1272,57 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * A generic class with a bounded type parameter and a static factory of a member class of its
+   * member class.
+   *
+   * @param <T> the type parameter
+   */
+  public static class BoundedDeepOuter<T extends Number> {
+    /** A member class that declares no type parameters. */
+    public class Middle {
+      /** A member class whose type arguments are those of the enclosing type of its owner. */
+      public class Deep {}
+    }
+
+    /**
+     * Returns null.
+     *
+     * @param <X> the type argument of the outermost enclosing type of the result
+     * @param <U> the type of the argument
+     * @param ignored an argument
+     * @return null
+     */
+    public static <X extends Number, U> BoundedDeepOuter<X>.Middle.@Nullable Deep make(U ignored) {
+      return null;
+    }
+  }
+
+  /**
+   * A field whose type is a member class of a member class of {@code BoundedDeepOuter<Integer>}.
+   */
+  public BoundedDeepOuter<Integer>.Middle.@Nullable Deep integerBoundedDeep;
+
+  /**
+   * Tests that the goal type supplies the type arguments of the declaring class of a static factory
+   * of a member class, when the enclosing type whose class declares the factory is two levels out
+   * from the goal type. The input types contain no type within the bound of the type parameter of
+   * the declaring class.
+   */
+  @Test
+  public void testInstantiateStaticFactoryInBoundedOuterDeclaringClass() throws Exception {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.OBJECT_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation make =
+        TypedOperation.forMethod(BoundedDeepOuter.class.getMethod("make", Object.class));
+    Type integerDeepType =
+        Type.forType(TypeInstantiatorTest.class.getField("integerBoundedDeep").getGenericType());
+    TypedClassOperation operation = instantiator.instantiate(make, integerDeepType);
+    assertNotNull(operation);
+    assertEquals(integerDeepType, operation.getOutputType());
+  }
+
+  /**
    * A method whose second parameter type has a wildcard whose lower bound is the type variable of
    * the first parameter type.
    *
