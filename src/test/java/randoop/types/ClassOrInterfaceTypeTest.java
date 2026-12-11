@@ -470,6 +470,15 @@ public class ClassOrInterfaceTypeTest {
      * @param list an {@code Outer<String>.GenericListOfT<Integer>}
      */
     static void m(Outer<String>.GenericListOfT<Integer> list) {}
+
+    /**
+     * A method whose parameter type has an owner type whose type argument is a type parameter of
+     * the method.
+     *
+     * @param inner an {@code Outer<X>.GenericInner<String>}
+     * @param <X> the type argument of the owner type
+     */
+    static <X> void ownerVariable(Outer<X>.GenericInner<String> inner) {}
   }
 
   /** A class that is not generic, with a generic inner class. */
@@ -1855,10 +1864,10 @@ public class ClassOrInterfaceTypeTest {
     List<TypeArgument> xArgument = Collections.singletonList(TypeArgument.forType(x));
     // OwnerChain<String>.GenericMiddle<Integer>.Inner<X>
     InstantiatedType stringX = new InstantiatedType(stringLong.getGenericClassType(), xArgument);
-    stringX.enclosingType = stringLong.enclosingType;
+    stringX.setEnclosingType(stringLong.enclosingType);
     // OwnerChain<Number>.GenericMiddle<Integer>.Inner<X>
     InstantiatedType numberX = new InstantiatedType(numberLong.getGenericClassType(), xArgument);
-    numberX.enclosingType = numberLong.enclosingType;
+    numberX.setEnclosingType(numberLong.enclosingType);
 
     Substitution substitution = stringLong.getInstantiatingSubstitution(stringX);
     assertNotNull(substitution);
@@ -2400,7 +2409,7 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * {@code ClassOrInterfaceType.forType} and substitution into the generic form of a member class
-   * both yield {@code Outer<T>.GenericInner<String>}, and the two representations are equal.
+   * both yield {@code Outer<T>.GenericInner<String>}, and the results are equal.
    */
   @Test
   public void genericFormOwnerEqualityTest() throws NoSuchFieldException {
@@ -2420,9 +2429,97 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * {@code Outer<T>.GenericInner<String>} and {@code GenericInner<String>} with no enclosing type
-   * are equal, so they compare as equal, too. Different concrete enclosing types still compare as
-   * different.
+   * {@code Outer<T>.GenericInner<String>}, whose owner type is the generic form of {@code Outer},
+   * instantiates {@code Outer<X>.GenericInner<String>}, where {@code X} is a type parameter of a
+   * method, by the substitution that maps {@code X} to {@code T}. The type substitution of {@code
+   * Outer<T>.GenericInner<String>} maps {@code T} to itself.
+   */
+  @Test
+  public void genericFormOwnerInstantiatesVariableOwnerTest()
+      throws NoSuchFieldException, NoSuchMethodException {
+    InstantiatedType fromField =
+        (InstantiatedType)
+            ClassOrInterfaceType.forType(
+                Outer.class.getField("ownGenericInnerOfString").getGenericType());
+    assertTrue(fromField.enclosingType instanceof GenericClassType);
+    java.lang.reflect.Method method =
+        GenericMemberHolder.class.getDeclaredMethod("ownerVariable", Outer.GenericInner.class);
+    ClassOrInterfaceType goal = ClassOrInterfaceType.forType(method.getGenericParameterTypes()[0]);
+    TypeVariable x = TypeVariable.forType(method.getTypeParameters()[0]);
+    TypeVariable t = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
+
+    assertTrue(fromField.isInstantiationOf(goal));
+    Substitution substitution = fromField.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(t, substitution.get(x));
+    assertEquals(fromField, goal.substitute(substitution));
+
+    Substitution typeSubstitution = fromField.getTypeSubstitution();
+    assertNotNull(typeSubstitution);
+    assertEquals(t, typeSubstitution.get(t));
+    TypeVariable u = TypeVariable.forType(Outer.GenericInner.class.getTypeParameters()[0]);
+    assertEquals(JavaTypes.STRING_TYPE, typeSubstitution.get(u));
+  }
+
+  /**
+   * A generic class whose type parameter has a recursive bound, with a generic member class.
+   *
+   * @param <T> a type that is comparable to itself
+   */
+  @SuppressWarnings("unused")
+  static class SelfBoundedOuter<T extends Comparable<T>> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> a type
+     */
+    class GenericInner<U> {}
+
+    /** A field whose owner type is the generic form of {@code SelfBoundedOuter}. */
+    public GenericInner<String> ownGenericInnerOfString;
+
+    /**
+     * A method whose parameter type has an owner type with a type variable that has a recursive
+     * bound.
+     *
+     * @param inner an inner object
+     * @param <X> the type argument of the owner type
+     */
+    static <X extends Comparable<X>> void ownerVariable(
+        SelfBoundedOuter<X>.GenericInner<String> inner) {}
+  }
+
+  /**
+   * As in {@link #genericFormOwnerInstantiatesVariableOwnerTest}, but the type parameter of the
+   * owner type has a recursive bound: {@code SelfBoundedOuter<T>.GenericInner<String>} instantiates
+   * {@code SelfBoundedOuter<X>.GenericInner<String>}, where {@code X extends Comparable<X>}, by the
+   * substitution that maps {@code X} to {@code T}.
+   */
+  @Test
+  public void selfBoundedGenericFormOwnerInstantiatesVariableOwnerTest()
+      throws NoSuchFieldException, NoSuchMethodException {
+    ClassOrInterfaceType fromField =
+        ClassOrInterfaceType.forType(
+            SelfBoundedOuter.class.getField("ownGenericInnerOfString").getGenericType());
+    java.lang.reflect.Method method =
+        SelfBoundedOuter.class.getDeclaredMethod(
+            "ownerVariable", SelfBoundedOuter.GenericInner.class);
+    ClassOrInterfaceType goal = ClassOrInterfaceType.forType(method.getGenericParameterTypes()[0]);
+    TypeVariable x = TypeVariable.forType(method.getTypeParameters()[0]);
+    TypeVariable t = TypeVariable.forType(SelfBoundedOuter.class.getTypeParameters()[0]);
+
+    assertTrue(fromField.isInstantiationOf(goal));
+    Substitution substitution = fromField.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(t, substitution.get(x));
+    assertEquals(fromField, goal.substitute(substitution));
+  }
+
+  /**
+   * {@code Outer<T>.GenericInner<String>} converted from reflection and {@code
+   * GenericInner<String>} constructed without an enclosing type are the same type: the constructor
+   * gives the second one the enclosing type {@code Outer<T>}. So the two are equal, behave the
+   * same, and compare as equal. Different concrete enclosing types still compare as different.
    */
   @Test
   public void genericFormOwnerOrderingTest() throws NoSuchFieldException {
@@ -2433,8 +2530,17 @@ public class ClassOrInterfaceTypeTest {
         new InstantiatedType(
             new GenericClassType(Outer.GenericInner.class),
             Collections.singletonList(TypeArgument.forType(JavaTypes.STRING_TYPE)));
-    assertFalse(noOwner.isNestedClass());
+    assertTrue(noOwner.isMemberClass());
     assertEquals(fromField, noOwner);
+    assertEquals(fromField.hashCode(), noOwner.hashCode());
+    assertEquals(fromField.toString(), noOwner.toString());
+    assertEquals(fromField.isGeneric(), noOwner.isGeneric());
+    TypeVariable outerParameter = fromField.getTypeParameters().get(0);
+    Substitution integerForOuterParameter =
+        new Substitution(outerParameter, JavaTypes.INT_TYPE.toBoxedPrimitive());
+    assertEquals(
+        fromField.substitute(integerForOuterParameter),
+        noOwner.substitute(integerForOuterParameter));
     assertEquals(0, fromField.compareTo(noOwner));
     assertEquals(0, noOwner.compareTo(fromField));
     // The same holds within a type argument.
@@ -2453,7 +2559,8 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * The rawtype of {@code Outer<String>.Inner}, whose enclosing type is the raw type {@code Outer},
-   * differs from {@code Outer.Inner} with no enclosing type, so the two compare as different.
+   * differs from {@code Outer<T>.Inner}, whose enclosing type is the generic form of {@code Outer},
+   * so the two compare as different.
    */
   @Test
   public void rawOwnerOrderingTest() {
@@ -2466,7 +2573,7 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * {@code GenericInner<Integer>} with no enclosing type equals {@code
+   * {@code GenericInner<Integer>} constructed without an enclosing type equals {@code
    * Outer<T>.GenericInner<Integer>}, so the two have the same supertypes and subtypes. The type
    * parameter {@code T} stands for itself, so neither is a subtype of {@code
    * Outer<String>.GenericInner<Integer>}, and {@code Outer<String>.GenericInner<Integer>} is a
@@ -2583,7 +2690,7 @@ public class ClassOrInterfaceTypeTest {
         (InstantiatedType)
             genericForm.substitute(
                 new Substitution(genericForm.getTypeParameters().get(1), existingCapture));
-    type.enclosingType = wildcardOuter;
+    type.setEnclosingType(wildcardOuter);
     InstantiatedType converted = type.applyCaptureConversion();
     assertTrue(converted.enclosingType.hasCaptureVariable());
     assertEquals(
@@ -3027,20 +3134,20 @@ public class ClassOrInterfaceTypeTest {
 
     // Outer<?>.Inner and Outer<String>.Inner
     NonParameterizedType wildcardInner = new NonParameterizedType(Outer.Inner.class);
-    wildcardInner.enclosingType = wildcardOuter;
+    wildcardInner.setEnclosingType(wildcardOuter);
     assertTrue(wildcardInner.hasWildcard());
     NonParameterizedType stringInner = new NonParameterizedType(Outer.Inner.class);
-    stringInner.enclosingType = stringOuter;
+    stringInner.setEnclosingType(stringOuter);
     assertFalse(stringInner.hasWildcard());
 
     // Outer<?>.GenericInner<String> and Outer<String>.GenericInner<String>
     InstantiatedType wildcardGenericInner =
         (InstantiatedType) wildcardHolderReturnType("genericInner");
-    wildcardGenericInner.enclosingType = wildcardOuter;
+    wildcardGenericInner.setEnclosingType(wildcardOuter);
     assertTrue(wildcardGenericInner.hasWildcard());
     InstantiatedType stringGenericInner =
         (InstantiatedType) wildcardHolderReturnType("genericInner");
-    stringGenericInner.enclosingType = stringOuter;
+    stringGenericInner.setEnclosingType(stringOuter);
     assertFalse(stringGenericInner.hasWildcard());
 
     // A type that contains Outer<?>.Inner:  List<Outer<?>.Inner> and Outer<?>.Inner[]
