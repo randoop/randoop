@@ -326,6 +326,10 @@ final class Subtyping {
       if (!hasUnknown(lowerType, substitution)) {
         return false;
       }
+      // If `type` is a type variable, such as the capture CAP of `? super List<String>`, this
+      // compares lowerType with its lower bound:  List<X> can be a subtype of CAP by choosing
+      // String
+      // for X.  The upper bound of `type` is no such evidence.
       if (compoundCanBeSubtype(lowerType, type, substitution)) {
         return true;
       }
@@ -336,18 +340,6 @@ final class Subtyping {
       if (lowerType.isVariable()
           && upperBoundCanBeSubtype((TypeVariable) lowerType, type, substitution)) {
         return true;
-      }
-      // A type variable that stands for itself, such as a capture variable, is a supertype of its
-      // lower bound.  For the capture CAP of `? super List<String>`, List<X> can be a subtype of
-      // CAP by choosing String for X, since List<String> is a subtype of CAP.  Its upper bound is
-      // no such evidence.
-      if (type.isVariable()) {
-        ParameterBound lowerBound = ((TypeVariable) type).getResolvedLowerTypeBound();
-        if (lowerBound instanceof ReferenceBound) {
-          ReferenceType lowerBoundType = ((ReferenceBound) lowerBound).getBoundType();
-          return !lowerBoundType.equals(JavaTypes.NULL_TYPE)
-              && canBeSubtype(lowerType, lowerBoundType, substitution);
-        }
       }
       return false;
     }

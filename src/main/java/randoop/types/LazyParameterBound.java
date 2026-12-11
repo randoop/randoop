@@ -633,9 +633,7 @@ class LazyParameterBound extends ParameterBound {
    * than in the bounds of a type variable: under {@code {T -> U, U -> String}}, the bound {@code
    * T[]} is {@code U[]}, and applying the substitution again would make it {@code String[]}. The
    * result still maps the other type variables, which the bounds of the type variables in {@code
-   * materialized} can mention, as in {@link #isLowerBound(ParameterBound, Substitution)}. It also
-   * keeps a mapping of a type variable to a copy of itself, with other bounds, which does not
-   * change the copy again.
+   * materialized} can mention, as in {@link #isLowerBound(ParameterBound, Substitution)}.
    *
    * @param materialized this bound, with {@code substitution} applied
    * @param substitution the substitution that was applied
@@ -651,9 +649,10 @@ class LazyParameterBound extends ParameterBound {
     List<TypeVariable> replaced = new ArrayList<>();
     for (TypeVariable variable :
         ReferenceBound.occurringMappedVariables(materializedType, substitution)) {
-      // A mapping to a copy of the type variable, with other bounds, does not change the copy
-      // again, so it is kept.
-      if (!variable.equals(substitution.get(variable))) {
+      // A mapping to a copy of the type variable, with other bounds, is removed too:  the
+      // materialized type can contain the type variable itself, as for T[] under
+      // [T := CAP, CAP := CAP'], and applying the mapping would replace it by the copy.
+      if (!substitution.mapsToItself(variable)) {
         replaced.add(variable);
       }
     }
@@ -846,10 +845,11 @@ class LazyParameterBound extends ParameterBound {
    * <p>As for other bounds, the substitution is applied only to {@code lowerBound}, not to this
    * bound. {@code lowerBound} is compared with the {@link ReferenceBound} that {@link
    * #toReferenceBound()} converts this bound to, in which each type variable remains a type
-   * variable. That bound stands for every instantiation of its type variables, so only the null
-   * type and that bound's own type are lower bounds of it; see {@link
-   * LazyReferenceBound#hasLowerBound}. So, with {@code T := String}, the bound {@code String[]} is
-   * not a lower bound of {@code T[]}. Returns false if this bound has no equivalent {@link
+   * variable that stands for itself. So a lower bound of it is the null type or a type that, after
+   * the substitution, is a subtype of that bound's type with its type variables fixed, as {@link
+   * ReferenceBound#hasLowerBound} determines. For example, for {@code <T, U extends T>}, {@code
+   * U[]} is a lower bound of {@code T[]}, but with {@code T := String}, the bound {@code String[]}
+   * is not a lower bound of {@code T[]}. Returns false if this bound has no equivalent {@link
    * ReferenceBound}, as for a wildcard.
    */
   @Override
