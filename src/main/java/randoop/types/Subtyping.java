@@ -83,8 +83,26 @@ final class Subtyping {
         // for Child<U> that extends Self<String>, a supertype of Child<U> is Self<String>, not the
         // generic class Self.
         ClassOrInterfaceType classType = withDeclaredSupertypes((ClassOrInterfaceType) type);
+        // The widening C<?, ..., ?> of the type or of a supertype C<...> is also a supertype, which
+        // can be a choice for the unknown when the type and its declared supertypes are not:  for
+        // C<X> implements Comparable<C<?>> and an unknown T extends Comparable<T>, C<String> is a
+        // subtype of C<?>, which satisfies the bound of T.
+        List<InstantiatedType> widenings = new ArrayList<>();
+        InstantiatedType widenedType = TypeVariable.wildcardWidening(classType);
+        if (widenedType != null) {
+          widenings.add(widenedType);
+        }
         for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
           if (satisfiesBound(supertype, unknown, substitution)) {
+            return true;
+          }
+          InstantiatedType widenedSupertype = TypeVariable.wildcardWidening(supertype);
+          if (widenedSupertype != null && !widenings.contains(widenedSupertype)) {
+            widenings.add(widenedSupertype);
+          }
+        }
+        for (InstantiatedType widened : widenings) {
+          if (satisfiesBound(widened, unknown, substitution)) {
             return true;
           }
         }

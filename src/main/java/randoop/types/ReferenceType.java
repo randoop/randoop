@@ -184,7 +184,7 @@ public abstract class ReferenceType extends Type {
    */
   public static @Nullable Substitution getInstantiatingSubstitutionforTypeVariable(
       ReferenceType instantiatedType, ReferenceType goalType) {
-    if (instantiatedType.equals(goalType)) {
+    if (instantiatedType.equals(goalType) && !haveRefinedOwner(instantiatedType, goalType)) {
       return Substitution.EMPTY;
     }
     if (goalType.isVariable()) {
@@ -204,6 +204,30 @@ public abstract class ReferenceType extends Type {
       }
     }
     return null;
+  }
+
+  /**
+   * Returns true if the given types are member classes whose enclosing types are not identical, as
+   * determined by {@link TypeVariable#areIdentical(ReferenceType, ReferenceType)}. Equality ignores
+   * an enclosing type that is the generic form of its class, and treats a copy of a type parameter
+   * with other bounds as the type parameter, so {@code Outer<Tcopy>.Inner} equals {@code
+   * Outer<T>.Inner} even if the bound of {@code Tcopy} is narrower than that of {@code T}. Matching
+   * such a type with the goal type must then bind {@code T} to {@code Tcopy}, rather than returning
+   * the empty substitution, which would leave the original bound.
+   *
+   * @param type a type
+   * @param goalType another type, equal to {@code type}
+   * @return true if both types are member classes and their enclosing types are not identical
+   */
+  private static boolean haveRefinedOwner(ReferenceType type, ReferenceType goalType) {
+    if (!(type instanceof ClassOrInterfaceType && goalType instanceof ClassOrInterfaceType)) {
+      return false;
+    }
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
+    return classType.isMemberClass()
+        && goalClassType.isMemberClass()
+        && !TypeVariable.areIdentical(classType.enclosingType, goalClassType.enclosingType);
   }
 
   /**

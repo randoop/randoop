@@ -391,9 +391,17 @@ class EagerReferenceBound extends ReferenceBound {
         }
         // isInstantiationOf can bind every type variable in this bound, but a type variable that
         // the substitution fixes stands for itself:  for the substitution [T := U, U := String],
-        // the bound List<T> is List<U>, and List<Integer> is not within it.
+        // the bound List<T> is List<U>, and List<Integer> is not within it.  For a bound with a
+        // wildcard, the match can fail because the wildcard is contained rather than matched, and
+        // the containment check below decides.  For a bound with no wildcard, a failed match means
+        // that the bindings together violate a bound, and no check below would catch that:  for
+        // <F, Y extends F, T> and the substitution [T := F], the bound Pair<T, Y> is Pair<F, Y>,
+        // and Pair<String, Integer> is not within it.
         if (!bindsOnlyToThemselves(
-            argSuperType, boundClassType, fixedVariables(boundClassType, subst), true)) {
+            argSuperType,
+            boundClassType,
+            fixedVariables(boundClassType, subst),
+            thisBoundType.hasWildcard())) {
           return false;
         }
         // Capture conversion replaces a wildcard by a capture variable, which isInstantiationOf

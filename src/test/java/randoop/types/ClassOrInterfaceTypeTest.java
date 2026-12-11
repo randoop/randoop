@@ -2700,7 +2700,8 @@ public class ClassOrInterfaceTypeTest {
     type.setEnclosingType(wildcardOuter);
     InstantiatedType converted = type.applyCaptureConversion();
     assertTrue(converted.enclosingType.hasCaptureVariable());
-    assertEquals(
+    // assertSame, not assertEquals, which accepts a copy of the capture variable with other bounds.
+    assertSame(
         existingCapture,
         ((ReferenceArgument) converted.getTypeArguments().get(0)).getReferenceType());
     assertSame(existingBound, existingCapture.getUpperTypeBound());
