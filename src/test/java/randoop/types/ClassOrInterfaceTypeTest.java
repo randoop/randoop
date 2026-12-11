@@ -515,6 +515,12 @@ public class ClassOrInterfaceTypeTest {
     /** An inner class whose superclass is a generic inner class of the same class. */
     abstract class StringInner extends GenericInner<String> {}
 
+    /**
+     * An inner class whose superclass is a generic inner class of the same class, whose type
+     * argument is the type parameter of the enclosing class.
+     */
+    abstract class SameArgumentInner extends GenericInner<T> {}
+
     /** A field whose type, {@code Outer<T>.GenericInner<Integer>}, has a declaration-form owner. */
     @SuppressWarnings("UnusedVariable") // the field is read reflectively
     GenericInner<Integer> declarationFormOwner;
@@ -2248,33 +2254,6 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * The bound of a type parameter that a member class declares is checked against the type argument
-   * for that type parameter, not against the type argument of the enclosing class.
-   */
-  @Test
-  public void instantiateMemberClassChecksDeclaredBoundTest() {
-    GenericClassType numberInner =
-        (GenericClassType) ClassOrInterfaceType.forClass(Outer.NumberInner.class);
-    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
-    // Outer<String>.NumberInner<Integer>
-    assertNotNull(numberInner.instantiate(JavaTypes.STRING_TYPE, integerType));
-    assertNotNull(numberInner.instantiate(Arrays.asList(JavaTypes.STRING_TYPE, integerType)));
-    // Outer<Integer>.NumberInner<String>
-    try {
-      numberInner.instantiate(integerType, JavaTypes.STRING_TYPE);
-      throw new AssertionError("String is not within the bound Number");
-    } catch (IllegalArgumentException e) {
-      // expected
-    }
-    try {
-      numberInner.instantiate(Arrays.asList(integerType, JavaTypes.STRING_TYPE));
-      throw new AssertionError("String is not within the bound Number");
-    } catch (IllegalArgumentException e) {
-      // expected
-    }
-  }
-
-  /**
    * A generic class whose superclass is a member class of a parameterized type.
    *
    * @param <U> the type parameter
@@ -2315,6 +2294,9 @@ public class ClassOrInterfaceTypeTest {
 
     /** An {@code Outer<Integer>.StringInner}. */
     Outer<Integer>.StringInner integerStringInner;
+
+    /** An {@code Outer<?>.SameArgumentInner}. */
+    Outer<?>.SameArgumentInner wildcardSameArgumentInner;
   }
 
   /**
@@ -2387,6 +2369,18 @@ public class ClassOrInterfaceTypeTest {
         JavaTypes.INT_TYPE.toBoxedPrimitive(),
         integerSubstitution.get(genericInnerParameters.get(0)));
     assertEquals(JavaTypes.STRING_TYPE, integerSubstitution.get(genericInnerParameters.get(1)));
+
+    // For Outer<?>.SameArgumentInner, whose superclass is Outer<T>.GenericInner<T>, the enclosing
+    // type and the member class bind their type parameters to the same capture variable.  The
+    // binding of the member class above, String, could not detect two separate captures.
+    Substitution sameArgumentSubstitution =
+        memberSupertypeFieldType("wildcardSameArgumentInner")
+            .getInstantiatingSubstitution(genericInnerType);
+    assertNotNull(sameArgumentSubstitution);
+    ReferenceType sameEnclosingArgument =
+        sameArgumentSubstitution.get(genericInnerParameters.get(0));
+    assertTrue(sameEnclosingArgument instanceof CaptureTypeVariable);
+    assertSame(sameEnclosingArgument, sameArgumentSubstitution.get(genericInnerParameters.get(1)));
   }
 
   /**

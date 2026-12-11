@@ -563,6 +563,12 @@ public class ParameterizedTypeTest {
 
     /** A list with an upper-bounded wildcard. */
     List<? extends Number> extendsNumber;
+
+    /** A list with an upper-bounded wildcard whose bound is a subtype of {@code Number}. */
+    List<? extends Integer> extendsInteger;
+
+    /** A list with a lower-bounded wildcard whose bound is a supertype of {@code Integer}. */
+    List<? super Number> superNumber;
   }
 
   /**
@@ -615,6 +621,24 @@ public class ParameterizedTypeTest {
     // `? super Integer` permits Object.  Comparing only the bound types would not reveal that.
     assertFalse(
         Subtyping.contains(extendsNumber, wildcardFieldArgument("superInteger"), substitution));
+  }
+
+  /** Tests containment between wildcards whose bounds have the same direction (JLS 4.5.1). */
+  @Test
+  public void testSameDirectionWildcardContainment() {
+    TypeArgument extendsNumber = wildcardFieldArgument("extendsNumber");
+    TypeArgument extendsInteger = wildcardFieldArgument("extendsInteger");
+    TypeArgument superInteger = wildcardFieldArgument("superInteger");
+    TypeArgument superNumber = wildcardFieldArgument("superNumber");
+    Substitution substitution = Substitution.EMPTY;
+
+    // `? extends Number` contains `? extends Integer`, because Integer <: Number, but not the
+    // reverse.
+    assertTrue(Subtyping.contains(extendsNumber, extendsInteger, substitution));
+    assertFalse(Subtyping.contains(extendsInteger, extendsNumber, substitution));
+    // `? super Integer` contains `? super Number`, because Integer <: Number, but not the reverse.
+    assertTrue(Subtyping.contains(superInteger, superNumber, substitution));
+    assertFalse(Subtyping.contains(superNumber, superInteger, substitution));
   }
 
   /**

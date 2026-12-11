@@ -4258,7 +4258,7 @@ public class TypeVariableTest {
    *
    * @param <X> a self-bounded type parameter
    */
-  static class SelfComparableHolder<X extends Comparable<X>> {}
+  static class SelfComparableBox<X extends Comparable<X>> {}
 
   /** A class that is comparable to itself. */
   abstract static class ComparableBaseForFixed implements Comparable<ComparableBaseForFixed> {}
@@ -4274,7 +4274,7 @@ public class TypeVariableTest {
   public void testFixedReplacementVariableIsNotInferred() {
     TypeVariable k = typeParameter(ChainedPairBound.class, 0);
     TypeVariable v = typeParameter(ChainedPairBound.class, 1);
-    TypeVariable x = typeParameter(SelfComparableHolder.class, 0);
+    TypeVariable x = typeParameter(SelfComparableBox.class, 0);
     ReferenceType sub = ClassOrInterfaceType.forClass(ComparableSubForFixed.class);
     // ComparableSubForFixed is not known to be a subtype of X, though it would be if X were
     // ComparableBaseForFixed.

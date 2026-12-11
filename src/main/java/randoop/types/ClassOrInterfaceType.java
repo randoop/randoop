@@ -531,13 +531,37 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return null;
     }
     ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
-    // The supertypes to match are those of the capture conversion of a type whose enclosing type
-    // has a wildcard argument, such as Outer<?>.StringInner where StringInner extends
-    // GenericInner<String>:  its supertype Outer<CAP>.GenericInner<String> binds the type variable
-    // of the enclosing goal type Outer<T> to CAP, but the supertype Outer<?>.GenericInner<String>
-    // of Outer<?>.StringInner binds nothing.
-    ClassOrInterfaceType source =
-        isMemberClass() && enclosingType.hasWildcardArgument() ? applyCaptureConversion() : this;
+    // First match the supertypes of this type itself.  A wildcard in the enclosing type of this
+    // type can match the same wildcard in the goal type, as Outer<String, ?>.Plain instantiates
+    // Outer<X, ?>.Plain, and Outer<?>.Child, where Child extends Base<String>, instantiates
+    // Outer<?>.Base<U>; the capture variables of a capture conversion would not match it.
+    Substitution result = matchingSupertypeSubstitution(this, goalClassType);
+    if (result == null && isMemberClass() && enclosingType.hasWildcardArgument()) {
+      // Then match the supertypes of the capture conversion of this type, whose enclosing type has
+      // a wildcard argument.  For Outer<?>.StringInner, where StringInner extends
+      // GenericInner<String>, the supertype Outer<CAP>.GenericInner<String> binds the type variable
+      // of the enclosing goal type Outer<T> to CAP, but the supertype Outer<?>.GenericInner<String>
+      // of Outer<?>.StringInner binds nothing.  Each supertype is computed from the one capture
+      // conversion, so the bindings for the enclosing type and for the member class agree.
+      result = matchingSupertypeSubstitution(applyCaptureConversion(), goalClassType);
+    }
+    return result;
+  }
+
+  /**
+   * Returns a substitution that instantiates {@code goalClassType}, a generic class or interface
+   * type, by matching it against {@code source} or a supertype of {@code source}, or null if there
+   * is none. This is the part of {@link #getInstantiatingSubstitution(ReferenceType)} that matches
+   * class types.
+   *
+   * @param source this type, or the capture conversion of this type
+   * @param goalClassType the generic type for which a substitution is needed
+   * @return a substitution unifying {@code source} or a supertype of it with {@code goalClassType},
+   *     or null
+   */
+  private @Nullable Substitution matchingSupertypeSubstitution(
+      ClassOrInterfaceType source, ClassOrInterfaceType goalClassType) {
+    ReferenceType goalType = goalClassType;
     // This type, or a supertype, whose class is the goal type's class; or null if there is none.
     ClassOrInterfaceType matchingType;
     if (goalType instanceof GenericClassType) {
@@ -914,8 +938,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // A member class that declares no type parameters, of a parameterized type, such as
     // Outer<? extends Number>.Inner:  its enclosing type can contain the enclosing type of a
     // supertype of this type, as Outer<? extends Number> contains Outer<Integer>.  The supertype
-    // search below compares enclosing types by equality instead.
-    if (otherType instanceof NonParameterizedType && otherType.isParameterized()) {
+    // search below compares enclosing types by equality instead.  A member class of a raw type,
+    // whose owner chain reaches a raw type before any parameterized type, is raw (JLS section 4.8),
+    // so the supertype search handles it.  Subtyping.isSubtypeOrEqual would fall back to this method
+    // for it, and its recursion guard would then report a subtype.
+    if (otherType instanceof NonParameterizedType
+        && otherType.isParameterized()
+        && Subtyping.hasNonRawOwner((NonParameterizedType) otherType)) {
       return Subtyping.isSubtypeOrEqual(this, (ReferenceType) otherType);
     }
     ClassOrInterfaceType otherRefType = (ClassOrInterfaceType) otherType;

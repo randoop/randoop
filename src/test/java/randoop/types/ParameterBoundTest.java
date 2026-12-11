@@ -2438,6 +2438,48 @@ public class ParameterBoundTest {
   }
 
   /**
+   * A class whose third type parameter is bounded by a collection of the first.
+   *
+   * @param <X> an unbounded type parameter
+   * @param <T> an unbounded type parameter
+   * @param <U> a type parameter bounded by {@code Collection<X>}
+   */
+  @SuppressWarnings("unused")
+  private static class ThirdBoundedByCollection<X, T, U extends Collection<X>> {}
+
+  /**
+   * A class whose third type parameter is bounded by a list of the first.
+   *
+   * @param <X> an unbounded type parameter
+   * @param <T> an unbounded type parameter
+   * @param <U> a type parameter bounded by {@code List<X>}
+   */
+  @SuppressWarnings("unused")
+  private static class ThirdBoundedByList<X, T, U extends List<X>> {}
+
+  /**
+   * A lazy lower bound {@code T} that the substitution replaces by a fixed type variable {@code U}
+   * is compared using the bound of {@code U}, rather than by choosing a type for {@code U}: under
+   * {@code {T -> U}}, {@code T} is a lower bound of {@code List<X>} if {@code U extends List<X>}
+   * but not if {@code U extends Collection<X>}.
+   */
+  @Test
+  public void testLazyLowerBoundFixedReplacementIsNotChosen() {
+    for (Class<?> c : Arrays.asList(ThirdBoundedByCollection.class, ThirdBoundedByList.class)) {
+      List<TypeVariable> parameters = GenericClassType.forClass(c).getTypeParameters();
+      TypeVariable x = parameters.get(0);
+      TypeVariable t = parameters.get(1);
+      TypeVariable u = parameters.get(2);
+      ReferenceBound listOfXBound =
+          new EagerReferenceBound(GenericClassType.forClass(List.class).instantiate(x));
+      Substitution tIsU = new Substitution(t, u);
+      boolean expected = c == ThirdBoundedByList.class;
+      ParameterBound lazyTBound = new LazyReferenceBound(t);
+      assertEquals(c.getName(), expected, listOfXBound.hasLowerBound(lazyTBound, tIsU));
+    }
+  }
+
+  /**
    * A class with an unbounded type parameter and a type parameter bounded by a list of strings.
    *
    * @param <T> an unbounded type parameter
