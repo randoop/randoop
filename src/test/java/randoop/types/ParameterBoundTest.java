@@ -1179,6 +1179,20 @@ public class ParameterBoundTest {
     ParameterBound bound = parameters.get(2).getUpperTypeBound();
     assertTrue(bound instanceof LazyParameterBound);
     ParameterBound substituted = bound.substitute(new Substitution(k, JavaTypes.STRING_TYPE));
+    assertWildcardLowerBoundSubstituted(substituted, parameters);
+  }
+
+  /**
+   * Asserts that {@code substituted} is {@code List<? super U>}, the upper bound of {@code V} in
+   * {@link WildcardLower}, with {@code K := String} applied to the bound of {@code U}: that is, the
+   * bound of {@code U} is {@code Map<String, List<U>>}.
+   *
+   * @param substituted the upper bound of {@code V}, with {@code K := String} applied
+   * @param parameters the type parameters {@code K}, {@code U}, and {@code V} of {@link
+   *     WildcardLower}
+   */
+  private static void assertWildcardLowerBoundSubstituted(
+      ParameterBound substituted, List<TypeVariable> parameters) {
     assertTrue(substituted instanceof ReferenceBound);
     InstantiatedType listType = (InstantiatedType) ((ReferenceBound) substituted).getBoundType();
     WildcardType wildcard =
@@ -1187,6 +1201,7 @@ public class ParameterBoundTest {
     assertFalse(wildcard.hasUpperBound());
     TypeVariable lowerBoundVariable =
         (TypeVariable) ((ReferenceBound) wildcard.getTypeBound()).getBoundType();
+    assertEquals(parameters.get(1), lowerBoundVariable);
     ParameterBound uBound = lowerBoundVariable.getUpperTypeBound();
     // The bound of U is Map<String, List<U>>:  String replaces K, and List<U> is unchanged.
     assertTrue(uBound.toString(), uBound instanceof ReferenceBound);
@@ -2506,15 +2521,7 @@ public class ParameterBoundTest {
     LazyParameterBound bound = (LazyParameterBound) parameters.get(2).getUpperTypeBound();
     ParameterBound substituted =
         bound.substituteWithUnknowns(new Substitution(k, JavaTypes.STRING_TYPE));
-    assertTrue(substituted instanceof ReferenceBound);
-    InstantiatedType listType = (InstantiatedType) ((ReferenceBound) substituted).getBoundType();
-    WildcardType wildcard =
-        ((WildcardArgument) listType.getTypeArguments().get(0)).getWildcardType();
-    TypeVariable lowerBoundVariable =
-        (TypeVariable) ((ReferenceBound) wildcard.getTypeBound()).getBoundType();
-    assertEquals(parameters.get(1), lowerBoundVariable);
-    ParameterBound uBound = lowerBoundVariable.getUpperTypeBound();
-    assertTrue(uBound.toString(), uBound.toString().contains("java.lang.String"));
+    assertWildcardLowerBoundSubstituted(substituted, parameters);
   }
 
   /**
@@ -2939,6 +2946,48 @@ public class ParameterBoundTest {
     Substitution xIsString = new Substitution(Arrays.asList(t, x), u, JavaTypes.STRING_TYPE);
     assertFalse(stringBoundAsReference.hasLowerBound(lazyTBound, xIsInteger));
     assertTrue(stringBoundAsReference.hasLowerBound(lazyTBound, xIsString));
+  }
+
+  /**
+   * A class whose third type parameter is bounded by a collection of the first.
+   *
+   * @param <X> an unbounded type parameter
+   * @param <T> an unbounded type parameter
+   * @param <U> a type parameter bounded by {@code Collection<X>}
+   */
+  @SuppressWarnings("unused")
+  private static class ThirdBoundedByCollection<X, T, U extends Collection<X>> {}
+
+  /**
+   * A class whose third type parameter is bounded by a list of the first.
+   *
+   * @param <X> an unbounded type parameter
+   * @param <T> an unbounded type parameter
+   * @param <U> a type parameter bounded by {@code List<X>}
+   */
+  @SuppressWarnings("unused")
+  private static class ThirdBoundedByList<X, T, U extends List<X>> {}
+
+  /**
+   * A lazy lower bound {@code T} that the substitution replaces by a fixed type variable {@code U}
+   * is compared using the bound of {@code U}, rather than by choosing a type for {@code U}: under
+   * {@code {T -> U}}, {@code T} is a lower bound of {@code List<X>} if {@code U extends List<X>}
+   * but not if {@code U extends Collection<X>}.
+   */
+  @Test
+  public void testLazyLowerBoundFixedReplacementIsNotChosen() {
+    for (Class<?> c : Arrays.asList(ThirdBoundedByCollection.class, ThirdBoundedByList.class)) {
+      List<TypeVariable> parameters = GenericClassType.forClass(c).getTypeParameters();
+      TypeVariable x = parameters.get(0);
+      TypeVariable t = parameters.get(1);
+      TypeVariable u = parameters.get(2);
+      ReferenceBound listOfXBound =
+          new EagerReferenceBound(GenericClassType.forClass(List.class).instantiate(x));
+      Substitution tIsU = new Substitution(t, u);
+      boolean expected = c == ThirdBoundedByList.class;
+      ParameterBound lazyTBound = new LazyReferenceBound(t);
+      assertEquals(c.getName(), expected, listOfXBound.hasLowerBound(lazyTBound, tIsU));
+    }
   }
 
   /**

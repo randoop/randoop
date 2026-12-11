@@ -352,18 +352,24 @@ public class TypeInstantiator {
         // The goal type is a member class that declares no type parameters, of a parameterized
         // type, such as Outer<String>.Inner.  As above, a static method, such as
         // `static <X> Outer<X>.Inner make(X)` in Outer<T>, does not use the type parameters of its
-        // class.  Instantiate them as in the enclosing type of the goal type, so that no existing
-        // instantiation of the declaring type is needed.  An instance method still needs a
-        // receiver, so its declaring type is selected as usual.
-        ClassOrInterfaceType enclosingGoalType = goalClassType.getEnclosingType();
-        if (enclosingGoalType instanceof InstantiatedType
-            && operation
-                .getDeclaringType()
-                .equals(((InstantiatedType) enclosingGoalType).getGenericClassType())) {
-          Substitution classSubstitution =
-              ((InstantiatedType) enclosingGoalType).getTypeSubstitution();
-          if (classSubstitution != null && substitution.isConsistentWith(classSubstitution)) {
-            substitution = substitution.extend(classSubstitution);
+        // class.  Instantiate them as in the enclosing type of the goal type whose class declares
+        // the operation, so that no existing instantiation of the declaring type is needed.  That
+        // enclosing type can be several levels out, as Outer<String> is for
+        // Outer<String>.Middle.Inner, where Middle declares no type parameters.  An instance method
+        // still needs a receiver, so its declaring type is selected as usual.
+        for (ClassOrInterfaceType enclosingGoalType = goalClassType.getEnclosingType();
+            enclosingGoalType != null;
+            enclosingGoalType = enclosingGoalType.getEnclosingType()) {
+          if (enclosingGoalType instanceof InstantiatedType
+              && operation
+                  .getDeclaringType()
+                  .equals(((InstantiatedType) enclosingGoalType).getGenericClassType())) {
+            Substitution classSubstitution =
+                ((InstantiatedType) enclosingGoalType).getTypeSubstitution();
+            if (classSubstitution != null && substitution.isConsistentWith(classSubstitution)) {
+              substitution = substitution.extend(classSubstitution);
+            }
+            break;
           }
         }
       }

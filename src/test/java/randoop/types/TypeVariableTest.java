@@ -1179,9 +1179,12 @@ public class TypeVariableTest {
     // has its enclosing type set.
     TypeVariable t = TypeVariable.forType(Outer.Inner.class.getTypeParameters()[0]);
     TypeVariable copy = (TypeVariable) t.substitute(new Substitution(e, JavaTypes.STRING_TYPE));
+    // The copy has other bounds than t, so that the assertion below distinguishes them.
+    assertNotSame(t, copy);
+    assertEquals(JavaTypes.STRING_TYPE, ReferenceBound.asReferenceType(copy.getUpperTypeBound()));
     // Substituting a copy with other bounds yields that copy.
     TypeVariable result = (TypeVariable) t.substitute(new Substitution(t, copy));
-    assertEquals(copy.getUpperTypeBound(), result.getUpperTypeBound());
+    assertEquals(JavaTypes.STRING_TYPE, ReferenceBound.asReferenceType(result.getUpperTypeBound()));
   }
 
   /** Substituting a copy with other bounds for a variable whose bound changes yields that copy. */
@@ -4959,7 +4962,7 @@ public class TypeVariableTest {
    *
    * @param <X> a self-bounded type parameter
    */
-  static class SelfComparableHolder<X extends Comparable<X>> {}
+  static class SelfComparableBox<X extends Comparable<X>> {}
 
   /** A class that is comparable to itself. */
   abstract static class ComparableBaseForFixed implements Comparable<ComparableBaseForFixed> {}
@@ -4975,7 +4978,7 @@ public class TypeVariableTest {
   public void testFixedReplacementVariableIsNotInferred() {
     TypeVariable k = typeParameter(TwoChainedBound.class, 0);
     TypeVariable v = typeParameter(TwoChainedBound.class, 1);
-    TypeVariable x = typeParameter(SelfComparableHolder.class, 0);
+    TypeVariable x = typeParameter(SelfComparableBox.class, 0);
     ReferenceType sub = ClassOrInterfaceType.forClass(ComparableSubForFixed.class);
     // ComparableSubForFixed is not known to be a subtype of X, though it would be if X were
     // ComparableBaseForFixed.
@@ -4992,7 +4995,7 @@ public class TypeVariableTest {
   public void testReplacementVariableIsNotSubstitutedAgain() {
     TypeVariable k = typeParameter(TwoChainedBound.class, 0);
     TypeVariable v = typeParameter(TwoChainedBound.class, 1);
-    TypeVariable x = typeParameter(SelfComparableHolder.class, 0);
+    TypeVariable x = typeParameter(SelfComparableBox.class, 0);
     ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
     // With K := X and X := Integer, the bound of V is X, and Integer is not known to be a subtype
     // of X.
@@ -5094,6 +5097,25 @@ public class TypeVariableTest {
     assertTrue(v.canBeInstantiatedBy(ofString));
     assertTrue(new EagerReferenceBound(k).isUpperBound(ofString, Substitution.EMPTY));
     assertTrue(new LazyReferenceBound(k).isUpperBound(ofString, Substitution.EMPTY));
+  }
+
+  /**
+   * When {@code K extends Comparable<K>} is an unknown, {@link Subtyping} can choose the wildcard
+   * widening {@code ComparableToWildcard<?>} for it, so {@code ComparableToWildcard<String>} is a
+   * subtype of {@code K}. No widening of {@code ArrayList<String>} is comparable to itself.
+   */
+  @Test
+  public void testUnknownCanBeWildcardWidening() {
+    TypeVariable k = typeParameter(BoundedBySelfComparable.class, 0);
+    TypeVariable v = typeParameter(BoundedBySelfComparable.class, 1);
+    InstantiatedType ofString =
+        GenericClassType.forClass(ComparableToWildcard.class).instantiate(JavaTypes.STRING_TYPE);
+    Substitution kIsUnknown = new Substitution(Arrays.asList(k, v), k, ofString);
+    assertTrue(kIsUnknown.isUnknown(k));
+    assertTrue(Subtyping.isSubtypeOrEqual(ofString, k, kIsUnknown));
+    InstantiatedType arrayListOfString =
+        GenericClassType.forClass(ArrayList.class).instantiate(JavaTypes.STRING_TYPE);
+    assertFalse(Subtyping.isSubtypeOrEqual(arrayListOfString, k, kIsUnknown));
   }
 
   /**

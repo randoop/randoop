@@ -194,7 +194,12 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       // Special case: non-parameterized member classes can still carry type variables from
       // their enclosing type. Rawifying only the member class is not enough.
       ClassOrInterfaceType enclosing = enclosingType;
-      NonParameterizedType rawEnclosingType = enclosing.getRawtype();
+      // The raw type of a ParameterizedType enclosing type, such as Middle in
+      // Outer<T>.Middle<U>.Inner, is NonParameterizedType.forClass, whose own enclosing type is the
+      // generic class Outer<T>.  Taking the raw type of that again erases the enclosing types at
+      // every level, giving Outer.Middle.Inner.  For a NonParameterizedType enclosing type, the
+      // second call has no effect.
+      NonParameterizedType rawEnclosingType = enclosing.getRawtype().getRawtype();
       if (!enclosing.equals(rawEnclosingType)) {
         NonParameterizedType rawType = new NonParameterizedType(runtimeType);
         rawType.setEnclosingType(rawEnclosingType);

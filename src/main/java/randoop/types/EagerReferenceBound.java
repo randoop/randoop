@@ -511,12 +511,14 @@ class EagerReferenceBound extends ReferenceBound {
    * substitution maps {@code L} to {@code String}, then {@code Outer<Integer>.Inner} instantiates
    * {@code Outer<K>.Inner}, but {@code Integer} cannot instantiate {@code K}.
    *
-   * <p>A type variable that the substitution maps to itself, or to a copy of itself with other
-   * bounds, stands for an unknown type, so the type that {@code type} gives to it chooses that
-   * type. For example, for {@code <L, K extends L, V extends Outer<L, K>.Inner>} and a substitution
-   * that maps {@code L} to itself, {@code Outer<String, Integer>.Inner} chooses {@code String} for
-   * {@code L}, so {@code Integer} cannot instantiate {@code K}. The result is false if {@code type}
-   * gives a type variable a type other than the one that the substitution maps it to otherwise.
+   * <p>A type variable that the substitution does not map, or maps to itself (as determined by
+   * {@link Substitution#mapsToItself}), stands for an unknown type, so the type that {@code type}
+   * gives to it chooses that type. For example, for {@code <L, K extends L, V extends Outer<L,
+   * K>.Inner>} and a substitution that maps {@code L} to itself, {@code Outer<String,
+   * Integer>.Inner} chooses {@code String} for {@code L}, so {@code Integer} cannot instantiate
+   * {@code K}. A mapping of a type variable to a distinct copy of it with other bounds fixes the
+   * type variable to that copy, as in {@link Substitution#isUnknown}. The result is false if {@code
+   * type} gives a type variable a type other than the one that the substitution maps it to.
    *
    * @param type a type that instantiates {@code boundType}
    * @param boundType a bound type, after substitution, that mentions type variables in its owner
@@ -541,7 +543,7 @@ class EagerReferenceBound extends ReferenceBound {
         continue;
       }
       ReferenceType substType = subst.get(variable);
-      if (substType == null || substType.equals(variable)) {
+      if (substType == null || subst.mapsToItself(variable)) {
         // The substitution does not determine the type variable, which the binding chooses.
         context = context.withMapping(variable, bindingType);
       } else if (!TypeVariable.areIdentical(substType, bindingType)) {

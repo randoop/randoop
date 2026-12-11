@@ -609,10 +609,32 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // Outer<?>.GenericInner<String>, which binds nothing to the type variable of the
         // enclosing goal type Outer<T>, but the superclass of the capture conversion,
         // Outer<CAP>.GenericInner<String>, binds it to CAP.
-        boolean hasWildcardArgument = isMemberClass() && enclosingType.hasWildcardArgument();
+        boolean hasEnclosingWildcardArgument =
+            isMemberClass() && enclosingType.hasWildcardArgument();
+        boolean hasOwnWildcardArgument = false;
         for (TypeArgument argument : getTypeArguments()) {
           if (argument.isWildcard()) {
-            hasWildcardArgument = true;
+            hasOwnWildcardArgument = true;
+          }
+        }
+        boolean hasWildcardArgument = hasEnclosingWildcardArgument || hasOwnWildcardArgument;
+        if (hasEnclosingWildcardArgument
+            && !hasOwnWildcardArgument
+            && !(goalType instanceof GenericClassType)) {
+          // First match the superclass of this type itself.  A wildcard in the enclosing type of
+          // this type can match the same wildcard in the goal type, as Outer<?>.Child, where Child
+          // extends Base<String>, instantiates Outer<?>.Base<U>; the capture variables of a
+          // capture conversion would not match it.
+          ClassOrInterfaceType uncapturedSupertype = getDeclaredSuperclass(this);
+          while (uncapturedSupertype != null && !uncapturedSupertype.runtimeClassIs(goalClass)) {
+            uncapturedSupertype = getDeclaredSuperclass(uncapturedSupertype);
+          }
+          if (uncapturedSupertype instanceof InstantiatedType) {
+            Substitution uncapturedSubstitution =
+                uncapturedSupertype.getInstantiatingSubstitution(goalType);
+            if (uncapturedSubstitution != null) {
+              return uncapturedSubstitution;
+            }
           }
         }
         ClassOrInterfaceType supertype =
@@ -1037,9 +1059,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // Subtyping.isSubtypeOrEqual excludes a superclass that erasure produced:  raw Sub, where
     // Sub<U> extends Outer<String>.Inner, has the erased superclass Outer.Inner, so raw Sub is
     // assignable to Outer<?>.Inner only by unchecked conversion.  But if Sub<U> extends Bridge,
-    // which extends Outer<String>.Inner, then raw Sub is a subtype of Outer<?>.Inner.
+    // which extends Outer<String>.Inner, then raw Sub is a subtype of Outer<?>.Inner.  A member
+    // class of a raw type, whose owner chain reaches a raw type before any parameterized type, is
+    // raw (JLS section 4.8), so the supertype search handles it.  Subtyping.isSubtypeOrEqual would
+    // fall back to this method for it, and its recursion guard would then report a subtype.
     if (otherType instanceof NonParameterizedType
         && otherType.isParameterized()
+        && Subtyping.hasNonRawOwner((NonParameterizedType) otherType)
         // Skip the supertype search for an unrelated class, which is not a subclass below either.
         && otherType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
       // The supertypes of a generic class type are erased, so use its InstantiatedType form,

@@ -112,6 +112,11 @@ class LazyParameterBound extends ParameterBound {
           ((ReferenceArgument) typeArgument).getReferenceType());
     }
 
+    // ParameterBound.forType creates a lazy bound for a wildcard, which this method cannot
+    // materialize.  An empty substitution changes nothing, so it leaves such a bound unchanged.
+    if (substitution.isEmpty()) {
+      return this;
+    }
     throw new RandoopBug(
         "lazy parameter bounds should be a type variable, parameterized type, or array type");
   }
