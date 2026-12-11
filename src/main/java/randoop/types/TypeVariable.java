@@ -493,16 +493,20 @@ public abstract class TypeVariable extends ParameterType {
    * member of it), with the substitution applied, is, and {@code otherType} mentions no type
    * variable; or if it is a lower bound of {@code otherType}, with the type variables in it that
    * the substitution does not instantiate standing for unknown types. A type variable in {@code
-   * otherType} stands for itself, so {@code List<String>} is not a subtype of {@code List<E>}.
-   * Neither is considered if the upper bound contains this variable, as in {@code T extends
-   * Comparable<T>}, because the upper bound is then not a type that this variable can be; nor if
-   * the lower bound of this variable is not a subtype of the upper bound. So the result can be
-   * false even if some other subtype of {@code otherType} can instantiate this variable.
+   * otherType} stands for itself, so {@code List<String>} is not a subtype of {@code List<E>}. For
+   * an intersection upper bound, each member is considered separately, since this variable is a
+   * subtype of each member. Neither is considered for a member that contains this variable, as in
+   * {@code T extends Comparable<T>}, because the member is then not a type that this variable can
+   * be; nor if the lower bound of this variable is not a subtype of the upper bound. So the result
+   * can be false even if some other subtype of {@code otherType} can instantiate this variable.
    *
    * <p>For example, for {@code U extends Integer}, {@code U} can be a subtype of {@code Number},
    * though {@code Number} cannot instantiate {@code U}, because {@code U} can be {@code Integer};
    * and for {@code B extends Number & Runnable}, {@code B} can be a subtype of {@code Runnable}.
-   * Like {@link Subtyping}, this does not check that some type is within an intersection bound.
+   * For a capture variable {@code A} with upper bound {@code Comparable<A> & D}, where {@code D} is
+   * a subclass of {@code C}, {@code A} can be a subtype of {@code C}, because {@code A} is a
+   * subtype of {@code D}. Like {@link Subtyping}, this does not check that some type is within an
+   * intersection bound.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
@@ -512,13 +516,17 @@ public abstract class TypeVariable extends ParameterType {
     if (canBeInstantiatedBy(otherType, context)) {
       return true;
     }
-    ParameterBound upperBound = getUpperTypeBound();
-    if (!upperBound.getTypeParameters().contains(this)
-        && ((!otherType.isGeneric(/* ignoreWildcards= */ true)
-                && isSubtypeOfOrEqualTo(upperBound.substitute(context), otherType))
-            || upperBound.isLowerBound(otherType, context))
-        && upperBoundIsAboveLowerBound(context)) {
-      return true;
+    // A member of an intersection upper bound that mentions this variable, such as Comparable<A>
+    // in Comparable<A> & D, does not prevent another member, such as D, from establishing that
+    // this variable is a subtype of otherType.
+    for (ParameterBound member : getUpperTypeBound().getMembers()) {
+      if (!member.getTypeParameters().contains(this)
+          && ((!otherType.isGeneric(/* ignoreWildcards= */ true)
+                  && isSubtypeOfOrEqualTo(member.substitute(context), otherType))
+              || member.isLowerBound(otherType, context))
+          && upperBoundIsAboveLowerBound(context)) {
+        return true;
+      }
     }
     ParameterBound lowerBound = getLowerTypeBound().substitute(context);
     if (!(lowerBound instanceof ReferenceBound)) {
@@ -839,7 +847,7 @@ public abstract class TypeVariable extends ParameterType {
     InstantiatedType widened =
         new InstantiatedType(instantiatedType.getGenericClassType(), wildcards);
     if (instantiatedType.isMemberClass()) {
-      widened.enclosingType = instantiatedType.enclosingType;
+      widened.setEnclosingType(instantiatedType.enclosingType);
     }
     if (allowedVariables.containsAll(widened.getTypeParameters())) {
       result.add(widened);
@@ -982,12 +990,10 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * Returns the enclosing type of the given type that {@link #areIdentical(ReferenceType,
-   * ReferenceType)} compares, or null if there is none. As in {@link
-   * InstantiatedType#equals(Object)}, an enclosing type of an {@link InstantiatedType} that is the
-   * generic form of its class, as {@code NonGenericOuter} for {@code
-   * NonGenericOuter.Inner<Integer>}, is equivalent to no enclosing type: some constructions of a
-   * type omit such an enclosing type. Unlike in {@link InstantiatedType#equals(Object)}, the
-   * enclosing type must also be structurally identical to the declaration of its class, as
+   * ReferenceType)} compares, or null if there is none. An enclosing type of an {@link
+   * InstantiatedType} that is the generic form of its class, as {@code NonGenericOuter} for {@code
+   * NonGenericOuter.Inner<Integer>}, does not distinguish the type, so the result is null for it.
+   * The enclosing type must then also be structurally identical to the declaration of its class, as
    * determined by {@link #isIdenticalToDeclaration}. An enclosing type can be equal to the generic
    * form of its class but contain a copy of a type parameter with other bounds, as {@code Outer<K,
    * T extends List<String>>} for {@code Outer<K, T extends List<K>>}; such an enclosing type
@@ -1039,15 +1045,15 @@ public abstract class TypeVariable extends ParameterType {
    * identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
    *
    * <p>The generic form of a class can be represented by a {@link GenericClassType} or by an {@link
-   * InstantiatedType} whose type arguments are the class's own type parameters. For example, in
-   * {@code Outer<T>.Middle.Inner<String>}, the enclosing type {@code Outer<T>} of {@code Middle} is
-   * a {@link GenericClassType} if the type comes from reflection, but an {@link InstantiatedType}
-   * if it comes from {@link GenericClassType#instantiate}. {@link NonParameterizedType#equals}
-   * distinguishes these representations in the enclosing type of {@code Middle}, so this method
-   * compares a {@link GenericClassType} as an {@link InstantiatedType}, and compares the enclosing
-   * types of member classes with this method rather than with {@code equals}. It still compares the
-   * bounds of the type variables, so that copies of a type variable with other bounds are not
-   * identical.
+   * InstantiatedType} whose type arguments are the class's own type parameters. For example, {@link
+   * ClassOrInterfaceType#forClass} returns {@code Outer<T>} as a {@link GenericClassType}, but
+   * {@link GenericClassType#instantiate} returns it as an {@link InstantiatedType}. {@code equals}
+   * distinguishes these representations, so this method compares a {@link GenericClassType} as an
+   * {@link InstantiatedType}. ({@link ClassOrInterfaceType#setEnclosingType} calls this method to
+   * represent each generic-form enclosing type as a {@link GenericClassType}.) This method compares
+   * the enclosing types of member classes with this method rather than with {@code equals}, so that
+   * it compares the bounds of the type variables in them: copies of a type variable with other
+   * bounds are not identical.
    *
    * @param type1 a class or interface type
    * @param type2 a class or interface type
@@ -1137,7 +1143,7 @@ public abstract class TypeVariable extends ParameterType {
     // than comparing their getTypeParameters(), which contain only one of several copies of a type
     // variable.  Do not first compare the bounds with equals():  a wildcard bound nested in the
     // bound type can be a LazyParameterBound in one and the equivalent ReferenceBound in the other,
-    // and equals() distinguishes representations of a generic-form enclosing type that
+    // and equals() distinguishes representations of the generic form of a class that
     // areIdentical(ClassOrInterfaceType, ClassOrInterfaceType) treats as the same.
     if (bound1 instanceof ReferenceBound && bound2 instanceof ReferenceBound) {
       return areIdentical(

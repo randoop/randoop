@@ -333,7 +333,10 @@ class EagerReferenceBound extends ReferenceBound {
     if (thisBoundType instanceof InstantiatedType) {
       if (argType.isVariable()) {
         // A type variable is within this bound if its upper bound is, as for U extends
-        // Comparable<String> and the bound Comparable<String>.
+        // Comparable<String> and the bound Comparable<String>, or as for T extends Comparable<T>
+        // and the bound Comparable<X>, where the substitution maps X to T.  Then T can instantiate
+        // X.  A type variable whose upper bound is not such a subtype, such as an unbounded one, is
+        // not within this bound.
         return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundType, subst);
       }
       if (!(argType instanceof ClassOrInterfaceType)) {
