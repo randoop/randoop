@@ -167,10 +167,13 @@ public abstract class ReferenceBound extends ParameterBound {
       // A lower bound that is an unknown of the substitution can be chosen to be a subtype of this
       // bound, within its own bounds:  for `<V, W>` with W := Integer and V unknown, V is a lower
       // bound of String.  This bound has no type variables, so none of them is mistaken for an
-      // unknown.  isSubtypeOfFixed, below, would treat the unknown as fixed.
+      // unknown.  isSubtypeOfFixed, below, treats the unknown as fixed; it still applies if
+      // canBeSubtypeOf fails, as for an unknown `V extends Comparable<V>` and the bound Object:
+      // canBeSubtypeOf skips the member Comparable<V> because it mentions V.
       ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType();
-      if (substitution.isUnknown(lowerType)) {
-        return ((TypeVariable) lowerType).canBeSubtypeOf(boundType, substitution);
+      if (substitution.isUnknown(lowerType)
+          && ((TypeVariable) lowerType).canBeSubtypeOf(boundType, substitution)) {
+        return true;
       }
     }
     if (boundType.isGeneric() && !(boundType instanceof CaptureTypeVariable)) {
