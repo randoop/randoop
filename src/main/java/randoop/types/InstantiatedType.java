@@ -714,7 +714,8 @@ public class InstantiatedType extends ParameterizedType {
 
     // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`, which
     // is parameterized through its enclosing type but is not an InstantiatedType, so the clauses
-    // above do not apply to it.  The class and interface subtype check handles such a type.
+    // above do not apply to it.  The class and interface subtype check handles such a type.  A
+    // member interface is static, so it has no parameterized enclosing type to compare.
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }

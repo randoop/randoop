@@ -172,27 +172,10 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * A generic subclass of a non-generic class that extends a member class of a parameterized type.
-   * The erasure of its superclass {@link NonGenericSub} is {@link NonGenericSub} itself, whose
-   * superclass is {@code Outer<String>.Inner}.
-   *
-   * @param <U> the type parameter
-   */
-  static class BridgedSub<U> extends NonGenericSub {
-    /**
-     * Creates a BridgedSub.
-     *
-     * @param outer an enclosing instance for the superclass
-     */
-    BridgedSub(Outer<String> outer) {
-      super(outer);
-    }
-  }
-
-  /**
    * A generic subclass of a non-generic class, {@link NonGenericSub}, that extends a member class
-   * of a parameterized type. The raw type inherits {@code Outer<String>.Inner} through {@link
-   * NonGenericSub}, whose supertypes are not erased.
+   * of a parameterized type. The erasure of its superclass {@link NonGenericSub} is {@link
+   * NonGenericSub} itself, whose superclass is {@code Outer<String>.Inner}. The raw type inherits
+   * {@code Outer<String>.Inner} through {@link NonGenericSub}, whose supertypes are not erased.
    *
    * @param <X> the type parameter
    */
@@ -409,13 +392,14 @@ public class MemberClassOfParameterizedTypeTest {
 
   /**
    * Erasure applies to the direct supertypes of a raw type, not to the declared supertypes of a
-   * non-generic superclass. Raw {@code BridgedSub}, where {@code BridgedSub<U> extends
-   * NonGenericSub} and {@code NonGenericSub extends Outer<String>.Inner}, is a subtype of {@code
-   * Outer<String>.Inner} and of {@code Outer<?>.Inner}, but not of {@code Outer<Long>.Inner}.
+   * non-generic superclass. Raw {@code GenericSubOfNonGenericSub}, where {@code
+   * GenericSubOfNonGenericSub<X> extends NonGenericSub} and {@code NonGenericSub extends
+   * Outer<String>.Inner}, is a subtype of {@code Outer<String>.Inner} and of {@code
+   * Outer<?>.Inner}, but not of {@code Outer<Long>.Inner}.
    */
   @Test
   public void testRawSubclassThroughNonGenericSuperclass() throws NoSuchMethodException {
-    ReferenceType rawBridgedSub = NonParameterizedType.forClass(BridgedSub.class);
+    ReferenceType rawBridgedSub = NonParameterizedType.forClass(GenericSubOfNonGenericSub.class);
     assertTrue(rawBridgedSub.isRawtype());
     ReferenceType wildcardInner = returnType("wildcardInnerType");
     assertTrue(rawBridgedSub.isSubtypeOfOrEqualTo(returnType("innerType")));
