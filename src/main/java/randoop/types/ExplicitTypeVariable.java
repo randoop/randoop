@@ -89,11 +89,8 @@ public class ExplicitTypeVariable extends TypeVariable {
   @Override
   public ReferenceType substitute(Substitution substitution) {
     ReferenceType type = getSubstitutedType(substitution);
-    // A copy of this variable with other bounds has the bounds that the substitution intends.  A
-    // different type variable keeps its own bounds:  for <X, T extends X, U extends Integer> and
-    // {X -> Number, T -> U}, T becomes U, whose bound is Integer, as in
-    // LazyParameterBound.substitute.
-    if (type != null) {
+    // A copy of this variable with other bounds has the bounds that the substitution intends.
+    if (type != null && (!type.isVariable() || type.equals(this))) {
       return type;
     }
     // A type variable can occur in its own bound, directly as in `T extends Comparable<T>` or
@@ -103,10 +100,10 @@ public class ExplicitTypeVariable extends TypeVariable {
       // Applying the substitution to the bound again would not terminate.  If the enclosing call
       // creates a copy with new bounds, this occurrence in the copy's bound is this variable, not
       // the copy.
-      return this;
+      return type != null ? type : this;
     }
     try {
-      return substituteIntoBound(substitution);
+      return substituteIntoBound(type, substitution);
     } finally {
       substituteIsExecuting.remove(variable);
     }
@@ -116,15 +113,25 @@ public class ExplicitTypeVariable extends TypeVariable {
    * Applies the substitution to the upper bound of this type variable, for {@link
    * #substitute(Substitution)}.
    *
-   * @param substitution a substitution that does not map this variable, or maps it to itself
+   * @param type the type that {@code substitution} maps this variable to, or null if it does not
+   *     map this variable or maps it to itself; if non-null, a type variable that is not equal to
+   *     this
+   * @param substitution the substitution
    * @return the result of applying {@code substitution} to this type variable
    */
-  private ReferenceType substituteIntoBound(Substitution substitution) {
+  private ReferenceType substituteIntoBound(
+      @Nullable ReferenceType type, Substitution substitution) {
     ParameterBound upperBound = getUpperTypeBound().substitute(substitution);
-    if (!sameType(upperBound, getUpperTypeBound())) {
-      return new ExplicitTypeVariable(this.variable, upperBound);
+    if (type == null) {
+      if (!sameType(upperBound, getUpperTypeBound())) {
+        return new ExplicitTypeVariable(this.variable, upperBound);
+      }
+      return this;
     }
-    return this;
+    if (!sameType(upperBound, getUpperTypeBound())) {
+      return ((TypeVariable) type).createCopyWithBounds(getLowerTypeBound(), upperBound);
+    }
+    return type;
   }
 
   @Override
