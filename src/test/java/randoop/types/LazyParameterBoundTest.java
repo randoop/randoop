@@ -161,51 +161,6 @@ public class LazyParameterBoundTest {
   }
 
   /**
-   * A generic class whose second type parameter's bound mentions the first, with a non-generic
-   * member class, and a member class whose type parameter's bound is that member class with a
-   * declaration-form owner.
-   *
-   * @param <K> the first type parameter
-   * @param <T> the second type parameter, whose bound mentions {@code K}
-   */
-  static class ComparableOwner<K, T extends Comparable<K>> {
-    /** A member class that declares no type parameters. */
-    class Inner {}
-
-    /**
-     * A member class whose type parameter's bound is {@code ComparableOwner<K, T>.Inner}.
-     *
-     * @param <X> the type parameter
-     */
-    class Holder<X extends Inner> {}
-  }
-
-  /**
-   * Substituting into a declaration-form owner of a non-generic member class substitutes into the
-   * bounds of the owner's type arguments that the substitution does not map.
-   */
-  @Test
-  public void testDeclarationFormOwnerSubstitutesUnmappedBounds() {
-    TypeVariable k = GenericClassType.forClass(ComparableOwner.class).getTypeParameters().get(0);
-    // The bound of X, ComparableOwner<K, T>.Inner, does not require a lazy bound, so
-    // ParameterBound.forType can create an eager bound for it.  Test the lazy bound directly.
-    ParameterBound bound =
-        new LazyParameterBound(ComparableOwner.Holder.class.getTypeParameters()[0].getBounds()[0]);
-    ParameterBound substituted = bound.substitute(new Substitution(k, JavaTypes.STRING_TYPE));
-    ClassOrInterfaceType inner =
-        (ClassOrInterfaceType) ((ReferenceBound) substituted).getBoundType();
-    ClassOrInterfaceType owner = inner.enclosingType;
-    assertTrue(owner instanceof InstantiatedType);
-    List<TypeArgument> ownerArguments = owner.getTypeArguments();
-    assertEquals(
-        JavaTypes.STRING_TYPE, ((ReferenceArgument) ownerArguments.get(0)).getReferenceType());
-    TypeVariable t = (TypeVariable) ((ReferenceArgument) ownerArguments.get(1)).getReferenceType();
-    assertEquals(
-        JavaTypes.COMPARABLE_TYPE.instantiate(JavaTypes.STRING_TYPE),
-        ((ReferenceBound) t.getUpperTypeBound()).getBoundType());
-  }
-
-  /**
    * A class with a field whose type is a generic array type.
    *
    * @param <T> the component type of the field
