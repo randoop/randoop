@@ -582,6 +582,47 @@ public class TypeVariableTest {
                 Arrays.<ReferenceType>asList(JavaTypes.OBJECT_TYPE, JavaTypes.STRING_TYPE)));
   }
 
+  /**
+   * A class with a type parameter bounded by a sibling type parameter that has no bound.
+   *
+   * @param <K> a type parameter
+   * @param <T> a type parameter with no bound
+   * @param <V> a type parameter bounded by {@code T}
+   */
+  static class SiblingVariableBound<K, T, V extends T> {}
+
+  /**
+   * A bound that the substitution puts in place of another type parameter is fixed, even when the
+   * substitution leaves the bound itself unchanged: no type is chosen for it.
+   */
+  @Test
+  public void testVariableBoundThatIsReplacementIsFixed() {
+    TypeVariable k = typeParameter(SiblingVariableBound.class, 0);
+    TypeVariable t = typeParameter(SiblingVariableBound.class, 1);
+    TypeVariable v = typeParameter(SiblingVariableBound.class, 2);
+    // K := T makes T fixed.  String is not known to be a subtype of T.
+    Substitution substitution = new Substitution(k, t);
+    assertFalse(v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, substitution));
+    assertFalse(new EagerReferenceBound(t).isUpperBound(JavaTypes.STRING_TYPE, substitution));
+    assertTrue(v.canBeInstantiatedBy(t, substitution));
+  }
+
+  /**
+   * A lazy lower bound that the substitution replaces by a type parameter of another declaration is
+   * fixed: no type is chosen for that type parameter.
+   */
+  @Test
+  public void testLazyLowerBoundReplacedByOtherTypeParameter() {
+    TypeVariable k = typeParameter(UnboundedVariableBound.class, 0);
+    // The type parameter E of List, which is unbounded.
+    TypeVariable other = typeParameter(List.class, 0);
+    Substitution substitution = new Substitution(k, other);
+    LazyReferenceBound bound = new LazyReferenceBound(k);
+    // E is not known to be a subtype of String.
+    assertFalse(bound.isLowerBound(JavaTypes.STRING_TYPE, substitution));
+    assertTrue(bound.isLowerBound(JavaTypes.OBJECT_TYPE, substitution));
+  }
+
   /** Mapping a capture variable to itself keeps a copy of it and the copy's bounds. */
   @Test
   public void testIdentitySubstitutionKeepsCaptureVariableCopy() {

@@ -131,13 +131,17 @@ final class Subtyping {
       // section 4.10.2).  Capture this type before finding its supertype:  for
       // `C<T> implements Comparable<List<T>>`, the supertype of C<?> is Comparable<List<CAP>>, not
       // Comparable<List<?>>, whose nested wildcard capture conversion would not convert.
-      InstantiatedType supertype =
-          captureSource((ClassOrInterfaceType) type)
-              .getMatchingSupertype(otherInstantiatedType.getGenericClassType());
-      if (supertype == null) {
-        return false;
-      }
+      // If capture conversion fails, the result is false:  the supertype of the uncaptured type
+      // could contain types that the supertype of the capture does not.
+      InstantiatedType supertype;
       try {
+        supertype =
+            ((ClassOrInterfaceType) type)
+                .applyCaptureConversion()
+                .getMatchingSupertype(otherInstantiatedType.getGenericClassType());
+        if (supertype == null) {
+          return false;
+        }
         supertype = supertype.applyCaptureConversion();
       } catch (LazyBoundException e) {
         return false;
@@ -158,27 +162,31 @@ final class Subtyping {
       // supertype of Child<?> is Outer<CAP>.Inner, where CAP extends Number, not Outer<?>.Inner,
       // whose capture would lose the bound of N.
       ClassOrInterfaceType supertype;
-      if (type.isRawtype()) {
-        // The supertypes of a raw type are erased (JLS section 4.8), so raw Sub, where Sub<U>
-        // extends Outer<String>.Inner, is assignable to Outer<String>.Inner or Outer<?>.Inner only
-        // by unchecked conversion.  But the erasure of a non-generic superclass, such as Bridge in
-        // Sub<U> extends Bridge, has the superclass that Bridge declares, such as
-        // Outer<String>.Inner.  As in ClassOrInterfaceType.isSubtypeOfOrEqualTo, use only a
-        // superclass that erasure did not produce.  (A member class that declares no type
-        // parameters, like otherType, is never raw, and it is a class, not an interface.)  A raw
-        // type has no wildcard arguments to capture.
-        supertype =
-            ((ClassOrInterfaceType) type).getUnerasedSuperclassOfClass(otherType.getRuntimeClass());
-      } else {
-        supertype =
-            findSupertypeOfClass(
-                captureSource((ClassOrInterfaceType) type), otherType.getRuntimeClass());
-      }
-      if (supertype == null) {
-        return false;
-      }
-      // As above, capture the wildcard arguments, here those of the enclosing types.
       try {
+        if (type.isRawtype()) {
+          // The supertypes of a raw type are erased (JLS section 4.8), so raw Sub, where Sub<U>
+          // extends Outer<String>.Inner, is assignable to Outer<String>.Inner or Outer<?>.Inner
+          // only
+          // by unchecked conversion.  But the erasure of a non-generic superclass, such as Bridge
+          // in
+          // Sub<U> extends Bridge, has the superclass that Bridge declares, such as
+          // Outer<String>.Inner.  As in ClassOrInterfaceType.isSubtypeOfOrEqualTo, use only a
+          // superclass that erasure did not produce.  (A member class that declares no type
+          // parameters, like otherType, is never raw, and it is a class, not an interface.)  A raw
+          // type has no wildcard arguments to capture.
+          supertype =
+              ((ClassOrInterfaceType) type)
+                  .getUnerasedSuperclassOfClass(otherType.getRuntimeClass());
+        } else {
+          supertype =
+              findSupertypeOfClass(
+                  ((ClassOrInterfaceType) type).applyCaptureConversion(),
+                  otherType.getRuntimeClass());
+        }
+        if (supertype == null) {
+          return false;
+        }
+        // As above, capture the wildcard arguments, here those of the enclosing types.
         supertype = supertype.applyCaptureConversion();
       } catch (LazyBoundException e) {
         return false;
@@ -186,26 +194,6 @@ final class Subtyping {
       return argumentsContained(supertype, (ClassOrInterfaceType) otherType, substitution);
     }
     return type.isSubtypeOfOrEqualTo(otherType);
-  }
-
-  /**
-   * Returns the capture conversion of the given type, whose supertypes are those of the type (JLS
-   * section 4.10.2). Capturing before projecting to a supertype keeps the bounds of the type
-   * parameters of the type's own class: for {@code Child<T extends Number> extends Parent<T>}, the
-   * capture of {@code Child<?>} has the {@code Parent} supertype {@code Parent<CAP>}, where {@code
-   * CAP} has upper bound {@code Number}, whereas the capture of the projection {@code Parent<?>}
-   * does not have that bound. Returns the type itself if capture conversion fails because of a lazy
-   * bound.
-   *
-   * @param type a type
-   * @return the capture conversion of {@code type}, or {@code type} itself
-   */
-  private static ClassOrInterfaceType captureSource(ClassOrInterfaceType type) {
-    try {
-      return type.applyCaptureConversion();
-    } catch (LazyBoundException e) {
-      return type;
-    }
   }
 
   /**
