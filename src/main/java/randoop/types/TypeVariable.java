@@ -459,14 +459,16 @@ public abstract class TypeVariable extends ParameterType {
    * unknown, as determined by {@link Substitution#isUnknown(ReferenceType)}. For example, if the
    * substitution replaces that type variable by a type parameter {@code X} of another declaration,
    * then {@code X} is fixed and stands for itself, and the given type must be a subtype (for an
-   * upper bound) or supertype (for a lower bound) of {@code X}. Otherwise, that type variable
-   * stands for an unknown type: for an upper bound, the given type is within it if that type
-   * variable can be a supertype of the given type, as determined by {@link #canBeSupertypeOf}; for
-   * a lower bound, if that type variable can be a subtype of the given type, as determined by
-   * {@link #canBeSubtypeOf}: if the given type itself can instantiate that type variable, or if the
-   * upper bound of that type variable is a subtype of the given type. For example, for the capture
-   * of {@code ? super Y}, where {@code Y extends List<X>}, {@code Object} is within the lower
-   * bound, though it cannot instantiate {@code Y}.
+   * upper bound) or supertype (for a lower bound) of {@code X}. A bound that the substitution puts
+   * in place of another type variable is also fixed; see {@link
+   * Substitution#isReplacementVariable}. Otherwise, that type variable stands for an unknown type:
+   * for an upper bound, the given type is within it if that type variable can be a supertype of the
+   * given type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if that type
+   * variable can be a subtype of the given type, as determined by {@link #canBeSubtypeOf}: if the
+   * given type itself can instantiate that type variable, or if the upper bound of that type
+   * variable is a subtype of the given type. For example, for the capture of {@code ? super Y},
+   * where {@code Y extends List<X>}, {@code Object} is within the lower bound, though it cannot
+   * instantiate {@code Y}.
    *
    * @param bound a bound of this variable that is a type variable
    * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is

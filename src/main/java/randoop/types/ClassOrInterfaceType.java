@@ -780,7 +780,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       if (k.getTypeParameters().length > 0) {
         return true;
       }
-      if (java.lang.reflect.Modifier.isStatic(k.getModifiers())) {
+      if (!k.isMemberClass() || java.lang.reflect.Modifier.isStatic(k.getModifiers())) {
         return false;
       }
     }
@@ -1220,8 +1220,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    */
   public List<TypeArgument> getTypeArgumentsWithEnclosing() {
     List<TypeArgument> result = new ArrayList<>(getTypeArguments());
-    if (this.isMemberClass()) {
-      result.addAll(enclosingType.getTypeArgumentsWithEnclosing());
+    ClassOrInterfaceType enclosing = getEnclosingType();
+    if (enclosing != null) {
+      result.addAll(enclosing.getTypeArgumentsWithEnclosing());
     }
     return result;
   }

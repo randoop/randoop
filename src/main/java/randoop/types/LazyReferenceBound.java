@@ -127,6 +127,12 @@ class LazyReferenceBound extends EagerReferenceBound {
   public boolean isLowerBound(Type argType, Substitution substitution) {
     TypeVariable unknown = getUnknownTypeVariable(argType, substitution);
     if (unknown != null) {
+      if (substitution.isReplacementVariable(unknown)) {
+        // The substitution replaces a type variable by this one, as when it maps K to a type
+        // parameter T of another declaration.  No type is chosen for T:  T must be a subtype of
+        // argType as it is.  This is as in TypeVariable.variableBoundAllows.
+        return Subtyping.isSubtypeOrEqual(unknown, (ReferenceType) argType, substitution);
+      }
       // The unknown type variable can be argType itself, or its upper bound.  canBeSubtypeOf
       // checks its bounds with the mappings of the substitution, because they can mention type
       // variables that the substitution instantiates.
