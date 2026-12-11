@@ -1,5 +1,7 @@
 package randoop.types;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -208,6 +210,33 @@ public abstract class ReferenceBound extends ParameterBound {
   @Override
   boolean hasUpperBound(ReferenceType upperBound, Substitution substitution) {
     return Subtyping.isSubtypeOrEqual(boundType, upperBound, substitution);
+  }
+
+  /**
+   * Returns the type variables that {@code substitution} maps and that occur in {@code type} other
+   * than in the bounds of a type variable. For example, for {@code List<U>}, where {@code U extends
+   * X}, and a substitution that maps both {@code U} and {@code X}, the result is {@code [U]}. By
+   * contrast, {@link ReferenceType#getTypeParameters()} also returns the type variables in the
+   * bounds, such as {@code X}.
+   *
+   * @param type a reference type
+   * @param substitution a type substitution
+   * @return the type variables that {@code substitution} maps and that occur in {@code type} other
+   *     than in the bounds of a type variable
+   */
+  /*package*/ static List<TypeVariable> occurringMappedVariables(
+      ReferenceType type, Substitution substitution) {
+    List<TypeVariable> result = new ArrayList<>();
+    for (TypeVariable variable : type.getTypeParameters()) {
+      // A structural check, which does not follow the bounds of type variables.  A test of whether
+      // substituting for `variable` changes `type` could report a change of representation, as of
+      // the generic-form owner type of Outer<A>.Inner, as an occurrence.
+      if (substitution.get(variable) != null
+          && GenericClassType.mentionsAny(type, Collections.singleton(variable))) {
+        result.add(variable);
+      }
+    }
+    return result;
   }
 
   /**
