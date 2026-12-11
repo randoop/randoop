@@ -316,6 +316,7 @@ class EagerReferenceBound extends ReferenceBound {
       // type parameter of an enclosing class, stands for itself, so the comparison below, which
       // would treat it as an unknown, does not apply.  So does a type variable that the
       // substitution put in the bound, as E in Outer<E>.Inner for Outer<CAP>.Inner with CAP := E.
+      // Then the result of Subtyping.isSubtypeOrEqual stands.
       if ((subst.instantiatesTypeParameters() || subst.mentionsReplacementVariable(thisBoundType))
           && hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
         return isSubtypeForSomeUnknowns;

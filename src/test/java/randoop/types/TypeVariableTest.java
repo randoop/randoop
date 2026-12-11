@@ -4645,7 +4645,7 @@ public class TypeVariableTest {
    *
    * @param <T> a type parameter bounded by a member class
    */
-  static class MemberClassBound<T extends GenericOwner<String>.GenericMember<Integer>> {}
+  static class GenericMemberClassBound<T extends GenericOwner<String>.GenericMember<Integer>> {}
 
   /** Fields and methods whose types are member classes of parameterized types. */
   @SuppressWarnings("UnusedVariable") // the fields are read reflectively
@@ -4701,7 +4701,7 @@ public class TypeVariableTest {
     assertFalse(stringOwner.isSubtypeOfOrEqualTo(ownerFieldType("longOwnerExtendsNumber")));
 
     // The same holds for a type variable whose bound is a member class.
-    TypeVariable t = typeParameter(MemberClassBound.class);
+    TypeVariable t = typeParameter(GenericMemberClassBound.class);
     assertTrue(t.isSubtypeOfOrEqualTo(stringOwner));
     assertFalse(t.isSubtypeOfOrEqualTo(numberOwner));
   }

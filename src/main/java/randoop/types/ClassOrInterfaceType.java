@@ -550,7 +550,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       InstantiatedType result =
           new InstantiatedType(
               instantiatedType.getGenericClassType(), instantiatedType.getTypeArguments());
-      result.enclosingType = enclosingType.applyCaptureConversion();
+      result.setEnclosingType(enclosingType.applyCaptureConversion());
       return result;
     }
     return this;
