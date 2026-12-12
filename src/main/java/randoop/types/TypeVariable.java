@@ -853,8 +853,8 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * If the given type is a parameterized type {@code C<T1, ..., Tn>} whose type arguments are not
-   * all {@code ?}, returns {@code C<?, ..., ?>}, which is a supertype of it, with the same enclosing
-   * type. Otherwise, returns null.
+   * all {@code ?}, returns {@code C<?, ..., ?>}, which is a supertype of it, with the same
+   * enclosing type. Otherwise, returns null.
    *
    * @param type a reference type
    * @return {@code C<?, ..., ?>} if {@code type} is a parameterized type {@code C<T1, ..., Tn>}
