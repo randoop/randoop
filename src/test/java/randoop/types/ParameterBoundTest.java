@@ -2993,4 +2993,102 @@ public class ParameterBoundTest {
     Substitution chained = new Substitution(Arrays.asList(x, y), y, JavaTypes.STRING_TYPE);
     assertTrue(listOfYBound.hasLowerBound(new EagerReferenceBound(u), chained));
   }
+
+  /**
+   * A class whose second type parameter's bound mentions the first one twice.
+   *
+   * @param <K> a type parameter
+   * @param <X> a type parameter bounded by {@code Map<K, K>}
+   */
+  static class RepeatedVariableBound<K, X extends Map<K, K>> {}
+
+  /** A bound-to-bound comparison chooses one type for each occurrence of an unknown. */
+  @Test
+  public void testBoundComparisonChoosesOneTypePerUnknown() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(RepeatedVariableBound.class).getTypeParameters();
+    TypeVariable k = parameters.get(0);
+    TypeVariable x = parameters.get(1);
+    GenericClassType map = GenericClassType.forClass(Map.class);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    InstantiatedType stringToInteger = map.instantiate(JavaTypes.STRING_TYPE, integerType);
+    InstantiatedType stringToString = map.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    Substitution substitution = new Substitution(x, stringToInteger);
+    EagerReferenceBound bound = new EagerReferenceBound(map.instantiate(k, k));
+    assertFalse(bound.isUpperBound(new EagerReferenceBound(stringToInteger), substitution));
+    assertFalse(bound.isUpperBound(stringToInteger, substitution));
+    assertTrue(bound.isUpperBound(new EagerReferenceBound(stringToString), substitution));
+  }
+
+  /**
+   * A type whose supertype {@code Comparable} has a wildcard type argument.
+   *
+   * @param <T> a type parameter
+   */
+  interface Carrier<T> extends Comparable<Carrier<? extends CharSequence>> {}
+
+  /** A subtype of {@code Carrier<String>}. */
+  interface StringCarrier extends Carrier<String> {}
+
+  /**
+   * A class with a type parameter that has a recursive bound and another bounded by it.
+   *
+   * @param <K> a type parameter that is comparable to itself
+   * @param <V> a type parameter bounded by {@code K}
+   */
+  static class ComparableChain<K extends Comparable<K>, V extends K> {}
+
+  /**
+   * A bound-to-bound comparison finds a supertype of the other bound that an unknown can be, as the
+   * comparison with a type does: {@code K} can be {@code Carrier<? extends CharSequence>}, a
+   * supertype of {@code StringCarrier}.
+   */
+  @Test
+  public void testBoundComparisonFindsWildcardSupertype() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(ComparableChain.class).getTypeParameters();
+    TypeVariable k = parameters.get(0);
+    TypeVariable v = parameters.get(1);
+    ReferenceType stringCarrier = ClassOrInterfaceType.forClass(StringCarrier.class);
+    Substitution substitution = new Substitution(v, stringCarrier);
+    EagerReferenceBound bound = new EagerReferenceBound(k);
+    assertTrue(bound.isUpperBound(stringCarrier, substitution));
+    assertTrue(bound.isUpperBound(new EagerReferenceBound(stringCarrier), substitution));
+  }
+
+  /**
+   * A class whose type parameter has a recursive bound.
+   *
+   * @param <T> a type parameter that is comparable to itself
+   */
+  abstract static class SelfComparableHolder<T extends Comparable<T>> {
+    /**
+     * Has a parameter whose type argument is a wildcard whose lower bound mentions {@code T}.
+     *
+     * @param list a list
+     */
+    abstract void superListOfT(List<? super List<T>> list);
+  }
+
+  /**
+   * A type is a subtype of a capture variable whose lower bound is that type, even if the lower
+   * bound is lazy.
+   */
+  @Test
+  public void testCaptureWithLazyLowerBound() throws NoSuchMethodException {
+    java.lang.reflect.Type wildcard =
+        ((java.lang.reflect.ParameterizedType)
+                SelfComparableHolder.class.getDeclaredMethod("superListOfT", List.class)
+                    .getGenericParameterTypes()[0])
+            .getActualTypeArguments()[0];
+    CaptureTypeVariable capture = new CaptureTypeVariable(WildcardArgument.forType(wildcard));
+    assertTrue(capture.getLowerTypeBound() instanceof LazyParameterBound);
+    TypeVariable t =
+        GenericClassType.forClass(SelfComparableHolder.class).getTypeParameters().get(0);
+    ReferenceType listOfT = GenericClassType.forClass(List.class).instantiate(t);
+    assertTrue(listOfT.isSubtypeOfOrEqualTo(capture));
+    assertTrue(
+        new EagerReferenceBound(capture)
+            .hasLowerBound(new EagerReferenceBound(listOfT), Substitution.EMPTY));
+  }
 }
