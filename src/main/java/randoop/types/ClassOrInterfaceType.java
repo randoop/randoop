@@ -701,7 +701,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (!c.isAssignableFrom(this.getRuntimeClass())) {
       return null;
     }
-    @Nullable ClassOrInterfaceType t = this;
+    ClassOrInterfaceType t = this;
     // True if the supertypes of t are erased.
     boolean erased = t.isRawtype();
     // True if erasure produced t:  it is the erasure of a supertype of a raw type, and that erasure
