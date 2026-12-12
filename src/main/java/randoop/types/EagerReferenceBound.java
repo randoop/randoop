@@ -161,10 +161,12 @@ class EagerReferenceBound extends ReferenceBound {
           // parameter of argType, then the unknowns of this bound can still make it argType:
           // for an unknown X, List<X> is a lower bound of List<F> by choosing F for X, and
           // Pair<X, List<?>> is a lower bound of Pair<String, List<?>> by choosing String for X.
+          // The same holds for a member class, whose enclosing type is matched together with its
+          // type arguments:  Outer<String>.Inner<X> is a lower bound of
+          // Outer<String>.Inner<Integer> by choosing Integer for X.
           if (!(boundSuperType.isInstantiationOf(argClassType)
               && bindsOnlyToThemselves(boundSuperType, argClassType, rigid, false))) {
-            return !boundSuperType.isMemberClass()
-                && unknownsInstantiate(boundSuperType, argClassType, subst);
+            return unknownsInstantiate(boundSuperType, argClassType, subst);
           }
           return !argType.hasWildcard()
               || Subtyping.isSubtypeOrEqual(
@@ -223,6 +225,17 @@ class EagerReferenceBound extends ReferenceBound {
           subst.withFixed(explicitTypeVariables((ReferenceType) argType)));
     }
     if (thisBoundType.isArray() && argType.isArray()) {
+      Type boundElement = ((ArrayType) thisBoundType).getComponentType();
+      Type argElement = ((ArrayType) argType).getComponentType();
+      if ((boundElement instanceof ClassOrInterfaceType || boundElement.isArray())
+          && argElement.isReferenceType()) {
+        // Arrays of reference types are covariant, so compare the component types as this method
+        // compares other types, so that an unknown in a compound component of this bound can be
+        // chosen:  for an unknown T, the bound List<T>[] is a lower bound of List<String>[], as
+        // List<T> is a lower bound of List<String>.
+        return componentBound(thisBoundType)
+            .isLowerBound(argElement, componentSubstitution(thisBoundType, subst));
+      }
       // A component type of this bound can be an unknown, as T in the bound T[] when the
       // substitution instantiates a sibling of T.  isSubtypeOfOrEqualTo treats it as itself, but
       // the unknown can be any subtype of its upper bound:  for T extends Number, the bound T[] is
@@ -497,18 +510,18 @@ class EagerReferenceBound extends ReferenceBound {
     if (thisBoundType.isArray() && argType.isArray()) {
       Type boundComponent = ((ArrayType) thisBoundType).getComponentType();
       Type argComponent = ((ArrayType) argType).getComponentType();
-      if (getBoundType().isArray()
-          && (boundComponent instanceof ClassOrInterfaceType || boundComponent.isArray())
+      if ((boundComponent instanceof ClassOrInterfaceType || boundComponent.isArray())
           && argComponent.isReferenceType()) {
         // Compare the component types as this method compares other types, so that a type
         // variable in a component of this bound is an unknown unless the substitution fixes it:
         // if the substitution maps T to E, the type parameter of List, then List<String>[] is not
         // within the bound List<T>[], as List<String> is not within the bound List<T>.  The
         // comparison of an array component compares its component in turn, so List<String>[][] is
-        // not within the bound List<T>[][].
-        return new EagerReferenceBound(
-                (ReferenceType) ((ArrayType) getBoundType()).getComponentType())
-            .isUpperBound(argComponent, subst);
+        // not within the bound List<T>[][].  The substitution can also supply the array type, as
+        // for the bound T and the substitution [T := List<E>[]], which fixes E:  List<String>[] is
+        // not within that bound either.
+        return componentBound(thisBoundType)
+            .isUpperBound(argComponent, componentSubstitution(thisBoundType, subst));
       }
       // A component type of this bound can be an unknown, as T in the bound T[] when the
       // substitution instantiates a sibling of T.  isSubtypeOfOrEqualTo treats it as itself.
@@ -582,10 +595,13 @@ class EagerReferenceBound extends ReferenceBound {
   /**
    * Returns true if the unknowns in {@code lowerType} can be chosen so that it is a subtype of, or
    * equal to, {@code type}. Each unknown that occurs more than once in {@code lowerType} is chosen
-   * once for all of its occurrences, from the types in {@code type} and their supertypes: for an
-   * unknown {@code X}, {@code List<Map<X, X>>} is a subtype of {@code List<? super Map<String,
-   * String>>}, by choosing {@code String} for {@code X}, but not of {@code List<? super Map<String,
-   * Integer>>}. If there are too many such choices, then the occurrences are chosen separately.
+   * once for all of its occurrences, from the types in {@code type} and their supertypes and the
+   * types in its upper bound (see {@link #candidateChoices}): for an unknown {@code X}, {@code
+   * List<Map<X, X>>} is a subtype of {@code List<? super Map<String, String>>}, by choosing {@code
+   * String} for {@code X}, but not of {@code List<? super Map<String, Integer>>}. So is each unknown
+   * that occurs in {@code lowerType} and in the upper bound of such an unknown, so that the bound is
+   * checked with the type chosen for it. If there are too many such choices, then the occurrences
+   * are chosen separately.
    *
    * @param lowerType the possible subtype, which contains unknowns
    * @param type the possible supertype
@@ -608,7 +624,20 @@ class EagerReferenceBound extends ReferenceBound {
     if (repeated.isEmpty()) {
       return true;
     }
-    List<ReferenceType> candidates = candidateChoices(type);
+    // An unknown in the bound of a chosen unknown must be chosen together with it, so that the
+    // bound is checked with the type that the comparison uses for that unknown:  for unknowns
+    // X extends Y and Y, List<P<X, X, Y>> is not a subtype of
+    // List<? super P<Integer, Integer, String>>, because X must be Integer and Y must be String.
+    for (int i = 0; i < repeated.size(); i++) {
+      for (TypeVariable variable : repeated.get(i).getUpperTypeBound().getTypeParameters()) {
+        if (!repeated.contains(variable)
+            && subst.isUnknown(variable)
+            && countOccurrences(lowerType, variable) > 0) {
+          repeated.add(variable);
+        }
+      }
+    }
+    List<ReferenceType> candidates = candidateChoices(type, repeated, subst);
     if (Math.pow(candidates.size(), repeated.size()) > MAX_CHOICES) {
       return true;
     }
@@ -667,14 +696,29 @@ class EagerReferenceBound extends ReferenceBound {
   /**
    * Returns the types that {@link #unknownsCanBeChosen} tries as choices for an unknown: the
    * reference types in {@code type}, including {@code type} itself and the bounds of wildcards,
-   * their supertypes, and {@code Object}.
+   * their supertypes, and {@code Object}; and the types in the upper bound of each of the given
+   * unknowns, with the substitution applied, that have no type variables. The latter can be choices
+   * when {@code type} does not constrain the unknown: for an unknown {@code X extends Number},
+   * {@code Pair<X, X>} is a subtype of {@code Pair<?, ?>} by choosing {@code Number} for {@code
+   * X}.
    *
    * @param type a type
+   * @param unknowns the unknowns for which choices are made
+   * @param subst a substitution, which determines the unknowns
    * @return the types to try as choices for an unknown
    */
-  private static List<ReferenceType> candidateChoices(ReferenceType type) {
+  private static List<ReferenceType> candidateChoices(
+      ReferenceType type, List<TypeVariable> unknowns, Substitution subst) {
     Set<ReferenceType> result = new LinkedHashSet<>();
     addCandidateChoices(type, result);
+    for (TypeVariable unknown : unknowns) {
+      for (ParameterBound member : unknown.getUpperTypeBound().getMembers()) {
+        ReferenceType memberType = ReferenceBound.asReferenceType(member.substitute(subst));
+        if (memberType != null && !memberType.isGeneric()) {
+          result.add(memberType);
+        }
+      }
+    }
     result.add(JavaTypes.OBJECT_TYPE);
     return new ArrayList<>(result);
   }
@@ -757,6 +801,44 @@ class EagerReferenceBound extends ReferenceBound {
       count += countOccurrences(classType.enclosingType, variable);
     }
     return count;
+  }
+
+  /**
+   * Returns a bound whose type is the component type of the array type of this bound, after
+   * substitution. If the type of this bound is itself an array type, then the result's type is the
+   * component type before substitution, so that comparing the result with a substitution applies
+   * the substitution once. Otherwise, the substitution supplied the array type, as for the bound
+   * {@code T} and the substitution {@code [T := List<E>[]]}, and the result's type is the component
+   * type after substitution; see {@link #componentSubstitution}.
+   *
+   * @param thisBoundType the type of this bound after substitution, an array type
+   * @return a bound whose type is the component type of {@code thisBoundType}, possibly before
+   *     substitution
+   */
+  private EagerReferenceBound componentBound(ReferenceType thisBoundType) {
+    ReferenceType boundType = getBoundType().isArray() ? getBoundType() : thisBoundType;
+    return new EagerReferenceBound((ReferenceType) ((ArrayType) boundType).getComponentType());
+  }
+
+  /**
+   * Returns the substitution with which to compare the result of {@link
+   * #componentBound(ReferenceType)}. If the type of this bound is an array type, it is {@code
+   * subst}. Otherwise, the substitution has already been applied to the component type, so the
+   * result maps to itself each type variable that {@code subst} maps and that occurs in the
+   * component type, other than in the bounds of a type variable; see {@link
+   * Substitution#withIdentityFor}. For the substitution {@code [T := List<U>[], U := String]}, the
+   * component type is {@code List<U>}, not {@code List<String>}.
+   *
+   * @param thisBoundType the type of this bound after substitution, an array type
+   * @param subst the substitution that was applied to the type of this bound
+   * @return the substitution with which to compare the component bound
+   */
+  private Substitution componentSubstitution(ReferenceType thisBoundType, Substitution subst) {
+    if (getBoundType().isArray()) {
+      return subst;
+    }
+    ReferenceType componentType = (ReferenceType) ((ArrayType) thisBoundType).getComponentType();
+    return subst.withIdentityFor(ReferenceBound.occurringMappedVariables(componentType, subst));
   }
 
   /**

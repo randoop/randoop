@@ -2,8 +2,10 @@ package randoop.types;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.types.LazyParameterBound.LazyBoundException;
@@ -24,7 +26,9 @@ import randoop.types.LazyParameterBound.LazyBoundException;
  * which treats every type variable in the bound as an unknown.
  *
  * <p>These relations are approximate: they do not require two occurrences of an unknown to stand
- * for the same type.
+ * for the same type. An exception is an unknown that is a type argument of the enclosing types of a
+ * member class that declares no type parameters, more than once: {@code Outer<String,
+ * Integer>.Inner} is not a subtype of {@code Outer<X, X>.Inner}.
  */
 final class Subtyping {
 
@@ -201,10 +205,64 @@ final class Subtyping {
       } catch (LazyBoundException e) {
         return false;
       }
-      return supertypeArgumentsContained(
-          type, supertype, (ClassOrInterfaceType) otherType, substitution);
+      // Containment compares each type argument of the enclosing types separately, so it would
+      // choose a type for each occurrence of an unknown separately.  An unknown that is a type
+      // argument of the enclosing types more than once must have a single type:
+      // Outer<String, Integer>.Inner is not a subtype of Outer<X, X>.Inner, nor
+      // Outer<String, Integer, String>.Inner of Outer<X, X, ?>.Inner.
+      return hasConsistentOwnerBindings(supertype, (ClassOrInterfaceType) otherType)
+          && supertypeArgumentsContained(
+              type, supertype, (ClassOrInterfaceType) otherType, substitution);
     }
     return type.isSubtypeOfOrEqualTo(otherType);
+  }
+
+  /**
+   * Returns true if each type variable that is a type argument of {@code otherType} or of one of
+   * its enclosing types corresponds, at each of its occurrences, to the same type in {@code type}.
+   * Only a type argument that is itself a type variable is considered, not a wildcard or a type
+   * that contains a type variable. For example, the result is false for {@code Outer<String,
+   * Integer, String>.Inner} and {@code Outer<X, X, ?>.Inner}, but true for {@code Outer<String,
+   * String, Integer>.Inner} and {@code Outer<X, X, ?>.Inner}.
+   *
+   * @param type a type whose class is that of {@code otherType}, to which capture conversion has
+   *     been applied
+   * @param otherType a member class
+   * @return true if the type arguments of {@code type} and its enclosing types give each type
+   *     variable that is a type argument of {@code otherType} or its enclosing types a single type
+   */
+  private static boolean hasConsistentOwnerBindings(
+      ClassOrInterfaceType type, ClassOrInterfaceType otherType) {
+    Map<TypeVariable, ReferenceType> bindings = new HashMap<>();
+    ClassOrInterfaceType current = type;
+    ClassOrInterfaceType currentOther = otherType;
+    while (current != null && currentOther != null) {
+      List<TypeArgument> arguments = current.getTypeArguments();
+      List<TypeArgument> otherArguments = currentOther.getTypeArguments();
+      if (arguments.size() == otherArguments.size()) {
+        for (int i = 0; i < arguments.size(); i++) {
+          TypeArgument otherArgument = otherArguments.get(i);
+          TypeArgument argument = arguments.get(i);
+          if (!(otherArgument instanceof ReferenceArgument
+              && argument instanceof ReferenceArgument)) {
+            continue;
+          }
+          ReferenceType otherArgumentType = ((ReferenceArgument) otherArgument).getReferenceType();
+          if (!(otherArgumentType instanceof TypeVariable)) {
+            continue;
+          }
+          ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
+          ReferenceType previous =
+              bindings.putIfAbsent((TypeVariable) otherArgumentType, argumentType);
+          if (previous != null && !TypeVariable.areIdentical(previous, argumentType)) {
+            return false;
+          }
+        }
+      }
+      current = current.isMemberClass() ? current.enclosingType : null;
+      currentOther = currentOther.isMemberClass() ? currentOther.enclosingType : null;
+    }
+    return true;
   }
 
   /**
