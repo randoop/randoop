@@ -230,6 +230,11 @@ public class InstantiationTest {
       if (operation.getName().endsWith(".create")
           && ((TypedClassOperation) operation).getDeclaringType().getRuntimeClass()
               == WildcardBoundBuilder.class) {
+        // The operation is an instantiation of the generic create, not the generic one itself.
+        assertFalse(operation + " should be instantiated", operation.isGeneric());
+        assertTrue(
+            operation + " should use ConcreteWildcardBoundBuilder",
+            operation.getOutputType().toString().contains("ConcreteWildcardBoundBuilder"));
         foundCreate = true;
         // The receiver and return types are specialized, not erased.
         assertEquals(expectedType, operation.getInputTypes().get(0));
@@ -399,9 +404,9 @@ public class InstantiationTest {
       throws NoSuchMethodException, RandoopSpecificationError {
     Set<Type> inputTypes = new LinkedHashSet<>();
     // The input types include List<Integer>, but not Integer.
-    addTypes(
-        GenericClassType.forClass(List.class).instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive()),
-        inputTypes);
+    InstantiatedType integerList =
+        GenericClassType.forClass(List.class).instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive());
+    addTypes(integerList, inputTypes);
     assertFalse(inputTypes.contains(JavaTypes.INT_TYPE.toBoxedPrimitive()));
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
     // <T> void copy(List<? super T>, List<? extends T>)
@@ -412,6 +417,13 @@ public class InstantiationTest {
       TypedClassOperation copyInstance = instantiator.instantiate(copy);
       assertNotNull("instantiation failed for " + copy, copyInstance);
       assertFalse(copyInstance.isGeneric(/* ignoreWildcards= */ true));
+      // The inferred signature accepts the available List<Integer> for both parameters.
+      for (int i = 0; i < 2; i++) {
+        Type parameterType = copyInstance.getInputTypes().get(i);
+        assertTrue(
+            parameterType + " should accept " + integerList,
+            parameterType.isAssignableFrom(integerList));
+      }
     }
     Randomness.setSeed(0);
   }
@@ -535,6 +547,39 @@ public class InstantiationTest {
       assertNotNull("instantiation failed for " + selfMapKey, instance);
       // V := Node satisfies V extends Map<K, V> only if K := Key.
       assertEquals(JDKTypes.LIST_TYPE.instantiate(nodeType), instance.getInputTypes().get(0));
+      assertEquals(
+          ClassOrInterfaceType.forClass(RelatedBoundsCase.Key.class), instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests the instantiation of a type variable that occurs only in the enclosing type in the bound
+   * of a type variable that is instantiated by matching a parameterized parameter type, when the
+   * only suitable type is a type argument of that enclosing type, and is not an input type.
+   */
+  @Test
+  public void testOwnerArgumentInstantiation()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    InstantiatedType innerListType =
+        (InstantiatedType)
+            Type.forType(RelatedBoundsCase.class.getField("innerList").getGenericType());
+    ReferenceType innerType =
+        ((ReferenceArgument) innerListType.getTypeArguments().get(0)).getReferenceType();
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(innerListType, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    // <K, V extends Outer<K>.Inner> K ownerKey(List<V>)
+    TypedClassOperation ownerKey =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("ownerKey", List.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      TypedClassOperation instance = instantiator.instantiate(ownerKey);
+      assertNotNull("instantiation failed for " + ownerKey, instance);
+      // V := Outer<Key>.Inner satisfies V extends Outer<K>.Inner only if K := Key.
+      assertEquals(JDKTypes.LIST_TYPE.instantiate(innerType), instance.getInputTypes().get(0));
       assertEquals(
           ClassOrInterfaceType.forClass(RelatedBoundsCase.Key.class), instance.getOutputType());
     }
