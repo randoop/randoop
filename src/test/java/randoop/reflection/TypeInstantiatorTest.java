@@ -1942,6 +1942,29 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * Tests that {@code <T> void sameKeyAndValue(Map<T, T>)} is not instantiated when the only map
+   * among the input types is {@code HashMap<String, Integer>}, which maps {@code T} to two
+   * different types. Unlike {@link #testConflictingMatchIsRejected()}, no other map can supply a
+   * valid instantiation, so a match that kept only the first binding of {@code T} would be
+   * detected.
+   */
+  @Test
+  public void testOnlyConflictingMatchIsRejected()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    GenericClassType hashMapType = GenericClassType.forClass(HashMap.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(hashMapType.instantiate(JavaTypes.STRING_TYPE, INTEGER_TYPE), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation sameKeyAndValue =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("sameKeyAndValue", Map.class));
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertNull(instantiator.instantiate(sameKeyAndValue));
+    }
+  }
+
+  /**
    * A method whose type parameter {@code T} occurs only in the bound of the type parameter of its
    * return type.
    *

@@ -956,9 +956,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     ClassOrInterfaceType otherRefType = (ClassOrInterfaceType) otherType;
     // For a member class that declares no type parameters, of a parameterized type, the type
     // arguments of the enclosing types are compared by containment, not equality:
-    // O<String>.Plain is a subtype of O<?>.Plain.  Subtyping compares each enclosing type.
+    // O<String>.Plain is a subtype of O<?>.Plain.  Subtyping compares each enclosing type.  Its
+    // own test selects the types to dispatch there; Subtyping would call this method again for a
+    // type that it does not compare that way, such as a member of a raw type.
     if (otherRefType instanceof NonParameterizedType
-        && otherRefType.isParameterized()
+        && Subtyping.hasNonRawOwner(otherRefType)
         && Subtyping.isSubtypeOrEqual(this, otherRefType, Substitution.EMPTY)) {
       return true;
     }

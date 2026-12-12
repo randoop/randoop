@@ -368,7 +368,7 @@ final class Subtyping {
    * @param type a class or interface type
    * @return true if an enclosing type of {@code type} is parameterized or generic
    */
-  private static boolean hasNonRawOwner(ClassOrInterfaceType type) {
+  /*package*/ static boolean hasNonRawOwner(ClassOrInterfaceType type) {
     ClassOrInterfaceType current = type;
     while (current.isMemberClass()) {
       current = current.enclosingType;

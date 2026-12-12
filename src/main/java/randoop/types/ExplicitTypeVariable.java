@@ -73,6 +73,19 @@ public class ExplicitTypeVariable extends TypeVariable {
   }
 
   /**
+   * {@inheritDoc}
+   *
+   * <p>The ordering name of a type parameter is determined by its declaration, not by its bounds,
+   * as {@link #equals(Object)} is: copies of a type parameter whose bounds differ are equal, so
+   * they must have the same ordering name. {@link #toString()}, which the default ordering name
+   * is, includes the bounds.
+   */
+  @Override
+  /*package*/ String getOrderingName() {
+    return variable.getName() + "/" + variable.getGenericDeclaration();
+  }
+
+  /**
    * Returns the reflection type variable that this type variable represents.
    *
    * @return the reflection type variable that this type variable represents

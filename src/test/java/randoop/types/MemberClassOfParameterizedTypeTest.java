@@ -309,6 +309,7 @@ public class MemberClassOfParameterizedTypeTest {
         genericInner.substitute(
             new Substitution(
                 genericInner.getTypeParameters(), ReferenceType.forClass(Integer.class)));
+    assertEquals(returnType("integerInnerType"), integerInner);
     assertFalse(new EagerReferenceBound(integerInner).isUpperBound(genericSub, empty));
   }
 

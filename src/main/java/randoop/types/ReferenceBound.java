@@ -185,7 +185,11 @@ public abstract class ReferenceBound extends ParameterBound {
     // lowerType is already the result of applying the substitution.  So does a type variable that
     // occurs in lowerBound itself, whose bounds the substitution has already been applied to:
     // under {X -> Y, Y -> String} for <X, Y, U extends List<X>>, the bound U is a copy of U whose
-    // bound is List<Y>, and applying the substitution again would make it List<String>.
+    // bound is List<Y>, and applying the substitution again would make it List<String>.  A type
+    // variable that occurs in lowerBound only in the bounds of a type variable that the
+    // substitution replaces is not such a type variable, because its occurrence is gone:  under
+    // {T -> U, V -> String, X -> ArrayList<E>} for <X, U extends X, T, V extends U>, the bound
+    // Map<T, V> is Map<U, String>, whose U came from the replacement of T.
     List<TypeVariable> lowerBoundVariables = lowerBound.getTypeParameters();
     Set<TypeVariable> replacementVariables = new HashSet<>();
     for (TypeVariable variable : lowerBoundVariables) {
@@ -194,7 +198,7 @@ public abstract class ReferenceBound extends ParameterBound {
         replacementVariables.addAll(replacement.getTypeParameters());
       }
     }
-    replacementVariables.removeAll(lowerBoundVariables);
+    replacementVariables.removeAll(survivingVariables(lowerBound, substitution));
     Substitution boundSubstitution = Substitution.EMPTY;
     for (TypeVariable variable : lowerType.getTypeParameters()) {
       if (substitution.get(variable) == null && replacementVariables.contains(variable)) {
@@ -214,6 +218,96 @@ public abstract class ReferenceBound extends ParameterBound {
   @Override
   boolean hasUpperBound(ReferenceType upperBound, Substitution substitution) {
     return Subtyping.isSubtypeOrEqual(boundType, upperBound, substitution);
+  }
+
+  /**
+   * Returns the type variables of the given bound whose occurrences remain after the substitution
+   * is applied to it, with the substitution applied to their bounds: those that occur in the bound
+   * other than in the bounds of a type variable, and those in the bounds of such a type variable
+   * that the substitution does not replace, transitively. A type variable that occurs only in the
+   * bounds of a type variable that the substitution replaces is not in the result. If the bound
+   * has no equivalent reference type, the result is all the type variables of the bound.
+   *
+   * @param bound a bound
+   * @param substitution a substitution
+   * @return the type variables of {@code bound} whose occurrences remain after {@code substitution}
+   *     is applied to it
+   */
+  private static Set<TypeVariable> survivingVariables(
+      ParameterBound bound, Substitution substitution) {
+    Set<TypeVariable> result = new HashSet<>();
+    addSurvivingVariables(bound, substitution, result, new HashSet<>());
+    return result;
+  }
+
+  /**
+   * Adds to {@code result} the type variables of the given bound whose occurrences remain after the
+   * substitution is applied to it; see {@link #survivingVariables}.
+   *
+   * @param bound a bound
+   * @param substitution a substitution
+   * @param result the set to which to add the type variables
+   * @param expanded the type variables whose bounds have been examined; modified by this method
+   */
+  private static void addSurvivingVariables(
+      ParameterBound bound,
+      Substitution substitution,
+      Set<TypeVariable> result,
+      Set<TypeVariable> expanded) {
+    if (bound instanceof IntersectionTypeBound) {
+      for (ParameterBound member : ((IntersectionTypeBound) bound).getBounds()) {
+        addSurvivingVariables(member, substitution, result, expanded);
+      }
+      return;
+    }
+    ReferenceType type = asReferenceType(bound);
+    if (type == null) {
+      result.addAll(bound.getTypeParameters());
+      return;
+    }
+    addSurvivingVariables(type, substitution, result, expanded);
+  }
+
+  /**
+   * Adds to {@code result} the type variables of the given type whose occurrences remain after the
+   * substitution is applied to it; see {@link #survivingVariables}.
+   *
+   * @param type a type
+   * @param substitution a substitution
+   * @param result the set to which to add the type variables
+   * @param expanded the type variables whose bounds have been examined; modified by this method
+   */
+  private static void addSurvivingVariables(
+      Type type, Substitution substitution, Set<TypeVariable> result, Set<TypeVariable> expanded) {
+    if (type instanceof TypeVariable) {
+      TypeVariable variable = (TypeVariable) type;
+      result.add(variable);
+      // The bounds of a type variable that the substitution replaces do not remain.  Those of each
+      // other type variable are examined once, so that a recursive bound such as
+      // `T extends Comparable<T>` is not examined without end.
+      if (variable.getSubstitutedType(substitution) == null && expanded.add(variable)) {
+        addSurvivingVariables(variable.getLowerTypeBound(), substitution, result, expanded);
+        addSurvivingVariables(variable.getUpperTypeBound(), substitution, result, expanded);
+      }
+    } else if (type instanceof ArrayType) {
+      addSurvivingVariables(((ArrayType) type).getComponentType(), substitution, result, expanded);
+    } else if (type instanceof ClassOrInterfaceType) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      for (TypeArgument argument : classType.getTypeArguments()) {
+        if (argument instanceof ReferenceArgument) {
+          addSurvivingVariables(
+              ((ReferenceArgument) argument).getReferenceType(), substitution, result, expanded);
+        } else if (argument instanceof WildcardArgument) {
+          addSurvivingVariables(
+              ((WildcardArgument) argument).getTypeBound(), substitution, result, expanded);
+        } else {
+          result.addAll(argument.getTypeParameters());
+        }
+      }
+      if (classType.isMemberClass()) {
+        addSurvivingVariables(classType.enclosingType, substitution, result, expanded);
+      }
+    }
   }
 
   /**

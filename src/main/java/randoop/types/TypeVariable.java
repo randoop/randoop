@@ -496,7 +496,8 @@ public abstract class TypeVariable extends ParameterType {
    * an intersection upper bound, each member is considered separately, since this variable is a
    * subtype of each member. Neither is considered for a member that contains this variable, as in
    * {@code T extends Comparable<T>}, because the member is then not a type that this variable can
-   * be; nor if the lower bound of this variable is not a subtype of the upper bound. So the result
+   * be; nor if the lower bound of this variable is not a subtype of the upper bound, or cannot be a
+   * subtype of {@code otherType}. So the result
    * can be false even if some other subtype of {@code otherType} can instantiate this variable.
    *
    * <p>For example, for {@code U extends Integer}, {@code U} can be a subtype of {@code Number},
@@ -523,7 +524,8 @@ public abstract class TypeVariable extends ParameterType {
           && ((!otherType.isGeneric(/* ignoreWildcards= */ true)
                   && isSubtypeOfOrEqualTo(member.substitute(context), otherType))
               || member.isLowerBound(otherType, context))
-          && upperBoundIsAboveLowerBound(context)) {
+          && upperBoundIsAboveLowerBound(context)
+          && lowerBoundCanBeSubtypeOf(otherType, context)) {
         return true;
       }
     }
@@ -539,6 +541,32 @@ public abstract class TypeVariable extends ParameterType {
         && !lowerBoundType.equals(JavaTypes.NULL_TYPE)
         && new EagerReferenceBound(lowerBoundType).isLowerBound(otherType, context)
         && canBeInstantiatedBy(lowerBoundType, context);
+  }
+
+  /**
+   * Returns true unless the lower bound of this variable is a type, not a type variable, that
+   * cannot be a subtype of the given type, when the other type variables are instantiated as by
+   * the given substitution. Every instantiation of this variable is a supertype of its lower bound,
+   * so no instantiation is a subtype of {@code otherType} unless the lower bound can be. For
+   * example, a capture variable with lower bound {@code List<String>} and upper bound {@code
+   * List<X>}, for an unknown {@code X}, cannot be a subtype of {@code List<Integer>}, though its
+   * upper bound can be, by choosing {@code Integer} for {@code X}.
+   *
+   * @param otherType a type, not a variable
+   * @param context a substitution for other type variables
+   * @return false if the lower bound of this variable is a type that cannot be a subtype of {@code
+   *     otherType}
+   */
+  private boolean lowerBoundCanBeSubtypeOf(ReferenceType otherType, Substitution context) {
+    ParameterBound lowerBound = substitutedLowerBound(context);
+    if (!(lowerBound instanceof ReferenceBound)) {
+      return true;
+    }
+    ReferenceType lowerType = ((ReferenceBound) lowerBound).getBoundType();
+    if (lowerType.isVariable() || lowerType instanceof NullReferenceType) {
+      return true;
+    }
+    return new EagerReferenceBound(lowerType).isLowerBound(otherType, context);
   }
 
   /**

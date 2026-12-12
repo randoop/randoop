@@ -548,9 +548,9 @@ public class InstantiatedType extends ParameterizedType {
       return substitution;
     }
     InstantiatedType otherInstType = (InstantiatedType) goalType;
-    // The indices of the type arguments that matched the goal's type argument, which has type
-    // variables, without binding any of them, as X matches X.
-    List<Integer> unboundMatches = new ArrayList<>();
+    // For each type argument, the substitution that its own match produced, or null if the goal's
+    // type argument has no type variables.
+    List<@Nullable Substitution> argumentSubstitutions = new ArrayList<>(this.argumentList.size());
     for (int i = 0; i < this.argumentList.size(); i++) {
       TypeArgument thisTArg = this.argumentList.get(i);
       TypeArgument otherTArg = otherInstType.argumentList.get(i);
@@ -559,6 +559,7 @@ public class InstantiatedType extends ParameterizedType {
         if (!thisTArg.equals(otherTArg)) {
           return null;
         }
+        argumentSubstitutions.add(null);
         continue;
       }
       // A type argument is invariant, so it must instantiate the goal's type argument, as in
@@ -584,19 +585,31 @@ public class InstantiatedType extends ParameterizedType {
           && !thisTArg.isInstantiationOfTypeArgument(otherTArg)) {
         return null;
       }
-      if (subst.isEmpty()) {
-        unboundMatches.add(i);
-      }
+      argumentSubstitutions.add(subst);
       substitution = substitution.extend(subst);
     }
     // A type argument that matched without binding a type variable, as X matches X, must still
-    // match after a later type argument binds that type variable:  Pair<X, String> does not
+    // match after another type argument binds that type variable:  Pair<X, String> does not
     // instantiate Pair<X, X>, though X matches X and String matches X, because the substitution
-    // [X := String] makes the goal type Pair<String, String>.
-    for (int i : unboundMatches) {
-      if (!this.argumentList
-          .get(i)
-          .equals(otherInstType.argumentList.get(i).substitute(substitution))) {
+    // [X := String] makes the goal type Pair<String, String>.  This holds even if the type
+    // argument bound other type variables:  Pair<Map<X, Integer>, String> does not instantiate
+    // Pair<Map<X, Y>, X>, because [X := String, Y := Integer] makes the goal's first type argument
+    // Map<String, Integer>.
+    for (int i = 0; i < this.argumentList.size(); i++) {
+      Substitution argumentSubstitution = argumentSubstitutions.get(i);
+      if (argumentSubstitution == null) {
+        continue;
+      }
+      TypeArgument otherTArg = otherInstType.argumentList.get(i);
+      if (!bindsOtherVariable(otherTArg, argumentSubstitution, substitution)) {
+        continue;
+      }
+      TypeArgument thisTArg = this.argumentList.get(i);
+      TypeArgument substituted = otherTArg.substitute(substitution);
+      // As above, isInstantiationOfTypeArgument is called only if the cheaper test fails.  A goal
+      // argument with no type variables binds none, so it must be the same argument.
+      if (!isSameArgument(thisTArg, substituted)
+          && !(substituted.isGeneric() && thisTArg.isInstantiationOfTypeArgument(substituted))) {
         return null;
       }
     }
@@ -609,6 +622,54 @@ public class InstantiatedType extends ParameterizedType {
       return null;
     }
     return substitution;
+  }
+
+  /**
+   * Returns true if {@code substitution} maps, to a type other than itself, a type variable of
+   * {@code goalArgument} that {@code argumentSubstitution}, the match of {@code goalArgument}
+   * alone, does not map. Then applying {@code substitution} to {@code goalArgument} can change it
+   * after its match.
+   *
+   * @param goalArgument a type argument of a goal type
+   * @param argumentSubstitution the substitution that the match of {@code goalArgument} produced
+   * @param substitution the substitution that the match of all the type arguments produced
+   * @return true if {@code substitution} binds a type variable of {@code goalArgument} that {@code
+   *     argumentSubstitution} does not
+   */
+  private static boolean bindsOtherVariable(
+      TypeArgument goalArgument, Substitution argumentSubstitution, Substitution substitution) {
+    for (TypeVariable variable : goalArgument.getTypeParameters()) {
+      if (argumentSubstitution.get(variable) != null) {
+        continue;
+      }
+      ReferenceType type = substitution.get(variable);
+      if (type != null && !sameType(type, variable)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns true if the given type arguments are the same: equal, or reference arguments whose
+   * types are identical, as determined by {@link TypeVariable#areIdentical(ReferenceType,
+   * ReferenceType)}. The latter accepts equivalent representations of a type, such as a {@link
+   * GenericClassType} and the equivalent {@link InstantiatedType} (see {@link
+   * GenericClassType#toInstantiatedType()}), which are not equal.
+   *
+   * @param argument1 a type argument
+   * @param argument2 a type argument
+   * @return true if the type arguments are the same
+   */
+  private static boolean isSameArgument(TypeArgument argument1, TypeArgument argument2) {
+    if (argument1.equals(argument2)) {
+      return true;
+    }
+    return argument1 instanceof ReferenceArgument
+        && argument2 instanceof ReferenceArgument
+        && TypeVariable.areIdentical(
+            ((ReferenceArgument) argument1).getReferenceType(),
+            ((ReferenceArgument) argument2).getReferenceType());
   }
 
   /**

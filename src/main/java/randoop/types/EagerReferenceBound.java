@@ -367,8 +367,13 @@ class EagerReferenceBound extends ReferenceBound {
         // Comparable<String> and the bound Comparable<String>, or as for T extends Comparable<T>
         // and the bound Comparable<X>, where the substitution maps X to T.  Then T can instantiate
         // X.  A type variable whose upper bound is not such a subtype, such as an unbounded one, is
-        // not within this bound.
-        if (!Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundType, subst)) {
+        // not within this bound.  But a type variable of this bound that the substitution neither
+        // maps nor fixes can be bound by the comparison of each type in the upper bound below, as
+        // for a type that is not a type variable:  with no substitution, U extends List<String> is
+        // within the bound List<E>, as List<String> is.  Subtyping.isSubtypeOrEqual would treat E
+        // as standing for itself.
+        if (!hasUnmappedVariable(thisBoundType, subst)
+            && !Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundType, subst)) {
           return false;
         }
         // Subtyping.isSubtypeOrEqual does not require two occurrences of an unknown to stand for
@@ -489,8 +494,11 @@ class EagerReferenceBound extends ReferenceBound {
           }
           Substitution match = argSuperType.getInstantiatingSubstitution(thisBoundType);
           if (match == null) {
+            // Containment chooses each occurrence of an unknown separately, but an unknown that
+            // occurs more than once must be chosen once:  for the bound Outer<X, X, ?>.Inner,
+            // Outer<String, Integer, Object>.Inner is not within the bound.
             return thisBoundType.hasWildcard()
-                && Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, subst);
+                && repeatedUnknownsCanBeChosenAbove(argReferenceType, thisBoundType, subst);
           }
           for (TypeVariable variable : thisBoundType.getTypeParameters()) {
             ReferenceType matched = match.get(variable);
@@ -498,7 +506,8 @@ class EagerReferenceBound extends ReferenceBound {
               return false;
             }
           }
-          return ownerBindingsAreWithinBounds(argSuperType, thisBoundType, subst);
+          // The bounds are checked with the bindings that the check above validated.
+          return ownerBindingsAreWithinBounds(match, subst);
         } finally {
           upperBoundChecksInProgress.remove(check);
         }
@@ -510,6 +519,12 @@ class EagerReferenceBound extends ReferenceBound {
     if (thisBoundType.isArray() && argType.isArray()) {
       Type boundComponent = ((ArrayType) thisBoundType).getComponentType();
       Type argComponent = ((ArrayType) argType).getComponentType();
+      if (argComponent.equals(JavaTypes.NULL_TYPE) && boundComponent.isReferenceType()) {
+        // Arrays of reference types are covariant, and the null type is a subtype of every
+        // reference type, so NullType[], which a substitution can produce from T[], is within
+        // every bound whose component type is a reference type, such as List<String>[].
+        return true;
+      }
       if ((boundComponent instanceof ClassOrInterfaceType || boundComponent.isArray())
           && argComponent.isReferenceType()) {
         // Compare the component types as this method compares other types, so that a type
@@ -557,12 +572,26 @@ class EagerReferenceBound extends ReferenceBound {
     if (match == null || !pattern.substitute(match).equals(type)) {
       return false;
     }
+    // Each bound is checked with all of the bindings of the match, so that a type variable in it
+    // that the match binds stands for its binding:  for unknowns X and Y extends X, Map<X, Y> is
+    // not Map<String, Integer>, because Integer is not a subtype of String.  A type variable that
+    // the match does not bind keeps its meaning under `subst`.
+    Substitution context = subst;
     for (TypeVariable variable : pattern.getTypeParameters()) {
       ReferenceType matched = match.get(variable);
       if (matched == null || matched.equals(variable)) {
         continue;
       }
-      if (!subst.isUnknown(variable) || !Subtyping.satisfiesBound(matched, variable, subst)) {
+      if (!subst.isUnknown(variable)) {
+        return false;
+      }
+      context = context.withMapping(variable, matched);
+    }
+    for (TypeVariable variable : pattern.getTypeParameters()) {
+      ReferenceType matched = match.get(variable);
+      if (matched != null
+          && !matched.equals(variable)
+          && !Subtyping.satisfiesBound(matched, variable, context)) {
         return false;
       }
     }
@@ -598,10 +627,13 @@ class EagerReferenceBound extends ReferenceBound {
    * once for all of its occurrences, from the types in {@code type} and their supertypes and the
    * types in its upper bound (see {@link #candidateChoices}): for an unknown {@code X}, {@code
    * List<Map<X, X>>} is a subtype of {@code List<? super Map<String, String>>}, by choosing {@code
-   * String} for {@code X}, but not of {@code List<? super Map<String, Integer>>}. So is each unknown
-   * that occurs in {@code lowerType} and in the upper bound of such an unknown, so that the bound is
-   * checked with the type chosen for it. If there are too many such choices, then the occurrences
-   * are chosen separately.
+   * String} for {@code X}, but not of {@code List<? super Map<String, Integer>>}. So is each
+   * unknown that occurs in {@code lowerType} and whose upper bound mentions another unknown that
+   * occurs in {@code lowerType}, and each unknown that occurs in {@code lowerType} and in the upper
+   * bound of such an unknown, so that the bound is checked with the type chosen for it. A choice for
+   * one of these unknowns that fails with the other unknowns chosen separately for each occurrence
+   * is discarded first. If too many combinations of the remaining choices remain, then the result
+   * is true, because each remaining choice is consistent with {@code type} on its own.
    *
    * @param lowerType the possible subtype, which contains unknowns
    * @param type the possible supertype
@@ -615,9 +647,23 @@ class EagerReferenceBound extends ReferenceBound {
     if (!Subtyping.canBeSubtypeOrEqual(lowerType, type, subst)) {
       return false;
     }
-    List<TypeVariable> repeated = new ArrayList<>();
+    // The unknowns that occur in lowerType.
+    List<TypeVariable> occurring = new ArrayList<>();
     for (TypeVariable variable : lowerType.getTypeParameters()) {
-      if (subst.isUnknown(variable) && countOccurrences(lowerType, variable) > 1) {
+      if (subst.isUnknown(variable) && countOccurrences(lowerType, variable) > 0) {
+        occurring.add(variable);
+      }
+    }
+    // An unknown is chosen once for all of its occurrences if it occurs more than once, or if its
+    // upper bound mentions another unknown that occurs, so that the bound is checked with the type
+    // chosen for that unknown:  for unknowns X and Y extends X, Pair<X, Y> is not a subtype of
+    // Pair<? extends String, ? super Integer>, though each occurrence, chosen separately, is
+    // within its type argument.
+    List<TypeVariable> repeated = new ArrayList<>();
+    for (TypeVariable variable : occurring) {
+      if (countOccurrences(lowerType, variable) > 1
+          || mentionsOtherOf(
+              variable.getUpperTypeBound().getTypeParameters(), variable, occurring)) {
         repeated.add(variable);
       }
     }
@@ -638,6 +684,84 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     List<ReferenceType> candidates = candidateChoices(type, repeated, subst);
+    // Before trying combinations, discard each choice for an unknown that fails even when the other
+    // unknowns are chosen separately for each occurrence:  for List<Eight<X, X, ...>> and
+    // List<? super Eight<String, Integer, ...>>, no choice for X remains.  Such a choice is part of
+    // no valid combination.
+    List<List<ReferenceType>> choices = new ArrayList<>(repeated.size());
+    double combinations = 1;
+    for (TypeVariable variable : repeated) {
+      List<ReferenceType> viable = new ArrayList<>();
+      for (ReferenceType candidate : candidates) {
+        ReferenceType partlyChosen = lowerType.substitute(new Substitution(variable, candidate));
+        if (Subtyping.canBeSubtypeOrEqual(partlyChosen, type, subst)) {
+          viable.add(candidate);
+        }
+      }
+      if (viable.isEmpty()) {
+        return false;
+      }
+      choices.add(viable);
+      combinations *= viable.size();
+    }
+    if (combinations > MAX_CHOICES) {
+      // Too many combinations remain to try them all.  Each remaining choice is consistent with
+      // `type` on its own, so assume that some combination is too, rather than reject a type that
+      // might be valid.
+      return true;
+    }
+    // indices[i] is the index in choices.get(i) of the choice for repeated.get(i).
+    int[] indices = new int[repeated.size()];
+    while (true) {
+      List<ReferenceType> chosen = new ArrayList<>(indices.length);
+      for (int i = 0; i < indices.length; i++) {
+        chosen.add(choices.get(i).get(indices[i]));
+      }
+      if (isValidChoice(lowerType, type, repeated, chosen, subst)) {
+        return true;
+      }
+      int i = 0;
+      while (i < indices.length && ++indices[i] == choices.get(i).size()) {
+        indices[i] = 0;
+        i++;
+      }
+      if (i == indices.length) {
+        return false;
+      }
+    }
+  }
+
+  /**
+   * Returns true if {@code type} is a subtype of, or equal to, {@code upperType} by containment,
+   * with each unknown that occurs more than once in {@code upperType} chosen once for all of its
+   * occurrences, from the types that {@link #candidateChoices} returns for {@code type}. For an
+   * unknown {@code X}, {@code Outer<String, String, Object>.Inner} is a subtype of {@code Outer<X,
+   * X, ?>.Inner}, by choosing {@code String} for {@code X}, but {@code Outer<String, Integer,
+   * Object>.Inner} is not. If there are too many choices, then the occurrences are chosen
+   * separately, as by {@link Subtyping#isSubtypeOrEqual}.
+   *
+   * @param type the possible subtype
+   * @param upperType the possible supertype, which contains unknowns
+   * @param subst a substitution, which determines the unknowns
+   * @return true if the unknowns in {@code upperType} can be chosen to make {@code type} a subtype
+   *     of it
+   */
+  private static boolean repeatedUnknownsCanBeChosenAbove(
+      ReferenceType type, ReferenceType upperType, Substitution subst) {
+    // Each occurrence of an unknown, chosen separately, must be above `type`.
+    if (!Subtyping.isSubtypeOrEqual(type, upperType, subst)) {
+      return false;
+    }
+    List<TypeVariable> repeated = new ArrayList<>();
+    for (TypeVariable variable : upperType.getTypeParameters()) {
+      if (subst.isUnknown(variable) && countOccurrences(upperType, variable) > 1) {
+        repeated.add(variable);
+      }
+    }
+    if (repeated.isEmpty()) {
+      return true;
+    }
+    List<ReferenceType> candidates = candidateChoices(type, repeated, subst);
     if (Math.pow(candidates.size(), repeated.size()) > MAX_CHOICES) {
       return true;
     }
@@ -648,7 +772,17 @@ class EagerReferenceBound extends ReferenceBound {
       for (int index : indices) {
         chosen.add(candidates.get(index));
       }
-      if (isValidChoice(lowerType, type, repeated, chosen, subst)) {
+      Substitution context = subst;
+      for (int i = 0; i < repeated.size(); i++) {
+        context = context.withMapping(repeated.get(i), chosen.get(i));
+      }
+      boolean withinBounds = true;
+      for (int i = 0; i < repeated.size() && withinBounds; i++) {
+        withinBounds = Subtyping.satisfiesBound(chosen.get(i), repeated.get(i), context);
+      }
+      if (withinBounds
+          && Subtyping.isSubtypeOrEqual(
+              type, upperType.substitute(new Substitution(repeated, chosen)), subst)) {
         return true;
       }
       int i = 0;
@@ -660,6 +794,26 @@ class EagerReferenceBound extends ReferenceBound {
         return false;
       }
     }
+  }
+
+  /**
+   * Returns true if {@code variables} contains an element of {@code candidates} other than {@code
+   * variable}.
+   *
+   * @param variables type variables, such as those in the bound of {@code variable}
+   * @param variable a type variable
+   * @param candidates type variables
+   * @return true if some element of {@code candidates} other than {@code variable} is in {@code
+   *     variables}
+   */
+  private static boolean mentionsOtherOf(
+      List<TypeVariable> variables, TypeVariable variable, List<TypeVariable> candidates) {
+    for (TypeVariable candidate : candidates) {
+      if (!candidate.equals(variable) && variables.contains(candidate)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -725,7 +879,9 @@ class EagerReferenceBound extends ReferenceBound {
 
   /**
    * Adds to {@code result} the reference types in {@code type}, including {@code type} itself and
-   * the bounds of wildcards, and their supertypes.
+   * the bounds of wildcards, and their supertypes. The supertypes of an array type include {@code
+   * Cloneable} and {@code Serializable}, which can be the only choice within the bound of an
+   * unknown that is a supertype of two unrelated array types.
    *
    * @param type a type
    * @param result the set to which to add the types
@@ -735,6 +891,8 @@ class EagerReferenceBound extends ReferenceBound {
       return;
     }
     if (type instanceof ArrayType) {
+      result.add(JavaTypes.CLONEABLE_TYPE);
+      result.add(JavaTypes.SERIALIZABLE_TYPE);
       addCandidateChoices(((ArrayType) type).getComponentType(), result);
       return;
     }
@@ -858,6 +1016,27 @@ class EagerReferenceBound extends ReferenceBound {
   }
 
   /**
+   * Returns true if the given type mentions a type parameter (not a capture variable) that the
+   * given substitution neither maps nor fixes (see {@link Substitution#isFixed(TypeVariable)}).
+   * Matching the type with another can bind such a type parameter.
+   *
+   * @param type a type
+   * @param subst a substitution
+   * @return true if {@code type} mentions a type parameter that {@code subst} neither maps nor
+   *     fixes
+   */
+  private static boolean hasUnmappedVariable(ReferenceType type, Substitution subst) {
+    for (TypeVariable variable : type.getTypeParameters()) {
+      if (variable instanceof ExplicitTypeVariable
+          && subst.get(variable) == null
+          && !subst.isFixed(variable)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Returns the type variables in the given type that the given substitution fixes; see {@link
    * Substitution#isFixed(TypeVariable)}.
    *
@@ -879,10 +1058,11 @@ class EagerReferenceBound extends ReferenceBound {
    * Returns true if the substitution that makes {@code type} an instantiation of {@code pattern}
    * maps each of the given type variables to itself, or does not map it. The caller has determined
    * that {@code type} is an instantiation of {@code pattern}. If no such substitution is found,
-   * returns {@code resultIfNoMatch}. No substitution is found when a wildcard argument is contained
-   * rather than matched, or when the bindings of the type arguments, each of which is within the
-   * bound of its type variable, together violate a bound: {@code Pair<String, Integer>} is not an
-   * instantiation of {@code Pair<F, Y>}, where {@code Y extends F}.
+   * returns {@code resultIfNoMatch}, even if {@code rigid} is empty. No substitution is found when
+   * a wildcard argument is contained rather than matched, or when the bindings of the type
+   * arguments, each of which is within the bound of its type variable, together violate a bound:
+   * {@code Pair<String, Integer>} is not an instantiation of {@code Pair<F, Y>}, where {@code Y
+   * extends F}.
    *
    * @param type a type that is an instantiation of {@code pattern}
    * @param pattern a type that can contain type variables
@@ -896,7 +1076,11 @@ class EagerReferenceBound extends ReferenceBound {
       ReferenceType pattern,
       List<TypeVariable> rigid,
       boolean resultIfNoMatch) {
-    if (rigid.isEmpty()) {
+    // The match is computed even if `rigid` is empty, because a failed match can mean that the
+    // bindings together violate a bound:  for unknowns X and Y extends X, Map<String, Integer> is
+    // an instantiation of Map<X, Y> argument by argument, but not as a whole.  A pattern with no
+    // type variables binds none.
+    if (rigid.isEmpty() && !pattern.isGeneric()) {
       return true;
     }
     Substitution match = type.getInstantiatingSubstitution(pattern);
@@ -943,9 +1127,9 @@ class EagerReferenceBound extends ReferenceBound {
   }
 
   /**
-   * Returns true if each type that {@code type} gives to a type variable of {@code boundType} can
-   * instantiate that type variable, when the other type variables are instantiated as by {@code
-   * subst} and by the other such types.
+   * Returns true if each type that a type gives to a type variable of a bound type, as {@code
+   * bindings} records, can instantiate that type variable, when the other type variables are
+   * instantiated as by {@code subst} and by the other such types.
    *
    * <p>{@link ClassOrInterfaceType#isInstantiationOf(ReferenceType)} checks the bounds of such a
    * type variable without the caller's substitution, so it treats the type variables in those
@@ -954,28 +1138,20 @@ class EagerReferenceBound extends ReferenceBound {
    * {@code Outer<K>.Inner}, but {@code Integer} cannot instantiate {@code K}.
    *
    * <p>A type variable that the substitution maps to itself, or to a copy of itself with other
-   * bounds, stands for an unknown type, so the type that {@code type} gives to it chooses that
-   * type. For example, for {@code <L, K extends L, V extends Outer<L, K>.Inner>} and a substitution
-   * that maps {@code L} to itself, {@code Outer<String, Integer>.Inner} chooses {@code String} for
-   * {@code L}, so {@code Integer} cannot instantiate {@code K}. The result is false if {@code type}
+   * bounds, stands for an unknown type, so the type that the type gives to it chooses that type.
+   * For example, for {@code <L, K extends L, V extends Outer<L, K>.Inner>} and a substitution that
+   * maps {@code L} to itself, {@code Outer<String, Integer>.Inner} chooses {@code String} for
+   * {@code L}, so {@code Integer} cannot instantiate {@code K}. The result is false if the type
    * gives a type variable a type other than the one that the substitution maps it to otherwise.
    *
-   * @param type a type that instantiates {@code boundType}
-   * @param boundType a bound type, after substitution, that mentions type variables in its owner
-   *     type
+   * @param bindings the substitution that makes a type an instantiation of a bound type, after
+   *     substitution, that mentions type variables in its owner type; for each type variable of the
+   *     bound type, it gives the type that the type gives to that type variable
    * @param subst a substitution for the other type variables
-   * @return true if the type variables of {@code boundType} can be instantiated as {@code type}
+   * @return true if the type variables of the bound type can be instantiated as {@code bindings}
    *     instantiates them
    */
-  private static boolean ownerBindingsAreWithinBounds(
-      ClassOrInterfaceType type, ReferenceType boundType, Substitution subst) {
-    Substitution bindings = type.getInstantiatingSubstitution(boundType);
-    if (bindings == null) {
-      // The caller has found that `type` instantiates `boundType`, but there are no bindings to
-      // check against `subst`.  Rather than accept bindings that might violate the bounds, reject
-      // the type.
-      return false;
-    }
+  private static boolean ownerBindingsAreWithinBounds(Substitution bindings, Substitution subst) {
     Substitution context = subst;
     for (TypeVariable variable : bindings.keySet()) {
       ReferenceType bindingType = bindings.get(variable);

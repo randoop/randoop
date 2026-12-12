@@ -4392,6 +4392,7 @@ public class TypeVariableTest {
    *
    * @param <B> a list of strings
    */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
   private static class UpperListOfString<B extends List<String>> {
     /** A list of unknown element type. */
     List<?> wildcardList;
