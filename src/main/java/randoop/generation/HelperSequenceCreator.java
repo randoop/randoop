@@ -5,7 +5,9 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.SIList;
 import org.plumelib.util.StringsPlume;
@@ -137,29 +139,48 @@ final class HelperSequenceCreator {
    * @return true if {@code type} is or contains the null type
    */
   private static boolean containsNullType(Type type) {
+    return containsNullType(type, Collections.newSetFromMap(new IdentityHashMap<>()));
+  }
+
+  /**
+   * Returns true if the given type is the null type or contains it; see {@link
+   * #containsNullType(Type)}.
+   *
+   * @param type the type to test
+   * @param visited the types already examined, compared by identity, so that a type object that
+   *     occurs more than once, as in both an enclosing type and a type argument, is examined once;
+   *     modified by this method
+   * @return true if {@code type} is or contains the null type
+   */
+  private static boolean containsNullType(Type type, Set<Type> visited) {
+    if (!visited.add(type)) {
+      // The first visit determines the result, and it found no null type, or it would have
+      // returned true before visiting this type again.
+      return false;
+    }
     if (type.equals(JavaTypes.NULL_TYPE)) {
       return true;
     }
     if (type.isArray()) {
-      return containsNullType(((ArrayType) type).getComponentType());
+      return containsNullType(((ArrayType) type).getComponentType(), visited);
     }
     if (type.isClassOrInterfaceType()) {
       ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
       // The type arguments of the enclosing type of a member class, as in Outer<String>.Inner, are
       // part of the type.
       ClassOrInterfaceType enclosingType = classType.getEnclosingType();
-      if (enclosingType != null && containsNullType(enclosingType)) {
+      if (enclosingType != null && containsNullType(enclosingType, visited)) {
         return true;
       }
       for (TypeArgument argument : classType.getTypeArguments()) {
         if (argument instanceof ReferenceArgument) {
-          if (containsNullType(((ReferenceArgument) argument).getReferenceType())) {
+          if (containsNullType(((ReferenceArgument) argument).getReferenceType(), visited)) {
             return true;
           }
         } else if (argument instanceof WildcardArgument) {
           ParameterBound bound = ((WildcardArgument) argument).getTypeBound();
           if (bound instanceof ReferenceBound
-              && containsNullType(((ReferenceBound) bound).getBoundType())) {
+              && containsNullType(((ReferenceBound) bound).getBoundType(), visited)) {
             return true;
           }
         }

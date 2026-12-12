@@ -1,6 +1,7 @@
 package randoop.types;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -458,8 +459,12 @@ public abstract class TypeVariable extends ParameterType {
     } else {
       // The substitution instantiates the type variable, so the bound is a known type.  Compare it
       // without applying the substitution to it again, as LazyParameterBound does:  for the
-      // substitution [T := List<U>, U := String], the bound T is List<U>, not List<String>.
-      Substitution once = substitution.withIdentityFor(substituted.getTypeParameters());
+      // substitution [T := List<U>, U := String], the bound T is List<U>, not List<String>.  Only
+      // the type variables that occur in the bound, other than in the bounds of a type variable,
+      // are mapped to themselves.  A type variable that occurs only in such a bound keeps its
+      // mapping, which determines that bound:  for <X, U extends X> and the substitution
+      // [T := List<U>, X := Integer], U in the bound List<U> is bounded by Integer.
+      Substitution once = substitution.withIdentityFor(variablesOutsideBounds(substituted));
       return isUpperBound
           ? substituted.isUpperBound(otherType, once)
           : substituted.isLowerBound(otherType, once);
@@ -479,6 +484,31 @@ public abstract class TypeVariable extends ParameterType {
     return isUpperBound
         ? variable.canBeSupertypeOf(otherType, substitution)
         : variable.canBeSubtypeOf(otherType, substitution);
+  }
+
+  /**
+   * Returns the type variables that occur in the given bound other than in the bounds of a type
+   * variable. For example, for {@code List<U>}, where {@code U extends X}, the result contains
+   * {@code U} but not {@code X}. If the bound has no equivalent reference type, as for an
+   * intersection, returns all the type variables of the bound.
+   *
+   * @param bound a bound
+   * @return the type variables that occur in {@code bound}, other than in the bounds of a type
+   *     variable
+   */
+  private static List<TypeVariable> variablesOutsideBounds(ParameterBound bound) {
+    List<TypeVariable> variables = bound.getTypeParameters();
+    ReferenceType boundType = ReferenceBound.asReferenceType(bound);
+    if (boundType == null) {
+      return variables;
+    }
+    List<TypeVariable> result = new ArrayList<>(variables.size());
+    for (TypeVariable variable : variables) {
+      if (GenericClassType.mentionsAny(boundType, Collections.singleton(variable))) {
+        result.add(variable);
+      }
+    }
+    return result;
   }
 
   /**
@@ -846,8 +876,24 @@ public abstract class TypeVariable extends ParameterType {
    */
   private static void addWildcardWidening(
       ReferenceType type, List<TypeVariable> allowedVariables, Set<ReferenceType> result) {
+    InstantiatedType widened = wildcardWidening(type);
+    if (widened != null && allowedVariables.containsAll(widened.getTypeParameters())) {
+      result.add(widened);
+    }
+  }
+
+  /**
+   * If the given type is a parameterized type {@code C<T1, ..., Tn>} whose type arguments are not
+   * all {@code ?}, returns {@code C<?, ..., ?>}, which is a supertype of it, with the same
+   * enclosing type. Otherwise, returns null.
+   *
+   * @param type a reference type
+   * @return {@code C<?, ..., ?>} if {@code type} is a parameterized type {@code C<T1, ..., Tn>}
+   *     whose type arguments are not all {@code ?}, or null
+   */
+  /*package*/ static @Nullable InstantiatedType wildcardWidening(ReferenceType type) {
     if (!(type instanceof InstantiatedType)) {
-      return;
+      return null;
     }
     InstantiatedType instantiatedType = (InstantiatedType) type;
     List<TypeArgument> wildcards = new ArrayList<>();
@@ -861,16 +907,14 @@ public abstract class TypeVariable extends ParameterType {
               new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
     }
     if (!changed) {
-      return;
+      return null;
     }
     InstantiatedType widened =
         new InstantiatedType(instantiatedType.getGenericClassType(), wildcards);
     if (instantiatedType.isMemberClass()) {
       widened.setEnclosingType(instantiatedType.enclosingType);
     }
-    if (allowedVariables.containsAll(widened.getTypeParameters())) {
-      result.add(widened);
-    }
+    return widened;
   }
 
   /**

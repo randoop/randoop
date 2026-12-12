@@ -138,20 +138,23 @@ public abstract class ReferenceBound extends ParameterBound {
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
-    if (lowerBound.isNullType(substitution)) {
-      return true;
-    }
     if (lowerBound instanceof IntersectionTypeBound) {
       // An intersection is a subtype of each of its components, so it is a lower bound if one of
       // its components is, as `ArrayList<T> & Serializable` is of `List<T>`.  This method compares
       // each component itself, because IntersectionTypeBound.isLowerBound(Type, Substitution) would
-      // apply the substitution twice to a lazy component.
+      // apply the substitution twice to a lazy component.  The components are compared before the
+      // null-type test, which would substitute into every component, including one, such as a lazy
+      // wildcard, that cannot be substituted into; each component's own comparison tests whether
+      // it is the null type.
       for (ParameterBound component : ((IntersectionTypeBound) lowerBound).getBounds()) {
         if (hasLowerBound(component, substitution)) {
           return true;
         }
       }
       return false;
+    }
+    if (lowerBound.isNullType(substitution)) {
+      return true;
     }
     if (lowerBound instanceof LazyParameterBound) {
       // LazyParameterBound.isLowerBound(ParameterBound, Substitution) materializes the lazy bound

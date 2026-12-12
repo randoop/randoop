@@ -1436,6 +1436,14 @@ public class TypeVariableTest {
     Substitution replacement = new Substitution(t, c);
     assertFalse(replacement.mapsToItself(c));
     assertTrue(replacement.withMapping(c, c).mapsToItself(c));
+
+    // The value and the self-mapping status are unchanged, so only the test of the key makes
+    // withMapping replace the entry, whose key becomes c.
+    Substitution stringSubstitution = new Substitution(t, JavaTypes.STRING_TYPE);
+    Substitution result = stringSubstitution.withMapping(c, JavaTypes.STRING_TYPE);
+    assertSame(JavaTypes.STRING_TYPE, result.get(c));
+    assertEquals(1, result.keySet().size());
+    assertSame(c, result.keySet().iterator().next());
   }
 
   /**
@@ -3918,11 +3926,13 @@ public class TypeVariableTest {
     class Base<U> {}
 
     /**
-     * A generic member class that extends {@link Base}.
+     * A generic member class that extends {@link Base}, whose type argument is the type parameter
+     * of the enclosing class.
      *
      * @param <V> the type parameter
      */
-    class Derived<V> extends Base<V> {}
+    @SuppressWarnings("UnusedTypeParameter") // only the type argument of the superclass matters
+    class Derived<V> extends Base<T> {}
   }
 
   /** A field of type {@code WildcardOuter<?>.Derived<Integer>}. */
@@ -3940,8 +3950,14 @@ public class TypeVariableTest {
         (GenericClassType) ClassOrInterfaceType.forClass(WildcardOuter.Base.class);
     Substitution substitution = derived.getInstantiatingSubstitution(base);
     assertNotNull(substitution);
+    TypeVariable t = TypeVariable.forType(WildcardOuter.class.getTypeParameters()[0]);
     TypeVariable u = TypeVariable.forType(WildcardOuter.Base.class.getTypeParameters()[0]);
-    assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(u));
+    // The superclass of the capture of WildcardOuter<?>.Derived<Integer> is
+    // WildcardOuter<CAP>.Base<CAP>.  Both bindings must use the same capture variable; separate
+    // capture conversions would bind T and U to different ones.
+    ReferenceType tBinding = substitution.get(t);
+    assertTrue(String.valueOf(tBinding), tBinding instanceof CaptureTypeVariable);
+    assertSame(tBinding, substitution.get(u));
   }
 
   /**

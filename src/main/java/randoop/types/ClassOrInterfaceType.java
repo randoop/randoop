@@ -330,6 +330,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (!isMemberClass()) {
       return enclosingType;
     }
+    // A local variable keeps the Nullness Checker's refinement across the call to mapsToOtherType.
     ClassOrInterfaceType enclosing = enclosingType;
     if (enclosing instanceof GenericClassType
         && !mapsToOtherType(enclosing.getTypeParameters(), substitution)) {
@@ -1234,9 +1235,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // arguments of the declared superclass:  for Child<X> extends Parent<String>, it is the generic
     // class Parent, which is a subtype of Parent<? extends Number>.  The declared superclass is
     // Parent<String>.  Reading it does not compute the type parameters of this type, whose bounds
-    // can name a class that is absent at run time.
-    ClassOrInterfaceType declaredSuperclass =
+    // can name a class that is absent at run time.  If otherClass is also a GenericClassType whose
+    // enclosing type does not constrain it, then the erased superclass, which reads no generic
+    // signature, matches it:  the declared superclass would supply type arguments that otherClass
+    // does not constrain, and reading it throws TypeNotPresentException if it names a class that
+    // is absent at run time.
+    boolean useDeclaredSuperclass =
         this instanceof GenericClassType
+            && !(otherClass instanceof GenericClassType
+                && otherClass.constrainingEnclosingType() == null);
+    ClassOrInterfaceType declaredSuperclass =
+        useDeclaredSuperclass
             ? ((GenericClassType) this).getSuperclass(Substitution.EMPTY)
             : this.getSuperclass();
     for (ClassOrInterfaceType current = declaredSuperclass;

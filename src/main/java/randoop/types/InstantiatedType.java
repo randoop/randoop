@@ -550,6 +550,9 @@ public class InstantiatedType extends ParameterizedType {
       return substitution;
     }
     InstantiatedType otherInstType = (InstantiatedType) goalType;
+    // The indices of the type arguments that matched the goal's type argument, which has type
+    // variables, without binding any of them, as X matches X.
+    List<Integer> unboundMatches = new ArrayList<>();
     for (int i = 0; i < this.argumentList.size(); i++) {
       TypeArgument thisTArg = this.argumentList.get(i);
       TypeArgument otherTArg = otherInstType.argumentList.get(i);
@@ -583,6 +586,9 @@ public class InstantiatedType extends ParameterizedType {
           && !thisTArg.isInstantiationOfTypeArgument(otherTArg)) {
         return null;
       }
+      if (subst.isEmpty()) {
+        unboundMatches.add(i);
+      }
       substitution = substitution.extend(subst);
     }
     // A type argument may not bind a type variable that a generic-form enclosing type fixes, as for
@@ -590,6 +596,17 @@ public class InstantiatedType extends ParameterizedType {
     // the enclosing type of goalType to Outer<String>.
     if (mapsToOtherType(getFixedEnclosingTypeParameters(goalType), substitution)) {
       return null;
+    }
+    // A type argument that matched without binding a type variable, as X matches X, must still
+    // match after a later type argument binds that type variable:  Pair<X, String> does not
+    // instantiate Pair<X, X>, though X matches X and String matches X, because the substitution
+    // [X := String] makes the goal type Pair<String, String>.
+    for (int i : unboundMatches) {
+      if (!this.argumentList
+          .get(i)
+          .equals(otherInstType.argumentList.get(i).substitute(substitution))) {
+        return null;
+      }
     }
     // Each type argument is matched separately, so the bound of a type variable is checked before
     // the type variables in it are bound:  for Pair<String, Integer> and the goal type Pair<X, Y>,

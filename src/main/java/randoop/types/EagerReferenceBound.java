@@ -3,6 +3,7 @@ package randoop.types;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -191,10 +192,16 @@ class EagerReferenceBound extends ReferenceBound {
         // [F := F, S := String].  A type variable of this bound stands for an unknown if the
         // substitution makes it one, as for X in List<X> and the argument type
         // List<? super Integer>.
-        return Subtyping.isSubtypeOrEqual(
-            thisBoundType,
-            (ReferenceType) argType,
-            subst.withFixed(explicitTypeVariables((ReferenceType) argType)));
+        // An unknown in this bound can be chosen to be within a wildcard of either kind:  for an
+        // unbounded unknown X, Pair<X, X> is a lower bound of
+        // Pair<? super Integer, ? extends Number> by choosing Integer for X.  An unknown that
+        // occurs more than once must be chosen once for all of its occurrences:  List<Map<X, X>>
+        // is not a lower bound of List<? super Map<String, Integer>>.
+        Substitution fixedSubst = subst.withFixed(explicitTypeVariables((ReferenceType) argType));
+        if (!mentionsUnknown(thisBoundType, fixedSubst)) {
+          return Subtyping.isSubtypeOrEqual(thisBoundType, (ReferenceType) argType, fixedSubst);
+        }
+        return unknownsCanBeChosen(thisBoundType, (ReferenceType) argType, fixedSubst);
       } finally {
         lowerBoundChecksInProgress.remove(lowerBoundChecksInProgress.size() - 1);
       }
@@ -375,17 +382,29 @@ class EagerReferenceBound extends ReferenceBound {
         }
         // Subtyping.isSubtypeOrEqual does not require two occurrences of an unknown to stand for
         // the same type:  for an unknown X, it finds U extends Map<String, Integer> within the
-        // bound Map<X, X>.  If the upper bound of the type variable is a class or interface type,
-        // the type variable can be that type, so compare that type as this method compares
-        // other class and interface types, which binds each unknown once.
-        ParameterBound argUpperBound = ((TypeVariable) argType).getUpperTypeBound();
-        if (argUpperBound instanceof EagerReferenceBound) {
-          ReferenceType argUpperType = ((EagerReferenceBound) argUpperBound).getBoundType();
-          if (argUpperType instanceof ClassOrInterfaceType) {
-            return isUpperBound(argUpperType, subst);
+        // bound Map<X, X>.  The type variable can be any type in its upper bound, so compare each
+        // type in the upper bound as this method compares other types, which binds each unknown
+        // once.  A type in the upper bound can be another type variable, as for U extends V where
+        // V extends Map<String, Integer>, which this method compares in the same way.  The type
+        // variable is within this bound if some type in its upper bound is.  The upper bound is
+        // resolved, so that a lazy bound such as Map<String, List<U>> for U is compared too.
+        ParameterBound argUpperBound = ((TypeVariable) argType).getResolvedUpperTypeBound();
+        List<ParameterBound> members =
+            argUpperBound instanceof IntersectionTypeBound
+                ? ((IntersectionTypeBound) argUpperBound).getBounds()
+                : Collections.singletonList(argUpperBound);
+        for (ParameterBound member : members) {
+          ReferenceType memberType = ReferenceBound.asReferenceType(member);
+          if (memberType == null
+              || !(memberType instanceof ClassOrInterfaceType || memberType.isVariable())) {
+            // This type cannot be compared, so assume that it is the one within this bound.
+            return true;
+          }
+          if (isUpperBound(memberType, subst)) {
+            return true;
           }
         }
-        return true;
+        return false;
       }
       if (!(argType instanceof ClassOrInterfaceType)) {
         return false;
@@ -412,9 +431,17 @@ class EagerReferenceBound extends ReferenceBound {
         }
         // isInstantiationOf can bind every type variable in this bound, but a type variable that
         // the substitution fixes stands for itself:  for the substitution [T := U, U := String],
-        // the bound List<T> is List<U>, and List<Integer> is not within it.
+        // the bound List<T> is List<U>, and List<Integer> is not within it.  For a bound with a
+        // wildcard, the match can fail because the wildcard is contained rather than matched, and
+        // the containment check below decides.  For a bound with no wildcard, a failed match means
+        // that the bindings together violate a bound, and no check below would catch that:  for
+        // <F, Y extends F, T> and the substitution [T := F], the bound Pair<T, Y> is Pair<F, Y>,
+        // and Pair<String, Integer> is not within it.
         if (!bindsOnlyToThemselves(
-            argSuperType, boundClassType, fixedVariables(boundClassType, subst), true)) {
+            argSuperType,
+            boundClassType,
+            fixedVariables(boundClassType, subst),
+            thisBoundType.hasWildcard())) {
           return false;
         }
         // Capture conversion replaces a wildcard by a capture variable, which isInstantiationOf
@@ -565,6 +592,192 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     return false;
+  }
+
+  /**
+   * The largest number of choices of types for the repeated unknowns that {@link
+   * #unknownsCanBeChosen} tries.
+   */
+  private static final int MAX_CHOICES = 1000;
+
+  /**
+   * Returns true if the unknowns in {@code lowerType} can be chosen so that it is a subtype of, or
+   * equal to, {@code type}. Each unknown that occurs more than once in {@code lowerType} is chosen
+   * once for all of its occurrences, from the types in {@code type} and their supertypes: for an
+   * unknown {@code X}, {@code List<Map<X, X>>} is a subtype of {@code List<? super Map<String,
+   * String>>}, by choosing {@code String} for {@code X}, but not of {@code List<? super Map<String,
+   * Integer>>}. If there are too many such choices, then the occurrences are chosen separately.
+   *
+   * @param lowerType the possible subtype, which contains unknowns
+   * @param type the possible supertype
+   * @param subst a substitution, which determines the unknowns
+   * @return true if the unknowns in {@code lowerType} can be chosen to make it a subtype of {@code
+   *     type}
+   */
+  private static boolean unknownsCanBeChosen(
+      ReferenceType lowerType, ReferenceType type, Substitution subst) {
+    // Each occurrence of an unknown, chosen separately, must be within `type`.
+    if (!Subtyping.canBeSubtypeOrEqual(lowerType, type, subst)) {
+      return false;
+    }
+    List<TypeVariable> repeated = new ArrayList<>();
+    for (TypeVariable variable : lowerType.getTypeParameters()) {
+      if (subst.isUnknown(variable) && countOccurrences(lowerType, variable) > 1) {
+        repeated.add(variable);
+      }
+    }
+    if (repeated.isEmpty()) {
+      return true;
+    }
+    List<ReferenceType> candidates = candidateChoices(type);
+    if (Math.pow(candidates.size(), repeated.size()) > MAX_CHOICES) {
+      return true;
+    }
+    // indices[i] is the index in `candidates` of the choice for repeated.get(i).
+    int[] indices = new int[repeated.size()];
+    while (true) {
+      List<ReferenceType> chosen = new ArrayList<>(indices.length);
+      for (int index : indices) {
+        chosen.add(candidates.get(index));
+      }
+      if (isValidChoice(lowerType, type, repeated, chosen, subst)) {
+        return true;
+      }
+      int i = 0;
+      while (i < indices.length && ++indices[i] == candidates.size()) {
+        indices[i] = 0;
+        i++;
+      }
+      if (i == indices.length) {
+        return false;
+      }
+    }
+  }
+
+  /**
+   * Returns true if choosing the given types for the given unknowns satisfies their bounds and
+   * makes {@code lowerType} a subtype of, or equal to, {@code type}, for some choice of its other
+   * unknowns.
+   *
+   * @param lowerType the possible subtype, which contains unknowns
+   * @param type the possible supertype
+   * @param unknowns unknowns in {@code lowerType}
+   * @param chosen the types chosen for {@code unknowns}, in the same order
+   * @param subst a substitution, which determines the unknowns
+   * @return true if the choice makes {@code lowerType} a subtype of {@code type}
+   */
+  private static boolean isValidChoice(
+      ReferenceType lowerType,
+      ReferenceType type,
+      List<TypeVariable> unknowns,
+      List<ReferenceType> chosen,
+      Substitution subst) {
+    Substitution context = subst;
+    for (int i = 0; i < unknowns.size(); i++) {
+      context = context.withMapping(unknowns.get(i), chosen.get(i));
+    }
+    for (int i = 0; i < unknowns.size(); i++) {
+      if (!Subtyping.satisfiesBound(chosen.get(i), unknowns.get(i), context)) {
+        return false;
+      }
+    }
+    ReferenceType chosenLowerType = lowerType.substitute(new Substitution(unknowns, chosen));
+    return Subtyping.canBeSubtypeOrEqual(chosenLowerType, type, subst);
+  }
+
+  /**
+   * Returns the types that {@link #unknownsCanBeChosen} tries as choices for an unknown: the
+   * reference types in {@code type}, including {@code type} itself and the bounds of wildcards,
+   * their supertypes, and {@code Object}.
+   *
+   * @param type a type
+   * @return the types to try as choices for an unknown
+   */
+  private static List<ReferenceType> candidateChoices(ReferenceType type) {
+    Set<ReferenceType> result = new LinkedHashSet<>();
+    addCandidateChoices(type, result);
+    result.add(JavaTypes.OBJECT_TYPE);
+    return new ArrayList<>(result);
+  }
+
+  /**
+   * Adds to {@code result} the reference types in {@code type}, including {@code type} itself and
+   * the bounds of wildcards, and their supertypes.
+   *
+   * @param type a type
+   * @param result the set to which to add the types
+   */
+  private static void addCandidateChoices(Type type, Set<ReferenceType> result) {
+    if (!(type instanceof ReferenceType) || !result.add((ReferenceType) type)) {
+      return;
+    }
+    if (type instanceof ArrayType) {
+      addCandidateChoices(((ArrayType) type).getComponentType(), result);
+      return;
+    }
+    if (!(type instanceof ClassOrInterfaceType)) {
+      return;
+    }
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    for (TypeArgument argument : classType.getTypeArguments()) {
+      if (argument instanceof ReferenceArgument) {
+        addCandidateChoices(((ReferenceArgument) argument).getReferenceType(), result);
+      } else if (argument instanceof WildcardArgument) {
+        ReferenceType boundType =
+            ReferenceBound.asReferenceType(((WildcardArgument) argument).getTypeBound());
+        if (boundType != null) {
+          addCandidateChoices(boundType, result);
+        }
+      }
+    }
+    if (classType.isMemberClass()) {
+      addCandidateChoices(classType.enclosingType, result);
+    }
+    try {
+      result.addAll(classType.getSupertypesStrict());
+    } catch (TypeNotPresentException | LazyParameterBound.LazyBoundException e) {
+      // A supertype mentions a class that is absent at run time, or a bound that cannot be
+      // evaluated.  Try the other choices.
+    }
+  }
+
+  /**
+   * Returns the number of occurrences of {@code variable} in {@code type}, not counting those in
+   * the bounds of type variables.
+   *
+   * @param type a type
+   * @param variable a type variable
+   * @return the number of occurrences of {@code variable} in {@code type}
+   */
+  private static int countOccurrences(Type type, TypeVariable variable) {
+    if (type instanceof TypeVariable) {
+      return type.equals(variable) ? 1 : 0;
+    }
+    if (type instanceof ArrayType) {
+      return countOccurrences(((ArrayType) type).getComponentType(), variable);
+    }
+    if (!(type instanceof ClassOrInterfaceType)) {
+      return 0;
+    }
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    int count = 0;
+    for (TypeArgument argument : classType.getTypeArguments()) {
+      if (argument instanceof ReferenceArgument) {
+        count += countOccurrences(((ReferenceArgument) argument).getReferenceType(), variable);
+      } else if (argument instanceof WildcardArgument) {
+        ReferenceType boundType =
+            ReferenceBound.asReferenceType(((WildcardArgument) argument).getTypeBound());
+        if (boundType != null) {
+          count += countOccurrences(boundType, variable);
+        } else if (argument.getTypeParameters().contains(variable)) {
+          count++;
+        }
+      }
+    }
+    if (classType.isMemberClass()) {
+      count += countOccurrences(classType.enclosingType, variable);
+    }
+    return count;
   }
 
   /**
