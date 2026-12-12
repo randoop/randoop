@@ -694,9 +694,10 @@ public class Substitution {
    */
   @SuppressWarnings("ReferenceEquality") // an equal copy of a type variable can have other bounds
   Substitution withMapping(TypeVariable variable, ReferenceType type) {
-    // Reuse this substitution only if the stored entry is also an identity entry exactly when the
-    // requested one is.  If this maps U to a distinct copy U', then withMapping(U', U') must make
-    // U' the key, so that the entry maps U' to itself.
+    // The existing entry can have a copy of `variable` as its key.  Reuse this substitution only if
+    // the stored entry is also an identity entry exactly when the requested one is:  {X := Xcopy}
+    // replaces X, but {Xcopy := Xcopy} does not.  If this maps U to a distinct copy U', then
+    // withMapping(U', U') must make U' the key, so that the entry maps U' to itself.
     TypeVariable key = getKey(variable);
     if (key != null
         && map.get(variable) == type

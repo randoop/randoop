@@ -230,11 +230,12 @@ public abstract class ReferenceBound extends ParameterBound {
     substituted = substituted.substitute(boundSubstitution);
     // The substitution applies to lowerBound but not to this bound.  An eager bound can contain
     // type variables, as in T[], where T is not recursive; they stand for themselves.  So
-    // ArrayList<T> is a subtype of List<T> but List<String> is not.  The comparison includes
-    // enclosing types, which InstantiatedType.equals ignores:  Outer<Integer>.Inner<X> is not
-    // Outer<Number>.Inner<X>.  The null type is a subtype of every reference type, including a type
-    // variable, so array covariance makes, for example, `NullType[]` a subtype of `T[]`.  For
-    // target T with T := Number, Integer is not known to be a subtype of T.
+    // ArrayList<T> is a subtype of List<T> but List<String> is not, and isInstantiationOf does not
+    // bind the type variables of this bound.  For target T with T := Number, Integer is not known
+    // to be a subtype of T.  Subtyping.isSubtypeOrEqual compares enclosing types too, which
+    // InstantiatedType.equals ignores:  Outer<Integer>.Inner<X> is not Outer<Number>.Inner<X>.  The
+    // null type is a subtype of every reference type, including a type variable, so array
+    // covariance makes, for example, `NullType[]` a subtype of `T[]`.
     // A lazy bound whose type is compound, such as ArrayList<T>, is compared as an eager one:  the
     // type variables of this bound are fixed, so they must not be inferred.  Only a lazy bound
     // whose type is a type variable is compared by isLowerBound, which lets the variable be chosen.

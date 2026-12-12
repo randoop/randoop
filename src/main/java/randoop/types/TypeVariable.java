@@ -1206,6 +1206,7 @@ public abstract class TypeVariable extends ParameterType {
         || !classType1.getRuntimeClass().equals(classType2.getRuntimeClass())) {
       return false;
     }
+    // InstantiatedType.equals does not compare enclosing types.
     ClassOrInterfaceType enclosing1 = getComparedEnclosingType(classType1);
     ClassOrInterfaceType enclosing2 = getComparedEnclosingType(classType2);
     if (enclosing1 == null || enclosing2 == null) {
