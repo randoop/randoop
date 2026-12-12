@@ -77,8 +77,8 @@ public class ExplicitTypeVariable extends TypeVariable {
    *
    * <p>The ordering name of a type parameter is determined by its declaration, not by its bounds,
    * as {@link #equals(Object)} is: copies of a type parameter whose bounds differ are equal, so
-   * they must have the same ordering name. {@link #toString()}, which the default ordering name
-   * is, includes the bounds.
+   * they must have the same ordering name. {@link #toString()}, which the default ordering name is,
+   * includes the bounds.
    */
   @Override
   /*package*/ String getOrderingName() {

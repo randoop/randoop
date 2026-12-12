@@ -585,8 +585,8 @@ public class InstantiatedTypeTest {
   }
 
   /**
-   * A type variable that the enclosing types match without binding it must still match after a
-   * type argument binds it: {@code Outer<T>.Inner<String>} does not instantiate {@code
+   * A type variable that the enclosing types match without binding it must still match after a type
+   * argument binds it: {@code Outer<T>.Inner<String>} does not instantiate {@code
    * Outer<T>.Inner<T>}, because {@code [T := String]} makes the goal type {@code
    * Outer<String>.Inner<String>}.
    */

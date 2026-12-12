@@ -649,8 +649,7 @@ public class InstantiatedType extends ParameterizedType {
         continue;
       }
       TypeArgument otherTArg = otherInstType.argumentList.get(i);
-      if (!bindsOtherVariable(
-          otherTArg.getTypeParameters(), argumentSubstitution, substitution)) {
+      if (!bindsOtherVariable(otherTArg.getTypeParameters(), argumentSubstitution, substitution)) {
         continue;
       }
       TypeArgument thisTArg = this.argumentList.get(i);

@@ -27,8 +27,8 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  *
  * <p>These relations are approximate: they do not require two occurrences of an unknown to stand
  * for the same type. An exception is an unknown that occurs more than once in type arguments, other
- * than wildcards, of the enclosing types of a member class that declares no type parameters:
- * {@code Outer<String, Integer>.Inner} is not a subtype of {@code Outer<X, X>.Inner}, nor {@code
+ * than wildcards, of the enclosing types of a member class that declares no type parameters: {@code
+ * Outer<String, Integer>.Inner} is not a subtype of {@code Outer<X, X>.Inner}, nor {@code
  * Outer<List<String>, Integer>.Inner} of {@code Outer<List<X>, X>.Inner}.
  */
 final class Subtyping {

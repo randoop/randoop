@@ -281,8 +281,8 @@ public abstract class ReferenceBound extends ParameterBound {
    * is applied to it, with the substitution applied to their bounds: those that occur in the bound
    * other than in the bounds of a type variable, and those in the bounds of such a type variable
    * that the substitution does not replace, transitively. A type variable that occurs only in the
-   * bounds of a type variable that the substitution replaces is not in the result. If the bound
-   * has no equivalent reference type, the result is all the type variables of the bound.
+   * bounds of a type variable that the substitution replaces is not in the result. If the bound has
+   * no equivalent reference type, the result is all the type variables of the bound.
    *
    * @param bound a bound
    * @param substitution a substitution

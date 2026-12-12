@@ -644,10 +644,10 @@ class EagerReferenceBound extends ReferenceBound {
    * String} for {@code X}, but not of {@code List<? super Map<String, Integer>>}. So is each
    * unknown that occurs in {@code lowerType} and whose upper bound mentions another unknown that
    * occurs in {@code lowerType}, and each unknown that occurs in {@code lowerType} and in the upper
-   * bound of such an unknown, so that the bound is checked with the type chosen for it. A choice for
-   * one of these unknowns that fails with the other unknowns chosen separately for each occurrence
-   * is discarded first. If too many combinations of the remaining choices remain, then the result
-   * is true, because each remaining choice is consistent with {@code type} on its own.
+   * bound of such an unknown, so that the bound is checked with the type chosen for it. A choice
+   * for one of these unknowns that fails with the other unknowns chosen separately for each
+   * occurrence is discarded first. If too many combinations of the remaining choices remain, then
+   * the result is true, because each remaining choice is consistent with {@code type} on its own.
    *
    * @param lowerType the possible subtype, which contains unknowns
    * @param type the possible supertype
@@ -867,8 +867,7 @@ class EagerReferenceBound extends ReferenceBound {
    * their supertypes, and {@code Object}; and the types in the upper bound of each of the given
    * unknowns, with the substitution applied, that have no type variables. The latter can be choices
    * when {@code type} does not constrain the unknown: for an unknown {@code X extends Number},
-   * {@code Pair<X, X>} is a subtype of {@code Pair<?, ?>} by choosing {@code Number} for {@code
-   * X}.
+   * {@code Pair<X, X>} is a subtype of {@code Pair<?, ?>} by choosing {@code Number} for {@code X}.
    *
    * @param type a type
    * @param unknowns the unknowns for which choices are made
@@ -1153,12 +1152,12 @@ class EagerReferenceBound extends ReferenceBound {
    *
    * <p>A type variable that the substitution does not map, or maps to itself (as determined by
    * {@link Substitution#mapsToItself}), stands for an unknown type, so the type that the type gives
-   * to it chooses that type. For example, for {@code <L, K extends L, V extends Outer<L,
-   * K>.Inner>} and a substitution that maps {@code L} to itself, {@code Outer<String,
-   * Integer>.Inner} chooses {@code String} for {@code L}, so {@code Integer} cannot instantiate
-   * {@code K}. A mapping of a type variable to a distinct copy of it with other bounds fixes the
-   * type variable to that copy, as in {@link Substitution#isUnknown}. The result is false if the
-   * type gives a type variable a type other than the one that the substitution maps it to.
+   * to it chooses that type. For example, for {@code <L, K extends L, V extends Outer<L, K>.Inner>}
+   * and a substitution that maps {@code L} to itself, {@code Outer<String, Integer>.Inner} chooses
+   * {@code String} for {@code L}, so {@code Integer} cannot instantiate {@code K}. A mapping of a
+   * type variable to a distinct copy of it with other bounds fixes the type variable to that copy,
+   * as in {@link Substitution#isUnknown}. The result is false if the type gives a type variable a
+   * type other than the one that the substitution maps it to.
    *
    * @param bindings the substitution that makes a type an instantiation of a bound type, after
    *     substitution, that mentions type variables in its owner type; for each type variable of the

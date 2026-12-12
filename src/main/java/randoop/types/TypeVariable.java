@@ -572,8 +572,8 @@ public abstract class TypeVariable extends ParameterType {
    * subtype of each member. Neither is considered for a member that contains this variable, as in
    * {@code T extends Comparable<T>}, because the member is then not a type that this variable can
    * be; nor if the lower bound of this variable is not a subtype of the upper bound, or cannot be a
-   * subtype of {@code otherType}. So the result
-   * can be false even if some other subtype of {@code otherType} can instantiate this variable.
+   * subtype of {@code otherType}. So the result can be false even if some other subtype of {@code
+   * otherType} can instantiate this variable.
    *
    * <p>For example, for {@code U extends Integer}, {@code U} can be a subtype of {@code Number},
    * though {@code Number} cannot instantiate {@code U}, because {@code U} can be {@code Integer};
@@ -620,12 +620,12 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * Returns true unless the lower bound of this variable is a type, not a type variable, that
-   * cannot be a subtype of the given type, when the other type variables are instantiated as by
-   * the given substitution. Every instantiation of this variable is a supertype of its lower bound,
-   * so no instantiation is a subtype of {@code otherType} unless the lower bound can be. For
-   * example, a capture variable with lower bound {@code List<String>} and upper bound {@code
-   * List<X>}, for an unknown {@code X}, cannot be a subtype of {@code List<Integer>}, though its
-   * upper bound can be, by choosing {@code Integer} for {@code X}.
+   * cannot be a subtype of the given type, when the other type variables are instantiated as by the
+   * given substitution. Every instantiation of this variable is a supertype of its lower bound, so
+   * no instantiation is a subtype of {@code otherType} unless the lower bound can be. For example,
+   * a capture variable with lower bound {@code List<String>} and upper bound {@code List<X>}, for
+   * an unknown {@code X}, cannot be a subtype of {@code List<Integer>}, though its upper bound can
+   * be, by choosing {@code Integer} for {@code X}.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
