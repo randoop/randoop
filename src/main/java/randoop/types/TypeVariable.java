@@ -492,8 +492,8 @@ public abstract class TypeVariable extends ParameterType {
    * that type variable by a type variable, even a distinct copy of it, that replacement is fixed,
    * and the given type must be a subtype (for an upper bound) or supertype (for a lower bound) of
    * it. So is a bound that the substitution puts in place of another type variable, which is fixed;
-   * see {@link Substitution#isFixed}. The bound is also compared with the given type
-   * if that type variable is fixed rather than unknown, as determined by {@link
+   * see {@link Substitution#isFixed}. The bound is also compared with the given type if that type
+   * variable is fixed rather than unknown, as determined by {@link
    * Substitution#isUnknown(ReferenceType)}. Otherwise, that type variable stands for an unknown
    * type: for an upper bound, the given type is within it if that type variable can be a supertype
    * of the given type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if that type
