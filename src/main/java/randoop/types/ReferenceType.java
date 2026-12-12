@@ -271,7 +271,9 @@ public abstract class ReferenceType extends Type {
     }
 
     if (otherType.isVariable()) {
-      ParameterBound lowerBound = ((TypeVariable) otherType).getLowerTypeBound();
+      // The resolved lower bound is a ReferenceBound even if the lower bound is lazy, as for the
+      // capture of `? super List<T>` where `T extends Comparable<T>`.
+      ParameterBound lowerBound = ((TypeVariable) otherType).getResolvedLowerTypeBound();
       if (lowerBound instanceof ReferenceBound) {
         ReferenceType lowerBoundType = ((ReferenceBound) lowerBound).getBoundType();
         return !lowerBoundType.equals(JavaTypes.NULL_TYPE)
