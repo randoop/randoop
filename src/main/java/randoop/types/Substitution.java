@@ -153,10 +153,12 @@ public class Substitution {
    * Two substitutions are consistent if their type variables are disjoint or, if they both map the
    * same type variable, they map it to the same type. Types that are equal but contain copies of a
    * type variable with different bounds are not the same; see {@link
-   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}. Nor are a mapping of a type variable
-   * to itself and a mapping of a copy of it, with other bounds, to it: the former leaves the copy
-   * unchanged, and the latter replaces it. This is the test for whether this substitution can be
-   * extended by the other substitution using {@link #extend(Substitution)}.
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}. Also, if one substitution maps the
+   * type variable to itself, so must the other: a substitution that maps a type variable to itself
+   * keeps a copy of the type variable with other bounds, but a substitution that maps a copy of the
+   * type variable to the type variable replaces that copy (see {@link
+   * #mapsToItself(TypeVariable)}). This is the test for whether this substitution can be extended
+   * by the other substitution using {@link #extend(Substitution)}.
    *
    * @param substitution the other substitution to check for consistency with this substitution
    * @return true if the substitutions are consistent, false otherwise
@@ -350,11 +352,13 @@ public class Substitution {
 
   /**
    * Returns true if the given type is a type variable that stands for an unknown type when types
-   * are compared. That is the case if this substitution maps the type variable to itself, the type
-   * variable does not occur in the type that this substitution maps a different type variable to,
-   * and the type variable is a type parameter of a declaration whose type parameters this
-   * substitution instantiates, such as a sibling of a type parameter that is being instantiated.
-   * Every other type variable, such as a type parameter of an enclosing class, stands for itself.
+   * are compared. That is the case if this substitution maps the type variable to itself, as
+   * determined by {@link #mapsToItself(TypeVariable)}, the type variable does not occur in the type
+   * that this substitution maps a different type variable to, and the type variable is a type
+   * parameter of a declaration whose type parameters this substitution instantiates, such as a
+   * sibling of a type parameter that is being instantiated. Every other type variable, such as a
+   * type parameter of an enclosing class or a copy of a type variable with other bounds that this
+   * substitution maps the type variable to, stands for itself.
    *
    * @param type a type
    * @return true if {@code type} stands for an unknown type
@@ -368,10 +372,32 @@ public class Substitution {
     // A substitution that maps the type variable to a distinct copy of it, with other bounds, fixes
     // the type variable to that copy; the type variable does not stand for an unknown type.
     return declaration != null
-        && variable.equals(get(variable))
         && mapsToItself(variable)
         && !getReplacementVariables().contains(variable)
         && getInstantiatedDeclarations().contains(declaration);
+  }
+
+  /**
+   * Returns true if the given type variable occurs in a type that this substitution maps a
+   * different type variable to. For example, this is true for {@code W} in {@code {K := W}} and in
+   * {@code {K := List<W>}}.
+   *
+   * @param variable a type variable
+   * @return true if {@code variable} occurs in a replacement
+   */
+  boolean isReplacementVariable(TypeVariable variable) {
+    return getReplacementVariables().contains(variable);
+  }
+
+  /**
+   * Returns true if this substitution maps some type parameter to a different type. A type
+   * parameter is a type variable declared by a class or method, such as {@code T} in {@code
+   * List<T>}, as opposed to a capture variable.
+   *
+   * @return true if this substitution instantiates some type parameter
+   */
+  boolean instantiatesTypeParameters() {
+    return !getInstantiatedDeclarations().isEmpty();
   }
 
   /**
@@ -399,6 +425,7 @@ public class Substitution {
       // True if every capture variable in a replacement has complete bounds.
       boolean allConverted = true;
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
+        // Not `equals`:  a copy of the key with other bounds is equal to it, but replaces it.
         if (!isIdentityEntry(entry.getKey(), entry.getValue())) {
           // The call comes first, so that it runs for every replacement:  `result` needs all their
           // variables, even if it is not cached.
@@ -579,6 +606,7 @@ public class Substitution {
       result = new HashSet<>();
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         GenericDeclaration declaration = getDeclaration(entry.getKey());
+        // Not `equals`:  a copy of the key with other bounds is equal to it, but replaces it.
         if (declaration != null && !isIdentityEntry(entry.getKey(), entry.getValue())) {
           result.add(declaration);
         }
@@ -602,9 +630,10 @@ public class Substitution {
    */
   @SuppressWarnings("ReferenceEquality") // an equal copy of a type variable can have other bounds
   Substitution withMapping(TypeVariable variable, ReferenceType type) {
-    // Reuse this substitution only if the stored entry is also an identity entry exactly when the
-    // requested one is.  If this maps U to a distinct copy U', then withMapping(U', U') must make
-    // U' the key, so that the entry maps U' to itself.
+    // The existing entry can have a copy of `variable` as its key.  Reuse this substitution only if
+    // the stored entry is also an identity entry exactly when the requested one is:  {X := Xcopy}
+    // replaces X, but {Xcopy := Xcopy} does not.  If this maps U to a distinct copy U', then
+    // withMapping(U', U') must make U' the key, so that the entry maps U' to itself.
     TypeVariable key = getKey(variable);
     if (key != null
         && map.get(variable) == type
