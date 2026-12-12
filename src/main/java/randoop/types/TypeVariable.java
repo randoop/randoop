@@ -468,10 +468,12 @@ public abstract class TypeVariable extends ParameterType {
    * variable, the instantiated bound is compared with the given type. If the substitution replaces
    * that type variable by a type variable, even a distinct copy of it, that replacement is fixed,
    * and the given type must be a subtype (for an upper bound) or supertype (for a lower bound) of
-   * it. Otherwise, that type variable stands for an unknown type: for an upper bound, the given
-   * type is within it if that type variable can be a supertype of the given type, as determined by
-   * {@link #canBeSupertypeOf}; for a lower bound, if that type variable can be a subtype of the
-   * given type, as determined by {@link #canBeSubtypeOf}.
+   * it. So is a bound that the substitution puts in place of another type variable, which is fixed;
+   * see {@link Substitution#isReplacementVariable}. Otherwise, that type variable stands for an
+   * unknown type: for an upper bound, the given type is within it if that type variable can be a
+   * supertype of the given type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if
+   * that type variable can be a subtype of the given type, as determined by {@link
+   * #canBeSubtypeOf}.
    *
    * @param bound a bound of this variable that is a type variable
    * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is
@@ -508,6 +510,23 @@ public abstract class TypeVariable extends ParameterType {
     if (substituted instanceof ReferenceBound
         && ((ReferenceBound) substituted).getBoundType().isVariable()) {
       variable = (TypeVariable) ((ReferenceBound) substituted).getBoundType();
+      List<TypeVariable> boundVariables = bound.getTypeParameters();
+      if ((!boundVariables.isEmpty() && !variable.equals(boundVariables.get(0)))
+          || substitution.isReplacementVariable(variable)) {
+        // The substitution replaces the bound by a different type variable, such as a type
+        // parameter of another declaration, or the bound is a type variable that the substitution
+        // puts in place of another, as T is when the substitution maps K to T.  No value is chosen
+        // for that type variable:  otherType must be within the bound as it is, as in
+        // EagerReferenceBound.isUpperBound.  (Subtyping treats the type variable as an unknown if
+        // the substitution makes it one.)  The comparison uses the type variable that the
+        // substitution supplies, with its own bounds.
+        if (!boundVariables.isEmpty()) {
+          variable = substitution.getReplacement(boundVariables.get(0), variable);
+        }
+        return isUpperBound
+            ? Subtyping.isSubtypeOrEqual(otherType, variable, substitution)
+            : Subtyping.isSubtypeOrEqual(variable, otherType, substitution);
+      }
     } else if (substituted instanceof LazyParameterBound) {
       // The substitution does not instantiate the type variable.
       variable = substituted.getTypeParameters().get(0);

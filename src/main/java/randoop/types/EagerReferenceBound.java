@@ -216,9 +216,19 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     if (thisBoundType.isVariable()) {
-      // This bound is a type variable, which the substitution does not replace, or maps to itself,
-      // so the variable can still be chosen, within its own upper bound.
+      // This bound is a type variable, which the substitution does not replace, or maps to itself.
+      // Unless the substitution fixes it, as below, the variable can still be chosen, within its
+      // own upper bound.
       TypeVariable thisBoundAsVariable = (TypeVariable) thisBoundType;
+      if (argType.isReferenceType() && subst.isReplacementVariable(thisBoundAsVariable)) {
+        // The substitution replaces a type variable by `thisBoundAsVariable`, as when it maps K to
+        // a type parameter T of another declaration.  No type is chosen for T:  argType must be a
+        // subtype of T as it is.  This is as in TypeVariable.variableBoundAllows.
+        return Subtyping.isSubtypeOrEqual(
+            (ReferenceType) argType,
+            subst.getReplacement(this.getBoundType(), thisBoundAsVariable),
+            subst);
+      }
       if (argType.isReferenceType() && !argType.isVariable()) {
         // `thisBoundAsVariable` can be argType itself or one of its supertypes, as in
         // LazyReferenceBound.isUpperBound.  Checking argType against the upper bound of
@@ -261,7 +271,10 @@ class EagerReferenceBound extends ReferenceBound {
       // The owner type of such a member class can contain type variables that the substitution
       // does not instantiate, as in Outer<K>.Inner.  As for an InstantiatedType below, such a type
       // variable stands for an unknown type, so argType is within this bound if a supertype of it
-      // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.
+      // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.  But a
+      // type variable that the substitution put in place of another, as T for K when it maps K to
+      // T, is fixed, not unknown; ownerBindingsAreWithinBounds requires argType to give it itself,
+      // while the other type variables in the owner type can still be chosen.
       if (thisBoundType.isGeneric() && argType instanceof ClassOrInterfaceType) {
         ClassOrInterfaceType argClassType = (ClassOrInterfaceType) argType;
         if (argClassType instanceof GenericClassType) {
@@ -411,6 +424,14 @@ class EagerReferenceBound extends ReferenceBound {
    * type variable to that copy, as in {@link Substitution#isUnknown}. The result is false if {@code
    * type} gives a type variable a type other than the one that the substitution maps it to.
    *
+   * <p>A type variable that the substitution puts in place of a different type variable (see {@link
+   * Substitution#isReplacementVariable}) is fixed: no type is chosen for it, so the result is false
+   * if {@code type} gives it any type other than itself. The other type variables are still chosen
+   * and checked jointly: for {@code <A, L, K extends L, V extends Outer<A, L, K>.Inner>} and a
+   * substitution that maps {@code A} to a type variable {@code T}, {@code Outer<T, String,
+   * Integer>.Inner} chooses {@code String} for {@code L}, so {@code Integer} cannot instantiate
+   * {@code K}.
+   *
    * @param type a type that instantiates {@code boundType}
    * @param boundType a bound type, after substitution, that mentions type variables in its owner
    *     type
@@ -431,6 +452,13 @@ class EagerReferenceBound extends ReferenceBound {
     for (TypeVariable variable : bindings.keySet()) {
       ReferenceType bindingType = bindings.get(variable);
       if (bindingType == null) {
+        continue;
+      }
+      if (subst.isReplacementVariable(variable)) {
+        if (!variable.equals(bindingType)) {
+          return false;
+        }
+        // The binding is the variable itself, which the loop below accepts.
         continue;
       }
       ReferenceType substType = subst.get(variable);

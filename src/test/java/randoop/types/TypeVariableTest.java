@@ -157,9 +157,22 @@ public class TypeVariableTest {
                 .substitute(new Substitution(v, JavaTypes.STRING_TYPE));
     TypeVariable direct = (TypeVariable) u.substitute(new Substitution(t, JavaTypes.STRING_TYPE));
     // Check each bound explicitly, so that the test fails if both paths leave T[] unresolved.
-    String expected = "java.util.Collection<? extends java.lang.String[]>";
-    assertEquals(expected, direct.getUpperTypeBound().toString());
-    assertEquals(expected, throughV.getUpperTypeBound().toString());
+    String expectedString = "java.util.Collection<? extends java.lang.String[]>";
+    assertEquals(expectedString, direct.getUpperTypeBound().toString());
+    assertEquals(expectedString, throughV.getUpperTypeBound().toString());
+    // Collection<? extends String[]>, constructed independently of substitution.
+    ParameterBound expected =
+        new EagerReferenceBound(
+            new InstantiatedType(
+                GenericClassType.forClass(Collection.class),
+                Collections.<TypeArgument>singletonList(
+                    new WildcardArgument(
+                        new WildcardType(
+                            new EagerReferenceBound(
+                                ArrayType.ofComponentType(JavaTypes.STRING_TYPE)),
+                            true)))));
+    assertEquals(expected, direct.getUpperTypeBound());
+    assertEquals(expected, throughV.getUpperTypeBound());
     assertEquals(direct.getUpperTypeBound(), throughV.getUpperTypeBound());
   }
 
@@ -549,6 +562,116 @@ public class TypeVariableTest {
         v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, new Substitution(k, JavaTypes.OBJECT_TYPE)));
     assertFalse(
         v.canBeInstantiatedBy(JavaTypes.OBJECT_TYPE, new Substitution(k, JavaTypes.STRING_TYPE)));
+  }
+
+  /**
+   * A bound that the substitution replaces by a type parameter of another declaration is fixed: no
+   * type is chosen for that type parameter.
+   */
+  @Test
+  public void testVariableBoundReplacedByOtherTypeParameter() {
+    TypeVariable k = typeParameter(UnboundedVariableBound.class, 0);
+    TypeVariable v = typeParameter(UnboundedVariableBound.class, 1);
+    // The type parameter E of List, which is unbounded.
+    TypeVariable other = typeParameter(List.class, 0);
+    Substitution substitution = new Substitution(Arrays.asList(k, v), other, JavaTypes.STRING_TYPE);
+    // String is not known to be a subtype of E.
+    assertFalse(v.getUpperTypeBound().isUpperBound(JavaTypes.STRING_TYPE, substitution));
+    assertFalse(new EagerReferenceBound(k).isUpperBound(JavaTypes.STRING_TYPE, substitution));
+    assertFalse(
+        GenericClassType.forClass(UnboundedVariableBound.class)
+            .areWithinBounds(Arrays.<ReferenceType>asList(other, JavaTypes.STRING_TYPE)));
+    assertTrue(
+        GenericClassType.forClass(UnboundedVariableBound.class)
+            .areWithinBounds(Arrays.<ReferenceType>asList(other, other)));
+    assertTrue(
+        GenericClassType.forClass(UnboundedVariableBound.class)
+            .areWithinBounds(
+                Arrays.<ReferenceType>asList(JavaTypes.OBJECT_TYPE, JavaTypes.STRING_TYPE)));
+  }
+
+  /**
+   * A class with a type parameter bounded by a sibling type parameter that has no bound.
+   *
+   * @param <K> a type parameter
+   * @param <T> a type parameter with no bound
+   * @param <V> a type parameter bounded by {@code T}
+   */
+  static class SiblingVariableBound<K, T, V extends T> {}
+
+  /**
+   * A bound that the substitution puts in place of another type parameter is fixed, even when the
+   * substitution leaves the bound itself unchanged: no type is chosen for it.
+   */
+  @Test
+  public void testVariableBoundThatIsReplacementIsFixed() {
+    TypeVariable k = typeParameter(SiblingVariableBound.class, 0);
+    TypeVariable t = typeParameter(SiblingVariableBound.class, 1);
+    TypeVariable v = typeParameter(SiblingVariableBound.class, 2);
+    // K := T makes T fixed.  String is not known to be a subtype of T.
+    Substitution substitution = new Substitution(k, t);
+    assertFalse(v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, substitution));
+    assertFalse(new EagerReferenceBound(t).isUpperBound(JavaTypes.STRING_TYPE, substitution));
+    assertTrue(v.canBeInstantiatedBy(t, substitution));
+  }
+
+  /**
+   * A lazy lower bound that the substitution replaces by a type parameter of another declaration is
+   * fixed: no type is chosen for that type parameter.
+   */
+  @Test
+  public void testLazyLowerBoundReplacedByOtherTypeParameter() {
+    TypeVariable k = typeParameter(UnboundedVariableBound.class, 0);
+    // The type parameter E of List, which is unbounded.
+    TypeVariable other = typeParameter(List.class, 0);
+    Substitution substitution = new Substitution(k, other);
+    LazyReferenceBound bound = new LazyReferenceBound(k);
+    // E is not known to be a subtype of String.
+    assertFalse(bound.isLowerBound(JavaTypes.STRING_TYPE, substitution));
+    assertTrue(bound.isLowerBound(JavaTypes.OBJECT_TYPE, substitution));
+  }
+
+  /**
+   * A class with a type parameter bounded by a type parameter that is bounded by another.
+   *
+   * @param <A> a type parameter
+   * @param <K> a type parameter bounded by {@code A}
+   * @param <V> a type parameter bounded by {@code K}
+   */
+  static class ChainedVariableBound<A, K extends A, V extends K> {}
+
+  /**
+   * Declares a method whose parameter type has a wildcard with a lower bound.
+   *
+   * @param list a list
+   */
+  static void superIntegers(List<? super Integer> list) {}
+
+  /**
+   * A capture variable that the substitution puts in place of a type parameter is fixed, and the
+   * comparison with it uses its own bounds, even when the substitution changes the bound of that
+   * type parameter: for {@code <A, K extends A, V extends K>} with {@code A := Number} and {@code K
+   * := CAP}, where {@code CAP} is the capture of {@code ? super Integer}, {@code Integer} is within
+   * the bound of {@code V}.
+   */
+  @Test
+  public void testReplacementCaptureVariableKeepsItsBounds() throws NoSuchMethodException {
+    java.lang.reflect.Type superInteger =
+        ((java.lang.reflect.ParameterizedType)
+                TypeVariableTest.class.getDeclaredMethod("superIntegers", List.class)
+                    .getGenericParameterTypes()[0])
+            .getActualTypeArguments()[0];
+    CaptureTypeVariable capture = new CaptureTypeVariable(WildcardArgument.forType(superInteger));
+    TypeVariable a = typeParameter(ChainedVariableBound.class, 0);
+    TypeVariable k = typeParameter(ChainedVariableBound.class, 1);
+    TypeVariable v = typeParameter(ChainedVariableBound.class, 2);
+    Substitution substitution =
+        new Substitution(Arrays.asList(a, k), ClassOrInterfaceType.forClass(Number.class), capture);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    assertTrue(v.canBeInstantiatedBy(integerType, substitution));
+    assertTrue(new EagerReferenceBound(k).isUpperBound(integerType, substitution));
+    assertTrue(new LazyReferenceBound(k).isUpperBound(integerType, substitution));
+    assertFalse(v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, substitution));
   }
 
   /** Mapping a capture variable to itself keeps a copy of it and the copy's bounds. */
@@ -3959,6 +4082,157 @@ public class TypeVariableTest {
     Substitution kIsInteger = new Substitution(k, ClassOrInterfaceType.forClass(Integer.class));
     assertFalse(t.canBeInstantiatedBy(stringInner, kIsInteger));
     assertTrue(t.canBeInstantiatedBy(integerInner, kIsInteger));
+  }
+
+  /**
+   * A type variable that a substitution puts in place of {@code K} in the bound {@code
+   * NonGenericInnerOuter<K>.Inner} is fixed, so {@code NonGenericInnerOuter<String>.Inner} is not
+   * within the bound unless that type variable is {@code String}. Without a type for {@code K},
+   * {@code K} stands for an unknown type, which {@code String} can be.
+   */
+  @Test
+  public void testMemberClassBoundWithReplacementVariableInOwner() {
+    TypeVariable k = typeParameter(MemberClassOfVariableBound.class, 0);
+    TypeVariable t = typeParameter(MemberClassOfVariableBound.class, 1);
+    // An unbounded type parameter of another declaration.
+    TypeVariable other = typeParameter(MemberClassOfMapField.class, 2);
+    ReferenceType stringInner = memberClassFieldType("stringInner");
+    ParameterBound bound = t.getUpperTypeBound();
+    assertFalse(bound.isUpperBound(stringInner, new Substitution(k, other)));
+    assertTrue(bound.isUpperBound(stringInner, new Substitution(k, JavaTypes.STRING_TYPE)));
+    assertTrue(bound.isUpperBound(stringInner, Substitution.EMPTY));
+  }
+
+  /**
+   * A generic class with two type parameters and a non-generic member class.
+   *
+   * @param <X> a type parameter
+   * @param <Y> a type parameter
+   */
+  static class TwoArgOuter<X, Y> {
+    /** A non-generic member class. */
+    class Inner {}
+  }
+
+  /**
+   * A generic class with three type parameters and a non-generic member class.
+   *
+   * @param <X> a type parameter
+   * @param <Y> a type parameter
+   * @param <Z> a type parameter
+   */
+  static class ThreeArgOuter<X, Y, Z> {
+    /** A non-generic member class. */
+    class Inner {}
+  }
+
+  /**
+   * Type parameters, the last of which is bounded by a member class whose owner type mentions the
+   * others, one of which is bounded by another.
+   *
+   * @param <A> a type parameter
+   * @param <L> a type parameter
+   * @param <K> a type parameter bounded by {@code L}
+   * @param <V> a type parameter bounded by {@code ThreeArgOuter<A, L, K>.Inner}
+   */
+  static class JointOwnerBound<A, L, K extends L, V extends ThreeArgOuter<A, L, K>.Inner> {}
+
+  /**
+   * Type parameters, the last of which is bounded by a member class whose owner type mentions the
+   * others.
+   *
+   * @param <A> a type parameter
+   * @param <K> a type parameter
+   * @param <V> a type parameter bounded by {@code TwoArgOuter<A, K>.Inner}
+   */
+  static class PartialOwnerBound<A, K, V extends TwoArgOuter<A, K>.Inner> {}
+
+  /**
+   * Fields whose types are member classes whose owner types mention the type parameter {@code T}.
+   *
+   * @param <T> a type parameter
+   */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  abstract static class FixedOwnerVariableFields<T> {
+    /** A member class whose owner type gives {@code K} a type that is not within {@code L}. */
+    ThreeArgOuter<T, String, Integer>.Inner stringIntegerInner;
+
+    /** A member class whose owner type gives {@code K} a type that is within {@code L}. */
+    ThreeArgOuter<T, String, String>.Inner stringStringInner;
+
+    /** A member class whose owner type gives {@code A} a type other than {@code T}. */
+    ThreeArgOuter<String, String, String>.Inner allStringInner;
+
+    /** A member class whose owner type gives {@code A} the type variable {@code T}. */
+    TwoArgOuter<T, String>.Inner tStringInner;
+
+    /** A member class whose owner type gives {@code A} a type other than {@code T}. */
+    TwoArgOuter<String, String>.Inner stringStringTwoInner;
+  }
+
+  /**
+   * Returns the type of the given field of {@link FixedOwnerVariableFields}.
+   *
+   * @param fieldName a field name of {@link FixedOwnerVariableFields}
+   * @return the type of the field
+   */
+  private static ReferenceType fixedOwnerFieldType(String fieldName) {
+    try {
+      return ReferenceType.forType(
+          FixedOwnerVariableFields.class.getDeclaredField(fieldName).getGenericType());
+    } catch (NoSuchFieldException e) {
+      throw new AssertionError(e);
+    }
+  }
+
+  /**
+   * Returns the bound, as an {@link EagerReferenceBound}, of the last type parameter of the given
+   * class.
+   *
+   * @param c a generic class whose last type parameter has a single bound
+   * @return the bound of the last type parameter of {@code c}
+   */
+  private static EagerReferenceBound lastParameterBound(Class<?> c) {
+    java.lang.reflect.TypeVariable<?>[] parameters = c.getTypeParameters();
+    return new EagerReferenceBound(
+        ReferenceType.forType(parameters[parameters.length - 1].getBounds()[0]));
+  }
+
+  /**
+   * A replacement variable in the owner type of a member-class bound stays fixed, while the other
+   * type variables there are still chosen and checked jointly: with {@code A} mapped to {@code T}
+   * and {@code L} and {@code K} unknown, {@code ThreeArgOuter<T, String, Integer>.Inner} chooses
+   * {@code String} for {@code L}, so {@code Integer} cannot be {@code K}, which is bounded by
+   * {@code L}.
+   */
+  @Test
+  public void testMemberClassBoundJointBindingsWithReplacementVariable() {
+    TypeVariable a = typeParameter(JointOwnerBound.class, 0);
+    TypeVariable l = typeParameter(JointOwnerBound.class, 1);
+    TypeVariable k = typeParameter(JointOwnerBound.class, 2);
+    TypeVariable t = typeParameter(FixedOwnerVariableFields.class, 0);
+    Substitution subst = new Substitution(Arrays.asList(a, l, k), t, l, k);
+    EagerReferenceBound bound = lastParameterBound(JointOwnerBound.class);
+    assertFalse(bound.isUpperBound(fixedOwnerFieldType("stringIntegerInner"), subst));
+    assertTrue(bound.isUpperBound(fixedOwnerFieldType("stringStringInner"), subst));
+    assertFalse(bound.isUpperBound(fixedOwnerFieldType("allStringInner"), subst));
+  }
+
+  /**
+   * A replacement variable in the owner type of a member-class bound does not keep an unmapped type
+   * variable there from being chosen: with {@code A} mapped to {@code T} and {@code K} unmapped,
+   * {@code TwoArgOuter<T, String>.Inner} is within {@code TwoArgOuter<A, K>.Inner}, choosing {@code
+   * String} for {@code K}. {@code TwoArgOuter<String, String>.Inner} is not, because {@code T} is
+   * fixed.
+   */
+  @Test
+  public void testMemberClassBoundUnmappedVariableWithReplacementVariable() {
+    TypeVariable a = typeParameter(PartialOwnerBound.class, 0);
+    TypeVariable t = typeParameter(FixedOwnerVariableFields.class, 0);
+    Substitution subst = new Substitution(a, t);
+    EagerReferenceBound bound = lastParameterBound(PartialOwnerBound.class);
+    assertTrue(bound.isUpperBound(fixedOwnerFieldType("tStringInner"), subst));
+    assertFalse(bound.isUpperBound(fixedOwnerFieldType("stringStringTwoInner"), subst));
   }
 
   /** A field whose type has a wildcard bounded below by an array type. */

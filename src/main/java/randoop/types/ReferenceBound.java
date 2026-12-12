@@ -140,7 +140,9 @@ public abstract class ReferenceBound extends ParameterBound {
    * stands for every instantiation of them: {@code List<String>} is not a lower bound of {@code
    * List<T>}, but {@code List<T>} and {@code ArrayList<T>} are. If the type of this bound is a
    * capture variable, then {@code lowerBound} is compared with it as with a type, which accounts
-   * for the lower bound of the capture variable, as for a capture of {@code ? super String}.
+   * for the lower bound of the capture variable, as for a capture of {@code ? super String}. The
+   * comparison includes enclosing types, so {@code Outer<Integer>.Inner<T>} is not a lower bound of
+   * {@code Outer<Number>.Inner<T>}.
    *
    * <p>The result depends on the type of this bound, not on whether this bound is lazy or eager. In
    * either case, an intersection is a lower bound if one of its components is.
@@ -186,15 +188,6 @@ public abstract class ReferenceBound extends ParameterBound {
         return true;
       }
     }
-    if (boundType.isGeneric() && !(boundType instanceof CaptureTypeVariable)) {
-      // Compare enclosing types too, which InstantiatedType.equals ignores:
-      // Outer<Integer>.Inner<X> is not Outer<Number>.Inner<X>.
-      if (lowerBound instanceof ReferenceBound
-          && Subtyping.isIdentical(
-              ((ReferenceBound) lowerBound).getBoundType().substitute(substitution), boundType)) {
-        return true;
-      }
-    }
     ParameterBound substituted = lowerBound.substitute(substitution);
     // A type is a subtype of itself, as is a copy of it with identical bounds.
     if (substituted instanceof ReferenceBound
@@ -230,9 +223,10 @@ public abstract class ReferenceBound extends ParameterBound {
     substituted = substituted.substitute(boundSubstitution);
     // The substitution applies to lowerBound but not to this bound.  An eager bound can contain
     // type variables, as in T[], where T is not recursive; they stand for themselves.  So
-    // ArrayList<T> is a subtype of List<T> but List<String> is not.  The null type is a subtype of
-    // every reference type, including a type variable, so array covariance makes, for example,
-    // `NullType[]` a subtype of `T[]`.
+    // ArrayList<T> is a subtype of List<T> but List<String> is not.  The comparison includes
+    // enclosing types, which InstantiatedType.equals ignores:  Outer<Integer>.Inner<X> is not
+    // Outer<Number>.Inner<X>.  The null type is a subtype of every reference type, including a type
+    // variable, so array covariance makes, for example, `NullType[]` a subtype of `T[]`.
     return isSubtypeOfFixed(substituted, boundType);
   }
 

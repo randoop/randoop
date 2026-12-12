@@ -259,7 +259,9 @@ class LazyParameterBound extends ParameterBound {
     if (ownerType instanceof ParameterizedType) {
       ParameterizedType owner = (ParameterizedType) ownerType;
       // Substituting into the owner type also substitutes into the bounds of the type variables in
-      // it that the substitution does not map, as for B in Outer<A, B extends List<A>>.
+      // it that the substitution does not map, as for B in Outer<A, B extends List<A>>.  So for
+      // Outer<K, T extends Comparable<K>> and K := String, T has the bound Comparable<String>.
+      // GenericClassType.substitute would keep the original T.
       ownerClassType = substituteParameterized(owner, substitution);
       if (ownerClassType == null) {
         return null;
@@ -269,9 +271,10 @@ class LazyParameterBound extends ParameterBound {
         // The substitution leaves a declaration-form owner, such as Outer<A> where A is the type
         // parameter of Outer, unchanged.  Represent it by the declaration of the enclosing class,
         // as ClassOrInterfaceType.forType and ParameterizedType.forType do for the same type, so
-        // that the two representations of the type are identical.  The comparison is sensitive to
-        // the bounds of type variables:  the substitution can map a type parameter of the owner to
-        // a copy with other bounds, which is equal to it but must be kept.
+        // that the two representations of the type are identical.  The comparison includes the
+        // owners of the owner, and it is sensitive to the bounds of type variables:  the
+        // substitution can map a type parameter of the owner to a copy with other bounds, which is
+        // equal to it but must be kept.
         if (rawType.getTypeParameters().length == 0) {
           return ClassOrInterfaceType.forType(type);
         }
@@ -782,6 +785,10 @@ class LazyParameterBound extends ParameterBound {
    * <p>A type variable in this bound that the substitution does not replace stands for an unknown
    * type, as in {@link #isUpperBound(Type, Substitution)}. Returns false if this bound has no
    * equivalent {@link ReferenceBound}, as for a wildcard.
+   *
+   * <p>The substitution is applied to this bound once. For example, with {@code T := U} and {@code
+   * U := String}, the bound {@code T[]} becomes {@code U[]}, which is not a lower bound of {@code
+   * String[]}.
    */
   @Override
   boolean isLowerBound(ParameterBound bound, Substitution substitution) {
