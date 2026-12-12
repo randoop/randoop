@@ -32,6 +32,14 @@ public class GenericClassType extends ParameterizedType {
   /**
    * Creates a {@link GenericClassType} for the given raw type.
    *
+   * <p>The type parameters are computed when they are first needed, not here. Computing the bound
+   * of a type parameter can create this generic class type, as for {@code class Outer<T extends
+   * Outer<?>.Inner>} or {@code class Node<T extends Node<?>>}. If this constructor computed the
+   * type parameters, then {@link ParameterizedType#forClass(Class)} would recurse without end:
+   * computing the bound of {@code T} would construct this type again, because the cache does not
+   * yet contain it, and constructing it would compute the bound of {@code T} again, because {@link
+   * TypeVariable#forType(java.lang.reflect.Type)} does not yet cache {@code T}.
+   *
    * @param rawType the {@code Class} raw type
    */
   /*package*/ GenericClassType(Class<?> rawType) {
