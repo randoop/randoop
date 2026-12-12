@@ -698,7 +698,12 @@ public abstract class TypeVariable extends ParameterType {
     if (lowerType.isVariable() || lowerType instanceof NullReferenceType) {
       return true;
     }
-    return new EagerReferenceBound(lowerType).isLowerBound(otherType, context);
+    // The context has already been applied to the lower bound.  As in variableBoundAllows, map the
+    // type variables that occur in it to themselves, so that isLowerBound does not apply the
+    // context again:  for [T := U, U := String], the lower bound ArrayList<T> is ArrayList<U>, not
+    // ArrayList<String>.
+    return new EagerReferenceBound(lowerType)
+        .isLowerBound(otherType, context.withIdentityFor(variablesOutsideBounds(lowerBound)));
   }
 
   /**
@@ -930,7 +935,7 @@ public abstract class TypeVariable extends ParameterType {
    * @param type a reference type
    * @return strict supertypes of {@code type}
    */
-  private static Set<ReferenceType> strictSupertypes(ReferenceType type) {
+  /*package*/ static Set<ReferenceType> strictSupertypes(ReferenceType type) {
     Set<ReferenceType> result = new LinkedHashSet<>();
     if (type instanceof ClassOrInterfaceType) {
       List<TypeVariable> typeParameters = type.getTypeParameters();

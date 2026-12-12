@@ -596,12 +596,17 @@ public class Substitution {
    * bound is the null type, but this method returns {@code CAP} itself. A replacement variable is
    * fixed (see {@link #isFixed}), so a comparison with it uses its own bounds.
    *
+   * <p>If this substitution maps {@code type}, or a copy of it with other bounds, to itself (see
+   * {@link #mapsToItself}), then the result is {@code substituted}: the lookup is by equality, so
+   * the value of that entry can be a copy of {@code type} with other bounds, which does not replace
+   * {@code type}.
+   *
    * @param type a type
    * @param substituted the result of applying this substitution to {@code type}
    * @return the type variable that this substitution maps {@code type} to, or {@code substituted}
    */
   TypeVariable getReplacement(ReferenceType type, TypeVariable substituted) {
-    if (type instanceof TypeVariable) {
+    if (type instanceof TypeVariable && !mapsToItself((TypeVariable) type)) {
       ReferenceType replacement = get((TypeVariable) type);
       if (replacement instanceof TypeVariable) {
         return (TypeVariable) replacement;

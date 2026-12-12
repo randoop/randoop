@@ -501,11 +501,13 @@ public class WildcardContainmentTest {
   }
 
   /**
-   * A comparison that depends on itself terminates. For {@code SuperCycleImpl implements
-   * SuperCycle<SuperCycle<? super SuperCycleImpl>>}, the comparison of {@code SuperCycleImpl} with
-   * {@code SuperCycle<? super SuperCycleImpl>} repeats itself through the wildcard. A repeated
-   * comparison does not hide a type argument that is not contained: for {@code PairSuperCycleImpl},
-   * the second type argument, {@code Integer}, does not match {@code String}.
+   * A comparison that depends on itself terminates, and fails: nothing but the comparison itself
+   * would establish the subtype relationship, which javac rejects. For {@code SuperCycleImpl
+   * implements SuperCycle<SuperCycle<? super SuperCycleImpl>>}, the comparison of {@code
+   * SuperCycleImpl} with {@code SuperCycle<? super SuperCycleImpl>} repeats itself through the
+   * wildcard. By contrast, {@code SuperCycleImpl} is a subtype of {@code SuperCycle<?>}, which does
+   * not depend on itself. For {@code PairSuperCycleImpl}, the second type argument, {@code
+   * Integer}, also does not match {@code String}.
    */
   @Test(timeout = 10000)
   public void subtypeCheckThatDependsOnItselfTest() throws NoSuchMethodException {
@@ -514,8 +516,14 @@ public class WildcardContainmentTest {
     ReferenceType superCycle =
         (ReferenceType)
             Type.forType(ReferenceBoundTest.class.getMethod("superCycle").getGenericReturnType());
-    assertTrue(Subtyping.isSubtypeOrEqual(superCycleImpl, superCycle, Substitution.EMPTY));
-    assertTrue(superCycleImpl.isSubtypeOfOrEqualTo(superCycle));
+    assertFalse(Subtyping.isSubtypeOrEqual(superCycleImpl, superCycle, Substitution.EMPTY));
+    // A comparison left in progress by the first call would change the result of this call.
+    assertFalse(Subtyping.isSubtypeOrEqual(superCycleImpl, superCycle, Substitution.EMPTY));
+    ReferenceType superCycleOfWildcard =
+        GenericClassType.forClass(ReferenceBoundTest.SuperCycle.class)
+            .instantiate(new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true));
+    assertTrue(
+        Subtyping.isSubtypeOrEqual(superCycleImpl, superCycleOfWildcard, Substitution.EMPTY));
 
     ReferenceType pairSuperCycleImpl =
         ClassOrInterfaceType.forClass(ReferenceBoundTest.PairSuperCycleImpl.class);

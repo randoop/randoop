@@ -72,6 +72,14 @@ final class Subtyping {
     if (type.equals(JavaTypes.NULL_TYPE)) {
       return true;
     }
+    if (type instanceof ClassOrInterfaceType
+        && otherType instanceof ClassOrInterfaceType
+        && ((ClassOrInterfaceType) otherType).isOnlyTypeOfItsClass()) {
+      // otherType, such as Runnable, constrains no type arguments, so the runtime classes decide.
+      // This reads no type parameter of the class of `type`, whose bounds can name a class that is
+      // absent at run time, as for `Job<T extends Missing> implements Runnable`.
+      return otherType.getRuntimeClass().isAssignableFrom(type.getRuntimeClass());
+    }
     if (type instanceof GenericClassType) {
       // Compare the generic form of a class as an InstantiatedType, whose supertypes are the ones
       // that its class declares.  The strict supertypes of a GenericClassType are the generic
@@ -241,9 +249,9 @@ final class Subtyping {
    * {@code Outer<String, String, Integer>.Inner} and {@code Outer<X, X, ?>.Inner}, and for {@code
    * Outer<List<String>, String, Long>.Inner} and {@code Outer<List<X>, X, ?>.Inner}.
    *
-   * @param type a type whose class is that of {@code otherType}, to which capture conversion has
-   *     been applied
-   * @param otherType a member class
+   * @param type a type whose class is that of {@code otherType}; a wildcard type argument of it
+   *     binds no type variable
+   * @param otherType a member class, whose type variables are bound
    * @return true if the type arguments of {@code type} and its enclosing types give each type
    *     variable in an invariant type argument of {@code otherType} or its enclosing types a single
    *     type
@@ -344,20 +352,22 @@ final class Subtyping {
    * step of {@link #isSubtypeOrEqual} for {@code type} and {@code otherType}.
    *
    * <p>If {@link #isSubtypeOrEqual} is already comparing {@code type} with {@code otherType} under
-   * {@code substitution}, then this comparison depends on itself, and this method returns true: it
-   * assumes that the comparison holds. For example, for {@code SuperCycleImpl implements
-   * SuperCycle<SuperCycle<? super SuperCycleImpl>>}, the comparison of {@code SuperCycleImpl} with
-   * {@code SuperCycle<? super SuperCycleImpl>} compares the type argument {@code SuperCycle<? super
-   * SuperCycleImpl>} with the wildcard {@code ? super SuperCycleImpl}, which repeats the original
-   * comparison. The assumption affects only the repeated comparison: the outer comparison still
-   * compares each of the other type arguments, and fails if one of them is not contained.
+   * {@code substitution}, then this comparison depends on itself, and this method returns false: a
+   * comparison that only refers back to itself does not establish the subtype relationship (JLS
+   * section 4.5.1 requires containment to be derivable), and javac rejects such a relationship. For
+   * example, for {@code SuperCycleImpl implements SuperCycle<SuperCycle<? super SuperCycleImpl>>},
+   * the comparison of {@code SuperCycleImpl} with {@code SuperCycle<? super SuperCycleImpl>}
+   * compares the type argument {@code SuperCycle<? super SuperCycleImpl>} with the wildcard {@code
+   * ? super SuperCycleImpl}, which repeats the original comparison, so {@code SuperCycleImpl} is not
+   * a subtype of {@code SuperCycle<? super SuperCycleImpl>}. Returning false also ensures
+   * termination.
    *
    * @param type the possible subtype
    * @param supertype the supertype of {@code type} whose class is that of {@code otherType}, to
    *     which capture conversion has been applied
    * @param otherType the possible supertype, which can contain unknowns
    * @param substitution the type substitution, which determines the unknowns
-   * @return true if the type arguments of {@code otherType} contain those of {@code supertype}, or
+   * @return true if the type arguments of {@code otherType} contain those of {@code supertype}; false
    *     if the comparison of {@code type} with {@code otherType} is already in progress
    */
   private static boolean supertypeArgumentsContained(
@@ -368,7 +378,7 @@ final class Subtyping {
     SubtypeCheck check = new SubtypeCheck(type, otherType, substitution);
     for (SubtypeCheck inProgress : subtypeChecksInProgress) {
       if (inProgress.isIdenticalTo(check)) {
-        return true;
+        return false;
       }
     }
     subtypeChecksInProgress.add(check);
@@ -841,7 +851,12 @@ final class Subtyping {
       ClassOrInterfaceType capturedType =
           captureWildcardArguments((ClassOrInterfaceType) lowerType);
       ClassOrInterfaceType supertype = findSupertypeOfClass(capturedType, type.getRuntimeClass());
+      // As in isSubtypeOrEqual, an unknown that occurs more than once in invariant type arguments
+      // of the enclosing types must have a single type, though containment compares each type
+      // argument separately:  O<X, X>.Plain cannot be a subtype of O<String, Integer>.Plain, but
+      // it can be a subtype of O<String, String>.Plain.
       return supertype != null
+          && hasConsistentOwnerBindings((ClassOrInterfaceType) type, supertype)
           && argumentsCanBeContained(supertype, (ClassOrInterfaceType) type, substitution);
     }
     return false;

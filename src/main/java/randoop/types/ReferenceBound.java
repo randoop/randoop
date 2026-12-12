@@ -289,8 +289,29 @@ public abstract class ReferenceBound extends ParameterBound {
   private static Set<TypeVariable> survivingVariables(
       ParameterBound bound, Substitution substitution) {
     Set<TypeVariable> result = new HashSet<>();
-    addSurvivingVariables(bound, substitution, result, new HashSet<>());
+    addSurvivingVariables(bound, substitution, result, new ArrayList<>());
     return result;
+  }
+
+  /**
+   * Adds {@code variable} to {@code expanded} unless {@code expanded} already contains a type
+   * variable that is identical to it, as determined by {@link TypeVariable#isIdenticalTo}. Unlike
+   * {@code Set.add}, this distinguishes copies of a type variable with other bounds, which are
+   * equal; but a copy whose bounds are identical, as a recursive bound can produce, is not added
+   * again.
+   *
+   * @param expanded the type variables whose bounds have been examined; modified by this method
+   * @param variable a type variable
+   * @return true if {@code variable} was added
+   */
+  private static boolean addIfNew(List<TypeVariable> expanded, TypeVariable variable) {
+    for (TypeVariable other : expanded) {
+      if (other.isIdenticalTo(variable)) {
+        return false;
+      }
+    }
+    expanded.add(variable);
+    return true;
   }
 
   /**
@@ -306,7 +327,7 @@ public abstract class ReferenceBound extends ParameterBound {
       ParameterBound bound,
       Substitution substitution,
       Set<TypeVariable> result,
-      Set<TypeVariable> expanded) {
+      List<TypeVariable> expanded) {
     if (bound instanceof IntersectionTypeBound) {
       for (ParameterBound member : ((IntersectionTypeBound) bound).getBounds()) {
         addSurvivingVariables(member, substitution, result, expanded);
@@ -331,14 +352,16 @@ public abstract class ReferenceBound extends ParameterBound {
    * @param expanded the type variables whose bounds have been examined; modified by this method
    */
   private static void addSurvivingVariables(
-      Type type, Substitution substitution, Set<TypeVariable> result, Set<TypeVariable> expanded) {
+      Type type, Substitution substitution, Set<TypeVariable> result, List<TypeVariable> expanded) {
     if (type instanceof TypeVariable) {
       TypeVariable variable = (TypeVariable) type;
       result.add(variable);
       // The bounds of a type variable that the substitution replaces do not remain.  Those of each
       // other type variable are examined once, so that a recursive bound such as
-      // `T extends Comparable<T>` is not examined without end.
-      if (variable.getSubstitutedType(substitution) == null && expanded.add(variable)) {
+      // `T extends Comparable<T>` is not examined without end.  Copies of a type variable with
+      // other bounds are equal, but each copy's bounds are examined:  the bound of one copy can
+      // mention a type variable that the bound of another does not.
+      if (variable.getSubstitutedType(substitution) == null && addIfNew(expanded, variable)) {
         addSurvivingVariables(variable.getLowerTypeBound(), substitution, result, expanded);
         addSurvivingVariables(variable.getUpperTypeBound(), substitution, result, expanded);
       }

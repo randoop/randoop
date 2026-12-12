@@ -5552,7 +5552,9 @@ public class TypeVariableTest {
 
   /**
    * A capture variable whose lower bound, {@code LowerOuter<String>.Inner}, is not within its upper
-   * bound, {@code Integer}, cannot be a subtype of {@code Serializable}, though {@code Integer} is.
+   * bound, {@code Integer}, cannot be a subtype of {@code Object}, though both {@code Integer} and
+   * the lower bound are. So the check must reject the capture variable because its lazy lower bound
+   * is not within its upper bound.
    */
   @Test
   public void testLazyLowerBoundAboveUpperBound() throws NoSuchFieldException {
@@ -5568,8 +5570,7 @@ public class TypeVariableTest {
     Substitution context =
         new Substitution(
             Arrays.asList(s, k), JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
-    assertFalse(
-        capture.canBeSubtypeOf(ClassOrInterfaceType.forClass(java.io.Serializable.class), context));
+    assertFalse(capture.canBeSubtypeOf(JavaTypes.OBJECT_TYPE, context));
   }
 
   /**

@@ -1061,6 +1061,29 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
+   * Returns true if this type is the only type of its class: it is a {@link NonParameterizedType}
+   * that is not raw, and if it is a member class, the same holds for its enclosing type. Examples
+   * are {@code String} and {@code Host.Inner}, where neither {@code Host} nor {@code Inner} is
+   * generic. Then a type is a subtype of this type if and only if its class is a subclass of this
+   * type's class. Unlike a test of the declarations of the enclosing classes, this examines only the
+   * representation of this type, so it reads no generic signature.
+   *
+   * @return true if this type is the only type of its class
+   */
+  /*package*/ final boolean isOnlyTypeOfItsClass() {
+    ClassOrInterfaceType type = this;
+    while (true) {
+      if (!(type instanceof NonParameterizedType) || type.isRawtype()) {
+        return false;
+      }
+      if (!type.isMemberClass()) {
+        return true;
+      }
+      type = type.enclosingType;
+    }
+  }
+
+  /**
    * Returns true if this type is a raw type or a member class of a raw type, as {@code Outer.Inner}
    * is for raw {@code Outer}. A member class of a raw type is raw (JLS section 4.8), though {@link
    * #isRawtype()} is false for it if it declares no type parameters. The supertypes of such a type
@@ -1129,9 +1152,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // arguments of the enclosing types are compared by containment, not equality:
     // O<String>.Plain is a subtype of O<?>.Plain.  Subtyping compares each enclosing type.  Its
     // own test selects the types to dispatch there; Subtyping would call this method again for a
-    // type that it does not compare that way, such as a member of a raw type.
+    // type that it does not compare that way, such as a member of a raw type.  The runtime classes
+    // are compared first:  no type of an unrelated class is a subtype, and Subtyping would read the
+    // type parameters of this type's class, whose bounds can name a class that is absent at run
+    // time.
     if (otherRefType instanceof NonParameterizedType
         && Subtyping.hasNonRawOwner(otherRefType)
+        && otherRefType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())
         && Subtyping.isSubtypeOrEqual(this, otherRefType, Substitution.EMPTY)) {
       return true;
     }
@@ -1260,12 +1287,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (!otherClass.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
       return false;
     }
-    if (otherClass instanceof NonParameterizedType
-        && !otherClass.isMemberClass()
-        && !otherClass.isRawtype()) {
-      // otherClass is the only type of its class, because the class has no type parameters and no
-      // enclosing type that constrains it.  Every type of a subclass of the class is a subtype of
-      // it.
+    if (otherClass.isOnlyTypeOfItsClass()) {
+      // Every type of a subclass of the class is a subtype of otherClass, as for Host.Inner where
+      // Host is not generic.  Reading the generic superclass of this type could fail if it names a
+      // class that is absent at run time.
       return true;
     }
 

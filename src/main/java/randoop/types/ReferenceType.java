@@ -187,9 +187,11 @@ public abstract class ReferenceType extends Type {
     // InstantiatedType.equals ignores enclosing types, so Outer<String>.Inner<Integer> equals
     // Outer<X>.Inner<Integer>, also at any depth, as in List<Outer<X>.Inner<Integer>>.  The empty
     // substitution would not instantiate X.  Copies of a type variable with other bounds are equal
-    // too, but one need not be within the bounds of the other.
-    if (TypeVariable.areIdentical(instantiatedType, goalType)
-        && !haveRefinedOwner(instantiatedType, goalType)) {
+    // too, but one need not be within the bounds of the other.  TypeVariable.areIdentical compares
+    // enclosing types structurally, so it distinguishes an owner that contains a copy of a type
+    // parameter with other bounds, as in Outer<Tcopy>.Inner, at the top level or within a type
+    // argument, as in List<Outer<Tcopy>.Inner>.
+    if (TypeVariable.areIdentical(instantiatedType, goalType)) {
       return Substitution.EMPTY;
     }
     if (goalType.isVariable()) {
@@ -207,85 +209,6 @@ public abstract class ReferenceType extends Type {
           && variable.boundsAllowVariable((TypeVariable) instantiatedType, substitution)) {
         return substitution;
       }
-    }
-    return null;
-  }
-
-  /**
-   * Returns true if the given types are member classes whose enclosing types are not identical, as
-   * determined by {@link TypeVariable#areIdentical(ReferenceType, ReferenceType)}. Equality ignores
-   * an enclosing type that is the generic form of its class, and treats a copy of a type parameter
-   * with other bounds as the type parameter, so {@code Outer<Tcopy>.Inner} equals {@code
-   * Outer<T>.Inner} even if the bound of {@code Tcopy} is narrower than that of {@code T}. Matching
-   * such a type with the goal type must then bind {@code T} to {@code Tcopy}, rather than returning
-   * the empty substitution, which would leave the original bound.
-   *
-   * <p>Also returns true if such member classes occur at corresponding places in the types: in
-   * corresponding type arguments (including the bounds of wildcards) or array component types. For
-   * example, {@code List<Outer<Tcopy>.Inner>} equals {@code List<Outer<T>.Inner>}, and matching
-   * must bind {@code T} to {@code Tcopy} in that case too.
-   *
-   * @param type a type
-   * @param goalType another type, equal to {@code type}
-   * @return true if the types, or corresponding types within them, are member classes whose
-   *     enclosing types are not identical
-   */
-  @SuppressWarnings("ReferenceEquality") // a shortcut for a type that shares structure with itself
-  private static boolean haveRefinedOwner(ReferenceType type, ReferenceType goalType) {
-    // Without this test, a type whose type arguments are a single shared object, such as Pair<P, P>
-    // where P is Pair<Q, Q>, would be traversed once per path through it.
-    if (type == goalType) {
-      return false;
-    }
-    if (type instanceof ArrayType && goalType instanceof ArrayType) {
-      Type componentType = ((ArrayType) type).getComponentType();
-      Type goalComponentType = ((ArrayType) goalType).getComponentType();
-      return componentType.isReferenceType()
-          && goalComponentType.isReferenceType()
-          && haveRefinedOwner((ReferenceType) componentType, (ReferenceType) goalComponentType);
-    }
-    if (!(type instanceof ClassOrInterfaceType && goalType instanceof ClassOrInterfaceType)) {
-      return false;
-    }
-    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
-    ClassOrInterfaceType goalClassType = (ClassOrInterfaceType) goalType;
-    if (classType.isMemberClass()
-        && goalClassType.isMemberClass()
-        && !TypeVariable.areIdentical(classType.enclosingType, goalClassType.enclosingType)) {
-      return true;
-    }
-    List<TypeArgument> arguments = classType.getTypeArguments();
-    List<TypeArgument> goalArguments = goalClassType.getTypeArguments();
-    if (arguments.size() != goalArguments.size()) {
-      return false;
-    }
-    for (int i = 0; i < arguments.size(); i++) {
-      ReferenceType argumentType = argumentType(arguments.get(i));
-      ReferenceType goalArgumentType = argumentType(goalArguments.get(i));
-      if (argumentType != null
-          && goalArgumentType != null
-          && haveRefinedOwner(argumentType, goalArgumentType)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Returns the type of the given type argument, or the type of the bound of a wildcard, or null if
-   * that bound is not a {@link ReferenceBound}. A {@link LazyParameterBound} comes from reflection,
-   * so it contains no copy of a type variable with other bounds.
-   *
-   * @param argument a type argument
-   * @return the type of {@code argument} or of its wildcard bound, or null
-   */
-  private static @Nullable ReferenceType argumentType(TypeArgument argument) {
-    if (argument instanceof ReferenceArgument) {
-      return ((ReferenceArgument) argument).getReferenceType();
-    }
-    if (argument instanceof WildcardArgument) {
-      ParameterBound bound = ((WildcardArgument) argument).getTypeBound();
-      return bound instanceof ReferenceBound ? ((ReferenceBound) bound).getBoundType() : null;
     }
     return null;
   }

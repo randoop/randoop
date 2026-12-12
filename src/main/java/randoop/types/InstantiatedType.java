@@ -657,10 +657,13 @@ public class InstantiatedType extends ParameterizedType {
       }
       TypeArgument thisTArg = this.argumentList.get(i);
       TypeArgument substituted = otherTArg.substitute(substitution);
-      // As above, isInstantiationOfTypeArgument is called only if the cheaper test fails.  A goal
-      // argument with no type variables binds none, so it must be the same argument.
-      if (!isSameArgument(thisTArg, substituted)
-          && !(substituted.isGeneric() && thisTArg.isInstantiationOfTypeArgument(substituted))) {
+      // The type variables that remain in the substituted goal argument are fixed:  each came from
+      // a replacement, or is a goal type variable that nothing bound, which matched itself.  So the
+      // substituted goal argument must be the same as this type's argument.  Matching them again
+      // could bind a type variable that the returned substitution does not contain:  for
+      // Pair<List<X>, Y> and Pair<List<X>, X>, the substitution [X := Y] makes the goal's first
+      // type argument List<Y>, which List<X> instantiates only by binding Y to X.
+      if (!isSameArgument(thisTArg, substituted)) {
         return null;
       }
     }
@@ -674,8 +677,9 @@ public class InstantiatedType extends ParameterizedType {
       if (bindsOtherVariable(
           goalEnclosingType.getTypeParameters(), enclosingSubstitution, substitution)) {
         ClassOrInterfaceType substituted = goalEnclosingType.substitute(substitution);
-        if (!TypeVariable.areIdentical(thisEnclosingType, substituted)
-            && !(substituted.isGeneric() && thisEnclosingType.isInstantiationOf(substituted))) {
+        // As for the type arguments above, the type variables in the substituted enclosing type are
+        // fixed, so it must be the same as this type's enclosing type.
+        if (!TypeVariable.areIdentical(thisEnclosingType, substituted)) {
           return null;
         }
       }
@@ -983,6 +987,7 @@ public class InstantiatedType extends ParameterizedType {
    * @param otherType an instantiation of the same generic class as this type
    * @return true if each type argument of {@code otherType} contains that of this type
    */
+  @SuppressWarnings("ReferenceEquality") // a shared owner object contains itself
   private boolean typeArgumentsAreContainedBy(InstantiatedType otherType) {
     List<TypeArgument> otherTypeArguments = otherType.getTypeArguments();
     assert otherTypeArguments.size() == argumentList.size();
@@ -1003,6 +1008,11 @@ public class InstantiatedType extends ParameterizedType {
       runtimeClass = runtimeClass.getDeclaringClass();
       assert runtimeClass != null
           : "@AssumeAssertion(nullness): a member class has a declaring class";
+      // An owner contains itself.  Stopping here also avoids materializing a shared GenericClassType
+      // owner, whose type parameters can have bounds that name a class absent at run time.
+      if (enclosing.enclosingType == otherEnclosing.enclosingType) {
+        return true;
+      }
       // An owner type in declaration form, as Outer<T> in Outer<T>.Inner<Integer>, has type
       // arguments too:  its own type parameters, which stand for themselves.  A missing enclosing
       // type is equivalent to the declaration form, as in equals.

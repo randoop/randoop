@@ -429,10 +429,11 @@ class EagerReferenceBound extends ReferenceBound {
         // variable is within this bound if some type in its upper bound is.  The upper bound is
         // resolved, so that a lazy bound such as Map<String, List<U>> for U is compared too.
         ParameterBound argUpperBound = ((TypeVariable) argType).getResolvedUpperTypeBound();
-        List<ParameterBound> members =
-            argUpperBound instanceof IntersectionTypeBound
-                ? ((IntersectionTypeBound) argUpperBound).getBounds()
-                : Collections.singletonList(argUpperBound);
+        // A member of an intersection can itself be an intersection, as in the upper bound
+        // (Base & Serializable) & Cloneable of a capture variable.  Each member within it is
+        // compared separately, rather than being assumed to be within this bound.
+        List<ParameterBound> members = new ArrayList<>();
+        addIntersectionMembers(argUpperBound, members);
         for (ParameterBound member : members) {
           ReferenceType memberType = ReferenceBound.asReferenceType(member);
           if (memberType == null
@@ -499,10 +500,18 @@ class EagerReferenceBound extends ReferenceBound {
         // List<? extends F>, and List<Integer> is not within it.  A bound with no wildcard needs
         // no such check, and the check would treat a type variable that the substitution does not
         // map as standing for itself, though matching binds it:  for the substitution [T := F],
-        // Pair<F, String> is within the bound Pair<T, X>.
+        // Pair<F, String> is within the bound Pair<T, X>.  The containment check maps each type
+        // variable in the bound that the substitution does not map to itself, as fixedVariables
+        // does, so that a type parameter that can be chosen is an unknown rather than standing for
+        // itself:  for `<S, U, V extends Map<E, ? extends U>>` declared in `Host<E>`, with
+        // [S := String], Map<E, Integer> is within the bound of V by choosing Integer for U.  The
+        // fixed type variables, such as E, still stand for themselves.
         return !thisBoundType.hasWildcard()
             || fixedVariables(thisBoundType, subst).isEmpty()
-            || Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundType, subst);
+            || Subtyping.isSubtypeOrEqual(
+                (ReferenceType) argType,
+                thisBoundType,
+                subst.extendWithIdentity(thisBoundType.getTypeParameters()));
       } finally {
         upperBoundChecksInProgress.remove(check);
       }
@@ -952,6 +961,16 @@ class EagerReferenceBound extends ReferenceBound {
     if (type instanceof ArrayType) {
       result.add(JavaTypes.CLONEABLE_TYPE);
       result.add(JavaTypes.SERIALIZABLE_TYPE);
+      // Arrays are covariant, so for a reference component type C, the supertypes include S[] for
+      // each supertype S of C, such as Object[] for Integer[] and Long[]; a primitive array has no
+      // such supertypes.  Object[] can be the only choice within the bound of an unknown that is a
+      // supertype of two unrelated array types and a subtype of Cloneable and Serializable.
+      try {
+        result.addAll(TypeVariable.strictSupertypes((ReferenceType) type));
+      } catch (TypeNotPresentException | LazyParameterBound.LazyBoundException e) {
+        // A supertype mentions a class that is absent at run time, or a bound that cannot be
+        // evaluated.  Try the other choices.
+      }
       addCandidateChoices(((ArrayType) type).getComponentType(), result);
       return;
     }
@@ -978,6 +997,24 @@ class EagerReferenceBound extends ReferenceBound {
     } catch (TypeNotPresentException | LazyParameterBound.LazyBoundException e) {
       // A supertype mentions a class that is absent at run time, or a bound that cannot be
       // evaluated.  Try the other choices.
+    }
+  }
+
+  /**
+   * Adds to {@code result} the members of the given bound: the bound itself if it is not an
+   * intersection, and otherwise the members of each of its members, so that no element of {@code
+   * result} is an intersection.
+   *
+   * @param bound a bound
+   * @param result the list to which to add the members of {@code bound}
+   */
+  private static void addIntersectionMembers(ParameterBound bound, List<ParameterBound> result) {
+    if (bound instanceof IntersectionTypeBound) {
+      for (ParameterBound member : ((IntersectionTypeBound) bound).getBounds()) {
+        addIntersectionMembers(member, result);
+      }
+    } else {
+      result.add(bound);
     }
   }
 
