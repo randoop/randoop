@@ -23,7 +23,12 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * type variable {@code T}. Here, {@code E} stands for itself, as any other type variable does.
  *
  * <p>These relations also differ from {@link ParameterBound#isUpperBound(Type, Substitution)},
- * which treats every type variable in the bound as an unknown.
+ * which, unless the bound or the argument is a type variable, compares the bound with the argument
+ * by instantiating the bound, and so treats as an unknown every type variable in the bound that
+ * does not stand for itself. A type variable stands for itself if the substitution put it in the
+ * bound, or if the substitution instantiates some type parameter and the type variable is not an
+ * unknown, as determined by {@link Substitution#isUnknown(ReferenceType)}, such as a type parameter
+ * of an enclosing class.
  *
  * <p>These relations are approximate: they do not require two occurrences of an unknown to stand
  * for the same type. An exception is an unknown that occurs more than once in type arguments, other
@@ -618,19 +623,20 @@ final class Subtyping {
    * Returns true if {@code lowerType} is a subtype of, or equal to, {@code type}. If {@code
    * lowerType} is an unknown, returns true if some choice for it is a subtype of {@code type}:
    * {@code type} itself, the lower bound of {@code type} if it is a type variable, or the unknown's
-   * upper bound. If the unknown's upper bound is an intersection, returns true if some member of it
-   * is a subtype of {@code type}, since every type within the intersection is. If {@code lowerType}
-   * contains unknowns, as {@code List<B>} does, compares its components with those of {@code type},
-   * or, if {@code type} is a type variable, with those of the lower bound of {@code type}. If
-   * {@code lowerType} is a type variable that stands for itself, but whose upper bound contains
-   * unknowns, also compares its upper bound with {@code type}.
+   * upper bound. The result is also true if the unknown's upper bound is a subtype of {@code type},
+   * since every choice for the unknown is. If the unknown's upper bound is an intersection, returns
+   * true if some member of it is a subtype of {@code type}, since every type within the
+   * intersection is. If {@code lowerType} contains unknowns, as {@code List<B>} does, compares its
+   * components with those of {@code type}, or, if {@code type} is a type variable, with those of the
+   * lower bound of {@code type}. If {@code lowerType} is a type variable that stands for itself, but
+   * whose upper bound contains unknowns, also compares its upper bound with {@code type}.
    *
    * @param lowerType the possible subtype, which can be or contain unknowns
    * @param type the possible supertype
    * @param substitution the type substitution, which determines the unknowns
    * @return true if {@code lowerType} is, or can be chosen to be, a subtype of {@code type}
    */
-  private static boolean canBeSubtype(
+  /*package*/ static boolean canBeSubtype(
       ReferenceType lowerType, ReferenceType type, Substitution substitution) {
     if (!substitution.isUnknown(lowerType)) {
       if (isSubtypeOrEqual(lowerType, type, substitution)) {
@@ -672,6 +678,13 @@ final class Subtyping {
       }
     }
     ParameterBound unknownBound = unknown.getResolvedUpperTypeBound();
+    // Every choice for the unknown is a subtype of its upper bound, and of every member of an
+    // intersection upper bound.  For `B extends Number & Runnable`, B is a subtype of Runnable,
+    // though Runnable, which is not a Number, cannot be B.  For `B extends Comparable<B>`, B is a
+    // subtype of Comparable<?>, though neither Comparable<?> nor Comparable<B> can be B.
+    if (unknownBound.hasUpperBound(type, substitution)) {
+      return true;
+    }
     if (unknownBound instanceof ReferenceBound) {
       return boundCanBeSubtype((ReferenceBound) unknownBound, type, unknown, substitution);
     }
@@ -741,7 +754,7 @@ final class Subtyping {
    * @param substitution the type substitution, which determines the unknowns
    * @return true if {@code type} contains an unknown
    */
-  private static boolean hasUnknown(ReferenceType type, Substitution substitution) {
+  /*package*/ static boolean hasUnknown(ReferenceType type, Substitution substitution) {
     for (TypeVariable variable : type.getTypeParameters()) {
       if (substitution.isUnknown(variable)) {
         return true;
@@ -809,8 +822,8 @@ final class Subtyping {
         && hasNonRawOwner((NonParameterizedType) type)
         && lowerType instanceof ClassOrInterfaceType) {
       // A member class that declares no type parameters, of a parameterized type, such as
-      // Outer<String>.Inner; compare the enclosing types, as in isSubtypeOrEqual, which also
-      // captures lowerType first.
+      // Outer<U>.Inner.  Its type arguments are those of its enclosing types; compare the enclosing
+      // types, as in the same case in isSubtypeOrEqual, which also captures lowerType first.
       ClassOrInterfaceType capturedType =
           captureWildcardArguments((ClassOrInterfaceType) lowerType);
       ClassOrInterfaceType supertype = findSupertypeOfClass(capturedType, type.getRuntimeClass());

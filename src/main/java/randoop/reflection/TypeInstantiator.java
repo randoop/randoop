@@ -249,6 +249,12 @@ public class TypeInstantiator {
    * occur only in the parameter types of {@code operation}, as {@link
    * #instantiate(TypedClassOperation)} does.
    *
+   * <p>The receiver type of an instance method of a generic class is chosen from the input types.
+   * Until it is chosen, the type parameters of the class are not fixed: for {@code Box<U>.<T
+   * extends Comparable<U>> List<T> make()} and the goal type {@code List<String>}, this method can
+   * choose the receiver type {@code Box<String>}, though {@code String} is not a {@code
+   * Comparable<U>} for the type parameter {@code U} of {@code Box}.
+   *
    * @param operation a generic operation
    * @param goalType a type
    * @return an instantiated version of {@code operation} whose output type is assignable to {@code
@@ -258,6 +264,52 @@ public class TypeInstantiator {
     assert operation.isGeneric() || operation.hasWildcardTypes()
         : "operation " + operation + " must be generic or have wildcards";
 
+    TypedClassOperation result = instantiateForGoal(operation, goalType);
+    if (result != null) {
+      return result;
+    }
+    ClassOrInterfaceType declaringType = operation.getDeclaringType();
+    if (operation.isStatic() || operation.isConstructorCall() || !declaringType.isGeneric()) {
+      return null;
+    }
+    // Matching the goal type treats the type parameters of the declaring class as fixed, because
+    // they are not type parameters of the operation.  So choose the receiver type first, which
+    // instantiates them, and then match the goal type again.  Try the receiver types in random
+    // order.
+    List<Substitution> classSubstitutions =
+        new ArrayList<>(matchingInputTypes(declaringType).values());
+    while (!classSubstitutions.isEmpty()) {
+      Substitution classSubstitution =
+          classSubstitutions.remove(Randomness.nextRandomInt(classSubstitutions.size()));
+      TypedClassOperation withReceiver = operation.substitute(classSubstitution);
+      if (!withReceiver.isGeneric() && !withReceiver.hasWildcardTypes()) {
+        // The receiver type instantiates every type variable of the operation, as Box<String> does
+        // for Box<U>.values(), which returns List<U>.
+        if (goalType.isAssignableFrom(withReceiver.getOutputType())) {
+          return withReceiver;
+        }
+        continue;
+      }
+      result = instantiateForGoal(withReceiver, goalType);
+      if (result != null) {
+        return result;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Instantiate the given operation so that its output type is assignable to the given type, as
+   * {@link #instantiate(TypedClassOperation, Type)} does, but treating the type parameters of the
+   * declaring class of {@code operation} as fixed while matching the goal type.
+   *
+   * @param operation a generic operation
+   * @param goalType a type
+   * @return an instantiated version of {@code operation} whose output type is assignable to {@code
+   *     goalType}, or null if none was found
+   */
+  private @Nullable TypedClassOperation instantiateForGoal(
+      TypedClassOperation operation, Type goalType) {
     Type outputType = operation.getOutputType();
     // The instantiated operation, or null if none was found.
     TypedClassOperation result;
@@ -2553,9 +2605,12 @@ public class TypeInstantiator {
    * because the input types contain {@code List<Integer>}, then {@code T} can be {@code Integer}
    * even if {@code Integer} is not an input type.
    *
+   * <p>The result does not contain the null type, which has no values other than null, or an array
+   * type whose element type is the null type, which has no runtime class for creating an array.
+   *
    * @param substitution a substitution
-   * @return the non-generic types in the range of {@code substitution}, other than the null type,
-   *     that are not input types
+   * @return the non-generic types in the range of {@code substitution}, other than the null type
+   *     and arrays of it, that are not input types
    */
   private List<ReferenceType> inferredTypes(Substitution substitution) {
     Set<ReferenceType> result = new LinkedHashSet<>();
@@ -2563,12 +2618,24 @@ public class TypeInstantiator {
       ReferenceType type = substitution.get(variable);
       if (type != null
           && !type.isGeneric()
-          && !type.equals(JavaTypes.NULL_TYPE)
+          && !isNullTypeOrArrayOfNullType(type)
           && !inputTypes.contains(type)) {
         result.add(type);
       }
     }
     return new ArrayList<>(result);
+  }
+
+  /**
+   * Returns true if the given type is the null type or an array type whose element type is the null
+   * type.
+   *
+   * @param type a type
+   * @return true if {@code type} is the null type or an array of it
+   */
+  private static boolean isNullTypeOrArrayOfNullType(ReferenceType type) {
+    Type elementType = type.isArray() ? ((ArrayType) type).getElementType() : type;
+    return elementType.equals(JavaTypes.NULL_TYPE);
   }
 
   /**

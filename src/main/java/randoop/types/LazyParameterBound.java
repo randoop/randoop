@@ -264,6 +264,9 @@ class LazyParameterBound extends ParameterBound {
       if (ownerClassType == null) {
         return null;
       }
+      // Compare the enclosing types of the owner too, which InstantiatedType.equals ignores:  for
+      // Outer<A>.Middle<B>.Leaf<C>, substituting String for A changes only the enclosing type of
+      // Middle<B>.
       if (ClassOrInterfaceType.isDeclarationForm(owner)
           && TypeVariable.areIdentical(ownerClassType, ClassOrInterfaceType.forType(owner))) {
         // The substitution leaves a declaration-form owner, such as Outer<A> where A is the type
@@ -281,7 +284,8 @@ class LazyParameterBound extends ParameterBound {
       }
     } else if (ownerType instanceof Class<?>) {
       // Match ParameterizedType.forType, which uses the declaration of a non-generic owner class,
-      // as in Plain.Inner<T>.
+      // as in Plain.Inner<T>, so that the result is a member class, like the conversion of the same
+      // type from reflection.
       ownerClassType = ClassOrInterfaceType.forClass((Class<?>) ownerType);
     }
 
@@ -731,7 +735,11 @@ class LazyParameterBound extends ParameterBound {
     // substitution again, which can change b, such as by substituting into the bounds of a type
     // variable that the substitution put in b.  As in isUpperBound(Type, Substitution), the
     // comparison maps each type variable of b to itself, so a type variable that the substitution
-    // put in b stands for itself.
+    // put in b stands for itself.  The comparison maps each type variable that the substitution
+    // does not map to itself (see completeSubstitution), so that the type variable is an unknown,
+    // even in b, where its bounds can differ:  for <X, U extends X, V extends Map<V, U>> and
+    // X := String, b is Map<V, Ucopy>, where Ucopy extends String, and Map<V, String> must be
+    // within it, with String chosen for U.
     return b instanceof ReferenceBound
         && bound.hasUpperBound(
             ((ReferenceBound) b).getBoundType(), comparisonSubstitution(substitution, b));

@@ -347,29 +347,47 @@ class EagerReferenceBound extends ReferenceBound {
       }
     }
     if (thisBoundType.isVariable()) {
-      // This bound is a type variable, which the substitution does not replace, or maps to itself,
-      // so the variable can still be chosen, within its own upper bound.
+      if (!argType.isReferenceType()) {
+        return false;
+      }
+      ReferenceType argReferenceType = (ReferenceType) argType;
+      // This bound is a type variable, which the substitution does not replace:  the case above
+      // handles a replacement by a type variable, including a copy of the type variable with other
+      // bounds.  The result is also a copy if the substitution does not replace the type variable
+      // but changes its bounds.  Mapping the type variable to itself makes it an unknown if it is a
+      // type parameter of a declaration that the substitution instantiates, such as a sibling of
+      // the type parameter whose bound this is.  A substitution that instantiates no type
+      // parameter, such as an empty one or one that maps only a capture variable, does not say
+      // which type variables are fixed, so the type variable is an unknown then too.  But under an
+      // empty substitution, which instantiates nothing, a capture variable stands for one type:
+      // the capture of `? super Number` is not known to be a supertype of String.
       TypeVariable thisBoundAsVariable = (TypeVariable) thisBoundType;
-      if (argType.isReferenceType() && !argType.isVariable()) {
+      Substitution completeSubstitution = subst.extendWithIdentity(getTypeParameters());
+      if (!((!subst.instantiatesTypeParameters()
+              && !(subst.isEmpty() && thisBoundAsVariable instanceof CaptureTypeVariable))
+          || completeSubstitution.isUnknown(thisBoundAsVariable))) {
+        // `thisBoundAsVariable` stands for itself, such as a type parameter of an enclosing class.
+        return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, completeSubstitution);
+      }
+      if (!argType.isVariable()) {
         // `thisBoundAsVariable` can be argType itself or one of its supertypes, as in
         // LazyReferenceBound.isUpperBound.  Checking argType against the upper bound of
         // `thisBoundAsVariable` instead would leave `thisBoundAsVariable` unknown within that
-        // bound:
-        // for `T extends Comparable<? super T>`, it would accept Comparable<String>, which no
-        // choice of T is a supertype of.  The bounds of `thisBoundAsVariable` are checked with the
-        // mappings of `subst`, because they can mention other type variables that `subst`
-        // instantiates.
-        return thisBoundAsVariable.canBeSupertypeOf((ReferenceType) argType, subst);
+        // bound:  for `T extends Comparable<? super T>`, it would accept Comparable<String>,
+        // which no choice of T is a supertype of.  The bounds of `thisBoundAsVariable` are
+        // checked with the mappings of `subst`, because they can mention other type variables
+        // that `subst` instantiates.
+        return thisBoundAsVariable.canBeSupertypeOf(argReferenceType, subst);
       }
-      if (argType.isVariable() && !(thisBoundAsVariable instanceof ExplicitTypeVariable)) {
+      if (!(thisBoundAsVariable instanceof ExplicitTypeVariable)) {
         // A capture variable stands for a particular type, which need not be its upper bound:  the
         // capture of `? super String` can be String.  So a type variable is within this bound only
         // if it is a subtype of the capture variable, as through its lower bound.
-        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundAsVariable, subst);
+        return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundAsVariable, subst);
       }
-      // `argType` is not a reference type, or is a type variable, so it is not tried as a choice
-      // for `thisBoundAsVariable`.  `argType` is within this bound if it is within the upper bound
-      // of `thisBoundAsVariable`, which `thisBoundAsVariable` can be.
+      // `argType` is a type variable, so it is not tried as a choice for `thisBoundAsVariable`.
+      // `argType` is within this bound if it is within the upper bound of `thisBoundAsVariable`,
+      // which `thisBoundAsVariable` can be.
       return thisBoundAsVariable.getUpperTypeBound().isUpperBound(argType, subst);
     }
     // Not `thisBoundType.isParameterized()`:  a member class with no type parameters of its own,
@@ -445,9 +463,17 @@ class EagerReferenceBound extends ReferenceBound {
         }
         // isInstantiationOf can bind every type variable in this bound, but a type variable that
         // the substitution fixes stands for itself:  for the substitution [T := U, U := String],
-        // the bound List<T> is List<U>, and List<Integer> is not within it.  For a bound with a
-        // wildcard, the match can fail because the wildcard is contained rather than matched, and
-        // the containment check below decides.  For a bound with no wildcard, a failed match means
+        // the bound List<T> is List<U>, and List<Integer> is not within it.  As for a type variable
+        // bound above, a type parameter in the bound that is not an unknown, such as a type
+        // parameter of an enclosing class, stands for itself too (see fixedVariables):  for
+        // `<T extends List<E>>` declared in `Outer<E>`, List<String> is not known to be a List<E>.
+        // Likewise, a capture variable that the substitution put in the bound stands for itself:
+        // for `<K, V extends List<K>>` with K mapped to the capture of `? super Number`,
+        // List<Number> is not known to be List<CAP>.  Capture variables that capture conversion
+        // creates from wildcards in the bound are not in the substitution, so they are still
+        // matched against the argument's type arguments.  For a bound with a wildcard, the match
+        // can fail because the wildcard is contained rather than matched, and the containment
+        // check below decides.  For a bound with no wildcard, a failed match means
         // that the bindings together violate a bound, and no check below would catch that:  for
         // <F, Y extends F, T> and the substitution [T := F], the bound Pair<T, Y> is Pair<F, Y>,
         // and Pair<String, Integer> is not within it.
@@ -479,10 +505,13 @@ class EagerReferenceBound extends ReferenceBound {
       if (!thisBoundType.getTypeParameters().isEmpty()
           && argReferenceType instanceof ClassOrInterfaceType) {
         // A type variable that remains in this bound stands for an unknown, as in the
-        // InstantiatedType case above, unless the substitution fixes it (see
-        // Substitution#isFixed):  for the bound Outer<X>.Inner, Outer<String>.Inner is within the
-        // bound.  So the supertype of argType is matched with this bound, and the match must map
-        // each fixed type variable to itself.  Matching binds each unknown once, so for the bound
+        // InstantiatedType case above, unless it is fixed (see fixedVariables), as by the
+        // substitution or as a type parameter of an enclosing class:  for the bound
+        // Outer<X>.Inner, Outer<String>.Inner is within the bound.  So the supertype of argType is
+        // matched with this bound, and the match must map each fixed type variable to itself.  A
+        // type variable in the owner type of this bound that the substitution does not map can be
+        // an unknown, such as a sibling of the type parameter whose bound this is, so containment
+        // below compares with the substitution extended to map each type variable of this bound.  Matching binds each unknown once, so for the bound
         // Outer<X, X>.Inner, Outer<String, Integer>.Inner is not within the bound.
         // If matching fails, compare by containment, with each type variable that is not an
         // unknown standing for itself, because matching requires a wildcard in the owner type of
@@ -502,12 +531,15 @@ class EagerReferenceBound extends ReferenceBound {
           return true;
         }
         try {
+          Substitution completeSubstitution =
+              subst.extendWithIdentity(thisBoundType.getTypeParameters());
           ClassOrInterfaceType argSuperType =
               supertypeOfClass(
                   ((ClassOrInterfaceType) argReferenceType).applyCaptureConversion(),
                   thisBoundType.getRuntimeClass());
           if (argSuperType == null) {
-            return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, subst);
+            return Subtyping.isSubtypeOrEqual(
+                argReferenceType, thisBoundType, completeSubstitution);
           }
           Substitution match = argSuperType.getInstantiatingSubstitution(thisBoundType);
           if (match == null) {
@@ -515,11 +547,12 @@ class EagerReferenceBound extends ReferenceBound {
             // occurs more than once must be chosen once:  for the bound Outer<X, X, ?>.Inner,
             // Outer<String, Integer, Object>.Inner is not within the bound.
             return thisBoundType.hasWildcard()
-                && repeatedUnknownsCanBeChosenAbove(argReferenceType, thisBoundType, subst);
+                && repeatedUnknownsCanBeChosenAbove(
+                    argReferenceType, thisBoundType, completeSubstitution);
           }
-          for (TypeVariable variable : thisBoundType.getTypeParameters()) {
+          for (TypeVariable variable : fixedVariables(thisBoundType, subst)) {
             ReferenceType matched = match.get(variable);
-            if (subst.isFixed(variable) && matched != null && !matched.equals(variable)) {
+            if (matched != null && !matched.equals(variable)) {
               return false;
             }
           }
@@ -1055,17 +1088,33 @@ class EagerReferenceBound extends ReferenceBound {
   }
 
   /**
-   * Returns the type variables in the given type that the given substitution fixes; see {@link
-   * Substitution#isFixed(TypeVariable)}.
+   * Returns the type variables in the given type that stand for themselves rather than for unknown
+   * types: those that the given substitution fixes (see {@link
+   * Substitution#isFixed(TypeVariable)}), such as a type variable that the substitution put in the
+   * type, and, if the substitution instantiates some type parameter, the type parameters that are
+   * not unknowns, as determined by {@link Substitution#isUnknown(ReferenceType)} with the
+   * substitution extended to map each type variable in the type, such as a type parameter of an
+   * enclosing class. A type parameter of the latter kind that occurs only in the bounds of a type
+   * variable in the type is not in the result: as E does in {@code Map<U, U>} for {@code U extends
+   * List<E>}, it does not make the type stand for a fixed type, because the comparison of the
+   * unknown with its bound handles it. A substitution that instantiates no type parameter, such as
+   * an empty one, does not say which type parameters are fixed, so it fixes none of the latter
+   * kind.
    *
-   * @param type a type
-   * @param subst a substitution
-   * @return the type variables in {@code type} that {@code subst} fixes
+   * @param type a type, to which {@code subst} has been applied
+   * @param subst the substitution that was applied to the type
+   * @return the type variables in {@code type} that stand for themselves
    */
   private static List<TypeVariable> fixedVariables(ReferenceType type, Substitution subst) {
     List<TypeVariable> result = new ArrayList<>();
-    for (TypeVariable variable : type.getTypeParameters()) {
-      if (subst.isFixed(variable)) {
+    List<TypeVariable> variables = type.getTypeParameters();
+    Substitution completeSubstitution = subst.extendWithIdentity(variables);
+    for (TypeVariable variable : variables) {
+      if (subst.isFixed(variable)
+          || (variable instanceof ExplicitTypeVariable
+              && subst.instantiatesTypeParameters()
+              && !completeSubstitution.isUnknown(variable)
+              && GenericClassType.mentionsAny(type, Collections.singleton(variable)))) {
         result.add(variable);
       }
     }
