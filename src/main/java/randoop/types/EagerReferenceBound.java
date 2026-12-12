@@ -293,8 +293,9 @@ class EagerReferenceBound extends ReferenceBound {
       // As for an InstantiatedType below, a type variable in the bound that is fixed, such as a
       // type parameter of an enclosing class, stands for itself, so the comparison below, which
       // would treat it as an unknown, does not apply, and the result of Subtyping.isSubtypeOrEqual
-      // stands.
-      if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
+      // stands.  A replacement variable is fixed too, but the comparison below handles it:
+      // ownerBindingsAreWithinBounds requires argType to give it itself.
+      if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution, false)) {
         return isSubtypeForSomeUnknowns;
       }
       // The owner type of such a member class can contain type variables that the substitution
@@ -374,7 +375,7 @@ class EagerReferenceBound extends ReferenceBound {
         // in the substitution, so they are still matched against the argument's type arguments.
         Substitution completeSubstitution =
             subst.extendWithIdentity(thisBoundType.getTypeParameters());
-        if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
+        if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution, true)) {
           return Subtyping.isSubtypeOrEqual(
               (ReferenceType) argType, thisBoundType, completeSubstitution);
         }
@@ -432,20 +433,27 @@ class EagerReferenceBound extends ReferenceBound {
 
   /**
    * Returns true if the given type contains a type variable that stands for itself rather than for
-   * an unknown type. That is a type variable that the substitution put in the type, or, if the
-   * substitution instantiates some type parameter, a type parameter that is not an unknown, as
-   * determined by {@link Substitution#isUnknown(ReferenceType)}. Any other capture variable is not
-   * considered, nor is a type variable that occurs only in the bounds of a type variable in the
-   * type.
+   * an unknown type. That is a type variable that the substitution put in the type (a replacement
+   * variable; see {@link Substitution#isReplacementVariable}), if {@code
+   * includeReplacementVariables} is true, or, if the substitution instantiates some type parameter,
+   * a type parameter that is neither an unknown, as determined by {@link
+   * Substitution#isUnknown(ReferenceType)}, nor a replacement variable. Any other capture variable
+   * is not considered, nor is a type variable that occurs only in the bounds of a type variable in
+   * the type.
    *
    * @param type a type, to which {@code substitution} has been applied
    * @param substitution the substitution that was applied to the type
    * @param completeSubstitution {@code substitution}, extended to map each type variable in {@code
    *     type}
+   * @param includeReplacementVariables true if a replacement variable counts as a type variable
+   *     that stands for itself
    * @return true if {@code type} contains a type variable that stands for itself
    */
   private static boolean hasFixedTypeVariable(
-      ReferenceType type, Substitution substitution, Substitution completeSubstitution) {
+      ReferenceType type,
+      Substitution substitution,
+      Substitution completeSubstitution,
+      boolean includeReplacementVariables) {
     for (TypeVariable variable : type.getTypeParameters()) {
       // getTypeParameters also returns the type variables in the bounds of each type variable in
       // `type`.  A type variable that occurs only in the bound of an unknown, as E does in
@@ -458,7 +466,10 @@ class EagerReferenceBound extends ReferenceBound {
         // A type variable that the substitution put in the type stands for itself, even if the
         // substitution maps only a capture variable:  for {CAP := E}, List<String> is not known to
         // be List<E>.
-        return true;
+        if (includeReplacementVariables) {
+          return true;
+        }
+        continue;
       }
       // A substitution that instantiates no type parameter, such as an empty one, does not say
       // which type parameters are fixed, so it fixes none.
