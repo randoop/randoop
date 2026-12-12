@@ -526,7 +526,9 @@ public class Substitution {
    * Returns true if the given type variable stands for itself because of this substitution: it
    * occurs in the type that this substitution maps a different type variable to, or {@link
    * #withIdentityFor(Collection)} fixed it. For example, {@code V} is fixed by {@code [T := V]}. A
-   * type variable that is not fixed can still stand for itself; see {@link
+   * fixed type variable is not chosen when types are compared: for the substitution {@code [K :=
+   * T]}, {@code String} is within the bound {@code K} only if {@code String} is a subtype of {@code
+   * T}. A type variable that is not fixed can still stand for itself; see {@link
    * #isUnknown(ReferenceType)}.
    *
    * @param variable a type variable
@@ -579,6 +581,33 @@ public class Substitution {
     return variable instanceof ExplicitTypeVariable
         ? ((ExplicitTypeVariable) variable).getReflectionTypeVariable().getGenericDeclaration()
         : null;
+  }
+
+  /**
+   * Returns the type variable that this substitution maps {@code type} to, if {@code type} is a
+   * type variable that this substitution maps to a type variable. Otherwise, returns {@code
+   * substituted}, which is the result of applying this substitution to {@code type}.
+   *
+   * <p>The two can differ in their bounds. Applying this substitution to a type variable whose
+   * bound it changes produces a copy of the replacement with the bounds of the original type
+   * variable. For example, for {@code <A, K extends A>} and a substitution that maps {@code A} to
+   * {@code Number} and {@code K} to a capture variable {@code CAP} with lower bound {@code
+   * Integer}, applying the substitution to {@code K} produces a copy of {@code CAP} whose lower
+   * bound is the null type, but this method returns {@code CAP} itself. A replacement variable is
+   * fixed (see {@link #isFixed}), so a comparison with it uses its own bounds.
+   *
+   * @param type a type
+   * @param substituted the result of applying this substitution to {@code type}
+   * @return the type variable that this substitution maps {@code type} to, or {@code substituted}
+   */
+  TypeVariable getReplacement(ReferenceType type, TypeVariable substituted) {
+    if (type instanceof TypeVariable) {
+      ReferenceType replacement = get((TypeVariable) type);
+      if (replacement instanceof TypeVariable) {
+        return (TypeVariable) replacement;
+      }
+    }
+    return substituted;
   }
 
   /**

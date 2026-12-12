@@ -362,6 +362,15 @@ class EagerReferenceBound extends ReferenceBound {
       // empty substitution, which instantiates nothing, a capture variable stands for one type:
       // the capture of `? super Number` is not known to be a supertype of String.
       TypeVariable thisBoundAsVariable = (TypeVariable) thisBoundType;
+      if (subst.isFixed(thisBoundAsVariable)) {
+        // The substitution replaces a type variable by `thisBoundAsVariable`, as when it maps K to
+        // a type parameter T of another declaration.  No type is chosen for T:  argType must be a
+        // subtype of T as it is.  This is as in TypeVariable.variableBoundAllows.
+        return Subtyping.isSubtypeOrEqual(
+            argReferenceType,
+            subst.getReplacement(this.getBoundType(), thisBoundAsVariable),
+            subst);
+      }
       Substitution completeSubstitution = subst.extendWithIdentity(getTypeParameters());
       if (!((!subst.instantiatesTypeParameters()
               && !(subst.isEmpty() && thisBoundAsVariable instanceof CaptureTypeVariable))
@@ -1214,6 +1223,13 @@ class EagerReferenceBound extends ReferenceBound {
    * as in {@link Substitution#isUnknown}. The result is false if the type gives a type variable a
    * type other than the one that the substitution maps it to.
    *
+   * <p>A type variable that the substitution puts in place of a different type variable (see {@link
+   * Substitution#isFixed}) is fixed: no type is chosen for it, so the result is false if the type
+   * gives it any type other than itself. The other type variables are still chosen and checked
+   * jointly: for {@code <A, L, K extends L, V extends Outer<A, L, K>.Inner>} and a substitution
+   * that maps {@code A} to a type variable {@code T}, {@code Outer<T, String, Integer>.Inner}
+   * chooses {@code String} for {@code L}, so {@code Integer} cannot instantiate {@code K}.
+   *
    * @param bindings the substitution that makes a type an instantiation of a bound type, after
    *     substitution, that mentions type variables in its owner type; for each type variable of the
    *     bound type, it gives the type that the type gives to that type variable
@@ -1226,6 +1242,13 @@ class EagerReferenceBound extends ReferenceBound {
     for (TypeVariable variable : bindings.keySet()) {
       ReferenceType bindingType = bindings.get(variable);
       if (bindingType == null) {
+        continue;
+      }
+      if (subst.isFixed(variable)) {
+        if (!variable.equals(bindingType)) {
+          return false;
+        }
+        // The binding is the variable itself, which the loop below accepts.
         continue;
       }
       ReferenceType substType = subst.get(variable);

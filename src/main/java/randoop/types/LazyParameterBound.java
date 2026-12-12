@@ -259,7 +259,9 @@ class LazyParameterBound extends ParameterBound {
     if (ownerType instanceof ParameterizedType) {
       ParameterizedType owner = (ParameterizedType) ownerType;
       // Substituting into the owner type also substitutes into the bounds of the type variables in
-      // it that the substitution does not map, as for B in Outer<A, B extends List<A>>.
+      // it that the substitution does not map, as for B in Outer<A, B extends List<A>>.  So for
+      // Outer<K, T extends Comparable<K>> and K := String, T has the bound Comparable<String>.
+      // GenericClassType.substitute would keep the original T.
       ownerClassType = substituteParameterized(owner, substitution);
       if (ownerClassType == null) {
         return null;
@@ -826,6 +828,10 @@ class LazyParameterBound extends ParameterBound {
    * <p>A type variable in this bound that the substitution does not replace stands for an unknown
    * type, as in {@link #isUpperBound(Type, Substitution)}. Returns false if this bound has no
    * equivalent {@link ReferenceBound}, as for a wildcard.
+   *
+   * <p>The substitution is applied to this bound once. For example, with {@code T := U} and {@code
+   * U := String}, the bound {@code T[]} becomes {@code U[]}, which is not a lower bound of {@code
+   * String[]}.
    */
   @Override
   boolean isLowerBound(ParameterBound bound, Substitution substitution) {
