@@ -401,13 +401,22 @@ public class InstantiationTest {
     assertFalse(inputTypes.contains(JavaTypes.INT_TYPE.toBoxedPrimitive()));
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
     // <T> void copy(List<? super T>, List<? extends T>)
-    TypedClassOperation copy =
-        TypedOperation.forMethod(Collections.class.getMethod("copy", List.class, List.class));
+    Method copyMethod = Collections.class.getMethod("copy", List.class, List.class);
+    TypedClassOperation copy = TypedOperation.forMethod(copyMethod);
+    TypeVariable t = TypeVariable.forType(copyMethod.getTypeParameters()[0]);
     for (int seed = 0; seed < 10; seed++) {
       Randomness.setSeed(seed);
       TypedClassOperation copyInstance = instantiator.instantiate(copy);
       assertNotNull("instantiation failed for " + copy, copyInstance);
       assertFalse(copyInstance.isGeneric(/* ignoreWildcards= */ true));
+      // The parameter types do not show whether T is instantiated, because T occurs only in the
+      // bounds of the wildcards, so check the substitution.
+      Randomness.setSeed(seed);
+      Substitution substitution =
+          instantiator.selectOperationSubstitution(
+              copy.applyCaptureConversion(), copy, Substitution.EMPTY);
+      assertNotNull("no substitution for " + copy, substitution);
+      assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(t));
     }
     Randomness.setSeed(0);
   }
@@ -565,6 +574,59 @@ public class InstantiationTest {
       assertEquals(JDKTypes.LIST_TYPE.instantiate(derivedType), instance.getInputTypes().get(0));
       assertEquals(
           ClassOrInterfaceType.forClass(RelatedBoundsCase.Base.class), instance.getOutputType());
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests that a type variable whose upper bound is a type variable is not instantiated by a
+   * supertype that a generated test cannot name. For {@code <T extends Comparable<T>, V extends T>
+   * T comparableSupertype(List<V>)} and the input type {@code List<PublicLeaf>}, only {@code
+   * HiddenBase}, which is not public, satisfies the bound of {@code T}.
+   */
+  @Test
+  public void testHiddenSupertypeIsNotCandidate()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType leafType =
+        ClassOrInterfaceType.forClass(RelatedBoundsCase.PublicLeaf.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(leafType), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation comparableSupertype =
+        TypedOperation.forMethod(
+            RelatedBoundsCase.class.getMethod("comparableSupertype", List.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      assertNull(instantiator.instantiate(comparableSupertype));
+    }
+    Randomness.setSeed(0);
+  }
+
+  /**
+   * Tests that a type argument of a supertype of the type of another type variable is not a
+   * candidate for a type variable in the result type, if a generated test cannot name it. For
+   * {@code <K, V, M extends Map<K, V>> K someKey(Collection<M>)} and the input type {@code
+   * List<HiddenMap>}, where {@code HiddenMap} extends {@code HashMap<HiddenMap, String>} and is not
+   * public, only {@code HiddenMap} satisfies the bound of {@code M} as the type of {@code K}.
+   */
+  @Test
+  public void testHiddenRelatedTypeIsNotResultType()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    ClassOrInterfaceType hiddenMap =
+        ClassOrInterfaceType.forClass(RelatedBoundsCase.HiddenMap.class);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(hiddenMap), inputTypes);
+    assertFalse(inputTypes.contains(hiddenMap));
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation someKey =
+        TypedOperation.forMethod(RelatedBoundsCase.class.getMethod("someKey", Collection.class));
+
+    for (int seed = 0; seed < 20; seed++) {
+      Randomness.setSeed(seed);
+      assertNull(instantiator.instantiate(someKey));
     }
     Randomness.setSeed(0);
   }
@@ -916,11 +978,20 @@ public class InstantiationTest {
     addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(stringInner), inputTypes);
     assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypeVariable s = TypeVariable.forType(m.getTypeParameters()[0]);
     for (int seed = 0; seed < 20; seed++) {
       Randomness.setSeed(seed);
       TypedClassOperation instance = instantiator.instantiate(operation);
       assertNotNull("instantiation failed for " + operation, instance);
       assertEquals(JDKTypes.LIST_TYPE.instantiate(stringInner), instance.getInputTypes().get(0));
+      // The parameter types do not show whether S is instantiated, because S occurs only in the
+      // bound of M, so check the substitution.
+      Randomness.setSeed(seed);
+      Substitution substitution =
+          instantiator.selectOperationSubstitution(
+              operation.applyCaptureConversion(), operation, Substitution.EMPTY);
+      assertNotNull("no substitution for " + operation, substitution);
+      assertEquals(JavaTypes.STRING_TYPE, substitution.get(s));
     }
     Randomness.setSeed(0);
   }
@@ -1271,7 +1342,7 @@ public class InstantiationTest {
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
     addTypes(JavaTypes.INT_TYPE.toBoxedPrimitive(), inputTypes);
-    inputTypes.addAll(stringInner.getSupertypesInclusive());
+    // The pool does not contain stringInner, so only the goal type can supply U.
     TypedClassOperation echo =
         TypedOperation.forMethod(
             MemberTypeCase.class.getMethod("echo", MemberTypeOuter.Inner.class));

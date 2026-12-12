@@ -35,6 +35,16 @@ public class GenericMemberClassOfParameterizedTypeTest {
      * @param <U> the type parameter
      */
     class Middle<U extends T> {}
+
+    /**
+     * Returns null. Its return type is {@code Outer<T>.Inner<Integer>}, whose owner type is in
+     * declaration form.
+     *
+     * @return null
+     */
+    Inner<Integer> declarationOwnerInner() {
+      return null;
+    }
   }
 
   /** Methods whose return types the tests use. */
@@ -53,6 +63,12 @@ public class GenericMemberClassOfParameterizedTypeTest {
     abstract Outer<String>.Inner<Integer> stringOwnerInner();
 
     abstract Outer<Number>.Middle<Integer> concreteMiddle();
+
+    abstract Outer<? extends Number>.Inner<Integer> extendsNumberOwnerInner();
+
+    abstract Outer<?>.Inner<Integer> unboundedOwnerInner();
+
+    abstract ArrayList<? extends Number[]> numberArrayList();
   }
 
   /**
@@ -68,22 +84,33 @@ public class GenericMemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * The superclass of {@code Outer<? extends Number>.Inner<String>} is the upward projection of
-   * {@code ArrayList<T[]>}: it is {@code ArrayList<? extends Number[]>}, not an array of a wildcard
-   * and not of {@link Outer}'s type parameter.
+   * An owner type in declaration form, as {@code Outer<T>} in {@code Outer<T>.Inner<Integer>}, has
+   * its own type parameters as type arguments, which are compared with the type arguments of the
+   * other owner type.
+   */
+  @Test
+  public void testSubtypeOfMemberOfDeclarationFormOwner() throws NoSuchMethodException {
+    ClassOrInterfaceType.forClass(Outer.Inner.class);
+    InstantiatedType declarationOwner =
+        (InstantiatedType)
+            Type.forType(
+                Outer.class.getDeclaredMethod("declarationOwnerInner").getGenericReturnType());
+    // The bound of `T` is `Object`, so `? extends Number` does not contain `T`.
+    assertFalse(declarationOwner.isSubtypeOfOrEqualTo(returnType("extendsNumberOwnerInner")));
+    assertTrue(declarationOwner.isSubtypeOfOrEqualTo(returnType("unboundedOwnerInner")));
+    assertTrue(declarationOwner.isSubtypeOfOrEqualTo(declarationOwner));
+  }
+
+  /**
+   * The superclass of {@code Outer<? extends Number>.Inner<String>}, where {@code Inner} extends
+   * {@code ArrayList<T[]>}, is the upward projection {@code ArrayList<? extends Number[]>}, not an
+   * array of a wildcard.
    */
   @Test
   public void testSuperclassOfMemberOfWildcardOwner() throws NoSuchMethodException {
     InstantiatedType inner = returnType("wildcardOwnerInner");
     ClassOrInterfaceType superclass = inner.getSuperclass();
-    assertTrue(superclass.runtimeClassIs(ArrayList.class));
-    TypeArgument argument = ((InstantiatedType) superclass).getTypeArguments().get(0);
-    assertTrue(argument.isWildcard());
-    WildcardType wildcard = ((WildcardArgument) argument).getWildcardType();
-    assertTrue(wildcard.hasUpperBound());
-    assertEquals(
-        ArrayType.ofComponentType(ReferenceType.forClass(Number.class)),
-        ReferenceBound.asReferenceType(wildcard.getTypeBound()));
+    assertEquals(returnType("numberArrayList"), superclass);
     assertTrue(inner.isSubtypeOfOrEqualTo(superclass));
   }
 
