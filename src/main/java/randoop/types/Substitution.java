@@ -378,18 +378,6 @@ public class Substitution {
   }
 
   /**
-   * Returns true if the given type variable occurs in a type that this substitution maps a
-   * different type variable to. For example, this is true for {@code W} in {@code {K := W}} and in
-   * {@code {K := List<W>}}.
-   *
-   * @param variable a type variable
-   * @return true if {@code variable} occurs in a replacement
-   */
-  boolean isReplacementVariable(TypeVariable variable) {
-    return getReplacementVariables().contains(variable);
-  }
-
-  /**
    * Returns true if this substitution maps some type parameter to a different type. A type
    * parameter is a type variable declared by a class or method, such as {@code T} in {@code
    * List<T>}, as opposed to a capture variable.
@@ -410,6 +398,48 @@ public class Substitution {
     return variable instanceof ExplicitTypeVariable
         ? ((ExplicitTypeVariable) variable).getReflectionTypeVariable().getGenericDeclaration()
         : null;
+  }
+
+  /**
+   * Returns true if the given type variable occurs in a type that this substitution maps a
+   * different type variable to. Such a type variable is fixed: it is not chosen when types are
+   * compared. For example, in a substitution that maps {@code K} to {@code T}, {@code T} is a
+   * replacement variable, and {@code String} is within the bound {@code K} only if {@code String}
+   * is a subtype of {@code T}. This is true for {@code W} in {@code {K := W}} and in {@code {K :=
+   * List<W>}}.
+   *
+   * @param variable a type variable
+   * @return true if {@code variable} occurs in a replacement for a different type variable
+   */
+  boolean isReplacementVariable(TypeVariable variable) {
+    return getReplacementVariables().contains(variable);
+  }
+
+  /**
+   * Returns the type variable that this substitution maps {@code type} to, if {@code type} is a
+   * type variable that this substitution maps to a type variable. Otherwise, returns {@code
+   * substituted}, which is the result of applying this substitution to {@code type}.
+   *
+   * <p>The two can differ in their bounds. Applying this substitution to a type variable whose
+   * bound it changes produces a copy of the replacement with the bounds of the original type
+   * variable. For example, for {@code <A, K extends A>} and a substitution that maps {@code A} to
+   * {@code Number} and {@code K} to a capture variable {@code CAP} with lower bound {@code
+   * Integer}, applying the substitution to {@code K} produces a copy of {@code CAP} whose lower
+   * bound is the null type, but this method returns {@code CAP} itself. A replacement variable is
+   * fixed (see {@link #isReplacementVariable}), so a comparison with it uses its own bounds.
+   *
+   * @param type a type
+   * @param substituted the result of applying this substitution to {@code type}
+   * @return the type variable that this substitution maps {@code type} to, or {@code substituted}
+   */
+  TypeVariable getReplacement(ReferenceType type, TypeVariable substituted) {
+    if (type instanceof TypeVariable) {
+      ReferenceType replacement = get((TypeVariable) type);
+      if (replacement instanceof TypeVariable) {
+        return (TypeVariable) replacement;
+      }
+    }
+    return substituted;
   }
 
   /**

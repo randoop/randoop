@@ -133,7 +133,7 @@ public class WildcardArgument extends TypeArgument {
       if (argumentType.equals(otherWildcard)) {
         return true;
       }
-      // WildcardType.contains converts lazy bounds.
+      // WildcardType.contains converts lazy bounds as needed.
       return argumentType.contains(otherWildcard);
     }
     ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
