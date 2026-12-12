@@ -215,41 +215,64 @@ class EagerReferenceBound extends ReferenceBound {
             && Subtyping.isSubtypeOrEqual((ReferenceType) argType, replacement, subst);
       }
     }
-    if (thisBoundType.isVariable()) {
-      // This bound is a type variable, which the substitution does not replace, or maps to itself,
-      // so the variable can still be chosen, within its own upper bound.
-      TypeVariable thisBoundAsVariable = (TypeVariable) thisBoundType;
-      if (argType.isReferenceType() && !argType.isVariable()) {
-        // `thisBoundAsVariable` can be argType itself or one of its supertypes, as in
-        // LazyReferenceBound.isUpperBound.  Checking argType against the upper bound of
-        // `thisBoundAsVariable` instead would leave `thisBoundAsVariable` unknown within that
-        // bound:
-        // for `T extends Comparable<? super T>`, it would accept Comparable<String>, which no
-        // choice of T is a supertype of.  The bounds of `thisBoundAsVariable` are checked with the
-        // mappings of `subst`, because they can mention other type variables that `subst`
-        // instantiates.
-        return thisBoundAsVariable.canBeSupertypeOf((ReferenceType) argType, subst);
+    if (thisBoundType.isVariable() || argType.isVariable()) {
+      if (!argType.isReferenceType()) {
+        return false;
       }
-      // `argType` is not a reference type, or is a type variable, so it is not tried as a choice
-      // for `thisBoundAsVariable`.  `argType` is within this bound if it is within the upper bound
-      // of `thisBoundAsVariable`, which `thisBoundAsVariable` can be.
-      return thisBoundAsVariable.getUpperTypeBound().isUpperBound(argType, subst);
+      ReferenceType argReferenceType = (ReferenceType) argType;
+      // Test whether the substitution replaces the type variable, rather than whether the result
+      // equals it:  a copy of the type variable with other bounds is equal to it, but if the
+      // substitution maps the type variable to the copy, the copy stands for itself.  The result is
+      // also a copy if the substitution does not replace the type variable but changes its bounds.
+      if (thisBoundType.isVariable()
+          && getBoundType().isVariable()
+          && ((TypeVariable) getBoundType()).getSubstitutedType(subst) == null) {
+        // This bound is a type variable, which the substitution does not replace.  Mapping it to
+        // itself makes it an unknown if it is a type parameter of a declaration that the
+        // substitution instantiates, such as a sibling of the type parameter whose bound this is.
+        // A substitution that instantiates no type parameter, such as an empty one or one that maps
+        // only a capture variable, does not say which type variables are fixed, so the type
+        // variable is an unknown then too.  But under an empty substitution, which instantiates
+        // nothing, a capture variable stands for one type:  the capture of `? super Number` is not
+        // known to be a supertype of String.
+        TypeVariable thisBoundAsVariable = (TypeVariable) thisBoundType;
+        Substitution completeSubstitution = subst.extendWithIdentity(getTypeParameters());
+        if ((!subst.instantiatesTypeParameters()
+                && !(subst.isEmpty() && thisBoundAsVariable instanceof CaptureTypeVariable))
+            || completeSubstitution.isUnknown(thisBoundAsVariable)) {
+          // `thisBoundAsVariable` can be argType itself or one of its supertypes, as in
+          // LazyReferenceBound.isUpperBound.  Checking argType against the upper bound of
+          // `thisBoundAsVariable` instead would leave `thisBoundAsVariable` unknown within that
+          // bound:  for `T extends Comparable<? super T>`, it would accept Comparable<String>,
+          // which no choice of T is a supertype of.  The bounds of `thisBoundAsVariable` are
+          // checked with the mappings of `subst`, because they can mention other type variables
+          // that `subst` instantiates.
+          return thisBoundAsVariable.canBeSupertypeOf(argReferenceType, subst);
+        }
+        // `thisBoundAsVariable` stands for itself, such as a type parameter of an enclosing class.
+        return Subtyping.isSubtypeOrEqual(argReferenceType, thisBoundType, completeSubstitution);
+      }
+      // A type variable that the substitution put in the bound stands for itself.  A type variable
+      // argument satisfies this bound if its own upper bound does.
+      return isUpperBound(new EagerReferenceBound(argReferenceType), subst);
     }
     // As in isLowerBound, a parameterized type that is not an InstantiatedType, such as
     // Outer<String>.Inner, is compared by a subtype test, which compares the enclosing types by
     // containment, as isSubtypeOfOrEqualTo does not, so that `Outer<Integer>.Inner` is within the
-    // upper bound `Outer<? extends Number>.Inner`.  The subtype test also handles an argType that
-    // is a type variable, through its upper bound.
+    // upper bound `Outer<? extends Number>.Inner`.  A type variable in its enclosing type can be an
+    // unknown, such as a sibling of the type parameter whose bound this is.
     if (isMemberOfParameterizedType(thisBoundType)) {
       if (!argType.isReferenceType()) {
         return false;
       }
+      Substitution completeSubstitution =
+          subst.extendWithIdentity(thisBoundType.getTypeParameters());
       // True if Subtyping.isSubtypeOrEqual found argType within this bound, which mentions
       // unknowns.
       boolean isSubtypeForSomeUnknowns = false;
       if (Subtyping.isSubtypeOrEqual(
-          withDeclaredSupertypes((ReferenceType) argType), thisBoundType, subst)) {
-        if (!mentionsUnknown(thisBoundType, subst)) {
+          withDeclaredSupertypes((ReferenceType) argType), thisBoundType, completeSubstitution)) {
+        if (!mentionsUnknown(thisBoundType, completeSubstitution)) {
           return true;
         }
         // Subtyping.isSubtypeOrEqual does not require two occurrences of an unknown, or an unknown
@@ -257,6 +280,13 @@ class EagerReferenceBound extends ReferenceBound {
         // <L, K extends L, V extends Outer<L, K>.Inner>, it accepts Outer<String, Integer>.Inner,
         // choosing String for L and Integer for K.  So check the bindings jointly, below.
         isSubtypeForSomeUnknowns = true;
+      }
+      // As for an InstantiatedType below, a type variable in the bound that is fixed, such as a
+      // type parameter of an enclosing class, stands for itself, so the comparison below, which
+      // would treat it as an unknown, does not apply, and the result of Subtyping.isSubtypeOrEqual
+      // stands.
+      if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
+        return isSubtypeForSomeUnknowns;
       }
       // The owner type of such a member class can contain type variables that the substitution
       // does not instantiate, as in Outer<K>.Inner.  As for an InstantiatedType below, such a type
@@ -312,11 +342,6 @@ class EagerReferenceBound extends ReferenceBound {
       return isSubtypeForSomeUnknowns;
     }
     if (thisBoundType instanceof InstantiatedType) {
-      if (argType.isVariable()) {
-        // A type variable is within this bound if its upper bound is, as for
-        // `S extends Comparable<String>` and the bound Comparable<String>.
-        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundType, subst);
-      }
       if (!(argType instanceof ClassOrInterfaceType)) {
         return false;
       }
@@ -327,6 +352,20 @@ class EagerReferenceBound extends ReferenceBound {
         return true;
       }
       try {
+        // As for a type variable bound above, a type parameter in the bound that is fixed, such as
+        // a type parameter of an enclosing class, stands for itself:  for `<T extends List<E>>`
+        // declared in `Outer<E>`, List<String> is not known to be a List<E>.  The comparison below
+        // would accept String as an instantiation of E.  Likewise, a capture variable that the
+        // substitution put in the bound stands for itself:  for `<K, V extends List<K>>` with K
+        // mapped to the capture of `? super Number`, List<Number> is not known to be List<CAP>.
+        // Capture variables that the comparison below creates from wildcards in the bound are not
+        // in the substitution, so they are still matched against the argument's type arguments.
+        Substitution completeSubstitution =
+            subst.extendWithIdentity(thisBoundType.getTypeParameters());
+        if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
+          return Subtyping.isSubtypeOrEqual(
+              (ReferenceType) argType, thisBoundType, completeSubstitution);
+        }
         InstantiatedType boundClassType =
             ((InstantiatedType) thisBoundType).applyCaptureConversion();
         InstantiatedType argSuperType =
@@ -377,6 +416,47 @@ class EagerReferenceBound extends ReferenceBound {
       return ((GenericClassType) type).substitute(Substitution.EMPTY);
     }
     return type;
+  }
+
+  /**
+   * Returns true if the given type contains a type variable that stands for itself rather than for
+   * an unknown type. That is a type variable that the substitution put in the type, or, if the
+   * substitution instantiates some type parameter, a type parameter that is not an unknown, as
+   * determined by {@link Substitution#isUnknown(ReferenceType)}. Any other capture variable is not
+   * considered, nor is a type variable that occurs only in the bounds of a type variable in the
+   * type.
+   *
+   * @param type a type, to which {@code substitution} has been applied
+   * @param substitution the substitution that was applied to the type
+   * @param completeSubstitution {@code substitution}, extended to map each type variable in {@code
+   *     type}
+   * @return true if {@code type} contains a type variable that stands for itself
+   */
+  private static boolean hasFixedTypeVariable(
+      ReferenceType type, Substitution substitution, Substitution completeSubstitution) {
+    for (TypeVariable variable : type.getTypeParameters()) {
+      // getTypeParameters also returns the type variables in the bounds of each type variable in
+      // `type`.  A type variable that occurs only in the bound of an unknown, as E does in
+      // Map<U, U> for `U extends List<E>`, does not make `type` stand for a fixed type:  the
+      // comparison of the unknown with its bound handles it.
+      if (!GenericClassType.mentionsAny(type, Collections.singleton(variable))) {
+        continue;
+      }
+      if (substitution.isReplacementVariable(variable)) {
+        // A type variable that the substitution put in the type stands for itself, even if the
+        // substitution maps only a capture variable:  for {CAP := E}, List<String> is not known to
+        // be List<E>.
+        return true;
+      }
+      // A substitution that instantiates no type parameter, such as an empty one, does not say
+      // which type parameters are fixed, so it fixes none.
+      if (variable instanceof ExplicitTypeVariable
+          && substitution.instantiatesTypeParameters()
+          && !completeSubstitution.isUnknown(variable)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

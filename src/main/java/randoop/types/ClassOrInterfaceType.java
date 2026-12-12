@@ -450,6 +450,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * <p>Performs a depth-first search of the supertype relation for this type. If the goal type is
    * an interface, then searches the interfaces of this type first.
    *
+   * <p>If this type is a member class whose enclosing type has a wildcard type argument, as in
+   * {@code Outer<? extends Number>.Inner}, the search starts from this type with capture conversion
+   * applied to its enclosing type. Otherwise, a supertype such as {@code ArrayList<T>}, for {@code
+   * class Inner extends ArrayList<T>} declared in {@code Outer<T>}, would keep the type parameter
+   * {@code T} of {@code Outer} rather than the capture of {@code ? extends Number}.
+   *
    * <p>For a {@link GenericClassType}, whose {@link #getSuperclass()} and {@link #getInterfaces()}
    * are erased, searches the supertypes that its class declares, as {@code
    * Outer<String>.Inner<Integer>} for {@code class Child<X> extends Outer<String>.Inner<Integer>}.
@@ -457,7 +463,17 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * @param goalType the generic class type
    * @return the instantiated type matching the goal type, or null
    */
+  @SuppressWarnings("ReferenceEquality") // test whether capture conversion created a new type
   public @Nullable InstantiatedType getMatchingSupertype(GenericClassType goalType) {
+    if (isMemberClass() && enclosingType.hasWildcardArgument()) {
+      ClassOrInterfaceType captured = withCapturedEnclosingType();
+      if (captured != this) {
+        return captured.getMatchingSupertype(goalType);
+      }
+    }
+    // A supertype that is not an InstantiatedType, such as the raw or generic form of the goal
+    // type's class (as for a raw type whose class extends the goal type's class), does not
+    // instantiate the goal type.
     // GenericClassType.getInterfaces() and GenericClassType.getSuperclass() return the erased
     // forms of the supertypes, which are GenericClassTypes, not InstantiatedTypes:  they would
     // match goalType without supplying its type arguments, and they lose type arguments such as
@@ -510,6 +526,34 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     return null;
   }
 
+  /**
+   * Returns this type, but with capture conversion applied to its enclosing type, if this type is a
+   * member class. Unlike {@link #applyCaptureConversion()}, does not convert the type arguments of
+   * this type itself. Returns this type if it is not a member class, or if it is neither an {@link
+   * InstantiatedType} nor a {@link NonParameterizedType}.
+   *
+   * @return this type with capture conversion applied to its enclosing type
+   */
+  private ClassOrInterfaceType withCapturedEnclosingType() {
+    if (!isMemberClass()) {
+      return this;
+    }
+    ClassOrInterfaceType enclosing = enclosingType;
+    if (this instanceof NonParameterizedType) {
+      // A NonParameterizedType has no type arguments of its own to convert.
+      return applyCaptureConversion();
+    }
+    if (this instanceof InstantiatedType) {
+      InstantiatedType instantiatedType = (InstantiatedType) this;
+      InstantiatedType result =
+          new InstantiatedType(
+              instantiatedType.getGenericClassType(), instantiatedType.getTypeArguments());
+      result.setEnclosingType(enclosing.applyCaptureConversion());
+      return result;
+    }
+    return this;
+  }
+
   @Override
   public @Nullable Substitution getInstantiatingSubstitution(ReferenceType goalType) {
     Substitution superResult = getInstantiatingSubstitutionforTypeVariable(this, goalType);
@@ -532,7 +576,19 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // This type, or a supertype, whose class is the goal type's class; or null if there is none.
     ClassOrInterfaceType matchingType;
     if (goalType instanceof GenericClassType) {
-      matchingType = getMatchingSupertype((GenericClassType) goalType);
+      if (this instanceof InstantiatedType
+          && this.isMemberClass()
+          && goalType.runtimeClassIs(this.getRuntimeClass())) {
+        // Use this type, whose enclosing type gives the substitution below, if it is an
+        // instantiation of the goal type's class.  Finding the supertype would apply capture
+        // conversion to a wildcard in the enclosing type, as for
+        // Outer<? extends Number>.Child<String>, where `class Child<V> extends Base<V>` is declared
+        // in Outer<T>.  The enclosing-type and type-argument bindings both come from this type, so
+        // they use the same capture variables.
+        matchingType = this;
+      } else {
+        matchingType = getMatchingSupertype((GenericClassType) goalType);
+      }
       if (matchingType == null && goalType.runtimeClassIs(this.getRuntimeClass())) {
         // This type is the goal type's class itself, in generic form or as a rawtype.
         matchingType = this;

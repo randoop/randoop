@@ -176,7 +176,8 @@ class WildcardType extends ParameterType {
    * <ul>
    *   <li>{@code ? extends T} contains {@code ? extends S} if {@code S} is a subtype of {@code T}.
    *       This includes {@code ?}, which is {@code ? extends Object}.
-   *   <li>{@code ? extends Object}, which is {@code ?}, contains {@code ? super S}
+   *   <li>{@code ? extends Object}, which is {@code ?}, contains every wildcard, including {@code ?
+   *       super S}
    *   <li>{@code ? super T} contains {@code ? super S} if {@code T} is a subtype of {@code S}
    * </ul>
    *
