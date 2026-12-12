@@ -243,7 +243,9 @@ public class TypeInstantiator {
    * example, no substitution maps a type variable to a wildcard, so if {@code operation} is {@code
    * static <T> List<T> copyOf(List<T>)} and {@code goalType} is {@code List<? extends Number>},
    * this method returns an instantiation whose output type is an input type such as {@code
-   * List<Integer>}.
+   * List<Integer>}. Likewise, for an output type {@code Outer<X>.Inner} and the goal type {@code
+   * Outer<? extends Number>.Inner}, an instantiation such as by {@code X := Integer} can make the
+   * output type assignable.
    *
    * <p>This method chooses type arguments for the remaining type parameters, such as those that
    * occur only in the parameter types of {@code operation}, as {@link

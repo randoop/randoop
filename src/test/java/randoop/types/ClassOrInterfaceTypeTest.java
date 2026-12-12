@@ -515,6 +515,12 @@ public class ClassOrInterfaceTypeTest {
     /** An inner class whose superclass is a generic inner class of the same class. */
     abstract class StringInner extends GenericInner<String> {}
 
+    /**
+     * An inner class whose superclass is a generic inner class of the same class, whose type
+     * argument is the type parameter of the enclosing class.
+     */
+    abstract class SameArgumentInner extends GenericInner<T> {}
+
     /** A field whose type, {@code Outer<T>.GenericInner<Integer>}, has a declaration-form owner. */
     @SuppressWarnings("UnusedVariable") // the field is read reflectively
     GenericInner<Integer> declarationFormOwner;
@@ -2199,6 +2205,182 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * A generic class.
+   *
+   * @param <T> the type parameter
+   */
+  static class RawParent<T> {}
+
+  /** A class whose superclass is a raw type. */
+  @SuppressWarnings("rawtypes")
+  static class RawChild extends RawParent {}
+
+  /** A class whose superclass is a parameterized type. */
+  static class StringChild extends RawParent<String> {}
+
+  /** A raw superclass does not match the generic class, and does not cause an exception. */
+  @Test
+  public void rawSuperclassDoesNotMatchTest() {
+    GenericClassType parent = (GenericClassType) ClassOrInterfaceType.forClass(RawParent.class);
+    assertNull(ClassOrInterfaceType.forClass(RawChild.class).getMatchingSupertype(parent));
+    InstantiatedType supertype =
+        ClassOrInterfaceType.forClass(StringChild.class).getMatchingSupertype(parent);
+    assertNotNull(supertype);
+    assertEquals(parent.instantiate(JavaTypes.STRING_TYPE), supertype);
+  }
+
+  /**
+   * A generic class whose superclass is a member class of a parameterized type.
+   *
+   * @param <U> the type parameter
+   */
+  static class IntegerInnerSubclass<U> extends Outer<Integer>.Inner {
+    /**
+     * Creates an IntegerInnerSubclass.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    IntegerInnerSubclass(Outer<Integer> outer) {
+      outer.super();
+    }
+  }
+
+  /** Declares methods and fields whose types are used in tests of member class supertypes. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  static class MemberSupertypeHolder {
+    /**
+     * A method whose parameter type is a member class of a generic type.
+     *
+     * @param <X> the type argument of the enclosing type
+     * @param inner an inner object
+     */
+    static <X> void ofX(Outer<X>.Inner inner) {}
+
+    /** An {@code IntegerInnerSubclass<String>}. */
+    IntegerInnerSubclass<String> integerInnerSubclass;
+
+    /** An {@code Outer<? extends Number>.Inner}. */
+    Outer<? extends Number>.Inner extendsNumberInner;
+
+    /** An {@code Outer<? extends CharSequence>.Inner}. */
+    Outer<? extends CharSequence>.Inner extendsCharSequenceInner;
+
+    /** An {@code Outer<?>.StringInner}. */
+    Outer<?>.StringInner wildcardStringInner;
+
+    /** An {@code Outer<Integer>.StringInner}. */
+    Outer<Integer>.StringInner integerStringInner;
+
+    /** An {@code Outer<?>.SameArgumentInner}. */
+    Outer<?>.SameArgumentInner wildcardSameArgumentInner;
+  }
+
+  /**
+   * Returns the type of the given field of {@link MemberSupertypeHolder}.
+   *
+   * @param name the name of the field
+   * @return the type of the field
+   */
+  private static ClassOrInterfaceType memberSupertypeFieldType(String name)
+      throws NoSuchFieldException {
+    return ClassOrInterfaceType.forType(
+        MemberSupertypeHolder.class.getDeclaredField(name).getGenericType());
+  }
+
+  /**
+   * A class that is not a member class, but whose superclass is a member class, is matched against
+   * a member class goal through its superclass.
+   */
+  @Test
+  public void nonMemberSubclassOfMemberClassSubstitutionTest() throws NoSuchMethodException {
+    ClassOrInterfaceType goal =
+        ClassOrInterfaceType.forType(
+            MemberSupertypeHolder.class.getDeclaredMethod("ofX", Outer.Inner.class)
+                .getGenericParameterTypes()[0]);
+    List<TypeVariable> goalParameters = goal.getTypeParameters();
+    assertEquals(1, goalParameters.size());
+    Substitution substitution =
+        ClassOrInterfaceType.forClass(StringInnerSubclassOfInner.class)
+            .getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(goalParameters.get(0)));
+    // An unrelated class does not instantiate the goal.
+    assertNull(JavaTypes.STRING_TYPE.getInstantiatingSubstitution(goal));
+  }
+
+  /**
+   * A subtype of a member class that declares no type parameters is compared with it by containment
+   * of the type arguments of the enclosing types.
+   */
+  @Test
+  public void subtypeOfMemberClassWithWildcardOwnerTest() throws NoSuchFieldException {
+    ClassOrInterfaceType source = memberSupertypeFieldType("integerInnerSubclass");
+    assertTrue(source.isSubtypeOfOrEqualTo(memberSupertypeFieldType("extendsNumberInner")));
+    assertFalse(source.isSubtypeOfOrEqualTo(memberSupertypeFieldType("extendsCharSequenceInner")));
+  }
+
+  /**
+   * Matching a member class whose enclosing type has a wildcard argument uses one capture of the
+   * wildcard, so that the substitutions for the enclosing type and for the member class agree.
+   */
+  @Test
+  public void memberClassWithWildcardOwnerSubstitutionTest() throws NoSuchFieldException {
+    GenericClassType genericInnerType =
+        (GenericClassType) ClassOrInterfaceType.forClass(Outer.GenericInner.class);
+    List<TypeVariable> genericInnerParameters = genericInnerType.getTypeParameters();
+
+    Substitution wildcardSubstitution =
+        memberSupertypeFieldType("wildcardStringInner")
+            .getInstantiatingSubstitution(genericInnerType);
+    assertNotNull(wildcardSubstitution);
+    ReferenceType enclosingArgument = wildcardSubstitution.get(genericInnerParameters.get(0));
+    assertTrue(enclosingArgument instanceof CaptureTypeVariable);
+    assertEquals(JavaTypes.STRING_TYPE, wildcardSubstitution.get(genericInnerParameters.get(1)));
+
+    Substitution integerSubstitution =
+        memberSupertypeFieldType("integerStringInner")
+            .getInstantiatingSubstitution(genericInnerType);
+    assertNotNull(integerSubstitution);
+    assertEquals(
+        JavaTypes.INT_TYPE.toBoxedPrimitive(),
+        integerSubstitution.get(genericInnerParameters.get(0)));
+    assertEquals(JavaTypes.STRING_TYPE, integerSubstitution.get(genericInnerParameters.get(1)));
+
+    // For Outer<?>.SameArgumentInner, whose superclass is Outer<T>.GenericInner<T>, the enclosing
+    // type and the member class bind their type parameters to the same capture variable.  The
+    // binding of the member class above, String, could not detect two separate captures.
+    Substitution sameArgumentSubstitution =
+        memberSupertypeFieldType("wildcardSameArgumentInner")
+            .getInstantiatingSubstitution(genericInnerType);
+    assertNotNull(sameArgumentSubstitution);
+    ReferenceType sameEnclosingArgument =
+        sameArgumentSubstitution.get(genericInnerParameters.get(0));
+    assertTrue(sameEnclosingArgument instanceof CaptureTypeVariable);
+    assertSame(sameEnclosingArgument, sameArgumentSubstitution.get(genericInnerParameters.get(1)));
+  }
+
+  /**
+   * An interface.
+   *
+   * @param <X> the type parameter
+   */
+  interface SelfReferringInterface<X> {}
+
+  /** A class whose supertype makes a subtype query depend on itself. */
+  static class SelfReferringClass
+      implements SelfReferringInterface<SelfReferringInterface<? super SelfReferringClass>> {}
+
+  /** A subtype query that depends on itself terminates. */
+  @Test
+  public void cyclicSubtypeQueryTerminatesTest() {
+    ClassOrInterfaceType type = ClassOrInterfaceType.forClass(SelfReferringClass.class);
+    InstantiatedType iface = (InstantiatedType) type.getInterfaces().get(0);
+    // SelfReferringInterface<? super SelfReferringClass>
+    ReferenceType target = ((ReferenceArgument) iface.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(Subtyping.isSubtypeOrEqual(type, target));
+  }
+
+  /**
    * {@code ClassOrInterfaceType.forType} and substitution into the generic form of a member class
    * both yield {@code Outer<T>.GenericInner<String>}, and the results are equal.
    */
@@ -2696,7 +2878,7 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * The type of a field declared as {@code NonGenericOuter.Base<String>} equals the instantiation
-   * of the generic class {@code NonGenericOuter.Base}.
+   * of the generic class {@code NonGenericOuter.Base}: both have the same enclosing type.
    */
   @Test
   public void memberOfNonGenericClassForTypeTest() {
@@ -2704,6 +2886,7 @@ public class ClassOrInterfaceTypeTest {
         (GenericClassType) ClassOrInterfaceType.forClass(NonGenericOuter.Base.class);
     InstantiatedType instantiated = genericBase.instantiate(JavaTypes.STRING_TYPE);
     ClassOrInterfaceType baseOfString = fieldType("baseOfString");
+    assertTrue(baseOfString.isMemberClass());
     assertEquals(instantiated, baseOfString);
     assertEquals(instantiated.hashCode(), baseOfString.hashCode());
   }

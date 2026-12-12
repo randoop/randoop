@@ -241,9 +241,26 @@ public class TypeVariableTest {
   /** A concrete instantiation of {@link AbstractAssert}. */
   static class ConcreteAssert extends AbstractAssert<ConcreteAssert, String> {}
 
-  /** Fields whose types are used in tests. */
+  /**
+   * Fields whose types are used in tests.
+   *
+   * @param <T> a type parameter with a self-referential bound
+   * @param <U> a type parameter with no bound
+   */
   @SuppressWarnings("UnusedVariable") // the fields are read reflectively
-  static class FieldTypes {
+  static class FieldTypes<T extends Comparable<T>, U> {
+    /** A wildcard type whose lower bound is a type parameter. */
+    Comparable<? super T> superT;
+
+    /** A wildcard type whose lower bound is a type parameter with no bound. */
+    Comparable<? super U> superU;
+
+    /** A wildcard type whose lower bound is a parameterized type. */
+    Comparable<? super Comparable<Object>> superComparableObject;
+
+    /** An unbounded wildcard type. */
+    Comparable<?> comparableWildcard;
+
     /** A wildcard type whose type parameter has a self-referential bound. */
     SelfComparableBound<?> selfComparableWildcard;
 
@@ -2148,11 +2165,20 @@ public class TypeVariableTest {
           "bound " + bound + " should be lazy since it contains a type variable",
           bound instanceof LazyReferenceBound);
       assertEquals(Collections.singletonList(capture), capturedType.getTypeParameters());
+      ParameterBound lowerBound = capture.getLowerTypeBound();
       // The substitution does not affect the captured type, whose bound refers to itself.  The
       // comparison includes the bounds of the capture variable.
-      assertTrue(
-          TypeVariable.areIdentical(
-              capturedType, capturedType.substitute(new Substitution(v, JavaTypes.STRING_TYPE))));
+      InstantiatedType substitutedType =
+          capturedType.substitute(new Substitution(v, JavaTypes.STRING_TYPE));
+      assertTrue(TypeVariable.areIdentical(capturedType, substitutedType));
+      // CaptureTypeVariable.equals compares only the capture IDs, so compare the bounds directly.
+      // The substitution neither changes the bounds of the original capture variable nor gives the
+      // capture variable in the result other bounds.
+      assertSame(bound, capture.getUpperTypeBound());
+      assertSame(lowerBound, capture.getLowerTypeBound());
+      TypeVariable substitutedCapture = typeArgument(substitutedType, 0);
+      assertTrue(TypeVariable.areIdentical(bound, substitutedCapture.getUpperTypeBound()));
+      assertTrue(TypeVariable.areIdentical(lowerBound, substitutedCapture.getLowerTypeBound()));
     }
   }
 
@@ -2496,6 +2522,34 @@ public class TypeVariableTest {
         GenericClassType.forClass(Map.class).instantiate(capture, JavaTypes.STRING_TYPE),
         ((ReferenceBound) bound).getBoundType());
     assertEquals(Collections.singletonList(capture), capturedType.getTypeParameters());
+  }
+
+  @Test
+  public void testSubtypeOfSuperWildcard() {
+    TypeVariable t = typeParameter(FieldTypes.class);
+    // T extends Comparable<T>, so T <: Comparable<? super T>.
+    assertTrue(t.isSubtypeOfOrEqualTo(fieldType("superT")));
+    // That would require Comparable<Object> <: T.
+    assertFalse(t.isSubtypeOfOrEqualTo(fieldType("superComparableObject")));
+    // The lower bound of the capture of `? super U` is U.
+    assertTrue(typeParameter(FieldTypes.class, 1).isSubtypeOfOrEqualTo(captureVariable("superU")));
+  }
+
+  @Test
+  public void testSubtypeOfVariable() {
+    TypeVariable w = typeParameter(BoundedVariableBound.class, 0);
+    TypeVariable v = typeParameter(BoundedVariableBound.class, 1);
+    assertTrue(v.isSubtypeOfOrEqualTo(w));
+    assertFalse(w.isSubtypeOfOrEqualTo(v));
+  }
+
+  @Test
+  public void testCaptureVariableSubtype() {
+    TypeVariable capture = captureVariable("selfComparableWildcard");
+    GenericClassType comparable = GenericClassType.forClass(Comparable.class);
+    assertFalse(capture.isSubtypeOfOrEqualTo(JavaTypes.STRING_TYPE));
+    assertTrue(capture.isSubtypeOfOrEqualTo(fieldType("comparableWildcard")));
+    assertTrue(capture.isSubtypeOfOrEqualTo(comparable.instantiate(capture)));
   }
 
   /**
@@ -4010,6 +4064,38 @@ public class TypeVariableTest {
   }
 
   /**
+   * A class with a field whose type has a wildcard bounded below by a type parameter whose bound
+   * mentions another type parameter.
+   *
+   * @param <X> a type parameter
+   * @param <Y> a type parameter bounded by {@code List<X>}
+   */
+  static class SuperOfListBounded<X, Y extends List<X>> {
+    /** A field whose type has a wildcard bounded below by {@code Y}. */
+    @SuppressWarnings("UnusedVariable") // the field is read reflectively
+    List<? super Y> superY;
+  }
+
+  /**
+   * A type can instantiate a capture variable whose lower bound is a type variable if every
+   * instantiation of that type variable is a subtype of the type, even if the type cannot itself
+   * instantiate that type variable.
+   */
+  @Test
+  public void testSupertypeOfVariableLowerBoundInstantiatesCaptureVariable()
+      throws NoSuchFieldException {
+    InstantiatedType capturedType =
+        ((InstantiatedType)
+                Type.forType(SuperOfListBounded.class.getDeclaredField("superY").getGenericType()))
+            .applyCaptureConversion();
+    TypeVariable capture = typeArgument(capturedType, 0);
+    // Every Y, which is a subtype of List<X>, is a subtype of Object.
+    assertTrue(capture.canBeInstantiatedBy(JavaTypes.OBJECT_TYPE));
+    // No Y is a subtype of String.
+    assertFalse(capture.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
+  }
+
+  /**
    * An interface type is within a bound that is a capture variable if {@code Object}, which is a
    * supertype of every interface, can instantiate the capture variable.
    */
@@ -4160,6 +4246,62 @@ public class TypeVariableTest {
             JDKTypes.LIST_TYPE,
             Collections.singletonList(
                 new WildcardArgument(new WildcardType(wildcardBound, true)))));
+  }
+
+  /**
+   * A class whose second type parameter is bounded by the first.
+   *
+   * @param <K> a type parameter
+   * @param <V> a type parameter bounded by {@code K}
+   */
+  static class ChainedPairBound<K, V extends K> {}
+
+  /**
+   * A class whose type parameter is bounded by {@code Comparable} of itself.
+   *
+   * @param <X> a self-bounded type parameter
+   */
+  static class SelfComparableBox<X extends Comparable<X>> {}
+
+  /** A class that is comparable to itself. */
+  abstract static class ComparableBaseForFixed implements Comparable<ComparableBaseForFixed> {}
+
+  /** A subclass of a class that is comparable to itself; it is not comparable to itself. */
+  abstract static class ComparableSubForFixed extends ComparableBaseForFixed {}
+
+  /**
+   * A type variable that a substitution maps a type parameter to is fixed: no other type is chosen
+   * for it.
+   */
+  @Test
+  public void testFixedReplacementVariableIsNotInferred() {
+    TypeVariable k = typeParameter(ChainedPairBound.class, 0);
+    TypeVariable v = typeParameter(ChainedPairBound.class, 1);
+    TypeVariable x = typeParameter(SelfComparableBox.class, 0);
+    ReferenceType sub = ClassOrInterfaceType.forClass(ComparableSubForFixed.class);
+    // ComparableSubForFixed is not known to be a subtype of X, though it would be if X were
+    // ComparableBaseForFixed.
+    assertFalse(v.canBeInstantiatedBy(sub, new Substitution(k, x)));
+    // K is unknown, so it can be ComparableSubForFixed itself.
+    assertTrue(v.canBeInstantiatedBy(sub, Substitution.EMPTY));
+  }
+
+  /**
+   * A class whose second type parameter is bounded by the first, which has a bound.
+   *
+   * @param <K> a type parameter
+   * @param <V> a type parameter bounded by {@code K}
+   */
+  static class NumberChainedBound<K extends Number, V extends K> {}
+
+  /**
+   * The search for a supertype of a type with a wildcard argument that can instantiate a type
+   * variable does not create an array of a wildcard.
+   */
+  @Test
+  public void testSupertypeSearchCapturesWildcard() throws NoSuchFieldException {
+    TypeVariable v = typeParameter(NumberChainedBound.class, 1);
+    assertFalse(v.canBeInstantiatedBy(arrayBoxFieldType("wildcardSource"), Substitution.EMPTY));
   }
 
   /**

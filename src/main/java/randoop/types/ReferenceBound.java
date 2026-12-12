@@ -131,16 +131,20 @@ public abstract class ReferenceBound extends ParameterBound {
    * {@inheritDoc}
    *
    * <p>The substitution is applied only to {@code lowerBound}. A type variable in this bound, which
-   * an eager bound can also contain, as in {@code T[]}, stands for itself. So, with {@code T :=
-   * String}, the bound {@code String[]} is not a lower bound of {@code T[]}, but {@code T[]} is a
-   * lower bound of {@code String[]}. The null type is a lower bound of every bound, and an
-   * intersection is a lower bound if any of its members is.
+   * an eager bound can also contain, as in {@code T[]} or {@code List<T>}, stands for itself. So,
+   * with {@code T := String}, the bound {@code String[]} is not a lower bound of {@code T[]}, but
+   * {@code T[]} is a lower bound of {@code String[]}. The null type is a lower bound of every
+   * bound, and an intersection is a lower bound if any of its members is. Only a {@link
+   * LazyReferenceBound} whose type is a type variable is compared by {@link
+   * ParameterBound#isLowerBound(Type, Substitution)}, which lets that type variable be chosen.
    *
    * <p>Each type variable in the type of this bound stands for itself, so the type of this bound
    * stands for every instantiation of them: {@code List<String>} is not a lower bound of {@code
-   * List<T>}, but {@code List<T>} and {@code ArrayList<T>} are. If the type of this bound is a
-   * capture variable, then {@code lowerBound} is compared with it as with a type, which accounts
-   * for the lower bound of the capture variable, as for a capture of {@code ? super String}.
+   * List<T>}, though {@link EagerReferenceBound#isLowerBound(Type, Substitution)} would accept it,
+   * because {@code List<String>} is an instantiation of {@code List<T>}; but {@code List<T>} and
+   * {@code ArrayList<T>} are. If the type of this bound is a capture variable, then {@code
+   * lowerBound} is compared with it as with a type, which accounts for the lower bound of the
+   * capture variable, as for a capture of {@code ? super String}.
    *
    * <p>The result depends on the type of this bound, not on whether this bound is lazy or eager. In
    * either case, an intersection is a lower bound if one of its components is.
@@ -187,8 +191,7 @@ public abstract class ReferenceBound extends ParameterBound {
       }
     }
     if (boundType.isGeneric() && !(boundType instanceof CaptureTypeVariable)) {
-      // Compare enclosing types too, which InstantiatedType.equals ignores:
-      // Outer<Integer>.Inner<X> is not Outer<Number>.Inner<X>.
+      // Compare enclosing types too:  Outer<Integer>.Inner<X> is not Outer<Number>.Inner<X>.
       if (lowerBound instanceof ReferenceBound
           && Subtyping.isIdentical(
               ((ReferenceBound) lowerBound).getBoundType().substitute(substitution), boundType)) {
@@ -233,7 +236,43 @@ public abstract class ReferenceBound extends ParameterBound {
     // ArrayList<T> is a subtype of List<T> but List<String> is not.  The null type is a subtype of
     // every reference type, including a type variable, so array covariance makes, for example,
     // `NullType[]` a subtype of `T[]`.
+    // A lazy bound whose type is compound, such as ArrayList<T>, is compared in the same way:  the
+    // type variables of this bound are fixed, so they must not be inferred.  Only a lazy bound
+    // whose type is a type variable is compared by isLowerBound, which lets the variable be chosen.
+    // But a type variable that the substitution replaces by a fixed type variable is not chosen:
+    // for <X, T, U extends Collection<X>> under {T -> U}, the fixed U is not necessarily a subtype
+    // of List<X>, though choosing List<X> for U would satisfy its bound.
+    if (lowerBound instanceof LazyReferenceBound
+        && ((LazyReferenceBound) lowerBound).getBoundType().isVariable()
+        && !hasFixedVariableReplacement(
+            (TypeVariable) ((LazyReferenceBound) lowerBound).getBoundType(), substitution)
+        && lowerBound.isLowerBound(boundType, substitution)) {
+      return true;
+    }
+    // If no choice of the type variable is found, the type variable can still be a subtype of this
+    // bound whatever it is chosen to be:  that is, as a fixed type variable, within its bounds.
+    // For `V extends Comparable<V>`, the search finds no choice of V below Object, because it skips
+    // the member Comparable<V>, which mentions V; but every choice of V is a subtype of Object.
     return isSubtypeOfFixed(substituted, boundType);
+  }
+
+  /**
+   * Returns true if the given substitution replaces the given type variable by a different type
+   * variable that is fixed, that is, not an unknown of the substitution. An identity mapping and a
+   * replacement by an unknown are not fixed replacements.
+   *
+   * @param variable a type variable
+   * @param substitution a substitution
+   * @return true if {@code substitution} replaces {@code variable} by a fixed type variable
+   */
+  private static boolean hasFixedVariableReplacement(
+      TypeVariable variable, Substitution substitution) {
+    ReferenceType replacement = substitution.get(variable);
+    return replacement != null
+        && replacement.isVariable()
+        && !substitution.mapsToItself(variable)
+        && !substitution.isUnknown(variable)
+        && !substitution.isUnknown(replacement);
   }
 
   /**
