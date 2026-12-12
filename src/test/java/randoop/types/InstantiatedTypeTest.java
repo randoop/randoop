@@ -584,6 +584,31 @@ public class InstantiatedTypeTest {
   }
 
   /**
+   * A type variable that the enclosing types match without binding it must still match after a
+   * type argument binds it: {@code Outer<T>.Inner<String>} does not instantiate {@code
+   * Outer<T>.Inner<T>}, because {@code [T := String]} makes the goal type {@code
+   * Outer<String>.Inner<String>}.
+   */
+  @Test
+  public void getInstantiatingSubstitutionRechecksEnclosingTypeTest() {
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable outerParameter = inner.getTypeParameters().get(0);
+    // Outer<T>.Inner<T>
+    InstantiatedType goal = inner.instantiate(outerParameter, outerParameter);
+    // Outer<T>.Inner<String>
+    InstantiatedType innerOfStringGenericOuter =
+        inner.instantiate(outerParameter, JavaTypes.STRING_TYPE);
+    assertNull(innerOfStringGenericOuter.getInstantiatingSubstitution(goal));
+
+    // Outer<String>.Inner<String>
+    InstantiatedType innerOfStringStringOuter =
+        inner.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    Substitution substitution = innerOfStringStringOuter.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+  }
+
+  /**
    * A list whose elements are arrays of its type parameter.
    *
    * @param <X> the component type of the elements

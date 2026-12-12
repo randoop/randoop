@@ -901,8 +901,17 @@ public class ParameterBoundTest {
     ClassOrInterfaceType innerType =
         (ClassOrInterfaceType) ((ReferenceBound) substituted).getBoundType();
     assertTrue(innerType.isMemberClass());
+    assertTrue(innerType.runtimeClassIs(ThreeLevelOuter.Middle.Inner.class));
+    assertEquals(
+        Collections.singletonList(TypeArgument.forType(JavaTypes.STRING_TYPE)),
+        innerType.getTypeArguments());
     ClassOrInterfaceType middleType = innerType.enclosingType;
     assertTrue(middleType.isMemberClass());
+    assertTrue(middleType.runtimeClassIs(ThreeLevelOuter.Middle.class));
+    // Middle's own type argument is still its type parameter B.
+    TypeVariable b =
+        GenericClassType.forClass(ThreeLevelOuter.Middle.class).directTypeParameters().get(0);
+    assertEquals(Collections.singletonList(TypeArgument.forType(b)), middleType.getTypeArguments());
     assertEquals(outer.instantiate(JavaTypes.STRING_TYPE), middleType.enclosingType);
   }
 
@@ -2513,6 +2522,52 @@ public class ParameterBoundTest {
         ReferenceType.forType(fieldType(ParameterBoundTest.class, "mixedThreePlain"));
     ReferenceType same =
         ReferenceType.forType(fieldType(ParameterBoundTest.class, "sameThreePlain"));
+    assertFalse(bound.isUpperBound(mixed, substitution));
+    assertTrue(bound.isUpperBound(same, substitution));
+  }
+
+  /**
+   * A class whose last type parameter is bounded by a member class whose owner type has {@code X}
+   * nested in its first type argument, {@code X} as its second, and a wildcard as its third.
+   *
+   * @param <S> a type parameter
+   * @param <X> a type parameter that occurs twice in the bound of {@code T}
+   * @param <T> a type parameter bounded by {@code ThreeParameterOuter<List<X>, X, ?>.Plain}
+   */
+  @SuppressWarnings("unused")
+  private static class NestedRepeatedOwnerVariable<
+      S, X, T extends ThreeParameterOuter<List<X>, X, ?>.Plain> {}
+
+  /** A member class whose owner type gives different types for {@code List<X>} and {@code X}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private ThreeParameterOuter<List<String>, Integer, Long>.Plain mixedNestedThreePlain;
+
+  /** A member class whose owner type gives the same type for {@code List<X>} and {@code X}. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private ThreeParameterOuter<List<String>, String, Long>.Plain sameNestedThreePlain;
+
+  /**
+   * As in {@link #testRepeatedOwnerVariableWithWildcardHasOneType}, but one occurrence of the type
+   * variable is nested in a type argument: {@code ThreeParameterOuter<List<String>, Integer,
+   * Long>.Plain} is not within the bound {@code ThreeParameterOuter<List<X>, X, ?>.Plain}.
+   */
+  @Test
+  public void testNestedRepeatedOwnerVariableHasOneType() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(NestedRepeatedOwnerVariable.class).getTypeParameters();
+    ReferenceType boundType =
+        ReferenceType.forType(
+            NestedRepeatedOwnerVariable.class.getTypeParameters()[2].getBounds()[0]);
+    ParameterBound bound = new EagerReferenceBound(boundType);
+    // S is instantiated, and X maps to itself, so X is an unknown.
+    TypeVariable x = parameters.get(1);
+    Substitution substitution =
+        new Substitution(Arrays.asList(parameters.get(0), x), JavaTypes.STRING_TYPE, x);
+    assertTrue(substitution.isUnknown(x));
+    ReferenceType mixed =
+        ReferenceType.forType(fieldType(ParameterBoundTest.class, "mixedNestedThreePlain"));
+    ReferenceType same =
+        ReferenceType.forType(fieldType(ParameterBoundTest.class, "sameNestedThreePlain"));
     assertFalse(bound.isUpperBound(mixed, substitution));
     assertTrue(bound.isUpperBound(same, substitution));
   }

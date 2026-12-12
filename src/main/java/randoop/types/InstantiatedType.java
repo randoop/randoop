@@ -548,6 +548,8 @@ public class InstantiatedType extends ParameterizedType {
       return substitution;
     }
     InstantiatedType otherInstType = (InstantiatedType) goalType;
+    // The substitution that the match of the enclosing types produced.
+    Substitution enclosingSubstitution = substitution;
     // For each type argument, the substitution that its own match produced, or null if the goal's
     // type argument has no type variables.
     List<@Nullable Substitution> argumentSubstitutions = new ArrayList<>(this.argumentList.size());
@@ -601,7 +603,8 @@ public class InstantiatedType extends ParameterizedType {
         continue;
       }
       TypeArgument otherTArg = otherInstType.argumentList.get(i);
-      if (!bindsOtherVariable(otherTArg, argumentSubstitution, substitution)) {
+      if (!bindsOtherVariable(
+          otherTArg.getTypeParameters(), argumentSubstitution, substitution)) {
         continue;
       }
       TypeArgument thisTArg = this.argumentList.get(i);
@@ -611,6 +614,22 @@ public class InstantiatedType extends ParameterizedType {
       if (!isSameArgument(thisTArg, substituted)
           && !(substituted.isGeneric() && thisTArg.isInstantiationOfTypeArgument(substituted))) {
         return null;
+      }
+    }
+    // Likewise, the enclosing type of the goal type must still match after a type argument binds
+    // a type variable in it:  Outer<X>.Inner<String> does not instantiate Outer<X>.Inner<X>, though
+    // the enclosing types are equal, because [X := String] makes the goal's enclosing type
+    // Outer<String>.
+    if (this.isMemberClass() && otherInstType.isMemberClass()) {
+      ClassOrInterfaceType thisEnclosingType = this.enclosingType;
+      ClassOrInterfaceType goalEnclosingType = otherInstType.enclosingType;
+      if (bindsOtherVariable(
+          goalEnclosingType.getTypeParameters(), enclosingSubstitution, substitution)) {
+        ClassOrInterfaceType substituted = goalEnclosingType.substitute(substitution);
+        if (!TypeVariable.areIdentical(thisEnclosingType, substituted)
+            && !(substituted.isGeneric() && thisEnclosingType.isInstantiationOf(substituted))) {
+          return null;
+        }
       }
     }
     // Each type argument is matched separately, so the bound of a type variable is checked before
@@ -625,21 +644,21 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
-   * Returns true if {@code substitution} maps, to a type other than itself, a type variable of
-   * {@code goalArgument} that {@code argumentSubstitution}, the match of {@code goalArgument}
-   * alone, does not map. Then applying {@code substitution} to {@code goalArgument} can change it
-   * after its match.
+   * Returns true if {@code substitution} maps, to a type other than itself, one of the type
+   * variables of a part of a goal type, such as a type argument or the enclosing type, that {@code
+   * partSubstitution}, the match of that part alone, does not map. Then applying {@code
+   * substitution} to that part can change it after its match.
    *
-   * @param goalArgument a type argument of a goal type
-   * @param argumentSubstitution the substitution that the match of {@code goalArgument} produced
-   * @param substitution the substitution that the match of all the type arguments produced
-   * @return true if {@code substitution} binds a type variable of {@code goalArgument} that {@code
-   *     argumentSubstitution} does not
+   * @param variables the type variables of a part of a goal type
+   * @param partSubstitution the substitution that the match of that part produced
+   * @param substitution the substitution that the match of the whole goal type produced
+   * @return true if {@code substitution} binds one of {@code variables} that {@code
+   *     partSubstitution} does not
    */
   private static boolean bindsOtherVariable(
-      TypeArgument goalArgument, Substitution argumentSubstitution, Substitution substitution) {
-    for (TypeVariable variable : goalArgument.getTypeParameters()) {
-      if (argumentSubstitution.get(variable) != null) {
+      List<TypeVariable> variables, Substitution partSubstitution, Substitution substitution) {
+    for (TypeVariable variable : variables) {
+      if (partSubstitution.get(variable) != null) {
         continue;
       }
       ReferenceType type = substitution.get(variable);

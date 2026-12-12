@@ -26,9 +26,10 @@ import randoop.types.LazyParameterBound.LazyBoundException;
  * which treats every type variable in the bound as an unknown.
  *
  * <p>These relations are approximate: they do not require two occurrences of an unknown to stand
- * for the same type. An exception is an unknown that is a type argument of the enclosing types of a
- * member class that declares no type parameters, more than once: {@code Outer<String,
- * Integer>.Inner} is not a subtype of {@code Outer<X, X>.Inner}.
+ * for the same type. An exception is an unknown that occurs more than once in type arguments, other
+ * than wildcards, of the enclosing types of a member class that declares no type parameters:
+ * {@code Outer<String, Integer>.Inner} is not a subtype of {@code Outer<X, X>.Inner}, nor {@code
+ * Outer<List<String>, Integer>.Inner} of {@code Outer<List<X>, X>.Inner}.
  */
 final class Subtyping {
 
@@ -206,10 +207,11 @@ final class Subtyping {
         return false;
       }
       // Containment compares each type argument of the enclosing types separately, so it would
-      // choose a type for each occurrence of an unknown separately.  An unknown that is a type
-      // argument of the enclosing types more than once must have a single type:
-      // Outer<String, Integer>.Inner is not a subtype of Outer<X, X>.Inner, nor
-      // Outer<String, Integer, String>.Inner of Outer<X, X, ?>.Inner.
+      // choose a type for each occurrence of an unknown separately.  An unknown that occurs more
+      // than once in type arguments of the enclosing types, other than wildcards, must have a
+      // single type:  Outer<String, Integer>.Inner is not a subtype of Outer<X, X>.Inner, nor
+      // Outer<String, Integer, String>.Inner of Outer<X, X, ?>.Inner, nor
+      // Outer<List<String>, Integer, Long>.Inner of Outer<List<X>, X, ?>.Inner.
       return hasConsistentOwnerBindings(supertype, (ClassOrInterfaceType) otherType)
           && supertypeArgumentsContained(
               type, supertype, (ClassOrInterfaceType) otherType, substitution);
@@ -218,18 +220,23 @@ final class Subtyping {
   }
 
   /**
-   * Returns true if each type variable that is a type argument of {@code otherType} or of one of
-   * its enclosing types corresponds, at each of its occurrences, to the same type in {@code type}.
-   * Only a type argument that is itself a type variable is considered, not a wildcard or a type
-   * that contains a type variable. For example, the result is false for {@code Outer<String,
-   * Integer, String>.Inner} and {@code Outer<X, X, ?>.Inner}, but true for {@code Outer<String,
-   * String, Integer>.Inner} and {@code Outer<X, X, ?>.Inner}.
+   * Returns true if each type variable that occurs in a type argument of {@code otherType} or of
+   * one of its enclosing types that is not a wildcard corresponds, at each of its occurrences in
+   * such type arguments, to the same type in {@code type}. Such a type argument is invariant, so a
+   * type variable within it, even nested within another type, must equal the corresponding part of
+   * {@code type}. A type variable within a wildcard type argument is not considered, because
+   * containment can choose another type for it. For example, the result is false for {@code
+   * Outer<String, Integer, String>.Inner} and {@code Outer<X, X, ?>.Inner}, and for {@code
+   * Outer<List<String>, Integer, Long>.Inner} and {@code Outer<List<X>, X, ?>.Inner}, but true for
+   * {@code Outer<String, String, Integer>.Inner} and {@code Outer<X, X, ?>.Inner}, and for {@code
+   * Outer<List<String>, String, Long>.Inner} and {@code Outer<List<X>, X, ?>.Inner}.
    *
    * @param type a type whose class is that of {@code otherType}, to which capture conversion has
    *     been applied
    * @param otherType a member class
    * @return true if the type arguments of {@code type} and its enclosing types give each type
-   *     variable that is a type argument of {@code otherType} or its enclosing types a single type
+   *     variable in an invariant type argument of {@code otherType} or its enclosing types a single
+   *     type
    */
   private static boolean hasConsistentOwnerBindings(
       ClassOrInterfaceType type, ClassOrInterfaceType otherType) {
@@ -243,24 +250,80 @@ final class Subtyping {
         for (int i = 0; i < arguments.size(); i++) {
           TypeArgument otherArgument = otherArguments.get(i);
           TypeArgument argument = arguments.get(i);
-          if (!(otherArgument instanceof ReferenceArgument
-              && argument instanceof ReferenceArgument)) {
-            continue;
-          }
-          ReferenceType otherArgumentType = ((ReferenceArgument) otherArgument).getReferenceType();
-          if (!(otherArgumentType instanceof TypeVariable)) {
-            continue;
-          }
-          ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
-          ReferenceType previous =
-              bindings.putIfAbsent((TypeVariable) otherArgumentType, argumentType);
-          if (previous != null && !TypeVariable.areIdentical(previous, argumentType)) {
+          if (otherArgument instanceof ReferenceArgument
+              && argument instanceof ReferenceArgument
+              && !addBindings(
+                  ((ReferenceArgument) otherArgument).getReferenceType(),
+                  ((ReferenceArgument) argument).getReferenceType(),
+                  bindings)) {
             return false;
           }
         }
       }
       current = current.isMemberClass() ? current.enclosingType : null;
       currentOther = currentOther.isMemberClass() ? currentOther.enclosingType : null;
+    }
+    return true;
+  }
+
+  /**
+   * Records in {@code bindings} the type in {@code type} that corresponds to each type variable in
+   * {@code pattern}, where {@code pattern} must equal {@code type} for some choice of its type
+   * variables. Compares the type arguments of the two types, including the bounds of wildcards of
+   * the same kind, the enclosing types of member classes, and the component types of arrays. Parts
+   * whose structure differs are skipped: containment rejects them.
+   *
+   * @param pattern a type, which can contain type variables
+   * @param type a type that must equal {@code pattern}
+   * @param bindings the types that correspond to the type variables found so far; side-effected
+   * @return false if a type variable corresponds to two types that are not identical
+   */
+  private static boolean addBindings(
+      ReferenceType pattern, ReferenceType type, Map<TypeVariable, ReferenceType> bindings) {
+    if (pattern instanceof TypeVariable) {
+      ReferenceType previous = bindings.putIfAbsent((TypeVariable) pattern, type);
+      return previous == null || TypeVariable.areIdentical(previous, type);
+    }
+    if (pattern.isArray() && type.isArray()) {
+      Type patternComponent = ((ArrayType) pattern).getComponentType();
+      Type component = ((ArrayType) type).getComponentType();
+      return !(patternComponent instanceof ReferenceType && component instanceof ReferenceType)
+          || addBindings((ReferenceType) patternComponent, (ReferenceType) component, bindings);
+    }
+    if (!(pattern instanceof ClassOrInterfaceType
+        && type instanceof ClassOrInterfaceType
+        && pattern.runtimeClassIs(type.getRuntimeClass()))) {
+      return true;
+    }
+    ClassOrInterfaceType patternClass = (ClassOrInterfaceType) pattern;
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    List<TypeArgument> patternArguments = patternClass.getTypeArguments();
+    List<TypeArgument> arguments = classType.getTypeArguments();
+    if (patternArguments.size() == arguments.size()) {
+      for (int i = 0; i < arguments.size(); i++) {
+        TypeArgument patternArgument = patternArguments.get(i);
+        TypeArgument argument = arguments.get(i);
+        ReferenceType patternArgumentType = null;
+        ReferenceType argumentType = null;
+        if (patternArgument instanceof ReferenceArgument && argument instanceof ReferenceArgument) {
+          patternArgumentType = ((ReferenceArgument) patternArgument).getReferenceType();
+          argumentType = ((ReferenceArgument) argument).getReferenceType();
+        } else if (patternArgument instanceof WildcardArgument
+            && argument instanceof WildcardArgument
+            && ((WildcardArgument) patternArgument).hasUpperBound()
+                == ((WildcardArgument) argument).hasUpperBound()) {
+          patternArgumentType = getBoundType((WildcardArgument) patternArgument);
+          argumentType = getBoundType((WildcardArgument) argument);
+        }
+        if (patternArgumentType != null
+            && argumentType != null
+            && !addBindings(patternArgumentType, argumentType, bindings)) {
+          return false;
+        }
+      }
+    }
+    if (patternClass.isMemberClass() && classType.isMemberClass()) {
+      return addBindings(patternClass.enclosingType, classType.enclosingType, bindings);
     }
     return true;
   }
