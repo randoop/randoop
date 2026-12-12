@@ -353,6 +353,29 @@ public class ParameterBoundTest {
   }
 
   /**
+   * A capture variable is a supertype of its lower bound, so a {@link LazyReferenceBound} whose
+   * type is a capture variable has that lower bound, and its subtypes, as lower bounds.
+   */
+  @Test
+  public void testLazyCaptureBoundHasCaptureLowerBound() throws Exception {
+    java.lang.reflect.Type superNumber =
+        ((java.lang.reflect.ParameterizedType)
+                ArrayHolder.class.getDeclaredMethod("superNumbers", List.class)
+                    .getGenericParameterTypes()[0])
+            .getActualTypeArguments()[0];
+    CaptureTypeVariable capture = new CaptureTypeVariable(WildcardArgument.forType(superNumber));
+    ParameterBound lazyCaptureBound = new LazyReferenceBound(capture);
+
+    assertTrue(nullBound.isLowerBound(lazyCaptureBound, Substitution.EMPTY));
+    assertTrue(numberBound.isLowerBound(lazyCaptureBound, Substitution.EMPTY));
+    assertTrue(integerBound.isLowerBound(lazyCaptureBound, Substitution.EMPTY));
+    assertFalse(stringBound.isLowerBound(lazyCaptureBound, Substitution.EMPTY));
+    assertFalse(
+        ParameterBound.forType(JavaTypes.OBJECT_TYPE)
+            .isLowerBound(lazyCaptureBound, Substitution.EMPTY));
+  }
+
+  /**
    * A subtype of the type of a {@link LazyReferenceBound}, with the same type variables, is a lower
    * bound of it.
    */
@@ -436,6 +459,13 @@ public class ParameterBoundTest {
      * @return an array
      */
     abstract T[] array();
+
+    /**
+     * Has a parameter whose type argument is a wildcard with a lower bound.
+     *
+     * @param list a list
+     */
+    abstract void superNumbers(List<? super Number> list);
   }
 
   /**
