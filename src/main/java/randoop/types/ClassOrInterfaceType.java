@@ -541,6 +541,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (!isMemberClass()) {
       return this;
     }
+    ClassOrInterfaceType enclosing = enclosingType;
     if (this instanceof NonParameterizedType) {
       // A NonParameterizedType has no type arguments of its own to convert.
       return applyCaptureConversion();
@@ -550,7 +551,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       InstantiatedType result =
           new InstantiatedType(
               instantiatedType.getGenericClassType(), instantiatedType.getTypeArguments());
-      result.setEnclosingType(enclosingType.applyCaptureConversion());
+      result.setEnclosingType(enclosing.applyCaptureConversion());
       return result;
     }
     return this;
