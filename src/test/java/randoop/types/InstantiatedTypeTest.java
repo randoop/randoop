@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -1171,7 +1172,7 @@ public class InstantiatedTypeTest {
             ((ReferenceArgument) captured.getEnclosingType().getTypeArguments().get(1))
                 .getReferenceType();
     ReferenceType memberBound = ((ReferenceBound) memberCapture.getUpperTypeBound()).getBoundType();
-    assertTrue(memberBound == ownerCapture);
+    assertSame(ownerCapture, memberBound);
   }
 
   /**

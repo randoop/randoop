@@ -92,16 +92,12 @@ public class GenericClassType extends ParameterizedType {
    */
   @Override
   public InstantiatedType substitute(Substitution substitution) {
-    // A type parameter that the substitution does not map stays, but the substitution applies to
-    // its bounds:  for Outer<A, B extends A> and A := Number, the result is Outer<Number, B>, where
-    // B has the bound Number.
+    // A type parameter that the substitution does not map, or maps to itself, stays, but the
+    // substitution applies to its bounds:  for Outer<A, B extends A> and A := Number, the result is
+    // Outer<Number, B>, where B has the bound Number.
     List<TypeArgument> argumentList =
         CollectionsPlume.mapList(
-            (TypeVariable variable) -> {
-              ReferenceType replacement = substitution.get(variable);
-              return TypeArgument.forType(
-                  replacement != null ? replacement : variable.substitute(substitution));
-            },
+            (TypeVariable variable) -> TypeArgument.forType(variable.substitute(substitution)),
             directTypeParameters());
     return (InstantiatedType)
         substitute(substitution, new InstantiatedType(new GenericClassType(rawType), argumentList));

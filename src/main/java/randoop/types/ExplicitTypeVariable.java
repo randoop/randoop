@@ -93,9 +93,10 @@ public class ExplicitTypeVariable extends TypeVariable {
    * a type variable, it keeps its own bounds: for {@code <A, K extends A>}, {@code A := Number},
    * and {@code K := CAP}, where {@code CAP} is a capture variable with upper bound {@code Number &
    * Integer}, the result is {@code CAP}, not a copy of {@code CAP} with the upper bound {@code
-   * Number} and the lower bound of {@code K}. A copy of this type variable with other bounds has
-   * the bounds that the substitution intends. Otherwise, the substitution applies to the upper
-   * bound of this type variable.
+   * Number} and the lower bound of {@code K}. If the substitution maps this type variable to a copy
+   * of it with other bounds, the result is that copy, whose bounds are the ones that the
+   * substitution intends. Otherwise, the substitution applies to the upper bound of this type
+   * variable.
    */
   @Override
   public ReferenceType substitute(Substitution substitution) {
