@@ -13,7 +13,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * {@link LazyParameterBound}, but this class uses {@link ReferenceType} as the bound instead of
  * {@code java.lang.reflect.Type}. Its methods that test bounds compare a type with the bound type
  * as an {@link EagerReferenceBound} would, except when the bound type is a type variable that the
- * substitution maps to no type or to a type variable.
+ * substitution does not replace by another type.
  *
  * <p>The bounds of a type variable in the bound type might refer back to this bound. This class
  * behaves like {@link EagerReferenceBound}, except that {@link #getTypeParameters()} does not
@@ -127,10 +127,30 @@ class LazyReferenceBound extends EagerReferenceBound {
   public boolean isLowerBound(Type argType, Substitution substitution) {
     TypeVariable unknown = getUnknownTypeVariable(argType, substitution);
     if (unknown != null) {
+      if (substitution.isReplacementVariable(unknown)) {
+        // The substitution replaces a type variable by this one, as when it maps K to a type
+        // parameter T of another declaration.  No type is chosen for T:  T must be a subtype of
+        // argType as it is.  This is as in TypeVariable.variableBoundAllows.
+        return Subtyping.isSubtypeOrEqual(
+            substitution.getReplacement(getBoundType(), unknown),
+            (ReferenceType) argType,
+            substitution);
+      }
       // The unknown type variable can be argType itself, or its upper bound.  canBeSubtypeOf
       // checks its bounds with the mappings of the substitution, because they can mention type
       // variables that the substitution instantiates.
       return unknown.canBeSubtypeOf((ReferenceType) argType, substitution);
+    }
+    if (argType.isReferenceType() && substitution.instantiatesTypeParameters()) {
+      // The bound type can contain unknowns, such as U in Outer<U>.Inner, where U is a sibling of
+      // a type parameter that the substitution instantiates.  The bound is a lower bound if some
+      // choice for the unknowns makes it one:  for `U extends Number`, Outer<U>.Inner is a lower
+      // bound of Outer<Integer>.Inner, but not of Outer<String>.Inner.
+      Substitution completeSubstitution = substitution.extendWithIdentity(getTypeParameters());
+      ReferenceType boundType = getBoundType().substitute(completeSubstitution);
+      if (Subtyping.hasUnknown(boundType, completeSubstitution)) {
+        return Subtyping.canBeSubtype(boundType, (ReferenceType) argType, completeSubstitution);
+      }
     }
     return super.isLowerBound(argType, substitution);
   }
@@ -147,6 +167,15 @@ class LazyReferenceBound extends EagerReferenceBound {
   public boolean isUpperBound(Type argType, Substitution substitution) {
     TypeVariable unknown = getUnknownTypeVariable(argType, substitution);
     if (unknown != null) {
+      if (substitution.isReplacementVariable(unknown)) {
+        // The substitution replaces a type variable by this one, as when it maps K to a type
+        // parameter T of another declaration.  No type is chosen for T:  argType must be a subtype
+        // of T as it is.  This is as in TypeVariable.variableBoundAllows.
+        return Subtyping.isSubtypeOrEqual(
+            (ReferenceType) argType,
+            substitution.getReplacement(getBoundType(), unknown),
+            substitution);
+      }
       // The unknown type variable can be argType itself, one of its supertypes, or its lower
       // bound.  canBeSupertypeOf checks its bounds with the mappings of the substitution, because
       // they can mention type variables that the substitution instantiates.
@@ -157,8 +186,13 @@ class LazyReferenceBound extends EagerReferenceBound {
 
   /**
    * Returns the bound type after the given substitution is applied, if the bound type is a type
-   * variable, the substitution maps it to no type or to a type variable, and {@code argType} is a
-   * reference type that is not a type variable. Otherwise, returns null.
+   * variable, the substitution maps it to no type or to itself (as determined by {@link
+   * Substitution#mapsToItself(TypeVariable)}), the resulting type variable stands for an unknown
+   * type rather than for itself (as determined by {@link Substitution#isUnknown(ReferenceType)}, or
+   * because the substitution instantiates no type parameter), and {@code argType} is a reference
+   * type that is not a type variable. Otherwise, returns null. A type variable that the
+   * substitution replaces the bound type with stands for itself, as in {@link EagerReferenceBound}:
+   * for {@code K} mapped to {@code U}, {@code String} is not known to be a subtype of {@code U}.
    *
    * <p>The substitution does not determine the type that the returned type variable will be. This
    * class treats {@code argType} as within this bound if the type variable can be instantiated by
@@ -184,7 +218,28 @@ class LazyReferenceBound extends EagerReferenceBound {
     if (!getBoundType().isVariable() || !argType.isReferenceType() || argType.isVariable()) {
       return null;
     }
+    // A type variable that the substitution puts in place of the bound type, including a copy of
+    // the bound type with other bounds, stands for itself, as in EagerReferenceBound.
+    if (((TypeVariable) getBoundType()).getSubstitutedType(substitution) != null) {
+      return null;
+    }
     ReferenceType boundType = getBoundType().substitute(substitution);
-    return boundType.isVariable() ? (TypeVariable) boundType : null;
+    if (!boundType.isVariable()) {
+      return null;
+    }
+    TypeVariable variable = (TypeVariable) boundType;
+    // As in TypeVariable.variableBoundAllows, a type variable is fixed rather than unknown if the
+    // substitution instantiates some type parameter and does not make the type variable an
+    // unknown, as for a type variable that the substitution put in the bound, or a type parameter
+    // of a declaration that the substitution does not instantiate, such as an enclosing class.  A
+    // fixed type variable stands for itself, so it is compared as an EagerReferenceBound would
+    // compare it:  for bound `K` with `K` mapped to an unrelated type variable `E`, `String` is not
+    // known to be a subtype of `E`.
+    Substitution completeSubstitution =
+        substitution.extendWithIdentity(Collections.singletonList(variable));
+    if (substitution.instantiatesTypeParameters() && !completeSubstitution.isUnknown(variable)) {
+      return null;
+    }
+    return variable;
   }
 }

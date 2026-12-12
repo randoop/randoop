@@ -44,8 +44,8 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     if (cached == null) {
       cached = new GenericClassType(typeClass);
       // The constructor sets the enclosing type before the type is published in the cache, so that
-      // every caller receives a complete declaration, whose type parameters include those of the
-      // enclosing classes.
+      // the type parameters of the cached object, which include those of the enclosing classes of a
+      // member class, do not depend on whether some other method has been called for this class.
       cache.put(typeClass, cached);
     }
     return cached;

@@ -194,7 +194,16 @@ public class NonParameterizedType extends ClassOrInterfaceType {
       // Special case: non-parameterized member classes can still carry type variables from
       // their enclosing type. Rawifying only the member class is not enough.
       ClassOrInterfaceType enclosing = enclosingType;
+      // The raw type of a ParameterizedType enclosing type, such as Middle in
+      // Outer<T>.Middle<U>.Inner, is NonParameterizedType.forClass, whose own enclosing type is the
+      // generic class Outer<T>.  Taking the raw type of that again erases the enclosing types at
+      // every level, giving Outer.Middle.Inner.  The raw type of a NonParameterizedType enclosing
+      // type already has erased enclosing types at every level, so a second call would only
+      // traverse them again, which would double the work at each level of nesting.
       NonParameterizedType rawEnclosingType = enclosing.getRawtype();
+      if (enclosing instanceof ParameterizedType) {
+        rawEnclosingType = rawEnclosingType.getRawtype();
+      }
       if (!enclosing.equals(rawEnclosingType)) {
         NonParameterizedType rawType = new NonParameterizedType(runtimeType);
         rawType.setEnclosingType(rawEnclosingType);
@@ -231,9 +240,14 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   public @Nullable ClassOrInterfaceType getSuperclass() {
     if (this.isRawOrMemberOfRaw()) {
       Class<?> superclass = this.runtimeType.getSuperclass();
-      // forClass gives a member class its generic enclosing type, as in Outer<T>.Parent, so
-      // getRawtype() is needed to erase it to raw Outer.Parent.
-      return superclass == null ? null : forClass(superclass).getRawtype();
+      if (superclass == null) {
+        return null;
+      }
+      // The superclass of a raw type is erased.  For a member class, such as Inner in
+      // `class Sub<U> extends Outer<String>.Inner`, the erasure has a raw enclosing type, Outer.
+      // forClass gives it the generic form Outer<T> instead, which Outer<?> contains, so raw Sub
+      // would be a subtype of Outer<?>.Inner.  getRawtype() erases the enclosing types.
+      return forClass(superclass).getRawtype();
     } else {
       java.lang.reflect.Type supertype = this.runtimeType.getGenericSuperclass();
       return supertype == null ? null : forSupertype(supertype, getEnclosingTypeSubstitution());

@@ -243,11 +243,19 @@ public class TypeInstantiator {
    * example, no substitution maps a type variable to a wildcard, so if {@code operation} is {@code
    * static <T> List<T> copyOf(List<T>)} and {@code goalType} is {@code List<? extends Number>},
    * this method returns an instantiation whose output type is an input type such as {@code
-   * List<Integer>}.
+   * List<Integer>}. Likewise, for an output type {@code Outer<X>.Inner} and the goal type {@code
+   * Outer<? extends Number>.Inner}, an instantiation such as by {@code X := Integer} can make the
+   * output type assignable.
    *
    * <p>This method chooses type arguments for the remaining type parameters, such as those that
    * occur only in the parameter types of {@code operation}, as {@link
    * #instantiate(TypedClassOperation)} does.
+   *
+   * <p>The receiver type of an instance method of a generic class is chosen from the input types.
+   * Until it is chosen, the type parameters of the class are not fixed: for {@code Box<U>.<T
+   * extends Comparable<U>> List<T> make()} and the goal type {@code List<String>}, this method can
+   * choose the receiver type {@code Box<String>}, though {@code String} is not a {@code
+   * Comparable<U>} for the type parameter {@code U} of {@code Box}.
    *
    * @param operation a generic operation
    * @param goalType a type
@@ -258,6 +266,52 @@ public class TypeInstantiator {
     assert operation.isGeneric() || operation.hasWildcardTypes()
         : "operation " + operation + " must be generic or have wildcards";
 
+    TypedClassOperation result = instantiateForGoal(operation, goalType);
+    if (result != null) {
+      return result;
+    }
+    ClassOrInterfaceType declaringType = operation.getDeclaringType();
+    if (operation.isStatic() || operation.isConstructorCall() || !declaringType.isGeneric()) {
+      return null;
+    }
+    // Matching the goal type treats the type parameters of the declaring class as fixed, because
+    // they are not type parameters of the operation.  So choose the receiver type first, which
+    // instantiates them, and then match the goal type again.  Try the receiver types in random
+    // order.
+    List<Substitution> classSubstitutions =
+        new ArrayList<>(matchingInputTypes(declaringType).values());
+    while (!classSubstitutions.isEmpty()) {
+      Substitution classSubstitution =
+          classSubstitutions.remove(Randomness.nextRandomInt(classSubstitutions.size()));
+      TypedClassOperation withReceiver = operation.substitute(classSubstitution);
+      if (!withReceiver.isGeneric() && !withReceiver.hasWildcardTypes()) {
+        // The receiver type instantiates every type variable of the operation, as Box<String> does
+        // for Box<U>.values(), which returns List<U>.
+        if (goalType.isAssignableFrom(withReceiver.getOutputType())) {
+          return withReceiver;
+        }
+        continue;
+      }
+      result = instantiateForGoal(withReceiver, goalType);
+      if (result != null) {
+        return result;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Instantiate the given operation so that its output type is assignable to the given type, as
+   * {@link #instantiate(TypedClassOperation, Type)} does, but treating the type parameters of the
+   * declaring class of {@code operation} as fixed while matching the goal type.
+   *
+   * @param operation a generic operation
+   * @param goalType a type
+   * @return an instantiated version of {@code operation} whose output type is assignable to {@code
+   *     goalType}, or null if none was found
+   */
+  private @Nullable TypedClassOperation instantiateForGoal(
+      TypedClassOperation operation, Type goalType) {
     Type outputType = operation.getOutputType();
     // The instantiated operation, or null if none was found.
     TypedClassOperation result;
@@ -2182,10 +2236,12 @@ public class TypeInstantiator {
    * of the capture variables of the wildcards against the type chosen for {@code T} ensures that
    * the types chosen for the wildcards are consistent with one another.
    *
-   * <p>If an attempt fails, and step 1 chose an input type for some parameter type while other
-   * input types that it had not rejected remained, this makes another attempt, up to {@link
-   * #MAX_INSTANTIATION_ATTEMPTS} attempts in all. Otherwise, another attempt would make the same
-   * choices and fail the same way, so this returns null.
+   * <p>If an attempt fails, this makes another attempt, up to {@link #MAX_INSTANTIATION_ATTEMPTS}
+   * attempts in all, if step 1 chose an input type for some parameter type while other input types
+   * that it had not rejected remained, or if the search in step 2 was not exhaustive because there
+   * were more than {@link #MAX_CHECKED_SUBSTITUTIONS} combinations of candidate types. Otherwise,
+   * another attempt would make the same choices, or search the same combinations exhaustively, and
+   * fail the same way, so this returns null.
    *
    * <p>Because the result extends {@code fixed}, the bounds of the type variables that {@code
    * fixed} maps are checked too, once the type variables in them are instantiated. For example,
@@ -2220,7 +2276,8 @@ public class TypeInstantiator {
       List<TypeVariable> namedTypeParameters = new ArrayList<>();
       Substitution substitution = fixed;
       // True if an input type was chosen for some parameter type while other unrejected input types
-      // remained, so that another attempt could choose differently.
+      // remained, or if the search in step 2 was not exhaustive, so that another attempt could
+      // choose differently.
       boolean choseAmongSeveral = false;
       // True if each parameterized parameter type matched an input type.  If false, this attempt
       // fails without instantiating the remaining type variables.
@@ -2341,6 +2398,9 @@ public class TypeInstantiator {
             if (result != null && satisfiesBounds(result)) {
               return result;
             }
+            // A search that checks only some of the combinations of candidate types tries them in
+            // random order, so another attempt can find a combination that this one did not.
+            choseAmongSeveral |= combinationCount(candidatesByVariable) > MAX_CHECKED_SUBSTITUTIONS;
             if (Log.isLoggingOn()) {
               failure = "no extension of " + substitution + " satisfies the bounds";
             }
@@ -2498,7 +2558,16 @@ public class TypeInstantiator {
           boundingVariables.getOrDefault(parameter, Collections.emptyList())) {
         ReferenceType type = substitution.get(variable);
         if (type != null && !type.isGeneric()) {
-          for (ReferenceType related : relatedTypes(type, named)) {
+          Collection<ReferenceType> relatedTypes = relatedTypes(type, named);
+          if (!constrained.contains(variable)) {
+            // The bounds of `variable` mention other uninstantiated type variables besides
+            // `parameter`, so they cannot be checked until all of those type variables are chosen;
+            // selectSubstitutionSatisfyingBounds checks the complete combinations.  Each related
+            // type must still satisfy the bounds of `parameter` itself, as candidateTypes
+            // checks, so that types that cannot be chosen do not enlarge the combinations.
+            relatedTypes = candidateTypes(parameter, relatedTypes);
+          }
+          for (ReferenceType related : relatedTypes) {
             if (!named || isNameable(related)) {
               addCandidate(related, candidates);
             }
@@ -2553,9 +2622,12 @@ public class TypeInstantiator {
    * because the input types contain {@code List<Integer>}, then {@code T} can be {@code Integer}
    * even if {@code Integer} is not an input type.
    *
+   * <p>The result does not contain the null type, which has no values other than null, or an array
+   * type whose element type is the null type, which has no runtime class for creating an array.
+   *
    * @param substitution a substitution
-   * @return the non-generic types in the range of {@code substitution}, other than the null type,
-   *     that are not input types
+   * @return the non-generic types in the range of {@code substitution}, other than the null type
+   *     and arrays of it, that are not input types
    */
   private List<ReferenceType> inferredTypes(Substitution substitution) {
     Set<ReferenceType> result = new LinkedHashSet<>();
@@ -2563,12 +2635,24 @@ public class TypeInstantiator {
       ReferenceType type = substitution.get(variable);
       if (type != null
           && !type.isGeneric()
-          && !type.equals(JavaTypes.NULL_TYPE)
+          && !isNullTypeOrArrayOfNullType(type)
           && !inputTypes.contains(type)) {
         result.add(type);
       }
     }
     return new ArrayList<>(result);
+  }
+
+  /**
+   * Returns true if the given type is the null type or an array type whose element type is the null
+   * type.
+   *
+   * @param type a type
+   * @return true if {@code type} is the null type or an array of it
+   */
+  private static boolean isNullTypeOrArrayOfNullType(ReferenceType type) {
+    Type elementType = type.isArray() ? ((ArrayType) type).getElementType() : type;
+    return elementType.equals(JavaTypes.NULL_TYPE);
   }
 
   /**
@@ -2680,6 +2764,17 @@ public class TypeInstantiator {
       return null;
     }
     ReferenceType boundType = ((ReferenceBound) bound).getBoundType();
+    if (boundType instanceof NonParameterizedType && boundType.isGeneric()) {
+      // A member class that declares no type parameters, of a generic type, such as
+      // Outer<U>.Inner.  Its type arguments are those of its enclosing types, so the enclosing type
+      // of the supertype of `type` that is of the bound's class determines `parameter`.
+      Substitution matching = type.getInstantiatingSubstitution(boundType);
+      if (matching == null) {
+        return null;
+      }
+      ReferenceType witness = matching.get(parameter);
+      return witness == null || witness.isGeneric() ? null : witness;
+    }
     if (!(boundType instanceof InstantiatedType) || !boundType.isGeneric()) {
       return null;
     }
@@ -2808,16 +2903,17 @@ public class TypeInstantiator {
         }
       }
     } else if (type.isArray()) {
-      result.add(JavaTypes.CLONEABLE_TYPE);
-      result.add(JavaTypes.SERIALIZABLE_TYPE);
+      // Arrays are covariant:  the arrays of the supertypes of a reference component type, such as
+      // Object[] for String[], are supertypes too.
       Type componentType = ((ArrayType) type).getComponentType();
       if (componentType.isReferenceType()) {
-        // Arrays are covariant:  if A is a subtype of B, then A[] is a subtype of B[].
         for (ReferenceType componentSupertype :
             nonGenericSupertypes((ReferenceType) componentType)) {
           result.add(ArrayType.ofComponentType(componentSupertype));
         }
       }
+      result.add(JavaTypes.CLONEABLE_TYPE);
+      result.add(JavaTypes.SERIALIZABLE_TYPE);
     }
     if (!type.isObject() && !result.contains(JavaTypes.OBJECT_TYPE)) {
       result.add(JavaTypes.OBJECT_TYPE);
