@@ -65,7 +65,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       throw new IllegalArgumentException("type must be a class or interface, got " + classType);
     }
 
-    // Each of these sets the enclosing type of a nested class before the type is cached.
+    // Each of these sets the enclosing type of the result before caching it.
     if (classType.getTypeParameters().length > 0) {
       return ParameterizedType.forClass(classType);
     } else {
@@ -140,6 +140,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     java.lang.reflect.Type ownerType = type.getOwnerType();
     // If the type arguments of the owner type, and of its own owner types, are the type parameters
     // of the declarations of the enclosing classes, the class declaration gives the enclosing type.
+    // Comparing only the type arguments of the immediate owner would not suffice:  in
+    // Outer<String>.Middle.Inner, the owner Middle has no type arguments.
     Class<?> rawType = (Class<?>) type.getRawType();
     if (ownerType instanceof java.lang.reflect.ParameterizedType
         && rawType.getEnclosingClass() != null
@@ -519,7 +521,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return null;
     }
 
-    assert goalType.isGeneric() : "goal type must be generic";
+    if (!goalType.isGeneric()) {
+      return substitutionForNonGenericGoal(goalType);
+    }
 
     if (!(goalType instanceof ClassOrInterfaceType)) {
       return null;
@@ -589,8 +593,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // type variables binds none, so it must match exactly, as isInstantiationOf requires.  For
         // example, Outer<Integer>.Inner2<Long> does not instantiate Outer<String>.Inner2<U>, nor
         // Outer<? extends Number>.Inner2<U>, even though Outer<Integer> is a subtype of
-        // Outer<? extends Number>.  The comparison includes the enclosing types of the enclosing
-        // types.
+        // Outer<? extends Number>.  Subtyping.isIdentical also compares the enclosing types of the
+        // enclosing types, which InstantiatedType.equals does not.
         return null;
       }
     }
@@ -609,6 +613,37 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       substitution = substitution.extend(typeArgumentSubstitution);
     }
     return substitution;
+  }
+
+  /**
+   * Returns the empty substitution if this type or a supertype of it is identical to {@code
+   * goalType}, which is not generic; otherwise returns null. No substitution makes a type, or a
+   * supertype of it, a different non-generic type. For example, for {@code Child extends
+   * Outer<String>.Inner}, the result is the empty substitution for the goal type {@code
+   * Outer<String>.Inner}, and null for the goal type {@code Outer<Long>.Inner}.
+   *
+   * @param goalType a type that is not generic
+   * @return the empty substitution if this type or a supertype of it is {@code goalType}, or null
+   */
+  /*package*/ @Nullable Substitution substitutionForNonGenericGoal(ReferenceType goalType) {
+    // getInstantiatingSubstitutionforTypeVariable returns the empty substitution if this type is
+    // identical to goalType, but that comparison does not examine the supertypes of this type.
+    if (!(goalType instanceof ClassOrInterfaceType)
+        || !goalType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
+      return null;
+    }
+    // GenericClassType.getSuperclass() and GenericClassType.getInterfaces() are erased, so they
+    // would lose the type arguments of a declared supertype such as Outer<String>.Inner.  The
+    // equivalent InstantiatedType has the supertypes that the class declares.
+    ClassOrInterfaceType receiver =
+        this instanceof GenericClassType ? ((GenericClassType) this).toInstantiatedType() : this;
+    for (ClassOrInterfaceType supertype : receiver.getSupertypesInclusive()) {
+      // Subtyping.isIdentical compares the enclosing types, which InstantiatedType.equals does not.
+      if (Subtyping.isIdentical(supertype, goalType)) {
+        return Substitution.EMPTY;
+      }
+    }
+    return null;
   }
 
   /**
@@ -863,6 +898,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    *
    * @return the enclosing type of this type, or null if this type is not a member class
    */
+  @Pure
   public @Nullable ClassOrInterfaceType getEnclosingType() {
     return isMemberClass() && getRuntimeClass().isMemberClass() ? enclosingType : null;
   }

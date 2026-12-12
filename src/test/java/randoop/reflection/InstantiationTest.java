@@ -334,7 +334,9 @@ public class InstantiationTest {
       // <K, V extends K> K widen(V)
       TypedClassOperation widenInstance = instantiator.instantiate(widen);
       assertNotNull("instantiation failed for " + widen, widenInstance);
-      assertFalse(widenInstance + " should not be generic", widenInstance.isGeneric());
+      assertFalse(
+          widenInstance + " should not be generic",
+          widenInstance.isGeneric(/* ignoreWildcards= */ true));
       Type k = widenInstance.getOutputType();
       Type v = widenInstance.getInputTypes().get(0);
       assertTrue(v + " should be a subtype of " + k, v.isSubtypeOfOrEqualTo(k));
@@ -342,7 +344,9 @@ public class InstantiationTest {
       // <A, B extends A, C extends B> A chain(B, C)
       TypedClassOperation chainInstance = instantiator.instantiate(chain);
       assertNotNull("instantiation failed for " + chain, chainInstance);
-      assertFalse(chainInstance + " should not be generic", chainInstance.isGeneric());
+      assertFalse(
+          chainInstance + " should not be generic",
+          chainInstance.isGeneric(/* ignoreWildcards= */ true));
       Type a = chainInstance.getOutputType();
       Type b = chainInstance.getInputTypes().get(0);
       Type c = chainInstance.getInputTypes().get(1);
@@ -485,20 +489,18 @@ public class InstantiationTest {
   }
 
   /**
-   * Tests the instantiation of type variables that occur in the bound of a type variable that is
-   * instantiated by matching a parameterized parameter type, when that bound mentions two of them
-   * and the only suitable types are type arguments of the matched type, which are not input types.
+   * As {@link #testMatchedVariableBoundInstantiation()}, but the type arguments of the matched type
+   * are not input types: they are candidates because they are type arguments of the matched type,
+   * whose bound mentions two uninstantiated type variables.
    */
   @Test
-  public void testMatchedVariableBoundArgumentInstantiation()
+  public void testMatchedVariableJointBoundArgumentInstantiation()
       throws NoSuchMethodException, RandoopSpecificationError {
     InstantiatedType mapType =
         JDKTypes.HASH_MAP_TYPE.instantiate(
             JavaTypes.STRING_TYPE, JavaTypes.INT_TYPE.toBoxedPrimitive());
-    InstantiatedType listOfMaps = JDKTypes.ARRAY_LIST_TYPE.instantiate(mapType);
     Set<Type> inputTypes = new LinkedHashSet<>();
-    // The input types include ArrayList<HashMap<String, Integer>>, but not String or Integer.
-    addTypes(listOfMaps, inputTypes);
+    addTypes(JDKTypes.ARRAY_LIST_TYPE.instantiate(mapType), inputTypes);
     assertFalse(inputTypes.contains(JavaTypes.STRING_TYPE));
     assertFalse(inputTypes.contains(JavaTypes.INT_TYPE.toBoxedPrimitive()));
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);

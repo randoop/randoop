@@ -155,18 +155,45 @@ public abstract class TypeVariable extends ParameterType {
     return false;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>A copy of a type variable with other bounds is equal to it, but is an instantiation of it
+   * only if the copy is within the bounds of the type variable. For example, for {@code <X, Y
+   * extends List<X>>}, the copy of {@code Y} whose bound is {@code List<Integer>} is not an
+   * instantiation of the copy whose bound is {@code List<String>}.
+   */
+  @SuppressWarnings("ReferenceEquality") // fast path for the same object
   @Override
   public boolean isInstantiationOf(ReferenceType otherType) {
+    if (this == otherType) {
+      return true;
+    }
+    if (otherType.isVariable() && this.equals(otherType)) {
+      // ReferenceType.isInstantiationOf would accept a copy because it is equal.
+      TypeVariable otherVariable = (TypeVariable) otherType;
+      return isIdenticalTo(otherVariable) || isWithinBoundsOf(otherVariable);
+    }
+
     if (super.isInstantiationOf(otherType)) {
       return true;
     }
 
     if (otherType.isVariable()) {
-      TypeVariable otherVariable = (TypeVariable) otherType;
-      return otherVariable.boundsAllowVariable(this, otherVariable.getSubstitution(this));
+      return isWithinBoundsOf((TypeVariable) otherType);
     }
 
     return false;
+  }
+
+  /**
+   * Returns true if this type variable is within the bounds of the given type variable.
+   *
+   * @param otherVariable a type variable
+   * @return true if this type variable is within the bounds of {@code otherVariable}
+   */
+  private boolean isWithinBoundsOf(TypeVariable otherVariable) {
+    return otherVariable.boundsAllowVariable(this, otherVariable.getSubstitution(this));
   }
 
   /**
@@ -213,8 +240,7 @@ public abstract class TypeVariable extends ParameterType {
   ParameterBound getResolvedUpperTypeBound() {
     ParameterBound result = resolvedUpperBound;
     if (result == null) {
-      ParameterBound upperBound = getUpperTypeBound();
-      result = upperBound.substitute(getIdentitySubstitution(upperBound));
+      result = resolveBound(getUpperTypeBound());
       resolvedUpperBound = result;
     }
     return result;
@@ -230,11 +256,39 @@ public abstract class TypeVariable extends ParameterType {
   ParameterBound getResolvedLowerTypeBound() {
     ParameterBound result = resolvedLowerBound;
     if (result == null) {
-      ParameterBound lowerBound = getLowerTypeBound();
-      result = lowerBound.substitute(getIdentitySubstitution(lowerBound));
+      result = resolveBound(getLowerTypeBound());
       resolvedLowerBound = result;
     }
     return result;
+  }
+
+  /**
+   * Returns the given bound of this variable, with each type variable in its lazy parts substituted
+   * for itself.
+   *
+   * <p>Each member of an intersection bound is resolved with its own identity substitution. The
+   * members can contain copies of one type variable with different bounds, such as {@code
+   * List<Xcopy>} and a lazy {@code Comparable<X>}. A substitution shared by the members would map
+   * {@code X} to whichever copy came first, and would give the other member a type variable with
+   * bounds that it does not have.
+   *
+   * @param bound the lower or upper bound of this variable
+   * @return {@code bound}, with its lazy parts resolved
+   */
+  @SuppressWarnings("ReferenceEquality") // an equal copy of a type variable can have other bounds
+  private ParameterBound resolveBound(ParameterBound bound) {
+    if (bound instanceof IntersectionTypeBound) {
+      List<ParameterBound> members = ((IntersectionTypeBound) bound).getBounds();
+      List<ParameterBound> resolvedMembers = new ArrayList<>(members.size());
+      boolean changed = false;
+      for (ParameterBound member : members) {
+        ParameterBound resolvedMember = resolveBound(member);
+        resolvedMembers.add(resolvedMember);
+        changed |= resolvedMember != member;
+      }
+      return changed ? new IntersectionTypeBound(resolvedMembers) : bound;
+    }
+    return bound.substitute(getIdentitySubstitution(bound));
   }
 
   /**
@@ -411,10 +465,12 @@ public abstract class TypeVariable extends ParameterType {
   /**
    * Returns true if the given type is within the given bound of this variable, where the bound is a
    * type variable. If the substitution instantiates that type variable with a type that is not a
-   * variable, or with a different type variable, the instantiated bound is compared with the given
-   * type. So is a bound that the substitution puts in place of another type variable, which is
-   * fixed; see {@link Substitution#isReplacementVariable}. Otherwise, that type variable stands for
-   * an unknown type: for an upper bound, the given type is within it if that type variable can be a
+   * variable, the instantiated bound is compared with the given type. If the substitution replaces
+   * that type variable by a type variable, even a distinct copy of it, that replacement is fixed,
+   * and the given type must be a subtype (for an upper bound) or supertype (for a lower bound) of
+   * it. So is a bound that the substitution puts in place of another type variable, which is fixed;
+   * see {@link Substitution#isReplacementVariable}. Otherwise, that type variable stands for an
+   * unknown type: for an upper bound, the given type is within it if that type variable can be a
    * supertype of the given type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if
    * that type variable can be a subtype of the given type, as determined by {@link
    * #canBeSubtypeOf}.
@@ -431,6 +487,24 @@ public abstract class TypeVariable extends ParameterType {
       boolean isUpperBound,
       Substitution substitution,
       ReferenceType otherType) {
+    // If the substitution replaces the bound's type variable by a type variable, as for
+    // `<S, T extends S>` with S := X, then X is fixed:  it is not chosen to suit otherType.  For
+    // example, with `X extends Number`, Integer is not known to be a subtype of X.  This holds
+    // also for a distinct copy of the bound's type variable, with other bounds, which equals it;
+    // getSubstitutedType returns null if the substitution maps the type variable to itself.
+    TypeVariable boundVariable = null;
+    if (bound instanceof ReferenceBound) {
+      boundVariable = (TypeVariable) ((ReferenceBound) bound).getBoundType();
+    } else if (bound instanceof LazyParameterBound) {
+      boundVariable = bound.getTypeParameters().get(0);
+    }
+    ReferenceType replacement =
+        boundVariable == null ? null : boundVariable.getSubstitutedType(substitution);
+    if (replacement != null && replacement.isVariable()) {
+      return isUpperBound
+          ? Subtyping.isSubtypeOrEqual(otherType, replacement, substitution)
+          : Subtyping.isSubtypeOrEqual(replacement, otherType, substitution);
+    }
     ParameterBound substituted = bound.substitute(substitution);
     TypeVariable variable;
     if (substituted instanceof ReferenceBound
@@ -790,7 +864,7 @@ public abstract class TypeVariable extends ParameterType {
    * @param allowedVariables the type variables that the widened type may mention
    * @param result the set to which to add the widened type; side-effected
    */
-  private static void addWildcardWidening(
+  /*package-private*/ static void addWildcardWidening(
       ReferenceType type, List<TypeVariable> allowedVariables, Set<ReferenceType> result) {
     if (!(type instanceof InstantiatedType)) {
       return;
@@ -900,7 +974,10 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * Returns true if the given types are equal and the type variables in them are identical, as
-   * determined by {@link #isIdenticalTo(TypeVariable)}.
+   * determined by {@link #isIdenticalTo(TypeVariable)}. The types are compared structurally, so
+   * that the type variables at corresponding positions are compared: for {@code Pair<Y, Y>} and
+   * {@code Pair<Y, Y'>}, where {@code Y'} is a copy of {@code Y} with another bound, the result is
+   * false. The enclosing types of member classes are compared too.
    *
    * <p>This compares the types structurally, occurrence by occurrence. Comparing the lists returned
    * by {@link ReferenceType#getTypeParameters()} would not suffice: those lists contain only one of
@@ -908,11 +985,12 @@ public abstract class TypeVariable extends ParameterType {
    * {@code XI} of a type variable {@code X} with other bounds, they would not distinguish {@code
    * Map<X, XS>} from {@code Map<X, XI>}.
    *
-   * <p>Array, class, interface, and wildcard types are compared structurally, without first
-   * comparing them with {@link Object#equals(Object)}. A wildcard bound nested in such a type can
-   * be a {@link LazyParameterBound} in one type and the equivalent {@link ReferenceBound} in the
-   * other, as for {@code List<? extends Outer<String>.Inner>} before and after a substitution; such
-   * bounds are not equal, but they are identical.
+   * <p>Class, interface, array, and wildcard types are compared structurally rather than first by
+   * {@link Object#equals(Object)}, so that a wildcard bound that is a {@link LazyParameterBound} is
+   * identical to the {@link ReferenceBound} that it converts to, as {@link
+   * #areIdentical(ParameterBound, ParameterBound)} determines. {@code equals} distinguishes the two
+   * representations of a wildcard bound, as in {@code List<? extends Comparable<T>>}, or as in
+   * {@code List<? extends Outer<String>.Inner>} before and after a substitution.
    *
    * @param type1 a type
    * @param type2 a type
@@ -1053,7 +1131,7 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * Returns true if the given type arguments are equal and the type variables in them are
-   * identical, as determined by {@link #isIdenticalTo(TypeVariable)}.
+   * identical, as determined by {@link #areIdentical(ReferenceType, ReferenceType)}.
    *
    * @param argument1 a type argument
    * @param argument2 a type argument
@@ -1104,7 +1182,9 @@ public abstract class TypeVariable extends ParameterType {
     // variable.  Do not first compare the bounds with equals():  a wildcard bound nested in the
     // bound type can be a LazyParameterBound in one and the equivalent ReferenceBound in the other,
     // and equals() distinguishes representations of the generic form of a class that
-    // areIdentical(ClassOrInterfaceType, ClassOrInterfaceType) treats as the same.
+    // areIdentical(ClassOrInterfaceType, ClassOrInterfaceType) treats as the same.  The members of
+    // intersection bounds are compared by this method, so that a lazy member can be identical to an
+    // eager one.
     if (bound1 instanceof ReferenceBound && bound2 instanceof ReferenceBound) {
       return areIdentical(
           ((ReferenceBound) bound1).getBoundType(), ((ReferenceBound) bound2).getBoundType());

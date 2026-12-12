@@ -285,15 +285,16 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * {@inheritDoc}
    *
    * <p>For a {@link NonParameterizedType}, if this type instantiates the {@code otherType}, which
-   * is a {@link NonParameterizedType} by {@link
+   * is a {@link ClassOrInterfaceType} by {@link
    * ClassOrInterfaceType#isInstantiationOf(ReferenceType)} also checks that runtime classes are
    * equal. This allows for proper matching of member classes that are of {@link
-   * NonParameterizedType}.
+   * NonParameterizedType}: {@code Outer<String>.Plain} instantiates {@code Outer<T>.Plain} but not
+   * {@code Outer<T>.Generic<U>}, though its enclosing type instantiates that of each.
    */
   @Override
   public boolean isInstantiationOf(ReferenceType otherType) {
     boolean instantiationOf = super.isInstantiationOf(otherType);
-    if ((otherType instanceof NonParameterizedType)) {
+    if ((otherType instanceof ClassOrInterfaceType)) {
       return instantiationOf && this.runtimeClassIs(otherType.getRuntimeClass());
     }
     return instantiationOf;

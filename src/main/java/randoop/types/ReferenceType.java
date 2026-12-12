@@ -184,7 +184,10 @@ public abstract class ReferenceType extends Type {
    */
   public static @Nullable Substitution getInstantiatingSubstitutionforTypeVariable(
       ReferenceType instantiatedType, ReferenceType goalType) {
-    if (instantiatedType.equals(goalType)) {
+    // InstantiatedType.equals ignores enclosing types, so Outer<String>.Inner<Integer> equals
+    // Outer<X>.Inner<Integer>.  The empty substitution would not instantiate X.  Copies of a type
+    // variable with other bounds are equal too, but one need not be within the bounds of the other.
+    if (TypeVariable.areIdentical(instantiatedType, goalType)) {
       return Substitution.EMPTY;
     }
     if (goalType.isVariable()) {
@@ -262,7 +265,9 @@ public abstract class ReferenceType extends Type {
     }
 
     if (otherType.isVariable()) {
-      ParameterBound lowerBound = ((TypeVariable) otherType).getLowerTypeBound();
+      // The resolved lower bound is a ReferenceBound even if the lower bound is lazy, as for the
+      // capture of `? super List<T>` where `T extends Comparable<T>`.
+      ParameterBound lowerBound = ((TypeVariable) otherType).getResolvedLowerTypeBound();
       if (lowerBound instanceof ReferenceBound) {
         ReferenceType lowerBoundType = ((ReferenceBound) lowerBound).getBoundType();
         return !lowerBoundType.equals(JavaTypes.NULL_TYPE)
