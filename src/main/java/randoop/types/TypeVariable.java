@@ -448,10 +448,16 @@ public abstract class TypeVariable extends ParameterType {
         // as a type parameter of another declaration, or by a copy of it with other bounds.  That
         // type variable stands for itself:  no type can be chosen for it.  For <T, U extends T>
         // and the substitution [T := C], where C is a copy of T whose bound is Integer, Integer is
-        // not known to be a subtype of C.
-        return isUpperBound
-            ? Subtyping.isSubtypeOrEqual(otherType, variable, substitution)
-            : Subtyping.isSubtypeOrEqual(variable, otherType, substitution);
+        // not known to be a subtype of C.  But a type below the lower bound of that type variable
+        // is below it, and as in the case below in which the substitution instantiates the type
+        // variable of the bound, a type variable that occurs only in the bounds of the replacement
+        // keeps its mapping:  for <X, T, U extends T> and the substitution
+        // [T := CAP, X := Integer], where CAP is the capture of `? super X`, Integer is below CAP.
+        if (isUpperBound) {
+          return Subtyping.isSubtypeOrEqual(otherType, variable, substitution)
+              || isBelowSubstitutedLowerBound(otherType, variable, substitution);
+        }
+        return Subtyping.isSubtypeOrEqual(variable, otherType, substitution);
       }
     } else if (substituted instanceof LazyParameterBound) {
       // The substitution does not instantiate the type variable.
@@ -484,6 +490,30 @@ public abstract class TypeVariable extends ParameterType {
     return isUpperBound
         ? variable.canBeSupertypeOf(otherType, substitution)
         : variable.canBeSubtypeOf(otherType, substitution);
+  }
+
+  /**
+   * Returns true if {@code type} is a subtype of, or equal to, the lower bound of {@code variable},
+   * with the substitution applied to that lower bound. Returns false if that lower bound is the
+   * null type or has no equivalent type. As in {@link #variableBoundAllows}, the substitution is
+   * applied to the lower bound once: the comparison maps to itself each type variable that occurs
+   * in the substituted lower bound, other than in the bounds of a type variable.
+   *
+   * @param type a type, not a variable
+   * @param variable a type variable that stands for itself, such as a capture variable
+   * @param substitution a substitution for the type variables in the lower bound of {@code
+   *     variable}
+   * @return true if {@code type} is a subtype of the substituted lower bound of {@code variable}
+   */
+  private static boolean isBelowSubstitutedLowerBound(
+      ReferenceType type, TypeVariable variable, Substitution substitution) {
+    ParameterBound lowerBound = variable.getLowerTypeBound().substitute(substitution);
+    ReferenceType lowerType = ReferenceBound.asReferenceType(lowerBound);
+    if (lowerType == null || lowerType.equals(JavaTypes.NULL_TYPE)) {
+      return false;
+    }
+    Substitution once = substitution.withIdentityFor(variablesOutsideBounds(lowerBound));
+    return Subtyping.isSubtypeOrEqual(type, lowerType, once);
   }
 
   /**

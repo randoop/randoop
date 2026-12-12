@@ -797,8 +797,11 @@ public class ClassOrInterfaceTypeTest {
     Substitution substitution = declarationForm.getInstantiatingSubstitution(goal);
     assertNotNull(substitution);
     List<TypeVariable> goalParameters = goal.getTypeParameters();
-    // The type parameter of Outer stands for itself, and that of GenericInner is String.
-    assertNull(substitution.get(goalParameters.get(0)));
+    // The type parameter of Outer stands for itself, and that of GenericInner is String.  The
+    // substitution maps the type parameter of Outer to itself, because the enclosing type of
+    // declarationForm is the generic class Outer (see InstantiatedType.getTypeSubstitution).
+    assertEquals(goalParameters.get(0), substitution.get(goalParameters.get(0)));
+    assertTrue(substitution.mapsToItself(goalParameters.get(0)));
     assertEquals(
         JavaTypes.STRING_TYPE, substitution.get(goalParameters.get(goalParameters.size() - 1)));
   }
