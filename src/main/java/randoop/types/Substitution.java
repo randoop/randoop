@@ -551,7 +551,11 @@ public class Substitution {
    */
   boolean canBeUnknown(TypeVariable variable) {
     Set<GenericDeclaration> declarations = getInstantiatedDeclarations();
-    return declarations.isEmpty() || declarations.contains(getDeclaration(variable));
+    if (declarations.isEmpty()) {
+      return true;
+    }
+    GenericDeclaration declaration = getDeclaration(variable);
+    return declaration != null && declarations.contains(declaration);
   }
 
   /**
