@@ -650,7 +650,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * Outer<String>.Inner}, then the superclass of raw {@code Sub} is {@code Bridge}, whose
    * superclass is {@code Outer<String>.Inner}, which is the result. A raw superclass that a class
    * declares, as in {@code Child extends Sub} for generic {@code Sub}, is not produced by erasure,
-   * so the result for {@code Child} and {@code Sub} is raw {@code Sub}.
+   * so the result for {@code Child} and {@code Sub} is raw {@code Sub}. That holds even for raw
+   * {@code GenericChild}, where {@code GenericChild<X> extends Sub}: the erasure of raw {@code Sub}
+   * is itself.
    *
    * <p>As in {@code getSuperclassOfClass}, the superclass of a {@link GenericClassType} that is not
    * the erasure of a supertype of a raw type is the one that its class declares, with its type
@@ -678,8 +680,15 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
               ? ((GenericClassType) t).getSuperclass(Substitution.EMPTY)
               : t.getSuperclass();
       if (superclass != null) {
-        producedByErasure = erased && hasGenericDeclaration(superclass.getRuntimeClass());
-        erased = producedByErasure || (!erased && superclass.isRawtype());
+        boolean superclassIsGeneric = hasGenericDeclaration(superclass.getRuntimeClass());
+        // The erasure of a declared superclass that is already raw, as in `GenericChild<X>
+        // extends Sub` for generic Sub, is that superclass itself.
+        producedByErasure =
+            erased
+                && superclassIsGeneric
+                && !(t.getRuntimeClass().getGenericSuperclass() instanceof Class<?>);
+        // The supertypes of a raw superclass are erased, whether or not erasure produced it.
+        erased = erased ? superclassIsGeneric : superclass.isRawOrMemberOfRaw();
       }
       t = superclass;
     }

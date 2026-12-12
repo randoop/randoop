@@ -3723,6 +3723,138 @@ public class TypeVariableTest {
     assertTrue(bound.isUpperBound(stringInner, Substitution.EMPTY));
   }
 
+  /**
+   * A generic class with two type parameters and a non-generic member class.
+   *
+   * @param <X> a type parameter
+   * @param <Y> a type parameter
+   */
+  static class TwoArgOuter<X, Y> {
+    /** A non-generic member class. */
+    class Inner {}
+  }
+
+  /**
+   * A generic class with three type parameters and a non-generic member class.
+   *
+   * @param <X> a type parameter
+   * @param <Y> a type parameter
+   * @param <Z> a type parameter
+   */
+  static class ThreeArgOuter<X, Y, Z> {
+    /** A non-generic member class. */
+    class Inner {}
+  }
+
+  /**
+   * Type parameters, the last of which is bounded by a member class whose owner type mentions the
+   * others, one of which is bounded by another.
+   *
+   * @param <A> a type parameter
+   * @param <L> a type parameter
+   * @param <K> a type parameter bounded by {@code L}
+   * @param <V> a type parameter bounded by {@code ThreeArgOuter<A, L, K>.Inner}
+   */
+  static class JointOwnerBound<A, L, K extends L, V extends ThreeArgOuter<A, L, K>.Inner> {}
+
+  /**
+   * Type parameters, the last of which is bounded by a member class whose owner type mentions the
+   * others.
+   *
+   * @param <A> a type parameter
+   * @param <K> a type parameter
+   * @param <V> a type parameter bounded by {@code TwoArgOuter<A, K>.Inner}
+   */
+  static class PartialOwnerBound<A, K, V extends TwoArgOuter<A, K>.Inner> {}
+
+  /**
+   * Fields whose types are member classes whose owner types mention the type parameter {@code T}.
+   *
+   * @param <T> a type parameter
+   */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  abstract static class FixedOwnerVariableFields<T> {
+    /** A member class whose owner type gives {@code K} a type that is not within {@code L}. */
+    ThreeArgOuter<T, String, Integer>.Inner stringIntegerInner;
+
+    /** A member class whose owner type gives {@code K} a type that is within {@code L}. */
+    ThreeArgOuter<T, String, String>.Inner stringStringInner;
+
+    /** A member class whose owner type gives {@code A} a type other than {@code T}. */
+    ThreeArgOuter<String, String, String>.Inner allStringInner;
+
+    /** A member class whose owner type gives {@code A} the type variable {@code T}. */
+    TwoArgOuter<T, String>.Inner tStringInner;
+
+    /** A member class whose owner type gives {@code A} a type other than {@code T}. */
+    TwoArgOuter<String, String>.Inner stringStringTwoInner;
+  }
+
+  /**
+   * Returns the type of the given field of {@link FixedOwnerVariableFields}.
+   *
+   * @param fieldName a field name of {@link FixedOwnerVariableFields}
+   * @return the type of the field
+   */
+  private static ReferenceType fixedOwnerFieldType(String fieldName) {
+    try {
+      return ReferenceType.forType(
+          FixedOwnerVariableFields.class.getDeclaredField(fieldName).getGenericType());
+    } catch (NoSuchFieldException e) {
+      throw new AssertionError(e);
+    }
+  }
+
+  /**
+   * Returns the bound, as an {@link EagerReferenceBound}, of the last type parameter of the given
+   * class.
+   *
+   * @param c a generic class whose last type parameter has a single bound
+   * @return the bound of the last type parameter of {@code c}
+   */
+  private static EagerReferenceBound lastParameterBound(Class<?> c) {
+    java.lang.reflect.TypeVariable<?>[] parameters = c.getTypeParameters();
+    return new EagerReferenceBound(
+        ReferenceType.forType(parameters[parameters.length - 1].getBounds()[0]));
+  }
+
+  /**
+   * A replacement variable in the owner type of a member-class bound stays fixed, while the other
+   * type variables there are still chosen and checked jointly: with {@code A} mapped to {@code T}
+   * and {@code L} and {@code K} unknown, {@code ThreeArgOuter<T, String, Integer>.Inner} chooses
+   * {@code String} for {@code L}, so {@code Integer} cannot be {@code K}, which is bounded by
+   * {@code L}.
+   */
+  @Test
+  public void testMemberClassBoundJointBindingsWithReplacementVariable() {
+    TypeVariable a = typeParameter(JointOwnerBound.class, 0);
+    TypeVariable l = typeParameter(JointOwnerBound.class, 1);
+    TypeVariable k = typeParameter(JointOwnerBound.class, 2);
+    TypeVariable t = typeParameter(FixedOwnerVariableFields.class, 0);
+    Substitution subst = new Substitution(Arrays.asList(a, l, k), t, l, k);
+    EagerReferenceBound bound = lastParameterBound(JointOwnerBound.class);
+    assertFalse(bound.isUpperBound(fixedOwnerFieldType("stringIntegerInner"), subst));
+    assertTrue(bound.isUpperBound(fixedOwnerFieldType("stringStringInner"), subst));
+    assertFalse(bound.isUpperBound(fixedOwnerFieldType("allStringInner"), subst));
+  }
+
+  /**
+   * A replacement variable in the owner type of a member-class bound does not keep an unmapped type
+   * variable there from being chosen: with {@code A} mapped to {@code T} and {@code K} unmapped,
+   * {@code TwoArgOuter<T, String>.Inner} is within {@code TwoArgOuter<A, K>.Inner}, choosing {@code
+   * String} for {@code K}. {@code TwoArgOuter<String, String>.Inner} is not, because {@code T} is
+   * fixed.
+   */
+  @Test
+  public void testMemberClassBoundUnmappedVariableWithReplacementVariable() {
+    TypeVariable a = typeParameter(PartialOwnerBound.class, 0);
+    TypeVariable t = typeParameter(FixedOwnerVariableFields.class, 0);
+    Substitution subst = new Substitution(a, t);
+    EagerReferenceBound bound = lastParameterBound(PartialOwnerBound.class);
+    assertTrue(bound.isUpperBound(fixedOwnerFieldType("tStringInner"), subst));
+    assertFalse(bound.isUpperBound(fixedOwnerFieldType("stringStringTwoInner"), subst));
+  }
+
   /** A field whose type has a wildcard bounded below by an array type. */
   @SuppressWarnings("UnusedVariable") // the field is read reflectively
   SecondBoundedByFirst<? super String[], ?> superStringArrayField;

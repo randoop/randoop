@@ -293,11 +293,11 @@ class EagerReferenceBound extends ReferenceBound {
     // variable stands for an unknown type, so argType is within this bound if a supertype of it
     // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.  But a type
     // variable that the substitution put in place of another, as T for K when it maps K to T, is
-    // fixed, not unknown; the containment test above has compared argType with it as it is.
+    // fixed, not unknown; ownerBindingsAreWithinBounds requires argType to give it itself, while
+    // the other type variables in the owner type can still be chosen.
     if (thisBoundType instanceof NonParameterizedType
         && thisBoundType.isGeneric()
-        && argType instanceof ClassOrInterfaceType
-        && !mentionsReplacementVariable(thisBoundType, subst)) {
+        && argType instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType argClassType = (ClassOrInterfaceType) argType;
       if (argClassType instanceof GenericClassType) {
         // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form are
@@ -365,27 +365,6 @@ class EagerReferenceBound extends ReferenceBound {
   }
 
   /**
-   * Returns true if the given type mentions a type variable that the given substitution puts in
-   * place of a different type variable; see {@link Substitution#isReplacementVariable}. Such a type
-   * variable is fixed: no type is chosen for it. A type variable that occurs only in the bounds of
-   * a type variable in {@code type} is not mentioned; see {@link
-   * GenericClassType#mentionsAny(ReferenceType, Set)}.
-   *
-   * @param type a type
-   * @param subst a substitution
-   * @return true if {@code type} mentions a replacement variable of {@code subst}
-   */
-  private static boolean mentionsReplacementVariable(ReferenceType type, Substitution subst) {
-    for (TypeVariable variable : type.getTypeParameters()) {
-      if (subst.isReplacementVariable(variable)
-          && GenericClassType.mentionsAny(type, Collections.singleton(variable))) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
    * Returns a type equal to the given type whose supertypes are its declared supertypes. The
    * supertypes of a {@link GenericClassType} are those of its erased class, which lose the type
    * arguments of the enclosing types in the declared supertypes: for {@code Child<U> extends
@@ -433,6 +412,14 @@ class EagerReferenceBound extends ReferenceBound {
    * {@code L}, so {@code Integer} cannot instantiate {@code K}. The result is false if {@code type}
    * gives a type variable a type other than the one that the substitution maps it to otherwise.
    *
+   * <p>A type variable that the substitution puts in place of a different type variable (see
+   * {@link Substitution#isReplacementVariable}) is fixed: no type is chosen for it, so the result
+   * is false if {@code type} gives it any type other than itself. The other type variables are
+   * still chosen and checked jointly: for {@code <A, L, K extends L, V extends Outer<A, L,
+   * K>.Inner>} and a substitution that maps {@code A} to a type variable {@code T}, {@code
+   * Outer<T, String, Integer>.Inner} chooses {@code String} for {@code L}, so {@code Integer}
+   * cannot instantiate {@code K}.
+   *
    * @param type a type that instantiates {@code boundType}
    * @param boundType a bound type, after substitution, that mentions type variables in its owner
    *     type
@@ -453,6 +440,13 @@ class EagerReferenceBound extends ReferenceBound {
     for (TypeVariable variable : bindings.keySet()) {
       ReferenceType bindingType = bindings.get(variable);
       if (bindingType == null) {
+        continue;
+      }
+      if (subst.isReplacementVariable(variable)) {
+        if (!variable.equals(bindingType)) {
+          return false;
+        }
+        // The binding is the variable itself, which the loop below accepts.
         continue;
       }
       ReferenceType substType = subst.get(variable);
