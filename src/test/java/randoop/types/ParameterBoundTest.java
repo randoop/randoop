@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -385,6 +386,47 @@ public class ParameterBoundTest {
     assertFalse(
         variableBound.isLowerBound(
             selfComparableBound, new Substitution(arrayHolderVariable, JavaTypes.STRING_TYPE)));
+  }
+
+  /** The substitution is not applied to a lazy bound whose lower bound is being checked. */
+  @Test
+  public void testSubstitutionNotAppliedToLazyTarget() {
+    ParameterBound stringArrayBound =
+        new EagerReferenceBound(ArrayType.ofComponentType(JavaTypes.STRING_TYPE));
+    ParameterBound variableArrayBound =
+        new EagerReferenceBound(ArrayType.ofComponentType(arrayHolderVariable));
+    ParameterBound nullArrayBound =
+        new EagerReferenceBound(ArrayType.ofComponentType(JavaTypes.NULL_TYPE));
+    // In the target T[], T stands for itself, even though the substitution maps it to String.
+    assertFalse(
+        stringArrayBound.isLowerBound(
+            arrayBound, new Substitution(arrayHolderVariable, JavaTypes.STRING_TYPE)));
+    assertTrue(variableArrayBound.isLowerBound(arrayBound, Substitution.EMPTY));
+    assertTrue(nullArrayBound.isLowerBound(arrayBound, Substitution.EMPTY));
+  }
+
+  /** An intersection is a lower bound of a lazy bound if any of its members is. */
+  @Test
+  public void testIntersectionAsLowerBoundOfLazyBound() {
+    InstantiatedType listOfT =
+        GenericClassType.forClass(List.class).instantiate(arrayHolderVariable);
+    ParameterBound listAndSerializable =
+        new IntersectionTypeBound(
+            Arrays.<ParameterBound>asList(
+                new EagerReferenceBound(listOfT),
+                new EagerReferenceBound(JavaTypes.SERIALIZABLE_TYPE)));
+    assertTrue(
+        listAndSerializable.isLowerBound(new LazyReferenceBound(listOfT), Substitution.EMPTY));
+    // List<String> is not a subtype of every instantiation of List<T>.
+    ParameterBound listOfStringAndSerializable =
+        new IntersectionTypeBound(
+            Arrays.<ParameterBound>asList(
+                new EagerReferenceBound(
+                    GenericClassType.forClass(List.class).instantiate(JavaTypes.STRING_TYPE)),
+                new EagerReferenceBound(JavaTypes.SERIALIZABLE_TYPE)));
+    assertFalse(
+        listOfStringAndSerializable.isLowerBound(
+            new LazyReferenceBound(listOfT), Substitution.EMPTY));
   }
 
   /** The substitution is not applied to the bound whose lower bound is tested. */
@@ -2082,6 +2124,333 @@ public class ParameterBoundTest {
   }
 
   /**
+   * A class whose type parameter has an intersection bound with a lazy member.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class LazyIntersectionMember<T extends Comparable<T> & Serializable> {}
+
+  /** A lazy member of an intersection is a lower bound of a lazy bound of the same type. */
+  @Test
+  public void testLazyIntersectionMemberAsLowerBound() {
+    TypeVariable t =
+        GenericClassType.forClass(LazyIntersectionMember.class).getTypeParameters().get(0);
+    ParameterBound intersection = t.getUpperTypeBound();
+    assertTrue(intersection instanceof IntersectionTypeBound);
+    assertTrue(
+        ((IntersectionTypeBound) intersection).getBounds().get(0) instanceof LazyParameterBound);
+    ParameterBound comparableOfT =
+        new LazyReferenceBound(GenericClassType.forClass(Comparable.class).instantiate(t));
+    assertTrue(intersection.isLowerBound(comparableOfT, Substitution.EMPTY));
+  }
+
+  /** The lower-bound check applies the substitution to a lazy bound only once. */
+  @Test
+  public void testLazyLowerBoundSubstitutedOnce() {
+    TypeVariable e = GenericClassType.forClass(List.class).getTypeParameters().get(0);
+    ArrayType numberArray = ArrayType.ofComponentType(ReferenceType.forClass(Number.class));
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    // T[] with T := E is E[], whose type variable E is not known to be a Number.
+    Substitution viaVariable =
+        new Substitution(Arrays.asList(arrayHolderVariable, e), e, integerType);
+    assertFalse(arrayBound.isLowerBound(numberArray, viaVariable));
+    assertTrue(
+        arrayBound.isLowerBound(numberArray, new Substitution(arrayHolderVariable, integerType)));
+  }
+
+  /**
+   * A class with sibling type parameters, and a field whose type contains one of them in the
+   * enclosing type of a member class.
+   *
+   * @param <S> a type parameter
+   * @param <U> a type parameter that occurs in the type of the field
+   */
+  @SuppressWarnings("unused")
+  private static class SiblingInOwner<S, U extends Number> {
+    /** A field whose type contains {@code U} in an enclosing type. */
+    GenericOuter<U>.NonGenericInner inner;
+  }
+
+  /** A field whose type is a non-generic member class of a parameterized type. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private GenericOuter<Integer>.NonGenericInner integerInner;
+
+  /** An unknown in a lazy reference bound can be chosen to make it a lower bound. */
+  @Test
+  public void testUnknownInLazyReferenceBoundAsLowerBound() {
+    ParameterBound bound =
+        new LazyReferenceBound(ReferenceType.forType(fieldType(SiblingInOwner.class, "inner")));
+    TypeVariable s = GenericClassType.forClass(SiblingInOwner.class).getTypeParameters().get(0);
+    Substitution substitution = new Substitution(s, JavaTypes.STRING_TYPE);
+    Type integerInnerType = Type.forType(fieldType(ParameterBoundTest.class, "integerInner"));
+    Type stringInnerType = Type.forType(fieldType(ParameterBoundTest.class, "stringInner"));
+    assertTrue(bound.isLowerBound(integerInnerType, substitution));
+    assertFalse(bound.isLowerBound(stringInnerType, substitution));
+  }
+
+  /**
+   * A class whose second type parameter has a recursive bound.
+   *
+   * @param <A> a type parameter
+   * @param <B> a type parameter with a recursive bound
+   */
+  @SuppressWarnings("unused")
+  private static class RecursiveSibling<A, B extends Comparable<B>> {}
+
+  /** A field whose type is a comparable of a wildcard. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private Comparable<?> wildcardComparable;
+
+  /** The upper bound of an unknown settles that the unknown is a subtype of a type. */
+  @Test
+  public void testUnknownSubtypeOfItsUpperBound() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(RecursiveSibling.class).getTypeParameters();
+    TypeVariable b = parameters.get(1);
+    Substitution substitution =
+        new Substitution(parameters.get(0), JavaTypes.STRING_TYPE).extendWithIdentity(parameters);
+    ReferenceType comparableOfWildcard =
+        ReferenceType.forType(fieldType(ParameterBoundTest.class, "wildcardComparable"));
+    assertTrue(Subtyping.canBeSubtype(b, comparableOfWildcard, substitution));
+  }
+
+  /** A substitution that replaces a type variable by a copy does not map the copy to itself. */
+  @Test
+  public void testWithMappingOfCopy() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(WildcardLower.class).getTypeParameters();
+    TypeVariable u = parameters.get(1);
+    TypeVariable uCopy =
+        (TypeVariable) u.substitute(new Substitution(parameters.get(0), JavaTypes.STRING_TYPE));
+    assertNotSame(u, uCopy);
+    Substitution replacing = new Substitution(u, uCopy);
+    assertFalse(replacing.mapsToItself(uCopy));
+    assertTrue(replacing.withMapping(uCopy, uCopy).mapsToItself(uCopy));
+    Substitution selfMap = new Substitution(uCopy, uCopy);
+    assertSame(selfMap, selfMap.withMapping(uCopy, uCopy));
+  }
+
+  /**
+   * A generic class with a member class whose type parameter is bounded.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings({"unused", "ClassCanBeStatic"})
+  private static class BoundedMemberOuter<T> {
+    /**
+     * A member class with a bounded type parameter.
+     *
+     * @param <U> the type parameter
+     */
+    class BoundedInner<U extends Number> {}
+  }
+
+  /** Each type argument is checked against its own type parameter, including enclosing ones. */
+  @Test
+  public void testInstantiateMemberClass() {
+    GenericClassType inner =
+        (GenericClassType) ClassOrInterfaceType.forClass(BoundedMemberOuter.BoundedInner.class);
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    inner.instantiate(JavaTypes.STRING_TYPE, integerType);
+    inner.instantiate(Arrays.asList(JavaTypes.STRING_TYPE, integerType));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> inner.instantiate(integerType, JavaTypes.STRING_TYPE));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> inner.instantiate(Arrays.asList(integerType, JavaTypes.STRING_TYPE)));
+  }
+
+  /** A non-generic class with a generic member class. */
+  @SuppressWarnings({"unused", "ClassCanBeStatic"})
+  private static class PlainOuter {
+    /**
+     * A generic member class.
+     *
+     * @param <U> the type parameter
+     */
+    class GenericInner<U> {}
+
+    /** A field whose type is a parameterized member class of a non-generic class. */
+    GenericInner<String> stringInner;
+
+    /** A field whose type is a list of a parameterized member class of a non-generic class. */
+    List<GenericInner<String>> stringInnerList;
+  }
+
+  /** A member class of a non-generic class keeps its enclosing type when converted. */
+  @Test
+  public void testMemberOfNonGenericClass() {
+    ClassOrInterfaceType converted =
+        ClassOrInterfaceType.forType(fieldType(PlainOuter.class, "stringInner"));
+    GenericClassType inner =
+        (GenericClassType) ClassOrInterfaceType.forClass(PlainOuter.GenericInner.class);
+    assertEquals(inner.instantiate(JavaTypes.STRING_TYPE), converted);
+    // InstantiatedType.equals treats an enclosing type in declaration form, such as PlainOuter, the
+    // same as no enclosing type, so check the enclosing type directly.
+    assertTrue(converted.isMemberClass());
+    assertEquals(PlainOuter.class, converted.enclosingType.getRuntimeClass());
+  }
+
+  /**
+   * A class whose type parameter has a self-referential bound that contains a member class of a
+   * non-generic class.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class NonGenericOwnerBound<T extends List<PlainOuter.GenericInner<T>>> {}
+
+  /** Converting a lazy bound keeps a non-generic owner type of a member class in it. */
+  @Test
+  public void testLazyBoundKeepsNonGenericOwner() {
+    TypeVariable t =
+        GenericClassType.forClass(NonGenericOwnerBound.class).getTypeParameters().get(0);
+    ParameterBound bound = t.getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    Substitution substitution = new Substitution(t, JavaTypes.STRING_TYPE);
+    ParameterBound substituted = bound.substitute(substitution);
+    assertTrue(substituted instanceof ReferenceBound);
+    InstantiatedType listType = (InstantiatedType) ((ReferenceBound) substituted).getBoundType();
+    ClassOrInterfaceType inner =
+        (ClassOrInterfaceType)
+            ((ReferenceArgument) listType.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(inner.isMemberClass());
+    assertEquals(PlainOuter.class, inner.enclosingType.getRuntimeClass());
+    // The same type, converted from reflection, is within the bound.
+    ReferenceType stringInnerList =
+        ReferenceType.forType(fieldType(PlainOuter.class, "stringInnerList"));
+    assertTrue(bound.isUpperBound(new EagerReferenceBound(stringInnerList), substitution));
+  }
+
+  /** The upper-bound and bound-to-bound lower-bound checks apply the substitution only once. */
+  @Test
+  public void testLazyBoundSubstitutedOnce() {
+    TypeVariable e = GenericClassType.forClass(List.class).getTypeParameters().get(0);
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    ArrayType integerArray = ArrayType.ofComponentType(integerType);
+    ParameterBound numberArrayBound =
+        new EagerReferenceBound(ArrayType.ofComponentType(ReferenceType.forClass(Number.class)));
+    // T[] with T := E is E[], whose type variable E stands for itself, not for Integer.
+    Substitution viaVariable =
+        new Substitution(Arrays.asList(arrayHolderVariable, e), e, integerType);
+    Substitution direct = new Substitution(arrayHolderVariable, integerType);
+    assertFalse(arrayBound.isUpperBound(integerArray, viaVariable));
+    assertTrue(arrayBound.isUpperBound(integerArray, direct));
+    assertFalse(arrayBound.isLowerBound(numberArrayBound, viaVariable));
+    assertTrue(arrayBound.isLowerBound(numberArrayBound, direct));
+  }
+
+  /**
+   * A class whose second type parameter is bounded by the first.
+   *
+   * @param <K> the bound of {@code V}
+   * @param <V> a type parameter bounded by {@code K}
+   * @param <W> a type parameter that {@code K} can be mapped to
+   */
+  @SuppressWarnings("unused")
+  private static class VariableBoundSiblings<K, V extends K, W> {}
+
+  /**
+   * A type variable bound is compared with the type variable that the substitution replaces it by,
+   * which stands for itself, not with the type that the substitution maps that type variable to.
+   */
+  @Test
+  public void testVariableBoundSubstitutedOnce() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(VariableBoundSiblings.class).getTypeParameters();
+    TypeVariable k = parameters.get(0);
+    TypeVariable v = parameters.get(1);
+    TypeVariable w = parameters.get(2);
+    // V extends K with K := W is V extends W; String is not known to be a subtype of W.
+    Substitution viaVariable = new Substitution(Arrays.asList(k, w), w, JavaTypes.OBJECT_TYPE);
+    assertFalse(v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, viaVariable));
+    assertTrue(
+        v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, new Substitution(k, JavaTypes.OBJECT_TYPE)));
+  }
+
+  /**
+   * A class whose second type parameter has a parameterized bound that mentions the first.
+   *
+   * @param <K> the type argument of the bound of {@code V}
+   * @param <V> a type parameter bounded by {@code List<K>}
+   */
+  @SuppressWarnings("unused")
+  private static class ListOfSiblingBound<K, V extends List<K>> {}
+
+  /** A field whose type is a list of a lower-bounded wildcard. */
+  @SuppressWarnings("unused")
+  private static List<? super Number> superNumberList;
+
+  /**
+   * A capture variable that the substitution puts in a parameterized bound stands for itself: it is
+   * not instantiated by a type that is within its bounds.
+   */
+  @Test
+  public void testCaptureFromSubstitutionIsFixedInParameterizedBound() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(ListOfSiblingBound.class).getTypeParameters();
+    InstantiatedType capturedList =
+        ((InstantiatedType)
+                ReferenceType.forType(fieldType(ParameterBoundTest.class, "superNumberList")))
+            .applyCaptureConversion();
+    ReferenceType capture =
+        ((ReferenceArgument) capturedList.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(capture instanceof CaptureTypeVariable);
+    ParameterBound bound = parameters.get(1).getUpperTypeBound();
+    assertTrue(bound instanceof EagerReferenceBound);
+    Substitution substitution = new Substitution(parameters.get(0), capture);
+    ReferenceType numberList =
+        GenericClassType.forClass(List.class).instantiate(ReferenceType.forClass(Number.class));
+    assertTrue(bound.isUpperBound(capturedList, substitution));
+    assertFalse(bound.isUpperBound(numberList, substitution));
+  }
+
+  /**
+   * A class with a field whose type is a member class of a wildcard-parameterized type, with a type
+   * argument of its own.
+   *
+   * @param <U> the type argument of the member class
+   */
+  @SuppressWarnings("unused")
+  private static class WildcardOwnerHolder<U> {
+    /** A field whose enclosing type has a wildcard. */
+    Outer<?>.Inner<U> inner;
+  }
+
+  /** A field whose type is a list of an upper-bounded wildcard. */
+  @SuppressWarnings("unused")
+  private static List<? extends String> extendsStringList;
+
+  /**
+   * Capture conversion converts only the capture variables that it creates. A capture variable that
+   * is already a type argument keeps its bounds.
+   */
+  @Test
+  public void testCaptureConversionKeepsExistingCapture() {
+    InstantiatedType capturedList =
+        ((InstantiatedType)
+                ReferenceType.forType(fieldType(ParameterBoundTest.class, "extendsStringList")))
+            .applyCaptureConversion();
+    TypeVariable capture =
+        (TypeVariable)
+            ((ReferenceArgument) capturedList.getTypeArguments().get(0)).getReferenceType();
+    ParameterBound upperBound = capture.getUpperTypeBound();
+    TypeVariable u = TypeVariable.forType(WildcardOwnerHolder.class.getTypeParameters()[0]);
+    InstantiatedType innerType =
+        (InstantiatedType)
+            ReferenceType.forType(fieldType(WildcardOwnerHolder.class, "inner"))
+                .substitute(new Substitution(u, capture));
+    assertTrue(innerType.hasWildcardArgument());
+    InstantiatedType converted = innerType.applyCaptureConversion();
+    innerType.applyCaptureConversion();
+    assertSame(upperBound, capture.getUpperTypeBound());
+    assertSame(
+        capture, ((ReferenceArgument) converted.getTypeArguments().get(0)).getReferenceType());
+  }
+
+  /**
    * A class whose type parameter is bounded by a member class of the class, whose owner type has
    * the type parameter as its type argument.
    *
@@ -2992,6 +3361,225 @@ public class ParameterBoundTest {
         new LazyReferenceBound(GenericClassType.forClass(List.class).instantiate(y));
     Substitution chained = new Substitution(Arrays.asList(x, y), y, JavaTypes.STRING_TYPE);
     assertTrue(listOfYBound.hasLowerBound(new EagerReferenceBound(u), chained));
+  }
+
+  /**
+   * A class whose method has a type parameter bounded by a type that mentions a type parameter of
+   * the class.
+   *
+   * @param <E> a type parameter of the class
+   */
+  @SuppressWarnings("unused")
+  private static class FixedVariableInBoundOfUnknown<E> {
+    /**
+     * A method whose second type parameter is bounded by {@code List<E>}.
+     *
+     * @param <S> an unbounded type parameter
+     * @param <U> a type parameter bounded by {@code List<E>}
+     */
+    <S, U extends List<E>> void m() {}
+  }
+
+  /**
+   * Under a substitution that maps only the sibling {@code S}, {@code U} in {@code Map<U, U>} is an
+   * unknown, and {@code E}, which occurs only in the bound of {@code U}, does not make the bound
+   * fixed. Both occurrences of {@code U} must stand for the same type, so {@code Map<List<E>,
+   * ArrayList<E>>} is not within the bound, though {@code Map<List<E>, List<E>>} is.
+   */
+  @Test
+  public void testFixedVariableOnlyInBoundOfRepeatedUnknown() throws NoSuchMethodException {
+    TypeVariable e =
+        GenericClassType.forClass(FixedVariableInBoundOfUnknown.class).getTypeParameters().get(0);
+    java.lang.reflect.TypeVariable<?>[] methodParameters =
+        FixedVariableInBoundOfUnknown.class.getDeclaredMethod("m").getTypeParameters();
+    TypeVariable s = TypeVariable.forType(methodParameters[0]);
+    TypeVariable u = TypeVariable.forType(methodParameters[1]);
+    GenericClassType map = GenericClassType.forClass(Map.class);
+    ParameterBound bound = new EagerReferenceBound(map.instantiate(u, u));
+    Substitution substitution = new Substitution(s, JavaTypes.STRING_TYPE);
+    InstantiatedType listOfE = GenericClassType.forClass(List.class).instantiate(e);
+    InstantiatedType arrayListOfE = GenericClassType.forClass(ArrayList.class).instantiate(e);
+    assertTrue(bound.isUpperBound(map.instantiate(listOfE, listOfE), substitution));
+    assertFalse(bound.isUpperBound(map.instantiate(listOfE, arrayListOfE), substitution));
+  }
+
+  /**
+   * A class with a type parameter bounded by its sibling and a type parameter whose bound mentions
+   * that one.
+   *
+   * @param <X> an unbounded type parameter
+   * @param <U> a type parameter bounded by {@code X}
+   * @param <V> a type parameter bounded by {@code Map<V, U>}
+   */
+  @SuppressWarnings("unused")
+  private static class UnmappedVariableInLazyBound<X, U extends X, V extends Map<V, U>> {}
+
+  /**
+   * Under {@code X := String}, the lazy bound {@code Map<V, U>} of {@code V} is an upper bound of
+   * {@code Map<V, String>}: {@code U}, which the substitution does not map, is an unknown, and
+   * {@code String} is within its bound. Its copy, whose bound is {@code String}, does not stand for
+   * itself.
+   */
+  @Test
+  public void testUnmappedVariableOfLazyBoundIsUnknown() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(UnmappedVariableInLazyBound.class).getTypeParameters();
+    TypeVariable x = parameters.get(0);
+    TypeVariable v = parameters.get(2);
+    ParameterBound lazyBound = v.getUpperTypeBound();
+    assertTrue(lazyBound instanceof LazyParameterBound);
+    InstantiatedType mapOfVString =
+        GenericClassType.forClass(Map.class).instantiate(v, JavaTypes.STRING_TYPE);
+    assertTrue(
+        lazyBound.isUpperBound(
+            new EagerReferenceBound(mapOfVString), new Substitution(x, JavaTypes.STRING_TYPE)));
+  }
+
+  /**
+   * A class with an unbounded type parameter.
+   *
+   * @param <X> an unbounded type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class UnboundedParameter<X> {}
+
+  /**
+   * A substitution that maps {@code X} to a copy of {@code X} whose upper bound is {@code Number}
+   * replaces {@code X}, though the copy is equal to {@code X}. The copy stands for itself, so
+   * {@code List<Integer>} is not within {@code List<X>}.
+   */
+  @Test
+  public void testMappingToEqualCopyIsReplacement() {
+    TypeVariable x = GenericClassType.forClass(UnboundedParameter.class).getTypeParameters().get(0);
+    TypeVariable copy =
+        x.createCopyWithBounds(
+            x.getLowerTypeBound(), new EagerReferenceBound(ReferenceType.forClass(Number.class)));
+    GenericClassType list = GenericClassType.forClass(List.class);
+    ParameterBound bound = new EagerReferenceBound(list.instantiate(x));
+    assertFalse(
+        bound.isUpperBound(
+            list.instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive()), new Substitution(x, copy)));
+  }
+
+  /**
+   * A class with a type parameter bounded by its sibling, and an unbounded type parameter.
+   *
+   * @param <K> an unbounded type parameter
+   * @param <V> a type parameter bounded by {@code K}
+   * @param <W> an unbounded type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class CompoundReplacementBound<K, V extends K, W> {}
+
+  /**
+   * Under {@code {K := List<W>, W := String}}, the bound of {@code V} is {@code List<W>}, in which
+   * {@code W} stands for itself, so {@code List<String>} is not within it. The substitution is
+   * applied to the bound only once.
+   */
+  @Test
+  public void testCompoundReplacementBoundAppliedOnce() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(CompoundReplacementBound.class).getTypeParameters();
+    TypeVariable k = parameters.get(0);
+    TypeVariable v = parameters.get(1);
+    TypeVariable w = parameters.get(2);
+    GenericClassType list = GenericClassType.forClass(List.class);
+    Substitution substitution =
+        new Substitution(k, list.instantiate(w)).withMapping(w, JavaTypes.STRING_TYPE);
+    assertFalse(v.canBeInstantiatedBy(list.instantiate(JavaTypes.STRING_TYPE), substitution));
+    assertTrue(
+        v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, new Substitution(k, JavaTypes.OBJECT_TYPE)));
+  }
+
+  /**
+   * A class with a generic method.
+   *
+   * @param <U> an unbounded type parameter of the class
+   */
+  @SuppressWarnings("unused")
+  private static class EnclosingParameter<U> {
+    /**
+     * A generic method.
+     *
+     * @param <S> an unbounded type parameter of the method
+     */
+    <S> void m() {}
+  }
+
+  /**
+   * A type parameter of an enclosing class stands for itself under a substitution that instantiates
+   * only a type parameter of a method, so {@code String} is not known to be within the bound {@code
+   * U}.
+   */
+  @Test
+  public void testEnclosingParameterIsFixedInLazyBound() throws NoSuchMethodException {
+    TypeVariable u = GenericClassType.forClass(EnclosingParameter.class).getTypeParameters().get(0);
+    TypeVariable s =
+        TypeVariable.forType(
+            EnclosingParameter.class.getDeclaredMethod("m").getTypeParameters()[0]);
+    Substitution substitution = new Substitution(s, JavaTypes.STRING_TYPE);
+    assertFalse(new LazyReferenceBound(u).isUpperBound(JavaTypes.STRING_TYPE, substitution));
+    assertFalse(new EagerReferenceBound(u).isUpperBound(JavaTypes.STRING_TYPE, substitution));
+  }
+
+  /**
+   * A class with a type parameter.
+   *
+   * @param <E> an unbounded type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class ParameterForCapture<E> {}
+
+  /**
+   * Under a substitution that maps only a capture variable {@code CAP} to a type parameter {@code
+   * E}, {@code E} stands for itself in the bound {@code List<E>}, so {@code List<String>} is not
+   * within it.
+   */
+  @Test
+  public void testCaptureOnlySubstitutionKeepsReplacementFixed() {
+    TypeVariable e =
+        GenericClassType.forClass(ParameterForCapture.class).getTypeParameters().get(0);
+    GenericClassType list = GenericClassType.forClass(List.class);
+    InstantiatedType listOfWildcard =
+        list.instantiate(new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true));
+    TypeVariable capture =
+        (TypeVariable)
+            ((ReferenceArgument) listOfWildcard.applyCaptureConversion().getTypeArguments().get(0))
+                .getReferenceType();
+    ParameterBound bound = new EagerReferenceBound(list.instantiate(capture));
+    assertFalse(
+        bound.isUpperBound(list.instantiate(JavaTypes.STRING_TYPE), new Substitution(capture, e)));
+  }
+
+  /**
+   * A generic interface.
+   *
+   * @param <X> the type parameter
+   */
+  @SuppressWarnings("unused")
+  private interface SelfContaining<X> {}
+
+  /**
+   * A class whose supertype contains a wildcard bounded by the class.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class SelfContainingImpl<T>
+      implements SelfContaining<SelfContaining<? super SelfContainingImpl<T>>> {}
+
+  /**
+   * Checking that {@code SelfContainingImpl<String>} is a subtype of {@code SelfContaining<? super
+   * SelfContainingImpl<String>>} checks the same subtyping again, which terminates.
+   */
+  @Test
+  public void testSubtypingThatRepeatsItselfTerminates() {
+    InstantiatedType implOfString =
+        GenericClassType.forClass(SelfContainingImpl.class).instantiate(JavaTypes.STRING_TYPE);
+    InstantiatedType containingSuperImpl =
+        GenericClassType.forClass(SelfContaining.class)
+            .instantiate(new WildcardType(new EagerReferenceBound(implOfString), false));
+    assertTrue(Subtyping.isSubtypeOrEqual(implOfString, containingSuperImpl, Substitution.EMPTY));
   }
 
   /**

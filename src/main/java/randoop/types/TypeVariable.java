@@ -1,6 +1,7 @@
 package randoop.types;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -81,6 +82,13 @@ public abstract class TypeVariable extends ParameterType {
       new HashMap<>();
 
   /**
+   * The type variables that {@link #forType(java.lang.reflect.Type)} is creating, whose bounds are
+   * not yet computed.
+   */
+  private static final Map<java.lang.reflect.TypeVariable<?>, TypeVariable>
+      typeVariablesInConstruction = new HashMap<>();
+
+  /**
    * The upper bound of this variable, with references to type variables resolved; null if not yet
    * computed. Use {@link #getResolvedUpperTypeBound()} instead of reading this field.
    */
@@ -127,11 +135,26 @@ public abstract class TypeVariable extends ParameterType {
     if (result != null) {
       return result;
     }
+    // Computing the bound can call this method for the same type variable, through an eager bound
+    // that is an instantiation of the class that declares it, as in `class Node<T extends
+    // Node<?>>`:  converting `Node<?>` creates the GenericClassType for Node, which needs T.
+    // Such a call returns the type variable whose bound is being computed.
+    result = typeVariablesInConstruction.get(v);
+    if (result != null) {
+      return result;
+    }
     Set<java.lang.reflect.TypeVariable<?>> variableSet = new HashSet<>(1);
     variableSet.add(v);
-    // Computing the bound can call this method for other type variables, so this method does not
-    // use Map.computeIfAbsent, which forbids such a recursive update.
-    result = new ExplicitTypeVariable(v, ParameterBound.forTypes(variableSet, v.getBounds()));
+    // The bound is set after it is computed.  Until then, the bound is Object.
+    result = new ExplicitTypeVariable(v, new EagerReferenceBound(JavaTypes.OBJECT_TYPE));
+    typeVariablesInConstruction.put(v, result);
+    try {
+      // Computing the bound can call this method for other type variables, so this method does
+      // not use Map.computeIfAbsent, which forbids such a recursive update.
+      result.setUpperBound(ParameterBound.forTypes(variableSet, v.getBounds()));
+    } finally {
+      typeVariablesInConstruction.remove(v);
+    }
     TypeVariable previous = declaredTypeVariables.putIfAbsent(v, result);
     return previous != null ? previous : result;
   }
@@ -468,10 +491,12 @@ public abstract class TypeVariable extends ParameterType {
    * variable, the instantiated bound is compared with the given type. If the substitution replaces
    * that type variable by a type variable, even a distinct copy of it, that replacement is fixed,
    * and the given type must be a subtype (for an upper bound) or supertype (for a lower bound) of
-   * it. Otherwise, that type variable stands for an unknown type: for an upper bound, the given
-   * type is within it if that type variable can be a supertype of the given type, as determined by
-   * {@link #canBeSupertypeOf}; for a lower bound, if that type variable can be a subtype of the
-   * given type, as determined by {@link #canBeSubtypeOf}.
+   * it. The bound is also compared with the given type if that type variable is fixed rather than
+   * unknown, as determined by {@link Substitution#isUnknown(ReferenceType)}. Otherwise, that type
+   * variable stands for an unknown type: for an upper bound, the given type is within it if that
+   * type variable can be a supertype of the given type, as determined by {@link #canBeSupertypeOf};
+   * for a lower bound, if that type variable can be a subtype of the given type, as determined by
+   * {@link #canBeSubtypeOf}.
    *
    * @param bound a bound of this variable that is a type variable
    * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is
@@ -512,10 +537,29 @@ public abstract class TypeVariable extends ParameterType {
       // The substitution does not instantiate the type variable.
       variable = substituted.getTypeParameters().get(0);
     } else {
-      // The substitution instantiates the type variable, so the bound is a known type.
+      // The substitution instantiates the type variable, so the bound is a known type.  Compare
+      // with
+      // `bound`, not with `substituted`, so that the comparison applies the substitution exactly
+      // once:  for `<K, V extends K, W>` with `K := List<W>` and `W := String`, applying it to
+      // `substituted` too would compare List<String> with List<String>, not with List<W>.
       return isUpperBound
-          ? substituted.isUpperBound(otherType, substitution)
-          : substituted.isLowerBound(otherType, substitution);
+          ? bound.isUpperBound(otherType, substitution)
+          : bound.isLowerBound(otherType, substitution);
+    }
+    // As in EagerReferenceBound.isUpperBound, a type variable stands for an unknown type only if it
+    // is not fixed.  A fixed type variable, such as one that the substitution put in the bound or a
+    // type parameter of an enclosing class, stands for itself:  for `<K, V extends K>` with `K`
+    // mapped to a type variable `U`, `String` is not known to be a subtype of `U`.
+    Substitution completeSubstitution =
+        substitution.extendWithIdentity(Collections.singletonList(variable));
+    if (substitution.instantiatesTypeParameters() && !completeSubstitution.isUnknown(variable)) {
+      // Compare with `bound`, not with `variable`, which is `bound` after substitution, so that the
+      // comparison applies the substitution exactly once.  Applying it to `variable` too would
+      // replace a type variable that the substitution put in the bound:  for `<K, V extends K, W>`
+      // with `K := W` and `W := Object`, it would compare `String` with Object, not with W.
+      return isUpperBound
+          ? bound.isUpperBound(otherType, substitution)
+          : bound.isLowerBound(otherType, substitution);
     }
     return isUpperBound
         ? variable.canBeSupertypeOf(otherType, substitution)
@@ -1088,6 +1132,7 @@ public abstract class TypeVariable extends ParameterType {
         || !classType1.getRuntimeClass().equals(classType2.getRuntimeClass())) {
       return false;
     }
+    // InstantiatedType.equals does not compare enclosing types.
     ClassOrInterfaceType enclosing1 = getComparedEnclosingType(classType1);
     ClassOrInterfaceType enclosing2 = getComparedEnclosingType(classType2);
     if (enclosing1 == null || enclosing2 == null) {
