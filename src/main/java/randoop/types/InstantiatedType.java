@@ -135,7 +135,9 @@ public class InstantiatedType extends ParameterizedType {
     // parameters of genericType also include those of the enclosing classes if genericType has an
     // enclosing type, as the cached object from ClassOrInterfaceType.forClass does.  The type
     // parameters of the enclosing classes, which can occur in the bounds of those of this class,
-    // are mapped to the type arguments of the enclosing type with capture conversion applied.
+    // are mapped to the type arguments of the enclosing type with capture conversion applied.  For
+    // example, for `class Inner<U extends T>` declared in `Outer<T>`, the bound of the capture
+    // variable for Outer<String>.Inner<?> is String.
     List<TypeVariable> typeParameters = genericType.directTypeParameters();
     Substitution substitution = new Substitution(typeParameters, convertedTypeList);
     if (convertedEnclosingType != null) {
@@ -144,9 +146,10 @@ public class InstantiatedType extends ParameterizedType {
     for (int i = 0; i < convertedTypeList.size(); i++) {
       // Set the bounds only of the capture variables that this conversion created.  A type argument
       // that is not a wildcard can be a capture variable from an earlier conversion, as in
-      // Map<?, CAP> or Outer<?>.Inner<CAP>, or when the enclosing type has a wildcard argument; its
-      // bounds are already set, it can be shared with other types, and converting it again would
-      // change its bound.
+      // Map<?, CAP>, or as in Outer<?>.Inner<CAP>, which this conversion captures because of the
+      // wildcard in the enclosing type; its bounds are already set, and it can be shared with
+      // other types.  Converting it again would change its bounds in place, which would also
+      // change every other type that contains it.
       if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
         captureVariable.convert(typeParameters.get(i), substitution);
@@ -670,7 +673,8 @@ public class InstantiatedType extends ParameterizedType {
       // second clause: rawtype same and parameters S_i of otherType contains T_i of this
       if (otherType.runtimeClassIs(this.getRuntimeClass())) {
         // The enclosing type is part of the parameterization:  for example,
-        // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Number>.Inner<Integer>`.
+        // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Number>.Inner<Integer>`, and
+        // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Long>.Inner<? extends Number>`.
         if (!this.enclosingTypeIsSubtypeOf(otherInstantiatedType)) {
           // As for the rawtype (see NonParameterizedType.isSubtypeOfOrEqualTo), a parameterized
           // type is a subtype of the generic form of its class, as Outer<String>.Inner<Integer> is

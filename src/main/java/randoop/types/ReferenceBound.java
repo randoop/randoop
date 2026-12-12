@@ -145,7 +145,8 @@ public abstract class ReferenceBound extends ParameterBound {
    * {@code Outer<Number>.Inner<T>}.
    *
    * <p>The result depends on the type of this bound, not on whether this bound is lazy or eager. In
-   * either case, an intersection is a lower bound if one of its components is.
+   * either case, an intersection, such as {@code List<T> & Serializable}, is a lower bound if one
+   * of its components is.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
@@ -223,10 +224,12 @@ public abstract class ReferenceBound extends ParameterBound {
     substituted = substituted.substitute(boundSubstitution);
     // The substitution applies to lowerBound but not to this bound.  An eager bound can contain
     // type variables, as in T[], where T is not recursive; they stand for themselves.  So
-    // ArrayList<T> is a subtype of List<T> but List<String> is not.  The comparison includes
-    // enclosing types, which InstantiatedType.equals ignores:  Outer<Integer>.Inner<X> is not
-    // Outer<Number>.Inner<X>.  The null type is a subtype of every reference type, including a type
-    // variable, so array covariance makes, for example, `NullType[]` a subtype of `T[]`.
+    // ArrayList<T> is a subtype of List<T> but List<String> is not, and isInstantiationOf does not
+    // bind the type variables of this bound.  For target T with T := Number, Integer is not known
+    // to be a subtype of T.  Subtyping.isSubtypeOrEqual compares enclosing types too, which
+    // InstantiatedType.equals ignores:  Outer<Integer>.Inner<X> is not Outer<Number>.Inner<X>.  The
+    // null type is a subtype of every reference type, including a type variable, so array
+    // covariance makes, for example, `NullType[]` a subtype of `T[]`.
     return isSubtypeOfFixed(substituted, boundType);
   }
 
