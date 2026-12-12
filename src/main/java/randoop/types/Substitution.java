@@ -286,9 +286,11 @@ public class Substitution {
     // getInstantiatedDeclarations), and so a later change to an entry can change it.
     for (Map.Entry<TypeVariable, ReferenceType> entry : other.map.entrySet()) {
       TypeVariable key = entry.getKey();
-      if (result.selfMappedKeys.contains(key)
+      ReferenceType existing = result.map.get(key);
+      if (existing != null
+          && result.selfMappedKeys.contains(key)
           && !other.selfMappedKeys.contains(key)
-          && TypeVariable.areIdentical(result.map.get(key), entry.getValue())) {
+          && TypeVariable.areIdentical(existing, entry.getValue())) {
         // This substitution maps the key to itself, as in [S' := S'], and `other` maps an equal key
         // to the same type, as in [S := S'], where S' is a copy of S with other bounds.  Keep the
         // replacement, whichever operand it comes from, so that the result does not depend on the

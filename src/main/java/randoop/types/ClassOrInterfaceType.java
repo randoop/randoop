@@ -327,11 +327,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (!isMemberClass()) {
       return enclosingType;
     }
-    if (enclosingType instanceof GenericClassType
-        && !mapsToOtherType(enclosingType.getTypeParameters(), substitution)) {
-      return enclosingType;
+    // A local variable keeps the Nullness Checker's refinement across the call to mapsToOtherType.
+    ClassOrInterfaceType enclosing = enclosingType;
+    if (enclosing instanceof GenericClassType
+        && !mapsToOtherType(enclosing.getTypeParameters(), substitution)) {
+      return enclosing;
     }
-    return enclosingType.substitute(substitution);
+    return enclosing.substitute(substitution);
   }
 
   /**
