@@ -98,8 +98,8 @@ public class TypeInstantiator {
 
   /**
    * The maximum nesting depth of a candidate type that {@link #addProvisionalBoundWitnesses(Map,
-   * Substitution, Collection)} adds or propagates from; see {@link #nestingDepthExceeds}. Each round
-   * can add a layer to a candidate type, as when {@code Growing<X>} implements {@code
+   * Substitution, Collection)} adds or propagates from; see {@link #nestingDepthExceeds}. Each
+   * round can add a layer to a candidate type, as when {@code Growing<X>} implements {@code
    * Comparable<Growing<Fan<X, X, X, X>>>}, and operations such as {@link ReferenceType#isGeneric()}
    * and {@code equals} visit every argument position of each layer, even if the type arguments are
    * the same object. So the cost of examining a deeply nested candidate type can be exponential in
@@ -3080,9 +3080,9 @@ public class TypeInstantiator {
   /**
    * Returns true if the nesting depth of the given type exceeds the given limit. The nesting depth
    * of a type is 0 if it has no component type, type argument, wildcard bound, or enclosing type;
-   * otherwise it is one more than the greatest nesting depth of those. The bounds of a type variable
-   * are not examined. Each type object is examined once, so a type whose parts are shared, as in
-   * {@code Pair<P, P>}, is examined in time linear in the number of distinct objects in it.
+   * otherwise it is one more than the greatest nesting depth of those. The bounds of a type
+   * variable are not examined. Each type object is examined once, so a type whose parts are shared,
+   * as in {@code Pair<P, P>}, is examined in time linear in the number of distinct objects in it.
    *
    * @param type a reference type
    * @param limit the maximum nesting depth

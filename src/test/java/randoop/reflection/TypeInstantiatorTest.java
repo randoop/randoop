@@ -2115,9 +2115,9 @@ public class TypeInstantiatorTest {
    * Like {@link #testGoalTypeImpliesVariableInMemberClassBound}, but the type variable occurs as an
    * array component in the enclosing type of the bound. For the goal type {@code
    * List<MemberOuter<String[]>.Inner>}, {@code <U, T extends MemberOuter<U[]>.Inner> List<T>
-   * arrayMemberClassBound()} is instantiated with {@code String} for {@code U}. The types that occur
-   * in the goal type include {@code String[]} but not, at the top level, {@code String}, so matching
-   * the bound with the goal's element type must supply {@code String}.
+   * arrayMemberClassBound()} is instantiated with {@code String} for {@code U}. The types that
+   * occur in the goal type include {@code String[]} but not, at the top level, {@code String}, so
+   * matching the bound with the goal's element type must supply {@code String}.
    */
   @Test
   public void testGoalTypeImpliesArrayComponentInMemberClassBound()
