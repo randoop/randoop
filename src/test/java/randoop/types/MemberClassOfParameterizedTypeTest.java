@@ -168,6 +168,17 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
+   * A generic class with a non-generic member class that implements two interfaces that mention the
+   * type parameter.
+   *
+   * @param <T> the type parameter
+   */
+  static class TwoInterfacesOuter<T> {
+    /** A member class whose two interfaces have the type argument {@code T}. */
+    abstract class Both implements java.util.function.Supplier<T>, Comparable<T> {}
+  }
+
+  /**
    * A generic subclass of a non-generic class, {@link NonGenericSub}, that extends a member class
    * of a parameterized type. The raw type inherits {@code Outer<String>.Inner} through {@link
    * NonGenericSub}, whose supertypes are not erased.
@@ -218,6 +229,26 @@ public class MemberClassOfParameterizedTypeTest {
     abstract List<? extends Outer<String>.Inner> innerUpperWildcardList();
 
     abstract List<? super Outer<String>.Inner> innerLowerWildcardList();
+
+    abstract TwoInterfacesOuter<?>.Both wildcardBoth();
+
+    abstract java.util.function.Supplier<?> wildcardSupplier();
+
+    abstract Comparable<?> wildcardComparable();
+
+    abstract Outer<? super Integer>.Inner superIntegerInnerType();
+  }
+
+  /**
+   * A class with a method whose return type is a member class of a parameterized type that mentions
+   * a type parameter of the class.
+   *
+   * @param <U> a type parameter
+   * @param <S> a sibling of {@code U}
+   */
+  @SuppressWarnings("unused")
+  abstract static class SiblingHolder<U, S> {
+    abstract Outer<U>.Inner siblingInner();
   }
 
   /**
@@ -435,6 +466,29 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
+   * A type variable in the owner type of a bound stands for an unknown if the substitution makes it
+   * one. For sibling type parameters {@code U} and {@code S} and the substitution {@code [U := U, S
+   * := String]}, {@code Outer<U>.Inner} is a lower bound of {@code Outer<? super Integer>.Inner},
+   * by choosing {@code Integer} for {@code U}. With no substitution, {@code U} stands for itself,
+   * and {@code Outer<U>.Inner} is not a lower bound of {@code Outer<? super Integer>.Inner}.
+   */
+  @Test
+  public void testUnknownInOwnerOfLowerBound() throws NoSuchMethodException {
+    ReferenceType siblingInner =
+        (ReferenceType)
+            Type.forType(
+                SiblingHolder.class.getDeclaredMethod("siblingInner").getGenericReturnType());
+    ReferenceType superIntegerInner = returnType("superIntegerInnerType");
+    TypeVariable u = TypeVariable.forType(SiblingHolder.class.getTypeParameters()[0]);
+    TypeVariable s = TypeVariable.forType(SiblingHolder.class.getTypeParameters()[1]);
+    Substitution siblingSubstitution =
+        new Substitution(Arrays.asList(u, s), Arrays.asList(u, JavaTypes.STRING_TYPE));
+    EagerReferenceBound bound = new EagerReferenceBound(siblingInner);
+    assertTrue(bound.isLowerBound(superIntegerInner, siblingSubstitution));
+    assertFalse(bound.isLowerBound(superIntegerInner, Substitution.EMPTY));
+  }
+
+  /**
    * A subclass of {@code Outer<String>.Inner} has a substitution that instantiates the generic form
    * {@code Outer<T>.Inner}, and it is a subtype of each type that {@code Outer<String>.Inner} is a
    * subtype of.
@@ -588,7 +642,7 @@ public class MemberClassOfParameterizedTypeTest {
     ParameterBound bound = new EagerReferenceBound(outerOfKInner);
     ClassOrInterfaceType rawStringInnerSub =
         ClassOrInterfaceType.forClass(Outer.StringInnerSub.class).getRawtype();
-    assertFalse(rawStringInnerSub.isRawtype());
+    assertTrue(rawStringInnerSub.isRawtype());
     assertFalse(bound.isUpperBound(rawStringInnerSub, Substitution.EMPTY));
   }
 
@@ -737,5 +791,18 @@ public class MemberClassOfParameterizedTypeTest {
     assertNotNull(substitution);
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(parameters.get(0)));
     assertEquals(ClassOrInterfaceType.forClass(Integer.class), substitution.get(parameters.get(1)));
+  }
+
+  /**
+   * The interfaces of a member class of a wildcard-parameterized type are the upward projections of
+   * its declared interfaces: for {@code TwoInterfacesOuter<?>.Both}, whose class implements {@code
+   * Supplier<T>} and {@code Comparable<T>}, they are {@code Supplier<?>} and {@code Comparable<?>}.
+   */
+  @Test
+  public void testInterfacesOfMemberOfWildcardOwner() throws NoSuchMethodException {
+    ClassOrInterfaceType both = (ClassOrInterfaceType) returnType("wildcardBoth");
+    assertEquals(
+        Arrays.asList(returnType("wildcardSupplier"), returnType("wildcardComparable")),
+        both.getInterfaces());
   }
 }

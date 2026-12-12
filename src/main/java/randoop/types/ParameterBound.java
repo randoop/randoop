@@ -259,14 +259,13 @@ public abstract class ParameterBound {
   /**
    * Returns the owner type of {@code type}, if the owner type is a parameterized type and {@code
    * type} is an inner class (a non-static member class). The type arguments of such an owner type
-   * are part of {@code type}, as in {@code Outer<String>.Inner}, and {@link
-   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} preserves the owner type.
+   * are part of {@code type}, as in {@code Outer<String>.Inner}.
    *
-   * <p>The result includes an owner type in declaration form, such as {@code Outer<T>} where {@code
-   * T} is the type parameter of {@code Outer}, because it mentions type variables. By contrast,
-   * {@link ClassOrInterfaceType#getPreservedOwnerType} returns null for such an owner type, because
-   * the conversion to a {@link ClassOrInterfaceType} uses the enclosing type of the class
-   * declaration instead.
+   * <p>Unlike {@link ClassOrInterfaceType#getPreservedOwnerType}, the result includes an owner type
+   * in declaration form, such as {@code Outer<T>} where {@code T} is the type parameter of {@code
+   * Outer}, because it mentions type variables. {@link
+   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} does not preserve such an owner type, but
+   * uses the declaration of the enclosing class, which mentions the same type variables.
    *
    * @param type a parameterized type
    * @return the parameterized owner type of {@code type}, or null if {@code type} is not an inner

@@ -753,12 +753,16 @@ public class GenericClassType extends ParameterizedType {
   }
 
   /**
-   * Returns the rawtype {@code Type} for this generic class.
+   * Returns the rawtype {@code Type} for this generic class. For a member class of a generic class,
+   * such as {@code Inner} in {@code Outer<T>.Inner<U>}, the enclosing type of the result is the raw
+   * type {@code Outer} (JLS section 4.8), as for the type that {@link
+   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} returns for the reflected raw type {@code
+   * Outer.Inner}.
    *
    * @return the rawtype for this generic class
    */
   @Override
   public NonParameterizedType getRawtype() {
-    return NonParameterizedType.forClass(rawType);
+    return NonParameterizedType.forClass(rawType).getRawtype();
   }
 }

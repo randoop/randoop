@@ -2,6 +2,7 @@ package randoop.types;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -35,6 +36,16 @@ public class GenericMemberClassOfParameterizedTypeTest {
      * @param <U> the type parameter
      */
     class Middle<U extends T> {}
+
+    /**
+     * Returns null. Its return type is {@code Outer<T>.Inner<Integer>}, whose owner type is in
+     * declaration form.
+     *
+     * @return null
+     */
+    Inner<Integer> declarationOwnerInner() {
+      return null;
+    }
   }
 
   /** Methods whose return types the tests use. */
@@ -53,6 +64,12 @@ public class GenericMemberClassOfParameterizedTypeTest {
     abstract Outer<String>.Inner<Integer> stringOwnerInner();
 
     abstract Outer<Number>.Middle<Integer> concreteMiddle();
+
+    abstract Outer<? extends Number>.Inner<Integer> extendsNumberOwnerInner();
+
+    abstract Outer<?>.Inner<Integer> unboundedOwnerInner();
+
+    abstract ArrayList<? extends Number[]> numberArrayList();
   }
 
   /**
@@ -68,22 +85,33 @@ public class GenericMemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * The superclass of {@code Outer<? extends Number>.Inner<String>} is the upward projection of
-   * {@code ArrayList<T[]>}: it is {@code ArrayList<? extends Number[]>}, not an array of a wildcard
-   * and not of {@link Outer}'s type parameter.
+   * An owner type in declaration form, as {@code Outer<T>} in {@code Outer<T>.Inner<Integer>}, has
+   * its own type parameters as type arguments, which are compared with the type arguments of the
+   * other owner type.
+   */
+  @Test
+  public void testSubtypeOfMemberOfDeclarationFormOwner() throws NoSuchMethodException {
+    ClassOrInterfaceType.forClass(Outer.Inner.class);
+    InstantiatedType declarationOwner =
+        (InstantiatedType)
+            Type.forType(
+                Outer.class.getDeclaredMethod("declarationOwnerInner").getGenericReturnType());
+    // The bound of `T` is `Object`, so `? extends Number` does not contain `T`.
+    assertFalse(declarationOwner.isSubtypeOfOrEqualTo(returnType("extendsNumberOwnerInner")));
+    assertTrue(declarationOwner.isSubtypeOfOrEqualTo(returnType("unboundedOwnerInner")));
+    assertTrue(declarationOwner.isSubtypeOfOrEqualTo(declarationOwner));
+  }
+
+  /**
+   * The superclass of {@code Outer<? extends Number>.Inner<String>}, where {@code Inner} extends
+   * {@code ArrayList<T[]>}, is the upward projection {@code ArrayList<? extends Number[]>}, not an
+   * array of a wildcard.
    */
   @Test
   public void testSuperclassOfMemberOfWildcardOwner() throws NoSuchMethodException {
     InstantiatedType inner = returnType("wildcardOwnerInner");
     ClassOrInterfaceType superclass = inner.getSuperclass();
-    assertTrue(superclass.runtimeClassIs(ArrayList.class));
-    TypeArgument argument = ((InstantiatedType) superclass).getTypeArguments().get(0);
-    assertTrue(argument.isWildcard());
-    WildcardType wildcard = ((WildcardArgument) argument).getWildcardType();
-    assertTrue(wildcard.hasUpperBound());
-    assertEquals(
-        ArrayType.ofComponentType(ReferenceType.forClass(Number.class)),
-        ReferenceBound.asReferenceType(wildcard.getTypeBound()));
+    assertEquals(returnType("numberArrayList"), superclass);
     assertTrue(inner.isSubtypeOfOrEqualTo(superclass));
   }
 
@@ -153,5 +181,96 @@ public class GenericMemberClassOfParameterizedTypeTest {
     // type argument of the enclosing type.
     assertNull(returnType("wildcardOwnerInner").getTypeSubstitution());
     assertNull(returnType("wildcardArgumentMiddle").getTypeSubstitution());
+  }
+
+  /**
+   * A generic class with a generic member class and a non-generic member class that extends it.
+   *
+   * @param <T> the type parameter
+   */
+  static class DerivedOuter<T> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> the type parameter
+     */
+    class Base<U> {}
+
+    /** A non-generic member class that extends a generic member class. */
+    class Derived extends Base<String> {}
+  }
+
+  /** Methods whose return types are used in {@link #testInstantiatedMemberGoalOfWildcardOwner}. */
+  @SuppressWarnings("unused")
+  abstract static class DerivedHolder {
+    abstract DerivedOuter<?>.Derived wildcardDerived();
+
+    abstract <X, U> DerivedOuter<X>.Base<U> genericBase();
+  }
+
+  /**
+   * Matching a member class of a wildcard-parameterized type against an instantiated member class
+   * goal binds the type parameter of the enclosing goal type and the goal's own type argument from
+   * the same capture of the wildcard.
+   */
+  @Test
+  public void testInstantiatedMemberGoalOfWildcardOwner() throws NoSuchMethodException {
+    ClassOrInterfaceType derived =
+        ClassOrInterfaceType.forType(
+            DerivedHolder.class.getDeclaredMethod("wildcardDerived").getGenericReturnType());
+    java.lang.reflect.Method genericBaseMethod =
+        DerivedHolder.class.getDeclaredMethod("genericBase");
+    ClassOrInterfaceType goal =
+        ClassOrInterfaceType.forType(genericBaseMethod.getGenericReturnType());
+    assertTrue(goal instanceof InstantiatedType);
+    assertTrue(derived instanceof NonParameterizedType);
+    Substitution substitution = derived.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    TypeVariable x = TypeVariable.forType(genericBaseMethod.getTypeParameters()[0]);
+    TypeVariable u = TypeVariable.forType(genericBaseMethod.getTypeParameters()[1]);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(u));
+    // X is bound to the capture of the wildcard, not to a type such as Object.
+    assertTrue(substitution.get(x) instanceof CaptureTypeVariable);
+  }
+
+  /**
+   * A generic class with a generic member class, which no other test looks up, so that the
+   * declaration of the member class is first created by the conversion of a reflection type.
+   *
+   * @param <T> the type parameter
+   */
+  static class UncachedOuter<T> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> the type parameter
+     */
+    class Inner<U> {}
+  }
+
+  /** Methods whose return types are used in {@link #testDeclarationOfReflectedMemberType}. */
+  @SuppressWarnings("unused")
+  abstract static class UncachedHolder {
+    abstract UncachedOuter<String>.Inner<Integer> stringInner();
+  }
+
+  /**
+   * The declaration of a generic member class has the type parameters of its enclosing class even
+   * if it is first created for a reflected type such as {@code Outer<String>.Inner<Integer>}.
+   */
+  @Test
+  public void testDeclarationOfReflectedMemberType() throws NoSuchMethodException {
+    InstantiatedType reflected =
+        (InstantiatedType)
+            Type.forType(
+                UncachedHolder.class.getDeclaredMethod("stringInner").getGenericReturnType());
+    GenericClassType declaration = reflected.getGenericClassType();
+    assertEquals(2, declaration.getTypeParameters().size());
+    InstantiatedType instantiated =
+        declaration.instantiate(
+            JavaTypes.STRING_TYPE, ClassOrInterfaceType.forClass(Integer.class));
+    assertTrue(instantiated.isMemberClass());
+    // The reflected owner type is on the reflected type only.
+    assertTrue(declaration.isGenericForm());
   }
 }

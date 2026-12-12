@@ -5,6 +5,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import org.junit.Test;
 
@@ -22,6 +23,16 @@ public class WildcardContainmentTest {
    * @param <T> the type parameter
    */
   public static class NumberBox<T extends Number> {}
+
+  /**
+   * A generic class whose supertype has a nested type argument that mentions the type parameter.
+   *
+   * @param <T> the type parameter
+   */
+  public static class Nested<T> extends ArrayList<List<T>> {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261109;
+  }
 
   /**
    * A generic class whose type parameter has an intersection bound.
@@ -211,6 +222,12 @@ public class WildcardContainmentTest {
   /** A field of type {@code List<List<?>>}. */
   public List<List<?>> listListQ;
 
+  /** A field of type {@code Nested<?>}. */
+  public Nested<?> nestedQ;
+
+  /** A field of type {@code Nested<Integer>}. */
+  public Nested<Integer> nestedInteger;
+
   /** A field of type {@code ArrayList<Integer>}. */
   public ArrayList<Integer> arrayListInteger;
 
@@ -282,6 +299,29 @@ public class WildcardContainmentTest {
   }
 
   /**
+   * Returns the first type argument of the type of the field of this class that has the given name.
+   *
+   * @param fieldName the name of a field of this class, whose type is parameterized
+   * @return the first type argument of the type of the field
+   */
+  private static TypeArgument argument(String fieldName) {
+    return ((InstantiatedType) type(fieldName)).getTypeArguments().get(0);
+  }
+
+  /**
+   * Returns true if the first type argument of the type of one field contains the first type
+   * argument of the type of another field.
+   *
+   * @param containingField the name of the field whose type argument is the possible container
+   * @param containedField the name of the field whose type argument is possibly contained
+   * @return true if the type argument of {@code containingField} contains that of {@code
+   *     containedField}
+   */
+  private static boolean contains(String containingField, String containedField) {
+    return argument(containingField).contains(argument(containedField));
+  }
+
+  /**
    * Returns the return type of the method of this class named {@code methodName}.
    *
    * @param methodName the name of a method of this class that has no parameters
@@ -319,6 +359,7 @@ public class WildcardContainmentTest {
     assertFalse(isSubtype("listQ", "listExtendsNumber"));
     assertFalse(isSubtype("listQ", "listSuperInteger"));
     assertFalse(isSubtype("listExtendsNumber", "listExtendsInteger"));
+    assertFalse(isSubtype("listExtendsInteger", "listInteger"));
   }
 
   @Test
@@ -329,10 +370,64 @@ public class WildcardContainmentTest {
   }
 
   @Test
+  public void directContainmentTest() {
+    // A concrete type argument contains only itself.
+    assertTrue(contains("listInteger", "listInteger"));
+    assertFalse(contains("listInteger", "listNumber"));
+    assertFalse(contains("listInteger", "listExtendsInteger"));
+    // An upper-bounded wildcard contains the subtypes of its bound.
+    assertTrue(contains("listExtendsNumber", "listInteger"));
+    assertTrue(contains("listExtendsNumber", "listNumber"));
+    assertFalse(contains("listExtendsNumber", "listObject"));
+    assertTrue(contains("listQ", "listObject"));
+    assertTrue(contains("listExtendsNumber", "listExtendsInteger"));
+    assertTrue(contains("listExtendsNumber", "listExtendsNumber"));
+    // A lower-bounded wildcard contains the supertypes of its bound.
+    assertTrue(contains("listSuperInteger", "listInteger"));
+    assertTrue(contains("listSuperInteger", "listNumber"));
+    assertTrue(contains("listSuperInteger", "listObject"));
+    assertFalse(contains("listSuperNumber", "listInteger"));
+    assertTrue(contains("listSuperInteger", "listSuperNumber"));
+    assertFalse(contains("listSuperNumber", "listSuperInteger"));
+  }
+
+  @Test
+  public void nestedSupertypeArgumentTest() {
+    assertTrue(isSubtype("nestedInteger", "listListInteger"));
+    // The supertype of Nested<?> is List<List<CAP#1>>, which is not a subtype of List<List<?>>.
+    assertFalse(isSubtype("nestedQ", "listListQ"));
+  }
+
+  @Test
   public void supertypeTest() {
     assertTrue(isSubtype("arrayListInteger", "collectionQ"));
     assertTrue(isSubtype("arrayListInteger", "collectionExtendsNumber"));
     assertFalse(isSubtype("arrayListInteger", "collectionString"));
+  }
+
+  /**
+   * A method whose parameters are lower-bounded wildcards with type-variable bounds.
+   *
+   * @param <T> a type parameter
+   * @param <U> a type parameter that is a subtype of T
+   * @param superT a list whose type argument is {@code ? super T}
+   * @param superU a list whose type argument is {@code ? super U}
+   */
+  public static <T, U extends T> void superVariables(
+      List<? super T> superT, List<? super U> superU) {}
+
+  @Test
+  public void lowerBoundTypeVariableTest() throws NoSuchMethodException {
+    java.lang.reflect.Type[] parameterTypes =
+        WildcardContainmentTest.class
+            .getMethod("superVariables", List.class, List.class)
+            .getGenericParameterTypes();
+    Type superT = Type.forType(parameterTypes[0]);
+    Type superU = Type.forType(parameterTypes[1]);
+    // The capture of `? super T` has lower bound T, and U is a subtype of T.
+    assertTrue(superT.isSubtypeOfOrEqualTo(superU));
+    assertTrue(superT.isSubtypeOfOrEqualTo(superT));
+    assertFalse(superU.isSubtypeOfOrEqualTo(superT));
   }
 
   @Test
@@ -348,6 +443,44 @@ public class WildcardContainmentTest {
         Type.forType(
             WildcardContainmentTest.class.getMethod("childExtendsArray").getGenericReturnType());
     assertTrue(childExtendsArray.isSubtypeOfOrEqualTo(type("arrayListQ")));
+  }
+
+  /**
+   * A method whose type parameter has a recursive bound.
+   *
+   * @param <T> a type parameter with a recursive bound
+   */
+  public static <T extends Comparable<T>> void recursiveBound() {}
+
+  /**
+   * Returns a wildcard argument whose bound is a {@link LazyReferenceBound}, as a substitution
+   * creates for a bound type that contains a type variable.
+   *
+   * @param boundType the type of the bound
+   * @param hasUpperBound true if the wildcard has an upper bound ({@code ? extends}), false if it
+   *     has a lower bound ({@code ? super})
+   * @return the wildcard argument
+   */
+  private static WildcardArgument lazyWildcard(ReferenceType boundType, boolean hasUpperBound) {
+    return new WildcardArgument(new WildcardType(new LazyReferenceBound(boundType), hasUpperBound));
+  }
+
+  @Test(timeout = 10000)
+  public void lazyBoundContainmentTest() throws NoSuchMethodException {
+    TypeVariable t =
+        TypeVariable.forType(
+            WildcardContainmentTest.class.getMethod("recursiveBound").getTypeParameters()[0]);
+    ReferenceType listT = GenericClassType.forClass(List.class).instantiate(t);
+    ReferenceType arrayListT = JDKTypes.ARRAY_LIST_TYPE.instantiate(t);
+    WildcardArgument extendsListT = lazyWildcard(listT, true);
+    WildcardArgument extendsArrayListT = lazyWildcard(arrayListT, true);
+    WildcardArgument superListT = lazyWildcard(listT, false);
+    WildcardArgument superArrayListT = lazyWildcard(arrayListT, false);
+    // ArrayList<T> is a subtype of List<T>.
+    assertTrue(extendsListT.contains(extendsArrayListT));
+    assertFalse(extendsArrayListT.contains(extendsListT));
+    assertTrue(superArrayListT.contains(superListT));
+    assertFalse(superListT.contains(superArrayListT));
   }
 
   @Test
@@ -406,6 +539,18 @@ public class WildcardContainmentTest {
   }
 
   @Test
+  public void rawTypeArgumentTest() {
+    // A raw type is not the same type as the generic form of its class.
+    ReferenceArgument genericForm =
+        ReferenceArgument.forType(GenericClassType.forClass(List.class));
+    ReferenceArgument raw = ReferenceArgument.forType(ClassOrInterfaceType.forType(List.class));
+    assertTrue(genericForm.contains(genericForm));
+    assertTrue(raw.contains(raw));
+    assertFalse(genericForm.contains(raw));
+    assertFalse(raw.contains(genericForm));
+  }
+
+  @Test
   public void arrayBoundTest() {
     assertTrue(isSubtype("listStringArray", "listExtendsStringArray"));
     assertTrue(isSubtype("listStringArray", "listExtendsObjectArray"));
@@ -414,5 +559,196 @@ public class WildcardContainmentTest {
     assertTrue(isSubtype("listExtendsStringArray", "listExtendsObjectArray"));
     assertFalse(isSubtype("listObjectArray", "listExtendsStringArray"));
     assertFalse(isSubtype("listExtendsObjectArray", "listExtendsStringArray"));
+  }
+
+  /**
+   * A generic class with two type parameters.
+   *
+   * @param <X> the first type parameter
+   * @param <Y> the second type parameter
+   */
+  @SuppressWarnings("unused")
+  public static class Base<X, Y> {}
+
+  /**
+   * A generic class whose supertype has a nested type argument that mentions a type parameter.
+   *
+   * @param <P> the type parameter that occurs in a nested type argument of the supertype
+   * @param <Q> the type parameter that is a type argument of the supertype
+   */
+  public static class Pair<P, Q> extends Base<List<P>, Q> {}
+
+  /**
+   * A class whose second type parameter is an unknown when only the first is instantiated.
+   *
+   * @param <A> the type parameter that is instantiated
+   * @param <B> the type parameter that is an unknown
+   */
+  @SuppressWarnings("unused")
+  public static class UnknownHolder<A, B> {
+    /** A list whose wildcard has a lower bound that mentions {@code B}. */
+    List<? super Pair<?, B>> superPair;
+  }
+
+  /** A field whose first type argument has a wildcard type argument. */
+  @SuppressWarnings("unused")
+  public static Base<List<?>, String> nestedWildcardBase;
+
+  /** A field whose first type argument is a wildcard. */
+  @SuppressWarnings("unused")
+  public static Base<? extends List<?>, String> wildcardBase;
+
+  /**
+   * Containment with an unknown in a wildcard's lower bound captures the bound type before finding
+   * its supertype. The supertype of {@code Pair<?, B>} is {@code Base<List<CAP>, B>}, which no
+   * choice of {@code B} makes a subtype of {@code Base<List<?>, String>}.
+   */
+  @Test
+  public void unknownInLowerBoundCapturesBeforeSupertypeSearchTest() throws Exception {
+    List<TypeVariable> holderParameters =
+        GenericClassType.forClass(UnknownHolder.class).getTypeParameters();
+    // B is an unknown, because the substitution instantiates its sibling A.
+    Substitution substitution =
+        new Substitution(holderParameters.get(0), JavaTypes.STRING_TYPE)
+            .extendWithIdentity(Collections.singletonList(holderParameters.get(1)));
+    InstantiatedType superPairList =
+        (InstantiatedType)
+            Type.forType(UnknownHolder.class.getDeclaredField("superPair").getGenericType());
+    TypeArgument superPair = superPairList.getTypeArguments().get(0);
+    TypeArgument nestedWildcard =
+        TypeArgument.forType(
+            WildcardContainmentTest.class.getDeclaredField("nestedWildcardBase").getGenericType());
+    TypeArgument wildcard =
+        TypeArgument.forType(
+            WildcardContainmentTest.class.getDeclaredField("wildcardBase").getGenericType());
+    assertFalse(Subtyping.contains(superPair, nestedWildcard, substitution));
+    // With B := String, Pair<?, String> is a subtype of Base<? extends List<?>, String>.
+    assertTrue(Subtyping.contains(superPair, wildcard, substitution));
+  }
+
+  /**
+   * A class whose first type parameter is an unknown when only the second is instantiated.
+   *
+   * @param <X> the type parameter that is an unknown
+   * @param <S> the type parameter that is instantiated
+   */
+  @SuppressWarnings("unused")
+  public static class SiblingHolder<X, S> {
+    /** A list whose wildcard has a lower bound with a wildcard bounded by {@code X}. */
+    List<? super ArrayList<? extends X>> superArrayListOfX;
+
+    /** A list whose wildcard has the lower bound {@code X}. */
+    List<? super X> superX;
+  }
+
+  /** A field whose type is a list with an upper-bounded wildcard. */
+  @SuppressWarnings("unused")
+  public static List<? extends String> extendsStringList;
+
+  /** A field whose type is a list of strings. */
+  @SuppressWarnings("unused")
+  public static List<String> stringList;
+
+  /** A field whose type is a list with a wildcard bounded below by {@code String}. */
+  @SuppressWarnings("unused")
+  public static List<? super String> superStringList;
+
+  /** A field whose type is a list with a wildcard bounded below by {@code Object}. */
+  @SuppressWarnings("unused")
+  public static List<? super Object> superObjectList;
+
+  /**
+   * Returns the substitution that instantiates the second type parameter of {@link SiblingHolder},
+   * so that the first one, {@code X}, is an unknown.
+   *
+   * @return a substitution in which {@code X} is an unknown
+   */
+  private static Substitution unknownXSubstitution() {
+    List<TypeVariable> holderParameters =
+        GenericClassType.forClass(SiblingHolder.class).getTypeParameters();
+    return new Substitution(holderParameters.get(1), JavaTypes.STRING_TYPE)
+        .extendWithIdentity(Collections.singletonList(holderParameters.get(0)));
+  }
+
+  /**
+   * Containment with an unknown in the bound of a wildcard that a supertype forwards unchanged. The
+   * supertype of {@code ArrayList<? extends X>} is {@code List<? extends X>}, which contains {@code
+   * List<? extends String>} by choosing {@code String} for {@code X}; so {@code ? super ArrayList<?
+   * extends X>} contains {@code List<? extends String>}. The capture of {@code ArrayList<? extends
+   * X>}, whose supertype is {@code List<CAP>}, does not show that. No choice of {@code X} makes
+   * {@code ? super ArrayList<? extends X>} contain {@code List<String>}.
+   */
+  @Test
+  public void unknownInForwardedWildcardBoundTest() throws Exception {
+    Substitution substitution = unknownXSubstitution();
+    TypeArgument superArrayListOfX =
+        ((InstantiatedType)
+                Type.forType(
+                    SiblingHolder.class.getDeclaredField("superArrayListOfX").getGenericType()))
+            .getTypeArguments()
+            .get(0);
+    TypeArgument extendsString =
+        TypeArgument.forType(
+            WildcardContainmentTest.class.getDeclaredField("extendsStringList").getGenericType());
+    TypeArgument string =
+        TypeArgument.forType(
+            WildcardContainmentTest.class.getDeclaredField("stringList").getGenericType());
+    assertTrue(Subtyping.contains(superArrayListOfX, extendsString, substitution));
+    assertFalse(Subtyping.contains(superArrayListOfX, extendsString, Substitution.EMPTY));
+    assertFalse(Subtyping.contains(superArrayListOfX, string, substitution));
+  }
+
+  /**
+   * A type variable that occurs only in the bound whose upper bound is checked stands for itself,
+   * even if the substitution makes it an unknown. {@code List<? super String>} is not an upper
+   * bound of {@code List<? super X>}, though choosing {@code String} for {@code X} would make it
+   * one.
+   */
+  @Test
+  public void candidateVariableStandsForItselfTest() throws Exception {
+    Substitution substitution = unknownXSubstitution();
+    ReferenceType superX =
+        (ReferenceType)
+            Type.forType(SiblingHolder.class.getDeclaredField("superX").getGenericType());
+    ReferenceType superString =
+        (ReferenceType)
+            Type.forType(
+                WildcardContainmentTest.class.getDeclaredField("superStringList").getGenericType());
+    ReferenceType superObject =
+        (ReferenceType)
+            Type.forType(
+                WildcardContainmentTest.class.getDeclaredField("superObjectList").getGenericType());
+    ParameterBound upperBound = new EagerReferenceBound(superString);
+    assertFalse(upperBound.isUpperBound(new EagerReferenceBound(superX), substitution));
+    assertTrue(upperBound.isUpperBound(new EagerReferenceBound(superString), substitution));
+    assertTrue(upperBound.isUpperBound(new EagerReferenceBound(superObject), substitution));
+  }
+
+  /**
+   * A comparison that depends on itself terminates. For {@code SuperCycleImpl implements
+   * SuperCycle<SuperCycle<? super SuperCycleImpl>>}, the comparison of {@code SuperCycleImpl} with
+   * {@code SuperCycle<? super SuperCycleImpl>} repeats itself through the wildcard. A repeated
+   * comparison does not hide a type argument that is not contained: for {@code PairSuperCycleImpl},
+   * the second type argument, {@code Integer}, does not match {@code String}.
+   */
+  @Test(timeout = 10000)
+  public void subtypeCheckThatDependsOnItselfTest() throws NoSuchMethodException {
+    ReferenceType superCycleImpl =
+        ClassOrInterfaceType.forClass(ReferenceBoundTest.SuperCycleImpl.class);
+    ReferenceType superCycle =
+        (ReferenceType)
+            Type.forType(ReferenceBoundTest.class.getMethod("superCycle").getGenericReturnType());
+    assertTrue(Subtyping.isSubtypeOrEqual(superCycleImpl, superCycle, Substitution.EMPTY));
+    assertTrue(superCycleImpl.isSubtypeOfOrEqualTo(superCycle));
+
+    ReferenceType pairSuperCycleImpl =
+        ClassOrInterfaceType.forClass(ReferenceBoundTest.PairSuperCycleImpl.class);
+    ReferenceType pairSuperCycle =
+        (ReferenceType)
+            Type.forType(
+                ReferenceBoundTest.class.getMethod("pairSuperCycle").getGenericReturnType());
+    assertFalse(Subtyping.isSubtypeOrEqual(pairSuperCycleImpl, pairSuperCycle, Substitution.EMPTY));
+    // A comparison left in progress by the first call would make this call return true.
+    assertFalse(Subtyping.isSubtypeOrEqual(pairSuperCycleImpl, pairSuperCycle, Substitution.EMPTY));
   }
 }

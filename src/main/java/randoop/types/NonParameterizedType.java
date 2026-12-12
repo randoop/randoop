@@ -122,7 +122,7 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    */
   @Override
   public List<ClassOrInterfaceType> getInterfaces() {
-    if (this.isRawOrMemberOfRaw()) {
+    if (this.isRawtype()) {
       return this.getRawTypeInterfaces();
     }
     return getGenericInterfaces();
@@ -190,7 +190,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
 
   @Override
   public NonParameterizedType getRawtype() {
-    if (this.isMemberClass()) {
+    // A local or anonymous class is not a member of the raw type of its enclosing class, though
+    // isMemberClass() is true for one that is not in a static context.
+    if (this.isMemberClass() && runtimeType.isMemberClass()) {
       // Special case: non-parameterized member classes can still carry type variables from
       // their enclosing type. Rawifying only the member class is not enough.
       ClassOrInterfaceType enclosing = enclosingType;
@@ -205,12 +207,15 @@ public class NonParameterizedType extends ClassOrInterfaceType {
   }
 
   /**
-   * Returns the list of rawtypes for the direct interfaces for this type.
+   * Returns the list of rawtypes for the direct interfaces for this type. These are the erasures of
+   * the direct interfaces (JLS section 4.8): a member interface of a generic class is a member of
+   * the raw type of that class.
    *
    * @return the list of rawtypes for the direct interfaces of this type
    */
   private List<ClassOrInterfaceType> getRawTypeInterfaces() {
-    return CollectionsPlume.mapList(NonParameterizedType::forClass, runtimeType.getInterfaces());
+    return CollectionsPlume.mapList(
+        (Class<?> c) -> NonParameterizedType.forClass(c).getRawtype(), runtimeType.getInterfaces());
   }
 
   @Pure
@@ -229,7 +234,10 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    */
   @Override
   public @Nullable ClassOrInterfaceType getSuperclass() {
-    if (this.isRawOrMemberOfRaw()) {
+    if (this.isRawtype()) {
+      // The superclass of a raw type is the erasure of its declared superclass (JLS section 4.8).
+      // If that is a member class of a generic class, such as Outer<String>.Inner, then the erasure
+      // is a member of the raw type Outer, whose supertypes are erased too.
       Class<?> superclass = this.runtimeType.getSuperclass();
       // forClass gives a member class its generic enclosing type, as in Outer<T>.Parent, so
       // getRawtype() is needed to erase it to raw Outer.Parent.
@@ -309,9 +317,19 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     return runtimeType.isInterface();
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>A class that declares type parameters is raw. So is a member class (not a static nested
+   * class) of a raw type, such as {@code Inner} in raw {@code Outer}, which {@link #getRawtype()}
+   * returns for {@code Outer<T>.Inner} (JLS section 4.8). The supertypes of a raw type are erased.
+   * A local or anonymous class is not a member class, so it is not raw because its enclosing class
+   * is.
+   */
   @Override
   public boolean isRawtype() {
-    return runtimeType.getTypeParameters().length > 0;
+    return runtimeType.getTypeParameters().length > 0
+        || (isMemberClass() && runtimeType.isMemberClass() && enclosingType.isRawtype());
   }
 
   @Override

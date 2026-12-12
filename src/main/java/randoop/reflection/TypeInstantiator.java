@@ -18,6 +18,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -75,6 +76,36 @@ public class TypeInstantiator {
    * variables before it gives up.
    */
   private static final int MAX_CHECKED_SUBSTITUTIONS = 1000;
+
+  /**
+   * The maximum number of rounds in which {@link #addProvisionalBoundWitnesses(Map, Substitution,
+   * Collection)} propagates candidate types along the bounds of type variables. Bounds that form a
+   * cycle, as in {@code <A extends Comparable<B>, B extends Comparable<C>, C extends
+   * Comparable<A>>}, can imply ever larger types, as when {@code Growing<X>} implements {@code
+   * Comparable<Growing<Growing<X>>>}, so propagating until no candidate type is added might not
+   * terminate.
+   */
+  private static final int MAX_PROVISIONAL_WITNESS_ROUNDS = 10;
+
+  /**
+   * The maximum number of candidate types that {@link #addProvisionalBoundWitnesses(Map,
+   * Substitution, Collection)} adds. Limiting the rounds does not suffice: if a candidate type can
+   * imply two or more new candidate types, as when {@code Grow<X>} implements both {@code
+   * Left<Grow<List<X>>>} and {@code Right<Grow<Set<X>>>}, then the number of candidate types grows
+   * exponentially in the number of rounds.
+   */
+  private static final int MAX_PROVISIONAL_WITNESSES = 200;
+
+  /**
+   * The maximum nesting depth of a candidate type that {@link #addProvisionalBoundWitnesses(Map,
+   * Substitution, Collection)} adds or propagates from; see {@link #nestingDepthExceeds}. Each
+   * round can add a layer to a candidate type, as when {@code Growing<X>} implements {@code
+   * Comparable<Growing<Fan<X, X, X, X>>>}, and operations such as {@link ReferenceType#isGeneric()}
+   * and {@code equals} visit every argument position of each layer, even if the type arguments are
+   * the same object. So the cost of examining a deeply nested candidate type can be exponential in
+   * its depth.
+   */
+  private static final int MAX_PROVISIONAL_WITNESS_DEPTH = 5;
 
   /**
    * The maximum number of candidate types for an ordered type parameter that {@link
@@ -2168,7 +2199,7 @@ public class TypeInstantiator {
    * @return a substitution that extends {@code fixed}, instantiates the generic types of {@code
    *     operation}, and satisfies the bounds of its type variables, or null if none was found
    */
-  private @Nullable Substitution selectOperationSubstitution(
+  /*package-private for testing*/ @Nullable Substitution selectOperationSubstitution(
       TypedClassOperation operation, TypedClassOperation uncaptured, Substitution fixed) {
     // Why the most recent attempt failed; used for diagnostics.  It is computed only if logging is
     // on, because failure is common and computing it calls toString() on types and substitutions.
@@ -2395,10 +2426,12 @@ public class TypeInstantiator {
    *       that type variable, a non-generic supertype of that type, such as {@code Object[]} for
    *       {@code String[]}; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for
    *       {@code X} that the type of that type variable implies through its bounds; see {@link
-   *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. If {@code X} is in {@code
-   *       namedVariables}, such a type must be an input type or a public type. A supertype or type
-   *       argument through which it is reached need not be, because a generated test names only the
-   *       type itself.
+   *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}; or it is a type for {@code X}
+   *       that a candidate type of another of {@code parameters}, whose bounds mention {@code X},
+   *       implies; see {@link #addProvisionalBoundWitnesses(Map, Substitution, Collection)}. If
+   *       {@code X} is in {@code namedVariables}, such a type must be an input type or a public
+   *       type. A supertype or type argument through which it is reached need not be, because a
+   *       generated test names only the type itself.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -2426,8 +2459,6 @@ public class TypeInstantiator {
     List<ReferenceType> inferredTypes = inferredTypes(substitution);
     Map<TypeVariable, List<ReferenceType>> result = new LinkedHashMap<>();
     for (TypeVariable parameter : parameters) {
-      List<TypeVariable> constrained =
-          constrainedVariables.getOrDefault(parameter, Collections.emptyList());
       List<ReferenceType> candidates = candidateTypes(parameter);
       // True if the generated test names the type of `parameter`.
       boolean named = namedVariables.contains(parameter);
@@ -2490,6 +2521,14 @@ public class TypeInstantiator {
           }
         }
       }
+      result.put(parameter, candidates);
+    }
+    addProvisionalBoundWitnesses(result, substitution, namedVariables);
+    for (TypeVariable parameter : parameters) {
+      List<TypeVariable> constrained =
+          constrainedVariables.getOrDefault(parameter, Collections.emptyList());
+      List<ReferenceType> candidates = result.get(parameter);
+      assert candidates != null : "@AssumeAssertion(nullness): every parameter is a key";
       if (!constrained.isEmpty()) {
         // The bounds of each type variable in `constrained` mention no uninstantiated type variable
         // other than `parameter`, so this method checks them now, for each candidate for
@@ -2504,9 +2543,111 @@ public class TypeInstantiator {
         Log.logPrintf("No candidate types for %s consistent with %s%n", parameter, substitution);
         return null;
       }
-      result.put(parameter, candidates);
     }
     return result;
+  }
+
+  /**
+   * Adds to the candidate types of each type variable the types that a candidate type of another of
+   * the type variables implies, through the bounds of that other type variable; see {@link
+   * #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. As in {@link
+   * #consistentCandidatesByVariable}, if a generated test names the type of the type variable, then
+   * such a type must be an input type or a public type, so that the test can name it; otherwise, as
+   * when the type variable occurs only in bounds, such a type need not be one. For example, in the
+   * chain below, if {@code Middle} implements {@code Comparable<Hidden>} for a private class {@code
+   * Hidden}, then {@code Hidden} is a candidate for {@code V}, if the test does not name the type
+   * of {@code V}. If the type variable is the upper bound of the other type variable, as {@code V}
+   * is for {@code A extends V}, the implied types are the candidate type and its non-generic
+   * supertypes; see {@link #nonGenericSupertypes(ReferenceType)}. Repeats until no candidate type
+   * is added, or for at most {@link #MAX_PROVISIONAL_WITNESS_ROUNDS} rounds, so that a chain of
+   * bounds propagates the types. Adds at most {@link #MAX_PROVISIONAL_WITNESSES} candidate types,
+   * and neither adds nor propagates from a candidate type that is nested more deeply than {@link
+   * #MAX_PROVISIONAL_WITNESS_DEPTH}. For example, for {@code <V, U extends Comparable<V>, T extends
+   * Comparable<U>>}, if {@code substitution} maps {@code T} to {@code Top}, which implements {@code
+   * Comparable<Middle>}, then {@code Middle} is a candidate for {@code U}; and if {@code Middle}
+   * implements {@code Comparable<String>}, then this adds {@code String} to the candidates for
+   * {@code V}. A chain can visit a type variable more than once, as for {@code <A extends
+   * Comparable<B>, B extends Comparable<C>, C extends Comparable<A>>}, so more rounds than there
+   * are type variables can add candidate types.
+   *
+   * <p>A candidate type is only provisional: the bounds are checked when the substitution is
+   * completed, so that conflicting candidate types are rejected.
+   *
+   * @param candidatesByVariable a map from each type variable that {@code substitution} does not
+   *     instantiate to its candidate types; this method adds to the values
+   * @param substitution a substitution
+   * @param namedVariables type variables whose types a generated test names; see {@link
+   *     #consistentCandidatesByVariable}
+   */
+  private void addProvisionalBoundWitnesses(
+      Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
+      Substitution substitution,
+      Collection<TypeVariable> namedVariables) {
+    Set<TypeVariable> parameters = candidatesByVariable.keySet();
+    // The number of candidate types that this method has added; see MAX_PROVISIONAL_WITNESSES.
+    int added = 0;
+    boolean changed = true;
+    for (int round = 0; changed && round < MAX_PROVISIONAL_WITNESS_ROUNDS; round++) {
+      changed = false;
+      for (TypeVariable variable : parameters) {
+        Set<TypeVariable> boundVariables =
+            new LinkedHashSet<>(variable.getLowerTypeBound().getTypeParameters());
+        boundVariables.addAll(variable.getUpperTypeBound().getTypeParameters());
+        boundVariables.remove(variable);
+        boundVariables.retainAll(parameters);
+        if (boundVariables.isEmpty()) {
+          continue;
+        }
+        List<ReferenceType> variableCandidates = candidatesByVariable.get(variable);
+        assert variableCandidates != null : "@AssumeAssertion(nullness): variable is a key";
+        for (ReferenceType candidate : new ArrayList<>(variableCandidates)) {
+          // A deeply nested candidate type, which earlier rounds can create, implies still more
+          // deeply nested witnesses, which are costly to compute and to compare.  The depth test
+          // comes first, because isGeneric can take time exponential in the depth.
+          if (nestingDepthExceeds(candidate, MAX_PROVISIONAL_WITNESS_DEPTH)
+              || candidate.isGeneric()) {
+            continue;
+          }
+          Substitution provisional = substitution.extend(new Substitution(variable, candidate));
+          for (TypeVariable boundVariable : boundVariables) {
+            List<ReferenceType> boundCandidates = candidatesByVariable.get(boundVariable);
+            assert boundCandidates != null : "@AssumeAssertion(nullness): retained in the keys";
+            List<ReferenceType> witnesses = boundWitnesses(boundVariable, variable, provisional);
+            // As in consistentCandidatesByVariable, a type variable that is the upper bound of
+            // `variable`, as V is for `A extends V`, can be the candidate or a supertype of it.
+            // For `<V, A extends V, B extends V>`, if A is Integer and B is Double, then Number
+            // satisfies both bounds.
+            if (isUpperBoundVariable(boundVariable, variable)) {
+              witnesses.add(candidate);
+              witnesses.addAll(nonGenericSupertypes(candidate));
+            }
+            // If a generated test names the type of `boundVariable`, then a witness that the test
+            // might not be able to name is not a candidate.  Such a witness can be a supertype,
+            // such as a private superclass of a public candidate, which need not be nameable
+            // either.
+            if (namedVariables.contains(boundVariable)) {
+              witnesses.removeIf(
+                  witness -> !inputTypes.contains(witness) && !isPublicType(witness));
+            }
+            for (ReferenceType witness : witnesses) {
+              if (nestingDepthExceeds(witness, MAX_PROVISIONAL_WITNESS_DEPTH)) {
+                continue;
+              }
+              if (!boundCandidates.contains(witness)) {
+                boundCandidates.add(witness);
+                changed = true;
+                added++;
+                if (added >= MAX_PROVISIONAL_WITNESSES) {
+                  // The candidate types are only provisional, so stopping early loses candidates
+                  // but adds no incorrect ones.
+                  return;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   /**
@@ -2589,7 +2730,8 @@ public class TypeInstantiator {
    * parameterized type that mentions {@code parameter}. For example, if {@code constrained} is
    * {@code T extends Comparable<U>}, {@code parameter} is {@code U}, and {@code substitution} maps
    * {@code T} to {@code Ranked}, which implements {@code Comparable<String>}, then this returns
-   * {@code [String]}.
+   * {@code [String]}. A member can also be a member class that mentions {@code parameter} only in
+   * its enclosing type, as in {@code T extends Outer<U>.Inner}.
    *
    * <p>If the upper bound is an intersection, as in {@code T extends Comparable<U> & Serializable},
    * then each member is considered separately, and the result contains the type that each member
@@ -2628,7 +2770,8 @@ public class TypeInstantiator {
 
   /**
    * Returns the type for the given type variable that makes the given type a subtype of the given
-   * bound, if the bound is a parameterized type that mentions {@code parameter}; see {@link
+   * bound, if the bound is a parameterized type that mentions {@code parameter}, or a member class
+   * that mentions {@code parameter} only in its enclosing type; see {@link
    * #boundWitnesses(TypeVariable, TypeVariable, Substitution)}.
    *
    * @param parameter a type variable
@@ -2644,22 +2787,30 @@ public class TypeInstantiator {
       return null;
     }
     ReferenceType boundType = ((ReferenceBound) bound).getBoundType();
-    if (!(boundType instanceof InstantiatedType) || !boundType.isGeneric()) {
+    if (!(boundType instanceof ClassOrInterfaceType)
+        || boundType instanceof GenericClassType
+        || !boundType.isGeneric()) {
       return null;
     }
-    InstantiatedType pattern = (InstantiatedType) boundType;
-    InstantiatedType supertype = type.getMatchingSupertype(pattern.getGenericClassType());
+    ClassOrInterfaceType supertype;
+    if (boundType instanceof InstantiatedType) {
+      supertype = type.getMatchingSupertype(((InstantiatedType) boundType).getGenericClassType());
+    } else {
+      // A member class that declares no type parameters, as in `Outer<U>.Inner`, is generic only
+      // through its enclosing type.  The supertype of `type` of the same class determines `U`.
+      supertype = supertypeOfClass(type, boundType.getRuntimeClass());
+    }
     if (supertype == null) {
       return null;
     }
-    Substitution matching = supertype.getInstantiatingSubstitution(pattern);
+    Substitution matching = supertype.getInstantiatingSubstitution(boundType);
     ReferenceType witness = matching == null ? null : matching.get(parameter);
     if (witness == null) {
       // getInstantiatingSubstitution checks the bounds of each type variable that it maps with only
       // its own mappings, so it can reject a witness whose bounds mention other type variables.
       // The caller checks the bounds of the type variables with the whole substitution, so a
       // witness that does not satisfy them is rejected there.
-      witness = structuralWitness(parameter, supertype, pattern);
+      witness = structuralWitness(parameter, supertype, boundType);
     }
     return witness == null || witness.isGeneric() ? null : witness;
   }
@@ -2726,6 +2877,24 @@ public class TypeInstantiator {
   }
 
   /**
+   * Returns the given type, or its strict supertype, whose runtime class is the given class.
+   *
+   * @param type a class or interface type
+   * @param c a class
+   * @return {@code type} or a supertype of it whose runtime class is {@code c}, or null if there is
+   *     none
+   */
+  private static @Nullable ClassOrInterfaceType supertypeOfClass(
+      ClassOrInterfaceType type, Class<?> c) {
+    for (ClassOrInterfaceType supertype : type.getSupertypesInclusive()) {
+      if (supertype.runtimeClassIs(c)) {
+        return supertype;
+      }
+    }
+    return null;
+  }
+
+  /**
    * Returns true if the upper bound of {@code variable}, or a member of it if it is an
    * intersection, is the type variable {@code parameter}, as in {@code T extends U}.
    *
@@ -2748,9 +2917,10 @@ public class TypeInstantiator {
 
   /**
    * Returns the non-generic strict supertypes of the given type. The result includes {@code Object}
-   * for every type other than {@code Object}. For an array type whose component type is a reference
-   * type, the result also includes the arrays of the component type's non-generic strict
-   * supertypes, as in {@code CharSequence[]} and {@code Object[]} for {@code String[]}.
+   * for every type other than {@code Object}. For an array type, the result also includes {@code
+   * Cloneable}, {@code Serializable}, and, if the component type is a reference type other than
+   * {@code Object}, the arrays whose component types are the non-generic strict supertypes of the
+   * component type, such as {@code Object[]} and {@code CharSequence[]} for {@code String[]}.
    *
    * @param type a non-generic reference type
    * @return the non-generic strict supertypes of {@code type}
@@ -2771,15 +2941,19 @@ public class TypeInstantiator {
           result.add(supertype);
         }
       }
-    } else if (type.isArray()) {
+    } else if (type instanceof ArrayType) {
       result.add(JavaTypes.CLONEABLE_TYPE);
       result.add(JavaTypes.SERIALIZABLE_TYPE);
+      // Arrays are covariant in a reference component type:  the supertypes of String[] include
+      // Object[] and CharSequence[].  An array of a primitive type has no such supertypes.
       Type componentType = ((ArrayType) type).getComponentType();
-      if (componentType.isReferenceType()) {
-        // Arrays are covariant:  if A is a subtype of B, then A[] is a subtype of B[].
+      if (componentType.isReferenceType() && !componentType.isObject()) {
         for (ReferenceType componentSupertype :
             nonGenericSupertypes((ReferenceType) componentType)) {
-          result.add(ArrayType.ofComponentType(componentSupertype));
+          ArrayType arraySupertype = ArrayType.ofComponentType(componentSupertype);
+          if (!result.contains(arraySupertype)) {
+            result.add(arraySupertype);
+          }
         }
       }
     }
@@ -2901,6 +3075,63 @@ public class TypeInstantiator {
       }
     }
     return true;
+  }
+
+  /**
+   * Returns true if the nesting depth of the given type exceeds the given limit. The nesting depth
+   * of a type is 0 if it has no component type, type argument, wildcard bound, or enclosing type;
+   * otherwise it is one more than the greatest nesting depth of those. The bounds of a type
+   * variable are not examined. Each type object is examined once, so a type whose parts are shared,
+   * as in {@code Pair<P, P>}, is examined in time linear in the number of distinct objects in it.
+   *
+   * @param type a reference type
+   * @param limit the maximum nesting depth
+   * @return true if the nesting depth of {@code type} exceeds {@code limit}
+   */
+  private static boolean nestingDepthExceeds(ReferenceType type, int limit) {
+    return nestingDepth(type, new IdentityHashMap<>()) > limit;
+  }
+
+  /**
+   * Returns the nesting depth of the given type; see {@link #nestingDepthExceeds}.
+   *
+   * @param type a reference type
+   * @param depths the nesting depths of the types already examined, compared by identity; modified
+   *     by this method
+   * @return the nesting depth of {@code type}
+   */
+  private static int nestingDepth(ReferenceType type, Map<ReferenceType, Integer> depths) {
+    Integer known = depths.get(type);
+    if (known != null) {
+      return known;
+    }
+    List<ReferenceType> parts = new ArrayList<>();
+    if (type instanceof ArrayType) {
+      Type componentType = ((ArrayType) type).getComponentType();
+      if (componentType.isReferenceType()) {
+        parts.add((ReferenceType) componentType);
+      }
+    } else if (type instanceof ClassOrInterfaceType) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      ClassOrInterfaceType enclosingType = classType.getEnclosingType();
+      if (enclosingType != null) {
+        parts.add(enclosingType);
+      }
+      for (TypeArgument argument : classType.getTypeArguments()) {
+        if (argument instanceof ReferenceArgument) {
+          parts.add(((ReferenceArgument) argument).getReferenceType());
+        } else if (argument instanceof WildcardArgument
+            && ((WildcardArgument) argument).getTypeBound() instanceof ReferenceBound) {
+          parts.add(((ReferenceBound) ((WildcardArgument) argument).getTypeBound()).getBoundType());
+        }
+      }
+    }
+    int result = 0;
+    for (ReferenceType part : parts) {
+      result = Math.max(result, 1 + nestingDepth(part, depths));
+    }
+    depths.put(type, result);
+    return result;
   }
 
   /**
