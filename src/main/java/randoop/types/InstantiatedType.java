@@ -482,8 +482,12 @@ public class InstantiatedType extends ParameterizedType {
       // a GenericClassType in one type and an InstantiatedType in the other.  Comparing both as
       // InstantiatedTypes binds A even if the other enclosing type has a wildcard argument, as
       // Outer<String, ?> does.
-      ClassOrInterfaceType thisEnclosing = asInstantiatedType(this.enclosingType);
-      ClassOrInterfaceType otherEnclosing = asInstantiatedType(otherInstType.enclosingType);
+      // Read both enclosing types before calling asInstantiatedType, which can invalidate the
+      // Nullness Checker's knowledge that otherInstType.enclosingType is non-null.
+      ClassOrInterfaceType thisEnclosingType = this.enclosingType;
+      ClassOrInterfaceType otherEnclosingType = otherInstType.enclosingType;
+      ClassOrInterfaceType thisEnclosing = asInstantiatedType(thisEnclosingType);
+      ClassOrInterfaceType otherEnclosing = asInstantiatedType(otherEnclosingType);
       if (thisEnclosing instanceof InstantiatedType && otherEnclosing instanceof InstantiatedType) {
         // Unlike getInstantiatingSubstitution, this keeps the bindings of the other type arguments
         // of an enclosing type that has a wildcard argument, as Outer<X, ?> does.
