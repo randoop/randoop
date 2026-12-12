@@ -798,8 +798,11 @@ public class ClassOrInterfaceTypeTest {
     Substitution substitution = declarationForm.getInstantiatingSubstitution(goal);
     assertNotNull(substitution);
     List<TypeVariable> goalParameters = goal.getTypeParameters();
-    // The type parameter of Outer stands for itself, and that of GenericInner is String.
-    assertNull(substitution.get(goalParameters.get(0)));
+    // The type parameter of Outer stands for itself, and that of GenericInner is String.  The
+    // substitution maps the type parameter of Outer to itself, because the enclosing type of
+    // declarationForm is the generic class Outer (see InstantiatedType.getTypeSubstitution).
+    assertEquals(goalParameters.get(0), substitution.get(goalParameters.get(0)));
+    assertTrue(substitution.mapsToItself(goalParameters.get(0)));
     assertEquals(
         JavaTypes.STRING_TYPE, substitution.get(goalParameters.get(goalParameters.size() - 1)));
   }
@@ -3453,6 +3456,39 @@ public class ClassOrInterfaceTypeTest {
     ReferenceType listArgument =
         ((ReferenceArgument) superclass.getTypeArguments().get(0)).getReferenceType();
     assertTrue(TypeVariable.areIdentical(tCopy, listArgument));
+  }
+
+  /**
+   * Matching {@code Outer<Tcopy>.ListOfT}, where {@code Tcopy} is a copy of {@code T} with a
+   * narrower bound, with {@code Outer<T>.ListOfT} binds {@code T} to {@code Tcopy}, though the two
+   * types are equal. So does matching a type that contains it, such as {@code
+   * List<Outer<Tcopy>.ListOfT>}, with the corresponding type that contains {@code Outer<T>.ListOfT}.
+   */
+  @Test
+  public void refinedOwnerInstantiatingSubstitutionTest() {
+    ClassOrInterfaceType genericForm = ClassOrInterfaceType.forClass(Outer.ListOfT.class);
+    TypeVariable t = genericForm.getTypeParameters().get(0);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    TypeVariable tCopy =
+        t.createCopyWithBounds(t.getLowerTypeBound(), new EagerReferenceBound(integerType));
+    ClassOrInterfaceType refined = genericForm.substitute(new Substitution(t, tCopy));
+    assertEquals(genericForm, refined);
+
+    Substitution substitution = refined.getInstantiatingSubstitution(genericForm);
+    assertNotNull(substitution);
+    ReferenceType binding = substitution.get(t);
+    assertNotNull(binding);
+    assertTrue(TypeVariable.areIdentical(tCopy, binding));
+
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    InstantiatedType listOfRefined = listType.instantiate(refined);
+    InstantiatedType listOfGenericForm = listType.instantiate(genericForm);
+    assertEquals(listOfGenericForm, listOfRefined);
+    Substitution nestedSubstitution = listOfRefined.getInstantiatingSubstitution(listOfGenericForm);
+    assertNotNull(nestedSubstitution);
+    ReferenceType nestedBinding = nestedSubstitution.get(t);
+    assertNotNull(nestedBinding);
+    assertTrue(TypeVariable.areIdentical(tCopy, nestedBinding));
   }
 
   /**

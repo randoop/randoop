@@ -2315,6 +2315,38 @@ public class TypeVariableTest {
     assertFalse(JavaTypes.STRING_TYPE.isInstantiationOf(capture));
   }
 
+  /**
+   * A generic method whose parameter type has a wildcard whose lower bound is a type parameter.
+   *
+   * @param <X> the lower bound of the wildcard
+   * @param <T> the upper bound of {@code V}
+   * @param <V> a type parameter bounded by {@code T}
+   * @param list a list
+   */
+  @SuppressWarnings("PMD.UnusedFormalParameter") // used via reflection
+  public static <X, T, V extends T> void superOfX(List<? super X> list) {}
+
+  /**
+   * For {@code <X, T, V extends T>} and the substitution {@code [X := Integer, T := CAP]}, where
+   * {@code CAP} is the capture of {@code ? super X}, {@code Integer} can instantiate {@code V}: the
+   * substitution maps the lower bound {@code X} of {@code CAP} to {@code Integer}. {@code String}
+   * cannot.
+   */
+  @Test
+  public void testFixedCaptureLowerBoundUsesMapping() throws NoSuchMethodException {
+    Method m = TypeVariableTest.class.getMethod("superOfX", List.class);
+    java.lang.reflect.TypeVariable<Method>[] parameters = m.getTypeParameters();
+    TypeVariable x = TypeVariable.forType(parameters[0]);
+    TypeVariable t = TypeVariable.forType(parameters[1]);
+    TypeVariable v = TypeVariable.forType(parameters[2]);
+    InstantiatedType listType = (InstantiatedType) Type.forType(m.getGenericParameterTypes()[0]);
+    TypeVariable capture = typeArgument(listType.applyCaptureConversion(), 0);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    Substitution substitution = new Substitution(Arrays.asList(x, t), integerType, capture);
+    assertTrue(v.canBeInstantiatedBy(integerType, substitution));
+    assertFalse(v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, substitution));
+  }
+
   @Test
   public void testCaptureConversionOfSelfBoundInsideTypeArgument() throws NoSuchFieldException {
     TypeVariable v = typeParameter(Unbounded.class, 0);

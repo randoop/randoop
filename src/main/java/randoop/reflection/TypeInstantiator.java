@@ -2612,14 +2612,22 @@ public class TypeInstantiator {
           for (TypeVariable boundVariable : boundVariables) {
             List<ReferenceType> boundCandidates = candidatesByVariable.get(boundVariable);
             assert boundCandidates != null : "@AssumeAssertion(nullness): retained in the keys";
-            List<ReferenceType> witnesses = boundWitnesses(boundVariable, variable, provisional);
-            // As in consistentCandidatesByVariable, a type variable that is the upper bound of
-            // `variable`, as V is for `A extends V`, can be the candidate or a supertype of it.
-            // For `<V, A extends V, B extends V>`, if A is Integer and B is Double, then Number
-            // satisfies both bounds.
-            if (isUpperBoundVariable(boundVariable, variable)) {
-              witnesses.add(candidate);
-              witnesses.addAll(nonGenericSupertypes(candidate));
+            List<ReferenceType> witnesses;
+            try {
+              witnesses = boundWitnesses(boundVariable, variable, provisional);
+              // As in consistentCandidatesByVariable, a type variable that is the upper bound of
+              // `variable`, as V is for `A extends V`, can be the candidate or a supertype of it.
+              // For `<V, A extends V, B extends V>`, if A is Integer and B is Double, then Number
+              // satisfies both bounds.
+              if (isUpperBoundVariable(boundVariable, variable)) {
+                witnesses.add(candidate);
+                witnesses.addAll(nonGenericSupertypes(candidate));
+              }
+            } catch (TypeNotPresentException e) {
+              // A supertype of the candidate, which no bound check has accepted yet, names a class
+              // that is absent at run time.  Omit the witnesses that the candidate implies; as
+              // below, omitting provisional candidate types adds no incorrect ones.
+              continue;
             }
             // If a generated test names the type of `boundVariable`, then a witness that the test
             // might not be able to name is not a candidate.  Such a witness can be a supertype,
