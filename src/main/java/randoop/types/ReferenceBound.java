@@ -111,6 +111,16 @@ public abstract class ReferenceBound extends ParameterBound {
   /*package*/
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
+    if (bound instanceof ReferenceBound && !((ReferenceBound) bound).getBoundType().isVariable()) {
+      // Compare the type of the bound as isUpperBound(Type, Substitution) does.  It chooses one
+      // type for each unknown, so Map<String, Integer> is not within Map<K, K>, and it finds a
+      // supertype of the type that the unknown can be, as Carrier<? extends CharSequence> for
+      // `<K extends Comparable<K>, V extends K>` and a subtype StringCarrier of it.  The
+      // comparison below would compare each occurrence of an unknown separately and would consider
+      // only the declared supertypes.  A type variable is compared as itself, below, so that an
+      // unknown can be that type variable.
+      return isUpperBound(((ReferenceBound) bound).getBoundType(), substitution);
+    }
     // Mapping each type variable that the substitution does not replace to itself makes it an
     // unknown.
     Substitution completeSubstitution = substitution.extendWithIdentity(getTypeParameters());
