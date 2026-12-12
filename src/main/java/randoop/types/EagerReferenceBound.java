@@ -412,13 +412,13 @@ class EagerReferenceBound extends ReferenceBound {
    * {@code L}, so {@code Integer} cannot instantiate {@code K}. The result is false if {@code type}
    * gives a type variable a type other than the one that the substitution maps it to otherwise.
    *
-   * <p>A type variable that the substitution puts in place of a different type variable (see
-   * {@link Substitution#isReplacementVariable}) is fixed: no type is chosen for it, so the result
-   * is false if {@code type} gives it any type other than itself. The other type variables are
-   * still chosen and checked jointly: for {@code <A, L, K extends L, V extends Outer<A, L,
-   * K>.Inner>} and a substitution that maps {@code A} to a type variable {@code T}, {@code
-   * Outer<T, String, Integer>.Inner} chooses {@code String} for {@code L}, so {@code Integer}
-   * cannot instantiate {@code K}.
+   * <p>A type variable that the substitution puts in place of a different type variable (see {@link
+   * Substitution#isReplacementVariable}) is fixed: no type is chosen for it, so the result is false
+   * if {@code type} gives it any type other than itself. The other type variables are still chosen
+   * and checked jointly: for {@code <A, L, K extends L, V extends Outer<A, L, K>.Inner>} and a
+   * substitution that maps {@code A} to a type variable {@code T}, {@code Outer<T, String,
+   * Integer>.Inner} chooses {@code String} for {@code L}, so {@code Integer} cannot instantiate
+   * {@code K}.
    *
    * @param type a type that instantiates {@code boundType}
    * @param boundType a bound type, after substitution, that mentions type variables in its owner
