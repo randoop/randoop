@@ -536,6 +536,24 @@ public class Substitution {
   }
 
   /**
+   * Returns true if the given type variable is not a type parameter of an enclosing declaration of
+   * the declarations whose type parameters this substitution instantiates. That is the case if this
+   * substitution instantiates no type parameter, or if it instantiates a type parameter of the
+   * declaration of the given type variable. For example, for {@code class Outer<E>} with a method
+   * {@code <T extends List<E>> void m()}, the result for {@code E} is false for {@code [T :=
+   * String]}, because {@code E} stands for itself in the bound of {@code T}, and true for the empty
+   * substitution.
+   *
+   * @param variable a type variable
+   * @return true if {@code variable} is not a type parameter of an enclosing declaration of the
+   *     declarations whose type parameters this substitution instantiates
+   */
+  boolean canBeUnknown(TypeVariable variable) {
+    Set<GenericDeclaration> declarations = getInstantiatedDeclarations();
+    return declarations.isEmpty() || declarations.contains(getDeclaration(variable));
+  }
+
+  /**
    * Returns the declaration of the given type variable, if it is a type parameter.
    *
    * @param variable a type variable

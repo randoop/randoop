@@ -385,7 +385,10 @@ class EagerReferenceBound extends ReferenceBound {
         // maps nor fixes can be bound by the comparison of each type in the upper bound below, as
         // for a type that is not a type variable:  with no substitution, U extends List<String> is
         // within the bound List<E>, as List<String> is.  Subtyping.isSubtypeOrEqual would treat E
-        // as standing for itself.
+        // as standing for itself.  That is correct if E is a type parameter of a class that
+        // encloses the declaration whose type parameters the substitution instantiates, as for
+        // `class Outer<E>` and its method `<T extends List<E>> void m()` with the substitution
+        // [T := U]; see Substitution#canBeUnknown.
         if (!hasUnmappedVariable(thisBoundType, subst)
             && !Subtyping.isSubtypeOrEqual((ReferenceType) argType, thisBoundType, subst)) {
           return false;
@@ -1030,19 +1033,21 @@ class EagerReferenceBound extends ReferenceBound {
 
   /**
    * Returns true if the given type mentions a type parameter (not a capture variable) that the
-   * given substitution neither maps nor fixes (see {@link Substitution#isFixed(TypeVariable)}).
+   * given substitution neither maps nor fixes (see {@link Substitution#isFixed(TypeVariable)}), and
+   * that can stand for an unknown type (see {@link Substitution#canBeUnknown(TypeVariable)}).
    * Matching the type with another can bind such a type parameter.
    *
    * @param type a type
    * @param subst a substitution
    * @return true if {@code type} mentions a type parameter that {@code subst} neither maps nor
-   *     fixes
+   *     fixes, and that can stand for an unknown type
    */
   private static boolean hasUnmappedVariable(ReferenceType type, Substitution subst) {
     for (TypeVariable variable : type.getTypeParameters()) {
       if (variable instanceof ExplicitTypeVariable
           && subst.get(variable) == null
-          && !subst.isFixed(variable)) {
+          && !subst.isFixed(variable)
+          && subst.canBeUnknown(variable)) {
         return true;
       }
     }
