@@ -511,7 +511,8 @@ class EagerReferenceBound extends ReferenceBound {
         // matched with this bound, and the match must map each fixed type variable to itself.  A
         // type variable in the owner type of this bound that the substitution does not map can be
         // an unknown, such as a sibling of the type parameter whose bound this is, so containment
-        // below compares with the substitution extended to map each type variable of this bound.  Matching binds each unknown once, so for the bound
+        // below compares with the substitution extended to map each type variable of this bound.
+        // Matching binds each unknown once, so for the bound
         // Outer<X, X>.Inner, Outer<String, Integer>.Inner is not within the bound.
         // If matching fails, compare by containment, with each type variable that is not an
         // unknown standing for itself, because matching requires a wildcard in the owner type of

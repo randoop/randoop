@@ -627,9 +627,10 @@ final class Subtyping {
    * since every choice for the unknown is. If the unknown's upper bound is an intersection, returns
    * true if some member of it is a subtype of {@code type}, since every type within the
    * intersection is. If {@code lowerType} contains unknowns, as {@code List<B>} does, compares its
-   * components with those of {@code type}, or, if {@code type} is a type variable, with those of the
-   * lower bound of {@code type}. If {@code lowerType} is a type variable that stands for itself, but
-   * whose upper bound contains unknowns, also compares its upper bound with {@code type}.
+   * components with those of {@code type}, or, if {@code type} is a type variable, with those of
+   * the lower bound of {@code type}. If {@code lowerType} is a type variable that stands for
+   * itself, but whose upper bound contains unknowns, also compares its upper bound with {@code
+   * type}.
    *
    * @param lowerType the possible subtype, which can be or contain unknowns
    * @param type the possible supertype
