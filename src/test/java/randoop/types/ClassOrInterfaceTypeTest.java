@@ -2892,7 +2892,8 @@ public class ClassOrInterfaceTypeTest {
     type.setEnclosingType(wildcardOuter);
     InstantiatedType converted = type.applyCaptureConversion();
     assertTrue(converted.enclosingType.hasCaptureVariable());
-    assertEquals(
+    // assertSame, not assertEquals, which accepts a copy of the capture variable with other bounds.
+    assertSame(
         existingCapture,
         ((ReferenceArgument) converted.getTypeArguments().get(0)).getReferenceType());
     assertSame(existingBound, existingCapture.getUpperTypeBound());
@@ -3743,8 +3744,9 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * A subclass check does not read the superclass signature of a class that is not a subclass of
-   * the goal, nor of a class that is a subclass of a goal class that has only one type. Reading the
-   * superclass signature of {@link MissingArgChild} throws {@link TypeNotPresentException}.
+   * the goal, nor of a class that is a subclass of a goal class that has only one type or of the
+   * generic declaration of a goal class. Reading the superclass signature of {@link
+   * MissingArgChild} throws {@link TypeNotPresentException}.
    */
   @Test
   public void subclassOfWithMissingSuperclassArgumentTest() throws ClassNotFoundException {
@@ -3754,6 +3756,8 @@ public class ClassOrInterfaceTypeTest {
         TypeNotPresentException.class, () -> child.getRuntimeClass().getGenericSuperclass());
     assertFalse(child.isSubtypeOfOrEqualTo(ClassOrInterfaceType.forClass(Number.class)));
     assertTrue(child.isSubtypeOfOrEqualTo(missingArgLoaderType(loader, "Plain")));
+    // The generic declaration of PlainParent matches the erased superclass of MissingArgChild.
+    assertTrue(child.isSubtypeOfOrEqualTo(missingArgLoaderType(loader, "PlainParent")));
   }
 
   /**

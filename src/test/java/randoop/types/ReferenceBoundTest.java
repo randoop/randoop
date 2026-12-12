@@ -525,6 +525,9 @@ public class ReferenceBoundTest {
 
     /** A map from {@code X} to {@code X}. */
     java.util.Map<X, X> mapXToX;
+
+    /** A list of maps from {@code X} to {@code X}. */
+    List<java.util.Map<X, X>> listOfMapXToX;
   }
 
   /**
@@ -677,6 +680,114 @@ public class ReferenceBoundTest {
     EagerReferenceBound bound = new EagerReferenceBound(fieldType(UnknownHolder.class, "mapXToX"));
     assertFalse(bound.isUpperBound(fieldType(RigidHolder.class, "stringToInteger"), subst));
     assertTrue(bound.isUpperBound(fieldType(RigidHolder.class, "stringToString"), subst));
+  }
+
+  /**
+   * A class with fields whose types are type variables whose upper bounds are maps, either through
+   * another type variable or through a bound that mentions the type variable itself.
+   *
+   * @param <M> a type parameter whose bound is a map from {@code String} to {@code Integer}
+   * @param <I> a type parameter whose bound is {@code M}
+   * @param <N> a type parameter whose bound is a map from {@code String} to {@code String}
+   * @param <J> a type parameter whose bound is {@code N}
+   * @param <L> a type parameter whose bound is a map from {@code String} to a list of {@code L}
+   */
+  private static class IndirectHolder<
+      M extends java.util.Map<String, Integer>,
+      I extends M,
+      N extends java.util.Map<String, String>,
+      J extends N,
+      L extends java.util.Map<String, List<L>>> {
+    /** A value whose type is bounded by a map from {@code String} to {@code Integer}. */
+    I indirectStringToInteger;
+
+    /** A value whose type is bounded by a map from {@code String} to {@code String}. */
+    J indirectStringToString;
+
+    /** A value whose type is bounded by a map from {@code String} to a list of its type. */
+    L stringToListOfSelf;
+  }
+
+  /**
+   * Tests that, for an unknown {@code X}, a type variable whose upper bound is a type variable
+   * whose upper bound is {@code Map<String, Integer>} is not within the upper bound {@code Map<X,
+   * X>}, nor is a type variable {@code L} whose upper bound is {@code Map<String, List<L>>}, but
+   * one whose upper bound is, indirectly, {@code Map<String, String>} is.
+   */
+  @Test
+  public void testIndirectVariableWithinUpperBoundBindsUnknownOnce() throws NoSuchFieldException {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound bound = new EagerReferenceBound(fieldType(UnknownHolder.class, "mapXToX"));
+    assertFalse(
+        bound.isUpperBound(fieldType(IndirectHolder.class, "indirectStringToInteger"), subst));
+    assertFalse(bound.isUpperBound(fieldType(IndirectHolder.class, "stringToListOfSelf"), subst));
+    assertTrue(
+        bound.isUpperBound(fieldType(IndirectHolder.class, "indirectStringToString"), subst));
+  }
+
+  /**
+   * Returns {@code List<? super Map<String, Integer>>}.
+   *
+   * @return null
+   */
+  public static List<? super java.util.Map<String, Integer>> listSuperMapStringToInteger() {
+    return null;
+  }
+
+  /**
+   * Returns {@code List<? super Map<String, String>>}.
+   *
+   * @return null
+   */
+  public static List<? super java.util.Map<String, String>> listSuperMapStringToString() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Pair<? super Integer, ? extends Number>}.
+   *
+   * @return null
+   */
+  public static Pair<? super Integer, ? extends Number> superIntegerAndExtendsNumber() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Pair<? super Integer, ? extends Long>}.
+   *
+   * @return null
+   */
+  public static Pair<? super Integer, ? extends Long> superIntegerAndExtendsLong() {
+    return null;
+  }
+
+  /**
+   * Tests that, for an unknown {@code X}, {@code List<Map<X, X>>} is not a lower bound of {@code
+   * List<? super Map<String, Integer>>}, because no one choice for {@code X} is both {@code String}
+   * and {@code Integer}, but is a lower bound of {@code List<? super Map<String, String>>}.
+   */
+  @Test
+  public void testLowerBoundOfSuperWildcardBindsUnknownOnce() throws Exception {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound bound =
+        new EagerReferenceBound(fieldType(UnknownHolder.class, "listOfMapXToX"));
+    assertFalse(bound.isLowerBound(returnType("listSuperMapStringToInteger"), subst));
+    assertTrue(bound.isLowerBound(returnType("listSuperMapStringToString"), subst));
+  }
+
+  /**
+   * Tests that, for an unknown {@code X}, {@code Pair<X, X>} is a lower bound of {@code Pair<?
+   * super Integer, ? extends Number>}, by choosing {@code Integer} for {@code X}, but not of {@code
+   * Pair<? super Integer, ? extends Long>}, and not when {@code X} stands for itself.
+   */
+  @Test
+  public void testLowerBoundChoosesUnknownWithinBothWildcards() throws Exception {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound bound = new EagerReferenceBound(fieldType(UnknownHolder.class, "xAndX"));
+    ReferenceType superIntegerAndExtendsNumber = returnType("superIntegerAndExtendsNumber");
+    assertTrue(bound.isLowerBound(superIntegerAndExtendsNumber, subst));
+    assertFalse(bound.isLowerBound(returnType("superIntegerAndExtendsLong"), subst));
+    assertFalse(bound.isLowerBound(superIntegerAndExtendsNumber, Substitution.EMPTY));
   }
 
   /**

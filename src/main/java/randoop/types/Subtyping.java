@@ -85,8 +85,26 @@ final class Subtyping {
         // for Child<U> that extends Self<String>, a supertype of Child<U> is Self<String>, not the
         // generic class Self.
         ClassOrInterfaceType classType = withDeclaredSupertypes((ClassOrInterfaceType) type);
+        // The widening C<?, ..., ?> of the type or of a supertype C<...> is also a supertype, which
+        // can be a choice for the unknown when the type and its declared supertypes are not:  for
+        // C<X> implements Comparable<C<?>> and an unknown T extends Comparable<T>, C<String> is a
+        // subtype of C<?>, which satisfies the bound of T.
+        List<InstantiatedType> widenings = new ArrayList<>();
+        InstantiatedType widenedType = TypeVariable.wildcardWidening(classType);
+        if (widenedType != null) {
+          widenings.add(widenedType);
+        }
         for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
           if (satisfiesBound(supertype, unknown, substitution)) {
+            return true;
+          }
+          InstantiatedType widenedSupertype = TypeVariable.wildcardWidening(supertype);
+          if (widenedSupertype != null && !widenings.contains(widenedSupertype)) {
+            widenings.add(widenedSupertype);
+          }
+        }
+        for (InstantiatedType widened : widenings) {
+          if (satisfiesBound(widened, unknown, substitution)) {
             return true;
           }
         }
@@ -464,6 +482,23 @@ final class Subtyping {
     // ? super B contains ? super S if B <: S, and does not contain ? extends S.
     return !argumentWildcard.hasUpperBound()
         && canBeSubtype(boundType, argumentBoundType, substitution);
+  }
+
+  /**
+   * Returns true if {@code lowerType}, which can be or contain unknowns, can be chosen to be a
+   * subtype of, or equal to, {@code type}. Unlike {@link #isSubtypeOrEqual}, this recognizes the
+   * unknowns in its first argument: for unknowns {@code X} and {@code Y}, {@code Pair<X, Y>} can be
+   * a subtype of {@code Pair<? super Integer, ? extends Number>}. As documented for this class,
+   * each occurrence of an unknown is chosen separately.
+   *
+   * @param lowerType the possible subtype, which can be or contain unknowns
+   * @param type the possible supertype
+   * @param substitution the type substitution, which determines the unknowns
+   * @return true if {@code lowerType} is, or can be chosen to be, a subtype of {@code type}
+   */
+  static boolean canBeSubtypeOrEqual(
+      ReferenceType lowerType, ReferenceType type, Substitution substitution) {
+    return canBeSubtype(lowerType, type, substitution);
   }
 
   /**
