@@ -195,18 +195,6 @@ public abstract class ReferenceBound extends ParameterBound {
         return true;
       }
     }
-    if (boundType.isGeneric() && !(boundType instanceof CaptureTypeVariable)) {
-      // With an empty substitution, no type variable stands for an unknown type.  The comparison
-      // includes enclosing types, which InstantiatedType.equals ignores:  Outer<Integer>.Inner<X>
-      // is not Outer<Number>.Inner<X>.
-      if (lowerBound instanceof ReferenceBound
-          && Subtyping.isSubtypeOrEqual(
-              ((ReferenceBound) lowerBound).getBoundType().substitute(substitution),
-              boundType,
-              Substitution.EMPTY)) {
-        return true;
-      }
-    }
     ParameterBound substituted = lowerBound.substitute(substitution);
     // A type is a subtype of itself, as is a copy of it with identical bounds.
     if (substituted instanceof ReferenceBound
@@ -242,10 +230,11 @@ public abstract class ReferenceBound extends ParameterBound {
     substituted = substituted.substitute(boundSubstitution);
     // The substitution applies to lowerBound but not to this bound.  An eager bound can contain
     // type variables, as in T[], where T is not recursive; they stand for themselves.  So
-    // ArrayList<T> is a subtype of List<T> but List<String> is not.  The null type is a subtype of
-    // every reference type, including a type variable, so array covariance makes, for example,
-    // `NullType[]` a subtype of `T[]`.  For target T with T := Number, Integer is not known to be a
-    // subtype of T.
+    // ArrayList<T> is a subtype of List<T> but List<String> is not.  The comparison includes
+    // enclosing types, which InstantiatedType.equals ignores:  Outer<Integer>.Inner<X> is not
+    // Outer<Number>.Inner<X>.  The null type is a subtype of every reference type, including a type
+    // variable, so array covariance makes, for example, `NullType[]` a subtype of `T[]`.  For
+    // target T with T := Number, Integer is not known to be a subtype of T.
     // A lazy bound whose type is compound, such as ArrayList<T>, is compared as an eager one:  the
     // type variables of this bound are fixed, so they must not be inferred.  Only a lazy bound
     // whose type is a type variable is compared by isLowerBound, which lets the variable be chosen.

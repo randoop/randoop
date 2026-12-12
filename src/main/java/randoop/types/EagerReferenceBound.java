@@ -280,7 +280,7 @@ class EagerReferenceBound extends ReferenceBound {
         // are still matched against the argument's type arguments.
         Substitution completeSubstitution =
             subst.extendWithIdentity(thisBoundType.getTypeParameters());
-        if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
+        if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution, true)) {
           return Subtyping.isSubtypeOrEqual(
               (ReferenceType) argType, thisBoundType, completeSubstitution);
         }
@@ -323,10 +323,12 @@ class EagerReferenceBound extends ReferenceBound {
       }
       // As for an InstantiatedType above, a type variable in the bound that is fixed, such as a
       // type parameter of an enclosing class, stands for itself, so the comparison below, which
-      // would treat it as an unknown, does not apply.  So does a type variable that the
-      // substitution put in the bound, as E in Outer<E>.Inner for Outer<CAP>.Inner with CAP := E.
-      // Then the result of Subtyping.isSubtypeOrEqual stands.
-      if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution)) {
+      // would treat it as an unknown, does not apply.  Then the result of
+      // Subtyping.isSubtypeOrEqual stands.  A type variable that the substitution put in the
+      // bound, as E in Outer<E>.Inner for Outer<CAP>.Inner with CAP := E, also stands for itself,
+      // but the comparison below keeps it fixed while it chooses the other type variables in the
+      // owner type.
+      if (hasFixedTypeVariable(thisBoundType, subst, completeSubstitution, false)) {
         return isSubtypeForSomeUnknowns;
       }
     } else if (argType.isSubtypeOfOrEqualTo(thisBoundType)) {
@@ -337,11 +339,11 @@ class EagerReferenceBound extends ReferenceBound {
     // variable stands for an unknown type, so argType is within this bound if a supertype of it
     // instantiates thisBoundType, as Outer<String>.Inner instantiates Outer<K>.Inner.  But a type
     // variable that the substitution put in place of another, as T for K when it maps K to T, is
-    // fixed, not unknown; the containment test above has compared argType with it as it is.
+    // fixed, not unknown; ownerBindingsAreWithinBounds requires argType to give it itself, while
+    // the other type variables in the owner type can still be chosen.
     if (thisBoundType instanceof NonParameterizedType
         && thisBoundType.isGeneric()
-        && argType instanceof ClassOrInterfaceType
-        && !mentionsReplacementVariable(thisBoundType, subst)) {
+        && argType instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType argClassType = (ClassOrInterfaceType) argType;
       if (argClassType instanceof GenericClassType) {
         // The supertypes of a GenericClassType are erased.  Those of its InstantiatedType form are
@@ -392,27 +394,6 @@ class EagerReferenceBound extends ReferenceBound {
   }
 
   /**
-   * Returns true if the given type mentions a type variable that the given substitution puts in
-   * place of a different type variable; see {@link Substitution#isReplacementVariable}. Such a type
-   * variable is fixed: no type is chosen for it. A type variable that occurs only in the bounds of
-   * a type variable in {@code type} is not mentioned; see {@link
-   * GenericClassType#mentionsAny(ReferenceType, Set)}.
-   *
-   * @param type a type
-   * @param subst a substitution
-   * @return true if {@code type} mentions a replacement variable of {@code subst}
-   */
-  private static boolean mentionsReplacementVariable(ReferenceType type, Substitution subst) {
-    for (TypeVariable variable : type.getTypeParameters()) {
-      if (subst.isReplacementVariable(variable)
-          && GenericClassType.mentionsAny(type, Collections.singleton(variable))) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
    * Returns true if the given type mentions a type variable that stands for an unknown type, as
    * determined by {@link Substitution#isUnknown(ReferenceType)}.
    *
@@ -453,16 +434,22 @@ class EagerReferenceBound extends ReferenceBound {
    * substitution instantiates some type parameter, a type parameter that is not an unknown, as
    * determined by {@link Substitution#isUnknown(ReferenceType)}. Any other capture variable is not
    * considered, nor is a type variable that occurs only in the bounds of a type variable in the
-   * type.
+   * type. If {@code includeReplacementVariables} is false, a type variable that the substitution
+   * put in the type is not considered either.
    *
    * @param type a type, to which {@code substitution} has been applied
    * @param substitution the substitution that was applied to the type
    * @param completeSubstitution {@code substitution}, extended to map each type variable in {@code
    *     type}
+   * @param includeReplacementVariables whether a type variable that the substitution put in the
+   *     type counts as one that stands for itself
    * @return true if {@code type} contains a type variable that stands for itself
    */
   private static boolean hasFixedTypeVariable(
-      ReferenceType type, Substitution substitution, Substitution completeSubstitution) {
+      ReferenceType type,
+      Substitution substitution,
+      Substitution completeSubstitution,
+      boolean includeReplacementVariables) {
     for (TypeVariable variable : type.getTypeParameters()) {
       // getTypeParameters also returns the type variables in the bounds of each type variable in
       // `type`.  A type variable that occurs only in the bound of an unknown, as E does in
@@ -475,7 +462,10 @@ class EagerReferenceBound extends ReferenceBound {
         // A type variable that the substitution put in the type stands for itself, even if the
         // substitution maps only a capture variable:  for {CAP := E}, List<String> is not known to
         // be List<E>.
-        return true;
+        if (includeReplacementVariables) {
+          return true;
+        }
+        continue;
       }
       // A substitution that instantiates no type parameter, such as an empty one, does not say
       // which type parameters are fixed, so it fixes none.
@@ -520,6 +510,14 @@ class EagerReferenceBound extends ReferenceBound {
    * type variable to that copy, as in {@link Substitution#isUnknown}. The result is false if {@code
    * type} gives a type variable a type other than the one that the substitution maps it to.
    *
+   * <p>A type variable that the substitution puts in place of a different type variable (see {@link
+   * Substitution#isReplacementVariable}) is fixed: no type is chosen for it, so the result is false
+   * if {@code type} gives it any type other than itself. The other type variables are still chosen
+   * and checked jointly: for {@code <A, L, K extends L, V extends Outer<A, L, K>.Inner>} and a
+   * substitution that maps {@code A} to a type variable {@code T}, {@code Outer<T, String,
+   * Integer>.Inner} chooses {@code String} for {@code L}, so {@code Integer} cannot instantiate
+   * {@code K}.
+   *
    * @param type a type that instantiates {@code boundType}
    * @param boundType a bound type, after substitution, that mentions type variables in its owner
    *     type
@@ -540,6 +538,13 @@ class EagerReferenceBound extends ReferenceBound {
     for (TypeVariable variable : bindings.keySet()) {
       ReferenceType bindingType = bindings.get(variable);
       if (bindingType == null) {
+        continue;
+      }
+      if (subst.isReplacementVariable(variable)) {
+        if (!variable.equals(bindingType)) {
+          return false;
+        }
+        // The binding is the variable itself, which the loop below accepts.
         continue;
       }
       ReferenceType substType = subst.get(variable);
