@@ -90,6 +90,11 @@ public class WildcardArgument extends TypeArgument {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    return argumentType.getOrderingName();
+  }
+
+  @Override
   public String toString() {
     return argumentType.toString();
   }
@@ -97,6 +102,8 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public WildcardArgument substitute(Substitution substitution) {
     WildcardType argType = this.argumentType.substitute(substitution);
+    // Copies of a type variable are equal even if their bounds differ, so an equality test would
+    // discard a change to the bounds of a type variable in the wildcard's bound.
     if (Type.sameType(argType, this.argumentType)) {
       return this;
     }
@@ -117,12 +124,7 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public boolean contains(TypeArgument argument) {
     if (argument.isWildcard()) {
-      WildcardType otherWildcard = ((WildcardArgument) argument).argumentType;
-      if (argumentType.equals(otherWildcard)) {
-        return true;
-      }
-      // WildcardType.contains converts lazy bounds.
-      return argumentType.contains(otherWildcard);
+      return Subtyping.contains(this, argument, Substitution.EMPTY);
     }
     ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
     List<Type> check = Arrays.asList(argumentType, otherType);
@@ -132,7 +134,7 @@ public class WildcardArgument extends TypeArgument {
       return true;
     }
     try {
-      return argumentType.containsType(otherType);
+      return Subtyping.contains(this, argument, Substitution.EMPTY);
     } finally {
       containsChecksInProgress.remove(check);
     }

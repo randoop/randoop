@@ -96,6 +96,20 @@ public class RelatedBoundsCase {
   }
 
   /**
+   * Returns null. {@code M} is instantiated by matching an input type, and {@code K} and {@code V}
+   * occur only in the bound of {@code M} and in the result type.
+   *
+   * @param <K> the result type, the key type of {@code M}
+   * @param <V> the value type of {@code M}
+   * @param <M> the type of the elements
+   * @param maps a collection of maps
+   * @return null
+   */
+  public static <K, V, M extends Map<K, V>> @Nullable K someKey(Collection<M> maps) {
+    return null;
+  }
+
+  /**
    * Returns null. If the output type is matched against a goal type, then {@code S} is instantiated
    * by that match, and {@code T}, which occurs in the parameter type, must then be a supertype of
    * the type of {@code S}.
@@ -136,4 +150,22 @@ public class RelatedBoundsCase {
 
   /** A subclass of a comparable class. It is comparable only to {@link Base}, not to itself. */
   public static class Derived extends Base {}
+
+  /** A class that is comparable to itself, and that code in another package cannot name. */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // only its type is used
+  static class HiddenBase implements Comparable<HiddenBase> {
+    @Override
+    public int compareTo(HiddenBase other) {
+      return 0;
+    }
+  }
+
+  /** A public subclass of a class that code in another package cannot name. */
+  public static class PublicLeaf extends HiddenBase {}
+
+  /** A map whose keys are maps of its own type, and that code in another package cannot name. */
+  static class HiddenMap extends HashMap<HiddenMap, String> {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261130;
+  }
 }
