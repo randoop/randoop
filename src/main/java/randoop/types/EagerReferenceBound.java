@@ -130,8 +130,8 @@ class EagerReferenceBound extends ReferenceBound {
       return thisBoundType.isSubtypeOfOrEqualTo(argType);
     }
     // Not `argType.isParameterized()`:  a member class with no type parameters of its own, such as
-    // Outer<String>.Inner, is parameterized but is not an InstantiatedType.  The tests below
-    // handle it.
+    // Outer<String>.Inner, is parameterized but is not an InstantiatedType, and neither is its
+    // capture conversion.  The tests below handle it.
     if (argType instanceof InstantiatedType) {
       if (!(thisBoundType instanceof ClassOrInterfaceType)) {
         return false;
@@ -212,6 +212,9 @@ class EagerReferenceBound extends ReferenceBound {
     // argType can be a member class of a parameterized type, such as `Outer<String>.Inner`, which
     // is parameterized but is not an InstantiatedType.
     if (isMemberOfParameterizedType(argType)) {
+      if (!(thisBoundType instanceof ClassOrInterfaceType)) {
+        return false;
+      }
       // Compare the enclosing types by containment, as isSubtypeOfOrEqualTo does not, so that
       // `Outer<Integer>.Inner` is a lower bound for `Outer<? extends Number>.Inner`.  As in the
       // InstantiatedType case above, the type parameters in argType, which the substitution does
@@ -332,9 +335,20 @@ class EagerReferenceBound extends ReferenceBound {
     if (thisBoundType.equals(JavaTypes.OBJECT_TYPE)) {
       return true;
     }
+    if (getBoundType().isVariable()) {
+      // If the substitution replaces this bound, a type variable, by a type variable (a different
+      // one, or a distinct copy of it), then that replacement is fixed:  it is not chosen to suit
+      // argType.  For example, for `<S, T extends S>` with S := X, where X extends Number, Integer
+      // is not known to be a subtype of X.  This is as in TypeVariable.variableBoundAllows.
+      ReferenceType replacement = ((TypeVariable) getBoundType()).getSubstitutedType(subst);
+      if (replacement != null && replacement.isVariable()) {
+        return argType.isReferenceType()
+            && Subtyping.isSubtypeOrEqual((ReferenceType) argType, replacement, subst);
+      }
+    }
     if (thisBoundType.isVariable()) {
-      // This bound is a type variable, which the substitution does not instantiate with a
-      // non-variable type, so the variable can still be chosen, within its own upper bound.
+      // This bound is a type variable, which the substitution does not replace, or maps to itself,
+      // so the variable can still be chosen, within its own upper bound.
       TypeVariable thisBoundAsVariable = (TypeVariable) thisBoundType;
       if (argType.isReferenceType() && !argType.isVariable()) {
         // `thisBoundAsVariable` can be argType itself or one of its supertypes, as in
@@ -1137,12 +1151,14 @@ class EagerReferenceBound extends ReferenceBound {
    * substitution maps {@code L} to {@code String}, then {@code Outer<Integer>.Inner} instantiates
    * {@code Outer<K>.Inner}, but {@code Integer} cannot instantiate {@code K}.
    *
-   * <p>A type variable that the substitution maps to itself, or to a copy of itself with other
-   * bounds, stands for an unknown type, so the type that the type gives to it chooses that type.
-   * For example, for {@code <L, K extends L, V extends Outer<L, K>.Inner>} and a substitution that
-   * maps {@code L} to itself, {@code Outer<String, Integer>.Inner} chooses {@code String} for
-   * {@code L}, so {@code Integer} cannot instantiate {@code K}. The result is false if the type
-   * gives a type variable a type other than the one that the substitution maps it to otherwise.
+   * <p>A type variable that the substitution does not map, or maps to itself (as determined by
+   * {@link Substitution#mapsToItself}), stands for an unknown type, so the type that the type gives
+   * to it chooses that type. For example, for {@code <L, K extends L, V extends Outer<L,
+   * K>.Inner>} and a substitution that maps {@code L} to itself, {@code Outer<String,
+   * Integer>.Inner} chooses {@code String} for {@code L}, so {@code Integer} cannot instantiate
+   * {@code K}. A mapping of a type variable to a distinct copy of it with other bounds fixes the
+   * type variable to that copy, as in {@link Substitution#isUnknown}. The result is false if the
+   * type gives a type variable a type other than the one that the substitution maps it to.
    *
    * @param bindings the substitution that makes a type an instantiation of a bound type, after
    *     substitution, that mentions type variables in its owner type; for each type variable of the
@@ -1159,7 +1175,7 @@ class EagerReferenceBound extends ReferenceBound {
         continue;
       }
       ReferenceType substType = subst.get(variable);
-      if (substType == null || substType.equals(variable)) {
+      if (substType == null || subst.mapsToItself(variable)) {
         // The substitution does not determine the type variable, which the binding chooses.
         context = context.withMapping(variable, bindingType);
       } else if (!TypeVariable.areIdentical(substType, bindingType)) {

@@ -54,12 +54,6 @@ public class Substitution {
   private @Nullable Set<GenericDeclaration> instantiatedDeclarations = null;
 
   /**
-   * The keys of {@link #map} that it maps to themselves: that is, to the object that is the key,
-   * not to a copy of it with other bounds. Used by {@link #mapsToItself}.
-   */
-  private final Set<TypeVariable> selfMappedKeys;
-
-  /**
    * Type variables that stand for themselves, in addition to those that occur in a replacement. Set
    * by {@link #withIdentityFor(Collection)}, which maps to themselves type variables that this
    * substitution may have introduced by a replacement, and by {@link #withFixed(Collection)}.
@@ -90,7 +84,6 @@ public class Substitution {
   public Substitution() {
     map = new LinkedHashMap<>();
     rawMap = new LinkedHashMap<>();
-    selfMappedKeys = new HashSet<>();
   }
 
   /**
@@ -104,7 +97,6 @@ public class Substitution {
   public Substitution(Substitution substitution) {
     map = new LinkedHashMap<>(substitution.map);
     rawMap = new LinkedHashMap<>(substitution.rawMap);
-    selfMappedKeys = new HashSet<>(substitution.selfMappedKeys);
     fixedVariables = substitution.fixedVariables;
     retainedInstantiatedDeclarations = substitution.retainedInstantiatedDeclarations;
   }
@@ -182,14 +174,15 @@ public class Substitution {
     }
     Substitution s = (Substitution) obj;
     if (!(map.keySet().equals(s.map.keySet())
-        && selfMappedKeys.equals(s.selfMappedKeys)
         && fixedVariables.equals(s.fixedVariables)
         && retainedInstantiatedDeclarations.equals(s.retainedInstantiatedDeclarations))) {
       return false;
     }
     for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
       ReferenceType otherValue = s.map.get(entry.getKey());
-      if (otherValue == null || !TypeVariable.areIdentical(entry.getValue(), otherValue)) {
+      if (otherValue == null
+          || !TypeVariable.areIdentical(entry.getValue(), otherValue)
+          || isIdentityEntry(entry.getKey(), entry.getValue()) != s.mapsToItself(entry.getKey())) {
         return false;
       }
     }
@@ -257,7 +250,7 @@ public class Substitution {
   /**
    * Creates a new substitution that contains the mappings of this substitution, extended by the
    * given mappings. If this and the additional mappings contain the same type variable, both must
-   * map it to the same type.
+   * map it to the same type; see {@link #isConsistentWith(Substitution)}.
    *
    * @param parameters the type parameters
    * @param arguments the type arguments
@@ -288,8 +281,8 @@ public class Substitution {
       TypeVariable key = entry.getKey();
       ReferenceType existing = result.map.get(key);
       if (existing != null
-          && result.selfMappedKeys.contains(key)
-          && !other.selfMappedKeys.contains(key)
+          && result.mapsToItself(key)
+          && !isIdentityEntry(key, entry.getValue())
           && TypeVariable.areIdentical(existing, entry.getValue())) {
         // This substitution maps the key to itself, as in [S' := S'], and `other` maps an equal key
         // to the same type, as in [S := S'], where S' is a copy of S with other bounds.  Keep the
@@ -300,9 +293,6 @@ public class Substitution {
         continue;
       }
       // The merge keeps an existing entry of this substitution, including its key.
-      if (!result.map.containsKey(key) && other.selfMappedKeys.contains(key)) {
-        result.selfMappedKeys.add(key);
-      }
       result.map.merge(key, entry.getValue(), requireSameEntry);
     }
     for (Map.Entry<Type, ReferenceType> entry : other.rawMap.entrySet()) {
@@ -343,7 +333,8 @@ public class Substitution {
    * @return true if this substitution maps {@code variable} to itself
    */
   boolean mapsToItself(TypeVariable variable) {
-    return selfMappedKeys.contains(variable);
+    TypeVariable key = getKey(variable);
+    return key != null && isIdentityEntry(key, map.get(key));
   }
 
   /**
@@ -354,19 +345,45 @@ public class Substitution {
    * @return true if this substitution maps each of its type variables to itself
    */
   boolean mapsEveryVariableToItself() {
-    return selfMappedKeys.size() == map.size();
+    for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
+      if (!isIdentityEntry(entry.getKey(), entry.getValue())) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns the key of this substitution that is equal to the given type variable. The key can be a
+   * copy of the type variable, with other bounds.
+   *
+   * @param variable a type variable
+   * @return the key that is equal to {@code variable}, or null if this substitution does not map
+   *     {@code variable}
+   */
+  private @Nullable TypeVariable getKey(TypeVariable variable) {
+    if (!map.containsKey(variable)) {
+      return null;
+    }
+    for (TypeVariable key : map.keySet()) {
+      if (key.equals(variable)) {
+        return key;
+      }
+    }
+    throw new Error("unreachable");
   }
 
   /**
    * Returns true if the given entry maps its key to itself: that is, to the object that is the key.
-   * An entry that maps its key to a copy of it with other bounds is not a self-mapping, though the
-   * copy equals the key.
+   * An entry that maps its key to a distinct copy of it with other bounds is not a self-mapping,
+   * though the copy equals the key; it replaces the type variable.
    *
-   * @param entry an entry of {@link #map}
-   * @return true if {@code entry} maps its key to itself
+   * @param key the key of an entry
+   * @param value the value of the entry
+   * @return true if the entry maps {@code key} to itself
    */
-  private static boolean isSelfMapping(Map.Entry<TypeVariable, ReferenceType> entry) {
-    return randoop.types.Type.sameType(entry.getKey(), entry.getValue());
+  private static boolean isIdentityEntry(TypeVariable key, @Nullable ReferenceType value) {
+    return randoop.types.Type.sameType(key, value);
   }
 
   /**
@@ -496,7 +513,8 @@ public class Substitution {
     TypeVariable variable = (TypeVariable) type;
     GenericDeclaration declaration = getDeclaration(variable);
     // mapsToItself, unlike equals, distinguishes a mapping of a type variable to itself from a
-    // mapping to a copy of it with other bounds, which stands for that copy rather than an unknown.
+    // mapping to a copy of it with other bounds, which fixes the type variable to that copy rather
+    // than leaving it an unknown.
     return declaration != null
         && mapsToItself(variable)
         && !getReplacementVariables().contains(variable)
@@ -544,7 +562,7 @@ public class Substitution {
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         // A copy of the key with other bounds is a replacement, as are the type variables in its
         // bounds.
-        if (!isSelfMapping(entry)) {
+        if (!isIdentityEntry(entry.getKey(), entry.getValue())) {
           // The call comes first, so that it runs for every replacement:  `result` needs all their
           // variables, even if it is not cached.
           converted = addVariables(entry.getValue(), result) && converted;
@@ -724,7 +742,7 @@ public class Substitution {
       result = new HashSet<>(retainedInstantiatedDeclarations);
       for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
         GenericDeclaration declaration = getDeclaration(entry.getKey());
-        if (declaration != null && !isSelfMapping(entry)) {
+        if (declaration != null && !isIdentityEntry(entry.getKey(), entry.getValue())) {
           result.add(declaration);
         }
       }
@@ -747,17 +765,23 @@ public class Substitution {
    */
   @SuppressWarnings("ReferenceEquality") // an equal copy of a type variable can have other bounds
   Substitution withMapping(TypeVariable variable, ReferenceType type) {
-    ReferenceType oldType = map.get(variable);
-    if (oldType == type && mapsToItself(variable) == (type == variable)) {
+    // Reuse this substitution only if the stored entry is also an identity entry exactly when the
+    // requested one is.  If this maps U to a distinct copy U', then withMapping(U', U') must make
+    // U' the key, so that the entry maps U' to itself.
+    TypeVariable key = getKey(variable);
+    if (key != null
+        && map.get(variable) == type
+        && isIdentityEntry(key, type) == isIdentityEntry(variable, type)) {
       return this;
     }
+    boolean oldIsReplacement = get(variable) != null && !mapsToItself(variable);
     Substitution result = new Substitution(this);
     result.put(variable, type);
     // Update the caches instead of recomputing them, if this substitution did not replace the
-    // type variable by a different type.  As in the caches, a copy of the type variable with other
-    // bounds is a different type.  After `put`, the key of the entry is `variable`.
-    if ((oldType == null || mapsToItself(variable))
-        && !randoop.types.Type.sameType(type, variable)) {
+    // type variable by a different type, and the result does.  As in the caches, a copy of the type
+    // variable with other bounds is a different type.  After `put`, the key of the entry is
+    // `variable`.
+    if (!oldIsReplacement && !isIdentityEntry(variable, type)) {
       Set<TypeVariable> oldReplacementVariables = replacementVariables;
       if (oldReplacementVariables != null) {
         // The cached set has only type variables with complete bounds.  addVariables checks those
@@ -799,7 +823,6 @@ public class Substitution {
           result = new Substitution(this);
         }
         result.map.remove(variable);
-        result.selfMappedKeys.remove(variable);
         if (variable instanceof ExplicitTypeVariable) {
           result.rawMap.remove(((ExplicitTypeVariable) variable).getReflectionTypeVariable());
         }
@@ -844,8 +867,8 @@ public class Substitution {
   }
 
   /**
-   * Returns the type variables mapped from by this. The result is unmodifiable, so that a client
-   * cannot remove a key from {@link #map} without removing it from {@link #rawMap} too.
+   * Returns the type variables mapped from by this. The result is unmodifiable, so that removing a
+   * type variable from it cannot make it inconsistent with {@link #rawMap} and the caches.
    *
    * @return the type variables mapped from by this
    */
@@ -866,7 +889,7 @@ public class Substitution {
    * @param typeParameter the type variable
    * @param type the concrete type
    */
-  @RequiresNonNull({"map", "rawMap", "selfMappedKeys"})
+  @RequiresNonNull({"map", "rawMap"})
   private void put(
       @UnknownInitialization Substitution this, TypeVariable typeParameter, ReferenceType type) {
     // Copies of a type variable are equal, so `map.put` alone would keep an existing key that is a
@@ -876,10 +899,6 @@ public class Substitution {
     map.put(typeParameter, type);
     replacementVariables = null;
     instantiatedDeclarations = null;
-    selfMappedKeys.remove(typeParameter);
-    if (randoop.types.Type.sameType(typeParameter, type)) {
-      selfMappedKeys.add(typeParameter);
-    }
     if (typeParameter instanceof ExplicitTypeVariable) {
       rawMap.put(((ExplicitTypeVariable) typeParameter).getReflectionTypeVariable(), type);
     }

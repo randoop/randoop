@@ -32,6 +32,14 @@ public class GenericClassType extends ParameterizedType {
   /**
    * Creates a {@link GenericClassType} for the given raw type.
    *
+   * <p>The type parameters are computed when they are first needed, not here. Computing the bound
+   * of a type parameter can create this generic class type, as for {@code class Outer<T extends
+   * Outer<?>.Inner>} or {@code class Node<T extends Node<?>>}. If this constructor computed the
+   * type parameters, then {@link ParameterizedType#forClass(Class)} would recurse without end:
+   * computing the bound of {@code T} would construct this type again, because the cache does not
+   * yet contain it, and constructing it would compute the bound of {@code T} again, because {@link
+   * TypeVariable#forType(java.lang.reflect.Type)} does not yet cache {@code T}.
+   *
    * @param rawType the {@code Class} raw type
    */
   /*package*/ GenericClassType(Class<?> rawType) {
@@ -92,10 +100,12 @@ public class GenericClassType extends ParameterizedType {
    */
   @Override
   public InstantiatedType substitute(Substitution substitution) {
+    // A type parameter that the substitution does not map, or maps to itself, stays, but the
+    // substitution applies to its bounds:  for Outer<A, B extends A> and A := Number, the result is
+    // Outer<Number, B>, where B has the bound Number.
     List<TypeArgument> argumentList =
         CollectionsPlume.mapList(
-            (TypeVariable variable) ->
-                TypeArgument.forType(substitution.getOrDefault(variable, variable)),
+            (TypeVariable variable) -> TypeArgument.forType(variable.substitute(substitution)),
             directTypeParameters());
     return (InstantiatedType)
         substitute(substitution, new InstantiatedType(new GenericClassType(rawType), argumentList));
