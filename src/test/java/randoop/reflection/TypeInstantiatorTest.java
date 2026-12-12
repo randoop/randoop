@@ -1165,6 +1165,164 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * A generic class with a member class that declares no type parameters.
+   *
+   * @param <T> the type parameter
+   */
+  public static class MemberOuter<T> {
+    /** A member class whose type arguments are those of its enclosing type. */
+    public class Inner {}
+  }
+
+  /** A class with a generic factory of member classes. */
+  public static class InnerFactory {
+    /**
+     * Returns a member of the given object.
+     *
+     * @param <X> the type argument of the enclosing type
+     * @param owner the enclosing object
+     * @return a member of {@code owner}
+     */
+    public static <X> MemberOuter<X>.Inner make(MemberOuter<X> owner) {
+      return owner.new Inner();
+    }
+  }
+
+  /** A field whose type is a member class of {@code MemberOuter<String>}. */
+  public MemberOuter<String>.Inner stringInner;
+
+  /** A field whose type is a member class of {@code MemberOuter<Integer>}. */
+  public MemberOuter<Integer>.Inner integerInner;
+
+  /**
+   * Tests that the goal type is matched to choose the type arguments of the enclosing type of the
+   * output type, when the goal type is a member class that declares no type parameters.
+   */
+  @Test
+  public void testInstantiateForMemberClassGoal() throws Exception {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(
+        GenericClassType.forClass(MemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
+        inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation make =
+        TypedOperation.forMethod(InnerFactory.class.getMethod("make", MemberOuter.class));
+    Type stringInnerType =
+        Type.forType(TypeInstantiatorTest.class.getField("stringInner").getGenericType());
+    TypedClassOperation operation = instantiator.instantiate(make, stringInnerType);
+    assertNotNull(operation);
+    assertEquals(stringInnerType, operation.getOutputType());
+    assertEquals(
+        GenericClassType.forClass(MemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
+        operation.getInputTypes().get(0));
+    // The goal type determines the type argument, though it is not that of an input type.
+    Type integerInnerType =
+        Type.forType(TypeInstantiatorTest.class.getField("integerInner").getGenericType());
+    operation = instantiator.instantiate(make, integerInnerType);
+    assertNotNull(operation);
+    assertEquals(integerInnerType, operation.getOutputType());
+    assertEquals(
+        GenericClassType.forClass(MemberOuter.class).instantiate(INTEGER_TYPE),
+        operation.getInputTypes().get(0));
+  }
+
+  /**
+   * A generic class with a bounded type parameter and a static factory of its member class.
+   *
+   * @param <T> the type parameter
+   */
+  public static class BoundedMemberOuter<T extends Number> {
+    /** A member class whose type arguments are those of its enclosing type. */
+    public class Inner {}
+
+    /**
+     * Returns null.
+     *
+     * @param <X> the type argument of the enclosing type of the result
+     * @param <U> the type of the argument
+     * @param ignored an argument
+     * @return null
+     */
+    public static <X extends Number, U> BoundedMemberOuter<X>.@Nullable Inner make(U ignored) {
+      return null;
+    }
+  }
+
+  /** A field whose type is a member class of {@code BoundedMemberOuter<Integer>}. */
+  public BoundedMemberOuter<Integer>.@Nullable Inner integerBoundedInner;
+
+  /**
+   * Tests that the goal type supplies the type arguments of the declaring class of a static factory
+   * of a member class that declares no type parameters. The input types contain no type within the
+   * bound of the type parameter of the declaring class.
+   */
+  @Test
+  public void testInstantiateStaticFactoryInBoundedDeclaringClass() throws Exception {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.OBJECT_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation make =
+        TypedOperation.forMethod(BoundedMemberOuter.class.getMethod("make", Object.class));
+    Type integerInnerType =
+        Type.forType(TypeInstantiatorTest.class.getField("integerBoundedInner").getGenericType());
+    TypedClassOperation operation = instantiator.instantiate(make, integerInnerType);
+    assertNotNull(operation);
+    assertEquals(integerInnerType, operation.getOutputType());
+  }
+
+  /**
+   * A generic class with a bounded type parameter and a static factory of a member class of its
+   * member class.
+   *
+   * @param <T> the type parameter
+   */
+  public static class BoundedDeepOuter<T extends Number> {
+    /** A member class that declares no type parameters. */
+    public class Middle {
+      /** A member class whose type arguments are those of the enclosing type of its owner. */
+      public class Deep {}
+    }
+
+    /**
+     * Returns null.
+     *
+     * @param <X> the type argument of the outermost enclosing type of the result
+     * @param <U> the type of the argument
+     * @param ignored an argument
+     * @return null
+     */
+    public static <X extends Number, U> BoundedDeepOuter<X>.Middle.@Nullable Deep make(U ignored) {
+      return null;
+    }
+  }
+
+  /**
+   * A field whose type is a member class of a member class of {@code BoundedDeepOuter<Integer>}.
+   */
+  public BoundedDeepOuter<Integer>.Middle.@Nullable Deep integerBoundedDeep;
+
+  /**
+   * Tests that the goal type supplies the type arguments of the declaring class of a static factory
+   * of a member class, when the enclosing type whose class declares the factory is two levels out
+   * from the goal type. The input types contain no type within the bound of the type parameter of
+   * the declaring class.
+   */
+  @Test
+  public void testInstantiateStaticFactoryInBoundedOuterDeclaringClass() throws Exception {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.OBJECT_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation make =
+        TypedOperation.forMethod(BoundedDeepOuter.class.getMethod("make", Object.class));
+    Type integerDeepType =
+        Type.forType(TypeInstantiatorTest.class.getField("integerBoundedDeep").getGenericType());
+    TypedClassOperation operation = instantiator.instantiate(make, integerDeepType);
+    assertNotNull(operation);
+    assertEquals(integerDeepType, operation.getOutputType());
+  }
+
+  /**
    * A method whose second parameter type has a wildcard whose lower bound is the type variable of
    * the first parameter type.
    *

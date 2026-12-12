@@ -186,10 +186,12 @@ class WildcardType extends ParameterType {
    * {@code ?}, not the reverse. For example, {@code Comparator<?>} is not a subtype of {@code
    * Comparator<? super String>}.
    *
-   * <p>A {@link LazyParameterBound} is converted to the equivalent {@link ReferenceBound} before
-   * the bounds are compared. If a bound cannot be converted to a single reference type, this method
-   * checks only the cases that do not require subtyping: {@code ?} contains every wildcard, and
-   * every wildcard contains itself. Otherwise it conservatively returns false.
+   * <p>A {@link LazyParameterBound}, such as {@code Comparable<T>} in {@code ? extends
+   * Comparable<T>}, cannot be compared directly, so it is converted to the equivalent {@link
+   * ReferenceBound} before the bounds are compared. If a bound cannot be converted to a single
+   * reference type, this method checks only the cases that do not require subtyping: {@code ?}
+   * contains every wildcard, and every wildcard contains itself. Otherwise it conservatively
+   * returns false.
    *
    * @param otherType a wildcard to check for
    * @return true if this wildcard contains the other wildcard, false otherwise
@@ -218,10 +220,25 @@ class WildcardType extends ParameterType {
       return false;
     }
     if (this.hasUpperBound) {
-      return otherBound.isSubtypeOfOrEqualTo(thisBound);
+      return isSubtypeOfOrEqualTo(otherBound, thisBound);
     } else {
-      return thisBound.isSubtypeOfOrEqualTo(otherBound);
+      return isSubtypeOfOrEqualTo(thisBound, otherBound);
     }
+  }
+
+  /**
+   * Returns true if {@code type} is a subtype of, or equal to, {@code otherType}. Besides {@link
+   * ReferenceType#isSubtypeOfOrEqualTo(Type)}, uses {@link Subtyping}, which compares the type
+   * arguments of enclosing types by containment: {@code Outer<String>.Plain} is a subtype of {@code
+   * Outer<?>.Plain}.
+   *
+   * @param type the type of a wildcard bound, or a type that a wildcard may contain
+   * @param otherType the type of a wildcard bound, or a type that a wildcard may contain
+   * @return true if {@code type} is a subtype of, or equal to, {@code otherType}
+   */
+  private static boolean isSubtypeOfOrEqualTo(ReferenceType type, ReferenceType otherType) {
+    return type.isSubtypeOfOrEqualTo(otherType)
+        || Subtyping.isSubtypeOrEqual(type, otherType, Substitution.EMPTY);
   }
 
   /**
@@ -241,10 +258,12 @@ class WildcardType extends ParameterType {
     if (boundType == null) {
       return false;
     }
+    // Subtyping compares the type arguments of enclosing types by containment, so that, for
+    // example, `? extends Outer<?>.Plain` contains Outer<String>.Plain.
     if (hasUpperBound) {
-      return boundType.isObject() || type.isSubtypeOfOrEqualTo(boundType);
+      return boundType.isObject() || isSubtypeOfOrEqualTo(type, boundType);
     } else {
-      return boundType.isSubtypeOfOrEqualTo(type);
+      return isSubtypeOfOrEqualTo(boundType, type);
     }
   }
 
