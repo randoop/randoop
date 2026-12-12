@@ -1008,7 +1008,8 @@ public class InstantiatedType extends ParameterizedType {
       runtimeClass = runtimeClass.getDeclaringClass();
       assert runtimeClass != null
           : "@AssumeAssertion(nullness): a member class has a declaring class";
-      // An owner contains itself.  Stopping here also avoids materializing a shared GenericClassType
+      // An owner contains itself.  Stopping here also avoids materializing a shared
+      // GenericClassType
       // owner, whose type parameters can have bounds that name a class absent at run time.
       if (enclosing.enclosingType == otherEnclosing.enclosingType) {
         return true;

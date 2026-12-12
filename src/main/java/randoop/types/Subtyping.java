@@ -358,8 +358,8 @@ final class Subtyping {
    * example, for {@code SuperCycleImpl implements SuperCycle<SuperCycle<? super SuperCycleImpl>>},
    * the comparison of {@code SuperCycleImpl} with {@code SuperCycle<? super SuperCycleImpl>}
    * compares the type argument {@code SuperCycle<? super SuperCycleImpl>} with the wildcard {@code
-   * ? super SuperCycleImpl}, which repeats the original comparison, so {@code SuperCycleImpl} is not
-   * a subtype of {@code SuperCycle<? super SuperCycleImpl>}. Returning false also ensures
+   * ? super SuperCycleImpl}, which repeats the original comparison, so {@code SuperCycleImpl} is
+   * not a subtype of {@code SuperCycle<? super SuperCycleImpl>}. Returning false also ensures
    * termination.
    *
    * @param type the possible subtype
@@ -367,8 +367,8 @@ final class Subtyping {
    *     which capture conversion has been applied
    * @param otherType the possible supertype, which can contain unknowns
    * @param substitution the type substitution, which determines the unknowns
-   * @return true if the type arguments of {@code otherType} contain those of {@code supertype}; false
-   *     if the comparison of {@code type} with {@code otherType} is already in progress
+   * @return true if the type arguments of {@code otherType} contain those of {@code supertype};
+   *     false if the comparison of {@code type} with {@code otherType} is already in progress
    */
   private static boolean supertypeArgumentsContained(
       ReferenceType type,

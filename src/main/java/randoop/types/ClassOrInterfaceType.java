@@ -1065,8 +1065,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * that is not raw, and if it is a member class, the same holds for its enclosing type. Examples
    * are {@code String} and {@code Host.Inner}, where neither {@code Host} nor {@code Inner} is
    * generic. Then a type is a subtype of this type if and only if its class is a subclass of this
-   * type's class. Unlike a test of the declarations of the enclosing classes, this examines only the
-   * representation of this type, so it reads no generic signature.
+   * type's class. Unlike a test of the declarations of the enclosing classes, this examines only
+   * the representation of this type, so it reads no generic signature.
    *
    * @return true if this type is the only type of its class
    */
