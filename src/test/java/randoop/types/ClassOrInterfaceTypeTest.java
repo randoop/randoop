@@ -4000,6 +4000,31 @@ public class ClassOrInterfaceTypeTest {
   static class MissingBoundChild<X extends MissingArg> extends PlainParent<String> {}
 
   /**
+   * A generic class whose type parameter has the bound {@link MissingArg}, and whose superclass is
+   * a member class, which declares no type parameters, of a parameterized type.
+   *
+   * @param <X> the type parameter
+   */
+  abstract static class MissingBoundInnerChild<X extends MissingArg> extends Outer<String>.Inner {
+    /**
+     * Creates a MissingBoundInnerChild.
+     *
+     * @param outer the enclosing instance of the superclass
+     */
+    MissingBoundInnerChild(Outer<String> outer) {
+      outer.super();
+    }
+
+    /**
+     * Returns a member class of a type with a wildcard argument. Its return type is read by
+     * reflection.
+     *
+     * @return an inner class of some instantiation of {@link Outer}
+     */
+    abstract Outer<?>.Inner wildcardInner();
+  }
+
+  /**
    * Returns the type of the copy, which {@link MissingArgLoader} defines, of the class nested in
    * {@link ClassOrInterfaceTypeTest} whose simple name is {@code simpleName}.
    *
@@ -4047,5 +4072,30 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType stringParent =
         ClassOrInterfaceType.forType(child.getRuntimeClass().getGenericSuperclass());
     assertTrue(child.isSubtypeOfOrEqualTo(stringParent));
+  }
+
+  /**
+   * As for {@link #subclassOfWithMissingParameterBoundTest}, but the declared superclass is a
+   * member class, which declares no type parameters, of a parameterized type: {@code
+   * Outer<String>.Inner}. The comparison of its enclosing type by containment, as with {@code
+   * Outer<?>.Inner}, still holds.
+   */
+  @Test
+  public void subclassOfMemberWithMissingParameterBoundTest()
+      throws ClassNotFoundException, NoSuchMethodException {
+    MissingArgLoader loader = new MissingArgLoader();
+    ClassOrInterfaceType child = missingArgLoaderType(loader, "MissingBoundInnerChild");
+    assertThrows(
+        TypeNotPresentException.class,
+        () -> child.getRuntimeClass().getTypeParameters()[0].getBounds());
+    ClassOrInterfaceType stringInner =
+        ClassOrInterfaceType.forType(child.getRuntimeClass().getGenericSuperclass());
+    assertTrue(stringInner instanceof NonParameterizedType);
+    assertTrue(stringInner.isParameterized());
+    assertTrue(child.isSubtypeOfOrEqualTo(stringInner));
+    ClassOrInterfaceType wildcardInner =
+        ClassOrInterfaceType.forType(
+            child.getRuntimeClass().getDeclaredMethod("wildcardInner").getGenericReturnType());
+    assertTrue(child.isSubtypeOfOrEqualTo(wildcardInner));
   }
 }
