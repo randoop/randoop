@@ -192,7 +192,10 @@ public abstract class ReferenceType extends Type {
     // identical; one need not be within the bounds of the other.  TypeVariable.areIdentical
     // compares the enclosing types of member classes, and it treats the two representations of the
     // generic form of a class, a GenericClassType and its identity instantiation, as identical,
-    // also as the component type of an array type such as List<E>[].
+    // also as the component type of an array type such as List<E>[].  It compares enclosing types
+    // structurally, so it distinguishes an owner that contains a copy of a type parameter with
+    // other bounds, as in Outer<Tcopy>.Inner, at the top level or within a type argument, as in
+    // List<Outer<Tcopy>.Inner>.
     if (TypeVariable.areIdentical(instantiatedType, goalType)) {
       return Substitution.EMPTY;
     }

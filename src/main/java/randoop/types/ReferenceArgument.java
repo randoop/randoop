@@ -72,6 +72,11 @@ public final class ReferenceArgument extends TypeArgument {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    return referenceType.getOrderingName();
+  }
+
+  @Override
   public String toString() {
     return referenceType.toString();
   }
@@ -102,8 +107,7 @@ public final class ReferenceArgument extends TypeArgument {
   @Override
   public boolean contains(TypeArgument otherArgument) {
     // Every type variable stands for itself:  the empty substitution makes none of them unknown.
-    return otherArgument instanceof ReferenceArgument
-        && Subtyping.contains(this, otherArgument, Substitution.EMPTY);
+    return Subtyping.contains(this, otherArgument, Substitution.EMPTY);
   }
 
   /**

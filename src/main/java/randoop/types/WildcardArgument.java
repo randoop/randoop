@@ -90,6 +90,11 @@ public class WildcardArgument extends TypeArgument {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    return argumentType.getOrderingName();
+  }
+
+  @Override
   public String toString() {
     return argumentType.toString();
   }
@@ -97,6 +102,8 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public WildcardArgument substitute(Substitution substitution) {
     WildcardType argType = this.argumentType.substitute(substitution);
+    // Copies of a type variable are equal even if their bounds differ, so an equality test would
+    // discard a change to the bounds of a type variable in the wildcard's bound.
     if (Type.sameType(argType, this.argumentType)) {
       return this;
     }
@@ -131,13 +138,7 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public boolean contains(TypeArgument argument) {
     if (argument.isWildcard()) {
-      WildcardType otherWildcard = ((WildcardArgument) argument).argumentType;
-      if (argumentType.equals(otherWildcard)) {
-        return true;
-      }
-      // WildcardType.contains converts lazy bounds before comparing them.  `?`, which is
-      // `? extends Object`, contains every wildcard, including every `? super S`.
-      return argumentType.contains(otherWildcard);
+      return Subtyping.contains(this, argument, Substitution.EMPTY);
     }
     ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
     List<Type> check = Arrays.asList(argumentType, otherType);
@@ -147,10 +148,9 @@ public class WildcardArgument extends TypeArgument {
       return true;
     }
     try {
-      // WildcardType.containsType uses Subtyping, which compares the type arguments of enclosing
-      // types by containment, so that, for example, `? extends Outer<?>.Plain` contains
-      // Outer<String>.Plain.
-      return argumentType.containsType(otherType);
+      // Subtyping compares the type arguments of enclosing types by containment, so that, for
+      // example, `? extends Outer<?>.Plain` contains Outer<String>.Plain.
+      return Subtyping.contains(this, argument, Substitution.EMPTY);
     } finally {
       containsChecksInProgress.remove(check);
     }
