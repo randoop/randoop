@@ -187,7 +187,10 @@ public abstract class ReferenceType extends Type {
     // InstantiatedType.equals ignores enclosing types, so Outer<String>.Inner<Integer> equals
     // Outer<X>.Inner<Integer>, also at any depth, as in List<Outer<X>.Inner<Integer>>.  The empty
     // substitution would not instantiate X.  Copies of a type variable with other bounds are equal
-    // too, but one need not be within the bounds of the other.
+    // too, but one need not be within the bounds of the other.  TypeVariable.areIdentical compares
+    // enclosing types structurally, so it distinguishes an owner that contains a copy of a type
+    // parameter with other bounds, as in Outer<Tcopy>.Inner, at the top level or within a type
+    // argument, as in List<Outer<Tcopy>.Inner>.
     if (TypeVariable.areIdentical(instantiatedType, goalType)) {
       return Substitution.EMPTY;
     }
