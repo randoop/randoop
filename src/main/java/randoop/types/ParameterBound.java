@@ -203,7 +203,9 @@ public abstract class ParameterBound {
    * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}, including in declaration form. An eager
    * bound {@code Comparable<Outer<T>.Inner>} or {@code Outer<T>.GenericInner<String>} for {@code T}
    * would be recursive: converting such an owner type eagerly can recursively convert a type
-   * variable that is being converted.
+   * variable that is being converted. For example, in {@code class Outer<T extends Comparable<?
+   * extends Outer<T>.Inner[]>>}, an eager bound for {@code T} would convert {@code Outer<T>}, and
+   * so {@code T}, again.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type
@@ -223,6 +225,10 @@ public abstract class ParameterBound {
           return true;
         }
       }
+    }
+    if (isNonGenericMemberClass(type)) {
+      java.lang.reflect.Type owner = ((java.lang.reflect.ParameterizedType) type).getOwnerType();
+      return owner != null && hasTypeVariable(owner, variableSet);
     }
     if (type instanceof java.lang.reflect.ParameterizedType) {
       java.lang.reflect.ParameterizedType pt = (java.lang.reflect.ParameterizedType) type;

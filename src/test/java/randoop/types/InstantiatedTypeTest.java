@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -581,6 +582,31 @@ public class InstantiatedTypeTest {
     InstantiatedType innerOfObjectOuterGeneric =
         inner.substitute(new Substitution(outerParameter, JavaTypes.OBJECT_TYPE));
     assertNull(innerOfStringOuter.getInstantiatingSubstitution(innerOfObjectOuterGeneric));
+  }
+
+  /**
+   * A type variable that the enclosing types match without binding it must still match after a type
+   * argument binds it: {@code Outer<T>.Inner<String>} does not instantiate {@code
+   * Outer<T>.Inner<T>}, because {@code [T := String]} makes the goal type {@code
+   * Outer<String>.Inner<String>}.
+   */
+  @Test
+  public void getInstantiatingSubstitutionRechecksEnclosingTypeTest() {
+    GenericClassType inner = (GenericClassType) ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable outerParameter = inner.getTypeParameters().get(0);
+    // Outer<T>.Inner<T>
+    InstantiatedType goal = inner.instantiate(outerParameter, outerParameter);
+    // Outer<T>.Inner<String>
+    InstantiatedType innerOfStringGenericOuter =
+        inner.instantiate(outerParameter, JavaTypes.STRING_TYPE);
+    assertNull(innerOfStringGenericOuter.getInstantiatingSubstitution(goal));
+
+    // Outer<String>.Inner<String>
+    InstantiatedType innerOfStringStringOuter =
+        inner.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    Substitution substitution = innerOfStringStringOuter.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
   }
 
   /**
@@ -1332,5 +1358,85 @@ public class InstantiatedTypeTest {
         objectList
             .instantiate(objectList.getTypeParameters().get(0))
             .getInstantiatingSubstitution(goal));
+  }
+
+  /**
+   * A generic class whose second type parameter is bounded by the first, with a generic member
+   * class whose type parameter is bounded by the second.
+   *
+   * @param <A> a type parameter
+   * @param <T> a type parameter bounded by {@code A}
+   */
+  static class ChainedOuter<A, T extends A> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> a type parameter bounded by {@code T}
+     */
+    class Inner<U extends T> {}
+
+    /**
+     * A generic member class with an unbounded type parameter.
+     *
+     * @param <C> a type parameter
+     */
+    class Plain<C> {}
+
+    /** A field whose type has an owner type in declaration form. */
+    @SuppressWarnings("UnusedVariable") // the test reads the field reflectively
+    Plain<Integer> plainField;
+  }
+
+  /** Declares a method whose return type the capture test uses. */
+  abstract static class ChainedOuterHolder {
+    /**
+     * Returns a member type of a parameterized type with a bounded wildcard.
+     *
+     * @return a member type
+     */
+    abstract ChainedOuter<Number, ? extends Integer>.Inner<?> wildcardInner();
+  }
+
+  /**
+   * Capture conversion of a member class gives a wildcard of the member class a bound that is the
+   * capture variable of the owner type, with that capture variable's bounds: for {@code
+   * ChainedOuter<Number, ? extends Integer>.Inner<?>}, the bound of the capture of {@code ?} is the
+   * capture of {@code ? extends Integer}, whose upper bound is {@code Number & Integer}.
+   */
+  @Test
+  public void testMemberCaptureKeepsOwnerCaptureBounds() throws NoSuchMethodException {
+    InstantiatedType type =
+        (InstantiatedType)
+            Type.forType(
+                ChainedOuterHolder.class.getDeclaredMethod("wildcardInner").getGenericReturnType());
+    InstantiatedType captured = type.applyCaptureConversion();
+    TypeVariable memberCapture =
+        (TypeVariable) ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
+    TypeVariable ownerCapture =
+        (TypeVariable)
+            ((ReferenceArgument) captured.getEnclosingType().getTypeArguments().get(1))
+                .getReferenceType();
+    ReferenceType memberBound = ((ReferenceBound) memberCapture.getUpperTypeBound()).getBoundType();
+    assertSame(ownerCapture, memberBound);
+  }
+
+  /**
+   * Substituting into a declaration-form owner type substitutes into the bounds of the type
+   * parameters that the substitution does not map: for {@code ChainedOuter<A, T extends A>} and
+   * {@code A := Number}, {@code T} has the bound {@code Number}.
+   */
+  @Test
+  public void testSubstituteIntoOwnerBounds() throws NoSuchFieldException {
+    ClassOrInterfaceType field =
+        (ClassOrInterfaceType)
+            Type.forType(ChainedOuter.class.getDeclaredField("plainField").getGenericType());
+    TypeVariable a = GenericClassType.forClass(ChainedOuter.class).getTypeParameters().get(0);
+    ReferenceType numberType = ClassOrInterfaceType.forClass(Number.class);
+    ClassOrInterfaceType substituted = field.substitute(new Substitution(a, numberType));
+    ClassOrInterfaceType owner = substituted.getEnclosingType();
+    assertNotNull(owner);
+    TypeVariable t =
+        (TypeVariable) ((ReferenceArgument) owner.getTypeArguments().get(1)).getReferenceType();
+    assertEquals(numberType, ((ReferenceBound) t.getUpperTypeBound()).getBoundType());
   }
 }
