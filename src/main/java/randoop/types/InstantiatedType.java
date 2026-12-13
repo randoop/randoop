@@ -484,7 +484,10 @@ public class InstantiatedType extends ParameterizedType {
           substitution = substitution.extend(subst);
         }
       }
-      return true;
+      // As in getInstantiatingSubstitution, a type argument may not bind a type variable that a
+      // generic-form enclosing type fixes:  Outer<T>.Inner<String> does not instantiate
+      // Outer<T>.Inner<T>.
+      return !mapsToOtherType(getFixedEnclosingTypeParameters(otherInstType), substitution);
     } else if (otherType instanceof GenericClassType) {
       GenericClassType otherGenClass = (GenericClassType) otherType;
       if (!this.getGenericClassType().equals(otherGenClass)) {
@@ -594,7 +597,8 @@ public class InstantiatedType extends ParameterizedType {
     // A type argument may not bind a type variable that a generic-form enclosing type fixes, as for
     // Outer<T>.GenericInner<String> and Outer<T>.GenericInner<T>:  the substitution would change
     // the enclosing type of goalType to Outer<String>.
-    if (mapsToOtherType(getFixedEnclosingTypeParameters(goalType), substitution)) {
+    List<TypeVariable> fixedEnclosingTypeParameters = getFixedEnclosingTypeParameters(goalType);
+    if (mapsToOtherType(fixedEnclosingTypeParameters, substitution)) {
       return null;
     }
     // A type argument that matched without binding a type variable, as X matches X, must still
@@ -612,8 +616,11 @@ public class InstantiatedType extends ParameterizedType {
     // the type variables in it are bound:  for Pair<String, Integer> and the goal type Pair<X, Y>,
     // where Y extends X, Integer is within the bound of Y if X can be Integer.  Check the bounds
     // again, with all of the bindings.  This also checks a match of a supertype of another class,
-    // which the code above delegates to this one.
-    if (!bindingsSatisfyBounds(substitution)) {
+    // which the code above delegates to this one.  A type variable that the enclosing type fixes
+    // stands for itself in the check, even though the substitution does not map it:  for
+    // <A, X extends A>, Outer<A>.Box<String> does not instantiate Outer<A>.Box<X>, because String
+    // is not known to be a subtype of A.
+    if (!bindingsSatisfyBounds(substitution.withFixed(fixedEnclosingTypeParameters))) {
       return null;
     }
     return substitution;

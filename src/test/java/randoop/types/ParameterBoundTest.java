@@ -2474,8 +2474,8 @@ public class ParameterBoundTest {
   private GenericMemberOuter<Integer>.Inner<Integer> integerOwnerIntegerInner;
 
   /**
-   * For sibling type parameters {@code S} and {@code X} and the substitution {@code [S := String,
-   * X := X]}, {@code GenericMemberOuter<String>.Inner<X>} is a lower bound of {@code
+   * For sibling type parameters {@code S} and {@code X} and the substitution {@code [S := String, X
+   * := X]}, {@code GenericMemberOuter<String>.Inner<X>} is a lower bound of {@code
    * GenericMemberOuter<String>.Inner<Integer>}, by choosing {@code Integer} for the unknown {@code
    * X}, as {@code List<X>} is a lower bound of {@code List<Integer>}. It is not a lower bound of
    * {@code GenericMemberOuter<Integer>.Inner<Integer>}, whose enclosing type differs.
@@ -2652,8 +2652,8 @@ public class ParameterBoundTest {
   }
 
   /**
-   * For unknowns {@code X extends Y} and {@code Y}, the bound {@code List<Triple<X, X, Y>>} is not a
-   * lower bound of {@code List<? super Triple<Integer, Integer, String>>}, because {@code X} must
+   * For unknowns {@code X extends Y} and {@code Y}, the bound {@code List<Triple<X, X, Y>>} is not
+   * a lower bound of {@code List<? super Triple<Integer, Integer, String>>}, because {@code X} must
    * be {@code Integer} and {@code Y} must be {@code String}, which violates the bound of {@code X}.
    * It is a lower bound of {@code List<? super Triple<String, String, String>>}.
    */

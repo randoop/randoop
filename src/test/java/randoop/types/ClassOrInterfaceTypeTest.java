@@ -3226,7 +3226,8 @@ public class ClassOrInterfaceTypeTest {
    * Matching {@code Outer<Tcopy>.ListOfT}, where {@code Tcopy} is a copy of {@code T} with a
    * narrower bound, with {@code Outer<T>.ListOfT} binds {@code T} to {@code Tcopy}, though the two
    * types are equal. So does matching a type that contains it, such as {@code
-   * List<Outer<Tcopy>.ListOfT>}, with the corresponding type that contains {@code Outer<T>.ListOfT}.
+   * List<Outer<Tcopy>.ListOfT>}, with the corresponding type that contains {@code
+   * Outer<T>.ListOfT}.
    */
   @Test
   public void refinedOwnerInstantiatingSubstitutionTest() {

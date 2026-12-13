@@ -262,6 +262,11 @@ class EagerReferenceBound extends ReferenceBound {
    * {@code List<List<?>>}. The supertype is captured because its declaration can have wildcard
    * arguments.
    *
+   * <p>A {@link GenericClassType}, such as the component type of {@code ArrayType.forClass(
+   * List[].class)}, is matched as its declared form, such as {@code List<E>}, whose matching
+   * supertype for its own class is itself. A raw type is a {@link NonParameterizedType}, not a
+   * {@link GenericClassType}, so it does not match.
+   *
    * @param type a type
    * @param goalType a generic class
    * @return the captured supertype of the captured {@code type} that instantiates {@code goalType},
@@ -269,6 +274,9 @@ class EagerReferenceBound extends ReferenceBound {
    */
   private static @Nullable InstantiatedType capturedMatchingSupertype(
       ClassOrInterfaceType type, GenericClassType goalType) {
+    if (type instanceof GenericClassType) {
+      type = ((GenericClassType) type).toInstantiatedType();
+    }
     try {
       InstantiatedType supertype = type.applyCaptureConversion().getMatchingSupertype(goalType);
       return supertype == null ? null : supertype.applyCaptureConversion();
@@ -619,10 +627,10 @@ class EagerReferenceBound extends ReferenceBound {
    * once for all of its occurrences, from the types in {@code type} and their supertypes and the
    * types in its upper bound (see {@link #candidateChoices}): for an unknown {@code X}, {@code
    * List<Map<X, X>>} is a subtype of {@code List<? super Map<String, String>>}, by choosing {@code
-   * String} for {@code X}, but not of {@code List<? super Map<String, Integer>>}. So is each unknown
-   * that occurs in {@code lowerType} and in the upper bound of such an unknown, so that the bound is
-   * checked with the type chosen for it. If there are too many such choices, then the occurrences
-   * are chosen separately.
+   * String} for {@code X}, but not of {@code List<? super Map<String, Integer>>}. So is each
+   * unknown that occurs in {@code lowerType} and in the upper bound of such an unknown, so that the
+   * bound is checked with the type chosen for it. If there are too many such choices, then the
+   * occurrences are chosen separately.
    *
    * @param lowerType the possible subtype, which contains unknowns
    * @param type the possible supertype
@@ -720,8 +728,7 @@ class EagerReferenceBound extends ReferenceBound {
    * their supertypes, and {@code Object}; and the types in the upper bound of each of the given
    * unknowns, with the substitution applied, that have no type variables. The latter can be choices
    * when {@code type} does not constrain the unknown: for an unknown {@code X extends Number},
-   * {@code Pair<X, X>} is a subtype of {@code Pair<?, ?>} by choosing {@code Number} for {@code
-   * X}.
+   * {@code Pair<X, X>} is a subtype of {@code Pair<?, ?>} by choosing {@code Number} for {@code X}.
    *
    * @param type a type
    * @param unknowns the unknowns for which choices are made

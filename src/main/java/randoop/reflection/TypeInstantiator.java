@@ -2510,6 +2510,18 @@ public class TypeInstantiator {
                 addCandidate(supertype, candidates);
               }
             }
+            // A type in the declared upper bound of `parameter` that has no type variables can be
+            // a common supertype that no supertype of a single type is:  for
+            // `<U extends List<?>, T extends U, S extends U>`, if T is ArrayList<String> and S is
+            // ArrayList<Integer>, then only List<?> satisfies both bounds and that of U.
+            for (ParameterBound member : parameter.getUpperTypeBound().getMembers()) {
+              if (member instanceof ReferenceBound) {
+                ReferenceType boundType = ((ReferenceBound) member).getBoundType();
+                if (!boundType.isGeneric() && (!named || isNameable(boundType))) {
+                  addCandidate(boundType, candidates);
+                }
+              }
+            }
           }
         }
         // A type for `parameter` that the type of `variable` implies through its bounds is also a
@@ -2584,6 +2596,12 @@ public class TypeInstantiator {
       Substitution substitution,
       Collection<TypeVariable> namedVariables) {
     Set<TypeVariable> parameters = candidatesByVariable.keySet();
+    // The candidate types of each type variable, as a set, so that testing whether a witness is
+    // already a candidate does not scan the list.  The lists keep the order of the candidates.
+    Map<TypeVariable, Set<ReferenceType>> candidateSets = new HashMap<>();
+    for (Map.Entry<TypeVariable, List<ReferenceType>> entry : candidatesByVariable.entrySet()) {
+      candidateSets.put(entry.getKey(), new HashSet<>(entry.getValue()));
+    }
     // The number of candidate types that this method has added; see MAX_PROVISIONAL_WITNESSES.
     int added = 0;
     boolean changed = true;
@@ -2612,6 +2630,8 @@ public class TypeInstantiator {
           for (TypeVariable boundVariable : boundVariables) {
             List<ReferenceType> boundCandidates = candidatesByVariable.get(boundVariable);
             assert boundCandidates != null : "@AssumeAssertion(nullness): retained in the keys";
+            Set<ReferenceType> boundCandidateSet = candidateSets.get(boundVariable);
+            assert boundCandidateSet != null : "@AssumeAssertion(nullness): retained in the keys";
             List<ReferenceType> witnesses;
             try {
               witnesses = boundWitnesses(boundVariable, variable, provisional);
@@ -2629,6 +2649,10 @@ public class TypeInstantiator {
               // below, omitting provisional candidate types adds no incorrect ones.
               continue;
             }
+            // A deeply nested witness is omitted before the test of whether it can be named, whose
+            // cost grows with the depth of the witness.
+            witnesses.removeIf(
+                witness -> nestingDepthExceeds(witness, MAX_PROVISIONAL_WITNESS_DEPTH));
             // If a generated test names the type of `boundVariable`, then a witness that the test
             // might not be able to name is not a candidate.  Such a witness can be a supertype,
             // such as a private superclass of a public candidate, which need not be nameable
@@ -2638,10 +2662,7 @@ public class TypeInstantiator {
                   witness -> !inputTypes.contains(witness) && !isPublicType(witness));
             }
             for (ReferenceType witness : witnesses) {
-              if (nestingDepthExceeds(witness, MAX_PROVISIONAL_WITNESS_DEPTH)) {
-                continue;
-              }
-              if (!boundCandidates.contains(witness)) {
+              if (boundCandidateSet.add(witness)) {
                 boundCandidates.add(witness);
                 changed = true;
                 added++;
@@ -3043,13 +3064,48 @@ public class TypeInstantiator {
    * {@code Inner} are public. A static nested class of a generic class, such as {@code Map.Entry},
    * does not include the type arguments of its enclosing class.
    *
+   * <p>Each type object is examined once, so a type whose parts are shared, as in {@code Pair<P,
+   * P>}, is examined in time linear in the number of distinct objects in it.
+   *
    * @param type a reference type
    * @return true if {@code type} mentions only public classes
    */
   private static boolean isPublicType(ReferenceType type) {
+    return isPublicType(type, new IdentityHashMap<>());
+  }
+
+  /**
+   * Returns true if the given type mentions only public classes; see {@link
+   * #isPublicType(ReferenceType)}.
+   *
+   * @param type a reference type
+   * @param known the results for the types already examined, compared by identity; modified by this
+   *     method
+   * @return true if {@code type} mentions only public classes
+   */
+  private static boolean isPublicType(ReferenceType type, Map<ReferenceType, Boolean> known) {
+    Boolean result = known.get(type);
+    if (result == null) {
+      result = isPublicTypeUncached(type, known);
+      known.put(type, result);
+    }
+    return result;
+  }
+
+  /**
+   * Returns true if the given type mentions only public classes; see {@link
+   * #isPublicType(ReferenceType)}. Does not consult {@code known} for {@code type} itself.
+   *
+   * @param type a reference type
+   * @param known the results for the types already examined, compared by identity; modified by this
+   *     method
+   * @return true if {@code type} mentions only public classes
+   */
+  private static boolean isPublicTypeUncached(
+      ReferenceType type, Map<ReferenceType, Boolean> known) {
     if (type instanceof ArrayType) {
       Type componentType = ((ArrayType) type).getComponentType();
-      return componentType.isPrimitive() || isPublicType((ReferenceType) componentType);
+      return componentType.isPrimitive() || isPublicType((ReferenceType) componentType, known);
     }
     if (!(type instanceof ClassOrInterfaceType)) {
       return false;
@@ -3064,7 +3120,7 @@ public class TypeInstantiator {
     // of the type.  If it is the generic class, as in Outer<T>.Inner, then its type arguments are
     // type variables, and the result is false.
     ClassOrInterfaceType enclosingType = classType.getEnclosingType();
-    if (enclosingType != null && !isPublicType(enclosingType)) {
+    if (enclosingType != null && !isPublicType(enclosingType, known)) {
       return false;
     }
     for (TypeArgument argument : classType.getTypeArguments()) {
@@ -3078,7 +3134,7 @@ public class TypeInstantiator {
       } else {
         return false;
       }
-      if (!isPublicType(argumentType)) {
+      if (!isPublicType(argumentType, known)) {
         return false;
       }
     }

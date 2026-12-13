@@ -1563,15 +1563,17 @@ public class TypeInstantiatorTest {
    * Tests that propagating candidate types along bounds that imply ever larger types terminates. No
    * types satisfy the bounds of {@code <A extends Comparable<B>, B extends Comparable<C>, C extends
    * Comparable<A>> Map<A, B> cyclicComparableMap()} when the only input type is {@code
-   * Growing<String>}, which implies {@code Growing<Growing<String>>} for {@code B}, which implies a
-   * larger type for {@code C}, which implies a larger type for {@code A}, and so on.
+   * Growing<Object>}, which implies {@code Growing<Growing<Object>>} for {@code B}, which implies a
+   * larger type for {@code C}, which implies a larger type for {@code A}, and so on. The seed type
+   * argument is {@code Object}, which is not comparable, so it cannot close the cycle as {@code
+   * String} would, with {@code String} for each of {@code A}, {@code B}, and {@code C}.
    */
   @Test(timeout = 10000)
   public void testGrowingBoundWitnessesTerminate()
       throws NoSuchMethodException, RandoopSpecificationError {
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(
-        GenericClassType.forClass(Growing.class).instantiate(JavaTypes.STRING_TYPE), inputTypes);
+        GenericClassType.forClass(Growing.class).instantiate(JavaTypes.OBJECT_TYPE), inputTypes);
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
     TypedClassOperation cyclicComparableMap =
         TypedOperation.forMethod(
