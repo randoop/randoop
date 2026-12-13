@@ -501,13 +501,12 @@ public abstract class TypeVariable extends ParameterType {
    * supertype (for a lower bound) of it. So is a bound that the substitution puts in place of
    * another type variable, which is fixed; see {@link Substitution#isFixed}. The bound is also
    * compared with the given type if that type variable is fixed rather than unknown, as determined
-   * by {@link Substitution#isUnknown(ReferenceType)}. Otherwise, that type variable
-   * stands for an unknown type: for an upper bound, the given type is within it if that type
-   * variable can be a supertype of the given type, as determined by {@link #canBeSupertypeOf}; for
-   * a lower bound, if that type variable can be a subtype of the given type, as determined by
-   * {@link #canBeSubtypeOf}. For example, for the capture of {@code ? super Y}, where {@code Y
-   * extends List<X>}, {@code Object} is within the lower bound, though it cannot instantiate {@code
-   * Y}.
+   * by {@link Substitution#isUnknown(ReferenceType)}. Otherwise, that type variable stands for an
+   * unknown type: for an upper bound, the given type is within it if that type variable can be a
+   * supertype of the given type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if
+   * that type variable can be a subtype of the given type, as determined by {@link
+   * #canBeSubtypeOf}. For example, for the capture of {@code ? super Y}, where {@code Y extends
+   * List<X>}, {@code Object} is within the lower bound, though it cannot instantiate {@code Y}.
    *
    * @param bound a bound of this variable that is a type variable
    * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is

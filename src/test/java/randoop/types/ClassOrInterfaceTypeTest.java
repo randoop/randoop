@@ -2924,8 +2924,8 @@ public class ClassOrInterfaceTypeTest {
       implements SelfReferringInterface<SelfReferringInterface<? super SelfReferringClass>> {}
 
   /**
-   * A subtype query that depends on itself terminates. The comparison of type arguments only
-   * refers back to itself, so it does not establish the subtype relationship (JLS section 4.5.1).
+   * A subtype query that depends on itself terminates. The comparison of type arguments only refers
+   * back to itself, so it does not establish the subtype relationship (JLS section 4.5.1).
    */
   @Test
   public void cyclicSubtypeQueryTerminatesTest() {
