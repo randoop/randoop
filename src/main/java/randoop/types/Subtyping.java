@@ -1144,6 +1144,18 @@ final class Subtyping {
       return true;
     }
     if (substitution.isUnknown(otherType)) {
+      // The substitution can map a type variable to a copy of it whose bounds have the
+      // substitution applied, which is an unknown.  The type variable is the same type as that
+      // copy, though the two are not identical, because their bounds differ:  for
+      // `<X, U extends X, V extends Map<V, U>>` under X := String, V is the same type as its copy
+      // whose bound is Map<V, U'>, where U' extends String.  Comparing V with the bound of the copy
+      // would require U, which stands for itself, to be a subtype of String.
+      if (type.isVariable()) {
+        ReferenceType mapped = substitution.get((TypeVariable) type);
+        if (mapped != null && isIdentical(mapped, otherType)) {
+          return true;
+        }
+      }
       return satisfiesBound(type, (TypeVariable) otherType, substitution);
     }
     if (type.isArray() && otherType.isArray()) {
