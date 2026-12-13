@@ -2640,11 +2640,10 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * A containment check that depends on itself terminates and fails, as javac rejects the subtype
-   * relationship. Checking that {@code ? super
-   * SelfSuper<String>} contains {@code Wrapper<? super SelfSuper<String>>} checks that {@code
-   * SelfSuper<String>} is a subtype of {@code Wrapper<? super SelfSuper<String>>}, which repeats
-   * the containment check, because {@code SelfSuper<String>} implements {@code Wrapper<Wrapper<?
-   * super SelfSuper<String>>>}.
+   * relationship. Checking that {@code ? super SelfSuper<String>} contains {@code Wrapper<? super
+   * SelfSuper<String>>} checks that {@code SelfSuper<String>} is a subtype of {@code Wrapper<?
+   * super SelfSuper<String>>}, which repeats the containment check, because {@code
+   * SelfSuper<String>} implements {@code Wrapper<Wrapper<? super SelfSuper<String>>>}.
    */
   @Test
   public void recursiveContainmentTest() throws NoSuchMethodException {

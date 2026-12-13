@@ -22,7 +22,9 @@ class EagerReferenceBound extends ReferenceBound {
    * a lower bound of {@code G<? super C>}, where {@code C} implements {@code G<G<? super C>>},
    * checks that {@code G<? super C>} is within the bounds of the capture variable of {@code ? super
    * C}, which checks that {@code C} is a lower bound of {@code G<? super C>} again. The repeated
-   * check returns true: it succeeds if the rest of the original check succeeds.
+   * check returns false, as {@link Subtyping} does for a subtype comparison that depends on itself:
+   * a check that only refers back to itself does not establish the relationship, and javac rejects
+   * {@code C} as a subtype of {@code G<? super C>}. Returning false also ensures termination.
    *
    * <p>Checks are compared by {@link TypeVariable#areIdentical(ReferenceType, ReferenceType)},
    * which compares types structurally, so that a check repeated on rebuilt types is found, but
@@ -138,9 +140,8 @@ class EagerReferenceBound extends ReferenceBound {
       }
       ReferenceType[] check = {thisBoundType, (ReferenceType) argType};
       if (isLowerBoundCheckInProgress(check)) {
-        // This check depends on itself, so assume it holds. Any other condition still holds or
-        // fails on its own.
-        return true;
+        // This check depends on itself, which does not establish that it holds.
+        return false;
       }
       lowerBoundChecksInProgress.add(check);
       try {
