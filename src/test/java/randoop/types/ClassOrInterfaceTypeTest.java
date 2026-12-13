@@ -2639,7 +2639,8 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * A containment check that depends on itself terminates. Checking that {@code ? super
+   * A containment check that depends on itself terminates and fails, as javac rejects the subtype
+   * relationship. Checking that {@code ? super
    * SelfSuper<String>} contains {@code Wrapper<? super SelfSuper<String>>} checks that {@code
    * SelfSuper<String>} is a subtype of {@code Wrapper<? super SelfSuper<String>>}, which repeats
    * the containment check, because {@code SelfSuper<String>} implements {@code Wrapper<Wrapper<?
@@ -2650,8 +2651,8 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType[] types = subtypeHolderParameterTypes();
     ClassOrInterfaceType wrappers = types[4];
     ClassOrInterfaceType supers = types[5];
-    assertTrue(wrappers.isSubtypeOfOrEqualTo(supers));
-    // A check that does not depend on itself still fails, after the recursive check.
+    assertFalse(wrappers.isSubtypeOfOrEqualTo(supers));
+    // A check that does not depend on itself fails too, after the recursive check.
     assertFalse(JDKTypes.LIST_TYPE.instantiate(JavaTypes.STRING_TYPE).isSubtypeOfOrEqualTo(supers));
   }
 
