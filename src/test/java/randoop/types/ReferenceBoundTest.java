@@ -164,13 +164,18 @@ public class ReferenceBoundTest {
             .getReferenceType();
   }
 
+  /**
+   * A lower-bound check that depends on itself terminates, and fails, as javac rejects the subtype
+   * relationship: {@code SuperCycleImpl} is a lower bound of {@code SuperCycle<? super
+   * SuperCycleImpl>} only if {@code SuperCycleImpl} is a subtype of it, which repeats the check.
+   */
   @Test
   public void testLowerBoundCheckThatDependsOnItself() throws NoSuchMethodException {
     ReferenceBound bound =
         new EagerReferenceBound(ClassOrInterfaceType.forClass(SuperCycleImpl.class));
     ReferenceType superCycle =
         (ReferenceType) Type.forType(method("superCycle").getGenericReturnType());
-    assertTrue(bound.isLowerBound(superCycle, Substitution.EMPTY));
+    assertFalse(bound.isLowerBound(superCycle, Substitution.EMPTY));
     assertFalse(
         bound.isLowerBound(
             GenericClassType.forClass(SuperCycle.class).instantiate(JavaTypes.STRING_TYPE),
@@ -178,8 +183,8 @@ public class ReferenceBoundTest {
   }
 
   /**
-   * A check that depends on itself can still fail because of another part of the check, and the
-   * failure does not leave the check marked as in progress.
+   * A check that depends on itself, and that another part of the check makes fail too, fails each
+   * time that it is made.
    */
   @Test
   public void testLowerBoundCheckThatDependsOnItselfAndFails() throws NoSuchMethodException {
@@ -188,7 +193,6 @@ public class ReferenceBoundTest {
     ReferenceType pairSuperCycle =
         (ReferenceType) Type.forType(method("pairSuperCycle").getGenericReturnType());
     assertFalse(bound.isLowerBound(pairSuperCycle, Substitution.EMPTY));
-    // A check left in progress by the first call would make this call return true.
     assertFalse(bound.isLowerBound(pairSuperCycle, Substitution.EMPTY));
   }
 

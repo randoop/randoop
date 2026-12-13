@@ -5,11 +5,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
-import randoop.types.LazyParameterBound.LazyBoundException;
 
 /**
  * Subtyping and type-argument containment (JLS sections 4.10 and 4.5.1) for reference types in
@@ -25,12 +25,18 @@ import randoop.types.LazyParameterBound.LazyBoundException;
  * relations, {@code E} stands for itself, as any other type variable does.
  *
  * <p>These relations also differ from {@link ParameterBound#isUpperBound(Type, Substitution)},
- * which treats every type variable in the bound as an unknown.
+ * which, unless the bound or the argument is a type variable, compares the bound with the argument
+ * by instantiating the bound, and so treats as an unknown every type variable in the bound that
+ * does not stand for itself. A type variable stands for itself if the substitution put it in the
+ * bound, or if the substitution instantiates some type parameter and the type variable is not an
+ * unknown, as determined by {@link Substitution#isUnknown(ReferenceType)}, such as a type parameter
+ * of an enclosing class.
  *
  * <p>These relations are approximate: they do not require two occurrences of an unknown to stand
- * for the same type. An exception is an unknown that is a type argument of the enclosing types of a
- * member class that declares no type parameters, more than once: {@code Outer<String,
- * Integer>.Inner} is not a subtype of {@code Outer<X, X>.Inner}.
+ * for the same type. An exception is an unknown that occurs more than once in type arguments, other
+ * than wildcards, of the enclosing types of a member class that declares no type parameters: {@code
+ * Outer<String, Integer>.Inner} is not a subtype of {@code Outer<X, X>.Inner}, nor {@code
+ * Outer<List<String>, Integer>.Inner} of {@code Outer<List<X>, X>.Inner}.
  */
 final class Subtyping {
 
@@ -68,6 +74,14 @@ final class Subtyping {
     if (type.equals(JavaTypes.NULL_TYPE)) {
       return true;
     }
+    if (type instanceof ClassOrInterfaceType
+        && otherType instanceof ClassOrInterfaceType
+        && ((ClassOrInterfaceType) otherType).isOnlyTypeOfItsClass()) {
+      // otherType, such as Runnable, constrains no type arguments, so the runtime classes decide.
+      // This reads no type parameter of the class of `type`, whose bounds can name a class that is
+      // absent at run time, as for `Job<T extends Missing> implements Runnable`.
+      return otherType.getRuntimeClass().isAssignableFrom(type.getRuntimeClass());
+    }
     if (type instanceof GenericClassType) {
       // Compare the generic form of a class as an InstantiatedType, whose supertypes are the ones
       // that its class declares.  The strict supertypes of a GenericClassType are the generic
@@ -89,26 +103,25 @@ final class Subtyping {
         // for Child<U> that extends Self<String>, a supertype of Child<U> is Self<String>, not the
         // generic class Self.
         ClassOrInterfaceType classType = withDeclaredSupertypes((ClassOrInterfaceType) type);
-        // The widening C<?, ..., ?> of the type or of a supertype C<...> is also a supertype, which
-        // can be a choice for the unknown when the type and its declared supertypes are not:  for
-        // C<X> implements Comparable<C<?>> and an unknown T extends Comparable<T>, C<String> is a
-        // subtype of C<?>, which satisfies the bound of T.
-        List<InstantiatedType> widenings = new ArrayList<>();
-        InstantiatedType widenedType = TypeVariable.wildcardWidening(classType);
-        if (widenedType != null) {
-          widenings.add(widenedType);
-        }
-        for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
+        Set<ClassOrInterfaceType> supertypes = classType.getSupertypesStrict();
+        for (ClassOrInterfaceType supertype : supertypes) {
           if (satisfiesBound(supertype, unknown, substitution)) {
             return true;
           }
-          InstantiatedType widenedSupertype = TypeVariable.wildcardWidening(supertype);
-          if (widenedSupertype != null && !widenings.contains(widenedSupertype)) {
-            widenings.add(widenedSupertype);
-          }
         }
-        for (InstantiatedType widened : widenings) {
-          if (satisfiesBound(widened, unknown, substitution)) {
+        // The unknown can also be a wildcard widening C<?, ..., ?> of the type or of one of its
+        // supertypes, which is also a supertype of the type.  It can be a choice for the unknown
+        // when the type and its declared supertypes are not:  for `C<X> implements
+        // Comparable<C<?>>`, C<?> satisfies the bound `K extends Comparable<K>`, though C<String>
+        // does not.
+        List<TypeVariable> allowedVariables = classType.getTypeParameters();
+        Set<ReferenceType> widenings = new LinkedHashSet<>();
+        TypeVariable.addWildcardWidening(classType, allowedVariables, widenings);
+        for (ClassOrInterfaceType supertype : supertypes) {
+          TypeVariable.addWildcardWidening(supertype, allowedVariables, widenings);
+        }
+        for (ReferenceType widening : widenings) {
+          if (satisfiesBound(widening, unknown, substitution)) {
             return true;
           }
         }
@@ -167,18 +180,14 @@ final class Subtyping {
       // `C<T> implements Comparable<List<T>>`, the supertype of C<?> is Comparable<List<CAP>>, not
       // Comparable<List<?>>, whose nested wildcard capture conversion would not convert.  The
       // supertype is captured too, because its declaration can have wildcard arguments.
-      InstantiatedType supertype;
-      try {
-        ClassOrInterfaceType capturedType =
-            withDeclaredSupertypes((ClassOrInterfaceType) type).applyCaptureConversion();
-        supertype = capturedType.getMatchingSupertype(otherInstantiatedType.getGenericClassType());
-        if (supertype == null) {
-          return false;
-        }
-        supertype = supertype.applyCaptureConversion();
-      } catch (LazyBoundException e) {
+      ClassOrInterfaceType capturedType =
+          captureWildcardArguments(withDeclaredSupertypes((ClassOrInterfaceType) type));
+      InstantiatedType supertype =
+          capturedType.getMatchingSupertype(otherInstantiatedType.getGenericClassType());
+      if (supertype == null) {
         return false;
       }
+      supertype = supertype.applyCaptureConversion();
       return supertypeArgumentsContained(type, supertype, otherInstantiatedType, substitution);
     }
     if (otherType instanceof NonParameterizedType
@@ -190,28 +199,39 @@ final class Subtyping {
       // form of a class, such as Outer<T>.Inner, whose enclosing type can be a GenericClassType;
       // isSubtypeOfOrEqualTo would treat every Outer<...>.Inner as a subtype of it, but here, T
       // stands for itself.
-      // As above, capture this type before finding its supertype, and then capture the wildcard
-      // arguments of the supertype, here those of the enclosing types.  For
+      // As above, capture this type before finding its supertype.  For
       // `Child<N extends Number> extends Outer<N>.Inner`, the supertype of Child<?> is
       // Outer<CAP>.Inner, where CAP extends Number, not Outer<?>.Inner, whose capture would lose
       // the bound of N.
       ClassOrInterfaceType supertype;
-      try {
+      if (type.isRawtype()) {
+        // The supertypes of a raw type are erased (JLS section 4.8), so raw Sub, where Sub<U>
+        // extends Outer<String>.Inner, is assignable to Outer<String>.Inner or Outer<?>.Inner only
+        // by unchecked conversion.  But the erasure of a non-generic superclass, such as Bridge in
+        // Sub<U> extends Bridge, has the superclass that Bridge declares, such as
+        // Outer<String>.Inner.  As in ClassOrInterfaceType.isSubtypeOfOrEqualTo, use only a
+        // superclass that erasure did not produce.  (A member class that declares no type
+        // parameters, like otherType, is never raw, and it is a class, not an interface.)  A raw
+        // type has no wildcard arguments to capture.
+        supertype =
+            ((ClassOrInterfaceType) type).getUnerasedSuperclassOfClass(otherType.getRuntimeClass());
+      } else {
         ClassOrInterfaceType capturedType =
-            withDeclaredSupertypes((ClassOrInterfaceType) type).applyCaptureConversion();
+            captureWildcardArguments(withDeclaredSupertypes((ClassOrInterfaceType) type));
         supertype = findSupertypeOfClass(capturedType, otherType.getRuntimeClass());
-        if (supertype == null) {
-          return false;
-        }
-        supertype = supertype.applyCaptureConversion();
-      } catch (LazyBoundException e) {
+      }
+      if (supertype == null) {
         return false;
       }
+      // As above, capture the wildcard arguments of the enclosing types, as in
+      // Outer<? extends Integer>.Inner.
+      supertype = supertype.applyCaptureConversion();
       // Containment compares each type argument of the enclosing types separately, so it would
-      // choose a type for each occurrence of an unknown separately.  An unknown that is a type
-      // argument of the enclosing types more than once must have a single type:
-      // Outer<String, Integer>.Inner is not a subtype of Outer<X, X>.Inner, nor
-      // Outer<String, Integer, String>.Inner of Outer<X, X, ?>.Inner.
+      // choose a type for each occurrence of an unknown separately.  An unknown that occurs more
+      // than once in type arguments of the enclosing types, other than wildcards, must have a
+      // single type:  Outer<String, Integer>.Inner is not a subtype of Outer<X, X>.Inner, nor
+      // Outer<String, Integer, String>.Inner of Outer<X, X, ?>.Inner, nor
+      // Outer<List<String>, Integer, Long>.Inner of Outer<List<X>, X, ?>.Inner.
       return hasConsistentOwnerBindings(supertype, (ClassOrInterfaceType) otherType)
           && supertypeArgumentsContained(
               type, supertype, (ClassOrInterfaceType) otherType, substitution);
@@ -220,18 +240,23 @@ final class Subtyping {
   }
 
   /**
-   * Returns true if each type variable that is a type argument of {@code otherType} or of one of
-   * its enclosing types corresponds, at each of its occurrences, to the same type in {@code type}.
-   * Only a type argument that is itself a type variable is considered, not a wildcard or a type
-   * that contains a type variable. For example, the result is false for {@code Outer<String,
-   * Integer, String>.Inner} and {@code Outer<X, X, ?>.Inner}, but true for {@code Outer<String,
-   * String, Integer>.Inner} and {@code Outer<X, X, ?>.Inner}.
+   * Returns true if each type variable that occurs in a type argument of {@code otherType} or of
+   * one of its enclosing types that is not a wildcard corresponds, at each of its occurrences in
+   * such type arguments, to the same type in {@code type}. Such a type argument is invariant, so a
+   * type variable within it, even nested within another type, must equal the corresponding part of
+   * {@code type}. A type variable within a wildcard type argument is not considered, because
+   * containment can choose another type for it. For example, the result is false for {@code
+   * Outer<String, Integer, String>.Inner} and {@code Outer<X, X, ?>.Inner}, and for {@code
+   * Outer<List<String>, Integer, Long>.Inner} and {@code Outer<List<X>, X, ?>.Inner}, but true for
+   * {@code Outer<String, String, Integer>.Inner} and {@code Outer<X, X, ?>.Inner}, and for {@code
+   * Outer<List<String>, String, Long>.Inner} and {@code Outer<List<X>, X, ?>.Inner}.
    *
-   * @param type a type whose class is that of {@code otherType}, to which capture conversion has
-   *     been applied
-   * @param otherType a member class
+   * @param type a type whose class is that of {@code otherType}; a wildcard type argument of it
+   *     binds no type variable
+   * @param otherType a member class, whose type variables are bound
    * @return true if the type arguments of {@code type} and its enclosing types give each type
-   *     variable that is a type argument of {@code otherType} or its enclosing types a single type
+   *     variable in an invariant type argument of {@code otherType} or its enclosing types a single
+   *     type
    */
   private static boolean hasConsistentOwnerBindings(
       ClassOrInterfaceType type, ClassOrInterfaceType otherType) {
@@ -245,18 +270,12 @@ final class Subtyping {
         for (int i = 0; i < arguments.size(); i++) {
           TypeArgument otherArgument = otherArguments.get(i);
           TypeArgument argument = arguments.get(i);
-          if (!(otherArgument instanceof ReferenceArgument
-              && argument instanceof ReferenceArgument)) {
-            continue;
-          }
-          ReferenceType otherArgumentType = ((ReferenceArgument) otherArgument).getReferenceType();
-          if (!(otherArgumentType instanceof TypeVariable)) {
-            continue;
-          }
-          ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
-          ReferenceType previous =
-              bindings.putIfAbsent((TypeVariable) otherArgumentType, argumentType);
-          if (previous != null && !TypeVariable.areIdentical(previous, argumentType)) {
+          if (otherArgument instanceof ReferenceArgument
+              && argument instanceof ReferenceArgument
+              && !addBindings(
+                  ((ReferenceArgument) otherArgument).getReferenceType(),
+                  ((ReferenceArgument) argument).getReferenceType(),
+                  bindings)) {
             return false;
           }
         }
@@ -268,26 +287,90 @@ final class Subtyping {
   }
 
   /**
+   * Records in {@code bindings} the type in {@code type} that corresponds to each type variable in
+   * {@code pattern}, where {@code pattern} must equal {@code type} for some choice of its type
+   * variables. Compares the type arguments of the two types, including the bounds of wildcards of
+   * the same kind, the enclosing types of member classes, and the component types of arrays. Parts
+   * whose structure differs are skipped: containment rejects them.
+   *
+   * @param pattern a type, which can contain type variables
+   * @param type a type that must equal {@code pattern}
+   * @param bindings the types that correspond to the type variables found so far; side-effected
+   * @return false if a type variable corresponds to two types that are not identical
+   */
+  private static boolean addBindings(
+      ReferenceType pattern, ReferenceType type, Map<TypeVariable, ReferenceType> bindings) {
+    if (pattern instanceof TypeVariable) {
+      ReferenceType previous = bindings.putIfAbsent((TypeVariable) pattern, type);
+      return previous == null || TypeVariable.areIdentical(previous, type);
+    }
+    if (pattern.isArray() && type.isArray()) {
+      Type patternComponent = ((ArrayType) pattern).getComponentType();
+      Type component = ((ArrayType) type).getComponentType();
+      return !(patternComponent instanceof ReferenceType && component instanceof ReferenceType)
+          || addBindings((ReferenceType) patternComponent, (ReferenceType) component, bindings);
+    }
+    if (!(pattern instanceof ClassOrInterfaceType
+        && type instanceof ClassOrInterfaceType
+        && pattern.runtimeClassIs(type.getRuntimeClass()))) {
+      return true;
+    }
+    ClassOrInterfaceType patternClass = (ClassOrInterfaceType) pattern;
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    List<TypeArgument> patternArguments = patternClass.getTypeArguments();
+    List<TypeArgument> arguments = classType.getTypeArguments();
+    if (patternArguments.size() == arguments.size()) {
+      for (int i = 0; i < arguments.size(); i++) {
+        TypeArgument patternArgument = patternArguments.get(i);
+        TypeArgument argument = arguments.get(i);
+        ReferenceType patternArgumentType = null;
+        ReferenceType argumentType = null;
+        if (patternArgument instanceof ReferenceArgument && argument instanceof ReferenceArgument) {
+          patternArgumentType = ((ReferenceArgument) patternArgument).getReferenceType();
+          argumentType = ((ReferenceArgument) argument).getReferenceType();
+        } else if (patternArgument instanceof WildcardArgument
+            && argument instanceof WildcardArgument
+            && ((WildcardArgument) patternArgument).hasUpperBound()
+                == ((WildcardArgument) argument).hasUpperBound()) {
+          patternArgumentType = getBoundType((WildcardArgument) patternArgument);
+          argumentType = getBoundType((WildcardArgument) argument);
+        }
+        if (patternArgumentType != null
+            && argumentType != null
+            && !addBindings(patternArgumentType, argumentType, bindings)) {
+          return false;
+        }
+      }
+    }
+    if (patternClass.isMemberClass() && classType.isMemberClass()) {
+      return addBindings(patternClass.enclosingType, classType.enclosingType, bindings);
+    }
+    return true;
+  }
+
+  /**
    * Returns true if each type argument of {@code otherType} contains the corresponding type
    * argument of {@code supertype}, as determined by {@link #argumentsContained}. This is the last
    * step of {@link #isSubtypeOrEqual} for {@code type} and {@code otherType}.
    *
    * <p>If {@link #isSubtypeOrEqual} is already comparing {@code type} with {@code otherType} under
-   * {@code substitution}, then this comparison depends on itself, and this method returns true: it
-   * assumes that the comparison holds. For example, for {@code SuperCycleImpl implements
-   * SuperCycle<SuperCycle<? super SuperCycleImpl>>}, the comparison of {@code SuperCycleImpl} with
-   * {@code SuperCycle<? super SuperCycleImpl>} compares the type argument {@code SuperCycle<? super
-   * SuperCycleImpl>} with the wildcard {@code ? super SuperCycleImpl}, which repeats the original
-   * comparison. The assumption affects only the repeated comparison: the outer comparison still
-   * compares each of the other type arguments, and fails if one of them is not contained.
+   * {@code substitution}, then this comparison depends on itself, and this method returns false: a
+   * comparison that only refers back to itself does not establish the subtype relationship (JLS
+   * section 4.5.1 requires containment to be derivable), and javac rejects such a relationship. For
+   * example, for {@code SuperCycleImpl implements SuperCycle<SuperCycle<? super SuperCycleImpl>>},
+   * the comparison of {@code SuperCycleImpl} with {@code SuperCycle<? super SuperCycleImpl>}
+   * compares the type argument {@code SuperCycle<? super SuperCycleImpl>} with the wildcard {@code
+   * ? super SuperCycleImpl}, which repeats the original comparison, so {@code SuperCycleImpl} is
+   * not a subtype of {@code SuperCycle<? super SuperCycleImpl>}. Returning false also ensures
+   * termination.
    *
    * @param type the possible subtype
    * @param supertype the supertype of {@code type} whose class is that of {@code otherType}, to
    *     which capture conversion has been applied
    * @param otherType the possible supertype, which can contain unknowns
    * @param substitution the type substitution, which determines the unknowns
-   * @return true if the type arguments of {@code otherType} contain those of {@code supertype}, or
-   *     if the comparison of {@code type} with {@code otherType} is already in progress
+   * @return true if the type arguments of {@code otherType} contain those of {@code supertype};
+   *     false if the comparison of {@code type} with {@code otherType} is already in progress
    */
   private static boolean supertypeArgumentsContained(
       ReferenceType type,
@@ -297,7 +380,7 @@ final class Subtyping {
     SubtypeCheck check = new SubtypeCheck(type, otherType, substitution);
     for (SubtypeCheck inProgress : subtypeChecksInProgress) {
       if (inProgress.isIdenticalTo(check)) {
-        return true;
+        return false;
       }
     }
     subtypeChecksInProgress.add(check);
@@ -361,6 +444,22 @@ final class Subtyping {
   }
 
   /**
+   * Returns the capture conversion of the given type, if it has a wildcard type argument, or the
+   * type itself otherwise. The supertypes of a type are computed from its capture conversion,
+   * because substituting a wildcard into a supertype can create an invalid type: for {@code class
+   * C<T> implements Box<T[]>}, the supertype of {@code C<?>} would be an array of a wildcard.
+   *
+   * @param type a type
+   * @return the capture conversion of {@code type}
+   */
+  private static ClassOrInterfaceType captureWildcardArguments(ClassOrInterfaceType type) {
+    if (!type.hasWildcardArgument()) {
+      return type;
+    }
+    return type.applyCaptureConversion();
+  }
+
+  /**
    * Returns true if {@code type} is a member class, and some type in its chain of enclosing types
    * is a {@link ParameterizedType}: an instantiated type, such as {@code Outer<String>} in {@code
    * Outer<String>.Inner}, or the generic form of a class, such as {@code Outer<T>} in {@code
@@ -370,7 +469,7 @@ final class Subtyping {
    * @param type a class or interface type
    * @return true if an enclosing type of {@code type} is parameterized or generic
    */
-  private static boolean hasNonRawOwner(ClassOrInterfaceType type) {
+  /*package*/ static boolean hasNonRawOwner(ClassOrInterfaceType type) {
     ClassOrInterfaceType current = type;
     while (current.isMemberClass()) {
       current = current.enclosingType;
@@ -388,6 +487,11 @@ final class Subtyping {
   /**
    * Returns the given type or the supertype of it whose runtime class is the given class.
    *
+   * <p>If neither {@code type} nor the given class is an interface, searches only the superclasses
+   * of {@code type}. Reading the generic interfaces of a class can fail, with a {@code
+   * TypeNotPresentException}, if a type in them is not on the class path, though only the
+   * superclass is needed.
+   *
    * @param type a type
    * @param runtimeClass a class
    * @return {@code type} or its supertype whose runtime class is {@code runtimeClass}, or null if
@@ -398,15 +502,26 @@ final class Subtyping {
     if (type.runtimeClassIs(runtimeClass)) {
       return type;
     }
-    if (!runtimeClass.isInterface()) {
+    if (!runtimeClass.isInterface() && !type.isInterface()) {
+      if (!runtimeClass.isAssignableFrom(type.getRuntimeClass())) {
+        return null;
+      }
       // Only a superclass can be of class runtimeClass, which is not an interface.  Searching the
       // superclasses reads no interface of a type.  An interface can mention a type that is not on
       // the classpath, so that reading the interface throws TypeNotPresentException.
-      for (ClassOrInterfaceType superclass = type.getSuperclass();
-          superclass != null;
-          superclass = superclass.getSuperclass()) {
-        if (superclass.runtimeClassIs(runtimeClass)) {
-          return superclass;
+      // As in ClassOrInterfaceType.getSuperclassOfClass, use the declared superclass of a generic
+      // class type, whose own getSuperclass() is erased.
+      for (ClassOrInterfaceType t =
+              type instanceof GenericClassType
+                  ? ((GenericClassType) type).getSuperclass(Substitution.EMPTY)
+                  : type.getSuperclass();
+          t != null;
+          t =
+              t instanceof GenericClassType
+                  ? ((GenericClassType) t).getSuperclass(Substitution.EMPTY)
+                  : t.getSuperclass()) {
+        if (t.runtimeClassIs(runtimeClass)) {
+          return t;
         }
       }
       return null;
@@ -431,8 +546,10 @@ final class Subtyping {
    */
   private static boolean argumentsContained(
       ClassOrInterfaceType type, ClassOrInterfaceType otherType, Substitution substitution) {
-    // An enclosing type can be a GenericClassType, such as Outer in Outer<E>.Inner<Integer>, whose
-    // type arguments are its type parameters, such as E.  Each stands for itself.
+    // An enclosing type can be a GenericClassType, such as Outer in Outer<E>.Inner<Integer>, or
+    // an owner type in declaration form, such as Outer<T> in Outer<T>.Middle<String>.Leaf.  Its
+    // type arguments are its type parameters, such as E, which contain only themselves unless
+    // they are unknowns:  Outer<Integer> is not contained by Outer<T>.
     if (otherType instanceof ParameterizedType) {
       if (!(type instanceof ParameterizedType)) {
         return false;
@@ -563,19 +680,21 @@ final class Subtyping {
    * Returns true if {@code lowerType} is a subtype of, or equal to, {@code type}. If {@code
    * lowerType} is an unknown, returns true if some choice for it is a subtype of {@code type}:
    * {@code type} itself, the lower bound of {@code type} if it is a type variable, or the unknown's
-   * upper bound. If the unknown's upper bound is an intersection, returns true if some member of it
-   * is a subtype of {@code type}, since every type within the intersection is. If {@code lowerType}
-   * contains unknowns, as {@code List<B>} does, compares its components with those of {@code type},
-   * or, if {@code type} is a type variable, with those of the lower bound of {@code type}. If
-   * {@code lowerType} is a type variable that stands for itself, but whose upper bound contains
-   * unknowns, also compares its upper bound with {@code type}.
+   * upper bound. The result is also true if the unknown's upper bound is a subtype of {@code type},
+   * since every choice for the unknown is. If the unknown's upper bound is an intersection, returns
+   * true if some member of it is a subtype of {@code type}, since every type within the
+   * intersection is. If {@code lowerType} contains unknowns, as {@code List<B>} does, compares its
+   * components with those of {@code type}, or, if {@code type} is a type variable, with those of
+   * the lower bound of {@code type}. If {@code lowerType} is a type variable that stands for
+   * itself, but whose upper bound contains unknowns, also compares its upper bound with {@code
+   * type}.
    *
    * @param lowerType the possible subtype, which can be or contain unknowns
    * @param type the possible supertype
    * @param substitution the type substitution, which determines the unknowns
    * @return true if {@code lowerType} is, or can be chosen to be, a subtype of {@code type}
    */
-  private static boolean canBeSubtype(
+  /*package*/ static boolean canBeSubtype(
       ReferenceType lowerType, ReferenceType type, Substitution substitution) {
     if (!substitution.isUnknown(lowerType)) {
       if (isSubtypeOrEqual(lowerType, type, substitution)) {
@@ -585,6 +704,10 @@ final class Subtyping {
       if (!hasUnknown(lowerType, substitution)) {
         return false;
       }
+      // If `type` is a type variable, such as the capture CAP of `? super List<String>`, this
+      // compares lowerType with its lower bound:  List<X> can be a subtype of CAP by choosing
+      // String
+      // for X.  The upper bound of `type` is no such evidence.
       if (compoundCanBeSubtype(lowerType, type, substitution)) {
         return true;
       }
@@ -595,18 +718,6 @@ final class Subtyping {
       if (lowerType.isVariable()
           && upperBoundCanBeSubtype((TypeVariable) lowerType, type, substitution)) {
         return true;
-      }
-      // A type variable that stands for itself, such as a capture variable, is a supertype of its
-      // lower bound.  For the capture CAP of `? super List<String>`, List<X> can be a subtype of
-      // CAP by choosing String for X, since List<String> is a subtype of CAP.  Its upper bound is
-      // no such evidence.
-      if (type.isVariable()) {
-        ParameterBound lowerBound = ((TypeVariable) type).getResolvedLowerTypeBound();
-        if (lowerBound instanceof ReferenceBound) {
-          ReferenceType lowerBoundType = ((ReferenceBound) lowerBound).getBoundType();
-          return !lowerBoundType.equals(JavaTypes.NULL_TYPE)
-              && canBeSubtype(lowerType, lowerBoundType, substitution);
-        }
       }
       return false;
     }
@@ -625,6 +736,13 @@ final class Subtyping {
       }
     }
     ParameterBound unknownBound = unknown.getResolvedUpperTypeBound();
+    // Every choice for the unknown is a subtype of its upper bound, and of every member of an
+    // intersection upper bound.  For `B extends Number & Runnable`, B is a subtype of Runnable,
+    // though Runnable, which is not a Number, cannot be B.  For `B extends Comparable<B>`, B is a
+    // subtype of Comparable<?>, though neither Comparable<?> nor Comparable<B> can be B.
+    if (unknownBound.hasUpperBound(type, substitution)) {
+      return true;
+    }
     if (unknownBound instanceof ReferenceBound) {
       return boundCanBeSubtype((ReferenceBound) unknownBound, type, unknown, substitution);
     }
@@ -694,7 +812,7 @@ final class Subtyping {
    * @param substitution the type substitution, which determines the unknowns
    * @return true if {@code type} contains an unknown
    */
-  private static boolean hasUnknown(ReferenceType type, Substitution substitution) {
+  /*package*/ static boolean hasUnknown(ReferenceType type, Substitution substitution) {
     for (TypeVariable variable : type.getTypeParameters()) {
       if (substitution.isUnknown(variable)) {
         return true;
@@ -706,7 +824,9 @@ final class Subtyping {
   /**
    * Returns true if {@code lowerType}, an array or class type that contains unknowns, can be chosen
    * to be a subtype of, or equal to, {@code type}, by comparing their component types or type
-   * arguments.
+   * arguments, including the type arguments of the enclosing types of member classes. If {@code
+   * type} is a type variable, such as the capture of {@code ? super List<String>}, compares {@code
+   * lowerType} with the lower bound of {@code type}, which is a subtype of {@code type}.
    *
    * @param lowerType the possible subtype, which contains unknowns but is not an unknown
    * @param type the possible supertype
@@ -715,6 +835,17 @@ final class Subtyping {
    */
   private static boolean compoundCanBeSubtype(
       ReferenceType lowerType, ReferenceType type, Substitution substitution) {
+    if (type.isVariable()) {
+      // As in isSubtypeOrEqual, a type variable is a supertype of its lower bound.  For the capture
+      // of `? super List<String>`, List<U> can be a subtype of it, by choosing String for U.
+      ParameterBound lowerBound = ((TypeVariable) type).getResolvedLowerTypeBound();
+      if (!(lowerBound instanceof ReferenceBound)) {
+        return false;
+      }
+      ReferenceType lowerBoundType = ((ReferenceBound) lowerBound).getBoundType();
+      return !lowerBoundType.equals(JavaTypes.NULL_TYPE)
+          && canBeSubtype(lowerType, lowerBoundType, substitution);
+    }
     if (lowerType.isArray() && type.isArray()) {
       Type componentType = ((ArrayType) lowerType).getComponentType();
       Type otherComponentType = ((ArrayType) type).getComponentType();
@@ -734,25 +865,20 @@ final class Subtyping {
       lowerType = ((GenericClassType) lowerType).toInstantiatedType();
     }
     if (type instanceof InstantiatedType && lowerType instanceof ClassOrInterfaceType) {
-      ClassOrInterfaceType lowerClassType = (ClassOrInterfaceType) lowerType;
       GenericClassType goalType = ((InstantiatedType) type).getGenericClassType();
-      InstantiatedType supertype;
-      try {
-        // As in isSubtypeOrEqual, a wildcard of lowerType must be captured before the supertype is
-        // found, so that it is not substituted into a type argument of the supertype:  if
-        // Pair<P, Q> extends Base<List<P>, Q>, then the supertype of Pair<?, B> is
-        // Base<List<CAP>, B>, which no choice of B makes a subtype of Base<List<?>, String>.
-        // If lowerType is of the goal class, it is its own matching supertype, and its wildcards
-        // are compared directly with the type arguments of `type`; it is not captured, because the
-        // capture of a wildcard whose bound contains an unknown, such as `? extends B`, would not
-        // be compared as an unknown.
-        if (!lowerClassType.runtimeClassIs(goalType.getRuntimeClass())) {
-          lowerClassType = lowerClassType.applyCaptureConversion();
-        }
-        supertype = lowerClassType.getMatchingSupertype(goalType);
-      } catch (LazyBoundException e) {
-        return false;
+      // As in isSubtypeOrEqual, compute the supertypes from the capture conversion.  It leaves the
+      // unknowns, which are not wildcards, unchanged.  For `C<A, B> implements Pair<A, B[]>`, the
+      // supertype of C<X, ? super String> is Pair<X, CAP[]>, where CAP super String, not
+      // Pair<X, ? extends Object[]>.
+      // If lowerType is of the goal class, it is its own matching supertype, and its wildcards
+      // are compared directly with the type arguments of `type`; it is not captured, because the
+      // capture of a wildcard whose bound contains an unknown, such as `? extends B`, would not
+      // be compared as an unknown.
+      ClassOrInterfaceType capturedType = (ClassOrInterfaceType) lowerType;
+      if (!capturedType.runtimeClassIs(goalType.getRuntimeClass())) {
+        capturedType = captureWildcardArguments(capturedType);
       }
+      InstantiatedType supertype = capturedType.getMatchingSupertype(goalType);
       if (supertype != null
           && argumentsCanBeContained(supertype, (ClassOrInterfaceType) type, substitution)) {
         return true;
@@ -770,12 +896,7 @@ final class Subtyping {
         // Capture conversion was not applied, or changed nothing.
         return false;
       }
-      InstantiatedType uncapturedSupertype;
-      try {
-        uncapturedSupertype = uncapturedLowerType.getMatchingSupertype(goalType);
-      } catch (LazyBoundException e) {
-        return false;
-      }
+      InstantiatedType uncapturedSupertype = uncapturedLowerType.getMatchingSupertype(goalType);
       return uncapturedSupertype != null
           && argumentsCanBeContained(
               uncapturedSupertype, (ClassOrInterfaceType) type, substitution);
@@ -784,18 +905,17 @@ final class Subtyping {
         && hasNonRawOwner((NonParameterizedType) type)
         && lowerType instanceof ClassOrInterfaceType) {
       // A member class that declares no type parameters, of a parameterized type, such as
-      // Outer<String>.Inner; compare the enclosing types, as in isSubtypeOrEqual, which also
-      // captures lowerType first.
-      ClassOrInterfaceType supertype;
-      try {
-        supertype =
-            findSupertypeOfClass(
-                ((ClassOrInterfaceType) lowerType).applyCaptureConversion(),
-                type.getRuntimeClass());
-      } catch (LazyBoundException e) {
-        return false;
-      }
+      // Outer<U>.Inner.  Its type arguments are those of its enclosing types; compare the enclosing
+      // types, as in the same case in isSubtypeOrEqual, which also captures lowerType first.
+      ClassOrInterfaceType capturedType =
+          captureWildcardArguments((ClassOrInterfaceType) lowerType);
+      ClassOrInterfaceType supertype = findSupertypeOfClass(capturedType, type.getRuntimeClass());
+      // As in isSubtypeOrEqual, an unknown that occurs more than once in invariant type arguments
+      // of the enclosing types must have a single type, though containment compares each type
+      // argument separately:  O<X, X>.Plain cannot be a subtype of O<String, Integer>.Plain, but
+      // it can be a subtype of O<String, String>.Plain.
       return supertype != null
+          && hasConsistentOwnerBindings((ClassOrInterfaceType) type, supertype)
           && argumentsCanBeContained(supertype, (ClassOrInterfaceType) type, substitution);
     }
     return false;
