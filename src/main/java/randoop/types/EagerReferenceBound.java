@@ -430,19 +430,20 @@ class EagerReferenceBound extends ReferenceBound {
 
   /**
    * Returns true if the given type contains a type variable that stands for itself rather than for
-   * an unknown type. That is a type variable that the substitution put in the type, or, if the
-   * substitution instantiates some type parameter, a type parameter that is not an unknown, as
-   * determined by {@link Substitution#isUnknown(ReferenceType)}. Any other capture variable is not
-   * considered, nor is a type variable that occurs only in the bounds of a type variable in the
-   * type. If {@code includeReplacementVariables} is false, a type variable that the substitution
-   * put in the type is not considered either.
+   * an unknown type. That is a type variable that the substitution put in the type (a replacement
+   * variable; see {@link Substitution#isReplacementVariable}), if {@code
+   * includeReplacementVariables} is true, or, if the substitution instantiates some type parameter,
+   * a type parameter that is neither an unknown, as determined by {@link
+   * Substitution#isUnknown(ReferenceType)}, nor a replacement variable. Any other capture variable
+   * is not considered, nor is a type variable that occurs only in the bounds of a type variable in
+   * the type.
    *
    * @param type a type, to which {@code substitution} has been applied
    * @param substitution the substitution that was applied to the type
    * @param completeSubstitution {@code substitution}, extended to map each type variable in {@code
    *     type}
-   * @param includeReplacementVariables whether a type variable that the substitution put in the
-   *     type counts as one that stands for itself
+   * @param includeReplacementVariables true if a replacement variable counts as a type variable
+   *     that stands for itself
    * @return true if {@code type} contains a type variable that stands for itself
    */
   private static boolean hasFixedTypeVariable(
