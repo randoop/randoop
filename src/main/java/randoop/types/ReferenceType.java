@@ -189,7 +189,10 @@ public abstract class ReferenceType extends Type {
     // member classes, as in Outer<String>.Inner<Integer> and Outer<X>.Inner<Integer>, also at any
     // depth, as in List<Outer<X>.Inner<Integer>>, and it treats the two representations of the
     // generic form of a class, a GenericClassType and its identity instantiation, as identical,
-    // also as the component type of an array type such as List<E>[].
+    // also as the component type of an array type such as List<E>[].  It compares enclosing types
+    // structurally, so it distinguishes an owner that contains a copy of a type parameter with
+    // other bounds, as in Outer<Tcopy>.Inner, at the top level or within a type argument, as in
+    // List<Outer<Tcopy>.Inner>.
     if (TypeVariable.areIdentical(instantiatedType, goalType)) {
       return Substitution.EMPTY;
     }
