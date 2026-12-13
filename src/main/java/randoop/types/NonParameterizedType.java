@@ -385,11 +385,9 @@ public class NonParameterizedType extends ClassOrInterfaceType {
     // The raw type of a class, which is its erasure, is a supertype of every type of that class
     // (JLS section 4.10.2).  So is a member class of a raw type, such as Outer.Middle.Inner, which
     // is the erasure of Outer<T>.Middle<U>.Inner.  Comparing the enclosing types below would
-    // compare
-    // Outer<T>.Middle<U> with raw Outer.Middle, which InstantiatedType.isSubtypeOfOrEqualTo does
-    // not
-    // recognize as a supertype, because the raw type of Outer<T>.Middle<U> keeps the enclosing type
-    // Outer<T>.
+    // compare Outer<T>.Middle<U> with raw Outer.Middle, which InstantiatedType.isSubtypeOfOrEqualTo
+    // does not recognize as a supertype, because the raw type of Outer<T>.Middle<U> keeps the
+    // enclosing type Outer<T>.
     if (otherClassType.isRawOrMemberOfRaw()) {
       return true;
     }
