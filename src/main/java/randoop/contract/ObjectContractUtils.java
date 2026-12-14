@@ -170,9 +170,9 @@ public final class ObjectContractUtils {
    * Returns true unless the run-time class of {@code o} implements {@code Comparable<T>} for a type
    * {@code T} whose erasure {@code o} is not an instance of. For example, this returns false for an
    * object whose class implements {@code Comparable<String>}. Passing such an object to its own
-   * compareTo method throws a {@code ClassCastException}, as in the compiler-generated bridge method
-   * {@code compareTo(Object)}, which casts its argument to {@code String}, and that exception does
-   * not reveal a defect.
+   * compareTo method throws a {@code ClassCastException}, as in the compiler-generated bridge
+   * method {@code compareTo(Object)}, which casts its argument to {@code String}, and that
+   * exception does not reveal a defect.
    *
    * <p>A contract that passes a value to the value's own compareTo method does not apply to such a
    * value. {@link randoop.test.ContractCheckingGenerator#typesMatch} cannot rule out such a value,

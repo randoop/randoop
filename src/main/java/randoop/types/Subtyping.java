@@ -351,7 +351,8 @@ final class Subtyping {
         // superclass that erasure did not produce.  (A member class that declares no type
         // parameters, like otherType, is never raw, and it is a class, not an interface.)  The
         // same holds for a member class of a raw type, which is raw even if it declares no type
-        // parameters, though isRawtype() is false for it:  for raw Owner.Child, where Owner<X>.Child
+        // parameters, though isRawtype() is false for it:  for raw Owner.Child, where
+        // Owner<X>.Child
         // extends Base<String>.Inner, the superclass is the erasure Base.Inner.  A raw type, or a
         // member class of one, has no wildcard arguments to capture.
         supertype =
