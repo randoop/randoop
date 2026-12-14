@@ -450,11 +450,24 @@ public class InstantiatedType extends ParameterizedType {
     if (otherType instanceof InstantiatedType) {
       InstantiatedType otherInstType = (InstantiatedType) otherType;
       Substitution substitution = instantiationBindings(otherInstType);
+      if (substitution == null) {
+        return false;
+      }
       // As in getInstantiatingSubstitution, a type argument may not bind a type variable that a
       // generic-form enclosing type fixes:  Outer<T>.Inner<String> does not instantiate
       // Outer<T>.Inner<T>.
-      return substitution != null
-          && !mapsToOtherType(getFixedEnclosingTypeParameters(otherInstType), substitution);
+      List<TypeVariable> fixedEnclosingTypeParameters =
+          getFixedEnclosingTypeParameters(otherInstType);
+      if (fixedEnclosingTypeParameters.isEmpty()) {
+        return true;
+      }
+      // Also as in getInstantiatingSubstitution, a type variable that the enclosing type fixes
+      // stands for itself in the bounds of the type variables that the match binds, though the
+      // match does not map it:  for <A, X extends A>, Outer<A>.Box<String> does not instantiate
+      // Outer<A>.Box<X>, because String is not known to be a subtype of A.  Matching the type
+      // argument alone accepts String for X by choosing a supertype of String for A.
+      return !mapsToOtherType(fixedEnclosingTypeParameters, substitution)
+          && bindingsSatisfyBounds(substitution.withFixed(fixedEnclosingTypeParameters));
     } else if (otherType instanceof GenericClassType) {
       GenericClassType otherGenClass = (GenericClassType) otherType;
       if (!this.getGenericClassType().equals(otherGenClass)) {
@@ -869,6 +882,15 @@ public class InstantiatedType extends ParameterizedType {
 
     // wildcard clause
     if (this.hasWildcardArgument()) { // JLS 4.10.2
+      // As for Object, a type that is the only type of its class, such as a non-generic class,
+      // constrains no type arguments, so it is a supertype of this type exactly if its class is a
+      // superclass or superinterface of this type's class.  Test it before capture conversion, for
+      // the same reason:  MissingBoundChild<?>, where
+      // `MissingBoundChild<X extends Missing> extends Plain`, is a subtype of Plain.
+      if (otherType instanceof ClassOrInterfaceType
+          && ((ClassOrInterfaceType) otherType).isOnlyTypeOfItsClass()) {
+        return otherType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass());
+      }
       // A type with wildcard arguments is a subtype of whatever its capture is a subtype of.  The
       // supertypes of this type itself would have wildcards as nested type arguments:  for
       // `Nested<T> extends ArrayList<List<T>>`, the superclass of `Nested<?>` would be

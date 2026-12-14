@@ -971,4 +971,75 @@ public class ReferenceBoundTest {
     assertTrue(mapOfStringString.hasLowerBound(mapOfUU, uIsUnknown));
     assertFalse(mapOfStringInteger.hasLowerBound(mapOfUU, uIsUnknown));
   }
+
+  /** Fields whose types are maps with a wildcard value type. */
+  @SuppressWarnings("unused") // the fields are read reflectively
+  private static class WildcardValueMaps {
+    /** A field whose type is {@code Map<String, ? extends Number>}. */
+    java.util.Map<String, ? extends Number> stringToNumber;
+
+    /** A field whose type is {@code Map<String, ? extends CharSequence>}. */
+    java.util.Map<String, ? extends CharSequence> stringToCharSequence;
+  }
+
+  /**
+   * For sibling type parameters {@code S} and {@code U} and the substitution {@code [S := Integer,
+   * U := U]}, {@code Map<U, U>} is a lower bound of {@code Map<String, ? extends CharSequence>}, by
+   * choosing {@code String} for {@code U}, but not of {@code Map<String, ? extends Number>}: the
+   * key requires {@code String} for {@code U}, which {@code ? extends Number} does not contain.
+   */
+  @Test
+  public void testCompoundLowerBoundWithUnknownInWildcardPosition() throws NoSuchFieldException {
+    List<TypeVariable> parameters = GenericClassType.forClass(Siblings.class).getTypeParameters();
+    TypeVariable s = parameters.get(0);
+    TypeVariable u = parameters.get(1);
+    Substitution uIsUnknown =
+        new Substitution(Arrays.asList(s, u), ReferenceType.forClass(Integer.class), u);
+    GenericClassType map = GenericClassType.forClass(java.util.Map.class);
+    EagerReferenceBound mapOfUU = new EagerReferenceBound(map.instantiate(u, u));
+    EagerReferenceBound stringToCharSequence =
+        new EagerReferenceBound(fieldType(WildcardValueMaps.class, "stringToCharSequence"));
+    EagerReferenceBound stringToNumber =
+        new EagerReferenceBound(fieldType(WildcardValueMaps.class, "stringToNumber"));
+    assertTrue(stringToCharSequence.hasLowerBound(mapOfUU, uIsUnknown));
+    assertFalse(stringToNumber.hasLowerBound(mapOfUU, uIsUnknown));
+  }
+
+  /**
+   * A class with sibling type parameters, one of which bounds another.
+   *
+   * @param <S> a type parameter
+   * @param <X> a type parameter
+   * @param <Y> a type parameter, bounded by {@code X}
+   */
+  @SuppressWarnings("unused")
+  private static class DependentSiblings<S, X, Y extends X> {}
+
+  /**
+   * For sibling type parameters {@code <S, X, Y extends X>} and the substitution {@code [S :=
+   * Object, X := X, Y := Y]}, {@code Map<X, Y>} is a lower bound of {@code Map<Number, Integer>},
+   * by choosing {@code Number} for {@code X} and {@code Integer} for {@code Y}, but not of {@code
+   * Map<String, Integer>}: {@code X} must be {@code String}, and {@code Integer} is not within the
+   * bound {@code X} of {@code Y}.
+   */
+  @Test
+  public void testCompoundLowerBoundWithDependentUnknowns() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(DependentSiblings.class).getTypeParameters();
+    TypeVariable s = parameters.get(0);
+    TypeVariable x = parameters.get(1);
+    TypeVariable y = parameters.get(2);
+    Substitution unknowns = new Substitution(Arrays.asList(s, x, y), JavaTypes.OBJECT_TYPE, x, y);
+    assertTrue(unknowns.isUnknown(x));
+    assertTrue(unknowns.isUnknown(y));
+    GenericClassType map = GenericClassType.forClass(java.util.Map.class);
+    EagerReferenceBound mapOfXY = new EagerReferenceBound(map.instantiate(x, y));
+    ReferenceType integerType = ReferenceType.forClass(Integer.class);
+    EagerReferenceBound mapOfNumberInteger =
+        new EagerReferenceBound(map.instantiate(ReferenceType.forClass(Number.class), integerType));
+    EagerReferenceBound mapOfStringInteger =
+        new EagerReferenceBound(map.instantiate(JavaTypes.STRING_TYPE, integerType));
+    assertTrue(mapOfNumberInteger.hasLowerBound(mapOfXY, unknowns));
+    assertFalse(mapOfStringInteger.hasLowerBound(mapOfXY, unknowns));
+  }
 }

@@ -664,8 +664,16 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // to CAP, but the supertype Outer<?>.Base<String> of Outer<?>.Derived binds nothing.  Each
     // capture conversion creates new capture variables, so the supertype is computed only once:
     // the enclosing type matched below and the bindings from the supertype must come from the same
-    // capture.
-    boolean captured = isMemberClass() && enclosingType.hasWildcardArgument();
+    // capture.  A goal type of this type's class that is neither a GenericClassType nor a
+    // NonParameterizedType is matched against this type itself, not against a supertype, so the
+    // capture is not needed:  Outer<?>.Inner<String> instantiates Outer<?>.Inner<Z> by matching the
+    // wildcard owners directly.  Capturing would also resolve the bounds of the type parameters of
+    // the enclosing class, which can name a class that is absent at run time.
+    boolean sameClassGoal =
+        goalType.runtimeClassIs(this.getRuntimeClass())
+            && !(goalType instanceof GenericClassType)
+            && !(goalType instanceof NonParameterizedType);
+    boolean captured = isMemberClass() && enclosingType.hasWildcardArgument() && !sameClassGoal;
     Substitution result =
         getInstantiatingSubstitutionFrom(goalClassType, captured ? applyCaptureConversion() : this);
     if (result == null && captured) {

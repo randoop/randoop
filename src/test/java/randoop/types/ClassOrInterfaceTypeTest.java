@@ -18,6 +18,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.junit.Test;
 import org.plumelib.util.CollectionsPlume;
@@ -4520,6 +4521,124 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * A check of {@code MissingBoundChild<?>} against its non-generic superclass {@link Plain} does
+   * not resolve the bound of the type parameter of {@link MissingBoundChild}, as capture conversion
+   * would.
+   */
+  @Test
+  public void wildcardTypeWithMissingParameterBoundIsSubtypeOfPlainTest()
+      throws ClassNotFoundException, NoSuchFieldException {
+    MissingArgLoader loader = new MissingArgLoader();
+    Class<?> holder = missingArgLoaderType(loader, "MissingBoundHolder").getRuntimeClass();
+    ReferenceType wildcardChild =
+        ReferenceType.forType(holder.getDeclaredField("wildcardChild").getGenericType());
+    assertTrue(wildcardChild.isSubtypeOfOrEqualTo(missingArgLoaderType(loader, "Plain")));
+    assertFalse(wildcardChild.isSubtypeOfOrEqualTo(ClassOrInterfaceType.forClass(Number.class)));
+  }
+
+  /**
+   * The check whether the generic form of {@link MissingBoundChild} is within the bound {@code
+   * Object}, or within the bound {@link Plain}, does not resolve the bound of its type parameter.
+   */
+  @Test
+  public void genericClassWithMissingParameterBoundHasTrivialUpperBoundTest()
+      throws ClassNotFoundException {
+    MissingArgLoader loader = new MissingArgLoader();
+    ClassOrInterfaceType child = missingArgLoaderType(loader, "MissingBoundChild");
+    EagerReferenceBound bound = new EagerReferenceBound(child);
+    assertTrue(bound.hasUpperBound(JavaTypes.OBJECT_TYPE, Substitution.EMPTY));
+    assertTrue(bound.hasUpperBound(missingArgLoaderType(loader, "Plain"), Substitution.EMPTY));
+  }
+
+  /**
+   * A generic class whose first type parameter has the bound {@link MissingArg}.
+   *
+   * @param <X> the first type parameter
+   * @param <U> the second type parameter
+   */
+  static class MissingBoundPair<X extends MissingArg, U> {}
+
+  /**
+   * A generic class whose type parameter has the bound {@link MissingArg}, with a generic inner
+   * class.
+   *
+   * @param <T> the type parameter
+   */
+  static class MissingBoundOuter<T extends MissingArg> {
+    /**
+     * A generic inner class.
+     *
+     * @param <Z> the type parameter
+     */
+    @SuppressWarnings("ClassCanBeStatic") // a member of a parameterized type
+    class Inner<Z> {}
+  }
+
+  /** A class whose members have types that mention classes with a missing parameter bound. */
+  @SuppressWarnings({
+    "unused", // read reflectively
+    "UnusedMethod", // read reflectively
+    "UnusedVariable", // read reflectively
+    "PMD.UnusedFormalParameter" // only the signature is used
+  })
+  static class MissingBoundPairHolder {
+    /** A field whose type is {@code MissingBoundPair<?, String>}. */
+    MissingBoundPair<?, String> stringPair;
+
+    /** A field whose type is {@code MissingBoundPair<?, ?>}. */
+    MissingBoundPair<?, ?> wildcardPair;
+
+    /** A field whose type is {@code MissingBoundOuter<?>.Inner<String>}. */
+    MissingBoundOuter<?>.Inner<String> wildcardOwnerInner;
+
+    /**
+     * A method whose parameter type is a member class of a type with a wildcard argument.
+     *
+     * @param <Z> the type parameter
+     * @param inner an argument
+     */
+    <Z> void takeInner(MissingBoundOuter<?>.Inner<Z> inner) {}
+  }
+
+  /**
+   * Direct containment of the type arguments decides that {@code MissingBoundPair<?, String>} is a
+   * subtype of {@code MissingBoundPair<?, ?>}, without capture conversion, which would resolve the
+   * missing bound of the first type parameter.
+   */
+  @Test
+  public void wildcardTypeWithMissingParameterBoundIsContainedTest()
+      throws ClassNotFoundException, NoSuchFieldException {
+    MissingArgLoader loader = new MissingArgLoader();
+    Class<?> holder = missingArgLoaderType(loader, "MissingBoundPairHolder").getRuntimeClass();
+    ReferenceType stringPair =
+        ReferenceType.forType(holder.getDeclaredField("stringPair").getGenericType());
+    ReferenceType wildcardPair =
+        ReferenceType.forType(holder.getDeclaredField("wildcardPair").getGenericType());
+    assertTrue(stringPair.isSubtypeOfOrEqualTo(wildcardPair));
+  }
+
+  /**
+   * {@code MissingBoundOuter<?>.Inner<String>} instantiates {@code MissingBoundOuter<?>.Inner<Z>},
+   * by matching the wildcard owners directly, without capture conversion, which would resolve the
+   * missing bound of the type parameter of {@link MissingBoundOuter}.
+   */
+  @Test
+  public void wildcardOwnerWithMissingParameterBoundInstantiatesTest()
+      throws ClassNotFoundException, NoSuchFieldException, NoSuchMethodException {
+    MissingArgLoader loader = new MissingArgLoader();
+    Class<?> holder = missingArgLoaderType(loader, "MissingBoundPairHolder").getRuntimeClass();
+    ReferenceType inner =
+        ReferenceType.forType(holder.getDeclaredField("wildcardOwnerInner").getGenericType());
+    Class<?> innerClass = missingArgLoaderType(loader, "MissingBoundOuter$Inner").getRuntimeClass();
+    java.lang.reflect.Method takeInner = holder.getDeclaredMethod("takeInner", innerClass);
+    ReferenceType goal = ReferenceType.forType(takeInner.getGenericParameterTypes()[0]);
+    TypeVariable z = TypeVariable.forType(takeInner.getTypeParameters()[0]);
+    Substitution substitution = inner.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(z));
+  }
+
+  /**
    * A generic class that implements {@link Runnable} and an interface whose type argument is {@link
    * MissingArg}.
    *
@@ -4547,5 +4666,55 @@ public class ClassOrInterfaceTypeTest {
     assertThrows(TypeNotPresentException.class, () -> job.getRuntimeClass().getGenericInterfaces());
     ClassOrInterfaceType runnable = ClassOrInterfaceType.forClass(Runnable.class);
     assertTrue(Subtyping.hasConsistentBindings(job, runnable, Substitution.EMPTY));
+  }
+
+  /** A class that implements an interface whose type argument is {@link MissingArg}. */
+  static class MissingConsumerBridge implements Consumer<MissingArg> {
+    @Override
+    public void accept(MissingArg arg) {}
+  }
+
+  /**
+   * A generic class that implements {@link Supplier} directly and extends a class whose interface
+   * has the type argument {@link MissingArg}.
+   *
+   * @param <S> a type parameter
+   * @param <X> the type of the supplied values
+   */
+  static class SupplierChild<S, X> extends MissingConsumerBridge implements Supplier<X> {
+    @Override
+    public X get() {
+      throw new UnsupportedOperationException();
+    }
+  }
+
+  /**
+   * For the sibling type parameters {@code S} and {@code X} of {@link SupplierChild} and the
+   * substitution {@code [S := Integer, X := X]}, {@code SupplierChild<S, X>} is a lower bound of
+   * {@code Supplier<String>}, by choosing {@code String} for {@code X}. The check for consistent
+   * bindings finds the direct interface {@code Supplier<X>} without reading the generic interfaces
+   * of {@link MissingConsumerBridge}, which throws {@link TypeNotPresentException}.
+   */
+  @Test
+  public void consistentBindingsWithMissingUnrelatedInterfaceTest() throws ClassNotFoundException {
+    MissingArgLoader loader = new MissingArgLoader();
+    assertThrows(
+        TypeNotPresentException.class,
+        () ->
+            missingArgLoaderType(loader, "MissingConsumerBridge")
+                .getRuntimeClass()
+                .getGenericInterfaces());
+    GenericClassType child = (GenericClassType) missingArgLoaderType(loader, "SupplierChild");
+    List<TypeVariable> parameters = child.getTypeParameters();
+    TypeVariable s = parameters.get(0);
+    TypeVariable x = parameters.get(1);
+    Substitution xIsUnknown =
+        new Substitution(Arrays.asList(s, x), ReferenceType.forClass(Integer.class), x);
+    EagerReferenceBound supplierOfString =
+        new EagerReferenceBound(
+            GenericClassType.forClass(Supplier.class).instantiate(JavaTypes.STRING_TYPE));
+    assertTrue(
+        supplierOfString.hasLowerBound(
+            new EagerReferenceBound(child.instantiate(s, x)), xIsUnknown));
   }
 }

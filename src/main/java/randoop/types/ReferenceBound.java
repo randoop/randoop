@@ -397,6 +397,15 @@ public abstract class ReferenceBound extends ParameterBound {
   boolean hasUpperBound(ReferenceType upperBound, Substitution substitution) {
     ReferenceType type = boundType;
     if (type instanceof GenericClassType) {
+      // As in Subtyping.isSubtypeOrEqual, a target that is the only type of its class, such as
+      // Object or another non-generic class, constrains no type arguments, so the runtime classes
+      // decide.  Deciding it before the conversion below avoids resolving the bounds of the type
+      // parameters of the class, which can name a class that is absent at run time, as for
+      // `MissingBoundChild<X extends Missing>`.
+      if (upperBound instanceof ClassOrInterfaceType
+          && ((ClassOrInterfaceType) upperBound).isOnlyTypeOfItsClass()) {
+        return upperBound.getRuntimeClass().isAssignableFrom(type.getRuntimeClass());
+      }
       // The supertypes of a GenericClassType are erased, so they lose the type arguments of the
       // owner type:  for Child<U> that extends Outer<String>.Inner, the superclass of the
       // GenericClassType is Outer<T>.Inner.  The equivalent InstantiatedType has the declared

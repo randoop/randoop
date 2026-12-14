@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
@@ -2559,8 +2560,10 @@ public class TypeInstantiator {
    *       argument, possibly nested, of that type or of a supertype of it; see {@link
    *       #relatedTypes(ReferenceType, boolean)}; or, if {@code X} is the upper bound of that type
    *       variable, a non-generic supertype of that type, such as {@code Object[]} for {@code
-   *       String[]}; see {@link #nonGenericSupertypes(ReferenceType)}; or it is a type for {@code
-   *       X} that the type of that type variable implies through its bounds; see {@link
+   *       String[]}; see {@link #nonGenericSupertypes(ReferenceType, int)}; or a type with no type
+   *       variables in the declared upper bound of {@code X}; see {@link
+   *       #groundUpperBoundTypes(TypeVariable)}; or it is a type for {@code X} that the type of
+   *       that type variable implies through its bounds; see {@link
    *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}; or it is a type for {@code X}
    *       that a candidate type of another of {@code parameters}, whose bounds mention {@code X},
    *       implies; see {@link #addProvisionalBoundWitnesses(Map, Substitution, Collection)}. If
@@ -2639,21 +2642,14 @@ public class TypeInstantiator {
           // String and S is Integer, then only a common supertype, such as Object, satisfies both
           // bounds.
           if (isUpperBoundVariable(parameter, variable)) {
-            for (ReferenceType supertype : nonGenericSupertypes(type)) {
+            for (ReferenceType supertype : nonGenericSupertypes(type, Integer.MAX_VALUE)) {
               if (!named || isNameable(supertype)) {
                 addCandidate(supertype, candidates);
               }
             }
-            // A type in the declared upper bound of `parameter` that has no type variables can be
-            // a common supertype that no supertype of a single type is:  for
-            // `<U extends List<?>, T extends U, S extends U>`, if T is ArrayList<String> and S is
-            // ArrayList<Integer>, then only List<?> satisfies both bounds and that of U.
-            for (ParameterBound member : parameter.getUpperTypeBound().getMembers()) {
-              if (member instanceof ReferenceBound) {
-                ReferenceType boundType = ((ReferenceBound) member).getBoundType();
-                if (!boundType.isGeneric() && (!named || isNameable(boundType))) {
-                  addCandidate(boundType, candidates);
-                }
+            for (ReferenceType boundType : groundUpperBoundTypes(parameter)) {
+              if (!named || isNameable(boundType)) {
+                addCandidate(boundType, candidates);
               }
             }
           }
@@ -2704,9 +2700,11 @@ public class TypeInstantiator {
    * chain below, if {@code Middle} implements {@code Comparable<Hidden>} for a private class {@code
    * Hidden}, then {@code Hidden} is a candidate for {@code V}, if the test does not name the type
    * of {@code V}. If the type variable is the upper bound of the other type variable, as {@code V}
-   * is for {@code A extends V}, the implied types are the candidate type and its non-generic
-   * supertypes; see {@link #nonGenericSupertypes(ReferenceType)}. Repeats until no candidate type
-   * is added, or for at most {@link #MAX_PROVISIONAL_WITNESS_ROUNDS} rounds, so that a chain of
+   * is for {@code A extends V}, the implied types are the candidate type, its non-generic
+   * supertypes (see {@link #nonGenericSupertypes(ReferenceType, int)}), and the types with no type
+   * variables in the declared upper bound of the type variable (see {@link
+   * #groundUpperBoundTypes(TypeVariable)}). Repeats until no candidate type is added, or for at
+   * most {@link #MAX_PROVISIONAL_WITNESS_ROUNDS} rounds, so that a chain of
    * bounds propagates the types. Adds at most {@link #MAX_PROVISIONAL_WITNESSES} candidate types,
    * and neither adds nor propagates from a candidate type that is nested more deeply than {@link
    * #MAX_PROVISIONAL_WITNESS_DEPTH}. For example, for {@code <V, U extends Comparable<V>, T extends
@@ -2774,14 +2772,23 @@ public class TypeInstantiator {
               // `variable`, as V is for `A extends V`, can be the candidate or a supertype of it.
               // For `<V, A extends V, B extends V>`, if A is Integer and B is Double, then Number
               // satisfies both bounds.
+              // As in consistentCandidatesByVariable, a ground type in the declared upper bound of
+              // `boundVariable` is also a candidate:  for `<V extends List<?>, A extends V,
+              // B extends V>`, if A is ArrayList<Integer> and B is ArrayList<String>, then only
+              // List<?> satisfies both bounds and that of V.
               if (isUpperBoundVariable(boundVariable, variable)) {
                 witnesses.add(candidate);
-                witnesses.addAll(nonGenericSupertypes(candidate));
+                // A supertype that is nested more deeply than the limit is not a witness, so the
+                // search does not compute it, nor the supertypes of its class.
+                witnesses.addAll(nonGenericSupertypes(candidate, MAX_PROVISIONAL_WITNESS_DEPTH));
+                witnesses.addAll(groundUpperBoundTypes(boundVariable));
               }
-            } catch (TypeNotPresentException e) {
+            } catch (TypeNotPresentException | LinkageError e) {
               // A supertype of the candidate, which no bound check has accepted yet, names a class
-              // that is absent at run time.  Omit the witnesses that the candidate implies; as
-              // below, omitting provisional candidate types adds no incorrect ones.
+              // that is absent at run time:  reading a generic signature throws
+              // TypeNotPresentException, or NoClassDefFoundError if a class that it names cannot be
+              // linked.  Omit the witnesses that the candidate implies; as below, omitting
+              // provisional candidate types adds no incorrect ones.
               continue;
             }
             // A deeply nested witness is omitted before the test of whether it can be named, whose
@@ -3101,10 +3108,19 @@ public class TypeInstantiator {
    * {@code Object}, the arrays whose component types are the non-generic strict supertypes of the
    * component type, such as {@code Object[]} and {@code CharSequence[]} for {@code String[]}.
    *
+   * <p>A supertype whose nesting depth (see {@link #nestingDepthExceeds}) exceeds {@code maxDepth}
+   * is omitted, and so are those of its supertypes that are reached only through it. Such a
+   * supertype is omitted before it is hashed or tested for type variables, whose cost can grow
+   * exponentially with its depth even though its parts are shared: if each {@code Ci<T>} extends
+   * {@code Cnext<Fan<T, T, T, T>>}, then a few superclass steps give a type with very many leaf
+   * positions. Omitting it does not omit {@code Object}, nor the arrays of the non-generic
+   * supertypes of a shallow component type, such as {@code Object[]} for {@code String[]}.
+   *
    * @param type a non-generic reference type
+   * @param maxDepth the greatest nesting depth of a supertype in the result
    * @return the non-generic strict supertypes of {@code type}
    */
-  private static List<ReferenceType> nonGenericSupertypes(ReferenceType type) {
+  private static List<ReferenceType> nonGenericSupertypes(ReferenceType type, int maxDepth) {
     List<ReferenceType> result = new ArrayList<>();
     if (type instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
@@ -3115,7 +3131,7 @@ public class TypeInstantiator {
         // capture variable is generic, so it is omitted below.
         classType = classType.applyCaptureConversion();
       }
-      for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
+      for (ClassOrInterfaceType supertype : boundedSupertypes(classType, maxDepth)) {
         if (!supertype.isGeneric()) {
           result.add(supertype);
         }
@@ -3127,8 +3143,10 @@ public class TypeInstantiator {
       // Object[] and CharSequence[].  An array of a primitive type has no such supertypes.
       Type componentType = ((ArrayType) type).getComponentType();
       if (componentType.isReferenceType() && !componentType.isObject()) {
+        // An array is nested one level more deeply than its component type.
+        int componentMaxDepth = maxDepth == Integer.MAX_VALUE ? maxDepth : maxDepth - 1;
         for (ReferenceType componentSupertype :
-            nonGenericSupertypes((ReferenceType) componentType)) {
+            nonGenericSupertypes((ReferenceType) componentType, componentMaxDepth)) {
           ArrayType arraySupertype = ArrayType.ofComponentType(componentSupertype);
           if (!result.contains(arraySupertype)) {
             result.add(arraySupertype);
@@ -3138,6 +3156,72 @@ public class TypeInstantiator {
     }
     if (!type.isObject() && !result.contains(JavaTypes.OBJECT_TYPE)) {
       result.add(JavaTypes.OBJECT_TYPE);
+    }
+    return result;
+  }
+
+  /**
+   * Returns the strict supertypes of the given type, as {@link
+   * ClassOrInterfaceType#getSupertypesStrict()} does, but without those whose nesting depth (see
+   * {@link #nestingDepthExceeds}) exceeds {@code maxDepth}, nor the supertypes that are reached
+   * only through them. Unlike {@link ClassOrInterfaceType#getSupertypesStrict()}, this method
+   * neither hashes nor compares the supertypes: it visits each class once, because a type has at
+   * most one supertype of each class. The nesting depth of a supertype is tested before anything
+   * else is done with it, and that test takes time linear in the number of distinct objects in it.
+   *
+   * @param type a class or interface type
+   * @param maxDepth the greatest nesting depth of a supertype in the result, or {@link
+   *     Integer#MAX_VALUE} for no limit
+   * @return the strict supertypes of {@code type} whose nesting depth is at most {@code maxDepth}
+   */
+  private static List<ClassOrInterfaceType> boundedSupertypes(
+      ClassOrInterfaceType type, int maxDepth) {
+    List<ClassOrInterfaceType> result = new ArrayList<>();
+    Set<Class<?>> visited = new HashSet<>();
+    visited.add(type.getRuntimeClass());
+    Queue<ClassOrInterfaceType> worklist = new ArrayDeque<>();
+    worklist.add(type);
+    while (!worklist.isEmpty()) {
+      ClassOrInterfaceType t = worklist.remove();
+      List<ClassOrInterfaceType> directSupertypes = new ArrayList<>(t.getInterfaces());
+      ClassOrInterfaceType superclass = t.getSuperclass();
+      if (superclass != null) {
+        directSupertypes.add(superclass);
+      }
+      for (ClassOrInterfaceType supertype : directSupertypes) {
+        if (!visited.add(supertype.getRuntimeClass())) {
+          continue;
+        }
+        if (maxDepth != Integer.MAX_VALUE && nestingDepthExceeds(supertype, maxDepth)) {
+          continue;
+        }
+        result.add(supertype);
+        worklist.add(supertype);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns the types in the declared upper bound of the given type variable, or in the members of
+   * it if it is an intersection, that have no type variables. Such a type can be a common supertype
+   * of the types of the type variables that the given one bounds, though no supertype of any one of
+   * them is: for {@code <U extends List<?>, T extends U, S extends U>}, if {@code T} is {@code
+   * ArrayList<String>} and {@code S} is {@code ArrayList<Integer>}, then only {@code List<?>}
+   * satisfies both bounds and that of {@code U}.
+   *
+   * @param parameter a type variable
+   * @return the types with no type variables in the declared upper bound of {@code parameter}
+   */
+  private static List<ReferenceType> groundUpperBoundTypes(TypeVariable parameter) {
+    List<ReferenceType> result = new ArrayList<>();
+    for (ParameterBound member : parameter.getUpperTypeBound().getMembers()) {
+      if (member instanceof ReferenceBound) {
+        ReferenceType boundType = ((ReferenceBound) member).getBoundType();
+        if (!boundType.isGeneric()) {
+          result.add(boundType);
+        }
+      }
     }
     return result;
   }

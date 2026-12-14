@@ -3,8 +3,8 @@ package randoop.types;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -383,6 +383,20 @@ final class Subtyping {
     }
     if (otherType instanceof InstantiatedType && type instanceof ClassOrInterfaceType) {
       InstantiatedType otherInstantiatedType = (InstantiatedType) otherType;
+      // For a type of the goal's class, direct containment of its type arguments, including its
+      // wildcards, suffices:  each wildcard contains the capture of a wildcard that it contains.
+      // So Child<?, String> is a subtype of Child<?, ?> without capture conversion, which would
+      // resolve the bounds of the type parameters of Child; a bound can name a class that is
+      // absent at run time.  If direct containment fails, capture conversion is still needed,
+      // because the capture of a wildcard has the bound of its type parameter:  for
+      // `Bounded<N extends Number>`, Bounded<?> is a subtype of Bounded<? extends Number>.
+      if (type instanceof InstantiatedType
+          && type.runtimeClassIs(otherInstantiatedType.getRuntimeClass())
+          && ((InstantiatedType) type).hasWildcardArgument()
+          && supertypeArgumentsContained(
+              type, (InstantiatedType) type, otherInstantiatedType, substitution)) {
+        return true;
+      }
       // A type with wildcard arguments is a subtype of whatever its capture is a subtype of (JLS
       // section 4.10.2).  Capture this type before finding its supertype:  for
       // `C<T> implements Comparable<List<T>>`, the supertype of C<?> is Comparable<List<CAP>>, not
@@ -505,6 +519,12 @@ final class Subtyping {
    * bounds, containment alone decides whether {@code Outer<X, Xcopy, String>.Plain} is a subtype of
    * {@code Outer<X, X, ?>.Plain}.
    *
+   * <p>A wildcard type argument of {@code type} binds no type variable, but it must contain the
+   * corresponding invariant type argument of {@code otherType} under the bindings that the other
+   * type arguments give: for an unknown {@code X}, the result is false for {@code Map<String, ?
+   * extends Number>} and {@code Map<X, X>}, because {@code ? extends Number} does not contain
+   * {@code String}, but true for {@code Map<String, ? extends CharSequence>} and {@code Map<X, X>}.
+   *
    * @param type a type whose class is that of {@code otherType}; a wildcard type argument of it
    *     binds no type variable
    * @param otherType a member class, whose type variables are bound
@@ -514,7 +534,25 @@ final class Subtyping {
    */
   private static boolean hasConsistentOwnerBindings(
       ClassOrInterfaceType type, ClassOrInterfaceType otherType, Substitution substitution) {
-    Map<TypeVariable, ReferenceType> bindings = new HashMap<>();
+    return ownerBindings(type, otherType, substitution) != null;
+  }
+
+  /**
+   * Returns the type in {@code type} that corresponds to each unknown in an invariant type argument
+   * of {@code otherType} or of one of its enclosing types, or null if an unknown corresponds to two
+   * different types, or if a wildcard type argument of {@code type} does not contain the
+   * corresponding type argument of {@code otherType} under those bindings. See {@link
+   * #hasConsistentOwnerBindings}.
+   *
+   * @param type a type whose class is that of {@code otherType}; a wildcard type argument of it
+   *     binds no type variable
+   * @param otherType a type, whose type variables are bound
+   * @param substitution the type substitution, which determines the unknowns
+   * @return the bindings of the unknowns of {@code otherType}, or null if they are inconsistent
+   */
+  private static @Nullable Map<TypeVariable, ReferenceType> ownerBindings(
+      ClassOrInterfaceType type, ClassOrInterfaceType otherType, Substitution substitution) {
+    Map<TypeVariable, ReferenceType> bindings = new LinkedHashMap<>();
     ClassOrInterfaceType current = type;
     ClassOrInterfaceType currentOther = otherType;
     while (current != null && currentOther != null) {
@@ -531,14 +569,52 @@ final class Subtyping {
                   ((ReferenceArgument) argument).getReferenceType(),
                   bindings,
                   substitution)) {
-            return false;
+            return null;
           }
         }
       }
       current = current.isMemberClass() ? current.enclosingType : null;
       currentOther = currentOther.isMemberClass() ? currentOther.enclosingType : null;
     }
-    return true;
+    if (bindings.isEmpty()) {
+      return bindings;
+    }
+    // Containment compares a wildcard of `type` with the corresponding type argument of
+    // `otherType` separately, choosing the unknowns in it anew:  for Map<String, ? extends Number>
+    // and Map<X, X>, it chooses Number for the X in the value.  Check the wildcards again, with
+    // the unknowns bound as the invariant type arguments require.  A wildcard is not used to bind
+    // an unknown:  its bound is not the type that the unknown must be.
+    Substitution bindingSubstitution =
+        new Substitution(new ArrayList<>(bindings.keySet()), new ArrayList<>(bindings.values()));
+    current = type;
+    currentOther = otherType;
+    while (current != null && currentOther != null) {
+      List<TypeArgument> arguments = current.getTypeArguments();
+      List<TypeArgument> otherArguments = currentOther.getTypeArguments();
+      if (arguments.size() == otherArguments.size()) {
+        for (int i = 0; i < arguments.size(); i++) {
+          TypeArgument otherArgument = otherArguments.get(i);
+          TypeArgument argument = arguments.get(i);
+          if (!(argument instanceof WildcardArgument)
+              || !(otherArgument instanceof ReferenceArgument)) {
+            continue;
+          }
+          ReferenceType otherArgumentType = ((ReferenceArgument) otherArgument).getReferenceType();
+          if (!GenericClassType.mentionsAny(otherArgumentType, bindings.keySet())) {
+            continue;
+          }
+          ReferenceType substituted = otherArgumentType.substitute(bindingSubstitution);
+          // An unknown that no invariant type argument binds is left to containment.
+          if (!hasUnknown(substituted, substitution)
+              && !contains(argument, TypeArgument.forType(substituted), substitution)) {
+            return null;
+          }
+        }
+      }
+      current = current.isMemberClass() ? current.enclosingType : null;
+      currentOther = currentOther.isMemberClass() ? currentOther.enclosingType : null;
+    }
+    return bindings;
   }
 
   /**
@@ -551,6 +627,12 @@ final class Subtyping {
    * an unknown {@code X}, the result is false for {@code Map<X, X>} and {@code Map<String,
    * Integer>}, but true for {@code Map<X, X>} and {@code Map<String, String>}. If no such supertype
    * exists, the result is true, and the comparison is left to {@link #canBeSubtype}.
+   *
+   * <p>The result is also false if a wildcard type argument of {@code type} does not contain the
+   * corresponding type argument of the supertype under those bindings (see {@link
+   * #hasConsistentOwnerBindings}), or if an unknown's binding violates the unknown's bounds under
+   * all of the bindings, as for siblings {@code <S, X, Y extends X>}, {@code Pair<X, Y>}, and {@code
+   * Pair<String, Integer>}.
    *
    * @param lowerType the possible subtype, which can contain unknowns
    * @param type the possible supertype
@@ -585,9 +667,41 @@ final class Subtyping {
       lowerType = ((GenericClassType) lowerType).toInstantiatedType();
     }
     ClassOrInterfaceType capturedType = captureWildcardArguments((ClassOrInterfaceType) lowerType);
-    ClassOrInterfaceType supertype = findSupertypeOfClass(capturedType, type.getRuntimeClass());
-    return supertype == null
-        || hasConsistentOwnerBindings((ClassOrInterfaceType) type, supertype, substitution);
+    // As in compoundCanBeSubtype, search for the supertype of a parameterized class with
+    // getMatchingSupertype, which reads only the supertypes on the way to it.  Enumerating all of
+    // the supertypes of lowerType could read an unrelated generic signature that names a class
+    // that is absent at run time:  for Child<X> that implements Supplier<X> and extends Bridge,
+    // which implements Consumer<Missing>, the supertype Supplier<X> is a direct interface.
+    ClassOrInterfaceType supertype =
+        type instanceof InstantiatedType
+            ? findMatchingSupertype(capturedType, (InstantiatedType) type)
+            : findSupertypeOfClass(capturedType, type.getRuntimeClass());
+    if (supertype == null) {
+      return true;
+    }
+    Map<TypeVariable, ReferenceType> bindings =
+        ownerBindings((ClassOrInterfaceType) type, supertype, substitution);
+    if (bindings == null) {
+      return false;
+    }
+    // canBeSubtype checks the bound of each unknown when it chooses that unknown, before the other
+    // unknowns are chosen.  Check each bound again, with all of the bindings:  for siblings
+    // <S, X, Y extends X> and the unknowns X and Y, Pair<X, Y> can be a subtype of
+    // Pair<Number, Integer>, but not of Pair<String, Integer>, because Integer is not a String.
+    // A binding to a type variable is not checked:  canBeInstantiatedBy expects a type that is
+    // not a type variable.
+    Substitution boundSubstitution = substitution;
+    for (Map.Entry<TypeVariable, ReferenceType> binding : bindings.entrySet()) {
+      boundSubstitution = boundSubstitution.withMapping(binding.getKey(), binding.getValue());
+    }
+    for (Map.Entry<TypeVariable, ReferenceType> binding : bindings.entrySet()) {
+      ReferenceType boundType = binding.getValue();
+      if (!boundType.isVariable()
+          && !binding.getKey().canBeInstantiatedBy(boundType, boundSubstitution)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
