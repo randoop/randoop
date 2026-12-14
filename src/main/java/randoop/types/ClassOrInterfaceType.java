@@ -1190,6 +1190,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return false;
     }
     ClassOrInterfaceType otherRefType = (ClassOrInterfaceType) otherType;
+    // Subtyping, in which the type parameter T of Outer<T>.Parent stands for itself, would reject
+    // raw Outer.Child as a subtype of the generic form Outer<T>.Parent.  But this method treats a
+    // raw type as a subtype of the generic form of its class.
+    if (isRawSubclassOfGenericForm(otherRefType)) {
+      return true;
+    }
     // For a member class that declares no type parameters, of a parameterized type, such as
     // Outer<? extends Number>.Inner, the type arguments of the enclosing types are compared by
     // containment, not equality:  O<String>.Plain is a subtype of O<?>.Plain, and
@@ -1307,6 +1313,33 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
+   * Returns true if this type is raw or a member class of a raw type, {@code otherType} is the
+   * generic form of a member class of a parameterized type, such as {@code Outer<T>.Parent}, and
+   * the class of {@code otherType} is a strict superclass of the class of this type. For example,
+   * this returns true for raw {@code Outer.Child}, where {@code Outer<T>.Child extends
+   * Outer<T>.Parent}.
+   *
+   * <p>The superclass of such a raw type is erased (JLS section 4.8), so it is raw {@code
+   * Outer.Parent}, which is a subtype of the generic form {@code Outer<T>.Parent}; see {@link
+   * NonParameterizedType#isSubtypeOfOrEqualTo(Type)}. That method treats every type of a class, raw
+   * or not, as a subtype of the generic form of the class, so this holds however far up the
+   * superclass chain the class of {@code otherType} is.
+   *
+   * @param otherType a possible supertype
+   * @return true if this type is a raw subclass of the generic form {@code otherType}
+   */
+  private boolean isRawSubclassOfGenericForm(ClassOrInterfaceType otherType) {
+    return otherType instanceof NonParameterizedType
+        && otherType.isMemberClass()
+        && !otherType.isInterface()
+        && !this.runtimeClassIs(otherType.getRuntimeClass())
+        && otherType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())
+        && Subtyping.hasNonRawOwner(otherType)
+        && otherType.isGenericForm()
+        && this.isRawOrMemberOfRaw();
+  }
+
+  /**
    * Returns true if this type is a strict subclass of the given class.
    *
    * @param otherClass the possible supertype
@@ -1331,6 +1364,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // These tests read no generic signature, which can name a class that is absent at run time.
     if (!otherClass.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
       return false;
+    }
+    if (isRawSubclassOfGenericForm(otherClass)) {
+      return true;
     }
     if (otherClass.isOnlyTypeOfItsClass()) {
       // Every type of a subclass of the class is a subtype of otherClass, as for Host.Inner where

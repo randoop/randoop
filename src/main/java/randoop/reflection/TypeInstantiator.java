@@ -280,6 +280,14 @@ public class TypeInstantiator {
     // order.
     List<Substitution> classSubstitutions =
         new ArrayList<>(matchingInputTypes(declaringType).values());
+    // The signatures, without the receiver type (see signatureWithoutReceiver), of the operations
+    // for which instantiateForGoal failed.  Receiver types that leave the rest of the signature the
+    // same, including the bounds of the type variables in it, as when it does not mention the type
+    // parameters of the declaring class, would make instantiateForGoal search the same input types
+    // for the same parameter types again, which is costly if there are many receiver types.  Such a
+    // search makes random choices, but instantiateForGoal already makes several attempts, so this
+    // does not search again.
+    List<List<Type>> failedSignatures = new ArrayList<>();
     for (int i = 0; i < classSubstitutions.size(); i++) {
       // Move a random untried receiver type to index i, as a Fisher-Yates shuffle does.  Unlike
       // removing it from the list, this does not shift the rest of the list, and unlike shuffling
@@ -296,12 +304,42 @@ public class TypeInstantiator {
         }
         continue;
       }
+      List<Type> signature = signatureWithoutReceiver(withReceiver);
+      boolean failedBefore = false;
+      for (List<Type> failedSignature : failedSignatures) {
+        if (TypeVariable.areIdenticalTypes(signature, failedSignature)) {
+          failedBefore = true;
+          break;
+        }
+      }
+      if (failedBefore) {
+        continue;
+      }
       result = instantiateForGoal(withReceiver, goalType);
       if (result != null) {
         return result;
       }
+      failedSignatures.add(signature);
     }
     return null;
+  }
+
+  /**
+   * Returns the types in the signature of the given instance method other than its receiver type:
+   * its other parameter types, followed by its output type.
+   *
+   * @param operation an instance method
+   * @return the parameter types of {@code operation} other than the receiver type, followed by its
+   *     output type
+   */
+  private static List<Type> signatureWithoutReceiver(TypedClassOperation operation) {
+    TypeTuple operationInputTypes = operation.getInputTypes();
+    List<Type> result = new ArrayList<>(operationInputTypes.size());
+    for (int i = 1; i < operationInputTypes.size(); i++) {
+      result.add(operationInputTypes.get(i));
+    }
+    result.add(operation.getOutputType());
+    return result;
   }
 
   /**

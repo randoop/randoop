@@ -382,4 +382,26 @@ public class SubtypingTest {
     assertTrue(Subtyping.isSubtypeOrEqual(first, parameters.get(parameters.size() - 1)));
     assertFalse(Subtyping.isSubtypeOrEqual(first, integerType));
   }
+
+  /**
+   * Deeply nested wildcards are compared to the end, however deeply they are nested: the limit on
+   * nested queries, which ensures termination for expansive declarations, does not apply to the
+   * comparison of a type argument with the bound of a wildcard, which compares smaller types. So
+   * {@code List<List<...<String>...>>} is a subtype of {@code List<? extends List<? extends
+   * ...<Object>...>>}, but not of {@code List<? extends List<? extends ...<Integer>...>>}.
+   */
+  @Test
+  public void testDeeplyNestedWildcards() {
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    ReferenceType strings = JavaTypes.STRING_TYPE;
+    ReferenceType objects = JavaTypes.OBJECT_TYPE;
+    ReferenceType integers = integerType;
+    for (int i = 0; i < 60; i++) {
+      strings = listType.instantiate(strings);
+      objects = listType.instantiate(new WildcardType(new EagerReferenceBound(objects), true));
+      integers = listType.instantiate(new WildcardType(new EagerReferenceBound(integers), true));
+    }
+    assertTrue(Subtyping.isSubtypeOrEqual(strings, objects));
+    assertFalse(Subtyping.isSubtypeOrEqual(strings, integers));
+  }
 }

@@ -333,9 +333,30 @@ public abstract class ReferenceBound extends ParameterBound {
     return false;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>An unknown that occurs more than once in {@code upperBound} must stand for the same type at
+   * each occurrence. {@link Subtyping#isSubtypeOrEqual} chooses each occurrence separately, so if
+   * the type of this bound is a type variable, then the types in its upper bound are also compared
+   * as {@link EagerReferenceBound#isUpperBound(Type, Substitution)} compares them, which chooses
+   * each unknown once: for an unknown {@code U}, a type variable {@code W extends Map<String,
+   * Integer>} does not have the upper bound {@code Map<U, U>}, but {@code W extends Map<String,
+   * String>} does. That comparison applies the substitution to {@code upperBound} again, so it maps
+   * the type variables of {@code upperBound} to themselves.
+   */
   @Override
   boolean hasUpperBound(ReferenceType upperBound, Substitution substitution) {
-    return Subtyping.isSubtypeOrEqual(boundType, upperBound, substitution);
+    if (!Subtyping.isSubtypeOrEqual(boundType, upperBound, substitution)) {
+      return false;
+    }
+    if (boundType.isVariable()
+        && upperBound instanceof InstantiatedType
+        && EagerReferenceBound.hasRepeatedUnknown(upperBound, substitution)) {
+      return new EagerReferenceBound(upperBound)
+          .isUpperBound(boundType, substitution.withIdentityFor(upperBound.getTypeParameters()));
+    }
+    return true;
   }
 
   /**

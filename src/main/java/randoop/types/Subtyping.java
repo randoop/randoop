@@ -104,7 +104,17 @@ final class Subtyping {
     // bound, and a chain of type-variable bounds, such as `<T0 extends T1, ..., T59 extends
     // Number>`, is finite.  So such a chain is traversed to its end, however long it is.  An
     // endless chain of queries still contains endlessly many queries that are counted.
-    boolean countsTowardDepth = !(type.isVariable() || otherType.isVariable());
+    // Likewise, a query whose types are structurally smaller than those of the query that issued
+    // it is not counted, as when it compares a type argument with the bound of a wildcard:  a
+    // chain of such queries is finite, so the comparison of List<List<...<String>...>> with
+    // List<? extends List<? extends ...<Object>...>> reaches String <: Object, however deeply the
+    // types are nested.  An expansive chain does not only shrink:  it repeatedly compares a type
+    // with a supertype that is at least as large, and those queries are counted.
+    int size = structuralSize(type) + structuralSize(otherType);
+    boolean countsTowardDepth =
+        !(type.isVariable()
+            || otherType.isVariable()
+            || (!inProgress.isEmpty() && size < inProgress.get(inProgress.size() - 1).size));
     if (countsTowardDepth && countedQueries >= MAX_QUERY_DEPTH) {
       return false;
     }
@@ -112,7 +122,7 @@ final class Subtyping {
     if (inProgress.size() >= MAX_TOTAL_QUERY_DEPTH) {
       return false;
     }
-    inProgress.add(new SubtypeQuery(type, otherType, substitution, countsTowardDepth));
+    inProgress.add(new SubtypeQuery(type, otherType, substitution, size, countsTowardDepth));
     try {
       return isSubtypeOrEqualUnchecked(type, otherType, substitution);
     } finally {
@@ -121,9 +131,60 @@ final class Subtyping {
   }
 
   /**
+   * Returns the structural size of the given type: the number of class, interface, array, and
+   * wildcard types, and occurrences of type variables, in it, including in the bounds of wildcards
+   * and in enclosing types. A type variable, including a capture variable, has size 1: its bounds
+   * are not counted, so that the size of a type with a recursive bound is finite.
+   *
+   * @param type a type
+   * @return the structural size of {@code type}
+   */
+  private static int structuralSize(ReferenceType type) {
+    if (type instanceof ArrayType) {
+      Type componentType = ((ArrayType) type).getComponentType();
+      return 1
+          + (componentType.isReferenceType() ? structuralSize((ReferenceType) componentType) : 1);
+    }
+    if (type instanceof WildcardType) {
+      return 1 + structuralSize(((WildcardType) type).getTypeBound());
+    }
+    if (type instanceof ClassOrInterfaceType) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      int size = 1;
+      for (TypeArgument argument : classType.getTypeArguments()) {
+        if (argument instanceof ReferenceArgument) {
+          size += structuralSize(((ReferenceArgument) argument).getReferenceType());
+        } else if (argument instanceof WildcardArgument) {
+          size += 1 + structuralSize(((WildcardArgument) argument).getTypeBound());
+        } else {
+          size += 1;
+        }
+      }
+      if (classType.isMemberClass()) {
+        size += structuralSize(classType.enclosingType);
+      }
+      return size;
+    }
+    return 1;
+  }
+
+  /**
+   * Returns the structural size of the type of the given bound; see {@link
+   * #structuralSize(ReferenceType)}. A bound that has no equivalent reference type has size 1.
+   *
+   * @param bound a bound
+   * @return the structural size of the type of {@code bound}
+   */
+  private static int structuralSize(ParameterBound bound) {
+    ReferenceType boundType = ReferenceBound.asReferenceType(bound);
+    return boundType == null ? 1 : structuralSize(boundType);
+  }
+
+  /**
    * The greatest number of nested queries by {@link #isSubtypeOrEqual(ReferenceType, ReferenceType,
-   * Substitution)}, not counting queries that compare a type variable. A deeper query returns
-   * false. The types that Randoop compares are nested much less deeply.
+   * Substitution)}, not counting queries that compare a type variable or that are structurally
+   * smaller than the query that issued them. A deeper query returns false. The types that Randoop
+   * compares are nested much less deeply.
    */
   private static final int MAX_QUERY_DEPTH = 50;
 
@@ -149,6 +210,9 @@ final class Subtyping {
     /** The type substitution. */
     final Substitution substitution;
 
+    /** The sum of the structural sizes of the types; see {@link #structuralSize(ReferenceType)}. */
+    final int size;
+
     /** True if this query counts toward {@link #MAX_QUERY_DEPTH}. */
     final boolean countsTowardDepth;
 
@@ -158,16 +222,19 @@ final class Subtyping {
      * @param type the possible subtype
      * @param otherType the possible supertype
      * @param substitution the type substitution
+     * @param size the sum of the structural sizes of {@code type} and {@code otherType}
      * @param countsTowardDepth true if this query counts toward {@link #MAX_QUERY_DEPTH}
      */
     SubtypeQuery(
         ReferenceType type,
         ReferenceType otherType,
         Substitution substitution,
+        int size,
         boolean countsTowardDepth) {
       this.type = type;
       this.otherType = otherType;
       this.substitution = substitution;
+      this.size = size;
       this.countsTowardDepth = countsTowardDepth;
     }
 
