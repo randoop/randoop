@@ -72,8 +72,8 @@ public class TypeInstantiator {
 
   /**
    * The maximum number of partial substitutions that {@link
-   * #selectSubstitutionSatisfyingBounds(Map, Substitution)} checks against the bounds of type
-   * variables before it gives up.
+   * #selectSubstitutionSatisfyingBounds(Map, Substitution, Predicate)} checks against the bounds of
+   * type variables before it gives up.
    */
   private static final int MAX_CHECKED_SUBSTITUTIONS = 1000;
 
@@ -2231,8 +2231,8 @@ public class TypeInstantiator {
    *         <li>Because the candidate types are computed for each type variable separately, a
    *             combination of them can violate the bounds. Return a randomly selected combination
    *             of candidate types that, when added to the substitution, satisfies the bounds; see
-   *             {@link #selectSubstitutionSatisfyingBounds(Map, Substitution)}. If the search for
-   *             such a combination finds none, the attempt fails.
+   *             {@link #selectSubstitutionSatisfyingBounds(Map, Substitution, Predicate)}. If the
+   *             search for such a combination finds none, the attempt fails.
    *       </ul>
    * </ol>
    *
@@ -3134,7 +3134,8 @@ public class TypeInstantiator {
   /**
    * Returns a randomly selected substitution that extends the given substitution by instantiating
    * the given type variables with the given candidate types, and that satisfies the bounds of all
-   * the type variables that it instantiates.
+   * the type variables that it instantiates, and that also satisfies the given predicate. The
+   * search continues past a complete substitution that fails the predicate.
    *
    * <p>This searches depth-first, instantiating the type variables in the order of the map's keys
    * and trying each one's candidate types in a random order that favors comparable types (see
@@ -3151,25 +3152,10 @@ public class TypeInstantiator {
    * @param candidatesByVariable a map from each type variable that {@code substitution} does not
    *     instantiate, but that the result instantiates, to its candidate types, which are not empty
    * @param substitution a substitution to extend
-   * @return an extending substitution that satisfies the bounds, or null if none was found
-   * @see #satisfiesBounds(Substitution)
-   */
-  private static @Nullable Substitution selectSubstitutionSatisfyingBounds(
-      Map<TypeVariable, List<ReferenceType>> candidatesByVariable, Substitution substitution) {
-    return selectSubstitutionSatisfyingBounds(candidatesByVariable, substitution, s -> true);
-  }
-
-  /**
-   * Returns a randomly selected substitution as {@link #selectSubstitutionSatisfyingBounds(Map,
-   * Substitution)} does, that also satisfies the given predicate. The search continues past a
-   * complete substitution that fails the predicate.
-   *
-   * @param candidatesByVariable a map from each type variable that {@code substitution} does not
-   *     instantiate, but that the result instantiates, to its candidate types, which are not empty
-   * @param substitution a substitution to extend
    * @param accept a test that the complete substitution must pass
    * @return an extending substitution that satisfies the bounds and {@code accept}, or null if none
    *     was found
+   * @see #satisfiesBounds(Substitution)
    */
   private static @Nullable Substitution selectSubstitutionSatisfyingBounds(
       Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
@@ -3254,7 +3240,7 @@ public class TypeInstantiator {
 
   /**
    * A depth-first search for a substitution that satisfies the bounds of the type variables that it
-   * instantiates; see {@link #selectSubstitutionSatisfyingBounds(Map, Substitution)}.
+   * instantiates; see {@link #selectSubstitutionSatisfyingBounds(Map, Substitution, Predicate)}.
    */
   private static final class BoundsSearch {
 
