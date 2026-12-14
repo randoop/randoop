@@ -280,9 +280,13 @@ public class TypeInstantiator {
     // order.
     List<Substitution> classSubstitutions =
         new ArrayList<>(matchingInputTypes(declaringType).values());
-    while (!classSubstitutions.isEmpty()) {
-      Substitution classSubstitution =
-          classSubstitutions.remove(Randomness.nextRandomInt(classSubstitutions.size()));
+    for (int i = 0; i < classSubstitutions.size(); i++) {
+      // Move a random untried receiver type to index i, as a Fisher-Yates shuffle does.  Unlike
+      // removing it from the list, this does not shift the rest of the list, and unlike shuffling
+      // the whole list first, it makes no random choices after a receiver type succeeds.
+      Collections.swap(
+          classSubstitutions, i, i + Randomness.nextRandomInt(classSubstitutions.size() - i));
+      Substitution classSubstitution = classSubstitutions.get(i);
       TypedClassOperation withReceiver = operation.substitute(classSubstitution);
       if (!withReceiver.isGeneric() && !withReceiver.hasWildcardTypes()) {
         // The receiver type instantiates every type variable of the operation, as Box<String> does
@@ -330,6 +334,7 @@ public class TypeInstantiator {
       Substitution substitution =
           matchingSubstitution((ClassOrInterfaceType) outputType, goalClassType);
       if (substitution != null
+          && (operation.isStatic() || operation.isConstructorCall())
           && goalType instanceof InstantiatedType
           && operation
               .getDeclaringType()
@@ -337,7 +342,9 @@ public class TypeInstantiator {
         // A static method does not use the type parameters of its class, such as T in Box<T>.
         // Instantiate them as in the goal type, as for a constructor, so that the declaring type
         // is not generic.  Otherwise, instantiate(TypedClassOperation) would fail to instantiate
-        // the declaring type.
+        // the declaring type.  An instance method needs a receiver, whose type is selected from
+        // the input types:  for `Box<C>.<T> Box<T> map(T)` and the goal type Box<String>, the
+        // receiver can be a Box<Integer>, so C need not be String.
         Substitution classSubstitution = ((InstantiatedType) goalType).getTypeSubstitution();
         // The substitutions can conflict, as when they map a type variable to copies of a type
         // variable with different bounds; then extend would throw an exception.

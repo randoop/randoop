@@ -125,6 +125,16 @@ public class ContractCheckingGeneratorTest {
     }
 
     /**
+     * Returns a value that is comparable to strings but not to itself, as a wildcard-parameterized
+     * type.
+     *
+     * @return a value that is comparable to strings but not to itself
+     */
+    public static Comparable<?> comparableToStringWildcard() {
+      return new ComparableToString();
+    }
+
+    /**
      * Returns a value of a generic class that is comparable to strings but not to itself.
      *
      * @return a value that is comparable to strings but not to itself
@@ -292,6 +302,20 @@ public class ContractCheckingGeneratorTest {
       throws NoSuchMethodException, RandoopSpecificationError {
     assertEquals("", checkCode(CompareToReturnsNormally.getInstance(), "comparableToString"));
     assertEquals("", checkCode(CompareToReflexive.getInstance(), "comparableToString"));
+  }
+
+  /**
+   * Tests that a compareTo contract does not report a failure for a value whose declared type is
+   * {@code Comparable<?>} but whose run-time class implements {@code Comparable<String>}. The
+   * declared type does not rule out the value, but passing the value to its own compareTo method
+   * throws a {@code ClassCastException}, which reveals no defect.
+   */
+  @Test
+  public void testCompareToWildcardNotComparableToItself()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    assertEquals(
+        "", checkCode(CompareToReturnsNormally.getInstance(), "comparableToStringWildcard"));
+    assertEquals("", checkCode(CompareToReflexive.getInstance(), "comparableToStringWildcard"));
   }
 
   /**

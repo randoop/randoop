@@ -96,6 +96,17 @@ public abstract class TypeVariable extends ParameterType {
       typeVariablesInConstruction = new HashMap<>();
 
   /**
+   * Returns true if {@link #forType(java.lang.reflect.Type)} is creating a type variable, so that
+   * some type variable that it returns can have a bound that is not yet set. Such a type variable
+   * is discarded if the creation fails, so it should not be cached.
+   *
+   * @return true if {@link #forType(java.lang.reflect.Type)} is creating a type variable
+   */
+  /*package*/ static boolean isConstructionInProgress() {
+    return !typeVariablesInConstruction.isEmpty();
+  }
+
+  /**
    * The upper bound of this variable, with references to type variables resolved; null if not yet
    * computed. Use {@link #getResolvedUpperTypeBound()} instead of reading this field.
    */

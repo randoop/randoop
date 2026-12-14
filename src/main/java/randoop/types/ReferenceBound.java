@@ -154,20 +154,23 @@ public abstract class ReferenceBound extends ParameterBound {
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
-    if (lowerBound.isNullType(substitution)) {
-      return true;
-    }
     if (lowerBound instanceof IntersectionTypeBound) {
       // An intersection is a subtype of each of its components, so it is a lower bound if one of
       // its components is, as `ArrayList<T> & Serializable` is of `List<T>`.  This method compares
       // each component itself, because IntersectionTypeBound.isLowerBound(Type, Substitution) would
-      // apply the substitution twice to a lazy component.
+      // apply the substitution twice to a lazy component.  This test precedes the test for the null
+      // type, which would apply the substitution to every component; the recursive call tests
+      // whether a component is the null type, and the loop stops at the first component that is a
+      // lower bound.
       for (ParameterBound component : ((IntersectionTypeBound) lowerBound).getBounds()) {
         if (hasLowerBound(component, substitution)) {
           return true;
         }
       }
       return false;
+    }
+    if (lowerBound.isNullType(substitution)) {
+      return true;
     }
     if (lowerBound instanceof LazyParameterBound) {
       // LazyParameterBound.isLowerBound(ParameterBound, Substitution) materializes the lazy bound
@@ -243,10 +246,15 @@ public abstract class ReferenceBound extends ParameterBound {
     // whose type is a type variable is compared by isLowerBound, which lets the variable be chosen.
     // But a type variable that the substitution replaces by a fixed type variable is not chosen:
     // for <X, T, U extends Collection<X>> under {T -> U}, the fixed U is not necessarily a subtype
-    // of List<X>, though choosing List<X> for U would satisfy its bound.
+    // of List<X>, though choosing List<X> for U would satisfy its bound.  Nor is a type variable
+    // that the substitution replaces by a type that is not a type variable:  for T := List<String>,
+    // the substituted bound List<String> is not a subtype of the fixed List<E>, though the search
+    // would choose String for E.
     if (lowerBound instanceof LazyReferenceBound
         && ((LazyReferenceBound) lowerBound).getBoundType().isVariable()
         && !hasFixedVariableReplacement(
+            (TypeVariable) ((LazyReferenceBound) lowerBound).getBoundType(), substitution)
+        && !hasNonVariableReplacement(
             (TypeVariable) ((LazyReferenceBound) lowerBound).getBoundType(), substitution)
         && lowerBound.isLowerBound(boundType, substitution)) {
       return true;
@@ -275,6 +283,21 @@ public abstract class ReferenceBound extends ParameterBound {
         && !substitution.mapsToItself(variable)
         && !substitution.isUnknown(variable)
         && !substitution.isUnknown(replacement);
+  }
+
+  /**
+   * Returns true if the given substitution replaces the given type variable by a type that is not a
+   * type variable, such as {@code List<String>}. No type is chosen for such a type variable.
+   *
+   * @param variable a type variable
+   * @param substitution a substitution
+   * @return true if {@code substitution} replaces {@code variable} by a type that is not a type
+   *     variable
+   */
+  private static boolean hasNonVariableReplacement(
+      TypeVariable variable, Substitution substitution) {
+    ReferenceType replacement = substitution.get(variable);
+    return replacement != null && !replacement.isVariable();
   }
 
   /**

@@ -21,12 +21,17 @@ public class BoundsCheck {
    * parameter's bounds, after applying {@code substitution} to the bounds.
    *
    * <p>Requires that the substitution instantiate each type parameter of this object. It need not
-   * instantiate the other type variables that occur in their bounds: such a type variable stands
-   * for an unknown type, which can be any type that satisfies its own bounds. For example, for
-   * {@code <T extends Comparable<U>, U>}, a substitution that maps {@code T} to {@code String} and
-   * does not map {@code U} satisfies the bound of {@code T}, because {@code String} implements
-   * {@code Comparable<String>}. A client that instantiates those type variables later should check
-   * the bounds again.
+   * instantiate the other type variables that occur in their bounds. Such a type variable that is
+   * declared by the same declaration as a type parameter that the substitution instantiates, such
+   * as a sibling type parameter, stands for an unknown type, which can be any type that satisfies
+   * its own bounds. For example, for {@code <T extends Comparable<U>, U>}, a substitution that maps
+   * {@code T} to {@code String} and does not map {@code U} satisfies the bound of {@code T}, because
+   * {@code String} implements {@code Comparable<String>}. A client that instantiates those type
+   * variables later should check the bounds again. By contrast, a type variable of an enclosing
+   * declaration stands for itself (see {@link Substitution#isUnknown(ReferenceType)}): for a method
+   * {@code <T extends List<E>>} of {@code Outer<E>}, a substitution that maps only {@code T} to
+   * {@code List<String>} does not satisfy the bound of {@code T}, because {@code List<String>} is
+   * not known to be a {@code List<E>}.
    *
    * @param substitution substitution for checking bounds
    * @return true if each type parameter's instantiation is within the bounds of the type parameter,

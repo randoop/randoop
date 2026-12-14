@@ -1,5 +1,11 @@
 package randoop.contract;
 
+import java.lang.reflect.Array;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.regex.qual.Regex;
@@ -158,5 +164,138 @@ public final class ObjectContractUtils {
     // The type argument is not a wildcard: hasWildcardArgument() rejects Comparable<?>, and Java
     // forbids a wildcard as a type argument of a supertype.
     return ((ReferenceArgument) comparableType.getTypeArguments().get(0)).getReferenceType();
+  }
+
+  /**
+   * Returns true unless the run-time class of {@code o} implements {@code Comparable<T>} for a type
+   * {@code T} whose erasure {@code o} is not an instance of. For example, this returns false for an
+   * object whose class implements {@code Comparable<String>}. Passing such an object to its own
+   * compareTo method throws a {@code ClassCastException}, as in the compiler-generated bridge method
+   * {@code compareTo(Object)}, which casts its argument to {@code String}, and that exception does
+   * not reveal a defect.
+   *
+   * <p>A contract that passes a value to the value's own compareTo method does not apply to such a
+   * value. {@link randoop.test.ContractCheckingGenerator#typesMatch} cannot rule out such a value,
+   * because the declared type of the value, such as {@code Comparable<?>}, does not determine the
+   * type argument of {@code Comparable} for the run-time class of the value.
+   *
+   * <p>If the type argument cannot be determined, this method returns true.
+   *
+   * @param o an object
+   * @return false if {@code o} is known not to be comparable to itself, true otherwise
+   */
+  /*package*/ static boolean acceptsItself(Comparable<?> o) {
+    // The erasure of the type argument of Comparable, or null if it is unknown.
+    Class<?> compared;
+    try {
+      // The supertypes of the run-time class are the ones that it declares, even if it is generic.
+      compared = comparedClass(o.getClass(), new HashMap<>(), false);
+    } catch (RuntimeException | LinkageError e) {
+      // Reading the generic supertypes of a class can fail, as with a TypeNotPresentException or a
+      // GenericSignatureFormatError.
+      return true;
+    }
+    return compared == null || compared.isInstance(o);
+  }
+
+  /**
+   * Returns the erasure of the type argument of the supertype {@code Comparable<T>} of {@code
+   * type}, or null if it cannot be determined or {@code type} is not a subtype of {@code
+   * Comparable}. Returns {@code Object} if the supertype is the raw type {@code Comparable}.
+   *
+   * @param type a class or parameterized type
+   * @param bindings the type arguments of the type variables that can occur in {@code type}; a type
+   *     variable that it does not map is unknown, and its erasure is the erasure of its leftmost
+   *     bound
+   * @param erased true if the supertypes of {@code type} are erased, because {@code type} is a raw
+   *     type (JLS section 4.8)
+   * @return the erasure of the type argument of {@code Comparable} for {@code type}, or null
+   */
+  private static @Nullable Class<?> comparedClass(
+      java.lang.reflect.Type type,
+      Map<java.lang.reflect.TypeVariable<?>, java.lang.reflect.Type> bindings,
+      boolean erased) {
+    Class<?> rawClass;
+    Map<java.lang.reflect.TypeVariable<?>, java.lang.reflect.Type> newBindings = new HashMap<>();
+    if (type instanceof Class<?>) {
+      rawClass = (Class<?>) type;
+    } else if (type instanceof java.lang.reflect.ParameterizedType) {
+      java.lang.reflect.ParameterizedType parameterizedType =
+          (java.lang.reflect.ParameterizedType) type;
+      rawClass = (Class<?>) parameterizedType.getRawType();
+      java.lang.reflect.TypeVariable<?>[] parameters = rawClass.getTypeParameters();
+      java.lang.reflect.Type[] arguments = parameterizedType.getActualTypeArguments();
+      for (int i = 0; i < parameters.length && i < arguments.length; i++) {
+        java.lang.reflect.Type argument = arguments[i];
+        java.lang.reflect.Type bound = bindings.get(argument);
+        newBindings.put(parameters[i], bound != null ? bound : argument);
+      }
+    } else {
+      return null;
+    }
+    if (rawClass == Comparable.class) {
+      if (!(type instanceof java.lang.reflect.ParameterizedType)) {
+        // The raw type Comparable has the method compareTo(Object).
+        return Object.class;
+      }
+      java.lang.reflect.Type argument = newBindings.get(Comparable.class.getTypeParameters()[0]);
+      return argument == null ? null : erasure(argument);
+    }
+    List<java.lang.reflect.Type> supertypes = new ArrayList<>();
+    if (erased) {
+      Class<?> superclass = rawClass.getSuperclass();
+      if (superclass != null) {
+        supertypes.add(superclass);
+      }
+      supertypes.addAll(Arrays.asList(rawClass.getInterfaces()));
+    } else {
+      java.lang.reflect.Type superclass = rawClass.getGenericSuperclass();
+      if (superclass != null) {
+        supertypes.add(superclass);
+      }
+      supertypes.addAll(Arrays.asList(rawClass.getGenericInterfaces()));
+    }
+    for (java.lang.reflect.Type supertype : supertypes) {
+      // A supertype that is a generic class, rather than a parameterized type, is raw:  either the
+      // class declares it as raw, or it is the erasure of a supertype of a raw type.  Either way,
+      // its own supertypes are erased.  A class that is not generic has the supertypes that it
+      // declares.
+      boolean supertypeErased =
+          supertype instanceof Class<?> && ((Class<?>) supertype).getTypeParameters().length > 0;
+      Class<?> result = comparedClass(supertype, newBindings, supertypeErased);
+      if (result != null) {
+        return result;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns the erasure of the given type (JLS section 4.6), or null if it cannot be determined.
+   *
+   * @param type a type
+   * @return the erasure of {@code type}, or null
+   */
+  private static @Nullable Class<?> erasure(java.lang.reflect.Type type) {
+    if (type instanceof Class<?>) {
+      return (Class<?>) type;
+    }
+    if (type instanceof java.lang.reflect.ParameterizedType) {
+      java.lang.reflect.Type rawType = ((java.lang.reflect.ParameterizedType) type).getRawType();
+      return rawType instanceof Class<?> ? (Class<?>) rawType : null;
+    }
+    if (type instanceof java.lang.reflect.TypeVariable<?>) {
+      // The erasure of a type variable is the erasure of its leftmost bound.  A bound cannot
+      // refer back to the type variable itself, except within type arguments, which erasure
+      // discards, so this recursion terminates.
+      java.lang.reflect.Type[] bounds = ((java.lang.reflect.TypeVariable<?>) type).getBounds();
+      return bounds.length == 0 ? Object.class : erasure(bounds[0]);
+    }
+    if (type instanceof java.lang.reflect.GenericArrayType) {
+      Class<?> componentClass =
+          erasure(((java.lang.reflect.GenericArrayType) type).getGenericComponentType());
+      return componentClass == null ? null : Array.newInstance(componentClass, 0).getClass();
+    }
+    return null;
   }
 }
