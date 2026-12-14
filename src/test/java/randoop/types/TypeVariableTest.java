@@ -6090,4 +6090,33 @@ public class TypeVariableTest {
         new EagerReferenceBound(comparable.instantiate(unbounded))
             .isUpperBound(unbounded, Substitution.EMPTY));
   }
+
+  /**
+   * A method whose type parameters are bounded by maps.
+   *
+   * @param <U> a type parameter that occurs twice in the bound of {@code V}
+   * @param <V> a type parameter bounded by a map whose keys and values have the same type
+   * @param <W> a type parameter bounded by a map whose keys and values have different types
+   * @param <X> a type parameter bounded by a map whose keys and values have the same type
+   */
+  @SuppressWarnings("UnusedTypeParameter") // the type parameters are used via reflection
+  static <
+          U, V extends Map<U, U>, W extends Map<String, Integer>, X extends Map<String, String>>
+      void sameKeyAndValue() {}
+
+  /**
+   * A type variable instantiates another only if a single type for each unknown in the bound of the
+   * other works for all of its occurrences: {@code W extends Map<String, Integer>} does not
+   * instantiate {@code V extends Map<U, U>}, but {@code X extends Map<String, String>} does.
+   */
+  @Test
+  public void testTypeVariableInstantiationBindsUnknownOnce() throws NoSuchMethodException {
+    java.lang.reflect.TypeVariable<Method>[] parameters =
+        TypeVariableTest.class.getDeclaredMethod("sameKeyAndValue").getTypeParameters();
+    TypeVariable v = TypeVariable.forType(parameters[1]);
+    TypeVariable w = TypeVariable.forType(parameters[2]);
+    TypeVariable x = TypeVariable.forType(parameters[3]);
+    assertFalse(w.isInstantiationOf(v));
+    assertTrue(x.isInstantiationOf(v));
+  }
 }

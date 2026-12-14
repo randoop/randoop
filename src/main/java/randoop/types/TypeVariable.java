@@ -1227,6 +1227,34 @@ public abstract class TypeVariable extends ParameterType {
   }
 
   /**
+   * Returns true if the given lists of types have the same length and their corresponding elements
+   * are identical, as determined by {@link #areIdentical(ReferenceType, ReferenceType)} for
+   * reference types and by {@link Object#equals(Object)} for other types. Unlike {@link
+   * List#equals(Object)}, this distinguishes copies of a type variable with other bounds.
+   *
+   * @param types1 a list of types
+   * @param types2 a list of types
+   * @return true if the lists have identical elements
+   */
+  public static boolean areIdenticalTypes(List<Type> types1, List<Type> types2) {
+    if (types1.size() != types2.size()) {
+      return false;
+    }
+    for (int i = 0; i < types1.size(); i++) {
+      Type type1 = types1.get(i);
+      Type type2 = types2.get(i);
+      if (type1.isReferenceType() && type2.isReferenceType()) {
+        if (!areIdentical((ReferenceType) type1, (ReferenceType) type2)) {
+          return false;
+        }
+      } else if (!type1.equals(type2)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * Returns the enclosing type of the given type that {@link #areIdentical(ReferenceType,
    * ReferenceType)} compares, or null if there is none. An enclosing type of an {@link
    * InstantiatedType} that is the generic form of its class, as {@code NonGenericOuter} for {@code

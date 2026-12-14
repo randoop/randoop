@@ -4400,7 +4400,8 @@ public class ParameterBoundTest {
   /**
    * Checking that {@code SelfContainingImpl<String>} is a subtype of {@code SelfContaining<? super
    * SelfContainingImpl<String>>} checks the same subtyping again, which terminates and fails, as
-   * javac rejects the subtype relationship.
+   * javac rejects the subtype relationship. As a control, {@code SelfContainingImpl<String>} is a
+   * subtype of {@code SelfContaining<?>}, as javac accepts.
    */
   @Test
   public void testSubtypingThatRepeatsItselfTerminates() {
@@ -4410,6 +4411,10 @@ public class ParameterBoundTest {
         GenericClassType.forClass(SelfContaining.class)
             .instantiate(new WildcardType(new EagerReferenceBound(implOfString), false));
     assertFalse(Subtyping.isSubtypeOrEqual(implOfString, containingSuperImpl, Substitution.EMPTY));
+    InstantiatedType containingAny =
+        GenericClassType.forClass(SelfContaining.class)
+            .instantiate(new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true));
+    assertTrue(Subtyping.isSubtypeOrEqual(implOfString, containingAny, Substitution.EMPTY));
   }
 
   /**
