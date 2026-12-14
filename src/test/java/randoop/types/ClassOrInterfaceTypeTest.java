@@ -4330,4 +4330,35 @@ public class ClassOrInterfaceTypeTest {
         ReferenceType.forType(holder.getDeclaredField("wildcardChild").getGenericType());
     assertTrue(wildcardChild.isSubtypeOfOrEqualTo(JavaTypes.OBJECT_TYPE));
   }
+
+  /**
+   * A generic class that implements {@link Runnable} and an interface whose type argument is {@link
+   * MissingArg}.
+   *
+   * @param <X> the type parameter
+   */
+  static class MissingInterfaceArgJob<X> implements Runnable, Supplier<MissingArg> {
+    @Override
+    public void run() {}
+
+    @Override
+    public MissingArg get() {
+      throw new UnsupportedOperationException();
+    }
+  }
+
+  /**
+   * The check for consistent bindings against a type, such as {@link Runnable}, that constrains no
+   * type arguments does not read the generic interfaces of the possible subtype. Reading the generic
+   * interfaces of {@link MissingInterfaceArgJob} throws {@link TypeNotPresentException}.
+   */
+  @Test
+  public void consistentBindingsWithMissingInterfaceArgumentTest() throws ClassNotFoundException {
+    MissingArgLoader loader = new MissingArgLoader();
+    ClassOrInterfaceType job = missingArgLoaderType(loader, "MissingInterfaceArgJob");
+    assertThrows(
+        TypeNotPresentException.class, () -> job.getRuntimeClass().getGenericInterfaces());
+    ClassOrInterfaceType runnable = ClassOrInterfaceType.forClass(Runnable.class);
+    assertTrue(Subtyping.hasConsistentBindings(job, runnable, Substitution.EMPTY));
+  }
 }

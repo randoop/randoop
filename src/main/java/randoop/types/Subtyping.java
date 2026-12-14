@@ -324,6 +324,12 @@ final class Subtyping {
     if (!(lowerType instanceof ClassOrInterfaceType && type instanceof ClassOrInterfaceType)) {
       return true;
     }
+    if (((ClassOrInterfaceType) type).isOnlyTypeOfItsClass()) {
+      // As in isSubtypeOrEqual, a type such as Runnable constrains no type arguments, so there is
+      // nothing to bind.  Do not search the supertypes of lowerType, whose generic signatures can
+      // name a class that is absent at run time, as for `Job<X> implements Supplier<Missing>`.
+      return true;
+    }
     // As in compoundCanBeSubtype, compare the generic form of a class as an InstantiatedType.
     if (type instanceof GenericClassType) {
       type = ((GenericClassType) type).toInstantiatedType();
