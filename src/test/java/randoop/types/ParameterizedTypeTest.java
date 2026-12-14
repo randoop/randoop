@@ -563,6 +563,12 @@ public class ParameterizedTypeTest {
 
     /** A list with an upper-bounded wildcard. */
     List<? extends Number> extendsNumber;
+
+    /** A list with an upper-bounded wildcard whose bound is a subtype of {@code Number}. */
+    List<? extends Integer> extendsInteger;
+
+    /** A list with a lower-bounded wildcard whose bound is a supertype of {@code Integer}. */
+    List<? super Number> superNumber;
   }
 
   /**
@@ -580,22 +586,59 @@ public class ParameterizedTypeTest {
     }
   }
 
+  /**
+   * Returns the type argument of the type of the given field of {@link WildcardFields}.
+   *
+   * @param name the field name
+   * @return the type argument of the type of the field
+   */
+  private static TypeArgument wildcardFieldArgument(String name) {
+    return wildcardFieldType(name).getTypeArguments().get(0);
+  }
+
   /** Tests containment between upper-bounded and lower-bounded wildcards (JLS 4.5.1). */
   @Test
   public void testMixedDirectionWildcardContainment() {
-    ParameterizedType unbounded = wildcardFieldType("unbounded");
-    ParameterizedType superString = wildcardFieldType("superString");
-    ParameterizedType extendsNumber = wildcardFieldType("extendsNumber");
+    TypeArgument unbounded = wildcardFieldArgument("unbounded");
+    TypeArgument superString = wildcardFieldArgument("superString");
+    TypeArgument extendsNumber = wildcardFieldArgument("extendsNumber");
+    Substitution substitution = Substitution.EMPTY;
 
-    // `?` contains `? super String`.
-    assertTrue(superString.isSubtypeOfOrEqualTo(unbounded));
-    // `? super String` does not contain `?`.
-    assertFalse(unbounded.isSubtypeOfOrEqualTo(superString));
-    // `? extends Number` does not contain `? super String`.
-    assertFalse(superString.isSubtypeOfOrEqualTo(extendsNumber));
+    // Every wildcard contains itself.
+    assertTrue(Subtyping.contains(unbounded, unbounded, substitution));
+    assertTrue(Subtyping.contains(superString, superString, substitution));
+    assertTrue(Subtyping.contains(extendsNumber, extendsNumber, substitution));
+    // `?` contains `? super String` and `? extends Number`.
+    assertTrue(Subtyping.contains(unbounded, superString, substitution));
+    assertTrue(Subtyping.contains(unbounded, extendsNumber, substitution));
+    // `? super String` does not contain `?` or `? extends Number`.
+    assertFalse(Subtyping.contains(superString, unbounded, substitution));
+    assertFalse(Subtyping.contains(superString, extendsNumber, substitution));
+    // `? extends Number` does not contain `?` or `? super String`.
+    assertFalse(Subtyping.contains(extendsNumber, unbounded, substitution));
+    assertFalse(Subtyping.contains(extendsNumber, superString, substitution));
     // `? extends Number` does not contain `? super Integer`, though Integer is a subtype of Number:
     // `? super Integer` permits Object.  Comparing only the bound types would not reveal that.
-    assertFalse(wildcardFieldType("superInteger").isSubtypeOfOrEqualTo(extendsNumber));
+    assertFalse(
+        Subtyping.contains(extendsNumber, wildcardFieldArgument("superInteger"), substitution));
+  }
+
+  /** Tests containment between wildcards whose bounds have the same direction (JLS 4.5.1). */
+  @Test
+  public void testSameDirectionWildcardContainment() {
+    TypeArgument extendsNumber = wildcardFieldArgument("extendsNumber");
+    TypeArgument extendsInteger = wildcardFieldArgument("extendsInteger");
+    TypeArgument superInteger = wildcardFieldArgument("superInteger");
+    TypeArgument superNumber = wildcardFieldArgument("superNumber");
+    Substitution substitution = Substitution.EMPTY;
+
+    // `? extends Number` contains `? extends Integer`, because Integer <: Number, but not the
+    // reverse.
+    assertTrue(Subtyping.contains(extendsNumber, extendsInteger, substitution));
+    assertFalse(Subtyping.contains(extendsInteger, extendsNumber, substitution));
+    // `? super Integer` contains `? super Number`, because Integer <: Number, but not the reverse.
+    assertTrue(Subtyping.contains(superInteger, superNumber, substitution));
+    assertFalse(Subtyping.contains(superNumber, superInteger, substitution));
   }
 
   /**
