@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -110,7 +111,10 @@ final class Subtyping {
     // List<? extends List<? extends ...<Object>...>> reaches String <: Object, however deeply the
     // types are nested.  An expansive chain does not only shrink:  it repeatedly compares a type
     // with a supertype that is at least as large, and those queries are counted.
-    int size = structuralSize(type) + structuralSize(otherType);
+    // The sizes of the type objects that this query has measured, which a type can share, as in
+    // Map<P, P>.  Reusing them makes measuring take time linear in the number of distinct objects.
+    Map<ReferenceType, Long> sizes = new IdentityHashMap<>();
+    long size = saturatingAdd(structuralSize(type, sizes), structuralSize(otherType, sizes));
     boolean countsTowardDepth =
         !(type.isVariable()
             || otherType.isVariable()
@@ -136,48 +140,85 @@ final class Subtyping {
    * and in enclosing types. A type variable, including a capture variable, has size 1: its bounds
    * are not counted, so that the size of a type with a recursive bound is finite.
    *
+   * <p>Each occurrence of a type object counts, even if a type contains the same object several
+   * times, as in {@code Map<P, P>}. So the size can be exponential in the number of distinct
+   * objects in the type; it saturates at {@link Long#MAX_VALUE}. {@code sizes} records the size of
+   * each object that has been measured, so that it is measured once.
+   *
    * @param type a type
+   * @param sizes the sizes of the type objects measured so far, keyed by identity; modified by this
+   *     method
    * @return the structural size of {@code type}
    */
-  private static int structuralSize(ReferenceType type) {
+  private static long structuralSize(ReferenceType type, Map<ReferenceType, Long> sizes) {
+    Long cached = sizes.get(type);
+    if (cached != null) {
+      return cached;
+    }
+    long size;
     if (type instanceof ArrayType) {
       Type componentType = ((ArrayType) type).getComponentType();
-      return 1
-          + (componentType.isReferenceType() ? structuralSize((ReferenceType) componentType) : 1);
-    }
-    if (type instanceof WildcardType) {
-      return 1 + structuralSize(((WildcardType) type).getTypeBound());
-    }
-    if (type instanceof ClassOrInterfaceType) {
+      size =
+          saturatingAdd(
+              1,
+              componentType.isReferenceType()
+                  ? structuralSize((ReferenceType) componentType, sizes)
+                  : 1);
+    } else if (type instanceof WildcardType) {
+      size = saturatingAdd(1, structuralSize(((WildcardType) type).getTypeBound(), sizes));
+    } else if (type instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
-      int size = 1;
+      size = 1;
       for (TypeArgument argument : classType.getTypeArguments()) {
         if (argument instanceof ReferenceArgument) {
-          size += structuralSize(((ReferenceArgument) argument).getReferenceType());
+          size =
+              saturatingAdd(
+                  size, structuralSize(((ReferenceArgument) argument).getReferenceType(), sizes));
         } else if (argument instanceof WildcardArgument) {
-          size += 1 + structuralSize(((WildcardArgument) argument).getTypeBound());
+          size =
+              saturatingAdd(
+                  size,
+                  saturatingAdd(
+                      1, structuralSize(((WildcardArgument) argument).getTypeBound(), sizes)));
         } else {
-          size += 1;
+          size = saturatingAdd(size, 1);
         }
       }
       if (classType.isMemberClass()) {
-        size += structuralSize(classType.enclosingType);
+        size = saturatingAdd(size, structuralSize(classType.enclosingType, sizes));
       }
-      return size;
+    } else {
+      size = 1;
     }
-    return 1;
+    sizes.put(type, size);
+    return size;
   }
 
   /**
    * Returns the structural size of the type of the given bound; see {@link
-   * #structuralSize(ReferenceType)}. A bound that has no equivalent reference type has size 1.
+   * #structuralSize(ReferenceType, Map)}. A bound that has no equivalent reference type has size 1.
    *
    * @param bound a bound
+   * @param sizes the sizes of the type objects measured so far, keyed by identity; modified by this
+   *     method
    * @return the structural size of the type of {@code bound}
    */
-  private static int structuralSize(ParameterBound bound) {
+  private static long structuralSize(ParameterBound bound, Map<ReferenceType, Long> sizes) {
     ReferenceType boundType = ReferenceBound.asReferenceType(bound);
-    return boundType == null ? 1 : structuralSize(boundType);
+    return boundType == null ? 1 : structuralSize(boundType, sizes);
+  }
+
+  /**
+   * Returns the sum of the given non-negative numbers, or {@link Long#MAX_VALUE} if the sum
+   * overflows.
+   *
+   * @param a a non-negative number
+   * @param b a non-negative number
+   * @return the sum of {@code a} and {@code b}, or {@link Long#MAX_VALUE} if it overflows
+   */
+  private static long saturatingAdd(long a, long b) {
+    long sum = a + b;
+    return sum < 0 ? Long.MAX_VALUE : sum;
   }
 
   /**
@@ -210,8 +251,11 @@ final class Subtyping {
     /** The type substitution. */
     final Substitution substitution;
 
-    /** The sum of the structural sizes of the types; see {@link #structuralSize(ReferenceType)}. */
-    final int size;
+    /**
+     * The sum of the structural sizes of the types; see {@link #structuralSize(ReferenceType,
+     * Map)}.
+     */
+    final long size;
 
     /** True if this query counts toward {@link #MAX_QUERY_DEPTH}. */
     final boolean countsTowardDepth;
@@ -229,7 +273,7 @@ final class Subtyping {
         ReferenceType type,
         ReferenceType otherType,
         Substitution substitution,
-        int size,
+        long size,
         boolean countsTowardDepth) {
       this.type = type;
       this.otherType = otherType;
