@@ -197,13 +197,17 @@ public abstract class ReferenceBound extends ParameterBound {
       // of List<String> by choosing String for U.  This bound has no type variables, so the
       // choice binds none of them, as it would for the bound List<T>, of which List<String> is not
       // a lower bound.  A type variable that the substitution put in the lower bound is fixed, so
-      // it is not chosen.
+      // it is not chosen.  canBeSubtype chooses each occurrence of an unknown separately, so
+      // hasConsistentBindings checks that an unknown that occurs more than once in invariant type
+      // arguments has a single choice:  for siblings S and X and [S := Integer, X := X], Map<X, X>
+      // is a lower bound of Map<String, String> but not of Map<String, Integer>.
       ParameterBound substitutedLower = lowerBound.substitute(substitution);
       if (substitutedLower instanceof ReferenceBound) {
         ReferenceType substitutedLowerType = ((ReferenceBound) substitutedLower).getBoundType();
         if (!substitutedLowerType.isVariable()
             && Subtyping.hasUnknown(substitutedLowerType, substitution)
-            && Subtyping.canBeSubtype(substitutedLowerType, boundType, substitution)) {
+            && Subtyping.canBeSubtype(substitutedLowerType, boundType, substitution)
+            && Subtyping.hasConsistentBindings(substitutedLowerType, boundType, substitution)) {
           return true;
         }
       }

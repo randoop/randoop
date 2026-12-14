@@ -295,6 +295,49 @@ final class Subtyping {
   }
 
   /**
+   * Returns true if each unknown that occurs in a type argument, other than a wildcard, of the
+   * supertype of {@code lowerType} whose class is that of {@code type}, or of one of its enclosing
+   * types, corresponds at each of its occurrences in such type arguments to the same type in {@code
+   * type}. Array types are compared by their component types. This is a necessary condition for a
+   * single choice of each unknown to make {@code lowerType} a subtype of {@code type}, which {@link
+   * #canBeSubtype} does not check, because it chooses each occurrence of an unknown separately: for
+   * an unknown {@code X}, the result is false for {@code Map<X, X>} and {@code Map<String,
+   * Integer>}, but true for {@code Map<X, X>} and {@code Map<String, String>}. If no such supertype
+   * exists, the result is true, and the comparison is left to {@link #canBeSubtype}.
+   *
+   * @param lowerType the possible subtype, which can contain unknowns
+   * @param type the possible supertype
+   * @param substitution the type substitution, which determines the unknowns
+   * @return false if an unknown in an invariant type argument of the matching supertype of {@code
+   *     lowerType} must be two different types
+   */
+  /*package*/ static boolean hasConsistentBindings(
+      ReferenceType lowerType, ReferenceType type, Substitution substitution) {
+    if (lowerType.isArray() && type.isArray()) {
+      Type componentType = ((ArrayType) lowerType).getComponentType();
+      Type otherComponentType = ((ArrayType) type).getComponentType();
+      return !(componentType instanceof ReferenceType
+              && otherComponentType instanceof ReferenceType)
+          || hasConsistentBindings(
+              (ReferenceType) componentType, (ReferenceType) otherComponentType, substitution);
+    }
+    if (!(lowerType instanceof ClassOrInterfaceType && type instanceof ClassOrInterfaceType)) {
+      return true;
+    }
+    // As in compoundCanBeSubtype, compare the generic form of a class as an InstantiatedType.
+    if (type instanceof GenericClassType) {
+      type = ((GenericClassType) type).toInstantiatedType();
+    }
+    if (lowerType instanceof GenericClassType) {
+      lowerType = ((GenericClassType) lowerType).toInstantiatedType();
+    }
+    ClassOrInterfaceType capturedType = captureWildcardArguments((ClassOrInterfaceType) lowerType);
+    ClassOrInterfaceType supertype = findSupertypeOfClass(capturedType, type.getRuntimeClass());
+    return supertype == null
+        || hasConsistentOwnerBindings((ClassOrInterfaceType) type, supertype, substitution);
+  }
+
+  /**
    * Records in {@code bindings} the type in {@code type} that corresponds to each unknown in {@code
    * pattern}, where {@code pattern} must equal {@code type} for some choice of its unknowns.
    * Compares the type arguments of the two types, including the bounds of wildcards of the same

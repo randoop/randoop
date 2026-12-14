@@ -947,4 +947,28 @@ public class ReferenceBoundTest {
     assertTrue(listOfString.hasLowerBound(listOfU, uIsUnknown));
     assertFalse(listOfU.hasLowerBound(listOfString, uIsUnknown));
   }
+
+  /**
+   * For sibling type parameters {@code S} and {@code U} and the substitution {@code [S := Integer,
+   * U := U]}, {@code Map<U, U>} is a lower bound of {@code Map<String, String>}, by choosing {@code
+   * String} for {@code U}, but not of {@code Map<String, Integer>}, since no single choice for
+   * {@code U} is both {@code String} and {@code Integer}.
+   */
+  @Test
+  public void testCompoundLowerBoundWithRepeatedUnknown() {
+    List<TypeVariable> parameters = GenericClassType.forClass(Siblings.class).getTypeParameters();
+    TypeVariable s = parameters.get(0);
+    TypeVariable u = parameters.get(1);
+    Substitution uIsUnknown =
+        new Substitution(Arrays.asList(s, u), ReferenceType.forClass(Integer.class), u);
+    GenericClassType map = GenericClassType.forClass(java.util.Map.class);
+    EagerReferenceBound mapOfUU = new EagerReferenceBound(map.instantiate(u, u));
+    EagerReferenceBound mapOfStringString =
+        new EagerReferenceBound(map.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE));
+    EagerReferenceBound mapOfStringInteger =
+        new EagerReferenceBound(
+            map.instantiate(JavaTypes.STRING_TYPE, ReferenceType.forClass(Integer.class)));
+    assertTrue(mapOfStringString.hasLowerBound(mapOfUU, uIsUnknown));
+    assertFalse(mapOfStringInteger.hasLowerBound(mapOfUU, uIsUnknown));
+  }
 }
