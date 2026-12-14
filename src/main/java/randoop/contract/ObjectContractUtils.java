@@ -256,6 +256,12 @@ public final class ObjectContractUtils {
       supertypes.addAll(Arrays.asList(rawClass.getGenericInterfaces()));
     }
     for (java.lang.reflect.Type supertype : supertypes) {
+      // Skip a supertype whose class does not implement Comparable.  Otherwise, a diamond of
+      // unrelated interfaces would make this search visit exponentially many paths.
+      Class<?> supertypeClass = erasure(supertype);
+      if (supertypeClass == null || !Comparable.class.isAssignableFrom(supertypeClass)) {
+        continue;
+      }
       // A supertype that is a generic class, rather than a parameterized type, is raw:  either the
       // class declares it as raw, or it is the erasure of a supertype of a raw type.  Either way,
       // its own supertypes are erased.  A class that is not generic has the supertypes that it

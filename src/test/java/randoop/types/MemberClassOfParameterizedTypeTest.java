@@ -809,6 +809,24 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
+   * Raw {@code Outer.InnerSub}, a member class of a raw type, is a subtype of raw {@code
+   * Outer.Inner}, its erased superclass, and so of the generic form {@code Outer<T>.Inner}, of
+   * which every type of {@code Inner} is a subtype by {@link Type#isSubtypeOfOrEqualTo(Type)}. It is
+   * not a subtype of {@code Outer<?>.Inner}.
+   */
+  @Test
+  public void testRawMemberClassSubtypeOfGenericFormOfSuperclass() throws NoSuchMethodException {
+    ClassOrInterfaceType rawInnerSub =
+        ClassOrInterfaceType.forClass(Outer.InnerSub.class).getRawtype();
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    assertTrue(genericInner.isGenericForm());
+    assertTrue(rawInnerSub.isSubtypeOfOrEqualTo(genericInner.getRawtype()));
+    assertTrue(rawInnerSub.isSubtypeOfOrEqualTo(genericInner));
+    assertTrue(rawInnerSub.isSubclassOf(genericInner));
+    assertFalse(rawInnerSub.isSubtypeOfOrEqualTo(returnType("wildcardInnerType")));
+  }
+
+  /**
    * A class whose second type parameter is bounded by a member class whose owner type mentions the
    * first type parameter.
    *
