@@ -271,9 +271,9 @@ class EagerReferenceBound extends ReferenceBound {
    * List<E>}, whose matching supertype for its own class is itself. For a strict supertype, {@link
    * ClassOrInterfaceType#getMatchingSupertype} already searches the supertypes that the class of a
    * {@link GenericClassType} declares; converting it to its declared form first would resolve the
-   * bounds of its type parameters, which can name a class that is absent at run time, as for
-   * {@code Job<T extends Missing> extends Parent<String>}. A raw type is a {@link
-   * NonParameterizedType}, not a {@link GenericClassType}, so it does not match.
+   * bounds of its type parameters, which can name a class that is absent at run time, as for {@code
+   * Job<T extends Missing> extends Parent<String>}. A raw type is a {@link NonParameterizedType},
+   * not a {@link GenericClassType}, so it does not match.
    *
    * @param type a type
    * @param goalType a generic class
@@ -852,8 +852,8 @@ class EagerReferenceBound extends ReferenceBound {
    * X, ?>.Inner}, by choosing {@code String} for {@code X}, but {@code Outer<String, Integer,
    * Object>.Inner} is not. A choice for one unknown that fails with the other unknowns chosen
    * separately for each occurrence is discarded first; if no choice for some unknown remains, the
-   * result is false. If too many combinations of the remaining choices remain, then the
-   * occurrences are chosen separately, as by {@link Subtyping#isSubtypeOrEqual}.
+   * result is false. If too many combinations of the remaining choices remain, then the occurrences
+   * are chosen separately, as by {@link Subtyping#isSubtypeOrEqual}.
    *
    * @param type the possible subtype
    * @param upperType the possible supertype, which contains unknowns

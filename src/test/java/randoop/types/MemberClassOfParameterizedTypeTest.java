@@ -998,10 +998,10 @@ public class MemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * {@code WildcardOuter<?>.Derived<? super Integer>} instantiates {@code
-   * WildcardOuter<X>.Base<? super Integer>}: its supertype, with the wildcard of the enclosing type
-   * captured and the type argument {@code ? super Integer} kept, is {@code
-   * WildcardOuter<CAP>.Base<? super Integer>}, which binds {@code X} to the capture variable.
+   * {@code WildcardOuter<?>.Derived<? super Integer>} instantiates {@code WildcardOuter<X>.Base<?
+   * super Integer>}: its supertype, with the wildcard of the enclosing type captured and the type
+   * argument {@code ? super Integer} kept, is {@code WildcardOuter<CAP>.Base<? super Integer>},
+   * which binds {@code X} to the capture variable.
    *
    * @throws NoSuchMethodException if a method of {@link WildcardOuterHolder} is missing
    */

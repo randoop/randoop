@@ -255,8 +255,8 @@ final class Subtyping {
    * <p>Only unknowns are considered. A type variable that stands for itself contains only itself,
    * which containment checks at each of its occurrences, so it needs no check here: for example,
    * for a type variable {@code X} that is not an unknown and a copy {@code Xcopy} of it with other
-   * bounds, containment alone decides whether {@code Outer<X, Xcopy, String>.Plain} is a subtype
-   * of {@code Outer<X, X, ?>.Plain}.
+   * bounds, containment alone decides whether {@code Outer<X, Xcopy, String>.Plain} is a subtype of
+   * {@code Outer<X, X, ?>.Plain}.
    *
    * @param type a type whose class is that of {@code otherType}; a wildcard type argument of it
    *     binds no type variable

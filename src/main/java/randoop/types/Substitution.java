@@ -166,10 +166,10 @@ public class Substitution {
    * including the bounds of the type variables in them (see {@link
    * TypeVariable#areIdentical(ReferenceType, ReferenceType)}); if they map the same type variables
    * to themselves (see {@link #mapsToItself}); if they have the same fixed variables and retained
-   * instantiated declarations; and if the same type variables occur in their retained
-   * replacements. For example, {@code [T := T, S := S]} and {@code [T := C, S
-   * := S]}, where {@code C} is a copy of {@code T} with other bounds, are not equal: only the
-   * second makes {@code S} an unknown, because it replaces {@code T}.
+   * instantiated declarations; and if the same type variables occur in their retained replacements.
+   * For example, {@code [T := T, S := S]} and {@code [T := C, S := S]}, where {@code C} is a copy
+   * of {@code T} with other bounds, are not equal: only the second makes {@code S} an unknown,
+   * because it replaces {@code T}.
    *
    * <p>As in {@link #isConsistentWith(Substitution)}, the values are compared only by {@link
    * TypeVariable#areIdentical(ReferenceType, ReferenceType)}, not by {@code equals}, which

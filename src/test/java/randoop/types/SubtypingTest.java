@@ -252,8 +252,7 @@ public class SubtypingTest {
   }
 
   /**
-   * A class with fields whose types are member classes of parameterizations of {@link
-   * TripleOuter}.
+   * A class with fields whose types are member classes of parameterizations of {@link TripleOuter}.
    *
    * @param <X> a type parameter
    * @param <Y> another type parameter

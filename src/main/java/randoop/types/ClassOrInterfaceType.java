@@ -938,9 +938,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * further out.
    *
    * @param goalType the goal type of a match
-   * @param enclosingMatch the substitution that makes the enclosing type of this type's view of
-   *     the goal type's class an instantiation of the enclosing type of {@code goalType}, or null
-   *     to compute it
+   * @param enclosingMatch the substitution that makes the enclosing type of this type's view of the
+   *     goal type's class an instantiation of the enclosing type of {@code goalType}, or null to
+   *     compute it
    * @return the type variables that the match must not map to another type
    */
   /*package*/ final List<TypeVariable> getFixedEnclosingTypeParameters(
