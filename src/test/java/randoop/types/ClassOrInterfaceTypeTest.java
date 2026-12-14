@@ -2934,6 +2934,8 @@ public class ClassOrInterfaceTypeTest {
     // SelfReferringInterface<? super SelfReferringClass>
     ReferenceType target = ((ReferenceArgument) iface.getTypeArguments().get(0)).getReferenceType();
     assertFalse(Subtyping.isSubtypeOrEqual(type, target));
+    // The class is a subtype of the interface type that it declares.
+    assertTrue(Subtyping.isSubtypeOrEqual(type, iface));
   }
 
   /**

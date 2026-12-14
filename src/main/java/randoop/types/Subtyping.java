@@ -84,9 +84,13 @@ final class Subtyping {
     // supertypeArgumentsContained.  As for any recursive bound, assume that any other repeated
     // query succeeds; the outer query checks everything else.
     List<SubtypeQuery> inProgress = activeQueries.get();
+    int countedQueries = 0;
     for (SubtypeQuery query : inProgress) {
       if (query.isSameQuery(type, otherType, substitution)) {
         return !isComparingTypeArguments(type, otherType, substitution);
+      }
+      if (query.countsTowardDepth) {
+        countedQueries++;
       }
     }
     // An expansive declaration can make a query depend on a chain of queries none of which repeats
@@ -96,10 +100,19 @@ final class Subtyping {
     // C<? extends CAP1> <: I<? super C<? extends CAP2>>, and so on, with a new capture variable at
     // each step.  Such a chain does not end, so give up once the queries are nested too deeply, and
     // conservatively report that the type is not a subtype.
-    if (inProgress.size() >= MAX_QUERY_DEPTH) {
+    // A query that compares a type variable is not counted:  it replaces the type variable by its
+    // bound, and a chain of type-variable bounds, such as `<T0 extends T1, ..., T59 extends
+    // Number>`, is finite.  So such a chain is traversed to its end, however long it is.  An
+    // endless chain of queries still contains endlessly many queries that are counted.
+    boolean countsTowardDepth = !(type.isVariable() || otherType.isVariable());
+    if (countsTowardDepth && countedQueries >= MAX_QUERY_DEPTH) {
       return false;
     }
-    inProgress.add(new SubtypeQuery(type, otherType, substitution));
+    // A backstop for termination, which also bounds the depth of the Java stack.
+    if (inProgress.size() >= MAX_TOTAL_QUERY_DEPTH) {
+      return false;
+    }
+    inProgress.add(new SubtypeQuery(type, otherType, substitution, countsTowardDepth));
     try {
       return isSubtypeOrEqualUnchecked(type, otherType, substitution);
     } finally {
@@ -109,10 +122,16 @@ final class Subtyping {
 
   /**
    * The greatest number of nested queries by {@link #isSubtypeOrEqual(ReferenceType, ReferenceType,
-   * Substitution)}. A deeper query returns false. The types that Randoop compares are nested much
-   * less deeply.
+   * Substitution)}, not counting queries that compare a type variable. A deeper query returns
+   * false. The types that Randoop compares are nested much less deeply.
    */
   private static final int MAX_QUERY_DEPTH = 50;
+
+  /**
+   * The greatest number of nested queries by {@link #isSubtypeOrEqual(ReferenceType, ReferenceType,
+   * Substitution)}, including those that compare a type variable. A deeper query returns false.
+   */
+  private static final int MAX_TOTAL_QUERY_DEPTH = 1000;
 
   /** The queries by {@link #isSubtypeOrEqual} that are in progress in the current thread. */
   @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
@@ -130,17 +149,26 @@ final class Subtyping {
     /** The type substitution. */
     final Substitution substitution;
 
+    /** True if this query counts toward {@link #MAX_QUERY_DEPTH}. */
+    final boolean countsTowardDepth;
+
     /**
      * Creates a query.
      *
      * @param type the possible subtype
      * @param otherType the possible supertype
      * @param substitution the type substitution
+     * @param countsTowardDepth true if this query counts toward {@link #MAX_QUERY_DEPTH}
      */
-    SubtypeQuery(ReferenceType type, ReferenceType otherType, Substitution substitution) {
+    SubtypeQuery(
+        ReferenceType type,
+        ReferenceType otherType,
+        Substitution substitution,
+        boolean countsTowardDepth) {
       this.type = type;
       this.otherType = otherType;
       this.substitution = substitution;
+      this.countsTowardDepth = countsTowardDepth;
     }
 
     /**
