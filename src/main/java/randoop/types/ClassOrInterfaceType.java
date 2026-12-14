@@ -955,7 +955,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
     ClassOrInterfaceType enclosingGoalType = goalClassType.enclosingType;
     ClassOrInterfaceType thisEnclosingType = getEnclosingTypeFor(goalClassType);
-    if (thisEnclosingType == null) {
+    if (enclosingGoalType == null || thisEnclosingType == null) {
       return new ArrayList<>(0);
     }
     // Not `equals`, which ignores the bounds of type variables:  an enclosing type that differs
@@ -963,7 +963,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (TypeVariable.areIdentical(enclosingGoalType, thisEnclosingType)) {
       return enclosingGoalType.getTypeParameters();
     }
-    @Nullable Substitution match = null;
+    Substitution match = null;
     if (enclosingGoalType.isGeneric()) {
       match =
           enclosingMatch != null
