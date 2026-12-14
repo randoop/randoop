@@ -602,6 +602,8 @@ public class ParameterBoundTest {
     assertEquals(Outer.class, inner.enclosingType.getRuntimeClass());
     // The owner type is Outer<T>, not raw Outer.
     assertTrue(inner.enclosingType.isGenericForm());
+    // The owner type is the declaration of Outer itself, not an equivalent InstantiatedType.
+    assertSame(GenericClassType.forClass(Outer.class), inner.enclosingType);
   }
 
   /**

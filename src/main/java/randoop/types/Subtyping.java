@@ -338,15 +338,19 @@ final class Subtyping {
       // isSubtypeOfOrEqualTo would treat every Outer<...>.Inner as a subtype of it, but here, T
       // stands for itself.
       ClassOrInterfaceType supertype;
-      if (type.isRawtype()) {
+      if (((ClassOrInterfaceType) type).isRawOrMemberOfRaw()) {
         // The supertypes of a raw type are erased (JLS section 4.8), so raw Sub, where Sub<U>
         // extends Outer<String>.Inner, is assignable to Outer<String>.Inner or Outer<?>.Inner only
         // by unchecked conversion.  But the erasure of a non-generic superclass, such as Bridge in
         // Sub<U> extends Bridge, has the superclass that Bridge declares, such as
         // Outer<String>.Inner.  As in ClassOrInterfaceType.isSubtypeOfOrEqualTo, use only a
         // superclass that erasure did not produce.  (A member class that declares no type
-        // parameters, like otherType, is never raw, and it is a class, not an interface.)  A raw
-        // type has no wildcard arguments to capture.
+        // parameters, like otherType, is never raw, and it is a class, not an interface.)  The
+        // same holds for a member class of a raw type, which is raw even if it declares no type
+        // parameters, though isRawtype() is false for it:  for raw Owner.Child, where
+        // Owner<X>.Child
+        // extends Base<String>.Inner, the superclass is the erasure Base.Inner.  A raw type, or a
+        // member class of one, has no wildcard arguments to capture.
         supertype =
             ((ClassOrInterfaceType) type).getUnerasedSuperclassOfClass(otherType.getRuntimeClass());
       } else {
@@ -900,7 +904,15 @@ final class Subtyping {
     // intersection upper bound.  For `B extends Number & Runnable`, B is a subtype of Runnable,
     // though Runnable, which is not a Number, cannot be B.  For `B extends Comparable<B>`, B is a
     // subtype of Comparable<?>, though neither Comparable<?> nor Comparable<B> can be B.
-    if (unknownBound.hasUpperBound(type, substitution)) {
+    // The substitution applies to the upper bound, as it does to each member of an intersection
+    // below:  for `<X, T extends List<X>>` with X := String, T is a List<String>, which is not
+    // known to be the fixed type List<X>, though the declared bound of T is List<X>.  A lazy
+    // bound, which the substitution cannot always be applied to, is compared as it is.
+    ParameterBound substitutedBound =
+        unknownBound instanceof LazyParameterBound
+            ? unknownBound
+            : unknownBound.substitute(substitution);
+    if (substitutedBound.hasUpperBound(type, substitution)) {
       return true;
     }
     if (unknownBound instanceof ReferenceBound) {

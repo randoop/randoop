@@ -2991,6 +2991,16 @@ public class TypeVariableTest {
     ClassOrInterfaceType target =
         ClassOrInterfaceType.forType(
             NestedLazyWildcardBounds.class.getDeclaredField("target").getGenericType());
+    // Both wildcard bounds are lazy, so that this test detects a change in their representation.
+    ClassOrInterfaceType sourceElement =
+        (ClassOrInterfaceType)
+            ((ReferenceArgument) source.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(
+        ((WildcardArgument) sourceElement.getTypeArguments().get(0)).getTypeBound()
+            instanceof LazyParameterBound);
+    assertTrue(
+        ((WildcardArgument) target.getTypeArguments().get(0)).getTypeBound()
+            instanceof LazyParameterBound);
     assertTrue(source.isSubtypeOfOrEqualTo(target));
   }
 

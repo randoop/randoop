@@ -59,11 +59,19 @@ public class GenericClassType extends ParameterizedType {
    * @return the type parameters that this generic class declares
    */
   /*package*/ List<TypeVariable> directTypeParameters() {
-    if (directTypeParameters == null) {
-      directTypeParameters =
-          CollectionsPlume.mapList(TypeVariable::forType, rawType.getTypeParameters());
+    if (directTypeParameters != null) {
+      return directTypeParameters;
     }
-    return directTypeParameters;
+    List<TypeVariable> result =
+        CollectionsPlume.mapList(TypeVariable::forType, rawType.getTypeParameters());
+    // Within the construction of a type variable, as for `class Node<T extends Node<?>>`, the
+    // result can contain a type variable whose bound is not yet set.  If the construction fails,
+    // that type variable is discarded.  So cache the result only once no construction is in
+    // progress; a later call then returns the type variables that TypeVariable.forType published.
+    if (!TypeVariable.isConstructionInProgress()) {
+      directTypeParameters = result;
+    }
+    return result;
   }
 
   /**

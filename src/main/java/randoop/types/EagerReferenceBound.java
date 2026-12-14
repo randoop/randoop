@@ -1283,7 +1283,9 @@ class EagerReferenceBound extends ReferenceBound {
         continue;
       }
       if (subst.isFixed(variable)) {
-        if (!variable.equals(bindingType)) {
+        // Not equals, which ignores bounds:  a copy of the fixed type variable with other bounds,
+        // such as T bounded by Number for an unbounded T, is not the fixed type variable.
+        if (!TypeVariable.areIdentical(variable, bindingType)) {
           return false;
         }
         // The binding is the variable itself, which the loop below accepts.

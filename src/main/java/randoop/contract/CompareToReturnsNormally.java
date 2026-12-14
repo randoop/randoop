@@ -35,6 +35,11 @@ public final class CompareToReturnsNormally extends ObjectContract {
     Object o = objects[0];
     assert o != null;
     if (o instanceof Comparable) {
+      if (!ObjectContractUtils.acceptsItself((Comparable) o)) {
+        // The contract does not apply to an object that is not comparable to itself, such as one
+        // whose class implements Comparable<String>:  compareTo throws ClassCastException.
+        return true;
+      }
       try {
         ((Comparable) o).compareTo(o);
       } catch (Exception e) {

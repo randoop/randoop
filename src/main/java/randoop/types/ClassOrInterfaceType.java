@@ -717,6 +717,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // interface, so only a superclass can match it.
       matchingType = source.getSuperclassOfClass(goalType.getRuntimeClass());
     } else if (goalType.runtimeClassIs(this.getRuntimeClass())) {
+      if (goalType instanceof InstantiatedType && this instanceof NonParameterizedType) {
+        // This type is raw, as raw Plain.Base is for the goal type Plain.Base<X>.  A raw type
+        // supplies no type arguments, so it would leave the type arguments of the goal type
+        // unbound.  (A NonParameterizedType of the goal type's class, which is generic, is raw.)
+        return null;
+      }
       // InstantiatedType.getInstantiatingSubstitution matches the type arguments of an
       // InstantiatedType goal type of this type's class.
       matchingType = this;
@@ -879,8 +885,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return null;
     }
     ClassOrInterfaceType t = this;
-    // True if the supertypes of t are erased.
-    boolean erased = t.isRawtype();
+    // True if the supertypes of t are erased.  They are erased for a member class of a raw type
+    // too, even if the member class declares no type parameters, as for raw Outer.Child where
+    // Outer<T>.Child extends Outer<T>.Parent.  As in the loop below, isRawtype() would be false
+    // for such a type.
+    boolean erased = t.isRawOrMemberOfRaw();
     // True if erasure produced t:  it is the erasure of a supertype of a raw type, and that erasure
     // differs from the supertype.  A raw type that a class declares as its superclass, as in
     // `Child extends Base` for generic Base, is not produced by erasure, though its own supertypes
