@@ -6100,8 +6100,7 @@ public class TypeVariableTest {
    * @param <X> a type parameter bounded by a map whose keys and values have the same type
    */
   @SuppressWarnings("UnusedTypeParameter") // the type parameters are used via reflection
-  static <
-          U, V extends Map<U, U>, W extends Map<String, Integer>, X extends Map<String, String>>
+  static <U, V extends Map<U, U>, W extends Map<String, Integer>, X extends Map<String, String>>
       void sameKeyAndValue() {}
 
   /**

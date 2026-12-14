@@ -1318,8 +1318,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    *
    * <p>The superclass of such a raw type is erased (JLS section 4.8), so it is raw {@code
    * Outer.Parent}, which is a subtype of the generic form {@code Outer<T>.Parent}; see {@link
-   * NonParameterizedType#isSubtypeOfOrEqualTo(Type)}. That method treats every type of a class,
-   * raw or not, as a subtype of the generic form of the class, so this holds however far up the
+   * NonParameterizedType#isSubtypeOfOrEqualTo(Type)}. That method treats every type of a class, raw
+   * or not, as a subtype of the generic form of the class, so this holds however far up the
    * superclass chain the class of {@code otherType} is.
    *
    * @param otherType a possible supertype

@@ -811,8 +811,8 @@ public class MemberClassOfParameterizedTypeTest {
   /**
    * Raw {@code Outer.InnerSub}, a member class of a raw type, is a subtype of raw {@code
    * Outer.Inner}, its erased superclass, and so of the generic form {@code Outer<T>.Inner}, of
-   * which every type of {@code Inner} is a subtype by {@link Type#isSubtypeOfOrEqualTo(Type)}. It is
-   * not a subtype of {@code Outer<?>.Inner}.
+   * which every type of {@code Inner} is a subtype by {@link Type#isSubtypeOfOrEqualTo(Type)}. It
+   * is not a subtype of {@code Outer<?>.Inner}.
    */
   @Test
   public void testRawMemberClassSubtypeOfGenericFormOfSuperclass() throws NoSuchMethodException {
