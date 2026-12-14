@@ -1,5 +1,6 @@
 package randoop.types;
 
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,6 +41,9 @@ public class InstantiatedType extends ParameterizedType {
 
     this.genericType = genericType;
     this.argumentList = argumentList;
+    // The caller replaces this generic-form enclosing type, such as Outer<T>, if the type has a
+    // different one, such as Outer<String>.
+    this.enclosingType = genericType.enclosingType;
   }
 
   /**
@@ -57,42 +61,15 @@ public class InstantiatedType extends ParameterizedType {
       return false;
     }
     InstantiatedType other = (InstantiatedType) obj;
-    // Compare the enclosing types, as for Outer<String>.Inner<Integer>.
+    // super.equals compares the enclosing types, as for Outer<String>.Inner<Integer>.
     return genericType.equals(other.getGenericClassType())
         && argumentList.equals(other.argumentList)
-        && Objects.equals(getDistinguishingEnclosingType(), other.getDistinguishingEnclosingType());
+        && super.equals(obj);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(genericType, argumentList, getDistinguishingEnclosingType());
-  }
-
-  /**
-   * Returns the enclosing type of this type that distinguishes it from another type with the same
-   * class and type arguments: the enclosing type of a member class, as {@code Outer<String>} for
-   * {@code Outer<String>.Inner<Integer>}, if that enclosing type is not the generic form of its
-   * class. Otherwise, returns null.
-   *
-   * <p>An enclosing type that is the generic form of its class, as {@code NonGenericOuter} for
-   * {@code NonGenericOuter.Inner<Integer>} or {@code Outer<T>} for {@code Outer<T>.Inner<Integer>}
-   * where {@code T} is the type parameter of {@code Outer}, is equivalent to no enclosing type.
-   * Some constructions of a type omit such an enclosing type, but others, such as {@link
-   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} for an owner type in declaration form and
-   * {@link GenericClassType#instantiate(ReferenceType...)}, keep it. Different ways of creating a
-   * type can also represent such an enclosing type differently, and the representations are not
-   * equal. For example, for {@code Outer<T>.Inner<U>}, {@link
-   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} represents the enclosing type {@code
-   * Outer<T>} as an {@link InstantiatedType}, but {@code GenericClassType.toInstantiatedType()}
-   * represents it as the {@link GenericClassType} of {@code Outer}.
-   *
-   * @return the enclosing type of this type that distinguishes it, or null
-   */
-  private @Nullable ClassOrInterfaceType getDistinguishingEnclosingType() {
-    if (isMemberClass() && !enclosingType.isGenericForm()) {
-      return enclosingType;
-    }
-    return null;
+    return Objects.hash(genericType, argumentList, super.hashCode());
   }
 
   @Override
@@ -106,7 +83,7 @@ public class InstantiatedType extends ParameterizedType {
     }
     InstantiatedType result = new InstantiatedType(genericType, argumentList);
     if (isMemberClass()) {
-      result.enclosingType = enclosing;
+      result.setEnclosingType(enclosing);
     }
     return result;
   }
@@ -154,21 +131,29 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
 
-    // Pair the converted arguments with the type parameters that the class of this type declares.
-    // The type parameters of the enclosing classes, which the bounds of the declared type
-    // parameters can mention, map to the type arguments of the converted enclosing type.
-    List<TypeVariable> declaredParameters = genericType.directTypeParameters();
-    Substitution substitution =
-        extendWithEnclosingTypes(
-            new Substitution(declaredParameters, convertedTypeList), convertedEnclosingType);
+    // Pair the type arguments with the type parameters that this class declares, not including
+    // those of an enclosing class, which the converted enclosing type instantiates.  The type
+    // parameters of genericType also include those of the enclosing classes if genericType has an
+    // enclosing type, as the cached object from ClassOrInterfaceType.forClass does.  The type
+    // parameters of the enclosing classes, which can occur in the bounds of those of this class,
+    // are mapped to the type arguments of the enclosing type with capture conversion applied.  For
+    // example, for `class Inner<U extends T>` declared in `Outer<T>`, the bound of the capture
+    // variable for Outer<String>.Inner<?> is String.
+    List<TypeVariable> typeParameters = genericType.directTypeParameters();
+    Substitution substitution = new Substitution(typeParameters, convertedTypeList);
+    if (convertedEnclosingType != null) {
+      substitution = convertedEnclosingType.getTypeArgumentSubstitution().extend(substitution);
+    }
     for (int i = 0; i < convertedTypeList.size(); i++) {
       // Set the bounds only of the capture variables that this conversion created.  A type argument
       // that is not a wildcard can be a capture variable from an earlier conversion, as in
-      // Map<?, CAP> or when the enclosing type has a wildcard argument; its bounds are already
-      // set, and converting it again would change its bound.
+      // Map<?, CAP>, or as in Outer<?>.Inner<CAP>, which this conversion captures because of the
+      // wildcard in the enclosing type; its bounds are already set, and it can be shared with
+      // other types.  Converting it again would change its bounds in place, which would also
+      // change every other type that contains it.
       if (argumentList.get(i).isWildcard()) {
         CaptureTypeVariable captureVariable = (CaptureTypeVariable) convertedTypeList.get(i);
-        captureVariable.convert(declaredParameters.get(i), substitution);
+        captureVariable.convert(typeParameters.get(i), substitution);
       }
     }
 
@@ -176,8 +161,11 @@ public class InstantiatedType extends ParameterizedType {
         CollectionsPlume.mapList(TypeArgument::forType, convertedTypeList);
 
     InstantiatedType result = new InstantiatedType(genericType, convertedArgumentList);
+    // Use the enclosing type that was converted above, rather than converting it again, which
+    // would create different capture variables than those in the bounds of the converted
+    // arguments.
     if (convertedEnclosingType != null) {
-      result.enclosingType = convertedEnclosingType;
+      result.setEnclosingType(convertedEnclosingType);
     }
     return result;
   }
@@ -195,62 +183,16 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
-   * Returns the substitution from type parameters to the type arguments of this type and of its
-   * enclosing types. {@link #getSuperclass()} and {@link #getInterfaces()} apply it to the declared
-   * supertypes of the generic class of this type, and {@link #getTypeSubstitution()} returns it. It
-   * maps the type parameters declared by the class of this type to the type arguments of this type,
-   * and, for a member class, the type parameters declared by each parameterized enclosing class to
-   * the type arguments of the corresponding enclosing type. For example, for {@code
-   * Outer<String>.Middle<Integer>}, it maps the type parameter of {@code Middle} to {@code Integer}
-   * and the type parameter of {@code Outer} to {@code String}.
+   * {@inheritDoc}
    *
-   * <p>The substitution uses {@link GenericClassType#directTypeParameters()}, not {@link
-   * GenericClassType#getTypeParameters()}, which for a member class also includes the type
-   * parameters of the enclosing classes, whose type arguments {@link #argumentList} does not
-   * include.
-   *
-   * <p>The substitution can map a type parameter of this class or of an enclosing class to a
-   * wildcard, as for {@code Outer<?>.Inner<String>}. {@link
-   * GenericClassType#substituteIntoSupertype} applies such a substitution to a declared supertype
-   * by projecting it upward, as in {@link NonParameterizedType}.
-   *
-   * @return the substitution from the type parameters of the class of this type and of its
-   *     enclosing classes to the type arguments of this type and of its enclosing types
+   * <p>The result maps the type parameters that this class declares to the type arguments of this
+   * type, and those of the enclosing classes to the type arguments of the enclosing type, as for
+   * {@code Outer<String>.Inner<Integer>}.
    */
-  private Substitution getTypeArgumentSubstitution() {
-    Substitution substitution =
-        new Substitution(genericType.directTypeParameters(), getReferenceArguments());
-    if (!isMemberClass()) {
-      return substitution;
-    }
-    return extendWithEnclosingTypes(substitution, enclosingType);
-  }
-
-  /**
-   * Returns {@code substitution} extended to map the type parameters declared by the class of each
-   * {@link InstantiatedType} among {@code enclosing} and its enclosing types to the type arguments
-   * of that type. An enclosing type that is a {@link GenericClassType} needs no entry, because it
-   * is the generic form of its class, whose type parameters stand for themselves. Does not
-   * side-effect {@code substitution}.
-   *
-   * @param substitution a substitution
-   * @param enclosing the enclosing type of a member class, or null
-   * @return {@code substitution}, extended by the type arguments of {@code enclosing} and of its
-   *     enclosing types
-   */
-  /*package*/ static Substitution extendWithEnclosingTypes(
-      Substitution substitution, @Nullable ClassOrInterfaceType enclosing) {
-    while (enclosing != null) {
-      if (enclosing instanceof InstantiatedType) {
-        InstantiatedType instantiatedEnclosing = (InstantiatedType) enclosing;
-        substitution =
-            substitution.extend(
-                instantiatedEnclosing.genericType.directTypeParameters(),
-                instantiatedEnclosing.getReferenceArguments());
-      }
-      enclosing = enclosing.isMemberClass() ? enclosing.enclosingType : null;
-    }
-    return substitution;
+  @Override
+  /*package*/ Substitution getTypeArgumentSubstitution() {
+    return getEnclosingTypeSubstitution()
+        .extend(genericType.directTypeParameters(), getReferenceArguments());
   }
 
   @Override
@@ -337,11 +279,13 @@ public class InstantiatedType extends ParameterizedType {
   /**
    * Returns the substitution that maps each type parameter of the generic class to the
    * corresponding type argument of this type. If the generic class is a member class, the
-   * substitution also maps each type parameter of each parameterized enclosing class to the
-   * corresponding type argument of the enclosing type. For example, for {@code
-   * Outer<String>.Inner<Integer>}, where {@code Inner<U>} is a member class of {@code Outer<T>},
-   * the result maps {@code T} to {@code String} and {@code U} to {@code Integer}. Returns null if
-   * any of those type arguments is a wildcard.
+   * substitution also maps each type parameter of each enclosing class to the corresponding type
+   * argument of the enclosing type, as for {@link #getTypeArgumentSubstitution()}. For example, for
+   * {@code Outer<String>.Inner<Integer>}, where {@code Inner<U>} is a member class of {@code
+   * Outer<T>}, the result maps {@code T} to {@code String} and {@code U} to {@code Integer}. For an
+   * enclosing type that is the generic form of its class, as {@code Outer<T>} is for {@code
+   * Outer<T>.Inner<Integer>}, the result maps each type parameter of that class to itself. Returns
+   * null if any of those type arguments is a wildcard.
    *
    * @return the substitution from the type parameters of the generic class and of its enclosing
    *     classes to the type arguments of this type and of its enclosing types, or null if any of
@@ -351,7 +295,18 @@ public class InstantiatedType extends ParameterizedType {
     if (hasWildcardArgument()) {
       return null;
     }
-    return getTypeArgumentSubstitution();
+    Substitution substitution = getTypeArgumentSubstitution();
+    // getTypeArgumentSubstitution has no entries for an enclosing type that is a GenericClassType,
+    // which setEnclosingType uses to represent the generic form of its class.
+    ClassOrInterfaceType enclosing = isMemberClass() ? enclosingType : null;
+    while (enclosing != null) {
+      if (enclosing instanceof GenericClassType) {
+        List<TypeVariable> parameters = ((GenericClassType) enclosing).directTypeParameters();
+        substitution = substitution.extend(parameters, new ArrayList<ReferenceType>(parameters));
+      }
+      enclosing = enclosing.isMemberClass() ? enclosing.enclosingType : null;
+    }
+    return substitution;
   }
 
   @Override
@@ -421,9 +376,11 @@ public class InstantiatedType extends ParameterizedType {
    * of the class, so this method does not create the type parameters or compute their bounds. So,
    * {@link #equals(Object)} and {@link #hashCode()}, which call this method on an enclosing type,
    * can run while those bounds are being computed, as for {@code Outer<String>.Inner<Integer>} in
-   * {@code class Outer<T extends Comparable<Outer<String>.Inner<Integer>>>}. Like {@link
-   * ExplicitTypeVariable#equals(Object)}, this method treats a copy of a type parameter whose
-   * bounds differ as the type parameter.
+   * {@code class Outer<T extends Comparable<Outer<String>.Inner<Integer>>>}. So can {@link
+   * ClassOrInterfaceType#setEnclosingType}, which also calls this method on an enclosing type, as
+   * for {@code Outer<?>.Inner} in {@code class Outer<T extends Comparable<Outer<?>.Inner>>}. Like
+   * {@link ExplicitTypeVariable#equals(Object)}, this method treats a copy of a type parameter
+   * whose bounds differ as the type parameter.
    */
   @Override
   public boolean isGenericForm() {
@@ -489,46 +446,7 @@ public class InstantiatedType extends ParameterizedType {
     // Recall that ParameterizedType's two subtypes are InstantiatedType and GenericClassType.
 
     if (otherType instanceof InstantiatedType) {
-      InstantiatedType otherInstType = (InstantiatedType) otherType;
-      if (!this.getGenericClassType().equals(otherInstType.getGenericClassType())) {
-        return false;
-      }
-      // The substitution that the enclosing type and the type arguments so far induce.  They must
-      // induce consistent substitutions:  Map<String, Integer> is not an instantiation of
-      // Map<X, X>, and Outer<String>.Inner<Integer> is not an instantiation of Outer<X>.Inner<X>.
-      Substitution substitution = Substitution.EMPTY;
-      // For a member class, such as Outer<String>.Inner<Integer>, the enclosing type must also be
-      // an instantiation.
-      if (this.isMemberClass() && otherInstType.isMemberClass()) {
-        ClassOrInterfaceType thisEnclosingType = this.enclosingType;
-        ClassOrInterfaceType otherEnclosingType = otherInstType.enclosingType;
-        if (!thisEnclosingType.isInstantiationOf(otherEnclosingType)) {
-          return false;
-        }
-        if (otherEnclosingType.isGeneric()) {
-          Substitution enclosingSubstitution =
-              thisEnclosingType.getInstantiatingSubstitution(otherEnclosingType);
-          if (enclosingSubstitution == null) {
-            return false;
-          }
-          substitution = enclosingSubstitution;
-        }
-      }
-      for (int i = 0; i < this.argumentList.size(); i++) {
-        TypeArgument thisTypeArg = this.argumentList.get(i);
-        TypeArgument otherTypeArg = otherInstType.argumentList.get(i);
-        if (!thisTypeArg.isInstantiationOfTypeArgument(otherTypeArg)) {
-          return false;
-        }
-        if (otherTypeArg.isGeneric()) {
-          Substitution subst = thisTypeArg.getInstantiatingSubstitution(otherTypeArg);
-          if (subst == null || !substitution.isConsistentWith(subst)) {
-            return false;
-          }
-          substitution = substitution.extend(subst);
-        }
-      }
-      return true;
+      return instantiationBindings((InstantiatedType) otherType) != null;
     } else if (otherType instanceof GenericClassType) {
       GenericClassType otherGenClass = (GenericClassType) otherType;
       if (!this.getGenericClassType().equals(otherGenClass)) {
@@ -547,6 +465,89 @@ public class InstantiatedType extends ParameterizedType {
     }
   }
 
+  /**
+   * Returns the bindings of the type variables of the given type that make this type an
+   * instantiation of it, as {@link #isInstantiationOf(ReferenceType)} defines it, or null if this
+   * type is not an instantiation of it. The bindings from the enclosing type and from the type
+   * arguments must be consistent: {@code Map<String, Integer>} is not an instantiation of {@code
+   * Map<X, X>}, and {@code Outer<String, Integer>.Inner<Integer>} is not an instantiation of {@code
+   * Outer<X, ?>.Inner<X>}. A type argument {@code ?} binds no type variable.
+   *
+   * @param otherInstType the other {@link InstantiatedType}
+   * @return the bindings, or null if this type is not an instantiation of {@code otherInstType}
+   */
+  private @Nullable Substitution instantiationBindings(InstantiatedType otherInstType) {
+    if (!this.getGenericClassType().equals(otherInstType.getGenericClassType())) {
+      return null;
+    }
+    // The substitution that the enclosing type and the type arguments so far induce.
+    Substitution substitution = Substitution.EMPTY;
+    // For a member class, such as Outer<String>.Inner<Integer>, the enclosing type must also be
+    // an instantiation.
+    if (this.isMemberClass() && otherInstType.isMemberClass()) {
+      // An enclosing type in declaration form, such as Outer<A, B> in Outer<A, B>.Inner<A>, can be
+      // a GenericClassType in one type and an InstantiatedType in the other.  Comparing both as
+      // InstantiatedTypes binds A even if the other enclosing type has a wildcard argument, as
+      // Outer<String, ?> does.
+      // Read both enclosing types before calling asInstantiatedType, which can invalidate the
+      // Nullness Checker's knowledge that otherInstType.enclosingType is non-null.
+      ClassOrInterfaceType thisEnclosingType = this.enclosingType;
+      ClassOrInterfaceType otherEnclosingType = otherInstType.enclosingType;
+      ClassOrInterfaceType thisEnclosing = asInstantiatedType(thisEnclosingType);
+      ClassOrInterfaceType otherEnclosing = asInstantiatedType(otherEnclosingType);
+      if (thisEnclosing instanceof InstantiatedType && otherEnclosing instanceof InstantiatedType) {
+        // Unlike getInstantiatingSubstitution, this keeps the bindings of the other type arguments
+        // of an enclosing type that has a wildcard argument, as Outer<X, ?> does.
+        Substitution enclosingSubstitution =
+            ((InstantiatedType) thisEnclosing)
+                .instantiationBindings((InstantiatedType) otherEnclosing);
+        if (enclosingSubstitution == null) {
+          return null;
+        }
+        substitution = enclosingSubstitution;
+      } else {
+        if (!thisEnclosing.isInstantiationOf(otherEnclosing)) {
+          return null;
+        }
+        if (otherEnclosing.isGeneric()) {
+          Substitution enclosingSubstitution =
+              thisEnclosing.getInstantiatingSubstitution(otherEnclosing);
+          // The substitution can be null though the enclosing type is an instantiation, as for an
+          // enclosing type with a wildcard argument.  Then only the type arguments are checked.
+          if (enclosingSubstitution != null) {
+            substitution = enclosingSubstitution;
+          }
+        }
+      }
+    }
+    for (int i = 0; i < this.argumentList.size(); i++) {
+      TypeArgument thisTypeArg = this.argumentList.get(i);
+      TypeArgument otherTypeArg = otherInstType.argumentList.get(i);
+      if (!thisTypeArg.isInstantiationOfTypeArgument(otherTypeArg)) {
+        return null;
+      }
+      if (otherTypeArg.isGeneric()) {
+        Substitution subst = thisTypeArg.getInstantiatingSubstitution(otherTypeArg);
+        if (subst == null || !substitution.isConsistentWith(subst)) {
+          return null;
+        }
+        substitution = substitution.extend(subst);
+      }
+    }
+    return substitution;
+  }
+
+  /**
+   * Returns the {@link InstantiatedType} form of {@code type} if it is a {@link GenericClassType},
+   * such as {@code Outer<T>} for the generic class {@code Outer}; otherwise returns {@code type}.
+   *
+   * @param type a type
+   * @return {@code type}, as an {@link InstantiatedType} if it is a {@link GenericClassType}
+   */
+  private static ClassOrInterfaceType asInstantiatedType(ClassOrInterfaceType type) {
+    return type instanceof GenericClassType ? ((GenericClassType) type).toInstantiatedType() : type;
+  }
+
   @Override
   public @Nullable Substitution getInstantiatingSubstitution(ReferenceType goalType) {
     Substitution superResult = getInstantiatingSubstitutionforTypeVariable(this, goalType);
@@ -554,7 +555,36 @@ public class InstantiatedType extends ParameterizedType {
       return superResult;
     }
 
-    assert goalType.isGeneric();
+    if (!goalType.isGeneric()) {
+      return substitutionForNonGenericGoal(goalType);
+    }
+    if (goalType instanceof InstantiatedType
+        && !this.getGenericClassType()
+            .equals(((InstantiatedType) goalType).getGenericClassType())) {
+      // The goal type is of another generic class, as for Child<Long> that extends
+      // Outer<Integer>.Parent<String> and the goal type Outer<X>.Parent<Y>, or for
+      // HashMap<String, String> and Map<T, Integer>.  Match the goal type against the supertype of
+      // this type of the goal type's generic class, whose type arguments bind those of the goal
+      // type.  A raw supertype, which getMatchingSupertype does not return, does not instantiate
+      // the goal type.  The supertypes of a type with wildcard arguments are those of its capture
+      // conversion:  for Child<?>, where Child<U> extends Outer<String>.Parent<U[]>, the supertype
+      // is Outer<String>.Parent<CAP[]>, not Outer<String>.Parent<?[]>, which is not a type.
+      GenericClassType goalClass = ((InstantiatedType) goalType).getGenericClassType();
+      InstantiatedType source = this.hasWildcardArgument() ? this.applyCaptureConversion() : this;
+      InstantiatedType supertype = source.getMatchingSupertype(goalClass);
+      Substitution result =
+          supertype == null ? null : supertype.getInstantiatingSubstitution(goalType);
+      if (result == null && this.hasWildcardArgument()) {
+        // A supertype that carries a wildcard argument unchanged matches a goal type with that
+        // wildcard, which a capture variable does not match:  for Child<S> that extends
+        // Outer<String>.Base<S>, the supertype of Child<? super Integer> is
+        // Outer<String>.Base<? super Integer>, which binds X to String in
+        // Outer<X>.Base<? super Integer>.
+        InstantiatedType uncaptured = this.getMatchingSupertype(goalClass);
+        result = uncaptured == null ? null : uncaptured.getInstantiatingSubstitution(goalType);
+      }
+      return result;
+    }
     Substitution substitution = super.getInstantiatingSubstitution(goalType);
     if (substitution == null) {
       // For example, the enclosing type of this member class does not match that of `goalType`.
@@ -563,12 +593,15 @@ public class InstantiatedType extends ParameterizedType {
     // For any other goal type, such as a GenericClassType or a member class of a superclass of this
     // type's class, super.getInstantiatingSubstitution has matched the goal type against this type
     // or a supertype of this type.
-    if (!(goalType instanceof InstantiatedType)
-        || !this.getGenericClassType()
-            .equals(((InstantiatedType) goalType).getGenericClassType())) {
+    if (!(goalType instanceof InstantiatedType)) {
       return substitution;
     }
     InstantiatedType otherInstType = (InstantiatedType) goalType;
+    // The substitution that the match of the enclosing types produced.
+    Substitution enclosingSubstitution = substitution;
+    // For each type argument, the substitution that its own match produced, or null if the goal's
+    // type argument has no type variables.
+    List<@Nullable Substitution> argumentSubstitutions = new ArrayList<>(this.argumentList.size());
     for (int i = 0; i < this.argumentList.size(); i++) {
       TypeArgument thisTArg = this.argumentList.get(i);
       TypeArgument otherTArg = otherInstType.argumentList.get(i);
@@ -577,6 +610,7 @@ public class InstantiatedType extends ParameterizedType {
         if (!thisTArg.equals(otherTArg)) {
           return null;
         }
+        argumentSubstitutions.add(null);
         continue;
       }
       // A type argument is invariant, so it must instantiate the goal's type argument, as in
@@ -602,9 +636,132 @@ public class InstantiatedType extends ParameterizedType {
           && !thisTArg.isInstantiationOfTypeArgument(otherTArg)) {
         return null;
       }
+      argumentSubstitutions.add(subst);
       substitution = substitution.extend(subst);
     }
+    // A type argument that matched without binding a type variable, as X matches X, must still
+    // match after another type argument binds that type variable:  Pair<X, String> does not
+    // instantiate Pair<X, X>, though X matches X and String matches X, because the substitution
+    // [X := String] makes the goal type Pair<String, String>.  This holds even if the type
+    // argument bound other type variables:  Pair<Map<X, Integer>, String> does not instantiate
+    // Pair<Map<X, Y>, X>, because [X := String, Y := Integer] makes the goal's first type argument
+    // Map<String, Integer>.
+    for (int i = 0; i < this.argumentList.size(); i++) {
+      Substitution argumentSubstitution = argumentSubstitutions.get(i);
+      if (argumentSubstitution == null) {
+        continue;
+      }
+      TypeArgument otherTArg = otherInstType.argumentList.get(i);
+      if (!bindsOtherVariable(otherTArg.getTypeParameters(), argumentSubstitution, substitution)) {
+        continue;
+      }
+      TypeArgument thisTArg = this.argumentList.get(i);
+      TypeArgument substituted = otherTArg.substitute(substitution);
+      // The type variables that remain in the substituted goal argument are fixed:  each came from
+      // a replacement, or is a goal type variable that nothing bound, which matched itself.  So the
+      // substituted goal argument must be the same as this type's argument.  Matching them again
+      // could bind a type variable that the returned substitution does not contain:  for
+      // Pair<List<X>, Y> and Pair<List<X>, X>, the substitution [X := Y] makes the goal's first
+      // type argument List<Y>, which List<X> instantiates only by binding Y to X.
+      if (!isSameArgument(thisTArg, substituted)) {
+        return null;
+      }
+    }
+    // Likewise, the enclosing type of the goal type must still match after a type argument binds
+    // a type variable in it:  Outer<X>.Inner<String> does not instantiate Outer<X>.Inner<X>, though
+    // the enclosing types are equal, because [X := String] makes the goal's enclosing type
+    // Outer<String>.
+    if (this.isMemberClass() && otherInstType.isMemberClass()) {
+      ClassOrInterfaceType thisEnclosingType = this.enclosingType;
+      ClassOrInterfaceType goalEnclosingType = otherInstType.enclosingType;
+      if (bindsOtherVariable(
+          goalEnclosingType.getTypeParameters(), enclosingSubstitution, substitution)) {
+        ClassOrInterfaceType substituted = goalEnclosingType.substitute(substitution);
+        // As for the type arguments above, the type variables in the substituted enclosing type are
+        // fixed, so it must be the same as this type's enclosing type.
+        if (!TypeVariable.areIdentical(thisEnclosingType, substituted)) {
+          return null;
+        }
+      }
+    }
+    // Each type argument is matched separately, so the bound of a type variable is checked before
+    // the type variables in it are bound:  for Pair<String, Integer> and the goal type Pair<X, Y>,
+    // where Y extends X, Integer is within the bound of Y if X can be Integer.  Check the bounds
+    // again, with all of the bindings.  This also checks a match of a supertype of another class,
+    // which the code above delegates to this one.
+    if (!bindingsSatisfyBounds(substitution)) {
+      return null;
+    }
     return substitution;
+  }
+
+  /**
+   * Returns true if {@code substitution} maps, to a type other than itself, one of the type
+   * variables of a part of a goal type, such as a type argument or the enclosing type, that {@code
+   * partSubstitution}, the match of that part alone, does not map. Then applying {@code
+   * substitution} to that part can change it after its match.
+   *
+   * @param variables the type variables of a part of a goal type
+   * @param partSubstitution the substitution that the match of that part produced
+   * @param substitution the substitution that the match of the whole goal type produced
+   * @return true if {@code substitution} binds one of {@code variables} that {@code
+   *     partSubstitution} does not
+   */
+  private static boolean bindsOtherVariable(
+      List<TypeVariable> variables, Substitution partSubstitution, Substitution substitution) {
+    for (TypeVariable variable : variables) {
+      if (partSubstitution.get(variable) != null) {
+        continue;
+      }
+      ReferenceType type = substitution.get(variable);
+      if (type != null && !sameType(type, variable)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns true if the given type arguments are the same: equal, or reference arguments whose
+   * types are identical, as determined by {@link TypeVariable#areIdentical(ReferenceType,
+   * ReferenceType)}. The latter accepts equivalent representations of a type, such as a {@link
+   * GenericClassType} and the equivalent {@link InstantiatedType} (see {@link
+   * GenericClassType#toInstantiatedType()}), which are not equal.
+   *
+   * @param argument1 a type argument
+   * @param argument2 a type argument
+   * @return true if the type arguments are the same
+   */
+  private static boolean isSameArgument(TypeArgument argument1, TypeArgument argument2) {
+    if (argument1.equals(argument2)) {
+      return true;
+    }
+    return argument1 instanceof ReferenceArgument
+        && argument2 instanceof ReferenceArgument
+        && TypeVariable.areIdentical(
+            ((ReferenceArgument) argument1).getReferenceType(),
+            ((ReferenceArgument) argument2).getReferenceType());
+  }
+
+  /**
+   * Returns true if each type variable that the given substitution maps to a type can be
+   * instantiated by that type, with the other type variables instantiated as the substitution maps
+   * them. A type variable in a replacement type, such as {@code T} in {@code List<T>}, stands for
+   * itself: for {@code Pair<X, Y>} where {@code Y extends X}, the mapping {@code {X -> String, Y ->
+   * List<T>}} violates the bound of {@code Y}.
+   *
+   * @param substitution a substitution
+   * @return true if each type variable that {@code substitution} maps to a type is within its
+   *     bounds under {@code substitution}
+   */
+  private static boolean bindingsSatisfyBounds(Substitution substitution) {
+    for (TypeVariable variable : substitution.keySet()) {
+      ReferenceType type = substitution.get(variable);
+      if (type != null && !variable.canBeInstantiatedBy(type, substitution)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   @Override
@@ -669,7 +826,8 @@ public class InstantiatedType extends ParameterizedType {
       // second clause: rawtype same and parameters S_i of otherType contains T_i of this
       if (otherType.runtimeClassIs(this.getRuntimeClass())) {
         // The enclosing type is part of the parameterization:  for example,
-        // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Number>.Inner<Integer>`.
+        // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Number>.Inner<Integer>`, and
+        // `Outer<String>.Inner<Integer>` is not a subtype of `Outer<Long>.Inner<? extends Number>`.
         if (!this.enclosingTypeIsSubtypeOf(otherInstantiatedType)) {
           // As for the rawtype (see NonParameterizedType.isSubtypeOfOrEqualTo), a parameterized
           // type is a subtype of the generic form of its class, as Outer<String>.Inner<Integer> is
@@ -682,10 +840,11 @@ public class InstantiatedType extends ParameterizedType {
         // JLS 4.10.2:  a type with wildcard type arguments is a subtype of the types whose type
         // arguments contain the type arguments of its capture conversion.  Capture conversion
         // incorporates the bounds of the type parameters into the capture variables.
-        // Capture conversion leaves a type argument that is not a wildcard unchanged, so it can
-        // change the result only if a type argument of this type, not of its enclosing type, is a
-        // wildcard.
-        if (this.hasOwnWildcardArgument()
+        // typeArgumentsAreContainedBy also compares the enclosing types, so a wildcard argument of
+        // an enclosing type matters too:  for O<T extends Number>, the capture conversion of
+        // O<?>.I<String> is O<CAP>.I<String>, where CAP extends Number, so it is a subtype of
+        // O<? extends Number>.I<String>.
+        if (this.hasWildcardArgument()
             && this.applyCaptureConversion().typeArgumentsAreContainedBy(otherInstantiatedType)) {
           return true;
         }
@@ -697,13 +856,18 @@ public class InstantiatedType extends ParameterizedType {
       // first clause, combined with the second:  the supertype with the same rawtype as otherType
       // is a subtype of otherType if the type arguments of otherType contain its type arguments,
       // as List<String> is a subtype of Collection<?> because Collection<String> is.
+      // As in Subtyping.isSubtypeOrEqual, a type with wildcard arguments is captured before its
+      // supertype is found:  if C<T> implements Supplier<List<T>>, then the supertype of C<?> is
+      // Supplier<List<CAP>>, not Supplier<List<?>>, which substituting the wildcard would give.
+      InstantiatedType source = this.hasWildcardArgument() ? this.applyCaptureConversion() : this;
       InstantiatedType superType =
-          this.getMatchingSupertype(otherInstantiatedType.getGenericClassType());
+          source.getMatchingSupertype(otherInstantiatedType.getGenericClassType());
       if (superType != null) {
-        // The supertype has the class of `otherType`, so this applies type argument containment,
-        // as for Collection<Integer> and Collection<? extends Number>.  getMatchingSupertype
-        // returns an instantiation of otherType's generic class, so the recursive call uses the
-        // second clause above and does not recurse further.
+        // The supertype has the same class as `otherType`, so this uses the second clause, which
+        // checks type-argument containment.  For example, List<String> is a subtype of
+        // Collection<? extends CharSequence> because its supertype Collection<String> is.
+        // getMatchingSupertype returns an instantiation of otherType's generic class, so the
+        // recursive call uses the second clause above and does not recurse further.
         assert superType.runtimeClassIs(otherType.getRuntimeClass())
             : "superType " + superType + " does not match " + otherType;
         if (superType.isSubtypeOfOrEqualTo(otherType)) {
@@ -712,11 +876,32 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
 
-    // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`.  The
-    // superclass test compares enclosing types, so it reports that a generic subclass of
-    // `Outer<Integer>.Inner` is a subtype of `Outer<? extends Number>.Inner`.
+    // otherType can be a member class of a parameterized type, such as `Outer<String>.Inner`, which
+    // is parameterized through its enclosing type but is not an InstantiatedType, so the clauses
+    // above do not apply to it.  ClassOrInterfaceType.isSubtypeOfOrEqualTo compares the supertype
+    // of this type that is of that class with `otherType` by containment of the enclosing types.
+    // For example, a generic subclass of `Outer<Integer>.Inner` is a subtype of
+    // `Outer<? extends Number>.Inner`, but not of `Outer<Long>.Inner`.  A member interface is
+    // static, so it has no parameterized enclosing type to compare.
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
+    }
+
+    // The superclass check above compares types for equality, so it does not find a supertype of
+    // the same member class whose enclosing type is contained in that of `otherType`:  for
+    // `class Sub<U> extends Outer<String>.Inner`, Sub<Integer> is a subtype of Outer<?>.Inner but
+    // not of Outer<Integer>.Inner.  NonParameterizedType.isSubtypeOfOrEqualTo compares the
+    // enclosing types of two types of the same member class.
+    if (otherType instanceof NonParameterizedType
+        && ((NonParameterizedType) otherType).isMemberClass()
+        && !otherType.runtimeClassIs(this.getRuntimeClass())
+        && otherType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())) {
+      for (ClassOrInterfaceType supertype : this.getSupertypesStrict()) {
+        if (supertype.runtimeClassIs(otherType.getRuntimeClass())
+            && supertype.isSubtypeOfOrEqualTo(otherType)) {
+          return true;
+        }
+      }
     }
 
     // wildcard clause
@@ -731,51 +916,78 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
+   * Returns true if the given enclosing type is a subtype of, or equal to, the other enclosing
+   * type, which is of the same class. An enclosing type that declares no type parameters, such as
+   * {@code Middle} in {@code Outer<String>.Middle.Inner<Integer>}, is compared through its own
+   * enclosing type, so that, for example, {@code Outer<String>.Middle} is a subtype of {@code
+   * Outer<?>.Middle} but not of {@code Outer<Long>.Middle}.
+   *
+   * @param enclosing an enclosing type
+   * @param otherEnclosing an enclosing type of the same class as {@code enclosing}
+   * @return true if {@code enclosing} is a subtype of, or equal to, {@code otherEnclosing}
+   */
+  private static boolean isEnclosingSubtype(
+      ClassOrInterfaceType enclosing, ClassOrInterfaceType otherEnclosing) {
+    if (enclosing instanceof NonParameterizedType
+        && otherEnclosing instanceof NonParameterizedType
+        && enclosing.runtimeClassIs(otherEnclosing.getRuntimeClass())
+        && enclosing.isMemberClass()
+        && otherEnclosing.isMemberClass()) {
+      return isEnclosingSubtype(enclosing.enclosingType, otherEnclosing.enclosingType);
+    }
+    // An enclosing type in declaration form, such as Outer<T> in Outer<T>.Inner<String>, is a
+    // GenericClassType, as setEnclosingType represents it, and
+    // GenericClassType.isSubtypeOfOrEqualTo treats it as a raw type, which is a subtype of
+    // Outer<? extends Number>.  Compare its type arguments instead, as for the InstantiatedType
+    // Outer<T>.
+    if (enclosing instanceof GenericClassType) {
+      enclosing = ((GenericClassType) enclosing).toInstantiatedType();
+    }
+    return enclosing.isSubtypeOfOrEqualTo(otherEnclosing);
+  }
+
+  /**
    * Returns true if the enclosing type of this type is a subtype of the enclosing type of {@code
-   * otherType}, or if this type's class is not a non-static member class. A missing enclosing type
-   * is equivalent to the generic form of the enclosing class, such as {@code Outer<T>}. The type
-   * parameter {@code T} of a generic-form enclosing type stands for itself, as in Java: {@code
-   * Outer<String>} is not a subtype of it, so {@code Outer<String>.Inner<Integer>} is not a subtype
-   * of {@code Outer<T>.Inner<Integer>}.
+   * otherType}. As in {@link #equals}, a missing enclosing type is equivalent to the generic form
+   * of the enclosing class, such as {@code Outer<T>}. So this method returns true if the enclosing
+   * type of {@code otherType} is missing or is in generic form, and it treats a missing enclosing
+   * type of this type as the generic form.
    *
    * @param otherType an instantiation of the same generic class as this type
-   * @return true if the enclosing type of this type is a subtype of that of {@code otherType}, or
-   *     if this type's class is not a non-static member class
+   * @return true if the enclosing type of this type is a subtype of that of {@code otherType}
    */
   private boolean enclosingTypeIsSubtypeOf(InstantiatedType otherType) {
-    Class<?> runtimeClass = getRuntimeClass();
-    if (!runtimeClass.isMemberClass() || isStatic()) {
+    ClassOrInterfaceType otherEnclosingType = otherType.constrainingEnclosingType();
+    if (otherEnclosingType == null) {
       return true;
     }
     ClassOrInterfaceType thisEnclosingType = this.enclosingType;
-    ClassOrInterfaceType otherEnclosingType = otherType.enclosingType;
-    boolean thisIsGenericForm = thisEnclosingType == null || thisEnclosingType.isGenericForm();
-    if (otherEnclosingType == null || otherEnclosingType.isGenericForm()) {
-      // The two enclosing types have the same class, and the generic form of that class is a
-      // subtype only of itself.  isSubtypeOfOrEqualTo, by contrast, treats the generic form as a
-      // supertype of each parameterized type of its class.
-      return thisIsGenericForm;
-    }
-    if (thisIsGenericForm) {
-      // The type arguments of the generic form are its own type parameters, so the generic form is
-      // a subtype of otherEnclosingType if each type argument of otherEnclosingType contains the
-      // corresponding type parameter, as for Outer<T> and Outer<?>.
-      Class<?> enclosingClass = runtimeClass.getDeclaringClass();
-      assert enclosingClass != null : "@AssumeAssertion(nullness): a member class has one";
+    if (thisEnclosingType == null) {
+      // otherType has an enclosing type, and it has the same class as this type, so this type's
+      // class has an enclosing class.
+      Class<?> enclosingClass = getRuntimeClass().getEnclosingClass();
+      assert enclosingClass != null : "@AssumeAssertion(nullness): otherType has an enclosing type";
       thisEnclosingType = ClassOrInterfaceType.forClass(enclosingClass);
     }
-    assert thisEnclosingType != null : "@AssumeAssertion(nullness): set above if null";
-    return thisEnclosingType.isSubtypeOfOrEqualTo(otherEnclosingType);
+    // If thisEnclosingType is in generic form, such as Outer<T>, its type arguments are its own
+    // type parameters, so it is a subtype of otherEnclosingType if each type argument of
+    // otherEnclosingType contains the corresponding type parameter, as for Outer<T> and Outer<?>.
+    // isEnclosingSubtype compares a generic-form enclosing type, such as Outer<T>, by its type
+    // arguments, and compares an enclosing type that declares no type parameters, such as Middle in
+    // Outer<String>.Middle.Inner<Integer>, through its own enclosing type.
+    return isEnclosingSubtype(thisEnclosingType, otherEnclosingType);
   }
 
   /**
    * Returns true if each type argument of {@code otherType} contains the corresponding type
-   * argument of this type. {@code otherType} must be an instantiation of the same generic class as
+   * argument of this type, including the type arguments of the enclosing types of member classes,
+   * if both are recorded. {@code otherType} must be an instantiation of the same generic class as
    * this type.
    *
    * @param otherType an instantiation of the same generic class as this type
    * @return true if each type argument of {@code otherType} contains that of this type
    */
+  @SuppressWarnings("ReferenceEquality") // a shared owner object contains itself
   private boolean typeArgumentsAreContainedBy(InstantiatedType otherType) {
     List<TypeArgument> otherTypeArguments = otherType.getTypeArguments();
     assert otherTypeArguments.size() == argumentList.size();
@@ -784,7 +996,58 @@ public class InstantiatedType extends ParameterizedType {
         return false;
       }
     }
+    // For a member class of a generic class, Outer<String>.Inner<Integer> is not a subtype of
+    // Outer<Number>.Inner<Integer>.  An enclosing class that declares no type parameters, as
+    // Middle in Outer<String>.Middle.Inner<Integer>, is skipped, as in
+    // Subtyping.argumentsContained.
+    ClassOrInterfaceType enclosing = this;
+    ClassOrInterfaceType otherEnclosing = otherType;
+    // The two types have the same class, and so do their enclosing types.
+    Class<?> runtimeClass = getRuntimeClass();
+    while (runtimeClass.isMemberClass() && !Modifier.isStatic(runtimeClass.getModifiers())) {
+      runtimeClass = runtimeClass.getDeclaringClass();
+      assert runtimeClass != null
+          : "@AssumeAssertion(nullness): a member class has a declaring class";
+      // An owner contains itself.  Stopping here also avoids materializing a shared
+      // GenericClassType
+      // owner, whose type parameters can have bounds that name a class absent at run time.
+      if (enclosing.enclosingType == otherEnclosing.enclosingType) {
+        return true;
+      }
+      // An owner type in declaration form, as Outer<T> in Outer<T>.Inner<Integer>, has type
+      // arguments too:  its own type parameters, which stand for themselves.  A missing enclosing
+      // type is equivalent to the declaration form, as in equals.
+      enclosing = declarationFormOwner(enclosing.enclosingType, runtimeClass);
+      otherEnclosing = declarationFormOwner(otherEnclosing.enclosingType, runtimeClass);
+      if (enclosing instanceof InstantiatedType && otherEnclosing instanceof InstantiatedType) {
+        return ((InstantiatedType) enclosing)
+            .typeArgumentsAreContainedBy((InstantiatedType) otherEnclosing);
+      }
+    }
     return true;
+  }
+
+  /**
+   * Returns {@code enclosingType}, or the generic form of {@code enclosingClass} if {@code
+   * enclosingType} is null. Returns a {@link GenericClassType} as an instantiated type whose type
+   * arguments are its own type parameters, as {@code Outer<T>} for an owner type in declaration
+   * form.
+   *
+   * @param enclosingType the enclosing type of a member class, or null if it is not recorded
+   * @param enclosingClass the class of {@code enclosingType}
+   * @return {@code enclosingType}, or the generic form of {@code enclosingClass}, as an {@link
+   *     InstantiatedType} if it is generic
+   */
+  private static ClassOrInterfaceType declarationFormOwner(
+      @Nullable ClassOrInterfaceType enclosingType, Class<?> enclosingClass) {
+    ClassOrInterfaceType result =
+        enclosingType != null ? enclosingType : ClassOrInterfaceType.forClass(enclosingClass);
+    if (result instanceof GenericClassType) {
+      GenericClassType genericClass = (GenericClassType) result;
+      // The constructor gives the result the enclosing type of genericClass.
+      return new InstantiatedType(genericClass, genericClass.getTypeArguments());
+    }
+    return result;
   }
 
   @Override

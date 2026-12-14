@@ -21,8 +21,8 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 class CaptureTypeVariable extends TypeVariable {
 
   /**
-   * The ID counter for capture conversion variables. It gives distinct IDs to distinct capture
-   * variables, which {@link #equals(Object)} relies on.
+   * The ID counter for capture conversion variables. It does not give distinct variables the same
+   * ID, which would make them equal according to {@link #equals(Object)}.
    */
   private static int count = 0;
 
@@ -31,6 +31,12 @@ class CaptureTypeVariable extends TypeVariable {
 
   /** The wildcard. */
   private final WildcardArgument wildcard;
+
+  /**
+   * True if the bounds of this variable are complete. They are incomplete for a variable created
+   * from a wildcard until {@link #convert(TypeVariable, Substitution)} is run on it.
+   */
+  private boolean converted;
 
   /**
    * The ids of the capture variables whose {@link #substitute(Substitution)} is executing. A
@@ -58,6 +64,7 @@ class CaptureTypeVariable extends TypeVariable {
     super();
     this.varID = count++;
     this.wildcard = wildcard;
+    this.converted = false;
 
     if (wildcard.hasUpperBound()) {
       setUpperBound(wildcard.getTypeBound());
@@ -79,6 +86,7 @@ class CaptureTypeVariable extends TypeVariable {
     super(lowerBound, upperBound);
     this.varID = varID;
     this.wildcard = wildcard;
+    this.converted = true;
   }
 
   /**
@@ -150,6 +158,18 @@ class CaptureTypeVariable extends TypeVariable {
       boundList.add(getUpperTypeBound());
       setUpperBound(new IntersectionTypeBound(boundList));
     }
+    converted = true;
+  }
+
+  /**
+   * Returns true if the bounds of this variable are complete. They are incomplete for a variable
+   * created from a wildcard until {@link #convert(TypeVariable, Substitution)} is run on it, which
+   * can add type variables to them.
+   *
+   * @return true if the bounds of this variable are complete
+   */
+  boolean isConverted() {
+    return converted;
   }
 
   @Override
@@ -239,18 +259,23 @@ class CaptureTypeVariable extends TypeVariable {
       @Nullable ReferenceType type, Substitution substitution) {
     ParameterBound lowerBound = getLowerTypeBound().substitute(substitution);
     ParameterBound upperBound = getUpperTypeBound().substitute(substitution);
+    // Copies of a type variable are equal even if their bounds differ, so a substitution can change
+    // a bound into one that is equal to it, as it changes the bound of Y in a lower bound Y.
+    // Comparing by reference detects that change, because substitute returns its receiver if the
+    // substitution changes nothing in it.
+    boolean boundsUnchanged =
+        sameType(lowerBound, getLowerTypeBound()) && sameType(upperBound, getUpperTypeBound());
 
     if (type == null) {
       // if bounds are affected, return a new copy of this variable with new bounds
-      if (!sameType(lowerBound, getLowerTypeBound())
-          || !sameType(upperBound, getUpperTypeBound())) {
+      if (!boundsUnchanged) {
         WildcardArgument updatedWildcard = wildcard.substitute(substitution);
         return new CaptureTypeVariable(this.varID, updatedWildcard, lowerBound, upperBound);
       }
       return this;
     }
 
-    if (!sameType(lowerBound, getLowerTypeBound()) || !sameType(upperBound, getUpperTypeBound())) {
+    if (!boundsUnchanged) {
       // need a new variable based on type with updated bounds
       return ((TypeVariable) type).createCopyWithBounds(lowerBound, upperBound);
     }

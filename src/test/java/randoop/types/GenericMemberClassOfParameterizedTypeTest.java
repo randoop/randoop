@@ -2,6 +2,7 @@ package randoop.types;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -34,6 +35,16 @@ public class GenericMemberClassOfParameterizedTypeTest {
      * @param <U> the type parameter
      */
     class Middle<U extends T> {}
+
+    /**
+     * Returns null. Its return type is {@code Outer<T>.Inner<Integer>}, whose owner type is in
+     * declaration form.
+     *
+     * @return null
+     */
+    Inner<Integer> declarationOwnerInner() {
+      return null;
+    }
   }
 
   /** Methods whose return types the tests use. */
@@ -47,7 +58,17 @@ public class GenericMemberClassOfParameterizedTypeTest {
 
     abstract Outer<String>.Middle<?> wildcardArgumentMiddle();
 
+    abstract Outer<? extends Number>.Middle<?> wildcardOwnerWildcardArgumentMiddle();
+
+    abstract Outer<String>.Inner<Integer> stringOwnerInner();
+
     abstract Outer<Number>.Middle<Integer> concreteMiddle();
+
+    abstract Outer<? extends Number>.Inner<Integer> extendsNumberOwnerInner();
+
+    abstract Outer<?>.Inner<Integer> unboundedOwnerInner();
+
+    abstract ArrayList<? extends Number[]> numberArrayList();
   }
 
   /**
@@ -63,22 +84,34 @@ public class GenericMemberClassOfParameterizedTypeTest {
   }
 
   /**
-   * The superclass of {@code Outer<? extends Number>.Inner<String>} is the upward projection of the
-   * declared superclass: it is {@code ArrayList<? extends Number[]>}, which mentions neither an
-   * array of a wildcard nor {@link Outer}'s type parameter.
+   * An owner type in declaration form, as {@code Outer<T>} in {@code Outer<T>.Inner<Integer>}, has
+   * its own type parameters as type arguments, which are compared with the type arguments of the
+   * other owner type.
+   */
+  @Test
+  public void testSubtypeOfMemberOfDeclarationFormOwner() throws NoSuchMethodException {
+    ClassOrInterfaceType.forClass(Outer.Inner.class);
+    InstantiatedType declarationOwner =
+        (InstantiatedType)
+            Type.forType(
+                Outer.class.getDeclaredMethod("declarationOwnerInner").getGenericReturnType());
+    // The bound of `T` is `Object`, so `? extends Number` does not contain `T`.
+    assertFalse(declarationOwner.isSubtypeOfOrEqualTo(returnType("extendsNumberOwnerInner")));
+    assertTrue(declarationOwner.isSubtypeOfOrEqualTo(returnType("unboundedOwnerInner")));
+    assertTrue(declarationOwner.isSubtypeOfOrEqualTo(declarationOwner));
+  }
+
+  /**
+   * The superclass of {@code Outer<? extends Number>.Inner<String>}, where {@code Inner} extends
+   * {@code ArrayList<T[]>}, is the upward projection {@code ArrayList<? extends Number[]>}, not an
+   * array of a wildcard.
    */
   @Test
   public void testSuperclassOfMemberOfWildcardOwner() throws NoSuchMethodException {
     InstantiatedType inner = returnType("wildcardOwnerInner");
     ClassOrInterfaceType superclass = inner.getSuperclass();
-    assertTrue(superclass.runtimeClassIs(ArrayList.class));
-    TypeArgument argument = ((InstantiatedType) superclass).getTypeArguments().get(0);
-    assertTrue(argument.isWildcard());
-    WildcardArgument wildcard = (WildcardArgument) argument;
-    assertTrue(wildcard.hasUpperBound());
-    assertEquals(
-        ArrayType.ofComponentType(ClassOrInterfaceType.forClass(Number.class)),
-        ((ReferenceBound) wildcard.getTypeBound()).getBoundType());
+    assertEquals(returnType("numberArrayList"), superclass);
+    assertTrue(inner.isSubtypeOfOrEqualTo(superclass));
   }
 
   @Test
@@ -106,15 +139,46 @@ public class GenericMemberClassOfParameterizedTypeTest {
   }
 
   @Test
+  public void testCaptureConversionOfWildcardArgumentOfMemberOfWildcardOwner()
+      throws NoSuchMethodException {
+    InstantiatedType middle = returnType("wildcardOwnerWildcardArgumentMiddle");
+    InstantiatedType captured = middle.applyCaptureConversion();
+    assertFalse(captured.hasWildcardArgument());
+    ReferenceType argument =
+        ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
+    assertTrue(argument.isCaptureVariable());
+    // The bound of `U` is `T`, which the captured enclosing type maps to the capture of
+    // `? extends Number`.
+    ReferenceType ownerArgument =
+        ((ReferenceArgument) ((InstantiatedType) captured.enclosingType).getTypeArguments().get(0))
+            .getReferenceType();
+    assertTrue(ownerArgument.isCaptureVariable());
+    assertTrue(
+        ((CaptureTypeVariable) argument)
+            .getUpperTypeBound()
+            .isSubtypeOfOrEqualTo(new EagerReferenceBound(ownerArgument)));
+  }
+
+  @Test
   public void testTypeSubstitutionOfMemberOfParameterizedType() throws NoSuchMethodException {
-    InstantiatedType middle = returnType("concreteMiddle");
-    Substitution substitution = middle.getTypeSubstitution();
+    Substitution substitution = returnType("stringOwnerInner").getTypeSubstitution();
+    TypeVariable outerParameter = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
+    TypeVariable innerParameter = TypeVariable.forType(Outer.Inner.class.getTypeParameters()[0]);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(outerParameter));
+    assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(innerParameter));
+
+    Substitution middleSubstitution = returnType("concreteMiddle").getTypeSubstitution();
     // The substitution maps the type parameters of both Middle and its enclosing class Outer.
     assertEquals(
         ClassOrInterfaceType.forClass(Integer.class),
-        substitution.get(TypeVariable.forType(Outer.Middle.class.getTypeParameters()[0])));
+        middleSubstitution.get(TypeVariable.forType(Outer.Middle.class.getTypeParameters()[0])));
     assertEquals(
         ClassOrInterfaceType.forClass(Number.class),
-        substitution.get(TypeVariable.forType(Outer.class.getTypeParameters()[0])));
+        middleSubstitution.get(TypeVariable.forType(Outer.class.getTypeParameters()[0])));
+
+    // As for a wildcard type argument of the member class, there is no substitution for a wildcard
+    // type argument of the enclosing type.
+    assertNull(returnType("wildcardOwnerInner").getTypeSubstitution());
+    assertNull(returnType("wildcardArgumentMiddle").getTypeSubstitution());
   }
 }
