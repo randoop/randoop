@@ -146,10 +146,10 @@ public class CheckRepMemberClassTest {
 
   /**
    * Tests that {@link ContractCheckingGenerator#typesMatch} matches an instantiation of {@code
-   * Outer<T>.Inner}, for any type argument, including {@code List<?>}. Also tests that it does not
-   * match a value of type {@code Outer<String>}, nor a value of the raw type {@code Outer.Inner},
-   * nor a value of type {@code Outer<?>.Inner}, which {@link ContractCheckingGenerator#typesMatch}
-   * also does not match for a generic class.
+   * Outer<T>.Inner}, for any type argument, including {@code List<?>}, and a value of type {@code
+   * Outer<?>.Inner}, whose capture conversion binds {@code T} to a capture variable. Also tests
+   * that it does not match a value of type {@code Outer<String>}, nor a value of the raw type
+   * {@code Outer.Inner}.
    */
   @Test
   public void testTypesMatch() throws NoSuchMethodException, RandoopSpecificationError {
@@ -174,7 +174,7 @@ public class CheckRepMemberClassTest {
         ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(2))));
     assertFalse(
         ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(3))));
-    assertFalse(
+    assertTrue(
         ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(4))));
     assertTrue(
         ContractCheckingGenerator.typesMatch(inputTypes, Collections.singletonList(values.get(5))));
