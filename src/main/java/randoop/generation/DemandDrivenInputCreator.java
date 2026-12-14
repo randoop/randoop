@@ -297,6 +297,12 @@ public class DemandDrivenInputCreator {
     // type matches, such as a `Base(Child, Child)` sequence for `Base` and twice for `Child`.
     // Deduplicate, so that each distinct sequence is added to the main collection (and counted by
     // `numSequencesAdded`) only once.
+    // Deduplication within this call suffices only because
+    // `SequenceCollection.getSequencesForType` calls this method only when the main collection has
+    // no sequence for `targetType`.  The main collection holds each sequence that an earlier call
+    // copied into it under the same types as the secondary collection does, so this lookup returns
+    // no such sequence.  A client that calls this method twice for the same type, without that
+    // check, adds the same sequences to the main collection twice.
     Set<Sequence> distinct = new LinkedHashSet<>();
     for (Sequence s :
         secondarySequenceCollection.getSequencesForType(
