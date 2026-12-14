@@ -2238,10 +2238,10 @@ public class TypeInstantiator {
    *
    * <p>If an attempt fails, this makes another attempt, up to {@link #MAX_INSTANTIATION_ATTEMPTS}
    * attempts in all, if step 1 chose an input type for some parameter type while other input types
-   * that it had not rejected remained, or if the search in step 2 was not exhaustive because there
-   * were more than {@link #MAX_CHECKED_SUBSTITUTIONS} combinations of candidate types. Otherwise,
-   * another attempt would make the same choices, or search the same combinations exhaustively, and
-   * fail the same way, so this returns null.
+   * that it had not rejected remained, or if the search in step 2 was not exhaustive because it
+   * checked {@link #MAX_CHECKED_SUBSTITUTIONS} partial substitutions while some combinations of
+   * candidate types remained unexamined. Otherwise, another attempt would make the same choices, or
+   * search the same combinations exhaustively, and fail the same way, so this returns null.
    *
    * <p>Because the result extends {@code fixed}, the bounds of the type variables that {@code
    * fixed} maps are checked too, once the type variables in them are instantiated. For example,
@@ -2391,16 +2391,19 @@ public class TypeInstantiator {
               failure = "some type variable in " + parameters + " has no candidate types";
             }
           } else {
-            Substitution result =
-                selectSubstitutionSatisfyingBounds(candidatesByVariable, substitution);
+            BoundsSearch search = boundsSearch(candidatesByVariable, substitution, s -> true);
+            Substitution result = search == null ? null : search.search(0, substitution);
             // The search checks each bound once its variables are instantiated; check the complete
             // result too, in case the search scheduled some bound check too early.
             if (result != null && satisfiesBounds(result)) {
               return result;
             }
-            // A search that checks only some of the combinations of candidate types tries them in
-            // random order, so another attempt can find a combination that this one did not.
-            choseAmongSeveral |= combinationCount(candidatesByVariable) > MAX_CHECKED_SUBSTITUTIONS;
+            // A search that ran out of checks, or that stopped at a result that the complete check
+            // rejected, did not examine every combination of candidate types.  It tries them in
+            // random order, so another attempt can find a combination that this one did not.  A
+            // search that exhausted the combinations, even many of them, would fail the same way
+            // again, unless step 1 chose among several input types.
+            choseAmongSeveral |= search != null && (search.wasCutOff() || result != null);
             if (Log.isLoggingOn()) {
               failure = "no extension of " + substitution + " satisfies the bounds";
             }
@@ -3165,6 +3168,26 @@ public class TypeInstantiator {
       Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
       Substitution substitution,
       Predicate<Substitution> accept) {
+    BoundsSearch search = boundsSearch(candidatesByVariable, substitution, accept);
+    return search == null ? null : search.search(0, substitution);
+  }
+
+  /**
+   * Returns a search for a substitution as {@link #selectSubstitutionSatisfyingBounds(Map,
+   * Substitution, Predicate)} performs, which {@link BoundsSearch#search} with index 0 and {@code
+   * substitution} carries out. Returns null if {@code substitution} already violates a bound that
+   * the search does not check, so that no extension of it can satisfy the bounds.
+   *
+   * @param candidatesByVariable a map from each type variable that {@code substitution} does not
+   *     instantiate, but that the result instantiates, to its candidate types, which are not empty
+   * @param substitution a substitution to extend
+   * @param accept a test that the complete substitution must pass
+   * @return a search for an extension of {@code substitution}, or null if there is none
+   */
+  private static @Nullable BoundsSearch boundsSearch(
+      Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
+      Substitution substitution,
+      Predicate<Substitution> accept) {
     // The type variables to instantiate, in the order that the search instantiates them.
     List<TypeVariable> parameters = new ArrayList<>(candidatesByVariable.keySet());
     // The type variables whose bounds can be checked before the search instantiates any of
@@ -3198,8 +3221,7 @@ public class TypeInstantiator {
         combinationCount(candidatesByVariable) <= MAX_CHECKED_SUBSTITUTIONS
             ? Integer.MAX_VALUE
             : MAX_CHECKED_SUBSTITUTIONS;
-    return new BoundsSearch(candidatesByVariable, checkAfter, maxChecks, accept)
-        .search(0, substitution);
+    return new BoundsSearch(candidatesByVariable, checkAfter, maxChecks, accept);
   }
 
   /**
@@ -3246,6 +3268,12 @@ public class TypeInstantiator {
 
     /** A test that a complete substitution must pass to be the result. */
     private final Predicate<Substitution> accept;
+
+    /**
+     * True if the search ran out of checks while some candidate type was untried, so that it did
+     * not examine every combination of candidate types.
+     */
+    private boolean cutOff = false;
 
     /**
      * Creates a search.
@@ -3299,7 +3327,23 @@ public class TypeInstantiator {
           }
         }
       }
+      if (!untried.isEmpty()) {
+        // The loop stopped because remainingChecks reached 0.
+        cutOff = true;
+      }
       return null;
+    }
+
+    /**
+     * Returns true if the search ran out of checks while some candidate type was untried. If this
+     * returns false after {@link #search} returned null, then the search examined every combination
+     * of candidate types (abandoning a partial substitution once it violates a bound), so no
+     * combination satisfies the bounds and passes {@link #accept}.
+     *
+     * @return true if the search did not examine every combination of candidate types
+     */
+    boolean wasCutOff() {
+      return cutOff;
     }
   }
 
