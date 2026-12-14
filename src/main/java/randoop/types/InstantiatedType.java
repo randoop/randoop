@@ -245,8 +245,8 @@ public class InstantiatedType extends ParameterizedType {
    * Ti]} for all of the type parameters {@code Fi}. So, when we compute a superclass, we first find
    * the supertype of the generic class {@code B<F1,...,Fk>}, and then apply the substitution {@code
    * [ Fi := Ti]} using the method {@link GenericClassType#getSuperclass(Substitution)}. For a
-   * member class, the substitution also maps the type parameters of the enclosing classes to the
-   * type arguments of the enclosing types of this type.
+   * member class, such as {@code Outer<String>.Inner<Integer>}, the substitution also maps the type
+   * parameters of the enclosing classes to the type arguments of the enclosing types of this type.
    *
    * @return the superclass type for this parameterized type
    */
@@ -562,7 +562,6 @@ public class InstantiatedType extends ParameterizedType {
     if (superResult != null) {
       return superResult;
     }
-
     if (!goalType.isGeneric()) {
       return substitutionForNonGenericGoal(goalType);
     }

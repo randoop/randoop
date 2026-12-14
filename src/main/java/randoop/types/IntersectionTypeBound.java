@@ -1,6 +1,7 @@
 package randoop.types;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -46,7 +47,7 @@ class IntersectionTypeBound extends ParameterBound {
    * @return the member bounds of this intersection bound
    */
   List<ParameterBound> getBounds() {
-    return boundList;
+    return Collections.unmodifiableList(boundList);
   }
 
   /**

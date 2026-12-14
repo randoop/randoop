@@ -1089,6 +1089,24 @@ class EagerReferenceBound extends ReferenceBound {
   }
 
   /**
+   * Returns true if some type variable that stands for an unknown type, as determined by {@link
+   * Substitution#isUnknown(ReferenceType)}, occurs more than once in the given type, not counting
+   * occurrences in the bounds of type variables.
+   *
+   * @param type a type
+   * @param subst a substitution, which determines the unknowns
+   * @return true if an unknown occurs more than once in {@code type}
+   */
+  /*package*/ static boolean hasRepeatedUnknown(ReferenceType type, Substitution subst) {
+    for (TypeVariable variable : type.getTypeParameters()) {
+      if (subst.isUnknown(variable) && countOccurrences(type, variable) > 1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Returns the number of occurrences of {@code variable} in {@code type}, not counting those in
    * the bounds of type variables.
    *
@@ -1352,7 +1370,9 @@ class EagerReferenceBound extends ReferenceBound {
         continue;
       }
       if (subst.isFixed(variable)) {
-        if (!variable.equals(bindingType)) {
+        // Not equals, which ignores bounds:  a copy of the fixed type variable with other bounds,
+        // such as T bounded by Number for an unbounded T, is not the fixed type variable.
+        if (!TypeVariable.areIdentical(variable, bindingType)) {
           return false;
         }
         // The binding is the variable itself, which the loop below accepts.

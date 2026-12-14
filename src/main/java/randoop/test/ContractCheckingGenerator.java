@@ -243,15 +243,12 @@ public final class ContractCheckingGenerator extends TestCheckGenerator {
         // non-generic member class of a generic class, which is the receiver type of a
         // CheckRepContract for a method of Inner.  A value of type Outer<String>.Inner matches it,
         // binding T to String.  As in the GenericClassType case, a value of a raw type does not
-        // match, nor does a value whose type has a wildcard, such as Outer<?>.Inner.  Randoop
-        // represents the raw type Outer.Inner as the generic type Outer<T>.Inner, which the
-        // isGeneric test rejects.  A wildcard is not a type variable, so a value of type
-        // Outer<?>.Inner or Outer<List<?>>.Inner passes that test.  The hasWildcardArgument test
-        // rejects the former, which getInstantiatingSubstitution matches by capture conversion,
-        // binding T to a capture variable.  The latter matches, binding T to List<?>.
-        if (valueType.isGeneric()
-            || (valueType instanceof ClassOrInterfaceType
-                && ((ClassOrInterfaceType) valueType).hasWildcardArgument())) {
+        // match:  Randoop represents the raw type Outer.Inner as the generic type Outer<T>.Inner,
+        // which this test rejects.  A wildcard is not a type variable, so a value of type
+        // Outer<?>.Inner or Outer<List<?>>.Inner passes this test.  As in the GenericClassType
+        // case, the former matches by capture conversion, binding T to a capture variable.  The
+        // latter matches, binding T to List<?>.
+        if (valueType.isGeneric()) {
           return false;
         }
         Substitution subst = valueType.getInstantiatingSubstitution((ReferenceType) inputType);

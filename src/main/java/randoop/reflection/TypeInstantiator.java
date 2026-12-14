@@ -274,7 +274,9 @@ public class TypeInstantiator {
    * example, no substitution maps a type variable to a wildcard, so if {@code operation} is {@code
    * static <T> List<T> copyOf(List<T>)} and {@code goalType} is {@code List<? extends Number>},
    * this method returns an instantiation whose output type is an input type such as {@code
-   * List<Integer>}.
+   * List<Integer>}. Likewise, for an output type {@code Outer<X>.Inner} and the goal type {@code
+   * Outer<? extends Number>.Inner}, an instantiation such as by {@code X := Integer} can make the
+   * output type assignable.
    *
    * <p>This method chooses type arguments for the remaining type parameters, such as those that
    * occur only in the parameter types of {@code operation}, as {@link
@@ -309,9 +311,21 @@ public class TypeInstantiator {
     // order.
     List<Substitution> classSubstitutions =
         new ArrayList<>(matchingInputTypes(declaringType).values());
-    while (!classSubstitutions.isEmpty()) {
-      Substitution classSubstitution =
-          classSubstitutions.remove(Randomness.nextRandomInt(classSubstitutions.size()));
+    // The signatures, without the receiver type (see signatureWithoutReceiver), of the operations
+    // for which instantiateForGoal failed.  Receiver types that leave the rest of the signature the
+    // same, including the bounds of the type variables in it, as when it does not mention the type
+    // parameters of the declaring class, would make instantiateForGoal search the same input types
+    // for the same parameter types again, which is costly if there are many receiver types.  Such a
+    // search makes random choices, but instantiateForGoal already makes several attempts, so this
+    // does not search again.
+    List<List<Type>> failedSignatures = new ArrayList<>();
+    for (int i = 0; i < classSubstitutions.size(); i++) {
+      // Move a random untried receiver type to index i, as a Fisher-Yates shuffle does.  Unlike
+      // removing it from the list, this does not shift the rest of the list, and unlike shuffling
+      // the whole list first, it makes no random choices after a receiver type succeeds.
+      Collections.swap(
+          classSubstitutions, i, i + Randomness.nextRandomInt(classSubstitutions.size() - i));
+      Substitution classSubstitution = classSubstitutions.get(i);
       TypedClassOperation withReceiver = operation.substitute(classSubstitution);
       if (!withReceiver.isGeneric() && !withReceiver.hasWildcardTypes()) {
         // The receiver type instantiates every type variable of the operation, as Box<String> does
@@ -321,12 +335,42 @@ public class TypeInstantiator {
         }
         continue;
       }
+      List<Type> signature = signatureWithoutReceiver(withReceiver);
+      boolean failedBefore = false;
+      for (List<Type> failedSignature : failedSignatures) {
+        if (TypeVariable.areIdenticalTypes(signature, failedSignature)) {
+          failedBefore = true;
+          break;
+        }
+      }
+      if (failedBefore) {
+        continue;
+      }
       result = instantiateForGoal(withReceiver, goalType);
       if (result != null) {
         return result;
       }
+      failedSignatures.add(signature);
     }
     return null;
+  }
+
+  /**
+   * Returns the types in the signature of the given instance method other than its receiver type:
+   * its other parameter types, followed by its output type.
+   *
+   * @param operation an instance method
+   * @return the parameter types of {@code operation} other than the receiver type, followed by its
+   *     output type
+   */
+  private static List<Type> signatureWithoutReceiver(TypedClassOperation operation) {
+    TypeTuple operationInputTypes = operation.getInputTypes();
+    List<Type> result = new ArrayList<>(operationInputTypes.size());
+    for (int i = 1; i < operationInputTypes.size(); i++) {
+      result.add(operationInputTypes.get(i));
+    }
+    result.add(operation.getOutputType());
+    return result;
   }
 
   /**
@@ -359,6 +403,7 @@ public class TypeInstantiator {
       Substitution substitution =
           matchingSubstitution((ClassOrInterfaceType) outputType, goalClassType);
       if (substitution != null
+          && (operation.isStatic() || operation.isConstructorCall())
           && goalType instanceof InstantiatedType
           && operation
               .getDeclaringType()
@@ -366,7 +411,9 @@ public class TypeInstantiator {
         // A static method does not use the type parameters of its class, such as T in Box<T>.
         // Instantiate them as in the goal type, as for a constructor, so that the declaring type
         // is not generic.  Otherwise, instantiate(TypedClassOperation) would fail to instantiate
-        // the declaring type.
+        // the declaring type.  An instance method needs a receiver, whose type is selected from
+        // the input types:  for `Box<C>.<T> Box<T> map(T)` and the goal type Box<String>, the
+        // receiver can be a Box<Integer>, so C need not be String.
         Substitution classSubstitution = ((InstantiatedType) goalType).getTypeSubstitution();
         // The substitutions can conflict, as when they map a type variable to copies of a type
         // variable with different bounds; then extend would throw an exception.
