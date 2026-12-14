@@ -1373,6 +1373,30 @@ public class TypeVariableTest {
   }
 
   /**
+   * As in {@link #testIsUnknownAfterCaptureVariableConversion()}, but {@code withIdentityFor}
+   * resets the mapping of {@code Y} before the conversion. The result still accounts for the
+   * replacement that it removed: after the conversion adds {@code X} to the bounds of the capture
+   * variable, {@code X} does not stand for an unknown type in the result either.
+   */
+  @Test
+  public void testIsUnknownAfterCaptureVariableConversionWithIdentityFor() {
+    TypeVariable x = typeParameter(ListBound.class, 0);
+    TypeVariable y = typeParameter(ListBound.class, 1);
+    CaptureTypeVariable capture =
+        new CaptureTypeVariable(
+            new WildcardArgument(
+                new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
+    Substitution substitution = new Substitution(Arrays.asList(x, y), x, capture);
+    Substitution masked = substitution.withIdentityFor(Collections.singletonList(y));
+    assertTrue(substitution.isUnknown(x));
+    assertTrue(masked.isUnknown(x));
+    // The conversion makes List<X> the upper bound of the capture variable.
+    capture.convert(y, substitution);
+    assertFalse(substitution.isUnknown(x));
+    assertFalse(masked.isUnknown(x));
+  }
+
+  /**
    * As in {@link #testIsUnknownAfterCaptureVariableConversion()}, but the substitution also maps
    * another type parameter, before {@code Y}, to a copy of the capture variable. The copy is equal
    * to the capture variable and has complete bounds, but it must not hide that the capture
@@ -2481,6 +2505,16 @@ public class TypeVariableTest {
     Substitution substitution = new Substitution(Arrays.asList(x, t), integerType, capture);
     assertTrue(v.canBeInstantiatedBy(integerType, substitution));
     assertFalse(v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, substitution));
+
+    // The upper-bound API, which GenericClassType.instantiate uses, agrees, for an eager and for a
+    // lazy bound T.
+    Substitution vIsInteger = substitution.extend(new Substitution(v, integerType));
+    Substitution vIsString = substitution.extend(new Substitution(v, JavaTypes.STRING_TYPE));
+    for (ParameterBound bound :
+        Arrays.asList(new EagerReferenceBound(t), new LazyParameterBound(parameters[1]))) {
+      assertTrue(bound.toString(), bound.isUpperBound(integerType, vIsInteger));
+      assertFalse(bound.toString(), bound.isUpperBound(JavaTypes.STRING_TYPE, vIsString));
+    }
   }
 
   @Test

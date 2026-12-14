@@ -192,6 +192,21 @@ public abstract class ReferenceBound extends ParameterBound {
           && ((TypeVariable) lowerType).canBeSubtypeOf(boundType, substitution)) {
         return true;
       }
+      // Likewise, the unknowns in a compound lower bound can be chosen:  for sibling type
+      // parameters S and U and the substitution [S := Integer, U := U], List<U> is a lower bound
+      // of List<String> by choosing String for U.  This bound has no type variables, so the
+      // choice binds none of them, as it would for the bound List<T>, of which List<String> is not
+      // a lower bound.  A type variable that the substitution put in the lower bound is fixed, so
+      // it is not chosen.
+      ParameterBound substitutedLower = lowerBound.substitute(substitution);
+      if (substitutedLower instanceof ReferenceBound) {
+        ReferenceType substitutedLowerType = ((ReferenceBound) substitutedLower).getBoundType();
+        if (!substitutedLowerType.isVariable()
+            && Subtyping.hasUnknown(substitutedLowerType, substitution)
+            && Subtyping.canBeSubtype(substitutedLowerType, boundType, substitution)) {
+          return true;
+        }
+      }
     }
     // lowerBound.isLowerBound(Type, Substitution) would treat the type variables of this bound as
     // instantiable, accepting List<String> for List<T>.

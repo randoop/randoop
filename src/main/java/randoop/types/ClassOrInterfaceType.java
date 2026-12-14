@@ -911,10 +911,40 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * matched with itself: {@code Outer<A, String>.Inner<Integer>} does not instantiate {@code
    * Outer<A, Y>.Inner<A>}. Otherwise, returns the empty list.
    *
+   * <p>The enclosing types are the same if they are identical, as determined by {@link
+   * TypeVariable#areIdentical(ReferenceType, ReferenceType)}, not merely equal: for {@code
+   * Outer<Acopy>.Inner<Integer>} and the goal {@code Outer<A>.Inner<Y>}, where {@code Acopy} is a
+   * copy of {@code A} with other bounds, matching the enclosing types binds {@code A} to {@code
+   * Acopy}, so {@code A} is not fixed.
+   *
    * @param goalType the goal type of a match
    * @return the type variables that the match must not map to another type
    */
   /*package*/ final List<TypeVariable> getFixedEnclosingTypeParameters(ReferenceType goalType) {
+    return getFixedEnclosingTypeParameters(goalType, null);
+  }
+
+  /**
+   * Returns the type variables that a match of this type against the given goal type must leave
+   * unchanged, as {@link #getFixedEnclosingTypeParameters(ReferenceType)} does, but using the given
+   * match of the enclosing types, if it is non-null, rather than matching them again. Matching the
+   * enclosing types again at each level of nesting would take time exponential in the depth of
+   * nesting.
+   *
+   * <p>A type variable of an enclosing type of {@code goalType} is fixed if {@code enclosingMatch}
+   * does not map it. The match of an enclosing type extends the match of its own enclosing type,
+   * and it maps a type variable that the latter leaves unbound only to itself, because such a type
+   * variable is fixed in that match; so {@code enclosingMatch} also serves for the enclosing types
+   * further out.
+   *
+   * @param goalType the goal type of a match
+   * @param enclosingMatch the substitution that makes the enclosing type of this type's view of
+   *     the goal type's class an instantiation of the enclosing type of {@code goalType}, or null
+   *     to compute it
+   * @return the type variables that the match must not map to another type
+   */
+  /*package*/ final List<TypeVariable> getFixedEnclosingTypeParameters(
+      ReferenceType goalType, @Nullable Substitution enclosingMatch) {
     if (!(goalType instanceof ClassOrInterfaceType)) {
       return new ArrayList<>(0);
     }
@@ -928,23 +958,29 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     if (thisEnclosingType == null) {
       return new ArrayList<>(0);
     }
-    if (enclosingGoalType.equals(thisEnclosingType)) {
+    // Not `equals`, which ignores the bounds of type variables:  an enclosing type that differs
+    // from the goal's only in the bounds of a type variable binds that type variable.
+    if (TypeVariable.areIdentical(enclosingGoalType, thisEnclosingType)) {
       return enclosingGoalType.getTypeParameters();
     }
+    @Nullable Substitution match = null;
+    if (enclosingGoalType.isGeneric()) {
+      match =
+          enclosingMatch != null
+              ? enclosingMatch
+              : thisEnclosingType.getInstantiatingSubstitution(enclosingGoalType);
+    }
     List<TypeVariable> result =
-        new ArrayList<>(thisEnclosingType.getFixedEnclosingTypeParameters(enclosingGoalType));
+        new ArrayList<>(
+            thisEnclosingType.getFixedEnclosingTypeParameters(enclosingGoalType, match));
     // Matching the enclosing types binds no type variable that is matched with itself, as A in
     // Outer<A, String> and Outer<A, Y>.  Such a type variable is fixed, too:  otherwise,
     // Outer<A, String>.Inner<Integer> would instantiate Outer<A, Y>.Inner<A>, by binding A to
     // Integer, which would make the enclosing type of the goal Outer<Integer, String>.
-    if (enclosingGoalType.isGeneric()) {
-      Substitution enclosingMatch =
-          thisEnclosingType.getInstantiatingSubstitution(enclosingGoalType);
-      if (enclosingMatch != null) {
-        for (TypeVariable variable : enclosingGoalType.getTypeParameters()) {
-          if (enclosingMatch.get(variable) == null && !result.contains(variable)) {
-            result.add(variable);
-          }
+    if (match != null) {
+      for (TypeVariable variable : enclosingGoalType.getTypeParameters()) {
+        if (match.get(variable) == null && !result.contains(variable)) {
+          result.add(variable);
         }
       }
     }

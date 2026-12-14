@@ -2,6 +2,7 @@ package randoop.types;
 
 import java.lang.reflect.GenericDeclaration;
 import java.lang.reflect.Type;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -38,10 +39,10 @@ public class Substitution {
 
   /**
    * The type variables that occur in a type that this substitution maps a different type variable
-   * to, and those in {@link #fixedVariables}; null if not yet computed, or if they can change
-   * because they include a capture variable whose bounds are incomplete (see {@link
-   * CaptureTypeVariable#isConverted()}). Use {@link #getReplacementVariables()} instead of reading
-   * this field.
+   * to or in one of {@link #retainedReplacements}, and those in {@link #fixedVariables}; null if
+   * not yet computed, or if they can change because they include a capture variable whose bounds
+   * are incomplete (see {@link CaptureTypeVariable#isConverted()}). Use {@link
+   * #getReplacementVariables()} instead of reading this field.
    */
   private @Nullable Set<TypeVariable> replacementVariables = null;
 
@@ -71,6 +72,18 @@ public class Substitution {
    */
   private Set<GenericDeclaration> retainedInstantiatedDeclarations = Collections.emptySet();
 
+  /**
+   * Replacements that {@link #withIdentityFor(Collection)} removed from {@link #map}: the types
+   * that this substitution's predecessor mapped a reset type variable to. The type variables that
+   * occur in them are fixed, as they were before the reset (see {@link
+   * #getReplacementVariables()}). They are recomputed from these types, rather than recorded in
+   * {@link #fixedVariables}, because a capture variable in a replacement can have incomplete bounds
+   * (see {@link CaptureTypeVariable#isConverted()}): its conversion can add a type variable to them
+   * later, which is then fixed too. Unlike {@link #replacementVariables}, this is not a cache: it
+   * is copied with the substitution. Must not be modified.
+   */
+  private List<ReferenceType> retainedReplacements = Collections.emptyList();
+
   /** The substitution that maps no type variables. */
   public static final Substitution EMPTY = new Substitution();
 
@@ -98,6 +111,7 @@ public class Substitution {
     rawMap = new LinkedHashMap<>(substitution.rawMap);
     fixedVariables = substitution.fixedVariables;
     retainedInstantiatedDeclarations = substitution.retainedInstantiatedDeclarations;
+    retainedReplacements = substitution.retainedReplacements;
   }
 
   /**
@@ -151,8 +165,9 @@ public class Substitution {
    * <p>Two substitutions are equal if they map the same type variables to types that are identical,
    * including the bounds of the type variables in them (see {@link
    * TypeVariable#areIdentical(ReferenceType, ReferenceType)}); if they map the same type variables
-   * to themselves (see {@link #mapsToItself}); and if they have the same fixed variables and
-   * retained instantiated declarations. For example, {@code [T := T, S := S]} and {@code [T := C, S
+   * to themselves (see {@link #mapsToItself}); if they have the same fixed variables and retained
+   * instantiated declarations; and if the same type variables occur in their retained
+   * replacements. For example, {@code [T := T, S := S]} and {@code [T := C, S
    * := S]}, where {@code C} is a copy of {@code T} with other bounds, are not equal: only the
    * second makes {@code S} an unknown, because it replaces {@code T}.
    *
@@ -174,7 +189,8 @@ public class Substitution {
     Substitution s = (Substitution) obj;
     if (!(map.keySet().equals(s.map.keySet())
         && fixedVariables.equals(s.fixedVariables)
-        && retainedInstantiatedDeclarations.equals(s.retainedInstantiatedDeclarations))) {
+        && retainedInstantiatedDeclarations.equals(s.retainedInstantiatedDeclarations)
+        && retainedReplacementVariables().equals(s.retainedReplacementVariables()))) {
       return false;
     }
     for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
@@ -186,6 +202,23 @@ public class Substitution {
       }
     }
     return true;
+  }
+
+  /**
+   * Returns the type variables that occur in {@link #retainedReplacements}, including those in the
+   * bounds of the type variables in them.
+   *
+   * @return the type variables that occur in the retained replacements
+   */
+  private Set<TypeVariable> retainedReplacementVariables() {
+    if (retainedReplacements.isEmpty()) {
+      return Collections.emptySet();
+    }
+    Set<TypeVariable> result = new HashSet<>();
+    for (ReferenceType replacement : retainedReplacements) {
+      addVariables(replacement, result);
+    }
+    return result;
   }
 
   @Override
@@ -295,7 +328,28 @@ public class Substitution {
     result.fixedVariables = union(fixedVariables, other.fixedVariables);
     result.retainedInstantiatedDeclarations =
         union(retainedInstantiatedDeclarations, other.retainedInstantiatedDeclarations);
+    result.retainedReplacements = concat(retainedReplacements, other.retainedReplacements);
     return result;
+  }
+
+  /**
+   * Returns the concatenation of two lists. Neither the arguments nor the result may be modified.
+   *
+   * @param <E> the type of the list elements
+   * @param list1 a list
+   * @param list2 a list
+   * @return the concatenation of the two lists; may be one of them
+   */
+  private static <E> List<E> concat(List<E> list1, List<E> list2) {
+    if (list2.isEmpty()) {
+      return list1;
+    }
+    if (list1.isEmpty()) {
+      return list2;
+    }
+    List<E> result = new ArrayList<>(list1);
+    result.addAll(list2);
+    return Collections.unmodifiableList(result);
   }
 
   /**
@@ -442,11 +496,21 @@ public class Substitution {
     if (reset.isEmpty()) {
       return this;
     }
-    // Determine the classification before changing the mappings, which changes it.
-    Set<TypeVariable> newFixedVariables = new HashSet<>(getReplacementVariables());
+    // Determine the classification before changing the mappings, which changes it.  The type
+    // variables in the replacements that the reset removes stay fixed.  Those replacements are
+    // retained, rather than the type variables now in them, because a capture variable in them can
+    // have incomplete bounds:  its conversion can add a type variable that is then fixed, as it is
+    // for this substitution.
+    Set<TypeVariable> newFixedVariables = new HashSet<>(fixedVariables);
     for (TypeVariable variable : reset) {
       if (!isUnknown(variable)) {
         newFixedVariables.add(variable);
+      }
+    }
+    List<ReferenceType> newRetainedReplacements = new ArrayList<>(retainedReplacements);
+    for (Map.Entry<TypeVariable, ReferenceType> entry : map.entrySet()) {
+      if (reset.contains(entry.getKey()) && !isIdentityEntry(entry.getKey(), entry.getValue())) {
+        newRetainedReplacements.add(entry.getValue());
       }
     }
     Set<GenericDeclaration> newInstantiatedDeclarations =
@@ -456,6 +520,7 @@ public class Substitution {
       result.put(variable, variable);
     }
     result.fixedVariables = Collections.unmodifiableSet(newFixedVariables);
+    result.retainedReplacements = Collections.unmodifiableList(newRetainedReplacements);
     result.retainedInstantiatedDeclarations =
         Collections.unmodifiableSet(newInstantiatedDeclarations);
     return result;
@@ -613,7 +678,8 @@ public class Substitution {
 
   /**
    * Returns the type variables that occur in a type that this substitution maps a different type
-   * variable to, and the type variables in {@link #fixedVariables}.
+   * variable to or in one of {@link #retainedReplacements}, and the type variables in {@link
+   * #fixedVariables}.
    *
    * @return the type variables that occur in a replacement, and the fixed type variables
    */
@@ -631,6 +697,9 @@ public class Substitution {
           // variables, even if it is not cached.
           converted = addVariables(entry.getValue(), result) && converted;
         }
+      }
+      for (ReferenceType replacement : retainedReplacements) {
+        converted = addVariables(replacement, result) && converted;
       }
       if (converted) {
         replacementVariables = result;

@@ -4258,6 +4258,13 @@ public class ClassOrInterfaceTypeTest {
    */
   static class MissingBoundChild<X extends MissingArg> extends PlainParent<String> {}
 
+  /** A class with a field whose type is {@code MissingBoundChild<?>}. */
+  @SuppressWarnings("unused") // only the type of the field is of interest
+  static class MissingBoundHolder {
+    /** A field whose type is {@code MissingBoundChild<?>}. */
+    MissingBoundChild<?> wildcardChild;
+  }
+
   /**
    * Returns the type of the copy, which {@link MissingArgLoader} defines, of the class nested in
    * {@link ClassOrInterfaceTypeTest} whose simple name is {@code simpleName}.
@@ -4306,5 +4313,21 @@ public class ClassOrInterfaceTypeTest {
     ClassOrInterfaceType stringParent =
         ClassOrInterfaceType.forType(child.getRuntimeClass().getGenericSuperclass());
     assertTrue(child.isSubtypeOfOrEqualTo(stringParent));
+    // Nor does the check whether the generic class is within the bound of its declared superclass.
+    assertTrue(new EagerReferenceBound(stringParent).isUpperBound(child, Substitution.EMPTY));
+  }
+
+  /**
+   * A check of {@code MissingBoundChild<?>} against {@code Object} does not resolve the bound of
+   * the type parameter of {@link MissingBoundChild}, as capture conversion would.
+   */
+  @Test
+  public void wildcardTypeWithMissingParameterBoundIsSubtypeOfObjectTest()
+      throws ClassNotFoundException, NoSuchFieldException {
+    MissingArgLoader loader = new MissingArgLoader();
+    Class<?> holder = missingArgLoaderType(loader, "MissingBoundHolder").getRuntimeClass();
+    ReferenceType wildcardChild =
+        ReferenceType.forType(holder.getDeclaredField("wildcardChild").getGenericType());
+    assertTrue(wildcardChild.isSubtypeOfOrEqualTo(JavaTypes.OBJECT_TYPE));
   }
 }

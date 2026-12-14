@@ -232,7 +232,7 @@ final class Subtyping {
       // single type:  Outer<String, Integer>.Inner is not a subtype of Outer<X, X>.Inner, nor
       // Outer<String, Integer, String>.Inner of Outer<X, X, ?>.Inner, nor
       // Outer<List<String>, Integer, Long>.Inner of Outer<List<X>, X, ?>.Inner.
-      return hasConsistentOwnerBindings(supertype, (ClassOrInterfaceType) otherType)
+      return hasConsistentOwnerBindings(supertype, (ClassOrInterfaceType) otherType, substitution)
           && supertypeArgumentsContained(
               type, supertype, (ClassOrInterfaceType) otherType, substitution);
     }
@@ -249,17 +249,24 @@ final class Subtyping {
    * Outer<String, Integer, String>.Inner} and {@code Outer<X, X, ?>.Inner}, and for {@code
    * Outer<List<String>, Integer, Long>.Inner} and {@code Outer<List<X>, X, ?>.Inner}, but true for
    * {@code Outer<String, String, Integer>.Inner} and {@code Outer<X, X, ?>.Inner}, and for {@code
-   * Outer<List<String>, String, Long>.Inner} and {@code Outer<List<X>, X, ?>.Inner}.
+   * Outer<List<String>, String, Long>.Inner} and {@code Outer<List<X>, X, ?>.Inner}, where {@code
+   * X} is an unknown.
+   *
+   * <p>Only unknowns are considered. A type variable that stands for itself contains only itself,
+   * which containment checks at each of its occurrences, so it needs no check here: for example,
+   * for a type variable {@code X} that is not an unknown and a copy {@code Xcopy} of it with other
+   * bounds, containment alone decides whether {@code Outer<X, Xcopy, String>.Plain} is a subtype
+   * of {@code Outer<X, X, ?>.Plain}.
    *
    * @param type a type whose class is that of {@code otherType}; a wildcard type argument of it
    *     binds no type variable
    * @param otherType a member class, whose type variables are bound
-   * @return true if the type arguments of {@code type} and its enclosing types give each type
-   *     variable in an invariant type argument of {@code otherType} or its enclosing types a single
-   *     type
+   * @param substitution the type substitution, which determines the unknowns
+   * @return true if the type arguments of {@code type} and its enclosing types give each unknown in
+   *     an invariant type argument of {@code otherType} or its enclosing types a single type
    */
   private static boolean hasConsistentOwnerBindings(
-      ClassOrInterfaceType type, ClassOrInterfaceType otherType) {
+      ClassOrInterfaceType type, ClassOrInterfaceType otherType, Substitution substitution) {
     Map<TypeVariable, ReferenceType> bindings = new HashMap<>();
     ClassOrInterfaceType current = type;
     ClassOrInterfaceType currentOther = otherType;
@@ -275,7 +282,8 @@ final class Subtyping {
               && !addBindings(
                   ((ReferenceArgument) otherArgument).getReferenceType(),
                   ((ReferenceArgument) argument).getReferenceType(),
-                  bindings)) {
+                  bindings,
+                  substitution)) {
             return false;
           }
         }
@@ -287,20 +295,28 @@ final class Subtyping {
   }
 
   /**
-   * Records in {@code bindings} the type in {@code type} that corresponds to each type variable in
-   * {@code pattern}, where {@code pattern} must equal {@code type} for some choice of its type
-   * variables. Compares the type arguments of the two types, including the bounds of wildcards of
-   * the same kind, the enclosing types of member classes, and the component types of arrays. Parts
-   * whose structure differs are skipped: containment rejects them.
+   * Records in {@code bindings} the type in {@code type} that corresponds to each unknown in {@code
+   * pattern}, where {@code pattern} must equal {@code type} for some choice of its unknowns.
+   * Compares the type arguments of the two types, including the bounds of wildcards of the same
+   * kind, the enclosing types of member classes, and the component types of arrays. Parts whose
+   * structure differs are skipped: containment rejects them.
    *
-   * @param pattern a type, which can contain type variables
+   * @param pattern a type, which can contain unknowns
    * @param type a type that must equal {@code pattern}
-   * @param bindings the types that correspond to the type variables found so far; side-effected
-   * @return false if a type variable corresponds to two types that are not identical
+   * @param bindings the types that correspond to the unknowns found so far; side-effected
+   * @param substitution the type substitution, which determines the unknowns
+   * @return false if an unknown corresponds to two types that are not identical
    */
   private static boolean addBindings(
-      ReferenceType pattern, ReferenceType type, Map<TypeVariable, ReferenceType> bindings) {
+      ReferenceType pattern,
+      ReferenceType type,
+      Map<TypeVariable, ReferenceType> bindings,
+      Substitution substitution) {
     if (pattern instanceof TypeVariable) {
+      if (!substitution.isUnknown(pattern)) {
+        // A type variable that stands for itself contains only itself, which containment checks.
+        return true;
+      }
       ReferenceType previous = bindings.putIfAbsent((TypeVariable) pattern, type);
       return previous == null || TypeVariable.areIdentical(previous, type);
     }
@@ -308,7 +324,8 @@ final class Subtyping {
       Type patternComponent = ((ArrayType) pattern).getComponentType();
       Type component = ((ArrayType) type).getComponentType();
       return !(patternComponent instanceof ReferenceType && component instanceof ReferenceType)
-          || addBindings((ReferenceType) patternComponent, (ReferenceType) component, bindings);
+          || addBindings(
+              (ReferenceType) patternComponent, (ReferenceType) component, bindings, substitution);
     }
     if (!(pattern instanceof ClassOrInterfaceType
         && type instanceof ClassOrInterfaceType
@@ -337,13 +354,14 @@ final class Subtyping {
         }
         if (patternArgumentType != null
             && argumentType != null
-            && !addBindings(patternArgumentType, argumentType, bindings)) {
+            && !addBindings(patternArgumentType, argumentType, bindings, substitution)) {
           return false;
         }
       }
     }
     if (patternClass.isMemberClass() && classType.isMemberClass()) {
-      return addBindings(patternClass.enclosingType, classType.enclosingType, bindings);
+      return addBindings(
+          patternClass.enclosingType, classType.enclosingType, bindings, substitution);
     }
     return true;
   }
@@ -891,10 +909,20 @@ final class Subtyping {
       // Base<List<P>, Q>, becomes a wildcard bounded by an upward projection, as
       // GenericClassType#substituteIntoSupertype describes; the result is still a supertype.
       ClassOrInterfaceType uncapturedLowerType = (ClassOrInterfaceType) lowerType;
-      if (uncapturedLowerType.runtimeClassIs(goalType.getRuntimeClass())
-          || !uncapturedLowerType.hasWildcardArgument()) {
-        // Capture conversion was not applied, or changed nothing.
+      if (!uncapturedLowerType.hasWildcardArgument()) {
+        // Capture conversion changed nothing.
         return false;
+      }
+      if (uncapturedLowerType.runtimeClassIs(goalType.getRuntimeClass())) {
+        // Capture conversion was not applied above.  Try it too, because the capture of a wildcard
+        // has the declared bound of the type parameter, which the wildcard itself does not carry:
+        // for `Bounded<N extends Number, V>` and an unknown X, Bounded<?, X> can be a subtype of
+        // Bounded<? extends Number, String>, because the capture of `?` is bounded by Number.
+        InstantiatedType capturedSupertype =
+            captureWildcardArguments(uncapturedLowerType).getMatchingSupertype(goalType);
+        return capturedSupertype != null
+            && argumentsCanBeContained(
+                capturedSupertype, (ClassOrInterfaceType) type, substitution);
       }
       InstantiatedType uncapturedSupertype = uncapturedLowerType.getMatchingSupertype(goalType);
       return uncapturedSupertype != null
@@ -915,7 +943,7 @@ final class Subtyping {
       // argument separately:  O<X, X>.Plain cannot be a subtype of O<String, Integer>.Plain, but
       // it can be a subtype of O<String, String>.Plain.
       return supertype != null
-          && hasConsistentOwnerBindings((ClassOrInterfaceType) type, supertype)
+          && hasConsistentOwnerBindings((ClassOrInterfaceType) type, supertype, substitution)
           && argumentsCanBeContained(supertype, (ClassOrInterfaceType) type, substitution);
     }
     return false;

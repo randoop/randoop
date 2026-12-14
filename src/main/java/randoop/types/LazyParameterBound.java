@@ -675,9 +675,19 @@ class LazyParameterBound extends ParameterBound {
         && substitution.isFixed((TypeVariable) materializedType)) {
       // A replacement variable stands for itself:  for the bound T and the substitution
       // [T := U, U := String], the instantiated bound is U, which no choice can make Integer.
-      // Comparing the bound would choose a type for U, as for an unknown.
-      return argType.isReferenceType()
-          && Subtyping.isSubtypeOrEqual((ReferenceType) argType, materializedType, comparison);
+      // Comparing the bound would choose a type for U, as for an unknown.  But a type below the
+      // lower bound of the replacement, with the substitution applied to that lower bound, is below
+      // the replacement:  for the capture CAP of `? super X` and the substitution
+      // [T := CAP, X := String], String is within the bound T.  The lower bound of CAP itself is
+      // X, which the comparison does not replace.
+      if (!argType.isReferenceType()) {
+        return false;
+      }
+      ReferenceType argReferenceType = (ReferenceType) argType;
+      return Subtyping.isSubtypeOrEqual(argReferenceType, materializedType, comparison)
+          || (!argReferenceType.isVariable()
+              && TypeVariable.isBelowSubstitutedLowerBound(
+                  argReferenceType, (TypeVariable) materializedType, substitution));
     }
     return b.isUpperBound(argType, comparison);
   }

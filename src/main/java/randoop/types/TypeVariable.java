@@ -613,13 +613,20 @@ public abstract class TypeVariable extends ParameterType {
    * applied to the lower bound once: the comparison maps to itself each type variable that occurs
    * in the substituted lower bound, other than in the bounds of a type variable.
    *
+   * <p>{@link EagerReferenceBound#isUpperBound(Type, Substitution)} and {@link
+   * LazyParameterBound#isUpperBound(Type, Substitution)} use this method too, so that a bound that
+   * the substitution replaces by a fixed type variable accepts the same types as {@link
+   * #canBeInstantiatedBy}: for the capture {@code CAP} of {@code ? super X} and the substitution
+   * {@code [T := CAP, X := Integer]}, each accepts {@code Integer} for the bound {@code T}, and
+   * rejects {@code String}.
+   *
    * @param type a type, not a variable
    * @param variable a type variable that stands for itself, such as a capture variable
    * @param substitution a substitution for the type variables in the lower bound of {@code
    *     variable}
    * @return true if {@code type} is a subtype of the substituted lower bound of {@code variable}
    */
-  private static boolean isBelowSubstitutedLowerBound(
+  /*package*/ static boolean isBelowSubstitutedLowerBound(
       ReferenceType type, TypeVariable variable, Substitution substitution) {
     ParameterBound lowerBound = variable.getLowerTypeBound().substitute(substitution);
     ReferenceType lowerType = ReferenceBound.asReferenceType(lowerBound);

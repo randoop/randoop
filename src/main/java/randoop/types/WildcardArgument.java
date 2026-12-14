@@ -216,7 +216,12 @@ public class WildcardArgument extends TypeArgument {
 
   @Override
   public @Nullable Substitution getInstantiatingSubstitution(TypeArgument goalType) {
-    if (this.equals(goalType)) {
+    // Not only `equals`, which ignores the bounds of type variables:  ? extends Outer<Tcopy>.Inner,
+    // where Tcopy is a copy of T with other bounds, equals ? extends Outer<T>.Inner, but it
+    // instantiates the latter only by binding T to Tcopy.
+    if (this.equals(goalType)
+        && TypeVariable.areIdentical(
+            this.argumentType, ((WildcardArgument) goalType).argumentType)) {
       return Substitution.EMPTY;
     }
 

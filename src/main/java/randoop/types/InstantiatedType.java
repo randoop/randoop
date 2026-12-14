@@ -649,8 +649,11 @@ public class InstantiatedType extends ParameterizedType {
     }
     // A type argument may not bind a type variable that a generic-form enclosing type fixes, as for
     // Outer<T>.GenericInner<String> and Outer<T>.GenericInner<T>:  the substitution would change
-    // the enclosing type of goalType to Outer<String>.
-    List<TypeVariable> fixedEnclosingTypeParameters = getFixedEnclosingTypeParameters(goalType);
+    // the enclosing type of goalType to Outer<String>.  The match of the enclosing types above is
+    // reused, rather than computed again, which would take time exponential in the depth of
+    // nesting.
+    List<TypeVariable> fixedEnclosingTypeParameters =
+        getFixedEnclosingTypeParameters(goalType, enclosingSubstitution);
     if (mapsToOtherType(fixedEnclosingTypeParameters, substitution)) {
       return null;
     }
@@ -856,6 +859,13 @@ public class InstantiatedType extends ParameterizedType {
       if (otherType.runtimeClassIs(this.getRuntimeClass())) {
         return false;
       }
+    }
+
+    // Every reference type is a subtype of Object.  Test it before capture conversion, which
+    // resolves the bounds of the type parameters of the class; a bound can name a class that is
+    // absent at run time, as for `Job<T extends Missing>` and the type Job<?>.
+    if (otherType.isObject()) {
+      return true;
     }
 
     // wildcard clause

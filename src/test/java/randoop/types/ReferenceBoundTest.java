@@ -916,4 +916,35 @@ public class ReferenceBoundTest {
   private static ReferenceType fieldType(Class<?> c, String name) throws NoSuchFieldException {
     return ReferenceType.forType(c.getDeclaredField(name).getGenericType());
   }
+
+  /**
+   * A class with two sibling type parameters.
+   *
+   * @param <S> a type parameter
+   * @param <U> a type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class Siblings<S, U> {}
+
+  /**
+   * For sibling type parameters {@code S} and {@code U} and the substitution {@code [S := Integer,
+   * U := U]}, {@code U} is an unknown, so {@code List<U>} is a lower bound of {@code List<String>},
+   * by choosing {@code String} for {@code U}. But {@code List<String>} is not a lower bound of
+   * {@code List<U>}, whose type variable stands for itself.
+   */
+  @Test
+  public void testCompoundLowerBoundWithUnknown() {
+    List<TypeVariable> parameters = GenericClassType.forClass(Siblings.class).getTypeParameters();
+    TypeVariable s = parameters.get(0);
+    TypeVariable u = parameters.get(1);
+    Substitution uIsUnknown =
+        new Substitution(Arrays.asList(s, u), ReferenceType.forClass(Integer.class), u);
+    assertTrue(uIsUnknown.isUnknown(u));
+    GenericClassType list = GenericClassType.forClass(List.class);
+    EagerReferenceBound listOfU = new EagerReferenceBound(list.instantiate(u));
+    EagerReferenceBound listOfString =
+        new EagerReferenceBound(list.instantiate(JavaTypes.STRING_TYPE));
+    assertTrue(listOfString.hasLowerBound(listOfU, uIsUnknown));
+    assertFalse(listOfU.hasLowerBound(listOfString, uIsUnknown));
+  }
 }
