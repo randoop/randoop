@@ -541,14 +541,23 @@ public class InstantiatedType extends ParameterizedType {
         }
       }
     }
+    Substitution enclosingSubstitution = substitution;
     for (int i = 0; i < this.argumentList.size(); i++) {
       TypeArgument thisTypeArg = this.argumentList.get(i);
       TypeArgument otherTypeArg = otherInstType.argumentList.get(i);
+      Substitution contextSubst = null;
       if (!thisTypeArg.isInstantiationOfTypeArgument(otherTypeArg)) {
-        return null;
+        contextSubst =
+            argumentSubstitutionInContext(thisTypeArg, otherTypeArg, enclosingSubstitution);
+        if (contextSubst == null) {
+          return null;
+        }
       }
       if (otherTypeArg.isGeneric()) {
-        Substitution subst = thisTypeArg.getInstantiatingSubstitution(otherTypeArg);
+        Substitution subst =
+            contextSubst != null
+                ? contextSubst
+                : thisTypeArg.getInstantiatingSubstitution(otherTypeArg);
         if (subst == null || !substitution.isConsistentWith(subst)) {
           return null;
         }
@@ -556,6 +565,40 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
     return substitution;
+  }
+
+  /**
+   * Returns the substitution that makes {@code argument} an instantiation of {@code goalArgument},
+   * a type variable, when the type variables in the bounds of {@code goalArgument} are instantiated
+   * as {@code enclosingSubstitution}, the match of the enclosing types, maps them. Returns null if
+   * {@code goalArgument} is not a type variable, if {@code enclosingSubstitution} is empty, or if
+   * {@code argument} is not within those bounds. Matching the type argument alone does not use the
+   * bindings of the enclosing types: for {@code <A>} of the enclosing class and {@code <X extends
+   * A>}, {@code Outer<CharSequence>.Box<String>} instantiates {@code Outer<A>.Box<X>}, because the
+   * match of the enclosing types binds {@code A} to {@code CharSequence}; but {@code String} alone
+   * does not instantiate {@code X}, because {@code String} is not known to be a subtype of {@code
+   * A}.
+   *
+   * @param argument a type argument of this type
+   * @param goalArgument the corresponding type argument of the goal type
+   * @param enclosingSubstitution the substitution that the match of the enclosing types produced
+   * @return the substitution that maps {@code goalArgument} to {@code argument}, or null
+   */
+  private static @Nullable Substitution argumentSubstitutionInContext(
+      TypeArgument argument, TypeArgument goalArgument, Substitution enclosingSubstitution) {
+    if (enclosingSubstitution.isEmpty()
+        || !(argument instanceof ReferenceArgument)
+        || !(goalArgument instanceof ReferenceArgument)) {
+      return null;
+    }
+    ReferenceType goalType = ((ReferenceArgument) goalArgument).getReferenceType();
+    if (!(goalType instanceof TypeVariable)) {
+      return null;
+    }
+    return ReferenceType.getInstantiatingSubstitutionInContext(
+        ((ReferenceArgument) argument).getReferenceType(),
+        (TypeVariable) goalType,
+        enclosingSubstitution);
   }
 
   /**
@@ -639,6 +682,9 @@ public class InstantiatedType extends ParameterizedType {
       // List<Outer<String>.GenericSub<Integer>> does not instantiate
       // List<Outer<String>.GenericInner<U>>.
       Substitution subst = thisTArg.getInstantiatingSubstitution(otherTArg);
+      if (subst == null) {
+        subst = argumentSubstitutionInContext(thisTArg, otherTArg, enclosingSubstitution);
+      }
       // A type variable can occur more than once, as in Map<X, X> or Outer<T>.Inner<T>; its
       // bindings must agree.  The substitutions conflict if they map a type variable to different
       // types, as for Pair<String, Integer> and Pair<K, K>, or as for an enclosing type and a type

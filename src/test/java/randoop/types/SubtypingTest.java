@@ -352,7 +352,8 @@ public class SubtypingTest {
    * type. A type variable that is not an unknown stands for itself, and containment alone compares
    * it: for {@code X} and a copy {@code Xcopy} of it with other bounds, under the empty
    * substitution, {@code TripleOuter<X, Xcopy, String>.Plain} is compared with {@code
-   * TripleOuter<X, X, ?>.Plain} as containment compares {@code Xcopy} with {@code X}.
+   * TripleOuter<X, X, ?>.Plain} as containment compares {@code Xcopy} with {@code X}. {@code X}
+   * contains only itself, and {@code Xcopy} is another type, so the result is false.
    */
   @Test
   public void testRepeatedOwnerVariableConsistencyOnlyForUnknowns() {
@@ -375,7 +376,10 @@ public class SubtypingTest {
     ClassOrInterfaceType withCopy =
         plain.substitute(
             new Substitution(plain.getTypeParameters(), x, xCopy, JavaTypes.STRING_TYPE));
-    assertTrue(Subtyping.isSubtypeOrEqual(withCopy, repeated, Substitution.EMPTY));
+    assertFalse(
+        Subtyping.contains(
+            TypeArgument.forType(x), TypeArgument.forType(xCopy), Substitution.EMPTY));
+    assertFalse(Subtyping.isSubtypeOrEqual(withCopy, repeated, Substitution.EMPTY));
   }
 
   /** A class whose type parameters form a long chain of bounds, ending in {@code Number}. */
