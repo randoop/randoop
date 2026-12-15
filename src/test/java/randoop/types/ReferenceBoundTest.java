@@ -1066,8 +1066,10 @@ public class ReferenceBoundTest {
    * Tests that, for an unknown {@code X}, {@code Pair<X, X>} is not a lower bound of {@code Pair<?
    * extends String, ? extends Integer>} or of {@code Pair<? extends Integer, ? extends Runnable>},
    * since no type is a subtype of both upper bounds, but is a lower bound of {@code Pair<? extends
-   * String, ? extends CharSequence>} and of {@code Pair<? extends Number, ? extends
-   * Comparable<Integer>>}, by choosing Integer for {@code X}.
+   * String, ? extends CharSequence>}, by choosing {@code String} for {@code X}, and of {@code
+   * Pair<? extends Number, ? extends Comparable<Integer>>}, by choosing {@code Integer} for {@code
+   * X}. {@code Integer} is a candidate choice because it is the type argument of the wildcard bound
+   * {@code Comparable<Integer>}.
    */
   @Test
   public void testLowerBoundRejectsDisjointWildcardUpperBounds() throws Exception {
