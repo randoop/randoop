@@ -586,10 +586,23 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // superclass can, as for Child extends Base implements Consumer<Missing>, where Base
     // implements Supplier<String>, and the goal type Supplier<T>.
     if (goalType.isInterface() && hasDirectInterfaceAssignableTo(goalType.getRuntimeClass())) {
-      List<ClassOrInterfaceType> interfaces =
-          genericThis != null
-              ? genericThis.getInterfaces(Substitution.EMPTY)
-              : this.getInterfaces();
+      List<ClassOrInterfaceType> interfaces;
+      try {
+        interfaces =
+            genericThis != null
+                ? genericThis.getInterfaces(Substitution.EMPTY)
+                : this.getInterfaces();
+      } catch (TypeNotPresentException e) {
+        // A direct interface leads to the goal type, but the signature of another one names a
+        // class that is absent at run time, as for Child extends Base implements Supplier<String>,
+        // Consumer<Missing>, where Base implements Supplier<String>.  The superclass can still
+        // lead to the goal type.
+        InstantiatedType result = getMatchingSupertypeOfSuperclass(goalType, genericThis);
+        if (result != null) {
+          return result;
+        }
+        throw e;
+      }
       for (ClassOrInterfaceType interfaceType : interfaces) {
         if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
           // A non-generic member interface of a parameterized type, such as Outer<String>.Iface,
@@ -610,6 +623,19 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
     }
 
+    return getMatchingSupertypeOfSuperclass(goalType, genericThis);
+  }
+
+  /**
+   * Returns the supertype of the superclass of this type that matches the given generic class
+   * type, as {@link #getMatchingSupertypeWithoutCapture} finds it, or null if there is none.
+   *
+   * @param goalType the generic class type
+   * @param genericThis this type, if it is a {@link GenericClassType}, or null
+   * @return the instantiated type matching the goal type that the superclass leads to, or null
+   */
+  private @Nullable InstantiatedType getMatchingSupertypeOfSuperclass(
+      GenericClassType goalType, @Nullable GenericClassType genericThis) {
     ClassOrInterfaceType superclass =
         genericThis != null ? genericThis.getSuperclass(Substitution.EMPTY) : this.getSuperclass();
     if (superclass != null

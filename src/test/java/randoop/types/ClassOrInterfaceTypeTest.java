@@ -4844,6 +4844,29 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * A class whose superclass implements {@code Supplier<String>}, and which implements {@code
+   * Supplier<String>} directly as well as an unrelated interface whose type argument is {@link
+   * MissingArg}.
+   */
+  abstract static class MissingInterfaceArgSupplierChild extends StringSupplierBase
+      implements Supplier<String>, Consumer<MissingArg> {}
+
+  /**
+   * When a direct interface leads to the goal interface but reading the generic interfaces of
+   * {@link MissingInterfaceArgSupplierChild} throws {@link TypeNotPresentException}, the check
+   * finds the goal interface through the superclass.
+   */
+  @Test
+  public void subtypeWithMissingInterfaceArgumentAndDirectGoalTest() throws ClassNotFoundException {
+    MissingArgLoader loader = new MissingArgLoader();
+    ClassOrInterfaceType child = missingArgLoaderType(loader, "MissingInterfaceArgSupplierChild");
+    assertThrows(
+        TypeNotPresentException.class, () -> child.getRuntimeClass().getGenericInterfaces());
+    GenericClassType supplier = GenericClassType.forClass(Supplier.class);
+    assertTrue(child.isSubtypeOfOrEqualTo(supplier.instantiate(JavaTypes.STRING_TYPE)));
+  }
+
+  /**
    * A check of {@code MissingBoundChild<?>} against {@code Object} does not resolve the bound of
    * the type parameter of {@link MissingBoundChild}, as capture conversion would.
    */
