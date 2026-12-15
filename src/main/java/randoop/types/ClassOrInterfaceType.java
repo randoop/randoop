@@ -562,7 +562,12 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // those of Outer<Integer>.GenericInner<String> for a generic class that extends it.
     GenericClassType genericThis =
         this instanceof GenericClassType ? (GenericClassType) this : null;
-    if (goalType.isInterface()) {
+    // Reading the generic interfaces of a class reads all of their signatures, and one that names a
+    // class that is absent at run time throws TypeNotPresentException.  The erased direct
+    // interfaces show whether any of them leads to the goal type; if none does, only the
+    // superclass can, as for Child extends Base implements Consumer<Missing>, where Base
+    // implements Supplier<String>, and the goal type Supplier<T>.
+    if (goalType.isInterface() && hasDirectInterfaceAssignableTo(goalType.getRuntimeClass())) {
       List<ClassOrInterfaceType> interfaces =
           genericThis != null
               ? genericThis.getInterfaces(Substitution.EMPTY)
@@ -610,6 +615,22 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     }
 
     return null;
+  }
+
+  /**
+   * Returns true if a direct superinterface of this type's class, as erased, is the given class or
+   * a subtype of it. This reads no generic signature.
+   *
+   * @param c a class
+   * @return true if a direct superinterface of this type's class is assignable to {@code c}
+   */
+  private boolean hasDirectInterfaceAssignableTo(Class<?> c) {
+    for (Class<?> iface : getRuntimeClass().getInterfaces()) {
+      if (c.isAssignableFrom(iface)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -1435,6 +1456,11 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
     }
 
+    // As in getMatchingSupertype, read the generic interfaces only if one of them can lead to
+    // otherInterface.  Reading them can throw TypeNotPresentException.
+    if (!hasDirectInterfaceAssignableTo(otherInterface.getRuntimeClass())) {
+      return false;
+    }
     List<ClassOrInterfaceType> interfaces =
         genericThis != null ? genericThis.getInterfaces(Substitution.EMPTY) : getInterfaces();
     for (ClassOrInterfaceType iface : interfaces) { // directly implemented interfaces

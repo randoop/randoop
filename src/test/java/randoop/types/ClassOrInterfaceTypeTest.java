@@ -4767,6 +4767,32 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(new EagerReferenceBound(stringParent).isUpperBound(child, Substitution.EMPTY));
   }
 
+  /** A class that implements {@code Supplier<String>}. */
+  abstract static class StringSupplierBase implements Supplier<String> {}
+
+  /**
+   * A class whose superclass implements {@code Supplier<String>}, and which implements an unrelated
+   * interface whose type argument is {@link MissingArg}.
+   */
+  abstract static class MissingInterfaceArgChild extends StringSupplierBase
+      implements Consumer<MissingArg> {}
+
+  /**
+   * A check of a class against an interface that its superclass implements does not read the
+   * generic signatures of the unrelated interfaces of the class. Reading the interfaces of {@link
+   * MissingInterfaceArgChild} throws {@link TypeNotPresentException}.
+   */
+  @Test
+  public void subtypeWithMissingUnrelatedInterfaceArgumentTest() throws ClassNotFoundException {
+    MissingArgLoader loader = new MissingArgLoader();
+    ClassOrInterfaceType child = missingArgLoaderType(loader, "MissingInterfaceArgChild");
+    assertThrows(
+        TypeNotPresentException.class, () -> child.getRuntimeClass().getGenericInterfaces());
+    GenericClassType supplier = GenericClassType.forClass(Supplier.class);
+    assertTrue(child.isSubtypeOfOrEqualTo(supplier.instantiate(JavaTypes.STRING_TYPE)));
+    assertFalse(child.isSubtypeOfOrEqualTo(supplier.instantiate(JavaTypes.OBJECT_TYPE)));
+  }
+
   /**
    * A check of {@code MissingBoundChild<?>} against {@code Object} does not resolve the bound of
    * the type parameter of {@link MissingBoundChild}, as capture conversion would.
