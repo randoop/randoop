@@ -668,7 +668,8 @@ final class Subtyping {
 
   /**
    * Returns true if {@code type} contains a capture variable, including one within the bound of a
-   * wildcard type argument, as {@code CAP} is within {@code List<? extends CAP>}. {@link
+   * wildcard type argument, as {@code CAP} is within {@code List<? extends CAP>} and {@code
+   * List<List<? extends CAP>>}. {@link
    * Type#hasCaptureVariable} does not examine the bounds of wildcards.
    *
    * @param type a type
@@ -688,6 +689,14 @@ final class Subtyping {
     }
     ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
     for (TypeArgument argument : classType.getTypeArguments()) {
+      // A reference argument can contain a wildcard whose bound mentions a capture variable, as
+      // List<? extends CAP> within List<List<? extends CAP>>.
+      if (argument instanceof ReferenceArgument) {
+        if (mentionsCaptureVariable(((ReferenceArgument) argument).getReferenceType())) {
+          return true;
+        }
+        continue;
+      }
       if (!(argument instanceof WildcardArgument)) {
         continue;
       }
