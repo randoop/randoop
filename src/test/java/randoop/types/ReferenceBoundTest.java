@@ -1026,6 +1026,60 @@ public class ReferenceBoundTest {
   }
 
   /**
+   * Returns {@code Pair<? extends String, ? extends Integer>}.
+   *
+   * @return null
+   */
+  public static Pair<? extends String, ? extends Integer> extendsStringAndExtendsInteger() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Pair<? extends Integer, ? extends Runnable>}.
+   *
+   * @return null
+   */
+  public static Pair<? extends Integer, ? extends Runnable> extendsIntegerAndExtendsRunnable() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Pair<? extends String, ? extends CharSequence>}.
+   *
+   * @return null
+   */
+  public static Pair<? extends String, ? extends CharSequence>
+      extendsStringAndExtendsCharSequence() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Pair<? extends Number, ? extends Comparable<?>>}.
+   *
+   * @return null
+   */
+  public static Pair<? extends Number, ? extends Comparable<?>>
+      extendsNumberAndExtendsComparable() {
+    return null;
+  }
+
+  /**
+   * Tests that, for an unknown {@code X}, {@code Pair<X, X>} is not a lower bound of {@code Pair<?
+   * extends String, ? extends Integer>} or of {@code Pair<? extends Integer, ? extends Runnable>},
+   * since no type is a subtype of both upper bounds, but is a lower bound of {@code Pair<? extends
+   * String, ? extends CharSequence>} and of {@code Pair<? extends Number, ? extends Comparable<?>>}.
+   */
+  @Test
+  public void testLowerBoundRejectsDisjointWildcardUpperBounds() throws Exception {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound bound = new EagerReferenceBound(fieldType(UnknownHolder.class, "xAndX"));
+    assertFalse(bound.isLowerBound(returnType("extendsStringAndExtendsInteger"), subst));
+    assertFalse(bound.isLowerBound(returnType("extendsIntegerAndExtendsRunnable"), subst));
+    assertTrue(bound.isLowerBound(returnType("extendsStringAndExtendsCharSequence"), subst));
+    assertTrue(bound.isLowerBound(returnType("extendsNumberAndExtendsComparable"), subst));
+  }
+
+  /**
    * Returns {@code Map<String, ? extends Number>}.
    *
    * @return null
