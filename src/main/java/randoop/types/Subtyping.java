@@ -571,6 +571,20 @@ final class Subtyping {
                   substitution)) {
             return null;
           }
+          // Containment compares a wildcard with the corresponding type argument of otherType by
+          // subtyping, which chooses each occurrence of an unknown in it separately.  Record the
+          // types that the invariant type arguments within the wildcard's bound require, in the
+          // same bindings:  for List<? super Map<String, Integer>> and List<Map<X, X>>, X must be
+          // both String and Integer.
+          if (otherArgument instanceof ReferenceArgument
+              && argument instanceof WildcardArgument
+              && !addWildcardBoundBindings(
+                  (WildcardArgument) argument,
+                  ((ReferenceArgument) otherArgument).getReferenceType(),
+                  bindings,
+                  substitution)) {
+            return null;
+          }
         }
       }
       current = current.isMemberClass() ? current.enclosingType : null;
@@ -607,8 +621,13 @@ final class Subtyping {
               otherArgument instanceof ReferenceArgument
                   ? ((ReferenceArgument) otherArgument).getReferenceType()
                   : getBoundType((WildcardArgument) otherArgument);
+          // mentionsAny treats a type variable as a leaf, but the bound of a capture variable can
+          // mention a bound unknown, as for the supertype Pair<X, CAP> of the capture of
+          // Child<X, ? extends X>, where Child<A, B> extends Pair<A, B> and CAP extends X.  For
+          // Pair<String, ? extends Number>, X must be String, so CAP is not within Number.
           if (otherArgumentType == null
-              || !GenericClassType.mentionsAny(otherArgumentType, bindings.keySet())) {
+              || !(GenericClassType.mentionsAny(otherArgumentType, bindings.keySet())
+                  || captureBoundsMention(otherArgumentType, bindings.keySet()))) {
             continue;
           }
           TypeArgument substituted = otherArgument.substitute(bindingSubstitution);
@@ -629,6 +648,98 @@ final class Subtyping {
       currentOther = currentOther.isMemberClass() ? currentOther.enclosingType : null;
     }
     return bindings;
+  }
+
+  /**
+   * Returns true if {@code type} contains a capture variable whose bounds mention one of the given
+   * type variables. Substituting for those type variables changes the bounds of the capture
+   * variable, though {@link GenericClassType#mentionsAny} does not examine them.
+   *
+   * @param type a type
+   * @param variables type variables
+   * @return true if the bounds of a capture variable in {@code type} mention one of {@code
+   *     variables}
+   */
+  private static boolean captureBoundsMention(ReferenceType type, Set<TypeVariable> variables) {
+    // getTypeParameters includes the type variables in the bounds of the type variables in type.
+    return type.hasCaptureVariable() && !Collections.disjoint(type.getTypeParameters(), variables);
+  }
+
+  /**
+   * Records in {@code bindings} the types that the unknowns in {@code otherArgumentType} must be
+   * for {@code wildcard} to contain it, through the invariant type arguments of the bound of {@code
+   * wildcard}. A wildcard {@code ? super B} contains {@code A} if {@code B} is a subtype of {@code
+   * A}, and {@code ? extends B} contains {@code A} if {@code A} is a subtype of {@code B}. The
+   * supertype of the subtype whose class is that of the supertype is compared with the supertype:
+   * each of their type arguments that is not a wildcard is invariant, so an unknown in it must be
+   * the corresponding type. For example, for {@code ? super Map<String, Integer>} and {@code
+   * Map<X, X>}, the unknown {@code X} must be both {@code String} and {@code Integer}. A type
+   * argument that is a wildcard binds no unknown, and neither does a type that is not a class or
+   * interface type.
+   *
+   * @param wildcard a wildcard type argument
+   * @param otherArgumentType the type argument that {@code wildcard} must contain, which can
+   *     contain unknowns
+   * @param bindings the types that correspond to the unknowns found so far; side-effected
+   * @param substitution the type substitution, which determines the unknowns
+   * @return false if an unknown corresponds to two types that are not identical
+   */
+  private static boolean addWildcardBoundBindings(
+      WildcardArgument wildcard,
+      ReferenceType otherArgumentType,
+      Map<TypeVariable, ReferenceType> bindings,
+      Substitution substitution) {
+    ReferenceType boundType = getBoundType(wildcard);
+    if (boundType == null || !hasUnknown(otherArgumentType, substitution)) {
+      return true;
+    }
+    // True if otherArgumentType, which contains the unknowns, must be the subtype.
+    boolean unknownsInSubtype = wildcard.hasUpperBound();
+    ReferenceType subtype = unknownsInSubtype ? otherArgumentType : boundType;
+    ReferenceType supertype = unknownsInSubtype ? boundType : otherArgumentType;
+    if (!(subtype instanceof ClassOrInterfaceType && supertype instanceof InstantiatedType)) {
+      return true;
+    }
+    InstantiatedType view;
+    try {
+      view = findMatchingSupertype((ClassOrInterfaceType) subtype, (InstantiatedType) supertype);
+    } catch (TypeNotPresentException e) {
+      // A generic signature names a class that is absent at run time.  Record no bindings; the
+      // containment test decides.
+      return true;
+    }
+    if (view == null) {
+      return true;
+    }
+    ClassOrInterfaceType current = view;
+    ClassOrInterfaceType currentSupertype = (ClassOrInterfaceType) supertype;
+    while (current != null && currentSupertype != null) {
+      List<TypeArgument> arguments = current.getTypeArguments();
+      List<TypeArgument> supertypeArguments = currentSupertype.getTypeArguments();
+      if (arguments.size() == supertypeArguments.size()) {
+        for (int i = 0; i < arguments.size(); i++) {
+          TypeArgument argument = arguments.get(i);
+          TypeArgument supertypeArgument = supertypeArguments.get(i);
+          if (!(argument instanceof ReferenceArgument
+              && supertypeArgument instanceof ReferenceArgument)) {
+            continue;
+          }
+          ReferenceType argumentType = ((ReferenceArgument) argument).getReferenceType();
+          ReferenceType supertypeArgumentType =
+              ((ReferenceArgument) supertypeArgument).getReferenceType();
+          boolean consistent =
+              unknownsInSubtype
+                  ? addBindings(argumentType, supertypeArgumentType, bindings, substitution)
+                  : addBindings(supertypeArgumentType, argumentType, bindings, substitution);
+          if (!consistent) {
+            return false;
+          }
+        }
+      }
+      current = current.isMemberClass() ? current.enclosingType : null;
+      currentSupertype = currentSupertype.isMemberClass() ? currentSupertype.enclosingType : null;
+    }
+    return true;
   }
 
   /**
@@ -720,7 +831,13 @@ final class Subtyping {
    * corresponding type argument of the supertype under those bindings (see {@link
    * #hasConsistentOwnerBindings}), or if an unknown's binding violates the unknown's bounds under
    * all of the bindings, as for siblings {@code <S, X, Y extends X>}, {@code Pair<X, Y>}, and
-   * {@code Pair<String, Integer>}.
+   * {@code Pair<String, Integer>}. The invariant type arguments within the bound of a wildcard
+   * type argument of {@code type} bind the unknowns too, with the same bindings: the result is
+   * false for {@code List<Map<X, X>>} and {@code List<? super Map<String, Integer>>}. A capture
+   * variable in the supertype, whose bound can mention an unknown, is compared with the
+   * corresponding wildcard under the bindings: the result is false for {@code Child<X, ? extends
+   * X>}, where {@code Child<A, B>} extends {@code Pair<A, B>}, and {@code Pair<String, ? extends
+   * Number>}.
    *
    * @param lowerType the possible subtype, which can contain unknowns
    * @param type the possible supertype

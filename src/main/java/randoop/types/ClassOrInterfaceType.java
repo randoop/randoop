@@ -553,6 +553,24 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         return captured.getMatchingSupertype(goalType);
       }
     }
+    return getMatchingSupertypeWithoutCapture(goalType);
+  }
+
+  /**
+   * Like {@link #getMatchingSupertype(GenericClassType)}, but does not apply capture conversion to
+   * the enclosing type of this type. A wildcard type argument of the enclosing type is substituted
+   * into the supertypes as {@link GenericClassType#substituteIntoSupertype} does: for {@code
+   * Outer<T>.Child extends Pair<T, String>}, the supertype of {@code Outer<?>.Child} of the class
+   * of {@code Pair} is {@code Pair<?, String>}, rather than {@code Pair<CAP, String>}. That
+   * supertype matches a goal type that has the same wildcard, such as {@code Pair<?, X>}, which a
+   * capture variable does not match. The supertypes of the supertypes of this type are found as by
+   * {@link #getMatchingSupertype(GenericClassType)}.
+   *
+   * @param goalType the generic class type
+   * @return the instantiated type matching the goal type, or null
+   */
+  /*package*/ @Nullable InstantiatedType getMatchingSupertypeWithoutCapture(
+      GenericClassType goalType) {
     // A supertype that is not an InstantiatedType, such as the raw or generic form of the goal
     // type's class (as for a raw type whose class extends the goal type's class), does not
     // instantiate the goal type.
@@ -698,6 +716,22 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
             && !(goalType instanceof GenericClassType)
             && !(goalType instanceof NonParameterizedType);
     boolean captured = isMemberClass() && enclosingType.hasWildcardArgument() && !sameClassGoal;
+    if (captured
+        && goalType instanceof NonParameterizedType
+        && goalType.runtimeClassIs(this.getRuntimeClass())) {
+      // A goal type that is a member class of this type's class that declares no type parameters,
+      // such as Outer<?, X>.Plain for Outer<?, String>.Plain, is matched against this type itself.
+      // Match the wildcard owners directly first, as for a goal type of this type's class above:
+      // capturing would resolve the bounds of the type parameters of the enclosing class, which can
+      // name a class that is absent at run time.  A capture variable does not match a wildcard of
+      // the goal type, so if the direct match succeeds, then the match of the capture fails.  The
+      // capture is still needed if the goal type binds a type variable to the wildcard itself, as
+      // Outer<T>.Plain does.
+      Substitution direct = getInstantiatingSubstitutionFrom(goalClassType, this);
+      return direct != null
+          ? direct
+          : getInstantiatingSubstitutionFrom(goalClassType, applyCaptureConversion());
+    }
     Substitution result =
         getInstantiatingSubstitutionFrom(goalClassType, captured ? applyCaptureConversion() : this);
     if (result == null && captured) {
@@ -741,7 +775,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         // they use the same capture variables.
         matchingType = source;
       } else {
-        matchingType = source.getMatchingSupertype((GenericClassType) goalType);
+        // source is already captured, or it is this type, whose enclosing type is not to be
+        // captured; see getInstantiatingSubstitution.
+        matchingType = source.getMatchingSupertypeWithoutCapture((GenericClassType) goalType);
       }
       if (matchingType == null && goalType.runtimeClassIs(this.getRuntimeClass())) {
         // This type is the goal type's class itself, in generic form or as a rawtype.
@@ -796,8 +832,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // InstantiatedType receiver.)  Match the goal type against the supertype of this type whose
       // class is the goal type's class, whose type arguments bind those of the goal type.  A raw
       // supertype, which getMatchingSupertype does not return, does not instantiate the goal type.
+      // As above, the lookup does not capture the enclosing type of source:  for
+      // Outer<T>.Child extends Pair<T, String>, the uncaptured retry in
+      // getInstantiatingSubstitution finds the supertype Pair<?, String> of Outer<?>.Child, which
+      // binds X to String in Pair<?, X>.
       InstantiatedType supertype =
-          source.getMatchingSupertype(((InstantiatedType) goalType).getGenericClassType());
+          source.getMatchingSupertypeWithoutCapture(
+              ((InstantiatedType) goalType).getGenericClassType());
       return supertype == null ? null : supertype.getInstantiatingSubstitution(goalType);
     } else {
       matchingType = null;

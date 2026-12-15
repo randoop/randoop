@@ -52,7 +52,34 @@ public class EnclosingTypeMatchingTest {
 
     /** A member class that declares no type parameters, whose superclass is {@link Plain}. */
     public class PlainSub extends Plain {}
+
+    /** A member class that declares no type parameters, whose superclass mentions {@code T}. */
+    public class PairChild extends Pair<T, String> {}
+
+    /**
+     * A generic member class whose superclass mentions {@code T} and its own type parameter.
+     *
+     * @param <S> the type parameter
+     */
+    public class TripleChild<S> extends Triple<T, S, String> {}
   }
+
+  /**
+   * A generic class with two type parameters.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter
+   */
+  public static class Pair<A, B> {}
+
+  /**
+   * A generic class with three type parameters.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter
+   * @param <C> the third type parameter
+   */
+  public static class Triple<A, B, C> {}
 
   /**
    * Fields whose types are used in the tests.
@@ -69,6 +96,18 @@ public class EnclosingTypeMatchingTest {
 
     /** A goal type whose own type argument is a wildcard. */
     Target<X>.Base<?> wildcardGoal;
+
+    /** A member class of a type with a wildcard argument; its superclass mentions the wildcard. */
+    Outer<?>.PairChild wildcardPairChild;
+
+    /** A goal type whose first type argument is a wildcard. */
+    Pair<?, X> wildcardPairGoal;
+
+    /** A generic member class of a type with a wildcard argument, with a wildcard argument. */
+    Outer<?>.TripleChild<?> wildcardTripleChild;
+
+    /** A goal type whose first two type arguments are wildcards. */
+    Triple<?, ?, X> wildcardTripleGoal;
   }
 
   /**
@@ -95,6 +134,38 @@ public class EnclosingTypeMatchingTest {
     ClassOrInterfaceType goal = fieldType("wildcardGoal");
     TypeVariable x = TypeVariable.forType(Fields.class.getTypeParameters()[0]);
     Substitution substitution = wildcardDerived.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(x));
+  }
+
+  /**
+   * The superclass of {@code Outer<?>.PairChild} is {@code Pair<?, String>}, which matches the goal
+   * type {@code Pair<?, X>} with {@code X := String}. The superclass of the capture conversion,
+   * {@code Pair<CAP, String>}, does not match it, so the match retries with the uncaptured type,
+   * whose enclosing type must not be captured again.
+   */
+  @Test
+  public void testWildcardOwnerKeptInUncapturedSuperclass() throws NoSuchFieldException {
+    ClassOrInterfaceType wildcardPairChild = fieldType("wildcardPairChild");
+    ClassOrInterfaceType goal = fieldType("wildcardPairGoal");
+    TypeVariable x = TypeVariable.forType(Fields.class.getTypeParameters()[0]);
+    Substitution substitution = wildcardPairChild.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(x));
+  }
+
+  /**
+   * As for {@link #testWildcardOwnerKeptInUncapturedSuperclass}, but for a generic member class
+   * with a wildcard argument of its own: the superclass of {@code Outer<?>.TripleChild<?>} is
+   * {@code Triple<?, ?, String>}, which matches {@code Triple<?, ?, X>} with {@code X := String}.
+   */
+  @Test
+  public void testWildcardOwnerKeptInUncapturedSuperclassOfGenericMember()
+      throws NoSuchFieldException {
+    ClassOrInterfaceType wildcardTripleChild = fieldType("wildcardTripleChild");
+    ClassOrInterfaceType goal = fieldType("wildcardTripleGoal");
+    TypeVariable x = TypeVariable.forType(Fields.class.getTypeParameters()[0]);
+    Substitution substitution = wildcardTripleChild.getInstantiatingSubstitution(goal);
     assertNotNull(substitution);
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(x));
   }

@@ -4601,6 +4601,56 @@ public class ClassOrInterfaceTypeTest {
     assertTrue(fixedTagSub.isSubtypeOfOrEqualTo(tagGenericForm));
   }
 
+  /**
+   * A generic class whose second type parameter is bounded by its first, and whose superclass fixes
+   * the first type argument.
+   *
+   * @param <X> the first type parameter
+   * @param <Y> the second type parameter
+   */
+  @SuppressWarnings("unused") // the field is read reflectively
+  static class BoundDependentChild<X, Y extends X> extends Pair<String, Y> {
+    /** A field whose type is {@code Pair<X, Y>}. */
+    Pair<X, Y> view;
+  }
+
+  /**
+   * As {@link BoundDependentChild}, but the bound of the second type parameter does not depend on
+   * the first.
+   *
+   * @param <X> the first type parameter
+   * @param <Y> the second type parameter
+   */
+  @SuppressWarnings("unused") // the field is read reflectively
+  static class BoundIndependentChild<X, Y extends Number> extends Pair<String, Y> {
+    /** A field whose type is {@code Pair<X, Y>}. */
+    Pair<X, Y> view;
+  }
+
+  /**
+   * The superclass {@code Pair<String, Y>} of {@code BoundDependentChild<X, Y extends X>} does not
+   * instantiate {@code Pair<X, Y>}: the substitution {@code [X := String]} would
+   * change the bound of the goal's {@code Y} to {@code String}. For {@code
+   * BoundIndependentChild<X, Y extends Number>}, whose {@code Y} is unchanged by the substitution,
+   * it does.
+   */
+  @Test
+  public void substitutionMayNotChangeBoundOfMatchedVariableTest() throws NoSuchFieldException {
+    ClassOrInterfaceType dependent = ClassOrInterfaceType.forClass(BoundDependentChild.class);
+    ReferenceType dependentGoal =
+        ReferenceType.forType(BoundDependentChild.class.getDeclaredField("view").getGenericType());
+    assertNull(dependent.getInstantiatingSubstitution(dependentGoal));
+
+    ClassOrInterfaceType independent = ClassOrInterfaceType.forClass(BoundIndependentChild.class);
+    ReferenceType independentGoal =
+        ReferenceType.forType(
+            BoundIndependentChild.class.getDeclaredField("view").getGenericType());
+    Substitution substitution = independent.getInstantiatingSubstitution(independentGoal);
+    assertNotNull(substitution);
+    TypeVariable x = TypeVariable.forType(BoundIndependentChild.class.getTypeParameters()[0]);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(x));
+  }
+
   /** A class that {@link MissingArgLoader} does not load. */
   static class MissingArg {}
 
@@ -4941,6 +4991,61 @@ public class ClassOrInterfaceTypeTest {
     Substitution substitution = inner.getInstantiatingSubstitution(goal);
     assertNotNull(substitution);
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(z));
+  }
+
+  /**
+   * A generic class whose first type parameter has the bound {@link MissingArg}, with an inner
+   * class that declares no type parameters.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter
+   */
+  static class MissingBoundOwner<A extends MissingArg, B> {
+    /** An inner class that declares no type parameters. */
+    @SuppressWarnings("ClassCanBeStatic") // a member of a parameterized type
+    class Plain {}
+  }
+
+  /** A class whose members have types that are member classes of {@link MissingBoundOwner}. */
+  @SuppressWarnings({
+    "unused", // read reflectively
+    "UnusedMethod", // read reflectively
+    "UnusedVariable", // read reflectively
+    "PMD.UnusedFormalParameter" // only the signature is used
+  })
+  static class MissingBoundOwnerHolder {
+    /** A field whose type is {@code MissingBoundOwner<?, String>.Plain}. */
+    MissingBoundOwner<?, String>.Plain stringOwnerPlain;
+
+    /**
+     * A method whose parameter type is a member class of a type with a wildcard argument.
+     *
+     * @param <X> the type parameter
+     * @param plain an argument
+     */
+    <X> void takePlain(MissingBoundOwner<?, X>.Plain plain) {}
+  }
+
+  /**
+   * {@code MissingBoundOwner<?, String>.Plain} instantiates {@code MissingBoundOwner<?, X>.Plain},
+   * a member class that declares no type parameters, by matching the wildcard owners directly,
+   * without capture conversion, which would resolve the missing bound of the first type parameter
+   * of {@link MissingBoundOwner}.
+   */
+  @Test
+  public void wildcardOwnerOfPlainMemberWithMissingParameterBoundInstantiatesTest()
+      throws ClassNotFoundException, NoSuchFieldException, NoSuchMethodException {
+    MissingArgLoader loader = new MissingArgLoader();
+    Class<?> holder = missingArgLoaderType(loader, "MissingBoundOwnerHolder").getRuntimeClass();
+    ReferenceType plain =
+        ReferenceType.forType(holder.getDeclaredField("stringOwnerPlain").getGenericType());
+    Class<?> plainClass = missingArgLoaderType(loader, "MissingBoundOwner$Plain").getRuntimeClass();
+    java.lang.reflect.Method takePlain = holder.getDeclaredMethod("takePlain", plainClass);
+    ReferenceType goal = ReferenceType.forType(takePlain.getGenericParameterTypes()[0]);
+    TypeVariable x = TypeVariable.forType(takePlain.getTypeParameters()[0]);
+    Substitution substitution = plain.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(x));
   }
 
   /**

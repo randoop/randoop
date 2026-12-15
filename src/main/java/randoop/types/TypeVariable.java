@@ -1430,7 +1430,7 @@ public abstract class TypeVariable extends ParameterType {
    * @param argument2 a type argument
    * @return true if the type arguments are equal and the type variables in them are identical
    */
-  private static boolean areIdentical(TypeArgument argument1, TypeArgument argument2) {
+  /*package*/ static boolean areIdentical(TypeArgument argument1, TypeArgument argument2) {
     if (argument1 instanceof ReferenceArgument && argument2 instanceof ReferenceArgument) {
       return areIdentical(
           ((ReferenceArgument) argument1).getReferenceType(),
