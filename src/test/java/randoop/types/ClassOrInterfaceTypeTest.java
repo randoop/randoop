@@ -647,6 +647,20 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * A generic class whose type parameter has a bound, with a generic inner class.
+   *
+   * @param <T> the type parameter
+   */
+  static class NumberOuter<T extends Number> {
+    /**
+     * A generic inner class whose type parameter has no bound.
+     *
+     * @param <U> the type parameter
+     */
+    class Inner<U> {}
+  }
+
+  /**
    * A generic class with an inner class.
    *
    * @param <T> the type parameter
@@ -3923,8 +3937,7 @@ public class ClassOrInterfaceTypeTest {
     // NumberOuter<T extends Number>.Inner<U>:  U is unbounded, so NumberOuter<String>.Inner<String>
     // is rejected only because of the bound of the enclosing class's type parameter.
     GenericClassType inner =
-        (GenericClassType)
-            ClassOrInterfaceType.forClass(GenericClassTypeTest.NumberOuter.Inner.class);
+        (GenericClassType) ClassOrInterfaceType.forClass(NumberOuter.Inner.class);
     inner.instantiate(integerType, JavaTypes.STRING_TYPE);
     inner.instantiate(Arrays.asList(integerType, JavaTypes.STRING_TYPE));
     assertThrows(
@@ -4422,6 +4435,12 @@ public class ClassOrInterfaceTypeTest {
    * nested in it, except {@link MissingArg}, which it does not load. In a class that this loader
    * defines, a generic signature that names {@link MissingArg} names a class that is absent at run
    * time, so reading the signature throws {@link TypeNotPresentException}.
+   *
+   * <p>{@link ClassOrInterfaceTypeTest} must not mention a class that is nested in a
+   * package-private class of another file. The parent of this loader defines such a class, so the
+   * copy of {@link ClassOrInterfaceTypeTest} is in a different run-time package and cannot access
+   * the package-private class. On JDK 8 and JDK 11, {@link Class#getEnclosingClass} then throws
+   * {@link IllegalAccessError} for a class that this loader defines.
    */
   static class MissingArgLoader extends ClassLoader {
     /** Creates a MissingArgLoader. */
