@@ -2775,7 +2775,7 @@ public class ClassOrInterfaceTypeTest {
         ReferenceBound.asReferenceType(((WildcardArgument) wildcard).getTypeBound());
     ClassOrInterfaceType genericForm = ClassOrInterfaceType.forClass(Outer.ListOfT.class);
     ClassOrInterfaceType memberOfRaw = genericForm.getRawtype();
-    assertFalse(memberOfRaw.isRawtype());
+    assertTrue(memberOfRaw.isRawtype());
     assertFalse(memberOfRaw.isSubtypeOfOrEqualTo(supplierOfWildcard));
     TypeVariable t = TypeVariable.forType(Outer.class.getTypeParameters()[0]);
     ClassOrInterfaceType memberOfString =

@@ -627,8 +627,8 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
-   * Returns the supertype of the superclass of this type that matches the given generic class
-   * type, as {@link #getMatchingSupertypeWithoutCapture} finds it, or null if there is none.
+   * Returns the supertype of the superclass of this type that matches the given generic class type,
+   * as {@link #getMatchingSupertypeWithoutCapture} finds it, or null if there is none.
    *
    * @param goalType the generic class type
    * @param genericThis this type, if it is a {@link GenericClassType}, or null
@@ -1361,10 +1361,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
   /**
    * Returns true if this type is a raw type or a member class of a raw type, as {@code Outer.Inner}
-   * is for raw {@code Outer}. A member class of a raw type is raw (JLS section 4.8), though {@link
-   * #isRawtype()} is false for it if it declares no type parameters. The supertypes of such a type
-   * are erased. A local or anonymous class is not a member class, so its supertypes are not erased
-   * even if its enclosing class is raw.
+   * is for raw {@code Outer}. A member class of a raw type is raw (JLS section 4.8). The supertypes
+   * of such a type are erased. A local or anonymous class is not a member class, so its supertypes
+   * are not erased even if its enclosing class is raw.
    *
    * @return true if this type or one of its enclosing types is a raw type
    */
