@@ -458,16 +458,19 @@ public class InstantiatedType extends ParameterizedType {
       // Outer<T>.Inner<T>.
       List<TypeVariable> fixedEnclosingTypeParameters =
           getFixedEnclosingTypeParameters(otherInstType);
-      if (fixedEnclosingTypeParameters.isEmpty()) {
-        return true;
+      if (mapsToOtherType(fixedEnclosingTypeParameters, substitution)) {
+        return false;
       }
-      // Also as in getInstantiatingSubstitution, a type variable that the enclosing type fixes
-      // stands for itself in the bounds of the type variables that the match binds, though the
-      // match does not map it:  for <A, X extends A>, Outer<A>.Box<String> does not instantiate
-      // Outer<A>.Box<X>, because String is not known to be a subtype of A.  Matching the type
-      // argument alone accepts String for X by choosing a supertype of String for A.
-      return !mapsToOtherType(fixedEnclosingTypeParameters, substitution)
-          && bindingsSatisfyBounds(substitution.withFixed(fixedEnclosingTypeParameters));
+      // Also as in getInstantiatingSubstitution, each type argument is matched separately, so check
+      // the bounds again, with all of the bindings:  for <A>, the member class Pair<P, Q>, and
+      // <X extends A, Y extends X>, Outer<CharSequence>.Pair<String, StringBuilder> does not
+      // instantiate Outer<A>.Pair<X, Y>, because StringBuilder is not a String.  A type variable
+      // that the enclosing type fixes stands for itself in the bounds of the type variables that
+      // the match binds, though the match does not map it:  for <A, X extends A>,
+      // Outer<A>.Box<String> does not instantiate Outer<A>.Box<X>, because String is not known to
+      // be a subtype of A.  Matching the type argument alone accepts String for X by choosing a
+      // supertype of String for A.
+      return bindingsSatisfyBounds(substitution.withFixed(fixedEnclosingTypeParameters));
     } else if (otherType instanceof GenericClassType) {
       GenericClassType otherGenClass = (GenericClassType) otherType;
       if (!this.getGenericClassType().equals(otherGenClass)) {
@@ -542,6 +545,9 @@ public class InstantiatedType extends ParameterizedType {
       }
     }
     Substitution enclosingSubstitution = substitution;
+    // For each type argument, the substitution that its own match produced, or null if the goal's
+    // type argument has no type variables.
+    List<@Nullable Substitution> argumentSubstitutions = new ArrayList<>(this.argumentList.size());
     for (int i = 0; i < this.argumentList.size(); i++) {
       TypeArgument thisTypeArg = this.argumentList.get(i);
       TypeArgument otherTypeArg = otherInstType.argumentList.get(i);
@@ -561,7 +567,38 @@ public class InstantiatedType extends ParameterizedType {
         if (subst == null || !substitution.isConsistentWith(subst)) {
           return null;
         }
+        argumentSubstitutions.add(subst);
         substitution = substitution.extend(subst);
+      } else {
+        argumentSubstitutions.add(null);
+      }
+    }
+    // As in getInstantiatingSubstitution, a type argument that matched without binding a type
+    // variable must still match after another type argument binds it:  for <A>, the member class
+    // Pair<P, Q>, and <X extends A>, Outer<CharSequence>.Pair<X, String> does not instantiate
+    // Outer<A>.Pair<X, X>, though X matches X and String matches X, because [X := String] makes
+    // the goal's first type argument String.
+    for (int i = 0; i < this.argumentList.size(); i++) {
+      Substitution argumentSubstitution = argumentSubstitutions.get(i);
+      if (argumentSubstitution == null) {
+        continue;
+      }
+      TypeArgument otherTypeArg = otherInstType.argumentList.get(i);
+      if (bindsOtherVariable(otherTypeArg.getTypeParameters(), argumentSubstitution, substitution)
+          && !isSameArgument(this.argumentList.get(i), otherTypeArg.substitute(substitution))) {
+        return null;
+      }
+    }
+    // Likewise, the enclosing type of the goal type must still match after a type argument binds
+    // a type variable in it:  Outer<X>.Inner<String> does not instantiate Outer<X>.Inner<X>.
+    if (this.isMemberClass() && otherInstType.isMemberClass()) {
+      ClassOrInterfaceType thisEnclosingType = this.enclosingType;
+      ClassOrInterfaceType goalEnclosingType = otherInstType.enclosingType;
+      if (bindsOtherVariable(
+              goalEnclosingType.getTypeParameters(), enclosingSubstitution, substitution)
+          && !TypeVariable.areIdentical(
+              thisEnclosingType, goalEnclosingType.substitute(substitution))) {
+        return null;
       }
     }
     return substitution;

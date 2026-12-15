@@ -2765,31 +2765,41 @@ public class TypeInstantiator {
             assert boundCandidates != null : "@AssumeAssertion(nullness): retained in the keys";
             Set<ReferenceType> boundCandidateSet = candidateSets.get(boundVariable);
             assert boundCandidateSet != null : "@AssumeAssertion(nullness): retained in the keys";
-            List<ReferenceType> witnesses;
+            // Each search below for witnesses can read a generic signature that names a class that
+            // is absent at run time, such as that of a supertype of the candidate, which no bound
+            // check has accepted yet:  reading it throws TypeNotPresentException, or
+            // NoClassDefFoundError if a class that it names cannot be linked.  Such a search adds
+            // no witnesses, but the others still add theirs; as below, omitting provisional
+            // candidate types adds no incorrect ones.
+            List<ReferenceType> witnesses = new ArrayList<>();
             try {
-              witnesses = boundWitnesses(boundVariable, variable, provisional);
-              // As in consistentCandidatesByVariable, a type variable that is the upper bound of
-              // `variable`, as V is for `A extends V`, can be the candidate or a supertype of it.
-              // For `<V, A extends V, B extends V>`, if A is Integer and B is Double, then Number
-              // satisfies both bounds.
-              // As in consistentCandidatesByVariable, a ground type in the declared upper bound of
-              // `boundVariable` is also a candidate:  for `<V extends List<?>, A extends V,
-              // B extends V>`, if A is ArrayList<Integer> and B is ArrayList<String>, then only
-              // List<?> satisfies both bounds and that of V.
-              if (isUpperBoundVariable(boundVariable, variable)) {
-                witnesses.add(candidate);
+              witnesses.addAll(boundWitnesses(boundVariable, variable, provisional));
+            } catch (TypeNotPresentException | LinkageError e) {
+              // Omit the witnesses that the bounds imply.
+            }
+            // As in consistentCandidatesByVariable, a type variable that is the upper bound of
+            // `variable`, as V is for `A extends V`, can be the candidate or a supertype of it.
+            // For `<V, A extends V, B extends V>`, if A is Integer and B is Double, then Number
+            // satisfies both bounds.  The candidate itself needs no generic signature, so it is a
+            // witness even if its supertypes cannot be read, as for Job[] if Job's cannot be.
+            // As in consistentCandidatesByVariable, a ground type in the declared upper bound of
+            // `boundVariable` is also a candidate:  for `<V extends List<?>, A extends V,
+            // B extends V>`, if A is ArrayList<Integer> and B is ArrayList<String>, then only
+            // List<?> satisfies both bounds and that of V.
+            if (isUpperBoundVariable(boundVariable, variable)) {
+              witnesses.add(candidate);
+              try {
                 // A supertype that is nested more deeply than the limit is not a witness, so the
                 // search does not compute it, nor the supertypes of its class.
                 witnesses.addAll(nonGenericSupertypes(candidate, MAX_PROVISIONAL_WITNESS_DEPTH));
-                witnesses.addAll(groundUpperBoundTypes(boundVariable));
+              } catch (TypeNotPresentException | LinkageError e) {
+                // Omit the supertypes of the candidate.
               }
-            } catch (TypeNotPresentException | LinkageError e) {
-              // A supertype of the candidate, which no bound check has accepted yet, names a class
-              // that is absent at run time:  reading a generic signature throws
-              // TypeNotPresentException, or NoClassDefFoundError if a class that it names cannot be
-              // linked.  Omit the witnesses that the candidate implies; as below, omitting
-              // provisional candidate types adds no incorrect ones.
-              continue;
+              try {
+                witnesses.addAll(groundUpperBoundTypes(boundVariable));
+              } catch (TypeNotPresentException | LinkageError e) {
+                // Omit the types in the declared upper bound.
+              }
             }
             // A deeply nested witness is omitted before the test of whether it can be named, whose
             // cost grows with the depth of the witness.
