@@ -2564,7 +2564,7 @@ public class TypeInstantiator {
    *       variables in the declared upper bound of {@code X}; see {@link
    *       #groundUpperBoundTypes(TypeVariable)}; or it is a type for {@code X} that the type of
    *       that type variable implies through its bounds; see {@link #boundWitnesses(TypeVariable,
-   *       TypeVariable, Substitution)}; or it is a type for {@code X} that a candidate type of
+   *       TypeVariable, Substitution, int)}; or it is a type for {@code X} that a candidate type of
    *       another of {@code parameters}, whose bounds mention {@code X}, implies; see {@link
    *       #addProvisionalBoundWitnesses(Map, Substitution, Collection)}. If {@code X} is in {@code
    *       namedVariables}, such a type must be an input type or a public type. A supertype or type
@@ -2657,7 +2657,8 @@ public class TypeInstantiator {
         // A type for `parameter` that the type of `variable` implies through its bounds is also a
         // candidate, even if those bounds mention other uninstantiated type variables, as for `T
         // extends Map<K, V>`; see boundWitnesses.
-        for (ReferenceType witness : boundWitnesses(parameter, variable, substitution)) {
+        for (ReferenceType witness :
+            boundWitnesses(parameter, variable, substitution, Integer.MAX_VALUE)) {
           if (!named || isNameable(witness)) {
             addCandidate(witness, candidates);
           }
@@ -2693,7 +2694,7 @@ public class TypeInstantiator {
   /**
    * Adds to the candidate types of each type variable the types that a candidate type of another of
    * the type variables implies, through the bounds of that other type variable; see {@link
-   * #boundWitnesses(TypeVariable, TypeVariable, Substitution)}. As in {@link
+   * #boundWitnesses(TypeVariable, TypeVariable, Substitution, int)}. As in {@link
    * #consistentCandidatesByVariable}, if a generated test names the type of the type variable, then
    * such a type must be an input type or a public type, so that the test can name it; otherwise, as
    * when the type variable occurs only in bounds, such a type need not be one. For example, in the
@@ -2773,7 +2774,11 @@ public class TypeInstantiator {
             // candidate types adds no incorrect ones.
             List<ReferenceType> witnesses = new ArrayList<>();
             try {
-              witnesses.addAll(boundWitnesses(boundVariable, variable, provisional));
+              // The search neither computes nor matches a supertype of the candidate from which no
+              // witness within the depth limit can come, nor one of an unrelated class.
+              witnesses.addAll(
+                  boundWitnesses(
+                      boundVariable, variable, provisional, MAX_PROVISIONAL_WITNESS_DEPTH));
             } catch (TypeNotPresentException | LinkageError e) {
               // Omit the witnesses that the bounds imply.
             }
@@ -2939,12 +2944,15 @@ public class TypeInstantiator {
    *     {@code parameter} and possibly other type variables that {@code substitution} does not
    *     instantiate
    * @param substitution a substitution
+   * @param maxDepth the greatest nesting depth (see {@link #nestingDepthExceeds}) of a witness, or
+   *     {@link Integer#MAX_VALUE} for no limit; a supertype from which no witness within this depth
+   *     can come is not examined
    * @return the non-generic types for {@code parameter} that make the substitution's type for
    *     {@code constrained} a subtype of a member of its upper bound, as determined by a supertype
    *     of the substitution's type for {@code constrained}; possibly empty
    */
   private static List<ReferenceType> boundWitnesses(
-      TypeVariable parameter, TypeVariable constrained, Substitution substitution) {
+      TypeVariable parameter, TypeVariable constrained, Substitution substitution, int maxDepth) {
     ReferenceType type = substitution.get(constrained);
     if (!(type instanceof ClassOrInterfaceType)) {
       return new ArrayList<>(0);
@@ -2956,7 +2964,7 @@ public class TypeInstantiator {
             .substitute(substitution.extend(new Substitution(parameter, parameter)));
     List<ReferenceType> result = new ArrayList<>();
     for (ParameterBound member : bound.getMembers()) {
-      ReferenceType witness = boundWitness(parameter, (ClassOrInterfaceType) type, member);
+      ReferenceType witness = boundWitness(parameter, (ClassOrInterfaceType) type, member, maxDepth);
       if (witness != null && !result.contains(witness)) {
         result.add(witness);
       }
@@ -2968,17 +2976,20 @@ public class TypeInstantiator {
    * Returns the type for the given type variable that makes the given type a subtype of the given
    * bound, if the bound is a parameterized type that mentions {@code parameter}, or a member class
    * that mentions {@code parameter} only in its enclosing type; see {@link
-   * #boundWitnesses(TypeVariable, TypeVariable, Substitution)}.
+   * #boundWitnesses(TypeVariable, TypeVariable, Substitution, int)}.
    *
    * @param parameter a type variable
    * @param type a type
    * @param bound an upper bound, or a member of an intersection upper bound, that can mention
    *     {@code parameter}
+   * @param maxDepth the greatest nesting depth (see {@link #nestingDepthExceeds}) of a witness, or
+   *     {@link Integer#MAX_VALUE} for no limit; a supertype of {@code type} from which no witness
+   *     within this depth can come is not examined
    * @return the non-generic type for {@code parameter} that makes a supertype of {@code type} an
    *     instantiation of {@code bound}, or null if there is none
    */
   private static @Nullable ReferenceType boundWitness(
-      TypeVariable parameter, ClassOrInterfaceType type, ParameterBound bound) {
+      TypeVariable parameter, ClassOrInterfaceType type, ParameterBound bound, int maxDepth) {
     if (!(bound instanceof ReferenceBound)) {
       return null;
     }
@@ -2990,13 +3001,20 @@ public class TypeInstantiator {
     }
     ClassOrInterfaceType supertype;
     if (boundType instanceof InstantiatedType) {
+      // getMatchingSupertype follows only the supertypes whose classes lead to the bound's class.
       supertype = type.getMatchingSupertype(((InstantiatedType) boundType).getGenericClassType());
     } else {
       // A member class that declares no type parameters, as in `Outer<U>.Inner`, is generic only
       // through its enclosing type.  The supertype of `type` of the same class determines `U`.
-      supertype = supertypeOfClass(type, boundType.getRuntimeClass());
+      supertype = supertypeOfClass(type, boundType.getRuntimeClass(), maxDepth);
     }
     if (supertype == null) {
+      return null;
+    }
+    // A witness is a part of the supertype, so it is nested less deeply than the supertype.  A
+    // supertype that is nested more than one level more deeply than the limit yields no witness
+    // within the limit, so it is not matched, which can take time exponential in its depth.
+    if (maxDepth != Integer.MAX_VALUE && nestingDepthExceeds(supertype, maxDepth + 1)) {
       return null;
     }
     Substitution matching = supertype.getInstantiatingSubstitution(boundType);
@@ -3074,20 +3092,47 @@ public class TypeInstantiator {
 
   /**
    * Returns the given type, or its strict supertype, whose runtime class is the given class.
+   * Returns null if that supertype, or a supertype through which it is reached, is nested more
+   * deeply than {@code maxDepth} (see {@link #nestingDepthExceeds}).
    *
    * @param type a class or interface type
    * @param c a class
+   * @param maxDepth the greatest nesting depth of a supertype that is examined, or {@link
+   *     Integer#MAX_VALUE} for no limit
    * @return {@code type} or a supertype of it whose runtime class is {@code c}, or null if there is
-   *     none
+   *     none within the depth limit
    */
   private static @Nullable ClassOrInterfaceType supertypeOfClass(
-      ClassOrInterfaceType type, Class<?> c) {
-    for (ClassOrInterfaceType supertype : type.getSupertypesInclusive()) {
-      if (supertype.runtimeClassIs(c)) {
-        return supertype;
-      }
+      ClassOrInterfaceType type, Class<?> c, int maxDepth) {
+    // An unrelated type has no supertype of class c, so none of its supertypes is computed.
+    if (!c.isAssignableFrom(type.getRuntimeClass())) {
+      return null;
     }
-    return null;
+    // Follow only the direct supertypes whose classes are subclasses of c, rather than enumerating
+    // and hashing all of the supertypes of type, whose cost can grow exponentially with their
+    // depth; see nonGenericSupertypes.  A type has at most one supertype of each class.
+    ClassOrInterfaceType current = type;
+    while (!current.runtimeClassIs(c)) {
+      ClassOrInterfaceType next = null;
+      ClassOrInterfaceType superclass = current.getSuperclass();
+      if (superclass != null && c.isAssignableFrom(superclass.getRuntimeClass())) {
+        next = superclass;
+      } else if (c.isInterface()) {
+        for (ClassOrInterfaceType iface : current.getInterfaces()) {
+          if (c.isAssignableFrom(iface.getRuntimeClass())) {
+            next = iface;
+            break;
+          }
+        }
+      }
+      // A supertype that is nested more deeply than the limit is not used, and neither are the
+      // supertypes that are reached through it.
+      if (next == null || (maxDepth != Integer.MAX_VALUE && nestingDepthExceeds(next, maxDepth))) {
+        return null;
+      }
+      current = next;
+    }
+    return current;
   }
 
   /**
@@ -3388,9 +3433,11 @@ public class TypeInstantiator {
   /**
    * Returns true if the nesting depth of the given type exceeds the given limit. The nesting depth
    * of a type is 0 if it has no component type, type argument, wildcard bound, or enclosing type;
-   * otherwise it is one more than the greatest nesting depth of those. The bounds of a type
-   * variable are not examined. Each type object is examined once, so a type whose parts are shared,
-   * as in {@code Pair<P, P>}, is examined in time linear in the number of distinct objects in it.
+   * otherwise it is one more than the greatest nesting depth of those. A primitive component type
+   * has nesting depth 0, so {@code int[][]} and {@code String[][]} both have nesting depth 2. The
+   * bounds of a type variable are not examined. Each type object is examined once, so a type whose
+   * parts are shared, as in {@code Pair<P, P>}, is examined in time linear in the number of
+   * distinct objects in it.
    *
    * @param type a reference type
    * @param limit the maximum nesting depth
@@ -3414,10 +3461,15 @@ public class TypeInstantiator {
       return known;
     }
     List<ReferenceType> parts = new ArrayList<>();
+    // The nesting depth of a part that is not a reference type, such as the primitive component
+    // type of int[], is 0, so int[] has nesting depth 1, as String[] does.
+    int result = 0;
     if (type instanceof ArrayType) {
       Type componentType = ((ArrayType) type).getComponentType();
       if (componentType.isReferenceType()) {
         parts.add((ReferenceType) componentType);
+      } else {
+        result = 1;
       }
     } else if (type instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
@@ -3434,7 +3486,6 @@ public class TypeInstantiator {
         }
       }
     }
-    int result = 0;
     for (ReferenceType part : parts) {
       result = Math.max(result, 1 + nestingDepth(part, depths));
     }
@@ -4115,10 +4166,33 @@ public class TypeInstantiator {
    * Returns true if values of the given type can be compared to one another. This is {@link
    * #isComparable}, without the cache.
    *
+   * <p>Returns false if a generic signature that the test reads names a class that is absent at run
+   * time or is malformed. Whether a type is comparable only ranks the candidate types, so such a
+   * type is ranked as not comparable rather than stopping the choice among the candidates: for
+   * {@code <U, T extends Marker<U>>}, a witness {@code Bad} for {@code U} whose interfaces cannot
+   * be read does not prevent the choice of another candidate. The bounds are checked separately.
+   *
    * @param type a type
    * @return true if {@code type} is a subtype of {@code Comparable<? super type>}
    */
   private static boolean computeIsComparable(ReferenceType type) {
+    try {
+      return computeIsComparableFromSignatures(type);
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      // GenericSignatureFormatError is a LinkageError.
+      return false;
+    }
+  }
+
+  /**
+   * Returns true if values of the given type can be compared to one another; see {@link
+   * #computeIsComparable}. Reads the generic signatures of the supertypes of {@code type}, which
+   * can throw.
+   *
+   * @param type a type
+   * @return true if {@code type} is a subtype of {@code Comparable<? super type>}
+   */
+  private static boolean computeIsComparableFromSignatures(ReferenceType type) {
     if (!(type instanceof ClassOrInterfaceType)) {
       return false;
     }

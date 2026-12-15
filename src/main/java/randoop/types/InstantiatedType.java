@@ -218,6 +218,15 @@ public class InstantiatedType extends ParameterizedType {
     return super.getMatchingSupertype(goalType);
   }
 
+  @Override
+  /*package*/ @Nullable InstantiatedType getMatchingSupertypeWithoutCapture(
+      GenericClassType goalType) {
+    if (this.isInstantiationOf(goalType)) {
+      return this;
+    }
+    return super.getMatchingSupertypeWithoutCapture(goalType);
+  }
+
   /**
    * Returns the list of reference type arguments of this type if there are no wildcards.
    *
@@ -679,8 +688,9 @@ public class InstantiatedType extends ParameterizedType {
         // wildcard, which a capture variable does not match:  for Child<S> that extends
         // Outer<String>.Base<S>, the supertype of Child<? super Integer> is
         // Outer<String>.Base<? super Integer>, which binds X to String in
-        // Outer<X>.Base<? super Integer>.
-        InstantiatedType uncaptured = this.getMatchingSupertype(goalClass);
+        // Outer<X>.Base<? super Integer>.  The lookup does not capture a wildcard argument of the
+        // enclosing type of this type either, as getMatchingSupertype would.
+        InstantiatedType uncaptured = this.getMatchingSupertypeWithoutCapture(goalClass);
         result = uncaptured == null ? null : uncaptured.getInstantiatingSubstitution(goalType);
       }
       return result;
@@ -838,25 +848,21 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
-   * Returns true if the given type arguments are the same: equal, or reference arguments whose
-   * types are identical, as determined by {@link TypeVariable#areIdentical(ReferenceType,
-   * ReferenceType)}. The latter accepts equivalent representations of a type, such as a {@link
-   * GenericClassType} and the equivalent {@link InstantiatedType} (see {@link
-   * GenericClassType#toInstantiatedType()}), which are not equal.
+   * Returns true if the given type arguments are the same, as determined by {@link
+   * TypeVariable#areIdentical(TypeArgument, TypeArgument)}. That accepts equivalent representations
+   * of a type, such as a {@link GenericClassType} and the equivalent {@link InstantiatedType} (see
+   * {@link GenericClassType#toInstantiatedType()}), which are not equal. Unlike {@code equals}, it
+   * distinguishes copies of a type variable with other bounds: for {@code <X, Y extends X>} and
+   * {@code [X := String]}, the substituted goal argument {@code Y} is a copy whose bound is {@code
+   * String}, which is not the same as {@code Y extends X}, because the substitution changes the
+   * bound of the goal's {@code Y}.
    *
    * @param argument1 a type argument
    * @param argument2 a type argument
    * @return true if the type arguments are the same
    */
   private static boolean isSameArgument(TypeArgument argument1, TypeArgument argument2) {
-    if (argument1.equals(argument2)) {
-      return true;
-    }
-    return argument1 instanceof ReferenceArgument
-        && argument2 instanceof ReferenceArgument
-        && TypeVariable.areIdentical(
-            ((ReferenceArgument) argument1).getReferenceType(),
-            ((ReferenceArgument) argument2).getReferenceType());
+    return TypeVariable.areIdentical(argument1, argument2);
   }
 
   /**

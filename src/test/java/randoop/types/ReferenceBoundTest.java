@@ -535,7 +535,18 @@ public class ReferenceBoundTest {
 
     /** A map from {@code X} to a subtype of {@code X}. */
     java.util.Map<X, ? extends X> mapXToExtendsX;
+
+    /** A subclass of a pair of {@code X} and a subtype of {@code X}. */
+    PairChild<X, ? extends X> childOfXAndExtendsX;
   }
+
+  /**
+   * A subclass of {@link Pair} with the same type arguments.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter
+   */
+  public static class PairChild<A, B> extends Pair<A, B> {}
 
   /**
    * A class with a field whose type mentions its type parameters {@code X} and {@code Y}. A
@@ -761,6 +772,63 @@ public class ReferenceBoundTest {
    */
   public static List<? super java.util.Map<String, String>> listSuperMapStringToString() {
     return null;
+  }
+
+  /**
+   * Tests that, for an unknown {@code X}, the bound {@code List<Map<X, X>>} is not a lower bound of
+   * the bound {@code List<? super Map<String, Integer>>}, because no one choice for {@code X} is
+   * both {@code String} and {@code Integer}, but is a lower bound of the bound {@code List<? super
+   * Map<String, String>>}. This compares bounds, as {@link ReferenceBound#hasLowerBound} does.
+   */
+  @Test
+  public void testHasLowerBoundOfSuperWildcardBindsUnknownOnce() throws Exception {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound lowerBound =
+        new EagerReferenceBound(fieldType(UnknownHolder.class, "listOfMapXToX"));
+    assertFalse(
+        new EagerReferenceBound(returnType("listSuperMapStringToInteger"))
+            .hasLowerBound(lowerBound, subst));
+    assertTrue(
+        new EagerReferenceBound(returnType("listSuperMapStringToString"))
+            .hasLowerBound(lowerBound, subst));
+  }
+
+  /**
+   * Returns {@code Pair<String, ? extends Number>}.
+   *
+   * @return null
+   */
+  public static Pair<String, ? extends Number> stringAndExtendsNumber() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Pair<String, ? extends CharSequence>}.
+   *
+   * @return null
+   */
+  public static Pair<String, ? extends CharSequence> stringAndExtendsCharSequence() {
+    return null;
+  }
+
+  /**
+   * Tests that, for an unknown {@code X}, the bound {@code PairChild<X, ? extends X>} is a lower
+   * bound of the bound {@code Pair<String, ? extends CharSequence>}, but not of the bound {@code
+   * Pair<String, ? extends Number>}: the first type argument requires {@code X} to be {@code
+   * String}, and the capture of {@code ? extends X} in the inherited supertype {@code Pair<X, CAP>}
+   * is then a subtype of {@code String}, which is not a {@code Number}.
+   */
+  @Test
+  public void testHasLowerBoundChecksUnknownInInheritedCapture() throws Exception {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound lowerBound =
+        new EagerReferenceBound(fieldType(UnknownHolder.class, "childOfXAndExtendsX"));
+    assertTrue(
+        new EagerReferenceBound(returnType("stringAndExtendsCharSequence"))
+            .hasLowerBound(lowerBound, subst));
+    assertFalse(
+        new EagerReferenceBound(returnType("stringAndExtendsNumber"))
+            .hasLowerBound(lowerBound, subst));
   }
 
   /**
