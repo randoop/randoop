@@ -1827,6 +1827,81 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /** A class that is comparable to array lists of integers. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class IntegerListRanked implements Comparable<ArrayList<Integer>> {
+    @Override
+    public int compareTo(ArrayList<Integer> other) {
+      return 0;
+    }
+  }
+
+  /** A class that is comparable to array lists of strings. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class StringListRanked implements Comparable<ArrayList<String>> {
+    @Override
+    public int compareTo(ArrayList<String> other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose return type mentions only type variables whose bounds mention type variables
+   * that share an upper bound, which occurs nowhere else and whose own bound has no type variables.
+   *
+   * @param <V> the common upper bound of {@code A} and {@code B}
+   * @param <A> the type that the keys are comparable to
+   * @param <B> the type that the values are comparable to
+   * @param <T> the key type
+   * @param <S> the value type
+   * @return a map
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <
+          V extends List<?>,
+          A extends V,
+          B extends V,
+          T extends Comparable<A>,
+          S extends Comparable<B>>
+      Map<T, S> comparableToCommonListBound() {
+    return Collections.emptyMap();
+  }
+
+  /**
+   * Tests that the declared upper bound of a type variable is a candidate for it when the types of
+   * the type variables that it bounds are only provisional. For the goal type {@code
+   * Map<IntegerListRanked, StringListRanked>}, {@code <V extends List<?>, A extends V, B extends V,
+   * T extends Comparable<A>, S extends Comparable<B>> Map<T, S> comparableToCommonListBound()} is
+   * instantiated with {@code ArrayList<Integer>} for {@code A}, {@code ArrayList<String>} for
+   * {@code B}, and {@code List<?>} for {@code V}: no supertype of either array list type satisfies
+   * both bounds.
+   */
+  @Test
+  public void testGoalTypeImpliesDeclaredUpperBoundOfImpliedTypes()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation comparableToCommonListBound =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("comparableToCommonListBound"));
+    InstantiatedType goalType =
+        GenericClassType.forClass(Map.class)
+            .instantiate(
+                ClassOrInterfaceType.forClass(IntegerListRanked.class),
+                ClassOrInterfaceType.forClass(StringListRanked.class));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation =
+          instantiator.instantiate(comparableToCommonListBound, goalType);
+      assertNotNull(operation);
+      assertEquals(goalType, operation.getOutputType());
+    }
+  }
+
   /** A class that a generated test cannot name. */
   private static class HiddenBase {}
 

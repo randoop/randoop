@@ -59,11 +59,19 @@ public class GenericClassType extends ParameterizedType {
    * @return the type parameters that this generic class declares
    */
   /*package*/ List<TypeVariable> directTypeParameters() {
-    if (directTypeParameters == null) {
-      directTypeParameters =
-          CollectionsPlume.mapList(TypeVariable::forType, rawType.getTypeParameters());
+    if (directTypeParameters != null) {
+      return directTypeParameters;
     }
-    return directTypeParameters;
+    List<TypeVariable> result =
+        CollectionsPlume.mapList(TypeVariable::forType, rawType.getTypeParameters());
+    // Within the construction of a type variable, as for `class Node<T extends Node<?>>`, the
+    // result can contain a type variable whose bound is not yet set.  If the construction fails,
+    // that type variable is discarded.  So cache the result only once no construction is in
+    // progress; a later call then returns the type variables that TypeVariable.forType published.
+    if (!TypeVariable.isConstructionInProgress()) {
+      directTypeParameters = result;
+    }
+    return result;
   }
 
   /**
@@ -521,7 +529,7 @@ public class GenericClassType extends ParameterizedType {
    * @param variables type variables
    * @return true if one of {@code variables} occurs in {@code argument}
    */
-  private static boolean mentionsAny(TypeArgument argument, Set<TypeVariable> variables) {
+  private static boolean mentionsAny(TypeArgument argument, Set<? extends TypeVariable> variables) {
     if (argument instanceof ReferenceArgument) {
       return mentionsAny(((ReferenceArgument) argument).getReferenceType(), variables);
     } else if (argument instanceof WildcardArgument) {
@@ -538,7 +546,7 @@ public class GenericClassType extends ParameterizedType {
    * @param variables type variables
    * @return true if one of {@code variables} occurs in {@code bound}
    */
-  private static boolean mentionsAny(ParameterBound bound, Set<TypeVariable> variables) {
+  private static boolean mentionsAny(ParameterBound bound, Set<? extends TypeVariable> variables) {
     if (bound instanceof ReferenceBound) {
       return mentionsAny(((ReferenceBound) bound).getBoundType(), variables);
     } else if (bound instanceof IntersectionTypeBound) {
@@ -562,7 +570,7 @@ public class GenericClassType extends ParameterizedType {
    * @param variables type variables
    * @return true if one of {@code variables} occurs in {@code type}
    */
-  public static boolean mentionsAny(ReferenceType type, Set<TypeVariable> variables) {
+  public static boolean mentionsAny(ReferenceType type, Set<? extends TypeVariable> variables) {
     if (type instanceof TypeVariable) {
       return variables.contains(type);
     } else if (type instanceof ArrayType) {

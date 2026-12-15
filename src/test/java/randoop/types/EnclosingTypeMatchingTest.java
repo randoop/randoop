@@ -1,6 +1,7 @@
 package randoop.types;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -176,5 +177,67 @@ public class EnclosingTypeMatchingTest {
     TypeVariable z = TypeVariable.forType(freeGoal.getTypeParameters()[1]);
     assertEquals(JavaTypes.STRING_TYPE, substitution.get(y));
     assertEquals(JavaTypes.INT_TYPE.toBoxedPrimitive(), substitution.get(z));
+  }
+
+  /**
+   * A generic class with a generic member class, and a method whose return type is a member class
+   * whose type argument is bounded by the type parameter of the class.
+   *
+   * @param <A> a type parameter
+   */
+  @SuppressWarnings("unused") // the members are read reflectively
+  public abstract static class BoundedOwner<A> {
+    /**
+     * A generic member class.
+     *
+     * @param <I> the type parameter
+     */
+    public class Box<I> {}
+
+    /** A field whose type is {@code BoundedOwner<A>.Box<String>}. */
+    BoundedOwner<A>.Box<String> stringBox;
+
+    /**
+     * Returns a type whose type argument is bounded by the type argument of its enclosing type.
+     *
+     * @param <X> a type parameter
+     * @return a value of type {@code BoundedOwner<A>.Box<X>}
+     */
+    abstract <X extends A> BoundedOwner<A>.Box<X> boundedGoal();
+  }
+
+  /** Fields whose types are member classes of instantiations of {@link BoundedOwner}. */
+  @SuppressWarnings("unused") // the fields are read reflectively
+  public static class BoundedOwnerFields {
+    /** A field whose type is {@code BoundedOwner<CharSequence>.Box<String>}. */
+    BoundedOwner<CharSequence>.Box<String> charSequenceBox;
+  }
+
+  /**
+   * For {@code <X extends A>}, {@code BoundedOwner<A>.Box<String>} does not instantiate {@code
+   * BoundedOwner<A>.Box<X>}: the enclosing type fixes {@code A}, and {@code String} is not known to
+   * be a subtype of {@code A}. Both {@link InstantiatedType#isInstantiationOf(ReferenceType)} and
+   * {@link InstantiatedType#getInstantiatingSubstitution(ReferenceType)} reject it. But {@code
+   * BoundedOwner<CharSequence>.Box<String>} instantiates it, because matching the enclosing types
+   * binds {@code A} to {@code CharSequence}.
+   */
+  @Test
+  public void testFixedOwnerVariableInBoundOfArgument()
+      throws NoSuchFieldException, NoSuchMethodException {
+    ReferenceType stringBox =
+        (ReferenceType)
+            Type.forType(BoundedOwner.class.getDeclaredField("stringBox").getGenericType());
+    ReferenceType goal =
+        (ReferenceType)
+            Type.forType(
+                BoundedOwner.class.getDeclaredMethod("boundedGoal").getGenericReturnType());
+    assertFalse(stringBox.isInstantiationOf(goal));
+    assertNull(stringBox.getInstantiatingSubstitution(goal));
+
+    ReferenceType charSequenceBox =
+        (ReferenceType)
+            Type.forType(
+                BoundedOwnerFields.class.getDeclaredField("charSequenceBox").getGenericType());
+    assertTrue(charSequenceBox.isInstantiationOf(goal));
   }
 }
