@@ -811,8 +811,10 @@ final class Subtyping {
    * extends Long>}, though no type is both a supertype of Integer and a subtype of Long. The result
    * is false if a lower bound of the wildcards, such as Integer, is not a subtype of an upper bound
    * of them, such as Long; it is true for {@code Box<? super Integer, ? extends Number>}, which
-   * contains {@code Box<Integer, Integer>}. A wildcard is not used to bind an unknown: its bound is
-   * not the type that the unknown must be.
+   * contains {@code Box<Integer, Integer>}. The result is also false if two upper bounds of the
+   * wildcards are provably disjoint (see {@link #areDisjointUpperBounds}), as for {@code Box<?
+   * extends String, ? extends Integer>}, even if there is no lower bound. A wildcard is not used to
+   * bind an unknown: its bound is not the type that the unknown must be.
    *
    * @param type a type whose class is that of {@code otherType}
    * @param otherType a type, which can contain unknowns
@@ -873,7 +875,43 @@ final class Subtyping {
         }
       }
     }
+    for (List<ReferenceType> unknownUpperBounds : upperBounds.values()) {
+      for (int i = 0; i < unknownUpperBounds.size(); i++) {
+        for (int j = i + 1; j < unknownUpperBounds.size(); j++) {
+          if (areDisjointUpperBounds(unknownUpperBounds.get(i), unknownUpperBounds.get(j))) {
+            return false;
+          }
+        }
+      }
+    }
     return true;
+  }
+
+  /**
+   * Returns true if no type can be a subtype of both of the given types, judging by their classes
+   * alone: neither class is a subclass of the other, and either both are classes rather than
+   * interfaces, or one of them is a final class. Examples are String and Integer, and Integer and
+   * Runnable. The result is false for String and CharSequence, and for Number and Comparable, since
+   * Integer is a subtype of each. The result is false if either type is not a class or interface
+   * type, such as a type variable or an array type.
+   *
+   * @param type1 a type
+   * @param type2 a type
+   * @return true if the classes of the types show that no type is a subtype of both
+   */
+  private static boolean areDisjointUpperBounds(ReferenceType type1, ReferenceType type2) {
+    if (!(type1 instanceof ClassOrInterfaceType && type2 instanceof ClassOrInterfaceType)) {
+      return false;
+    }
+    Class<?> class1 = type1.getRuntimeClass();
+    Class<?> class2 = type2.getRuntimeClass();
+    if (class1.isAssignableFrom(class2) || class2.isAssignableFrom(class1)) {
+      return false;
+    }
+    if (!class1.isInterface() && !class2.isInterface()) {
+      return true;
+    }
+    return Modifier.isFinal(class1.getModifiers()) || Modifier.isFinal(class2.getModifiers());
   }
 
   /**
