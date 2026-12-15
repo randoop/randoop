@@ -2560,6 +2560,44 @@ public class TypeVariableTest {
     }
   }
 
+  /**
+   * A generic method whose parameter type has a wildcard whose lower bound is a type parameter and
+   * whose capture has a type parameter as its upper bound.
+   *
+   * @param <K> the upper bound of the capture of the wildcard
+   * @param <X> the lower bound of the wildcard
+   * @param <T> the upper bound of {@code V}
+   * @param <V> a type parameter bounded by {@code T}
+   * @param box a box
+   */
+  @SuppressWarnings("PMD.UnusedFormalParameter") // used via reflection
+  public static <K, X, T, V extends T> void boundedSuperOfX(BoundedBox<K, ? super X> box) {}
+
+  /**
+   * For {@code <K, X, T, V extends T>} and the substitution {@code [K := String, X := Integer, T :=
+   * CAP]}, where {@code CAP} is the capture of {@code ? super X} in {@code BoundedBox<K, ? super
+   * X>}, {@code Integer} cannot instantiate {@code V}: the lower bound {@code Integer} of {@code
+   * CAP} is not within its upper bound {@code String}. With {@code K := Object}, it can.
+   */
+  @Test
+  public void testFixedCaptureLowerBoundOutsideUpperBound() throws NoSuchMethodException {
+    Method m = TypeVariableTest.class.getMethod("boundedSuperOfX", BoundedBox.class);
+    java.lang.reflect.TypeVariable<Method>[] parameters = m.getTypeParameters();
+    TypeVariable k = TypeVariable.forType(parameters[0]);
+    TypeVariable x = TypeVariable.forType(parameters[1]);
+    TypeVariable t = TypeVariable.forType(parameters[2]);
+    TypeVariable v = TypeVariable.forType(parameters[3]);
+    InstantiatedType boxType = (InstantiatedType) Type.forType(m.getGenericParameterTypes()[0]);
+    TypeVariable capture = typeArgument(boxType.applyCaptureConversion(), 1);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    Substitution kIsString =
+        new Substitution(Arrays.asList(k, x, t), JavaTypes.STRING_TYPE, integerType, capture);
+    assertFalse(v.canBeInstantiatedBy(integerType, kIsString));
+    Substitution kIsObject =
+        new Substitution(Arrays.asList(k, x, t), JavaTypes.OBJECT_TYPE, integerType, capture);
+    assertTrue(v.canBeInstantiatedBy(integerType, kIsObject));
+  }
+
   @Test
   public void testCaptureConversionOfSelfBoundInsideTypeArgument() throws NoSuchFieldException {
     TypeVariable v = typeParameter(Unbounded.class, 0);

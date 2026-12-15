@@ -4812,6 +4812,24 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * A check of the generic form of {@link MissingBoundChild} against a bound of the same class
+   * needs the bound of its type parameter, which cannot be read. The check fails rather than
+   * throwing {@link TypeNotPresentException}.
+   */
+  @Test
+  public void genericClassWithMissingParameterBoundSameClassBoundTest()
+      throws ClassNotFoundException {
+    MissingArgLoader loader = new MissingArgLoader();
+    GenericClassType child = (GenericClassType) missingArgLoaderType(loader, "MissingBoundChild");
+    // MissingBoundChild<String>, which has no wildcard to capture.
+    InstantiatedType childOfString =
+        new InstantiatedType(
+            child, Collections.singletonList(TypeArgument.forType(JavaTypes.STRING_TYPE)));
+    EagerReferenceBound bound = new EagerReferenceBound(childOfString);
+    assertFalse(bound.isUpperBound(child, Substitution.EMPTY));
+  }
+
+  /**
    * A generic class whose first type parameter has the bound {@link MissingArg}.
    *
    * @param <X> the first type parameter
