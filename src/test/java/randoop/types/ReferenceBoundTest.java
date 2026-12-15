@@ -538,7 +538,21 @@ public class ReferenceBoundTest {
 
     /** A subclass of a pair of {@code X} and a subtype of {@code X}. */
     PairChild<X, ? extends X> childOfXAndExtendsX;
+
+    /** A subclass of a pair of {@code X} and a list of a subtype of a subtype of {@code X}. */
+    PairListChild<X, ? extends X> listChildOfXAndExtendsX;
+
+    /** A list of arrays of maps from {@code X} to {@code X}. */
+    List<java.util.Map<X, X>[]> listOfMapXToXArray;
   }
+
+  /**
+   * A subclass of {@link Pair} whose second type argument is a list with a wildcard argument.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the bound of the wildcard in the second type argument
+   */
+  public static class PairListChild<A, B> extends Pair<A, List<? extends B>> {}
 
   /**
    * A subclass of {@link Pair} with the same type arguments.
@@ -828,6 +842,84 @@ public class ReferenceBoundTest {
             .hasLowerBound(lowerBound, subst));
     assertFalse(
         new EagerReferenceBound(returnType("stringAndExtendsNumber"))
+            .hasLowerBound(lowerBound, subst));
+  }
+
+  /**
+   * Returns {@code Pair<String, ? extends List<? extends Number>>}.
+   *
+   * @return null
+   */
+  public static Pair<String, ? extends List<? extends Number>> stringAndExtendsListOfNumber() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Pair<String, ? extends List<? extends CharSequence>>}.
+   *
+   * @return null
+   */
+  public static Pair<String, ? extends List<? extends CharSequence>>
+      stringAndExtendsListOfCharSequence() {
+    return null;
+  }
+
+  /**
+   * Tests that, for an unknown {@code X}, the bound {@code PairListChild<X, ? extends X>} is a
+   * lower bound of the bound {@code Pair<String, ? extends List<? extends CharSequence>>}, but not
+   * of the bound {@code Pair<String, ? extends List<? extends Number>>}: the first type argument
+   * requires {@code X} to be {@code String}, and the capture of {@code ? extends X}, which is
+   * within the wildcard of the inherited supertype {@code Pair<X, List<? extends CAP>>}, is then a
+   * subtype of {@code String}, which is not a {@code Number}.
+   */
+  @Test
+  public void testHasLowerBoundChecksUnknownInCaptureWithinWildcard() throws Exception {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound lowerBound =
+        new EagerReferenceBound(fieldType(UnknownHolder.class, "listChildOfXAndExtendsX"));
+    assertTrue(
+        new EagerReferenceBound(returnType("stringAndExtendsListOfCharSequence"))
+            .hasLowerBound(lowerBound, subst));
+    assertFalse(
+        new EagerReferenceBound(returnType("stringAndExtendsListOfNumber"))
+            .hasLowerBound(lowerBound, subst));
+  }
+
+  /**
+   * Returns {@code List<? super Map<String, Integer>[]>}.
+   *
+   * @return null
+   */
+  public static List<? super java.util.Map<String, Integer>[]>
+      listSuperMapStringToIntegerArray() {
+    return null;
+  }
+
+  /**
+   * Returns {@code List<? super Map<String, String>[]>}.
+   *
+   * @return null
+   */
+  public static List<? super java.util.Map<String, String>[]> listSuperMapStringToStringArray() {
+    return null;
+  }
+
+  /**
+   * Tests that, for an unknown {@code X}, the bound {@code List<Map<X, X>[]>} is not a lower bound
+   * of the bound {@code List<? super Map<String, Integer>[]>}, because no one choice for {@code X}
+   * is both {@code String} and {@code Integer}, but is a lower bound of the bound {@code List<?
+   * super Map<String, String>[]>}.
+   */
+  @Test
+  public void testHasLowerBoundOfSuperArrayWildcardBindsUnknownOnce() throws Exception {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound lowerBound =
+        new EagerReferenceBound(fieldType(UnknownHolder.class, "listOfMapXToXArray"));
+    assertFalse(
+        new EagerReferenceBound(returnType("listSuperMapStringToIntegerArray"))
+            .hasLowerBound(lowerBound, subst));
+    assertTrue(
+        new EagerReferenceBound(returnType("listSuperMapStringToStringArray"))
             .hasLowerBound(lowerBound, subst));
   }
 

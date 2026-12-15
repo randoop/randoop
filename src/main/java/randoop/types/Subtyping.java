@@ -662,7 +662,44 @@ final class Subtyping {
    */
   private static boolean captureBoundsMention(ReferenceType type, Set<TypeVariable> variables) {
     // getTypeParameters includes the type variables in the bounds of the type variables in type.
-    return type.hasCaptureVariable() && !Collections.disjoint(type.getTypeParameters(), variables);
+    return mentionsCaptureVariable(type)
+        && !Collections.disjoint(type.getTypeParameters(), variables);
+  }
+
+  /**
+   * Returns true if {@code type} contains a capture variable, including one within the bound of a
+   * wildcard type argument, as {@code CAP} is within {@code List<? extends CAP>}. {@link
+   * Type#hasCaptureVariable} does not examine the bounds of wildcards.
+   *
+   * @param type a type
+   * @return true if {@code type} contains a capture variable, including in the bound of a wildcard
+   */
+  private static boolean mentionsCaptureVariable(ReferenceType type) {
+    if (type.hasCaptureVariable()) {
+      return true;
+    }
+    if (type instanceof ArrayType) {
+      Type componentType = ((ArrayType) type).getComponentType();
+      return componentType instanceof ReferenceType
+          && mentionsCaptureVariable((ReferenceType) componentType);
+    }
+    if (!(type instanceof ClassOrInterfaceType)) {
+      return false;
+    }
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    for (TypeArgument argument : classType.getTypeArguments()) {
+      if (!(argument instanceof WildcardArgument)) {
+        continue;
+      }
+      WildcardArgument wildcard = (WildcardArgument) argument;
+      ReferenceType boundType = getBoundType(wildcard);
+      if (boundType != null
+          ? mentionsCaptureVariable(boundType)
+          : wildcard.getTypeBound().hasCaptureVariable()) {
+        return true;
+      }
+    }
+    return classType.isMemberClass() && mentionsCaptureVariable(classType.enclosingType);
   }
 
   /**
@@ -673,9 +710,10 @@ final class Subtyping {
    * supertype of the subtype whose class is that of the supertype is compared with the supertype:
    * each of their type arguments that is not a wildcard is invariant, so an unknown in it must be
    * the corresponding type. For example, for {@code ? super Map<String, Integer>} and {@code
-   * Map<X, X>}, the unknown {@code X} must be both {@code String} and {@code Integer}. A type
-   * argument that is a wildcard binds no unknown, and neither does a type that is not a class or
-   * interface type.
+   * Map<X, X>}, the unknown {@code X} must be both {@code String} and {@code Integer}. Array types
+   * are compared through their component types, as for {@code ? super Map<String, Integer>[]} and
+   * {@code Map<X, X>[]}. A type argument that is a wildcard binds no unknown, and neither does a
+   * type that is not a class or interface type or an array of one.
    *
    * @param wildcard a wildcard type argument
    * @param otherArgumentType the type argument that {@code wildcard} must contain, which can
@@ -697,6 +735,19 @@ final class Subtyping {
     boolean unknownsInSubtype = wildcard.hasUpperBound();
     ReferenceType subtype = unknownsInSubtype ? otherArgumentType : boundType;
     ReferenceType supertype = unknownsInSubtype ? boundType : otherArgumentType;
+    // An array type of reference components is a subtype of another if its component type is a
+    // subtype of the other's, so compare the component types:  for ? super Map<String, Integer>[]
+    // and Map<X, X>[], X must be both String and Integer.
+    while (subtype instanceof ArrayType && supertype instanceof ArrayType) {
+      Type subtypeComponent = ((ArrayType) subtype).getComponentType();
+      Type supertypeComponent = ((ArrayType) supertype).getComponentType();
+      if (!(subtypeComponent instanceof ReferenceType
+          && supertypeComponent instanceof ReferenceType)) {
+        return true;
+      }
+      subtype = (ReferenceType) subtypeComponent;
+      supertype = (ReferenceType) supertypeComponent;
+    }
     if (!(subtype instanceof ClassOrInterfaceType && supertype instanceof InstantiatedType)) {
       return true;
     }
