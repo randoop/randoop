@@ -688,10 +688,22 @@ public class InstantiatedType extends ParameterizedType {
         // wildcard, which a capture variable does not match:  for Child<S> that extends
         // Outer<String>.Base<S>, the supertype of Child<? super Integer> is
         // Outer<String>.Base<? super Integer>, which binds X to String in
-        // Outer<X>.Base<? super Integer>.  The lookup does not capture a wildcard argument of the
-        // enclosing type of this type either, as getMatchingSupertype would.
-        InstantiatedType uncaptured = this.getMatchingSupertypeWithoutCapture(goalClass);
-        result = uncaptured == null ? null : uncaptured.getInstantiatingSubstitution(goalType);
+        // Outer<X>.Base<? super Integer>.  getMatchingSupertype captures a wildcard argument of
+        // the enclosing type of this type, but not one of this type:  for Outer<T>.Derived<S> that
+        // extends Base<S>, the supertype of Outer<?>.Derived<? super Integer> is
+        // Outer<CAP>.Base<? super Integer>, which binds X to CAP in Outer<X>.Base<? super Integer>.
+        InstantiatedType ownerCaptured = this.getMatchingSupertype(goalClass);
+        result =
+            ownerCaptured == null ? null : ownerCaptured.getInstantiatingSubstitution(goalType);
+        if (result == null && this.isMemberClass() && enclosingType.hasWildcardArgument()) {
+          // Likewise, a supertype that carries a wildcard argument of the enclosing type unchanged
+          // matches a goal type with that wildcard, which a capture variable does not match:  for
+          // Outer<T>.Child<S> that extends Pair<T, String>, the supertype of
+          // Outer<?>.Child<? super Integer> that does not capture the enclosing type is
+          // Pair<?, String>, which binds X to String in Pair<?, X>.
+          InstantiatedType uncaptured = this.getMatchingSupertypeWithoutCapture(goalClass);
+          result = uncaptured == null ? null : uncaptured.getInstantiatingSubstitution(goalType);
+        }
       }
       return result;
     }
