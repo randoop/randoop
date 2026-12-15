@@ -20,6 +20,12 @@ public abstract class TypeVariable extends ParameterType {
   private static final List<InstantiationCheck> instantiationChecks = new ArrayList<>();
 
   /**
+   * The lower-bound checks by {@link #canBeSupertypeOf(ReferenceType, Substitution)} that are in
+   * progress, outermost first. The substitution of each is the context of the call.
+   */
+  private static final List<InstantiationCheck> supertypeChecks = new ArrayList<>();
+
+  /**
    * The comparisons by {@link #isIdenticalTo(TypeVariable)} that are in progress, outermost first.
    * Each element is a pair of the receiver and the argument, compared by object identity.
    */
@@ -27,7 +33,8 @@ public abstract class TypeVariable extends ParameterType {
 
   /**
    * A check of whether a type variable can be instantiated by a type, with the other type variables
-   * instantiated as by a substitution.
+   * instantiated as by a substitution. Also used for a check of whether a type variable can be a
+   * supertype of a type; then the substitution is the context of the check.
    */
   private static final class InstantiationCheck {
     /** The type variable. */
@@ -87,6 +94,17 @@ public abstract class TypeVariable extends ParameterType {
    */
   private static final Map<java.lang.reflect.TypeVariable<?>, TypeVariable>
       typeVariablesInConstruction = new HashMap<>();
+
+  /**
+   * Returns true if {@link #forType(java.lang.reflect.Type)} is creating a type variable, so that
+   * some type variable that it returns can have a bound that is not yet set. Such a type variable
+   * is discarded if the creation fails, so it should not be cached.
+   *
+   * @return true if {@link #forType(java.lang.reflect.Type)} is creating a type variable
+   */
+  /*package*/ static boolean isConstructionInProgress() {
+    return !typeVariablesInConstruction.isEmpty();
+  }
 
   /**
    * The upper bound of this variable, with references to type variables resolved; null if not yet
@@ -245,11 +263,10 @@ public abstract class TypeVariable extends ParameterType {
     if (super.isSubtypeOfOrEqualTo(otherType)) {
       return true;
     }
-    if (otherType.isReferenceType()) {
-      // A type variable is a subtype of every supertype of its upper bound.
-      return isSubtypeOfOrEqualTo(getUpperTypeBound(), otherType);
-    }
-    return false;
+    // A type variable is a subtype of any supertype of its upper bound, in which the type variable
+    // stands for itself.  For example, `W extends Comparable<W>` is a subtype of `Comparable<W>`.
+    return otherType.isReferenceType()
+        && Subtyping.isSubtypeOrEqual(this, (ReferenceType) otherType);
   }
 
   /**
@@ -489,15 +506,18 @@ public abstract class TypeVariable extends ParameterType {
    * Returns true if the given type is within the given bound of this variable, where the bound is a
    * type variable. If the substitution instantiates that type variable with a type that is not a
    * variable, the instantiated bound is compared with the given type. If the substitution replaces
-   * that type variable by a type variable, even a distinct copy of it, that replacement is fixed,
-   * and the given type must be a subtype (for an upper bound) or supertype (for a lower bound) of
-   * it. So is a bound that the substitution puts in place of another type variable, which is fixed;
-   * see {@link Substitution#isFixed}. The bound is also compared with the given type if that type
-   * variable is fixed rather than unknown, as determined by {@link
-   * Substitution#isUnknown(ReferenceType)}. Otherwise, that type variable stands for an unknown
-   * type: for an upper bound, the given type is within it if that type variable can be a supertype
-   * of the given type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if that type
-   * variable can be a subtype of the given type, as determined by {@link #canBeSubtypeOf}.
+   * that type variable by a type variable that does not stand for an unknown type, even a distinct
+   * copy of it, such as a type parameter {@code X} of another declaration, then that replacement is
+   * fixed and stands for itself, and the given type must be a subtype (for an upper bound) or
+   * supertype (for a lower bound) of it. So is a bound that the substitution puts in place of
+   * another type variable, which is fixed; see {@link Substitution#isFixed}. The bound is also
+   * compared with the given type if that type variable is fixed rather than unknown, as determined
+   * by {@link Substitution#isUnknown(ReferenceType)}. Otherwise, that type variable stands for an
+   * unknown type: for an upper bound, the given type is within it if that type variable can be a
+   * supertype of the given type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if
+   * that type variable can be a subtype of the given type, as determined by {@link
+   * #canBeSubtypeOf}. For example, for the capture of {@code ? super Y}, where {@code Y extends
+   * List<X>}, {@code Object} is within the lower bound, though it cannot instantiate {@code Y}.
    *
    * @param bound a bound of this variable that is a type variable
    * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is
@@ -515,7 +535,8 @@ public abstract class TypeVariable extends ParameterType {
     // `<S, T extends S>` with S := X, then X is fixed:  it is not chosen to suit otherType.  For
     // example, with `X extends Number`, Integer is not known to be a subtype of X.  This holds
     // also for a distinct copy of the bound's type variable, with other bounds, which equals it;
-    // getSubstitutedType returns null if the substitution maps the type variable to itself.
+    // getSubstitutedType returns null if the substitution maps the type variable to itself.  A
+    // replacement that stands for an unknown type can still be chosen, so it is handled below.
     TypeVariable boundVariable = null;
     if (bound instanceof ReferenceBound) {
       boundVariable = (TypeVariable) ((ReferenceBound) bound).getBoundType();
@@ -524,7 +545,7 @@ public abstract class TypeVariable extends ParameterType {
     }
     ReferenceType replacement =
         boundVariable == null ? null : boundVariable.getSubstitutedType(substitution);
-    if (replacement != null && replacement.isVariable()) {
+    if (replacement != null && replacement.isVariable() && !substitution.isUnknown(replacement)) {
       return isUpperBound
           ? Subtyping.isSubtypeOrEqual(otherType, replacement, substitution)
           : Subtyping.isSubtypeOrEqual(replacement, otherType, substitution);
@@ -737,22 +758,43 @@ public abstract class TypeVariable extends ParameterType {
    * the upper bound of this variable, with the substitution applied, that is a supertype of {@code
    * otherType} and has no type variables, such as {@code Tag<?>} for {@code Tag<Integer>}; and each
    * of the strict supertypes of {@code otherType} that {@link #strictSupertypes(ReferenceType)}
-   * returns, such as {@code Object}. For example, for {@code <T extends Comparable<T>, V extends
-   * T>}, {@code java.sql.Date} can instantiate {@code V}, because {@code java.util.Date} can
-   * instantiate {@code T}. The instantiations also include the supertypes of {@code otherType} that
-   * its supertypes imply for this variable, as determined by {@link
-   * #upperBoundWitnesses(ReferenceType)}. For example, for {@code <K extends Comparable<K>, V
-   * extends K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<? extends CharSequence>>},
-   * then a class that implements {@code Carrier<String>} can instantiate {@code V}, because {@code
-   * Carrier<? extends CharSequence>} can instantiate {@code K}. Each instantiation other than the
-   * lower bound is checked as by {@link #canBeInstantiatedBy(ReferenceType, Substitution)}.
+   * returns, such as {@code Object}. For example, for {@code <S extends Comparable<S>, U extends
+   * S>}, if class {@code Sub} extends {@code Base}, which implements {@code Comparable<Base>}, then
+   * {@code S} can be a supertype of {@code Sub}, with {@code Base} for {@code S}; and for {@code <T
+   * extends Comparable<T>, V extends T>}, {@code java.sql.Date} can instantiate {@code V}, because
+   * {@code java.util.Date} can instantiate {@code T}. The instantiations also include the
+   * supertypes of {@code otherType} that its supertypes imply for this variable, as determined by
+   * {@link #upperBoundWitnesses(ReferenceType)}. For example, for {@code <K extends Comparable<K>,
+   * V extends K>}, if {@code Carrier<X>} extends {@code Comparable<Carrier<? extends
+   * CharSequence>>}, then a class that implements {@code Carrier<String>} can instantiate {@code
+   * V}, because {@code Carrier<? extends CharSequence>} can instantiate {@code K}. Each
+   * instantiation other than the lower bound is checked as by {@link
+   * #canBeInstantiatedBy(ReferenceType, Substitution)}. The result can be false if only a supertype
+   * of {@code otherType} that is not among these, such as an intersection type, can instantiate
+   * this variable.
    *
    * @param otherType a type, not a variable
    * @param context a substitution for other type variables
    * @return true if some instantiation of this variable can be a supertype of {@code otherType}
    */
   boolean canBeSupertypeOf(ReferenceType otherType, Substitution context) {
-    if ((getLowerTypeBound().isUpperBound(otherType, context) && lowerBoundCanInstantiate(context))
+    // Checking the lower bound can check the same question again, if the lower bound is a type
+    // variable that leads back to this one.  Such an inner check gives no evidence that this
+    // variable can be a supertype of otherType, so it is false; the outer check tries the other
+    // possibilities.
+    for (InstantiationCheck check : supertypeChecks) {
+      if (check.isSameCheck(this, otherType, context)) {
+        return false;
+      }
+    }
+    supertypeChecks.add(new InstantiationCheck(this, otherType, context));
+    boolean lowerBoundAllows;
+    try {
+      lowerBoundAllows = getLowerTypeBound().isUpperBound(otherType, context);
+    } finally {
+      supertypeChecks.remove(supertypeChecks.size() - 1);
+    }
+    if ((lowerBoundAllows && lowerBoundCanInstantiate(context))
         || canBeInstantiatedBy(otherType, context)) {
       return true;
     }
@@ -1182,6 +1224,34 @@ public abstract class TypeVariable extends ParameterType {
     }
     return type1.equals(type2)
         && areIdentical(type1.getTypeParameters(), type2.getTypeParameters());
+  }
+
+  /**
+   * Returns true if the given lists of types have the same length and their corresponding elements
+   * are identical, as determined by {@link #areIdentical(ReferenceType, ReferenceType)} for
+   * reference types and by {@link Object#equals(Object)} for other types. Unlike {@link
+   * List#equals(Object)}, this distinguishes copies of a type variable with other bounds.
+   *
+   * @param types1 a list of types
+   * @param types2 a list of types
+   * @return true if the lists have identical elements
+   */
+  public static boolean areIdenticalTypes(List<Type> types1, List<Type> types2) {
+    if (types1.size() != types2.size()) {
+      return false;
+    }
+    for (int i = 0; i < types1.size(); i++) {
+      Type type1 = types1.get(i);
+      Type type2 = types2.get(i);
+      if (type1.isReferenceType() && type2.isReferenceType()) {
+        if (!areIdentical((ReferenceType) type1, (ReferenceType) type2)) {
+          return false;
+        }
+      } else if (!type1.equals(type2)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

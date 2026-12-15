@@ -36,6 +36,11 @@ public final class CompareToReflexive extends ObjectContract {
 
     if (o1 instanceof Comparable) {
       Comparable compObj1 = (Comparable) o1;
+      if (!ObjectContractUtils.acceptsItself(compObj1)) {
+        // The contract does not apply to an object that is not comparable to itself, such as one
+        // whose class implements Comparable<String>.
+        return true;
+      }
       return (compObj1.compareTo(compObj1) == 0);
     }
     return true;
