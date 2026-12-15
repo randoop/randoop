@@ -630,9 +630,11 @@ public abstract class TypeVariable extends ParameterType {
   /**
    * Returns true if {@code type} is a subtype of, or equal to, the lower bound of {@code variable},
    * with the substitution applied to that lower bound. Returns false if that lower bound is the
-   * null type or has no equivalent type. As in {@link #variableBoundAllows}, the substitution is
-   * applied to the lower bound once: the comparison maps to itself each type variable that occurs
-   * in the substituted lower bound, other than in the bounds of a type variable.
+   * null type or has no equivalent type, or if that lower bound, under the same substitution, is
+   * not within the upper bound of {@code variable}. As in {@link #variableBoundAllows}, the
+   * substitution is applied to the lower bound once: the comparison maps to itself each type
+   * variable that occurs in the substituted lower bound, other than in the bounds of a type
+   * variable.
    *
    * <p>{@link EagerReferenceBound#isUpperBound(Type, Substitution)} and {@link
    * LazyParameterBound#isUpperBound(Type, Substitution)} use this method too, so that a bound that
@@ -655,7 +657,14 @@ public abstract class TypeVariable extends ParameterType {
       return false;
     }
     Substitution once = substitution.withIdentityFor(variablesOutsideBounds(lowerBound));
-    return Subtyping.isSubtypeOrEqual(type, lowerType, once);
+    if (!Subtyping.isSubtypeOrEqual(type, lowerType, once)) {
+      return false;
+    }
+    // The substituted lower bound must itself be a possible instantiation of the variable, under
+    // the same substitution:  for the capture of `? super X` in `BoundedBox<K, ? super X>`, whose
+    // upper bound is K, the substitution [X := Integer, K := String] gives no type that is both
+    // above Integer and below String.
+    return variable.canBeInstantiatedBy(lowerType, substitution);
   }
 
   /**

@@ -272,8 +272,9 @@ class EagerReferenceBound extends ReferenceBound {
    * ClassOrInterfaceType#getMatchingSupertype} already searches the supertypes that the class of a
    * {@link GenericClassType} declares; converting it to its declared form first would resolve the
    * bounds of its type parameters, which can name a class that is absent at run time, as for {@code
-   * Job<T extends Missing> extends Parent<String>}. A raw type is a {@link NonParameterizedType},
-   * not a {@link GenericClassType}, so it does not match.
+   * Job<T extends Missing> extends Parent<String>}. For the class of {@code goalType} itself, the
+   * conversion is needed, and if such a bound cannot be read, the result is null. A raw type is a
+   * {@link NonParameterizedType}, not a {@link GenericClassType}, so it does not match.
    *
    * @param type a type
    * @param goalType a generic class
@@ -282,13 +283,14 @@ class EagerReferenceBound extends ReferenceBound {
    */
   private static @Nullable InstantiatedType capturedMatchingSupertype(
       ClassOrInterfaceType type, GenericClassType goalType) {
-    if (type instanceof GenericClassType && type.runtimeClassIs(goalType.getRuntimeClass())) {
-      type = ((GenericClassType) type).toInstantiatedType();
-    }
     try {
+      if (type instanceof GenericClassType && type.runtimeClassIs(goalType.getRuntimeClass())) {
+        // This reads the bounds of the type parameters, which can name an absent class.
+        type = ((GenericClassType) type).toInstantiatedType();
+      }
       InstantiatedType supertype = type.applyCaptureConversion().getMatchingSupertype(goalType);
       return supertype == null ? null : supertype.applyCaptureConversion();
-    } catch (LazyParameterBound.LazyBoundException e) {
+    } catch (TypeNotPresentException | LazyParameterBound.LazyBoundException e) {
       return null;
     }
   }
