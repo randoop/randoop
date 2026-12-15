@@ -4393,10 +4393,9 @@ public class ClassOrInterfaceTypeTest {
 
   /**
    * The superclass {@code Pair<String, Y>} of {@code BoundDependentChild<X, Y extends X>} does not
-   * instantiate {@code Pair<X, Y>}: the substitution {@code [X := String]} would
-   * change the bound of the goal's {@code Y} to {@code String}. For {@code
-   * BoundIndependentChild<X, Y extends Number>}, whose {@code Y} is unchanged by the substitution,
-   * it does.
+   * instantiate {@code Pair<X, Y>}: the substitution {@code [X := String]} would change the bound
+   * of the goal's {@code Y} to {@code String}. For {@code BoundIndependentChild<X, Y extends
+   * Number>}, whose {@code Y} is unchanged by the substitution, it does.
    */
   @Test
   public void substitutionMayNotChangeBoundOfMatchedVariableTest() throws NoSuchFieldException {

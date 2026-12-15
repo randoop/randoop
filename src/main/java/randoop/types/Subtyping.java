@@ -669,8 +669,8 @@ final class Subtyping {
   /**
    * Returns true if {@code type} contains a capture variable, including one within the bound of a
    * wildcard type argument, as {@code CAP} is within {@code List<? extends CAP>} and {@code
-   * List<List<? extends CAP>>}. {@link
-   * Type#hasCaptureVariable} does not examine the bounds of wildcards.
+   * List<List<? extends CAP>>}. {@link Type#hasCaptureVariable} does not examine the bounds of
+   * wildcards.
    *
    * @param type a type
    * @return true if {@code type} contains a capture variable, including in the bound of a wildcard
@@ -718,9 +718,9 @@ final class Subtyping {
    * A}, and {@code ? extends B} contains {@code A} if {@code A} is a subtype of {@code B}. The
    * supertype of the subtype whose class is that of the supertype is compared with the supertype:
    * each of their type arguments that is not a wildcard is invariant, so an unknown in it must be
-   * the corresponding type. For example, for {@code ? super Map<String, Integer>} and {@code
-   * Map<X, X>}, the unknown {@code X} must be both {@code String} and {@code Integer}. Array types
-   * are compared through their component types, as for {@code ? super Map<String, Integer>[]} and
+   * the corresponding type. For example, for {@code ? super Map<String, Integer>} and {@code Map<X,
+   * X>}, the unknown {@code X} must be both {@code String} and {@code Integer}. Array types are
+   * compared through their component types, as for {@code ? super Map<String, Integer>[]} and
    * {@code Map<X, X>[]}. A type argument that is a wildcard binds no unknown, and neither does a
    * type that is not a class or interface type or an array of one.
    *
@@ -929,13 +929,12 @@ final class Subtyping {
    * corresponding type argument of the supertype under those bindings (see {@link
    * #hasConsistentOwnerBindings}), or if an unknown's binding violates the unknown's bounds under
    * all of the bindings, as for siblings {@code <S, X, Y extends X>}, {@code Pair<X, Y>}, and
-   * {@code Pair<String, Integer>}. The invariant type arguments within the bound of a wildcard
-   * type argument of {@code type} bind the unknowns too, with the same bindings: the result is
-   * false for {@code List<Map<X, X>>} and {@code List<? super Map<String, Integer>>}. A capture
-   * variable in the supertype, whose bound can mention an unknown, is compared with the
-   * corresponding wildcard under the bindings: the result is false for {@code Child<X, ? extends
-   * X>}, where {@code Child<A, B>} extends {@code Pair<A, B>}, and {@code Pair<String, ? extends
-   * Number>}.
+   * {@code Pair<String, Integer>}. The invariant type arguments within the bound of a wildcard type
+   * argument of {@code type} bind the unknowns too, with the same bindings: the result is false for
+   * {@code List<Map<X, X>>} and {@code List<? super Map<String, Integer>>}. A capture variable in
+   * the supertype, whose bound can mention an unknown, is compared with the corresponding wildcard
+   * under the bindings: the result is false for {@code Child<X, ? extends X>}, where {@code
+   * Child<A, B>} extends {@code Pair<A, B>}, and {@code Pair<String, ? extends Number>}.
    *
    * @param lowerType the possible subtype, which can contain unknowns
    * @param type the possible supertype
@@ -973,7 +972,8 @@ final class Subtyping {
     // the class of `type`, compoundCanBeSubtype compares its wildcards directly, and captures it
     // only if that fails:  capture reads the declared bounds of the type parameters, which can
     // name a class that is absent at run time, as for MissingBoundPair<?, X> and
-    // MissingBoundPair<?, ?>; and the capture of a wildcard whose bound contains an unknown, such as
+    // MissingBoundPair<?, ?>; and the capture of a wildcard whose bound contains an unknown, such
+    // as
     // `? extends X`, hides that unknown from ownerBindings.  A declared bound can be needed, as for
     // Bounded<?> and Bounded<? extends Number>.
     ClassOrInterfaceType lowerClassType = (ClassOrInterfaceType) lowerType;
@@ -981,8 +981,8 @@ final class Subtyping {
         !lowerClassType.hasWildcardArgument()
                 || (type instanceof InstantiatedType
                     && lowerClassType.runtimeClassIs(type.getRuntimeClass())
-                && argumentsCanBeContained(
-                    lowerClassType, (ClassOrInterfaceType) type, substitution))
+                    && argumentsCanBeContained(
+                        lowerClassType, (ClassOrInterfaceType) type, substitution))
             ? lowerClassType
             : captureWildcardArguments(lowerClassType);
     // As in compoundCanBeSubtype, search for the supertype of a parameterized class with

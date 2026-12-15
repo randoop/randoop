@@ -945,8 +945,7 @@ public class ReferenceBoundTest {
    *
    * @return null
    */
-  public static List<? super java.util.Map<String, Integer>[]>
-      listSuperMapStringToIntegerArray() {
+  public static List<? super java.util.Map<String, Integer>[]> listSuperMapStringToIntegerArray() {
     return null;
   }
 
@@ -1067,7 +1066,8 @@ public class ReferenceBoundTest {
    * Tests that, for an unknown {@code X}, {@code Pair<X, X>} is not a lower bound of {@code Pair<?
    * extends String, ? extends Integer>} or of {@code Pair<? extends Integer, ? extends Runnable>},
    * since no type is a subtype of both upper bounds, but is a lower bound of {@code Pair<? extends
-   * String, ? extends CharSequence>} and of {@code Pair<? extends Number, ? extends Comparable<?>>}.
+   * String, ? extends CharSequence>} and of {@code Pair<? extends Number, ? extends
+   * Comparable<?>>}.
    */
   @Test
   public void testLowerBoundRejectsDisjointWildcardUpperBounds() throws Exception {
@@ -1132,10 +1132,10 @@ public class ReferenceBoundTest {
   }
 
   /**
-   * Tests that, for unknowns {@code X} and {@code Y}, {@code Map<X, Map<X, Y>>} is a lower bound
-   * of {@code Map<String, ? extends Map<String, Long>>}, by choosing {@code String} for {@code X}
-   * and {@code Long} for {@code Y}, but not of {@code Map<String, ? extends Map<Integer, Long>>}:
-   * the key requires {@code X} to be {@code String}, and no choice of {@code Y} makes {@code
+   * Tests that, for unknowns {@code X} and {@code Y}, {@code Map<X, Map<X, Y>>} is a lower bound of
+   * {@code Map<String, ? extends Map<String, Long>>}, by choosing {@code String} for {@code X} and
+   * {@code Long} for {@code Y}, but not of {@code Map<String, ? extends Map<Integer, Long>>}: the
+   * key requires {@code X} to be {@code String}, and no choice of {@code Y} makes {@code
    * Map<String, Y>} a {@code Map<Integer, Long>}.
    */
   @Test

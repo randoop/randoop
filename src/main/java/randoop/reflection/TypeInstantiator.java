@@ -2964,7 +2964,8 @@ public class TypeInstantiator {
             .substitute(substitution.extend(new Substitution(parameter, parameter)));
     List<ReferenceType> result = new ArrayList<>();
     for (ParameterBound member : bound.getMembers()) {
-      ReferenceType witness = boundWitness(parameter, (ClassOrInterfaceType) type, member, maxDepth);
+      ReferenceType witness =
+          boundWitness(parameter, (ClassOrInterfaceType) type, member, maxDepth);
       if (witness != null && !result.contains(witness)) {
         result.add(witness);
       }
