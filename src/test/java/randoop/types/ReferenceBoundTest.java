@@ -1053,11 +1053,11 @@ public class ReferenceBoundTest {
   }
 
   /**
-   * Returns {@code Pair<? extends Number, ? extends Comparable<?>>}.
+   * Returns {@code Pair<? extends Number, ? extends Comparable<Integer>>}.
    *
    * @return null
    */
-  public static Pair<? extends Number, ? extends Comparable<?>>
+  public static Pair<? extends Number, ? extends Comparable<Integer>>
       extendsNumberAndExtendsComparable() {
     return null;
   }
@@ -1067,7 +1067,7 @@ public class ReferenceBoundTest {
    * extends String, ? extends Integer>} or of {@code Pair<? extends Integer, ? extends Runnable>},
    * since no type is a subtype of both upper bounds, but is a lower bound of {@code Pair<? extends
    * String, ? extends CharSequence>} and of {@code Pair<? extends Number, ? extends
-   * Comparable<?>>}.
+   * Comparable<Integer>>}, by choosing Integer for {@code X}.
    */
   @Test
   public void testLowerBoundRejectsDisjointWildcardUpperBounds() throws Exception {

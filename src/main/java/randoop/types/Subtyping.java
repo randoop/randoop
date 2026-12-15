@@ -660,7 +660,8 @@ final class Subtyping {
    * @return true if the bounds of a capture variable in {@code type} mention one of {@code
    *     variables}
    */
-  private static boolean captureBoundsMention(ReferenceType type, Set<TypeVariable> variables) {
+  private static boolean captureBoundsMention(
+      ReferenceType type, Set<? extends TypeVariable> variables) {
     // getTypeParameters includes the type variables in the bounds of the type variables in type.
     return mentionsCaptureVariable(type)
         && !Collections.disjoint(type.getTypeParameters(), variables);
