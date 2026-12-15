@@ -113,7 +113,7 @@ final class Subtyping {
     // with a supertype that is at least as large, and those queries are counted.
     // The sizes of the type objects that this query has measured, which a type can share, as in
     // Map<P, P>.  Reusing them makes measuring take time linear in the number of distinct objects.
-    Map<ReferenceType, Long> sizes = new IdentityHashMap<>();
+    IdentityHashMap<ReferenceType, Long> sizes = new IdentityHashMap<>();
     long size = saturatingAdd(structuralSize(type, sizes), structuralSize(otherType, sizes));
     boolean countsTowardDepth =
         !(type.isVariable()
@@ -150,7 +150,8 @@ final class Subtyping {
    *     method
    * @return the structural size of {@code type}
    */
-  private static long structuralSize(ReferenceType type, Map<ReferenceType, Long> sizes) {
+  private static long structuralSize(
+      ReferenceType type, IdentityHashMap<ReferenceType, Long> sizes) {
     Long cached = sizes.get(type);
     if (cached != null) {
       return cached;
@@ -196,14 +197,16 @@ final class Subtyping {
 
   /**
    * Returns the structural size of the type of the given bound; see {@link
-   * #structuralSize(ReferenceType, Map)}. A bound that has no equivalent reference type has size 1.
+   * #structuralSize(ReferenceType, IdentityHashMap)}. A bound that has no equivalent reference type
+   * has size 1.
    *
    * @param bound a bound
    * @param sizes the sizes of the type objects measured so far, keyed by identity; modified by this
    *     method
    * @return the structural size of the type of {@code bound}
    */
-  private static long structuralSize(ParameterBound bound, Map<ReferenceType, Long> sizes) {
+  private static long structuralSize(
+      ParameterBound bound, IdentityHashMap<ReferenceType, Long> sizes) {
     ReferenceType boundType = ReferenceBound.asReferenceType(bound);
     return boundType == null ? 1 : structuralSize(boundType, sizes);
   }
@@ -253,7 +256,7 @@ final class Subtyping {
 
     /**
      * The sum of the structural sizes of the types; see {@link #structuralSize(ReferenceType,
-     * Map)}.
+     * IdentityHashMap)}.
      */
     final long size;
 
