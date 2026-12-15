@@ -631,8 +631,8 @@ final class Subtyping {
    * <p>The result is also false if a wildcard type argument of {@code type} does not contain the
    * corresponding type argument of the supertype under those bindings (see {@link
    * #hasConsistentOwnerBindings}), or if an unknown's binding violates the unknown's bounds under
-   * all of the bindings, as for siblings {@code <S, X, Y extends X>}, {@code Pair<X, Y>}, and {@code
-   * Pair<String, Integer>}.
+   * all of the bindings, as for siblings {@code <S, X, Y extends X>}, {@code Pair<X, Y>}, and
+   * {@code Pair<String, Integer>}.
    *
    * @param lowerType the possible subtype, which can contain unknowns
    * @param type the possible supertype

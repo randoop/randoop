@@ -2563,13 +2563,13 @@ public class TypeInstantiator {
    *       String[]}; see {@link #nonGenericSupertypes(ReferenceType, int)}; or a type with no type
    *       variables in the declared upper bound of {@code X}; see {@link
    *       #groundUpperBoundTypes(TypeVariable)}; or it is a type for {@code X} that the type of
-   *       that type variable implies through its bounds; see {@link
-   *       #boundWitnesses(TypeVariable, TypeVariable, Substitution)}; or it is a type for {@code X}
-   *       that a candidate type of another of {@code parameters}, whose bounds mention {@code X},
-   *       implies; see {@link #addProvisionalBoundWitnesses(Map, Substitution, Collection)}. If
-   *       {@code X} is in {@code namedVariables}, such a type must be an input type or a public
-   *       type. A supertype or type argument through which it is reached need not be, because a
-   *       generated test names only the type itself.
+   *       that type variable implies through its bounds; see {@link #boundWitnesses(TypeVariable,
+   *       TypeVariable, Substitution)}; or it is a type for {@code X} that a candidate type of
+   *       another of {@code parameters}, whose bounds mention {@code X}, implies; see {@link
+   *       #addProvisionalBoundWitnesses(Map, Substitution, Collection)}. If {@code X} is in {@code
+   *       namedVariables}, such a type must be an input type or a public type. A supertype or type
+   *       argument through which it is reached need not be, because a generated test names only the
+   *       type itself.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -2704,9 +2704,9 @@ public class TypeInstantiator {
    * supertypes (see {@link #nonGenericSupertypes(ReferenceType, int)}), and the types with no type
    * variables in the declared upper bound of the type variable (see {@link
    * #groundUpperBoundTypes(TypeVariable)}). Repeats until no candidate type is added, or for at
-   * most {@link #MAX_PROVISIONAL_WITNESS_ROUNDS} rounds, so that a chain of
-   * bounds propagates the types. Adds at most {@link #MAX_PROVISIONAL_WITNESSES} candidate types,
-   * and neither adds nor propagates from a candidate type that is nested more deeply than {@link
+   * most {@link #MAX_PROVISIONAL_WITNESS_ROUNDS} rounds, so that a chain of bounds propagates the
+   * types. Adds at most {@link #MAX_PROVISIONAL_WITNESSES} candidate types, and neither adds nor
+   * propagates from a candidate type that is nested more deeply than {@link
    * #MAX_PROVISIONAL_WITNESS_DEPTH}. For example, for {@code <V, U extends Comparable<V>, T extends
    * Comparable<U>>}, if {@code substitution} maps {@code T} to {@code Top}, which implements {@code
    * Comparable<Middle>}, then {@code Middle} is a candidate for {@code U}; and if {@code Middle}
