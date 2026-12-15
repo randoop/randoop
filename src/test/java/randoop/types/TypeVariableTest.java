@@ -183,9 +183,9 @@ public class TypeVariableTest {
     assertEquals(expected, throughV.getUpperTypeBound());
     assertEquals(direct.getUpperTypeBound(), throughV.getUpperTypeBound());
     // The substitution reaches the component type of the array in the wildcard bound.
-    ReferenceType expected = fieldType("stringArrayWildcard");
-    assertEquals(expected, ((ReferenceBound) direct.getUpperTypeBound()).getBoundType());
-    assertEquals(expected, ((ReferenceBound) throughV.getUpperTypeBound()).getBoundType());
+    ReferenceType fieldExpected = fieldType("stringArrayWildcard");
+    assertEquals(fieldExpected, ((ReferenceBound) direct.getUpperTypeBound()).getBoundType());
+    assertEquals(fieldExpected, ((ReferenceBound) throughV.getUpperTypeBound()).getBoundType());
   }
 
   /**
