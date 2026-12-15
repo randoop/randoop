@@ -532,6 +532,22 @@ public class ReferenceBoundTest {
 
     /** A list of maps from {@code X} to {@code X}. */
     List<java.util.Map<X, X>> listOfMapXToX;
+
+    /** A map from {@code X} to a subtype of {@code X}. */
+    java.util.Map<X, ? extends X> mapXToExtendsX;
+  }
+
+  /**
+   * A class with a field whose type mentions its type parameters {@code X} and {@code Y}. A
+   * substitution that instantiates {@code S}, a sibling of them, makes them unknowns.
+   *
+   * @param <X> a type parameter
+   * @param <Y> a type parameter
+   * @param <S> a sibling of {@code X} and {@code Y}
+   */
+  private static class TwoUnknownHolder<X, Y, S> {
+    /** A map from {@code X} to a map from {@code X} to {@code Y}. */
+    java.util.Map<X, java.util.Map<X, Y>> mapXToMapXY;
   }
 
   /**
@@ -792,6 +808,77 @@ public class ReferenceBoundTest {
     assertTrue(bound.isLowerBound(superIntegerAndExtendsNumber, subst));
     assertFalse(bound.isLowerBound(returnType("superIntegerAndExtendsLong"), subst));
     assertFalse(bound.isLowerBound(superIntegerAndExtendsNumber, Substitution.EMPTY));
+  }
+
+  /**
+   * Returns {@code Map<String, ? extends Number>}.
+   *
+   * @return null
+   */
+  public static java.util.Map<String, ? extends Number> stringToExtendsNumber() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Map<String, ? extends CharSequence>}.
+   *
+   * @return null
+   */
+  public static java.util.Map<String, ? extends CharSequence> stringToExtendsCharSequence() {
+    return null;
+  }
+
+  /**
+   * Tests that, for an unknown {@code X}, {@code Map<X, ? extends X>} is a lower bound of {@code
+   * Map<String, ? extends CharSequence>}, but not of {@code Map<String, ? extends Number>}: the key
+   * requires {@code X} to be {@code String}, which is not a {@code Number}.
+   */
+  @Test
+  public void testLowerBoundChecksUnknownInSourceWildcard() throws Exception {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound bound =
+        new EagerReferenceBound(fieldType(UnknownHolder.class, "mapXToExtendsX"));
+    assertTrue(bound.isLowerBound(returnType("stringToExtendsCharSequence"), subst));
+    assertFalse(bound.isLowerBound(returnType("stringToExtendsNumber"), subst));
+  }
+
+  /**
+   * Returns {@code Map<String, ? extends Map<Integer, Long>>}.
+   *
+   * @return null
+   */
+  public static java.util.Map<String, ? extends java.util.Map<Integer, Long>>
+      stringToExtendsMapIntegerToLong() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Map<String, ? extends Map<String, Long>>}.
+   *
+   * @return null
+   */
+  public static java.util.Map<String, ? extends java.util.Map<String, Long>>
+      stringToExtendsMapStringToLong() {
+    return null;
+  }
+
+  /**
+   * Tests that, for unknowns {@code X} and {@code Y}, {@code Map<X, Map<X, Y>>} is a lower bound
+   * of {@code Map<String, ? extends Map<String, Long>>}, by choosing {@code String} for {@code X}
+   * and {@code Long} for {@code Y}, but not of {@code Map<String, ? extends Map<Integer, Long>>}:
+   * the key requires {@code X} to be {@code String}, and no choice of {@code Y} makes {@code
+   * Map<String, Y>} a {@code Map<Integer, Long>}.
+   */
+  @Test
+  public void testLowerBoundChecksWildcardWithRemainingUnknown() throws Exception {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(TwoUnknownHolder.class).getTypeParameters();
+    Substitution subst =
+        new Substitution(parameters, parameters.get(0), parameters.get(1), JavaTypes.STRING_TYPE);
+    EagerReferenceBound bound =
+        new EagerReferenceBound(fieldType(TwoUnknownHolder.class, "mapXToMapXY"));
+    assertTrue(bound.isLowerBound(returnType("stringToExtendsMapStringToLong"), subst));
+    assertFalse(bound.isLowerBound(returnType("stringToExtendsMapIntegerToLong"), subst));
   }
 
   /**
