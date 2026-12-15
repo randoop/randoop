@@ -542,6 +542,11 @@ public class ReferenceBoundTest {
     /** A subclass of a pair of {@code X} and a list of a subtype of a subtype of {@code X}. */
     PairListChild<X, ? extends X> listChildOfXAndExtendsX;
 
+    /**
+     * A subclass of a pair of {@code X} and a list of lists of a subtype of a subtype of {@code X}.
+     */
+    PairListListChild<X, ? extends X> listListChildOfXAndExtendsX;
+
     /** A list of arrays of maps from {@code X} to {@code X}. */
     List<java.util.Map<X, X>[]> listOfMapXToXArray;
   }
@@ -553,6 +558,15 @@ public class ReferenceBoundTest {
    * @param <B> the bound of the wildcard in the second type argument
    */
   public static class PairListChild<A, B> extends Pair<A, List<? extends B>> {}
+
+  /**
+   * A subclass of {@link Pair} whose second type argument is a list of lists with a wildcard
+   * argument.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the bound of the wildcard in the second type argument
+   */
+  public static class PairListListChild<A, B> extends Pair<A, List<List<? extends B>>> {}
 
   /**
    * A subclass of {@link Pair} with the same type arguments.
@@ -882,6 +896,47 @@ public class ReferenceBoundTest {
             .hasLowerBound(lowerBound, subst));
     assertFalse(
         new EagerReferenceBound(returnType("stringAndExtendsListOfNumber"))
+            .hasLowerBound(lowerBound, subst));
+  }
+
+  /**
+   * Returns {@code Pair<String, ? extends List<? extends List<? extends Number>>>}.
+   *
+   * @return null
+   */
+  public static Pair<String, ? extends List<? extends List<? extends Number>>>
+      stringAndExtendsListOfListOfNumber() {
+    return null;
+  }
+
+  /**
+   * Returns {@code Pair<String, ? extends List<? extends List<? extends CharSequence>>>}.
+   *
+   * @return null
+   */
+  public static Pair<String, ? extends List<? extends List<? extends CharSequence>>>
+      stringAndExtendsListOfListOfCharSequence() {
+    return null;
+  }
+
+  /**
+   * Tests that, for an unknown {@code X}, the bound {@code PairListListChild<X, ? extends X>} is a
+   * lower bound of the bound {@code Pair<String, ? extends List<? extends List<? extends
+   * CharSequence>>>}, but not of the bound {@code Pair<String, ? extends List<? extends List<?
+   * extends Number>>>}: the capture of {@code ? extends X} is within a wildcard that is within a
+   * non-wildcard type argument of the inherited supertype {@code Pair<X, List<List<? extends
+   * CAP>>>}.
+   */
+  @Test
+  public void testHasLowerBoundChecksUnknownInCaptureWithinReferenceArgument() throws Exception {
+    Substitution subst = firstUnknown(UnknownHolder.class);
+    EagerReferenceBound lowerBound =
+        new EagerReferenceBound(fieldType(UnknownHolder.class, "listListChildOfXAndExtendsX"));
+    assertTrue(
+        new EagerReferenceBound(returnType("stringAndExtendsListOfListOfCharSequence"))
+            .hasLowerBound(lowerBound, subst));
+    assertFalse(
+        new EagerReferenceBound(returnType("stringAndExtendsListOfListOfNumber"))
             .hasLowerBound(lowerBound, subst));
   }
 
