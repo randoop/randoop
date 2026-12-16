@@ -512,23 +512,12 @@ public class InstantiatedType extends ParameterizedType {
         if (otherEnclosing.isGeneric()) {
           Substitution enclosingSubstitution =
               thisEnclosing.getInstantiatingSubstitution(otherEnclosing);
-          // The substitution can be null though the enclosing type is an instantiation, as for an
-          // enclosing type with a wildcard argument.  Then only the type arguments are checked.
-          // That is sound only if the type arguments do not mention a type variable of the
-          // enclosing type:  Outer<? extends Number>.Inner<String> is not an instantiation of
-          // Outer<T>.Inner<T>, though String is an instantiation of T.
-          if (enclosingSubstitution != null) {
-            substitution = enclosingSubstitution;
-          } else {
-            List<TypeVariable> enclosingVariables = otherEnclosing.getTypeParameters();
-            for (TypeArgument otherTypeArg : otherInstType.argumentList) {
-              for (TypeVariable variable : otherTypeArg.getTypeParameters()) {
-                if (enclosingVariables.contains(variable)) {
-                  return null;
-                }
-              }
-            }
+          if (enclosingSubstitution == null) {
+            // isInstantiationOf does not compare the bindings of the type arguments with one
+            // another, so it accepts Outer<X, Y>.Middle as an instantiation of Outer<X, X>.Middle.
+            return null;
           }
+          substitution = enclosingSubstitution;
         }
       }
     }
@@ -927,37 +916,6 @@ public class InstantiatedType extends ParameterizedType {
   }
 
   /**
-   * Returns true if the given enclosing type is a subtype of, or equal to, the other enclosing
-   * type, which is of the same class. An enclosing type that declares no type parameters, such as
-   * {@code Middle} in {@code Outer<String>.Middle.Inner<Integer>}, is compared through its own
-   * enclosing type, so that, for example, {@code Outer<String>.Middle} is a subtype of {@code
-   * Outer<?>.Middle} but not of {@code Outer<Long>.Middle}.
-   *
-   * @param enclosing an enclosing type
-   * @param otherEnclosing an enclosing type of the same class as {@code enclosing}
-   * @return true if {@code enclosing} is a subtype of, or equal to, {@code otherEnclosing}
-   */
-  private static boolean isEnclosingSubtype(
-      ClassOrInterfaceType enclosing, ClassOrInterfaceType otherEnclosing) {
-    if (enclosing instanceof NonParameterizedType
-        && otherEnclosing instanceof NonParameterizedType
-        && enclosing.runtimeClassIs(otherEnclosing.getRuntimeClass())
-        && enclosing.isMemberClass()
-        && otherEnclosing.isMemberClass()) {
-      return isEnclosingSubtype(enclosing.enclosingType, otherEnclosing.enclosingType);
-    }
-    // An enclosing type in declaration form, such as Outer<T> in Outer<T>.Inner<String>, is a
-    // GenericClassType, as setEnclosingType represents it, and
-    // GenericClassType.isSubtypeOfOrEqualTo treats it as a raw type, which is a subtype of
-    // Outer<? extends Number>.  Compare its type arguments instead, as for the InstantiatedType
-    // Outer<T>.
-    if (enclosing instanceof GenericClassType) {
-      enclosing = ((GenericClassType) enclosing).toInstantiatedType();
-    }
-    return enclosing.isSubtypeOfOrEqualTo(otherEnclosing);
-  }
-
-  /**
    * Returns true if the enclosing type of this type is a subtype of the enclosing type of {@code
    * otherType}. As in {@link #equals}, a missing enclosing type is equivalent to the generic form
    * of the enclosing class, such as {@code Outer<T>}. So this method returns true if the enclosing
@@ -986,13 +944,7 @@ public class InstantiatedType extends ParameterizedType {
     // Subtyping compares the type arguments of the enclosing types through a non-generic enclosing
     // level, as for O<String>.M.I<Integer> and O<? extends CharSequence>.M.I<Integer>, where M is a
     // member class of O<T> that declares no type parameters.
-    // NonParameterizedType.isSubtypeOfOrEqualTo would compare O<String>.M and
-    // O<? extends CharSequence>.M by equality.  isEnclosingSubtype compares a generic-form
-    // enclosing type, such as Outer<T>, by its type arguments, and compares an enclosing type that
-    // declares no type parameters, such as Middle in Outer<String>.Middle.Inner<Integer>, through
-    // its own enclosing type.
-    return Subtyping.isSubtypeOrEqual(thisEnclosingType, otherEnclosingType)
-        || isEnclosingSubtype(thisEnclosingType, otherEnclosingType);
+    return Subtyping.isSubtypeOrEqual(thisEnclosingType, otherEnclosingType);
   }
 
   /**

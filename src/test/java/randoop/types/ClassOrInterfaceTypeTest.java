@@ -778,6 +778,8 @@ public class ClassOrInterfaceTypeTest {
         (GenericClassType) ClassOrInterfaceType.forClass(BoundedOuter.Inner.class);
     // BoundedOuter<Integer>.Inner<String> is valid.
     boundedInner.instantiate(JavaTypes.INT_TYPE.toBoxedPrimitive(), JavaTypes.STRING_TYPE);
+    boundedInner.instantiate(
+        Arrays.asList(JavaTypes.INT_TYPE.toBoxedPrimitive(), JavaTypes.STRING_TYPE));
     // BoundedOuter<String>.Inner<String> is not:  String is not within the bound of T.
     assertThrows(
         IllegalArgumentException.class,
@@ -4087,45 +4089,54 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
-   * A generic class whose type parameter has a bound, with a generic member class.
+   * A generic class with a generic class nested in a non-generic member class.
    *
-   * @param <T> the type parameter
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter
    */
   @SuppressWarnings("ClassCanBeStatic")
-  static class NumberOuter<T extends Number> {
-    /**
-     * A generic member class whose type parameter has no bound.
-     *
-     * @param <U> the type parameter
-     */
-    class Inner<U> {}
+  static class PairOuter<A, B> {
+    /** A non-generic member class. */
+    class Middle {
+      /**
+       * A generic member class.
+       *
+       * @param <U> the type parameter
+       */
+      class Inner<U> {}
+    }
   }
 
   /**
-   * The bound of a type parameter of the enclosing class is checked against the type argument for
-   * that type parameter, even if the member class's own type parameter has no bound.
+   * Fields whose types are nested in a non-generic member class.
+   *
+   * @param <X> a type parameter
+   * @param <Y> a type parameter
+   */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  private static class PairOuterFields<X, Y> {
+    /** A field whose outermost type arguments differ. */
+    PairOuter<X, Y>.Middle.Inner<X> different;
+
+    /** A field whose outermost type arguments are the same type variable. */
+    PairOuter<X, X>.Middle.Inner<Y> same;
+  }
+
+  /**
+   * {@code PairOuter<X, Y>.Middle.Inner<X>} is not an instantiation of {@code PairOuter<X,
+   * X>.Middle.Inner<Y>}, because the outermost type arguments would instantiate {@code X} as both
+   * {@code X} and {@code Y}.
    */
   @Test
-  public void instantiateMemberClassChecksEnclosingBoundTest() {
-    GenericClassType numberOuterInner =
-        (GenericClassType) ClassOrInterfaceType.forClass(NumberOuter.Inner.class);
-    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
-    // NumberOuter<Integer>.Inner<String>
-    assertNotNull(numberOuterInner.instantiate(integerType, JavaTypes.STRING_TYPE));
-    assertNotNull(numberOuterInner.instantiate(Arrays.asList(integerType, JavaTypes.STRING_TYPE)));
-    // NumberOuter<String>.Inner<String>
-    try {
-      numberOuterInner.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
-      throw new AssertionError("String is not within the bound Number");
-    } catch (IllegalArgumentException e) {
-      // expected
-    }
-    try {
-      numberOuterInner.instantiate(Arrays.asList(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE));
-      throw new AssertionError("String is not within the bound Number");
-    } catch (IllegalArgumentException e) {
-      // expected
-    }
+  public void inconsistentOutermostTypeArgumentsTest() throws NoSuchFieldException {
+    ClassOrInterfaceType different =
+        ClassOrInterfaceType.forType(
+            PairOuterFields.class.getDeclaredField("different").getGenericType());
+    ClassOrInterfaceType same =
+        ClassOrInterfaceType.forType(
+            PairOuterFields.class.getDeclaredField("same").getGenericType());
+    assertFalse(different.isInstantiationOf(same));
+    assertTrue(same.isInstantiationOf(different));
   }
 
   /**
@@ -4177,7 +4188,7 @@ public class ClassOrInterfaceTypeTest {
   /**
    * Returns the type of the given field of {@link MemberSupertypeHolder}.
    *
-   * @param name the name of the field
+   * @param name a field's name
    * @return the type of the field
    */
   private static ClassOrInterfaceType memberSupertypeFieldType(String name)

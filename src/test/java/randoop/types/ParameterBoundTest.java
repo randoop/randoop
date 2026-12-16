@@ -758,10 +758,13 @@ public class ParameterBoundTest {
   @Test
   public void testArrayOfNonGenericMemberClassWithVariableInOwnerType() {
     // The type is GenericOuter<T>.NonGenericInner[], in which T occurs only in the owner type.
-    // ParameterBound.forType makes an eager bound for it, so this test creates the lazy bound
-    // directly.  A substitution that does not instantiate T leaves the bound lazy.
+    // T is in the variable set, so the bound is lazy.  A substitution that does not instantiate T
+    // leaves the bound lazy.
     java.lang.reflect.Type type = fieldType(GenericOuter.class, "innerArray");
-    ParameterBound bound = new LazyParameterBound(type);
+    ParameterBound bound =
+        ParameterBound.forType(
+            Collections.singleton(GenericOuter.class.getTypeParameters()[0]), type);
+    assertTrue(bound instanceof LazyParameterBound);
     assertSame(bound, bound.substitute(Substitution.EMPTY));
     TypeVariable t = GenericClassType.forClass(GenericOuter.class).getTypeParameters().get(0);
     assertEquals(Collections.singletonList(t), bound.getTypeParameters());
@@ -3153,7 +3156,7 @@ public class ParameterBoundTest {
   /**
    * Returns the type of the given field of {@link NonGenericInnerFields}.
    *
-   * @param name the name of the field
+   * @param name a field's name
    * @return the type of the field
    * @throws NoSuchFieldException if there is no such field
    */
@@ -3255,6 +3258,19 @@ public class ParameterBoundTest {
    */
   @SuppressWarnings("unused")
   private static class OwnerTypeVariableBound<T extends Outer<T>.Inner<String>> {}
+
+  /**
+   * A bound is lazy if it mentions the type parameter that it bounds, even if only in the owner
+   * type of a generic member class.
+   */
+  @Test
+  public void testVariableInOwnerTypeOfGenericMemberClassMakesBoundLazy() {
+    TypeVariable t =
+        GenericClassType.forClass(OwnerTypeVariableBound.class).getTypeParameters().get(0);
+    ParameterBound bound = t.getUpperTypeBound();
+    assertTrue(bound instanceof LazyParameterBound);
+    assertEquals(Collections.singletonList(t), bound.getTypeParameters());
+  }
 
   /**
    * A class whose type parameter has a bound that contains an array of a non-generic member class
