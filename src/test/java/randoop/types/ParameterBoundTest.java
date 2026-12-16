@@ -230,6 +230,11 @@ public class ParameterBoundTest {
     assertTrue(intersection.isLowerBound(numberBound, Substitution.EMPTY));
     assertFalse(intersection.isLowerBound(integerBound, Substitution.EMPTY));
     assertFalse(intersection.isLowerBound(stringBound, Substitution.EMPTY));
+    // A member other than the first can make the intersection a lower bound.
+    ParameterBound runnableBound = ParameterBound.forType(ReferenceType.forClass(Runnable.class));
+    ParameterBound numberAndRunnable =
+        new IntersectionTypeBound(Arrays.asList(numberBound, runnableBound));
+    assertTrue(numberAndRunnable.isLowerBound(runnableBound, Substitution.EMPTY));
   }
 
   /**
