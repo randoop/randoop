@@ -563,7 +563,9 @@ gradle.taskGraph.whenReady {
       val task = worklist.removeFirst()
       if (needed.add(task)) {
         worklist.addAll(getDependencies(task))
-        worklist.addAll(task.finalizedBy.getDependencies(task))
+        // A finalizer is not in the graph if the command line excludes it, as with
+        // `-x spotlessJavaApply`.
+        worklist.addAll(task.finalizedBy.getDependencies(task).filter { hasTask(it) })
       }
     }
     val others = allTasks.filter { it !in needed }.map { it.path }
