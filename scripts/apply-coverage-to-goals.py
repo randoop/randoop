@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
 
-r"""Update a file of coverage goals to match measured coverage.
+r"""Update a file of coverage goals to match coverage files that a system test wrote.
 
 Usage:
-  scripts/update-coverage-goals.py [--jdks VERSIONS] GOALS_FILE JDK=COVERAGE_FILE ...
+  scripts/apply-coverage-to-goals.py [--jdks VERSIONS] GOALS_FILE JDK=COVERAGE_FILE ...
 
 GOALS_FILE is a file of coverage goals, such as
 src/systemTest/resources/test-covgoals/JDKTest.covgoals.  The format of
 coverage goals is documented at CoverageChecker.methods().
 
 Each JDK=COVERAGE_FILE argument gives the method coverage of a system test when
-run on a JDK version.  To create a coverage file, run the system test with the
-"randoop.method.coverage.file" system property set to an absolute file name:
+run on a JDK version.  scripts/update-coverage-goals.sh creates a coverage file
+for each JDK version and then runs this script; usually, run that script
+instead of this one.  To create a coverage file yourself, run the system test
+with the "randoop.method.coverage.file" system property set to an absolute file
+name:
 
   ./gradlew systemTest --rerun --tests randoop.main.RandoopSystemTest.runJDKTest \\
     -PjdkTestVersion=17 -Drandoop.method.coverage.file=$PWD/build/jdk17.txt
 
-The "java" command on PATH must be the same JDK version as -PjdkTestVersion,
-because Randoop and the tests that it generates run under that command.
+Randoop and the tests that it generates run under the JDK of version
+-PjdkTestVersion that Gradle's toolchain discovery finds, not under the "java"
+command on the PATH.
 
 --jdks VERSIONS is a comma-separated list of the JDK versions on which the
 system tests run; default: 8,11,17,21,25,27.  For each method whose coverage

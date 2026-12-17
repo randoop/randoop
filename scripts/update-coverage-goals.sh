@@ -1,13 +1,14 @@
 #!/bin/bash
 
-# Measures the method coverage of a system test on each JDK version on which
-# CI runs it, and then runs update-coverage-goals.py to make the test's
-# coverage goals match the measurements.  Use it when a change to Randoop
+# Updates the coverage goals of a system test:  measures the test's method
+# coverage on each JDK version on which CI runs it, and then runs
+# apply-coverage-to-goals.py to make the test's coverage goals match the
+# measurements.  Use it when a change to Randoop
 # changes which methods a system test covers, so that the test fails with a
 # message such as "Excluded methods that are covered".
 #
 # Usage:
-#   scripts/measure-coverage-goals.sh [--test TESTMETHOD] [--parallel N] [JDK ...]
+#   scripts/update-coverage-goals.sh [--test TESTMETHOD] [--parallel N] [JDK ...]
 #
 #   --test TESTMETHOD  a test method in RandoopSystemTest that checks coverage
 #                      against a file of goals, such as runJDKTest, whose goals
@@ -17,13 +18,13 @@
 #                      measurement is a separate Gradle build, and too many at
 #                      once make Randoop time out, which changes its coverage.
 #   JDK ...            the JDK versions to measure; default: every version that
-#                      update-coverage-goals.py checks (DEFAULT_JDKS in
+#                      apply-coverage-to-goals.py checks (DEFAULT_JDKS in
 #                      coverage_goals.py)
 #
 # For each JDK version N, this script runs Randoop and the tests that it
 # generates under the JDK whose home directory is the value of the environment
 # variable JAVAN_HOME, such as JAVA17_HOME, or else /usr/lib/jvm/java-N-openjdk-*.
-# This script skips a version that has no such JDK, and update-coverage-goals.py
+# This script skips a version that has no such JDK, and apply-coverage-to-goals.py
 # then leaves the goals of that version unchanged.  This script gives that
 # home directory to Gradle's toolchain discovery, so the JDK can be anywhere.
 # Gradle itself runs under the JDK of JAVA_HOME, or, if JAVA_HOME is not set,
@@ -33,7 +34,7 @@
 # it runs each measurement in a fresh worktree of HEAD, so that the Gradle
 # builds can run at once.  It changes the goals file of the current working
 # tree.  The worktrees, the coverage files, and the logs are under
-# build/measure-coverage-goals/.
+# build/update-coverage-goals/.
 
 set -e
 set -o pipefail
@@ -79,7 +80,7 @@ fi
 # version would share a worktree, a coverage file, and a log file.
 VERSIONS=()
 for jdk in "$@"; do
-  # update-coverage-goals.py rejects a version that is not in DEFAULT_JDKS, so
+  # apply-coverage-to-goals.py rejects a version that is not in DEFAULT_JDKS, so
   # reject it here, before any measurement.
   if [[ ",${DEFAULT_JDKS}," != *",${jdk},"* ]]; then
     echo "$0: bad JDK version ${jdk}, not one of ${DEFAULT_JDKS}" >&2
@@ -118,7 +119,7 @@ jdk_home() {
   done
 }
 
-OUT_DIR="${ROOT_DIR}/build/measure-coverage-goals/${TEST_METHOD}"
+OUT_DIR="${ROOT_DIR}/build/update-coverage-goals/${TEST_METHOD}"
 mkdir -p "${OUT_DIR}"
 HEAD_COMMIT="$(git -C "${ROOT_DIR}" rev-parse HEAD)"
 
@@ -229,4 +230,4 @@ if [ ${#ARGS[@]} -eq 0 ]; then
   exit 1
 fi
 
-"${SCRIPT_DIR}/update-coverage-goals.py" "${GOALS_FILE}" "${ARGS[@]}"
+"${SCRIPT_DIR}/apply-coverage-to-goals.py" "${GOALS_FILE}" "${ARGS[@]}"
