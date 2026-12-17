@@ -548,7 +548,7 @@ gradle.taskGraph.whenReady {
     if (others.isNotEmpty()) {
       throw GradleException(
         "Run errorProneFix by itself, then run other tasks in a separate Gradle command. " +
-          "Other requested tasks: ${others.joinToString(" ")}",
+          "Other tasks that this build would run: ${others.joinToString(" ")}",
       )
     }
   }
