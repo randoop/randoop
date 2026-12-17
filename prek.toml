@@ -18,6 +18,9 @@
 # * Brace alternation such as `{a,b}` works, but an empty alternative such as
 #   `{,-*}` does not; spell out every alternative, as in `{ps,ps-*}`.
 
+# `prek install` installs a git hook for each of these hook types.
+default_install_hook_types = ["pre-commit", "post-merge"]
+
 exclude = { glob = [
   "**/*.{diff,diff3}",
   "**/*.{goal,goal.*}",
@@ -143,6 +146,13 @@ hooks = [
     "**/*.kt",
     "**/*.kts",
   ] }, pass_filenames = false },
+  # A post-merge hook receives no file names, so this hook runs always and itself
+  # skips formatting when the merge changed no Java or Kotlin file.  `ORIG_HEAD`
+  # is the commit before the merge.  The hook leaves the reformatted files
+  # uncommitted, for the user to inspect and commit.
+  { id = "gradle-spotless-post-merge", name = "spotless formatting after merge", language = "unsupported", entry = "bash -c 'if [ -f ./gradlew ] && ! git diff --quiet ORIG_HEAD HEAD -- \"*.java\" \"*.kt\" \"*.kts\" ; then ./gradlew spotlessApply; fi'", stages = [
+    "post-merge",
+  ], always_run = true, pass_filenames = false },
 ]
 
 ## Makefiles
