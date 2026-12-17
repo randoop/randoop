@@ -239,6 +239,7 @@ public final class ReplacementFileReader {
    * @param replacementMap the map to which to add the replacements; is side-effected
    * @throws ReplacementFileException if the line is badly formed or a replacement is not valid
    */
+  @SuppressWarnings("nullness:argument") // https://tinyurl.com/cfissue/4006
   private static void readReplacementLine(
       String line,
       int lineNumber,
