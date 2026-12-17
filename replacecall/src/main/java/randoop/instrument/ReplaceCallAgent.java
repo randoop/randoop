@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
 import org.checkerframework.checker.mustcall.qual.Owning;
-import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.dataflow.qual.TerminatesExecution;
 import org.plumelib.options.Option;
 import org.plumelib.options.Options;
@@ -63,7 +63,7 @@ public final class ReplaceCallAgent {
    */
   @SuppressWarnings("WeakerAccess")
   @Option("directory name where debug logs are written")
-  public static @MonotonicNonNull String debug_directory;
+  public static @Nullable String debug_directory;
 
   /** The path for the debug directory. Used by the logs in {@link CallReplacementTransformer}. */
   /*package*/
@@ -78,12 +78,12 @@ public final class ReplaceCallAgent {
   /** The file from which to read the user replacements for replacing calls. */
   @SuppressWarnings("WeakerAccess")
   @Option("file listing methods whose calls to replace by substitute methods")
-  public static @MonotonicNonNull Path replacement_file = null;
+  public static @Nullable Path replacement_file = null;
 
   /** Exclude transformation of classes in the listed packages. */
   @SuppressWarnings("WeakerAccess")
   @Option("file listing packages whose classes should not be transformed")
-  public static @MonotonicNonNull Path dont_transform = null;
+  public static @Nullable Path dont_transform = null;
 
   /**
    * Default replacements that should not be used. Each value is the signature of an original
@@ -102,7 +102,7 @@ public final class ReplaceCallAgent {
    */
   @SuppressWarnings("WeakerAccess")
   @Option("file listing methods whose default replacements should not be used, one per line")
-  public static @MonotonicNonNull Path disable_default_replacements_file = null;
+  public static @Nullable Path disable_default_replacements_file = null;
 
   /**
    * Entry point of the replacecall Java agent. Initializes the {@link CallReplacementTransformer}
@@ -251,7 +251,6 @@ public final class ReplaceCallAgent {
   }
 
   /** Sets every option to its default value. */
-  @SuppressWarnings("nullness:monotonic") // restores the options' default values, which are null
   private static void resetOptions() {
     debug = false;
     debug_directory = null;
@@ -441,20 +440,23 @@ public final class ReplaceCallAgent {
     // Each file name is a separate token rather than following "=", because Options.parse() splits
     // an option token at ",-", even within quotes, and an absolute path may contain ",-".
     StringJoiner result = new StringJoiner(" ");
-    if (replacement_file != null) {
+    Path replacementFile = replacement_file;
+    if (replacementFile != null) {
       result.add("--replacement-file");
-      result.add(quote(replacement_file.toAbsolutePath().toString()));
+      result.add(quote(replacementFile.toAbsolutePath().toString()));
     }
-    if (dont_transform != null) {
+    Path dontTransform = dont_transform;
+    if (dontTransform != null) {
       result.add("--dont-transform");
-      result.add(quote(dont_transform.toAbsolutePath().toString()));
+      result.add(quote(dontTransform.toAbsolutePath().toString()));
     }
     for (String signature : disable_default_replacement) {
       result.add("--disable-default-replacement=" + quote(signature.trim()));
     }
-    if (disable_default_replacements_file != null) {
+    Path disableDefaultReplacementsFile = disable_default_replacements_file;
+    if (disableDefaultReplacementsFile != null) {
       result.add("--disable-default-replacements-file");
-      result.add(quote(disable_default_replacements_file.toAbsolutePath().toString()));
+      result.add(quote(disableDefaultReplacementsFile.toAbsolutePath().toString()));
     }
     return result.toString();
   }
