@@ -1,14 +1,12 @@
 #!/bin/bash
 
-# Updates the coverage goals of a system test:  measures the test's method
-# coverage on each JDK version on which CI runs it, and then runs
-# apply-coverage-to-goals.py to make the test's coverage goals match the
-# measurements.  Use it when a change to Randoop
-# changes which methods a system test covers, so that the test fails with a
-# message such as "Excluded methods that are covered".
+# Updates the coverage goals of a system test, for every JDK.  Use it
+# when a change to Randoop changes which methods a system test covers,
+# so that the test fails with a message such as "Excluded methods that
+# are covered".
 #
 # Usage:
-#   scripts/update-coverage-goals.sh [--test TESTMETHOD] [--parallel N] [JDK ...]
+#   scripts/update-coverage-goals.sh [--test TESTMETHOD] [--parallel N] [--allow-uncommitted] [JDK ...]
 #
 #   --test TESTMETHOD  a test method in RandoopSystemTest that checks coverage
 #                      against a file of goals, such as runJDKTest, whose goals
@@ -17,24 +15,21 @@
 #   --parallel N       the most measurements to run at once; default: 3.  Each
 #                      measurement is a separate Gradle build, and too many at
 #                      once make Randoop time out, which changes its coverage.
-#   JDK ...            the JDK versions to measure; default: every version that
-#                      apply-coverage-to-goals.py checks (DEFAULT_JDKS in
-#                      coverage_goals.py)
+#   --allow-uncommitted  measure HEAD even if a file that affects the build has
+#                      uncommitted changes
+#   JDK ...            the JDK versions to measure, as integers; default: every
+#                      version that apply-coverage-to-goals.py checks
+#                      (DEFAULT_JDKS in coverage_goals.py)
 #
-# For each JDK version N, this script runs Randoop and the tests that it
-# generates under the JDK whose home directory is the value of the environment
-# variable JAVAN_HOME, such as JAVA17_HOME, or else /usr/lib/jvm/java-N-openjdk-*.
-# This script skips a version that has no such JDK, and apply-coverage-to-goals.py
-# then leaves the goals of that version unchanged.  This script gives that
-# home directory to Gradle's toolchain discovery, so the JDK can be anywhere.
+# Uses the JDK found in environment variable JAVAN_HOME, such as
+# JAVA17_HOME, or else /usr/lib/jvm/java-N-openjdk-*.
 # Gradle itself runs under the JDK of JAVA_HOME, or, if JAVA_HOME is not set,
 # under the JDK of the `java` command on the PATH.
 #
-# This script measures the code of the commit HEAD, not uncommitted changes:
-# it runs each measurement in a fresh worktree of HEAD, so that the Gradle
-# builds can run at once.  It changes the goals file of the current working
-# tree.  The worktrees, the coverage files, and the logs are under
-# build/update-coverage-goals/.
+# This script measures the code of the commit HEAD; it errs or warns
+# if there are uncommitted changes.  It changes the goals file of the
+# current working tree.  The worktrees, the coverage files, and the
+# logs are under build/update-coverage-goals/.
 
 set -e
 set -o pipefail
@@ -44,8 +39,13 @@ ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
 
 TEST_METHOD=runJDKTest
 PARALLEL=3
+ALLOW_UNCOMMITTED=false
 while [ $# -gt 0 ]; do
   case "$1" in
+    --allow-uncommitted)
+      ALLOW_UNCOMMITTED=true
+      shift
+      ;;
     --test | --parallel)
       if [ $# -lt 2 ]; then
         echo "$0: $1 requires an argument" >&2
@@ -98,8 +98,22 @@ if [ ! -f "${GOALS_FILE}" ]; then
   exit 2
 fi
 
-if [ -n "$(git -C "${ROOT_DIR}" status --porcelain --untracked-files=no -- src)" ]; then
-  echo "$0: warning: this script measures HEAD, not the uncommitted changes under src/." >&2
+# The measurement runs on HEAD, so it ignores each uncommitted change.  This
+# script edits the goals files, so a change to one of them is expected.
+EXCLUDE_GOALS=":(exclude)src/systemTest/resources/test-covgoals"
+# The files and directories that affect the build and the test.
+BUILD_PATHS=(src buildSrc covered-class replacecall gradle gradlew build.gradle.kts settings.gradle.kts)
+build_changes="$(git -C "${ROOT_DIR}" status --short -- "${BUILD_PATHS[@]}" "${EXCLUDE_GOALS}")"
+if [ -n "${build_changes}" ] && [ "${ALLOW_UNCOMMITTED}" = false ]; then
+  echo "$0: this script measures HEAD, but these files have uncommitted changes:" >&2
+  echo "${build_changes}" >&2
+  echo "$0: commit them, or pass --allow-uncommitted to measure HEAD anyway." >&2
+  exit 2
+fi
+all_changes="$(git -C "${ROOT_DIR}" status --short -- . "${EXCLUDE_GOALS}")"
+if [ -n "${all_changes}" ]; then
+  echo "$0: warning: this script measures HEAD, not the uncommitted changes:" >&2
+  echo "${all_changes}" >&2
 fi
 
 # Prints the home directory of JDK version $1, or nothing if there is none.
