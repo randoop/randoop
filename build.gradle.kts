@@ -552,7 +552,8 @@ gradle.taskGraph.whenReady {
     throw GradleException("errorProneFix requires JDK 21 or higher, because Spotless does")
   }
   // When `errorProneFix` is requested, every compilation omits -Werror and the Checker Framework,
-  // and javac compiles the sources as they were before Error Prone rewrote them.  So any other task,
+  // and javac compiles the sources as they were before Error Prone rewrote them.  So any other
+  // task,
   // such as `build` or `publish`, would use those unchecked, stale classes.  Reject such a task.
   if (errorProneFixRequested) {
     val errorProneFixTask = allTasks.first { it.path == ":errorProneFix" }
