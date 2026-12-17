@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.StringsPlume;
 import randoop.contract.ObjectContract;
-import randoop.contract.ObjectContractUtils;
 import randoop.main.RandoopBug;
 import randoop.sequence.Sequence;
 import randoop.sequence.Variable;
@@ -99,7 +98,7 @@ public class ObjectCheck implements Check {
   @Override
   public String toCodeStringPostStatement() {
     try {
-      return ObjectContractUtils.localizeContractCode(contract.toCodeString(), vars);
+      return contract.toCodeString(vars);
     } catch (Exception e) {
       throw new RandoopBug(
           "Problem with ObjectCheck " + this

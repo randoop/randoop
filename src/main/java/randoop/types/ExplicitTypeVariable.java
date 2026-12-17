@@ -11,14 +11,13 @@ public class ExplicitTypeVariable extends TypeVariable {
   private final java.lang.reflect.TypeVariable<?> variable;
 
   /**
-   * The type parameters for which {@link #substitute(Substitution)} is executing on the current
-   * thread. A type parameter can occur in its own bound, as {@code T} does in {@code T extends
-   * Comparable<? extends T>}. When the substitution reaches such an occurrence, it does not apply
-   * the substitution to the variable's bound again.
+   * The type parameters for which {@link #substitute(Substitution)} is executing. A type parameter
+   * can occur in its own bound, as {@code T} does in {@code T extends Comparable<? extends T>}.
+   * When the substitution reaches such an occurrence, it does not apply the substitution to the
+   * variable's bound again.
    */
-  @SuppressWarnings("nullness:type.argument") // withInitial: get() never returns null
-  private static final ThreadLocal<Set<java.lang.reflect.TypeVariable<?>>> substituteIsExecuting =
-      ThreadLocal.withInitial(HashSet::new);
+  private static final Set<java.lang.reflect.TypeVariable<?>> substituteIsExecuting =
+      new HashSet<>();
 
   /**
    * Create an {@code ExplicitTypeVariable} for the given type parameter.
@@ -74,6 +73,19 @@ public class ExplicitTypeVariable extends TypeVariable {
   }
 
   /**
+   * {@inheritDoc}
+   *
+   * <p>The ordering name of a type parameter is determined by its declaration, not by its bounds,
+   * as {@link #equals(Object)} is: copies of a type parameter whose bounds differ are equal, so
+   * they must have the same ordering name. {@link #toString()}, which the default ordering name is,
+   * includes the bounds.
+   */
+  @Override
+  /*package*/ String getOrderingName() {
+    return variable.getName() + "/" + variable.getGenericDeclaration();
+  }
+
+  /**
    * Returns the reflection type variable that this type variable represents.
    *
    * @return the reflection type variable that this type variable represents
@@ -87,51 +99,51 @@ public class ExplicitTypeVariable extends TypeVariable {
     return true;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>If the substitution maps this type variable to a type, the result is that type as it is. For
+   * a type variable, it keeps its own bounds: for {@code <A, K extends A>}, {@code A := Number},
+   * and {@code K := CAP}, where {@code CAP} is a capture variable with upper bound {@code Number &
+   * Integer}, the result is {@code CAP}, not a copy of {@code CAP} with the upper bound {@code
+   * Number} and the lower bound of {@code K}. If the substitution maps this type variable to a copy
+   * of it with other bounds, the result is that copy, whose bounds are the ones that the
+   * substitution intends. Otherwise, the substitution applies to the upper bound of this type
+   * variable.
+   */
   @Override
   public ReferenceType substitute(Substitution substitution) {
     ReferenceType type = getSubstitutedType(substitution);
-    // A copy of this variable with other bounds has the bounds that the substitution intends.
-    if (type != null && (!type.isVariable() || type.equals(this))) {
+    if (type != null) {
       return type;
     }
-    Set<java.lang.reflect.TypeVariable<?>> substituteIsExecutingSet = substituteIsExecuting.get();
-    if (!substituteIsExecutingSet.add(variable)) {
+    // A capture variable already has the bounds that this variable's declaration implies, with the
+    // substitution applied:  capture conversion makes its upper bound the greatest lower bound of
+    // the wildcard's bound and this variable's substituted bound (JLS 5.1.10).  Copying it with
+    // only this variable's substituted bound would drop the wildcard's bound.  For example, for
+    // `C<B extends Comparable<B>, A extends B>` and `C<? extends Number, ?>`, the capture of A
+    // would be bounded by a capture of B that is not bounded by Number.
+    if (type instanceof CaptureTypeVariable) {
+      return type;
+    }
+    // A type variable can occur in its own bound, directly as in `T extends Comparable<T>` or
+    // through the bounds of other type variables.  Such an occurrence remains as it is.
+    if (!substituteIsExecuting.add(variable)) {
       // This variable occurs in its own bound, which the substitution is already being applied to.
       // Applying the substitution to the bound again would not terminate.  If the enclosing call
       // creates a copy with new bounds, this occurrence in the copy's bound is this variable, not
       // the copy.
-      return type != null ? type : this;
+      return this;
     }
     try {
-      return substituteIntoBound(type, substitution);
-    } finally {
-      substituteIsExecutingSet.remove(variable);
-    }
-  }
-
-  /**
-   * Applies the substitution to the upper bound of this type variable, for {@link
-   * #substitute(Substitution)}.
-   *
-   * @param type the type that {@code substitution} maps this variable to, or null if it does not
-   *     map this variable or maps it to itself; if non-null, a type variable that is not equal to
-   *     this
-   * @param substitution the substitution
-   * @return the result of applying {@code substitution} to this type variable
-   */
-  private ReferenceType substituteIntoBound(
-      @Nullable ReferenceType type, Substitution substitution) {
-    ParameterBound upperBound = getUpperTypeBound().substitute(substitution);
-    if (type == null) {
+      ParameterBound upperBound = getUpperTypeBound().substitute(substitution);
       if (!sameType(upperBound, getUpperTypeBound())) {
         return new ExplicitTypeVariable(this.variable, upperBound);
       }
       return this;
+    } finally {
+      substituteIsExecuting.remove(variable);
     }
-    if (!sameType(upperBound, getUpperTypeBound())) {
-      return ((TypeVariable) type).createCopyWithBounds(getLowerTypeBound(), upperBound);
-    }
-    return type;
   }
 
   @Override

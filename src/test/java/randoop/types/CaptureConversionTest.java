@@ -3,6 +3,7 @@ package randoop.types;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -366,7 +367,7 @@ public class CaptureConversionTest {
     InstantiatedType memberType =
         (InstantiatedType)
             Type.forType(CaptureConversionTest.class.getField("memberField").getGenericType());
-    // Type.forType does not record the type arguments of an enclosing type, so set it directly.
+    // Replace the enclosing type, Outer<String>, by one that has a wildcard type argument.
     memberType.enclosingType =
         (ClassOrInterfaceType)
             Type.forType(
@@ -376,6 +377,9 @@ public class CaptureConversionTest {
     InstantiatedType capturedType = memberType.applyCaptureConversion();
     assertFalse(capturedType.hasWildcardArgument());
     assertTrue(((InstantiatedType) capturedType.enclosingType).hasCaptureVariable());
+    // The capture variable is only in the enclosing type, not in a type argument of the member.
+    assertFalse(memberType.hasCaptureVariable());
+    assertTrue(capturedType.hasCaptureVariable());
   }
 
   /**
@@ -389,15 +393,160 @@ public class CaptureConversionTest {
             Type.forType(
                 CaptureConversionTest.class.getField("wildcardOuterField").getGenericType());
     NonParameterizedType memberType = new NonParameterizedType(Outer.Plain.class);
-    memberType.enclosingType = wildcardOuter;
+    memberType.setEnclosingType(wildcardOuter);
 
-    NonParameterizedType substituted = memberType.substitute(new Substitution());
+    NonParameterizedType substituted = memberType.substitute(Substitution.EMPTY);
     NonParameterizedType capturedType = substituted.applyCaptureConversion();
 
     assertNotSame(memberType, capturedType);
     assertSame(wildcardOuter, memberType.enclosingType);
     assertTrue(((InstantiatedType) capturedType.enclosingType).hasCaptureVariable());
     assertFalse(((InstantiatedType) memberType.enclosingType).hasCaptureVariable());
+    assertTrue(capturedType.hasCaptureVariable());
+    assertFalse(memberType.hasCaptureVariable());
+  }
+
+  /** A field whose type has a wildcard type argument with an upper bound. */
+  public List<? extends Number> numberListField;
+
+  /** A field whose type has two wildcard type arguments. */
+  public Map<?, ?> wildcardMapField;
+
+  /**
+   * Tests that capture conversion does not convert a capture variable that is already a type
+   * argument, as in {@code Map<?, CAP>}. Converting it again would change the bound of the capture
+   * variable, which other types share.
+   */
+  @Test
+  public void existingCaptureVariableArgumentTest() throws NoSuchFieldException {
+    InstantiatedType numberList =
+        (InstantiatedType)
+            Type.forType(CaptureConversionTest.class.getField("numberListField").getGenericType());
+    CaptureTypeVariable capture = getCaptureVariable(numberList.applyCaptureConversion());
+    ParameterBound captureUpperBound = capture.getUpperTypeBound();
+
+    InstantiatedType wildcardMap =
+        (InstantiatedType)
+            Type.forType(CaptureConversionTest.class.getField("wildcardMapField").getGenericType());
+    InstantiatedType mapType =
+        new InstantiatedType(
+            wildcardMap.getGenericClassType(),
+            Arrays.asList(wildcardMap.getTypeArguments().get(0), TypeArgument.forType(capture)));
+
+    InstantiatedType capturedType = mapType.applyCaptureConversion();
+    assertSame(
+        capture, ((ReferenceArgument) capturedType.getTypeArguments().get(1)).getReferenceType());
+    assertSame(captureUpperBound, capture.getUpperTypeBound());
+  }
+
+  /**
+   * A generic class with generic member classes, used only by {@link
+   * #wildcardOwnerAfterForClassTest}, so that the test controls when {@link
+   * ClassOrInterfaceType#forClass} first creates the types of its member classes.
+   *
+   * @param <T> the type parameter of the outer class
+   */
+  public static class WildcardOwner<T> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> the type parameter of the member class
+     */
+    public class Inner<U> {}
+
+    /**
+     * A generic member class whose type parameter is bounded by that of the outer class.
+     *
+     * @param <U> the type parameter of the member class
+     */
+    public class Bounded<U extends T> {}
+  }
+
+  /** A field whose type has a wildcard only in the enclosing type. */
+  public WildcardOwner<?>.Inner<String> wildcardOwnerField;
+
+  /** A field whose type has wildcards in the enclosing type and the member type. */
+  public WildcardOwner<? extends Number>.Bounded<?> wildcardOwnerBoundedField;
+
+  /**
+   * Tests capture conversion of a member class whose enclosing type has a wildcard, after {@link
+   * ClassOrInterfaceType#forClass} has given the cached generic class of the member class an
+   * enclosing type, so that its type parameters include those of the enclosing class.
+   */
+  @Test
+  public void wildcardOwnerAfterForClassTest() throws NoSuchFieldException {
+    // Prime the cache.
+    ClassOrInterfaceType.forClass(WildcardOwner.Inner.class);
+    ClassOrInterfaceType.forClass(WildcardOwner.Bounded.class);
+
+    InstantiatedType innerType =
+        (InstantiatedType)
+            Type.forType(
+                CaptureConversionTest.class.getField("wildcardOwnerField").getGenericType());
+    assertTrue(innerType.hasWildcardArgument());
+    InstantiatedType capturedInner = innerType.applyCaptureConversion();
+    assertFalse(capturedInner.hasWildcardArgument());
+    assertEquals(innerType.getTypeArguments(), capturedInner.getTypeArguments());
+    assertTrue(((InstantiatedType) capturedInner.enclosingType).hasCaptureVariable());
+
+    InstantiatedType boundedType =
+        (InstantiatedType)
+            Type.forType(
+                CaptureConversionTest.class.getField("wildcardOwnerBoundedField").getGenericType());
+    InstantiatedType capturedBounded = boundedType.applyCaptureConversion();
+    assertFalse(capturedBounded.hasWildcardArgument());
+    // The upper bound of the captured type argument is the upper bound of U, T, with T replaced by
+    // the captured type argument of the enclosing type.
+    ReferenceType capturedOwnerArgument =
+        ((InstantiatedType) capturedBounded.enclosingType).getReferenceArguments().get(0);
+    ReferenceType capturedArgument = capturedBounded.getReferenceArguments().get(0);
+    assertTrue(capturedOwnerArgument.isCaptureVariable());
+    assertTrue(capturedArgument.isCaptureVariable());
+    assertTrue(
+        ((CaptureTypeVariable) capturedArgument)
+            .getUpperTypeBound()
+            .getTypeParameters()
+            .contains(capturedOwnerArgument));
+  }
+
+  /**
+   * A generic class with a member class whose type parameter's bound uses the type parameter of
+   * this class.
+   *
+   * @param <T> the type parameter of the outer class
+   */
+  public static class DependentOuter<T> {
+    /**
+     * A generic member class whose type parameter's bound is the type parameter of the enclosing
+     * class.
+     *
+     * @param <U> the type parameter of the member class
+     */
+    public class Inner<U extends T> {}
+  }
+
+  /** A field whose type has wildcard type arguments in both the member and the enclosing type. */
+  public DependentOuter<?>.Inner<?> dependentWildcardField;
+
+  /**
+   * Tests that, in capture conversion, the bound of a member class's capture variable that uses a
+   * type parameter of the enclosing class refers to the enclosing type's capture variable.
+   */
+  @Test
+  public void dependentBoundUsesEnclosingCaptureTest() throws NoSuchFieldException {
+    InstantiatedType memberType =
+        (InstantiatedType)
+            Type.forType(
+                CaptureConversionTest.class.getField("dependentWildcardField").getGenericType());
+    assertTrue(((InstantiatedType) memberType.enclosingType).hasWildcardArgument());
+
+    InstantiatedType capturedType = memberType.applyCaptureConversion();
+    CaptureTypeVariable outerCapture =
+        getCaptureVariable((InstantiatedType) capturedType.enclosingType);
+    CaptureTypeVariable innerCapture = getCaptureVariable(capturedType);
+    assertTrue(
+        innerCapture.getUpperTypeBound().toString(),
+        innerCapture.getUpperTypeBound().getTypeParameters().contains(outerCapture));
   }
 
   /**
@@ -458,5 +607,57 @@ public class CaptureConversionTest {
     TypeTuple inputTypes = op.getInputTypes();
     assertEquals(inputTypes.size(), 2);
     return (InstantiatedType) inputTypes.get(1);
+  }
+
+  /**
+   * A class whose second type parameter is bounded by the first.
+   *
+   * @param <B> a type parameter with a self-referential bound
+   * @param <A> a type parameter bounded by {@code B}
+   */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  static class DependentBound<B extends Comparable<B>, A extends B> {
+    /** A field whose type has a bounded wildcard for B and an unbounded one for A. */
+    DependentBound<? extends Number, ?> field;
+  }
+
+  @Test
+  public void testCaptureOfDependentBoundKeepsWildcardBound() throws NoSuchFieldException {
+    InstantiatedType captured =
+        ((InstantiatedType)
+                ClassOrInterfaceType.forType(
+                    DependentBound.class.getDeclaredField("field").getGenericType()))
+            .applyCaptureConversion();
+    TypeVariable captureB =
+        (TypeVariable) ((ReferenceArgument) captured.getTypeArguments().get(0)).getReferenceType();
+    TypeVariable captureA =
+        (TypeVariable) ((ReferenceArgument) captured.getTypeArguments().get(1)).getReferenceType();
+    // The upper bound of the capture of A is the capture of B itself, not a copy of it that lost
+    // the bound Number.  A copy with the same capture ID would be equal to it, so compare identity.
+    assertSame(captureB, ReferenceBound.asReferenceType(captureA.getUpperTypeBound()));
+    // The capture of B is bounded by Number, so String can instantiate neither capture.
+    assertFalse(captureB.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
+    assertFalse(captureA.canBeInstantiatedBy(JavaTypes.STRING_TYPE));
+  }
+
+  /** A field of type {@code List<? super String>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  private static List<? super String> superStringList;
+
+  /**
+   * Tests that a type with a wildcard argument does not instantiate its own capture conversion. A
+   * capture variable stands for an unknown type, and the wildcard type {@code List<? super String>}
+   * is not a {@code List} of that unknown type.
+   */
+  @Test
+  public void testWildcardTypeIsNotInstantiationOfCapture() throws NoSuchFieldException {
+    InstantiatedType superStringListType =
+        (InstantiatedType)
+            Type.forType(
+                CaptureConversionTest.class.getDeclaredField("superStringList").getGenericType());
+    InstantiatedType captured = superStringListType.applyCaptureConversion();
+    assertTrue(captured.hasCaptureVariable());
+    assertFalse(superStringListType.isInstantiationOf(captured));
+    assertNull(superStringListType.getInstantiatingSubstitution(captured));
   }
 }
