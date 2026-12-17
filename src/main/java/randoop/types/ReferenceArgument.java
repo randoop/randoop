@@ -72,6 +72,11 @@ public final class ReferenceArgument extends TypeArgument {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    return referenceType.getOrderingName();
+  }
+
+  @Override
   public String toString() {
     return referenceType.toString();
   }
@@ -94,8 +99,7 @@ public final class ReferenceArgument extends TypeArgument {
    */
   @Override
   public boolean contains(TypeArgument otherArgument) {
-    return otherArgument instanceof ReferenceArgument
-        && referenceType.equals(((ReferenceArgument) otherArgument).getReferenceType());
+    return Subtyping.contains(this, otherArgument, Substitution.EMPTY);
   }
 
   /**

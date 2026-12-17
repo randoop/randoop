@@ -43,15 +43,10 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     GenericClassType cached = cache.get(typeClass);
     if (cached == null) {
       cached = new GenericClassType(typeClass);
+      // The constructor sets the enclosing type before the type is published in the cache, so that
+      // every caller receives a complete declaration, whose type parameters include those of the
+      // enclosing classes.
       cache.put(typeClass, cached);
-      // Set the enclosing type, as ClassOrInterfaceType.forClass does, so that the generic form of
-      // a nested class has it even if it is first reached through forType, as for a reflected
-      // Outer<String>.Inner<Integer>.  The type is cached first, so a recursive call for this class
-      // finds it.  Computing the enclosing type does not compute any type parameters.
-      Class<?> enclosingClass = typeClass.getEnclosingClass();
-      if (enclosingClass != null) {
-        cached.enclosingType = ClassOrInterfaceType.forClass(enclosingClass);
-      }
     }
     return cached;
   }
@@ -82,12 +77,17 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
     // forClass sets the enclosing type of the generic class.
     GenericClassType genericClass = forClass((Class<?>) rawType);
     InstantiatedType result = new InstantiatedType(genericClass, typeArguments);
-    // For a member class, such as Outer<X>.Inner<Integer>, the owner type can supply type
-    // arguments, such as X.  Retain it, as substitute() does for a member class.  Otherwise, a
-    // reflected member type would not equal the same type constructed by substitution.
-    Type ownerType = ParameterBound.getConvertedOwnerType(t);
+    // For a member class, such as Outer<String>.Middle<Integer> or Outer<X>.Inner<Integer>, the
+    // owner type can supply type arguments, such as String or X.  Keep the owner type as written,
+    // as substitute() does for a member class.  Otherwise, a reflected member type would not equal
+    // the same type constructed by substitution.
+    // Otherwise, as for a member class whose owner type is the type that the declaration of the
+    // enclosing class denotes, such as Outer<E>.Inner<Integer> within Outer, or a member class of a
+    // non-generic class, such as Plain.Inner<String>, the InstantiatedType constructor has given
+    // the result the enclosing type of the declaration, as ClassOrInterfaceType.forType does.
+    java.lang.reflect.ParameterizedType ownerType = ClassOrInterfaceType.getPreservedOwnerType(t);
     if (ownerType != null) {
-      result.enclosingType = ClassOrInterfaceType.forType(ownerType);
+      result.setEnclosingType(ClassOrInterfaceType.forType(ownerType));
     }
     return result;
   }
@@ -116,6 +116,16 @@ public abstract class ParameterizedType extends ClassOrInterfaceType {
         + "<"
         + getTypeArguments().stream()
             .map(TypeArgument::getBinaryName)
+            .collect(Collectors.joining(","))
+        + ">";
+  }
+
+  @Override
+  /*package*/ String getOrderingName() {
+    return super.getOrderingName()
+        + "<"
+        + getTypeArguments().stream()
+            .map(TypeArgument::getOrderingName)
             .collect(Collectors.joining(","))
         + ">";
   }

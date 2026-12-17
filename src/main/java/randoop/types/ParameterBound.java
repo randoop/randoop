@@ -123,6 +123,22 @@ public abstract class ParameterBound {
   }
 
   /**
+   * Returns true if the given (reflection) type is a non-generic member class of a generic class,
+   * as in {@code Outer<String>.Inner}. Reflection represents such a type as a parameterized type
+   * whose raw type has no type parameters.
+   *
+   * @param type a reflection type
+   * @return true if {@code type} is a non-generic member class of a generic class
+   */
+  /*package*/ static boolean isNonGenericMemberClass(java.lang.reflect.Type type) {
+    return type instanceof java.lang.reflect.ParameterizedType
+        && ((Class<?>) ((java.lang.reflect.ParameterizedType) type).getRawType())
+                .getTypeParameters()
+                .length
+            == 0;
+  }
+
+  /**
    * Returns the owner type of {@code type}, if {@link
    * ParameterizedType#forType(java.lang.reflect.Type)} uses it as the enclosing type of the result:
    * that is, if the class has an enclosing class and is not static. The owner type is a
@@ -182,9 +198,14 @@ public abstract class ParameterBound {
    *
    * <p>This method examines the owner type of an inner class (see {@link
    * #getParameterizedMemberOwnerType}), because the conversion of a reflection type to a {@link
-   * ReferenceType} preserves the owner type, which can mention a type variable, as in {@code
-   * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}. An eager bound {@code
-   * Comparable<Outer<T>.Inner>} or {@code Outer<T>.Inner<String>} for {@code T} would be recursive.
+   * ReferenceType} can preserve the owner type, as in {@code Outer<String>} for {@code
+   * Outer<String>.Inner<Integer>}. The owner type can mention a type variable, as in {@code
+   * Outer<T>.Holder<Integer>} or {@code Outer<T>.Inner}, including in declaration form. An eager
+   * bound {@code Comparable<Outer<T>.Inner>} or {@code Outer<T>.GenericInner<String>} for {@code T}
+   * would be recursive: converting such an owner type eagerly can recursively convert a type
+   * variable that is being converted. For example, in {@code class Outer<T extends Comparable<?
+   * extends Outer<T>.Inner[]>>}, an eager bound for {@code T} would convert {@code Outer<T>}, and
+   * so {@code T}, again.
    *
    * @param type a reflection type
    * @param variableSet the type variables bound by the type
@@ -204,6 +225,10 @@ public abstract class ParameterBound {
           return true;
         }
       }
+    }
+    if (isNonGenericMemberClass(type)) {
+      java.lang.reflect.Type owner = ((java.lang.reflect.ParameterizedType) type).getOwnerType();
+      return owner != null && hasTypeVariable(owner, variableSet);
     }
     if (type instanceof java.lang.reflect.ParameterizedType) {
       java.lang.reflect.ParameterizedType pt = (java.lang.reflect.ParameterizedType) type;
@@ -240,11 +265,13 @@ public abstract class ParameterBound {
   /**
    * Returns the owner type of {@code type}, if the owner type is a parameterized type and {@code
    * type} is an inner class (a non-static member class). The type arguments of such an owner type
-   * are part of {@code type}, as in {@code Outer<String>.Inner}, and {@link
-   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} preserves the owner type.
+   * are part of {@code type}, as in {@code Outer<String>.Inner}.
    *
-   * <p>The result includes an owner type in declaration form, such as {@code Outer<T>} where {@code
-   * T} is the type parameter of {@code Outer}, because it mentions type variables.
+   * <p>Unlike {@link ClassOrInterfaceType#getPreservedOwnerType}, the result includes an owner type
+   * in declaration form, such as {@code Outer<T>} where {@code T} is the type parameter of {@code
+   * Outer}, because it mentions type variables. {@link
+   * ClassOrInterfaceType#forType(java.lang.reflect.Type)} does not preserve such an owner type, but
+   * uses the declaration of the enclosing class, which mentions the same type variables.
    *
    * @param type a parameterized type
    * @return the parameterized owner type of {@code type}, or null if {@code type} is not an inner
@@ -307,18 +334,44 @@ public abstract class ParameterBound {
   public abstract boolean isLowerBound(Type argType, Substitution subst);
 
   /**
-   * Returns true if this is a lower bound on the type of a given bound with respect to a type
-   * substitution. The body is approximately:
-   *
-   * <pre>{@code return this.substitute(substitution).isLowerBound(bound.substitute(substitution);}
-   * </pre>
+   * Returns true if this bound, after applying the substitution to it, is a lower bound on the type
+   * of the given bound. The substitution is not applied to the given bound, even if it is a {@link
+   * LazyParameterBound}; see {@link #hasLowerBound}.
    *
    * @param bound the other bound
-   * @param substitution the type substitution
+   * @param substitution the type substitution to apply to this bound
    * @return true iff this bound is a lower bound on the type of the given bound
    */
   /*package*/ boolean isLowerBound(ParameterBound bound, Substitution substitution) {
-    return false;
+    return bound.hasLowerBound(this, substitution);
+  }
+
+  /**
+   * Returns true if the given bound, after applying the substitution to it, is a lower bound on the
+   * type of this bound. The substitution is applied only to {@code lowerBound}, not to this bound,
+   * even if this bound is a {@link LazyParameterBound}: {@link LazyParameterBound#hasLowerBound}
+   * compares {@code lowerBound} with the conversion of this bound in which each type variable
+   * stands for itself. For example, with {@code T := String}, the bound {@code String[]} is not a
+   * lower bound of the lazy bound {@code T[]}, but the lazy bound {@code T[]} is a lower bound of
+   * the bound {@code String[]}. {@code b.hasLowerBound(lowerBound, substitution)} is equivalent to
+   * {@code lowerBound.isLowerBound(b, substitution)}.
+   *
+   * @param lowerBound a possible lower bound
+   * @param substitution a type substitution to apply to {@code lowerBound}
+   * @return true if {@code lowerBound} is a lower bound on the type of this bound
+   */
+  abstract boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution);
+
+  /**
+   * Returns true if this bound, after applying the substitution to it, is the null type.
+   *
+   * @param substitution a type substitution to apply to this bound
+   * @return true if this bound is the null type
+   */
+  boolean isNullType(Substitution substitution) {
+    ParameterBound b = this.substitute(substitution);
+    return b instanceof ReferenceBound
+        && ((ReferenceBound) b).getBoundType().equals(JavaTypes.NULL_TYPE);
   }
 
   /**
@@ -350,11 +403,27 @@ public abstract class ParameterBound {
    * Returns true if this bound is an upper bound on the type of the given bound with respect to the
    * type substitution.
    *
+   * <p>Some type variables in this bound stand for unknown types, which can be any types that
+   * satisfy their bounds; see {@link Substitution#isUnknown(ReferenceType)}. An example is another
+   * type parameter of the declaration of the variable whose bound this is. Every other type
+   * variable, such as one in the given bound, stands for itself.
+   *
    * @param bound the other bound
    * @param substitution the type substitution
    * @return true if this bound is an upper bound on the type of the given bound, false otherwise
    */
   /*package*/ abstract boolean isUpperBound(ParameterBound bound, Substitution substitution);
+
+  /**
+   * Returns true if the given type is an upper bound on every type that has this bound as an upper
+   * bound.
+   *
+   * @param upperBound the possible upper bound, to which {@code substitution} has been applied
+   * @param substitution the type substitution, which determines which type variables in {@code
+   *     upperBound} stand for unknown types (see {@link Substitution#isUnknown(ReferenceType)})
+   * @return true if {@code upperBound} is an upper bound on every type whose upper bound is this
+   */
+  abstract boolean hasUpperBound(ReferenceType upperBound, Substitution substitution);
 
   /**
    * Returns true if this bound is a type variable.
