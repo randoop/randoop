@@ -216,6 +216,28 @@ public abstract class ReferenceType extends Type {
   }
 
   /**
+   * Returns the substitution that maps {@code variable} to {@code type}, if {@code type} is within
+   * the bounds of {@code variable} when the type variables in those bounds are instantiated as
+   * {@code context} maps them; otherwise returns null. For example, for {@code <A, X extends A>}
+   * and the context {@code [A := CharSequence]}, the result for {@code X} and {@code String} is
+   * {@code [X := String]}.
+   *
+   * @param type the type that would instantiate {@code variable}
+   * @param variable a type variable
+   * @param context a substitution that maps type variables in the bounds of {@code variable}
+   * @return the substitution that maps {@code variable} to {@code type}, or null
+   */
+  /*package*/ static @Nullable Substitution getInstantiatingSubstitutionInContext(
+      ReferenceType type, TypeVariable variable, Substitution context) {
+    Substitution substitution = context.withMapping(variable, type);
+    if (isOrCanBeLowerBound(variable.getLowerTypeBound(), type, substitution)
+        && variable.getUpperTypeBound().isUpperBound(type, substitution)) {
+      return new Substitution(variable, type);
+    }
+    return null;
+  }
+
+  /**
    * Returns true if the given lower bound is a subtype of the given type, or if the lower bound is
    * a type variable that the substitution does not map and that can be instantiated by the given
    * type. For example, consider the capture variable of {@code ? super T} in {@code

@@ -647,9 +647,19 @@ class LazyParameterBound extends ParameterBound {
       // The bound has no type variable, so no substitution changes it.  As in isLowerBound,
       // Subtyping compares the whole chain of enclosing types.  If the owner type has a type
       // variable, as in Outer<K>.Inner, then the substitution is applied to it below.
-      return argType.isReferenceType()
-          && Subtyping.isSubtypeOrEqual(
-              (ReferenceType) argType, ReferenceType.forType(boundType), Substitution.EMPTY);
+      if (!argType.isReferenceType()) {
+        return false;
+      }
+      ReferenceType candidate = (ReferenceType) argType;
+      if (candidate instanceof GenericClassType) {
+        // The supertypes of a GenericClassType are erased, so they lose the type arguments of the
+        // owner type:  for Child<U> that extends Outer<String>.Inner, the superclass of the
+        // GenericClassType is Outer<T>.Inner.  The equivalent InstantiatedType has the declared
+        // supertypes, as EagerReferenceBound#isUpperBound also uses.
+        candidate = ((GenericClassType) candidate).substitute(Substitution.EMPTY);
+      }
+      return Subtyping.isSubtypeOrEqual(
+          candidate, ReferenceType.forType(boundType), Substitution.EMPTY);
     }
     ParameterBound b = substituteWithUnknowns(substitution);
     if (b == null) {
@@ -665,9 +675,19 @@ class LazyParameterBound extends ParameterBound {
         && substitution.isFixed((TypeVariable) materializedType)) {
       // A replacement variable stands for itself:  for the bound T and the substitution
       // [T := U, U := String], the instantiated bound is U, which no choice can make Integer.
-      // Comparing the bound would choose a type for U, as for an unknown.
-      return argType.isReferenceType()
-          && Subtyping.isSubtypeOrEqual((ReferenceType) argType, materializedType, comparison);
+      // Comparing the bound would choose a type for U, as for an unknown.  But a type below the
+      // lower bound of the replacement, with the substitution applied to that lower bound, is below
+      // the replacement:  for the capture CAP of `? super X` and the substitution
+      // [T := CAP, X := String], String is within the bound T.  The lower bound of CAP itself is
+      // X, which the comparison does not replace.
+      if (!argType.isReferenceType()) {
+        return false;
+      }
+      ReferenceType argReferenceType = (ReferenceType) argType;
+      return Subtyping.isSubtypeOrEqual(argReferenceType, materializedType, comparison)
+          || (!argReferenceType.isVariable()
+              && TypeVariable.isBelowSubstitutedLowerBound(
+                  argReferenceType, (TypeVariable) materializedType, substitution));
     }
     return b.isUpperBound(argType, comparison);
   }

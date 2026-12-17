@@ -267,6 +267,121 @@ public class SubtypingTest {
             wildcardChild, fieldType(Fields.class, "extendsIntegerInner"), Substitution.EMPTY));
   }
 
+  /**
+   * A class whose first type parameter is bounded by {@code Number}.
+   *
+   * @param <N> a type parameter bounded by {@code Number}
+   * @param <V> an unbounded type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class Bounded<N extends Number, V> {}
+
+  /**
+   * A class with fields whose types are parameterizations of {@link Bounded}.
+   *
+   * @param <X> a type parameter
+   * @param <Y> another type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class BoundedHolder<X, Y> {
+    /** A {@link Bounded} with an unbounded wildcard and a type variable. */
+    Bounded<?, X> wildcardOfX;
+
+    /** A {@link Bounded} with no type variables. */
+    Bounded<? extends Number, String> numberString;
+
+    /** A {@link Bounded} with no type variables. */
+    Bounded<? extends Integer, String> integerString;
+  }
+
+  /**
+   * For an unknown {@code X}, {@code Bounded<?, X>} can be a subtype of {@code Bounded<? extends
+   * Number, String>}, by choosing {@code String} for {@code X}: the capture of {@code ?} has the
+   * declared bound {@code Number} of the type parameter. It cannot be a subtype of {@code Bounded<?
+   * extends Integer, String>}.
+   */
+  @Test
+  public void testSameClassComparisonUsesDeclaredBoundOfCapture() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(BoundedHolder.class).getTypeParameters();
+    TypeVariable x = parameters.get(0);
+    TypeVariable y = parameters.get(1);
+    Substitution xIsUnknown = new Substitution(Arrays.asList(x, y), x, integerType);
+    assertTrue(xIsUnknown.isUnknown(x));
+    ReferenceType wildcardOfX = fieldType(BoundedHolder.class, "wildcardOfX");
+    assertTrue(
+        Subtyping.canBeSubtypeOrEqual(
+            wildcardOfX, fieldType(BoundedHolder.class, "numberString"), xIsUnknown));
+    assertFalse(
+        Subtyping.canBeSubtypeOrEqual(
+            wildcardOfX, fieldType(BoundedHolder.class, "integerString"), xIsUnknown));
+  }
+
+  /**
+   * A generic class with three type parameters and a non-generic member class.
+   *
+   * @param <A> the first type parameter
+   * @param <B> the second type parameter
+   * @param <C> the third type parameter
+   */
+  static class TripleOuter<A, B, C> {
+    /** A non-generic member class of a generic class. */
+    class Plain {}
+  }
+
+  /**
+   * A class with fields whose types are member classes of parameterizations of {@link TripleOuter}.
+   *
+   * @param <X> a type parameter
+   * @param <Y> another type parameter
+   */
+  @SuppressWarnings("unused")
+  private static class TripleHolder<X, Y> {
+    /** A member class whose owner type has a repeated type variable. */
+    TripleOuter<X, X, ?>.Plain repeated;
+
+    /** A member class whose owner type has no type variables. */
+    TripleOuter<String, Integer, String>.Plain stringIntegerString;
+
+    /** A member class whose owner type has no type variables. */
+    TripleOuter<String, String, Integer>.Plain stringStringInteger;
+  }
+
+  /**
+   * An unknown that occurs more than once in the owner type of a member class must stand for one
+   * type. A type variable that is not an unknown stands for itself, and containment alone compares
+   * it: for {@code X} and a copy {@code Xcopy} of it with other bounds, under the empty
+   * substitution, {@code TripleOuter<X, Xcopy, String>.Plain} is compared with {@code
+   * TripleOuter<X, X, ?>.Plain} as containment compares {@code Xcopy} with {@code X}. {@code X}
+   * contains only itself, and {@code Xcopy} is another type, so the result is false.
+   */
+  @Test
+  public void testRepeatedOwnerVariableConsistencyOnlyForUnknowns() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(TripleHolder.class).getTypeParameters();
+    TypeVariable x = parameters.get(0);
+    TypeVariable y = parameters.get(1);
+    Substitution xIsUnknown = new Substitution(Arrays.asList(x, y), x, integerType);
+    ReferenceType repeated = fieldType(TripleHolder.class, "repeated");
+    assertFalse(
+        Subtyping.isSubtypeOrEqual(
+            fieldType(TripleHolder.class, "stringIntegerString"), repeated, xIsUnknown));
+    assertTrue(
+        Subtyping.isSubtypeOrEqual(
+            fieldType(TripleHolder.class, "stringStringInteger"), repeated, xIsUnknown));
+
+    TypeVariable xCopy =
+        x.createCopyWithBounds(x.getLowerTypeBound(), new EagerReferenceBound(integerType));
+    ClassOrInterfaceType plain = ClassOrInterfaceType.forClass(TripleOuter.Plain.class);
+    ClassOrInterfaceType withCopy =
+        plain.substitute(
+            new Substitution(plain.getTypeParameters(), x, xCopy, JavaTypes.STRING_TYPE));
+    assertFalse(
+        Subtyping.contains(
+            TypeArgument.forType(x), TypeArgument.forType(xCopy), Substitution.EMPTY));
+    assertFalse(Subtyping.isSubtypeOrEqual(withCopy, repeated, Substitution.EMPTY));
+  }
+
   /** A class whose type parameters form a long chain of bounds, ending in {@code Number}. */
   @SuppressWarnings("unused")
   private static class BoundChain<
