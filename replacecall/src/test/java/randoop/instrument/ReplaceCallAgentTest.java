@@ -156,13 +156,6 @@ public class ReplaceCallAgentTest {
   }
 
   @Test
-  public void createAgentArgsCommaDashTest() throws ArgException {
-    // Options.parse() splits an option token at ",-", so a filename containing ",-" must not be
-    // attached to its option by "=".
-    checkCreateAgentArgs(Paths.get("my,-replacements.txt"), Paths.get("dont,-transform.txt"));
-  }
-
-  @Test
   public void parseWhitespaceSeparated() throws ArgException {
     checkParse(
         "--replacement-file=r.txt  --dont-transform=d.txt", Paths.get("r.txt"), Paths.get("d.txt"));

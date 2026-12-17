@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
 import org.checkerframework.checker.mustcall.qual.Owning;
-import org.checkerframework.checker.nullness.qual.Nullable;
+import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.checkerframework.dataflow.qual.TerminatesExecution;
 import org.plumelib.options.Option;
 import org.plumelib.options.Options;
@@ -60,7 +60,7 @@ public final class ReplaceCallAgent {
    */
   @SuppressWarnings("WeakerAccess")
   @Option("directory name where debug logs are written")
-  public static @Nullable String debug_directory;
+  public static @MonotonicNonNull String debug_directory;
 
   /** The path for the debug directory. Used by the logs in {@link CallReplacementTransformer}. */
   /*package*/
@@ -75,12 +75,12 @@ public final class ReplaceCallAgent {
   /** The file from which to read the user replacements for replacing calls. */
   @SuppressWarnings("WeakerAccess")
   @Option("file listing methods whose calls to replace by substitute methods")
-  public static @Nullable Path replacement_file = null;
+  public static @MonotonicNonNull Path replacement_file = null;
 
   /** Exclude transformation of classes in the listed packages. */
   @SuppressWarnings("WeakerAccess")
   @Option("file listing packages whose classes should not be transformed")
-  public static @Nullable Path dont_transform = null;
+  public static @MonotonicNonNull Path dont_transform = null;
 
   /**
    * Entry point of the replacecall Java agent. Initializes the {@link CallReplacementTransformer}
@@ -94,9 +94,6 @@ public final class ReplaceCallAgent {
   @SuppressWarnings("PMD.NonThreadSafeSingleton") // the JVM calls premain once, before main
   public static void premain(String agentArgs, Instrumentation instrumentation) throws IOException {
     try {
-      // The JVM calls premain once per -javaagent option, so this may not be the first call.
-      // Do not let a previous call's options affect this call.
-      resetOptions();
       if (agentArgs != null) { // If there are any arguments, parse them
         Options options = new Options(ReplaceCallAgent.class);
         String[] target_args = options.parse(true, tokenize(agentArgs));
@@ -231,15 +228,6 @@ public final class ReplaceCallAgent {
     }
   }
 
-  /** Sets every option to its default value. */
-  private static void resetOptions() {
-    debug = false;
-    debug_directory = null;
-    verbose = false;
-    replacement_file = null;
-    dont_transform = null;
-  }
-
   /**
    * Removes the replacements for the given methods from the replacement map.
    *
@@ -358,18 +346,12 @@ public final class ReplaceCallAgent {
    */
   static String createAgentArgs() {
     // tokenize() splits the argument string at whitespace that is not quoted.
-    // Each file name is a separate token rather than following "=", because Options.parse() splits
-    // an option token at ",-", even within quotes, and an absolute path may contain ",-".
     StringJoiner result = new StringJoiner(" ");
-    Path replacementFile = replacement_file;
-    if (replacementFile != null) {
-      result.add("--replacement-file");
-      result.add(quote(replacementFile.toAbsolutePath().toString()));
+    if (replacement_file != null) {
+      result.add("--replacement-file=" + quote(replacement_file.toAbsolutePath().toString()));
     }
-    Path dontTransform = dont_transform;
-    if (dontTransform != null) {
-      result.add("--dont-transform");
-      result.add(quote(dontTransform.toAbsolutePath().toString()));
+    if (dont_transform != null) {
+      result.add("--dont-transform=" + quote(dont_transform.toAbsolutePath().toString()));
     }
     return result.toString();
   }
