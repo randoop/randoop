@@ -149,7 +149,10 @@ hooks = [
   # Before a merge commit, if the merge changed a Java or Kotlin file, this hook
   # reformats the code.  If formatting changes any file, then the hook fails, and
   # `git merge` stops without committing.  Run `git add -u && git commit` to
-  # commit the merge, including the formatting changes.
+  # commit the merge, including the formatting changes.  That `git commit` runs
+  # every pre-commit hook on the files that the merge changed, so a hook such as
+  # `end-of-file-fixer` can change a file and stop the commit; if so, run
+  # `git add -u && git commit` again.
   { id = "gradle-spotless", name = "spotless formatting", language = "unsupported", entry = "bash -c 'if [ -f ./gradlew ] ; then ./gradlew spotlessApply; fi'", files = { glob = [
     "**/*.java",
     "**/*.kt",
