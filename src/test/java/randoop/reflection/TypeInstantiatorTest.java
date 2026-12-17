@@ -582,6 +582,14 @@ public class TypeInstantiatorTest {
       assertNotNull("no instantiation of " + kOnlyInBound, operation);
       assertEquals(nodeType, typeArgument(operation.getInputTypes().get(0), 0));
     }
+
+    // String is not a Map<K, String> for any K, so List<String> cannot instantiate List<V>.
+    Set<Type> incompatibleInputTypes = new LinkedHashSet<>();
+    addTypes(listType.instantiate(JavaTypes.STRING_TYPE), incompatibleInputTypes);
+    TypeInstantiator incompatibleInstantiator = new TypeInstantiator(incompatibleInputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertNull("ill-typed instantiation", incompatibleInstantiator.instantiate(kOnlyInBound));
+    }
   }
 
   /** A private key class, which a generated test might not be able to name. */
@@ -1183,7 +1191,7 @@ public class TypeInstantiatorTest {
    *
    * @param <T> the type parameter
    */
-  public static class MemberOuter<T> {
+  public static class PublicMemberOuter<T> {
     /** A member class whose type arguments are those of its enclosing type. */
     public class Inner {}
   }
@@ -1197,16 +1205,16 @@ public class TypeInstantiatorTest {
      * @param owner the enclosing object
      * @return a member of {@code owner}
      */
-    public static <X> MemberOuter<X>.Inner make(MemberOuter<X> owner) {
+    public static <X> PublicMemberOuter<X>.Inner make(PublicMemberOuter<X> owner) {
       return owner.new Inner();
     }
   }
 
-  /** A field whose type is a member class of {@code MemberOuter<String>}. */
-  public MemberOuter<String>.Inner stringInner;
+  /** A field whose type is a member class of {@code PublicMemberOuter<String>}. */
+  public PublicMemberOuter<String>.Inner stringInner;
 
-  /** A field whose type is a member class of {@code MemberOuter<Integer>}. */
-  public MemberOuter<Integer>.Inner integerInner;
+  /** A field whose type is a member class of {@code PublicMemberOuter<Integer>}. */
+  public PublicMemberOuter<Integer>.Inner integerInner;
 
   /**
    * Tests that the goal type is matched to choose the type arguments of the enclosing type of the
@@ -1217,18 +1225,18 @@ public class TypeInstantiatorTest {
     Set<Type> inputTypes = new LinkedHashSet<>();
     addTypes(JavaTypes.STRING_TYPE, inputTypes);
     addTypes(
-        GenericClassType.forClass(MemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
+        GenericClassType.forClass(PublicMemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
         inputTypes);
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
     TypedClassOperation make =
-        TypedOperation.forMethod(InnerFactory.class.getMethod("make", MemberOuter.class));
+        TypedOperation.forMethod(InnerFactory.class.getMethod("make", PublicMemberOuter.class));
     Type stringInnerType =
         Type.forType(TypeInstantiatorTest.class.getField("stringInner").getGenericType());
     TypedClassOperation operation = instantiator.instantiate(make, stringInnerType);
     assertNotNull(operation);
     assertEquals(stringInnerType, operation.getOutputType());
     assertEquals(
-        GenericClassType.forClass(MemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
+        GenericClassType.forClass(PublicMemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
         operation.getInputTypes().get(0));
     // The goal type determines the type argument, though it is not that of an input type.
     Type integerInnerType =
@@ -1237,7 +1245,7 @@ public class TypeInstantiatorTest {
     assertNotNull(operation);
     assertEquals(integerInnerType, operation.getOutputType());
     assertEquals(
-        GenericClassType.forClass(MemberOuter.class).instantiate(INTEGER_TYPE),
+        GenericClassType.forClass(PublicMemberOuter.class).instantiate(INTEGER_TYPE),
         operation.getInputTypes().get(0));
   }
 
@@ -1564,6 +1572,385 @@ public class TypeInstantiatorTest {
     }
   }
 
+  /** A class that is comparable to strings, and to which {@link Top} is comparable. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  public static class Middle implements Comparable<String> {
+    @Override
+    public int compareTo(String other) {
+      return 0;
+    }
+  }
+
+  /** A class that is comparable to {@link Middle}. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class Top implements Comparable<Middle> {
+    @Override
+    public int compareTo(Middle other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose return type mentions only a type variable whose bound mentions another type
+   * variable, whose own bound mentions a third.
+   *
+   * @param <V> the type that {@code U} is comparable to
+   * @param <U> the type that the elements are comparable to
+   * @param <T> the result element type
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <V, U extends Comparable<V>, T extends Comparable<U>>
+      List<T> chainedComparableList() {
+    return Collections.emptyList();
+  }
+
+  /**
+   * Tests that the types that the goal type implies propagate along a chain of bounds. For the goal
+   * type {@code List<Top>}, {@code <V, U extends Comparable<V>, T extends Comparable<U>> List<T>
+   * chainedComparableList()} is instantiated with {@code Middle} for {@code U}, because {@code Top}
+   * is a {@code Comparable<Middle>}, and with {@code String} for {@code V}, because {@code Middle}
+   * is a {@code Comparable<String>}. Neither is an input type.
+   */
+  @Test
+  public void testGoalTypeImpliesVariablesThroughChainedBounds()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation chainedComparableList =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("chainedComparableList"));
+    InstantiatedType listOfTop =
+        GenericClassType.forClass(List.class).instantiate(ClassOrInterfaceType.forClass(Top.class));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(chainedComparableList, listOfTop);
+      assertNotNull(operation);
+      assertEquals(listOfTop, operation.getOutputType());
+    }
+  }
+
+  /** A private class, which a generated test cannot name. */
+  private static class Hidden {}
+
+  /** A class that is comparable to {@link Hidden}, and to which {@link HiddenTop} is comparable. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  public static class HiddenMiddle implements Comparable<Hidden> {
+    @Override
+    public int compareTo(Hidden other) {
+      return 0;
+    }
+  }
+
+  /** A class that is comparable to {@link HiddenMiddle}. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class HiddenTop implements Comparable<HiddenMiddle> {
+    @Override
+    public int compareTo(HiddenMiddle other) {
+      return 0;
+    }
+  }
+
+  /**
+   * Tests that a type that a generated test cannot name propagates along a chain of bounds to a
+   * type variable that occurs only in bounds, whose type the test does not name. For the goal type
+   * {@code List<HiddenTop>}, {@code <V, U extends Comparable<V>, T extends Comparable<U>> List<T>
+   * chainedComparableList()} is instantiated with {@code HiddenMiddle} for {@code U} and with the
+   * private class {@code Hidden} for {@code V}.
+   */
+  @Test
+  public void testUnnameableTypePropagatesThroughChainedBounds()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation chainedComparableList =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("chainedComparableList"));
+    InstantiatedType listOfHiddenTop =
+        GenericClassType.forClass(List.class)
+            .instantiate(ClassOrInterfaceType.forClass(HiddenTop.class));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation =
+          instantiator.instantiate(chainedComparableList, listOfHiddenTop);
+      assertNotNull(operation);
+      assertEquals(listOfHiddenTop, operation.getOutputType());
+    }
+  }
+
+  /**
+   * A method whose type variables have bounds that form a cycle.
+   *
+   * @param <A> the key type
+   * @param <B> the value type
+   * @param <C> the type that {@code B} is comparable to
+   * @return a map
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <A extends Comparable<B>, B extends Comparable<C>, C extends Comparable<A>>
+      Map<A, B> cyclicComparableMap() {
+    return Collections.emptyMap();
+  }
+
+  /**
+   * A class that is comparable to a larger instantiation of itself, so a chain of bounds through it
+   * implies ever larger types.
+   *
+   * @param <X> the type parameter
+   */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  public static class Growing<X> implements Comparable<Growing<Growing<X>>> {
+    @Override
+    public int compareTo(Growing<Growing<X>> other) {
+      return 0;
+    }
+  }
+
+  /**
+   * Tests that propagating candidate types along bounds that imply ever larger types terminates. No
+   * types satisfy the bounds of {@code <A extends Comparable<B>, B extends Comparable<C>, C extends
+   * Comparable<A>> Map<A, B> cyclicComparableMap()} when the only input type is {@code
+   * Growing<Object>}, which implies {@code Growing<Growing<Object>>} for {@code B}, which implies a
+   * larger type for {@code C}, which implies a larger type for {@code A}, and so on. The seed type
+   * argument is {@code Object}, which is not comparable, so it cannot close the cycle as {@code
+   * String} would, with {@code String} for each of {@code A}, {@code B}, and {@code C}.
+   */
+  @Test(timeout = 10000)
+  public void testGrowingBoundWitnessesTerminate()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(
+        GenericClassType.forClass(Growing.class).instantiate(JavaTypes.OBJECT_TYPE), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation cyclicComparableMap =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("cyclicComparableMap"));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertNull(instantiator.instantiate(cyclicComparableMap));
+    }
+  }
+
+  /** A class that is comparable to integers. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class IntegerRanked implements Comparable<Integer> {
+    @Override
+    public int compareTo(Integer other) {
+      return 0;
+    }
+  }
+
+  /** A class that is comparable to doubles. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class DoubleRanked implements Comparable<Double> {
+    @Override
+    public int compareTo(Double other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose return type mentions only type variables whose bounds mention type variables
+   * that share an upper bound, which occurs nowhere else.
+   *
+   * @param <V> the common upper bound of {@code A} and {@code B}
+   * @param <A> the type that the keys are comparable to
+   * @param <B> the type that the values are comparable to
+   * @param <T> the key type
+   * @param <S> the value type
+   * @return a map
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <
+          V extends Number,
+          A extends V,
+          B extends V,
+          T extends Comparable<A>,
+          S extends Comparable<B>>
+      Map<T, S> comparableToCommonUpperBound() {
+    return Collections.emptyMap();
+  }
+
+  /**
+   * Tests that a type that the goal type implies for a type variable implies supertypes of it for
+   * the upper bound of that type variable. For the goal type {@code Map<IntegerRanked,
+   * DoubleRanked>}, {@code <V extends Number, A extends V, B extends V, T extends Comparable<A>, S
+   * extends Comparable<B>> Map<T, S> comparableToCommonUpperBound()} is instantiated with {@code
+   * Integer} for {@code A}, {@code Double} for {@code B}, and {@code Number} for {@code V}. None of
+   * them is an input type.
+   */
+  @Test
+  public void testGoalTypeImpliesUpperBoundOfImpliedTypes()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation comparableToCommonUpperBound =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("comparableToCommonUpperBound"));
+    InstantiatedType goalType =
+        GenericClassType.forClass(Map.class)
+            .instantiate(
+                ClassOrInterfaceType.forClass(IntegerRanked.class),
+                ClassOrInterfaceType.forClass(DoubleRanked.class));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation =
+          instantiator.instantiate(comparableToCommonUpperBound, goalType);
+      assertNotNull(operation);
+      assertEquals(goalType, operation.getOutputType());
+    }
+  }
+
+  /** A class that is comparable to array lists of integers. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class IntegerListRanked implements Comparable<ArrayList<Integer>> {
+    @Override
+    public int compareTo(ArrayList<Integer> other) {
+      return 0;
+    }
+  }
+
+  /** A class that is comparable to array lists of strings. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  static class StringListRanked implements Comparable<ArrayList<String>> {
+    @Override
+    public int compareTo(ArrayList<String> other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose return type mentions only type variables whose bounds mention type variables
+   * that share an upper bound, which occurs nowhere else and whose own bound has no type variables.
+   *
+   * @param <V> the common upper bound of {@code A} and {@code B}
+   * @param <A> the type that the keys are comparable to
+   * @param <B> the type that the values are comparable to
+   * @param <T> the key type
+   * @param <S> the value type
+   * @return a map
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <
+          V extends List<?>,
+          A extends V,
+          B extends V,
+          T extends Comparable<A>,
+          S extends Comparable<B>>
+      Map<T, S> comparableToCommonListBound() {
+    return Collections.emptyMap();
+  }
+
+  /**
+   * Tests that the declared upper bound of a type variable is a candidate for it when the types of
+   * the type variables that it bounds are only provisional. For the goal type {@code
+   * Map<IntegerListRanked, StringListRanked>}, {@code <V extends List<?>, A extends V, B extends V,
+   * T extends Comparable<A>, S extends Comparable<B>> Map<T, S> comparableToCommonListBound()} is
+   * instantiated with {@code ArrayList<Integer>} for {@code A}, {@code ArrayList<String>} for
+   * {@code B}, and {@code List<?>} for {@code V}: no supertype of either array list type satisfies
+   * both bounds.
+   */
+  @Test
+  public void testGoalTypeImpliesDeclaredUpperBoundOfImpliedTypes()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypeInstantiator instantiator = new TypeInstantiator(new LinkedHashSet<>());
+    TypedClassOperation comparableToCommonListBound =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("comparableToCommonListBound"));
+    InstantiatedType goalType =
+        GenericClassType.forClass(Map.class)
+            .instantiate(
+                ClassOrInterfaceType.forClass(IntegerListRanked.class),
+                ClassOrInterfaceType.forClass(StringListRanked.class));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation =
+          instantiator.instantiate(comparableToCommonListBound, goalType);
+      assertNotNull(operation);
+      assertEquals(goalType, operation.getOutputType());
+    }
+  }
+
+  /** A class that a generated test cannot name. */
+  private static class HiddenBase {}
+
+  /** A public class whose superclass a generated test cannot name. */
+  public static class VisibleLeaf extends HiddenBase {}
+
+  /** A public class that is comparable to {@link VisibleLeaf}. */
+  @SuppressWarnings({
+    "ComparableType", // comparable to another type, to test bounds
+    "PMD.OverrideBothEqualsAndHashCodeOnComparable" // tests bounds, not equality or ordering
+  })
+  public static class LeafRanked implements Comparable<VisibleLeaf> {
+    @Override
+    public int compareTo(VisibleLeaf other) {
+      return 0;
+    }
+  }
+
+  /**
+   * A method whose output type is an upper bound of a type variable that the bound of the input
+   * type mentions.
+   *
+   * @param <V> the output type
+   * @param <A> the type that the input is comparable to
+   * @param <T> the input type
+   * @param ranked an input
+   * @return null
+   */
+  @SuppressWarnings({
+    "UnusedMethod", // used via reflection
+    "PMD.UnusedPrivateMethod", // used via reflection
+    "PMD.UnusedFormalParameter" // only the signature is used
+  })
+  private static <V, A extends V, T extends Comparable<A>> @Nullable V widenRanked(T ranked) {
+    return null;
+  }
+
+  /**
+   * Tests that a type that a generated test cannot name is not a candidate for a type variable that
+   * is the upper bound of another type variable. For {@code <V, A extends V, T extends
+   * Comparable<A>> V widenRanked(T)} and the input type {@code LeafRanked}, {@code A} can be {@code
+   * VisibleLeaf}, so {@code V} can be {@code VisibleLeaf} or {@code Object}, but not the private
+   * superclass {@code HiddenBase} of {@code VisibleLeaf}.
+   */
+  @Test
+  public void testUpperBoundCandidatesAreNameable()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(ClassOrInterfaceType.forClass(LeafRanked.class), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation widenRanked =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("widenRanked", Comparable.class));
+    ClassOrInterfaceType hiddenBase = ClassOrInterfaceType.forClass(HiddenBase.class);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(widenRanked);
+      assertNotNull(operation);
+      assertFalse(operation.getOutputType().equals(hiddenBase));
+    }
+  }
+
   /** A class that is comparable to arrays of strings. */
   @SuppressWarnings({
     "ComparableType", // comparable to another type, to test bounds
@@ -1887,6 +2274,110 @@ public class TypeInstantiatorTest {
   }
 
   /**
+   * A generic class with an inner class that declares no type parameters.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings({"unused", "ClassCanBeStatic"})
+  static class MemberOuter<T> {
+    /** An inner class that declares no type parameters. */
+    class Inner {}
+  }
+
+  /** A field whose type is a list of a member class of a parameterized type. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private static List<MemberOuter<String>.Inner> stringInnerList;
+
+  /**
+   * A method whose return type mentions only a type variable whose bound is a member class whose
+   * enclosing type mentions another type variable.
+   *
+   * @param <U> the type argument of the enclosing type of the bound of {@code T}
+   * @param <T> the element type
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <U, T extends MemberOuter<U>.Inner> List<T> memberClassBound() {
+    return Collections.emptyList();
+  }
+
+  /**
+   * Tests that instantiating an operation for a goal type derives a type variable that occurs only
+   * in the enclosing type of a member-class bound. For the goal type {@code
+   * List<MemberOuter<String>.Inner>}, {@code <U, T extends MemberOuter<U>.Inner> List<T>
+   * memberClassBound()} is instantiated with {@code String} for {@code U}, though {@code String} is
+   * not an input type.
+   */
+  @Test
+  public void testGoalTypeImpliesVariableInMemberClassBound()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.OBJECT_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation memberClassBound =
+        TypedOperation.forMethod(TypeInstantiatorTest.class.getDeclaredMethod("memberClassBound"));
+    ReferenceType goalType =
+        (ReferenceType)
+            Type.forType(
+                TypeInstantiatorTest.class.getDeclaredField("stringInnerList").getGenericType());
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(memberClassBound, goalType);
+      assertNotNull(operation);
+      assertEquals(goalType, operation.getOutputType());
+    }
+  }
+
+  /** A field whose type is a list of a member class of a type whose type argument is an array. */
+  @SuppressWarnings({"UnusedVariable", "PMD.UnusedPrivateField"}) // the field is read reflectively
+  private static List<MemberOuter<String[]>.Inner> stringArrayInnerList;
+
+  /**
+   * A method whose return type mentions only a type variable whose bound is a member class whose
+   * enclosing type mentions an array of another type variable.
+   *
+   * @param <U> the component type of the type argument of the enclosing type of the bound of {@code
+   *     T}
+   * @param <T> the element type
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <U, T extends MemberOuter<U[]>.Inner> List<T> arrayMemberClassBound() {
+    return Collections.emptyList();
+  }
+
+  /**
+   * Like {@link #testGoalTypeImpliesVariableInMemberClassBound}, but the type variable occurs as an
+   * array component in the enclosing type of the bound. For the goal type {@code
+   * List<MemberOuter<String[]>.Inner>}, {@code <U, T extends MemberOuter<U[]>.Inner> List<T>
+   * arrayMemberClassBound()} is instantiated with {@code String} for {@code U}. The types that
+   * occur in the goal type include {@code String[]} but not, at the top level, {@code String}, so
+   * matching the bound with the goal's element type must supply {@code String}.
+   */
+  @Test
+  public void testGoalTypeImpliesArrayComponentInMemberClassBound()
+      throws NoSuchMethodException, NoSuchFieldException, RandoopSpecificationError {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.OBJECT_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation arrayMemberClassBound =
+        TypedOperation.forMethod(
+            TypeInstantiatorTest.class.getDeclaredMethod("arrayMemberClassBound"));
+    ReferenceType goalType =
+        (ReferenceType)
+            Type.forType(
+                TypeInstantiatorTest.class
+                    .getDeclaredField("stringArrayInnerList")
+                    .getGenericType());
+
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(arrayMemberClassBound, goalType);
+      assertNotNull(operation);
+      assertEquals(goalType, operation.getOutputType());
+    }
+  }
+
+  /**
    * A method whose return type mentions only type variables that are bounded by another type
    * variable, which occurs nowhere else.
    *
@@ -1931,7 +2422,7 @@ public class TypeInstantiatorTest {
 
   /**
    * A method whose return type mentions only type variables that are bounded by another type
-   * variable, which occurs nowhere else and whose bound is an intersection type.
+   * variable, which occurs nowhere else and whose bound only arrays and a few interfaces satisfy.
    *
    * @param <U> a type variable that occurs only in bounds
    * @param <T> the key type
@@ -1945,11 +2436,11 @@ public class TypeInstantiatorTest {
   }
 
   /**
-   * Tests that instantiating an operation for a goal type considers a common array supertype of the
-   * array types that the goal type determines, for a type variable that is their upper bound. For
-   * the goal type {@code Map<String[], Integer[]>}, {@code <U extends Cloneable & Serializable, T
-   * extends U, S extends U> Map<T, S> commonArrayUpperBound()} is instantiated, with a common
-   * supertype such as {@code Object[]} for {@code U}, even though there are no input types.
+   * Tests that the common supertypes considered for a type variable that is an upper bound include
+   * the covariant supertypes of array types. For the goal type {@code Map<String[], Integer[]>},
+   * {@code <U extends Cloneable & Serializable, T extends U, S extends U> Map<T, S>
+   * commonArrayUpperBound()} is instantiated with {@code Object[]} for {@code U}, the only
+   * candidate that is a supertype of both array types and within the bound of {@code U}.
    */
   @Test
   public void testGoalTypeImpliesCommonArrayUpperBound()
@@ -1958,16 +2449,16 @@ public class TypeInstantiatorTest {
     TypedClassOperation commonArrayUpperBound =
         TypedOperation.forMethod(
             TypeInstantiatorTest.class.getDeclaredMethod("commonArrayUpperBound"));
-    InstantiatedType goal =
-        GenericClassType.forClass(Map.class)
-            .instantiate(
-                ArrayType.ofComponentType(JavaTypes.STRING_TYPE),
-                ArrayType.ofComponentType(INTEGER_TYPE));
+    GenericClassType mapType = GenericClassType.forClass(Map.class);
+    InstantiatedType goalType =
+        mapType.instantiate(
+            ArrayType.ofComponentType(JavaTypes.STRING_TYPE),
+            ArrayType.ofComponentType(INTEGER_TYPE));
 
     for (int i = 0; i < ATTEMPTS; i++) {
-      TypedClassOperation operation = instantiator.instantiate(commonArrayUpperBound, goal);
+      TypedClassOperation operation = instantiator.instantiate(commonArrayUpperBound, goalType);
       assertNotNull(operation);
-      assertEquals(goal, operation.getOutputType());
+      assertEquals(goalType, operation.getOutputType());
     }
   }
 
@@ -2560,6 +3051,48 @@ public class TypeInstantiatorTest {
     assertEquals(
         Collections.emptyList(),
         instantiator.extendingSubstitutions(typeParameters, Substitution.EMPTY));
+  }
+
+  /**
+   * A method in whose signature the type variables {@code K} and {@code V} occur only in the bound
+   * of another type variable.
+   *
+   * @param <K> the key type
+   * @param <V> the value type
+   * @param <T> the element type
+   * @return a list
+   */
+  @SuppressWarnings({"UnusedMethod", "PMD.UnusedPrivateMethod"}) // used via reflection
+  private static <K, V, T extends Map<K, V>> List<T> listOfMaps() {
+    return Collections.emptyList();
+  }
+
+  /**
+   * Tests that instantiating an operation for a goal type finds types for the type variables that
+   * occur only in a bound that mentions several of them, even if those types are not input types.
+   * For the goal type {@code List<HashMap<String, Integer>>}, {@code <K, V, T extends Map<K, V>>
+   * List<T> listOfMaps()} is instantiated with {@code K} as {@code String} and {@code V} as {@code
+   * Integer}.
+   */
+  @Test
+  public void testGoalTypeFindsTypesForVariablesInSharedBound()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    GenericClassType listType = GenericClassType.forClass(List.class);
+    GenericClassType hashMapType = GenericClassType.forClass(HashMap.class);
+    TypedClassOperation listOfMaps =
+        TypedOperation.forMethod(TypeInstantiatorTest.class.getDeclaredMethod("listOfMaps"));
+
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    inputTypes.add(JavaTypes.OBJECT_TYPE);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+
+    InstantiatedType goalType =
+        listType.instantiate(hashMapType.instantiate(JavaTypes.STRING_TYPE, INTEGER_TYPE));
+    for (int i = 0; i < ATTEMPTS; i++) {
+      TypedClassOperation operation = instantiator.instantiate(listOfMaps, goalType);
+      assertNotNull(operation);
+      assertEquals(goalType, operation.getOutputType());
+    }
   }
 
   /**

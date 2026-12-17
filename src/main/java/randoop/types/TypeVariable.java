@@ -509,15 +509,17 @@ public abstract class TypeVariable extends ParameterType {
    * that type variable by a type variable that does not stand for an unknown type, even a distinct
    * copy of it, such as a type parameter {@code X} of another declaration, then that replacement is
    * fixed and stands for itself, and the given type must be a subtype (for an upper bound) or
-   * supertype (for a lower bound) of it. So is a bound that the substitution puts in place of
-   * another type variable, which is fixed; see {@link Substitution#isFixed}. The bound is also
-   * compared with the given type if that type variable is fixed rather than unknown, as determined
-   * by {@link Substitution#isUnknown(ReferenceType)}. Otherwise, that type variable stands for an
-   * unknown type: for an upper bound, the given type is within it if that type variable can be a
-   * supertype of the given type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if
-   * that type variable can be a subtype of the given type, as determined by {@link
-   * #canBeSubtypeOf}. For example, for the capture of {@code ? super Y}, where {@code Y extends
-   * List<X>}, {@code Object} is within the lower bound, though it cannot instantiate {@code Y}.
+   * supertype (for a lower bound) of it; for an upper bound, a subtype of the lower bound of the
+   * replacement, with the substitution applied to that lower bound, is also within the bound. So is
+   * a bound that the substitution puts in place of another type variable, which is fixed; see
+   * {@link Substitution#isFixed}. The bound is also compared with the given type if that type
+   * variable is fixed rather than unknown, as determined by {@link
+   * Substitution#isUnknown(ReferenceType)}. Otherwise, that type variable stands for an unknown
+   * type: for an upper bound, the given type is within it if that type variable can be a supertype
+   * of the given type, as determined by {@link #canBeSupertypeOf}; for a lower bound, if that type
+   * variable can be a subtype of the given type, as determined by {@link #canBeSubtypeOf}. For
+   * example, for the capture of {@code ? super Y}, where {@code Y extends List<X>}, {@code Object}
+   * is within the lower bound, though it cannot instantiate {@code Y}.
    *
    * @param bound a bound of this variable that is a type variable
    * @param isUpperBound true if {@code bound} is the upper bound of this variable, false if it is
@@ -537,6 +539,11 @@ public abstract class TypeVariable extends ParameterType {
     // also for a distinct copy of the bound's type variable, with other bounds, which equals it;
     // getSubstitutedType returns null if the substitution maps the type variable to itself.  A
     // replacement that stands for an unknown type can still be chosen, so it is handled below.
+    // But a type below the lower bound of the replacement is below it, and as in the case below in
+    // which the substitution instantiates the type variable of the bound, a type variable that
+    // occurs only in the bounds of the replacement keeps its mapping:  for <X, T, U extends T> and
+    // the substitution [T := CAP, X := Integer], where CAP is the capture of `? super X`, Integer
+    // is below CAP.
     TypeVariable boundVariable = null;
     if (bound instanceof ReferenceBound) {
       boundVariable = (TypeVariable) ((ReferenceBound) bound).getBoundType();
@@ -546,9 +553,11 @@ public abstract class TypeVariable extends ParameterType {
     ReferenceType replacement =
         boundVariable == null ? null : boundVariable.getSubstitutedType(substitution);
     if (replacement != null && replacement.isVariable() && !substitution.isUnknown(replacement)) {
-      return isUpperBound
-          ? Subtyping.isSubtypeOrEqual(otherType, replacement, substitution)
-          : Subtyping.isSubtypeOrEqual(replacement, otherType, substitution);
+      if (isUpperBound) {
+        return Subtyping.isSubtypeOrEqual(otherType, replacement, substitution)
+            || isBelowSubstitutedLowerBound(otherType, (TypeVariable) replacement, substitution);
+      }
+      return Subtyping.isSubtypeOrEqual(replacement, otherType, substitution);
     }
     ParameterBound substituted = bound.substitute(substitution);
     TypeVariable variable;
@@ -588,6 +597,16 @@ public abstract class TypeVariable extends ParameterType {
           ? substituted.isUpperBound(otherType, once)
           : substituted.isLowerBound(otherType, once);
     }
+    if (substitution.isFixed(variable)) {
+      // The type variable of the bound stands for itself:  it occurs in the type that the
+      // substitution maps a different type variable to, as T does for [X := T], or
+      // Substitution#withFixed fixed it.  No type can be chosen for it:  for
+      // <T extends Number, U extends T> and T fixed, Integer is not known to be a subtype of T,
+      // though it would be if T were Integer.
+      return isUpperBound
+          ? Subtyping.isSubtypeOrEqual(otherType, variable, substitution)
+          : Subtyping.isSubtypeOrEqual(variable, otherType, substitution);
+    }
     // As in EagerReferenceBound.isUpperBound, a type variable stands for an unknown type only if it
     // is not fixed.  A fixed type variable, such as one that the substitution put in the bound or a
     // type parameter of an enclosing class, stands for itself:  for `<K, V extends K>` with `K`
@@ -606,6 +625,46 @@ public abstract class TypeVariable extends ParameterType {
     return isUpperBound
         ? variable.canBeSupertypeOf(otherType, substitution)
         : variable.canBeSubtypeOf(otherType, substitution);
+  }
+
+  /**
+   * Returns true if {@code type} is a subtype of, or equal to, the lower bound of {@code variable},
+   * with the substitution applied to that lower bound. Returns false if that lower bound is the
+   * null type or has no equivalent type, or if that lower bound, under the same substitution, is
+   * not within the upper bound of {@code variable}. As in {@link #variableBoundAllows}, the
+   * substitution is applied to the lower bound once: the comparison maps to itself each type
+   * variable that occurs in the substituted lower bound, other than in the bounds of a type
+   * variable.
+   *
+   * <p>{@link EagerReferenceBound#isUpperBound(Type, Substitution)} and {@link
+   * LazyParameterBound#isUpperBound(Type, Substitution)} use this method too, so that a bound that
+   * the substitution replaces by a fixed type variable accepts the same types as {@link
+   * #canBeInstantiatedBy}: for the capture {@code CAP} of {@code ? super X} and the substitution
+   * {@code [T := CAP, X := Integer]}, each accepts {@code Integer} for the bound {@code T}, and
+   * rejects {@code String}.
+   *
+   * @param type a type, not a variable
+   * @param variable a type variable that stands for itself, such as a capture variable
+   * @param substitution a substitution for the type variables in the lower bound of {@code
+   *     variable}
+   * @return true if {@code type} is a subtype of the substituted lower bound of {@code variable}
+   */
+  /*package*/ static boolean isBelowSubstitutedLowerBound(
+      ReferenceType type, TypeVariable variable, Substitution substitution) {
+    ParameterBound lowerBound = variable.getLowerTypeBound().substitute(substitution);
+    ReferenceType lowerType = ReferenceBound.asReferenceType(lowerBound);
+    if (lowerType == null || lowerType.equals(JavaTypes.NULL_TYPE)) {
+      return false;
+    }
+    Substitution once = substitution.withIdentityFor(variablesOutsideBounds(lowerBound));
+    if (!Subtyping.isSubtypeOrEqual(type, lowerType, once)) {
+      return false;
+    }
+    // The substituted lower bound must itself be a possible instantiation of the variable, under
+    // the same substitution:  for the capture of `? super X` in `BoundedBox<K, ? super X>`, whose
+    // upper bound is K, the substitution [X := Integer, K := String] gives no type that is both
+    // above Integer and below String.
+    return variable.canBeInstantiatedBy(lowerType, substitution);
   }
 
   /**
@@ -1192,6 +1251,11 @@ public abstract class TypeVariable extends ParameterType {
    * representations of a wildcard bound, as in {@code List<? extends Comparable<T>>}, or as in
    * {@code List<? extends Outer<String>.Inner>} before and after a substitution.
    *
+   * <p>The generic form of a class can be a {@link GenericClassType} or an equivalent {@link
+   * InstantiatedType}, and a generic-form enclosing type can be present or omitted; see {@link
+   * ClassOrInterfaceType#isGenericForm()}. Such equivalent representations are identical if the
+   * type variables in them are.
+   *
    * @param type1 a type
    * @param type2 a type
    * @return true if the types are equal and the type variables in them are identical
@@ -1366,7 +1430,7 @@ public abstract class TypeVariable extends ParameterType {
    * @param argument2 a type argument
    * @return true if the type arguments are equal and the type variables in them are identical
    */
-  private static boolean areIdentical(TypeArgument argument1, TypeArgument argument2) {
+  /*package*/ static boolean areIdentical(TypeArgument argument1, TypeArgument argument2) {
     if (argument1 instanceof ReferenceArgument && argument2 instanceof ReferenceArgument) {
       return areIdentical(
           ((ReferenceArgument) argument1).getReferenceType(),

@@ -529,7 +529,7 @@ public class GenericClassType extends ParameterizedType {
    * @param variables type variables
    * @return true if one of {@code variables} occurs in {@code argument}
    */
-  private static boolean mentionsAny(TypeArgument argument, Set<TypeVariable> variables) {
+  private static boolean mentionsAny(TypeArgument argument, Set<? extends TypeVariable> variables) {
     if (argument instanceof ReferenceArgument) {
       return mentionsAny(((ReferenceArgument) argument).getReferenceType(), variables);
     } else if (argument instanceof WildcardArgument) {
@@ -546,7 +546,7 @@ public class GenericClassType extends ParameterizedType {
    * @param variables type variables
    * @return true if one of {@code variables} occurs in {@code bound}
    */
-  private static boolean mentionsAny(ParameterBound bound, Set<TypeVariable> variables) {
+  private static boolean mentionsAny(ParameterBound bound, Set<? extends TypeVariable> variables) {
     if (bound instanceof ReferenceBound) {
       return mentionsAny(((ReferenceBound) bound).getBoundType(), variables);
     } else if (bound instanceof IntersectionTypeBound) {
@@ -570,7 +570,7 @@ public class GenericClassType extends ParameterizedType {
    * @param variables type variables
    * @return true if one of {@code variables} occurs in {@code type}
    */
-  public static boolean mentionsAny(ReferenceType type, Set<TypeVariable> variables) {
+  public static boolean mentionsAny(ReferenceType type, Set<? extends TypeVariable> variables) {
     if (type instanceof TypeVariable) {
       return variables.contains(type);
     } else if (type instanceof ArrayType) {

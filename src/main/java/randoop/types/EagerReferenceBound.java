@@ -147,12 +147,11 @@ class EagerReferenceBound extends ReferenceBound {
       try {
         InstantiatedType argClassType = ((InstantiatedType) argType).applyCaptureConversion();
         InstantiatedType boundSuperType =
-            ((ClassOrInterfaceType) thisBoundType)
-                .getMatchingSupertype(argClassType.getGenericClassType());
+            capturedMatchingSupertype(
+                (ClassOrInterfaceType) thisBoundType, argClassType.getGenericClassType());
         if (boundSuperType == null) {
           return false;
         }
-        boundSuperType = boundSuperType.applyCaptureConversion();
         // isInstantiationOf can bind every type variable in argType, but a type parameter in it
         // stands for itself, as in the member class case below:  List<String> is not a lower bound
         // of List<E>.  A capture variable of argType can still be bound.
@@ -260,6 +259,43 @@ class EagerReferenceBound extends ReferenceBound {
   }
 
   /**
+   * Returns the supertype of the capture conversion of {@code type} that instantiates {@code
+   * goalType}, with capture conversion applied to it too. As in {@link Subtyping}, {@code type} is
+   * captured before its supertype is found: if {@code Nested<T>} extends {@code
+   * ArrayList<List<T>>}, then the supertype of {@code Nested<?>} is {@code List<List<CAP>>}, not
+   * {@code List<List<?>>}. The supertype is captured because its declaration can have wildcard
+   * arguments.
+   *
+   * <p>A {@link GenericClassType} of the class of {@code goalType}, such as the component type of
+   * {@code ArrayType.forClass(List[].class)}, is matched as its declared form, such as {@code
+   * List<E>}, whose matching supertype for its own class is itself. For a strict supertype, {@link
+   * ClassOrInterfaceType#getMatchingSupertype} already searches the supertypes that the class of a
+   * {@link GenericClassType} declares; converting it to its declared form first would resolve the
+   * bounds of its type parameters, which can name a class that is absent at run time, as for {@code
+   * Job<T extends Missing> extends Parent<String>}. For the class of {@code goalType} itself, the
+   * conversion is needed, and if such a bound cannot be read, the result is null. A raw type is a
+   * {@link NonParameterizedType}, not a {@link GenericClassType}, so it does not match.
+   *
+   * @param type a type
+   * @param goalType a generic class
+   * @return the captured supertype of the captured {@code type} that instantiates {@code goalType},
+   *     or null if there is none or a bound cannot be evaluated
+   */
+  private static @Nullable InstantiatedType capturedMatchingSupertype(
+      ClassOrInterfaceType type, GenericClassType goalType) {
+    try {
+      if (type instanceof GenericClassType && type.runtimeClassIs(goalType.getRuntimeClass())) {
+        // This reads the bounds of the type parameters, which can name an absent class.
+        type = ((GenericClassType) type).toInstantiatedType();
+      }
+      InstantiatedType supertype = type.applyCaptureConversion().getMatchingSupertype(goalType);
+      return supertype == null ? null : supertype.applyCaptureConversion();
+    } catch (TypeNotPresentException | LazyParameterBound.LazyBoundException e) {
+      return null;
+    }
+  }
+
+  /**
    * Returns the given type, or its strict supertype, whose runtime class is the given class and
    * that is not a raw type or a member class of a raw type.
    *
@@ -341,10 +377,20 @@ class EagerReferenceBound extends ReferenceBound {
       // one, or a distinct copy of it), then that replacement is fixed:  it is not chosen to suit
       // argType.  For example, for `<S, T extends S>` with S := X, where X extends Number, Integer
       // is not known to be a subtype of X.  This is as in TypeVariable.variableBoundAllows.
+      // But a type below the lower bound of the replacement, with the substitution applied to that
+      // lower bound, is below the replacement, as in TypeVariable.variableBoundAllows:  for the
+      // capture CAP of `? super X` and the substitution [T := CAP, X := Integer], Integer is within
+      // the bound T.
       ReferenceType replacement = ((TypeVariable) getBoundType()).getSubstitutedType(subst);
       if (replacement != null && replacement.isVariable()) {
-        return argType.isReferenceType()
-            && Subtyping.isSubtypeOrEqual((ReferenceType) argType, replacement, subst);
+        if (!argType.isReferenceType()) {
+          return false;
+        }
+        ReferenceType argReferenceType = (ReferenceType) argType;
+        return Subtyping.isSubtypeOrEqual(argReferenceType, replacement, subst)
+            || (!argReferenceType.isVariable()
+                && TypeVariable.isBelowSubstitutedLowerBound(
+                    argReferenceType, (TypeVariable) replacement, subst));
       }
     }
     if (thisBoundType.isVariable()) {
@@ -461,12 +507,11 @@ class EagerReferenceBound extends ReferenceBound {
         InstantiatedType boundClassType =
             ((InstantiatedType) thisBoundType).applyCaptureConversion();
         InstantiatedType argSuperType =
-            ((ClassOrInterfaceType) argType)
-                .getMatchingSupertype(boundClassType.getGenericClassType());
+            capturedMatchingSupertype(
+                (ClassOrInterfaceType) argType, boundClassType.getGenericClassType());
         if (argSuperType == null) {
           return false;
         }
-        argSuperType = argSuperType.applyCaptureConversion();
         // isInstantiationOf compares enclosing types too:  for the bound
         // Outer<String>.Inner<Integer>, Outer<Number>.Inner<Integer> is not within the bound.
         if (!argSuperType.isInstantiationOf(boundClassType)) {
@@ -807,8 +852,10 @@ class EagerReferenceBound extends ReferenceBound {
    * occurrences, from the types that {@link #candidateChoices} returns for {@code type}. For an
    * unknown {@code X}, {@code Outer<String, String, Object>.Inner} is a subtype of {@code Outer<X,
    * X, ?>.Inner}, by choosing {@code String} for {@code X}, but {@code Outer<String, Integer,
-   * Object>.Inner} is not. If there are too many choices, then the occurrences are chosen
-   * separately, as by {@link Subtyping#isSubtypeOrEqual}.
+   * Object>.Inner} is not. A choice for one unknown that fails with the other unknowns chosen
+   * separately for each occurrence is discarded first; if no choice for some unknown remains, the
+   * result is false. If too many combinations of the remaining choices remain, then the occurrences
+   * are chosen separately, as by {@link Subtyping#isSubtypeOrEqual}.
    *
    * @param type the possible subtype
    * @param upperType the possible supertype, which contains unknowns
@@ -832,15 +879,39 @@ class EagerReferenceBound extends ReferenceBound {
       return true;
     }
     List<ReferenceType> candidates = candidateChoices(type, repeated, subst);
-    if (Math.pow(candidates.size(), repeated.size()) > MAX_CHOICES) {
+    // As in unknownsCanBeChosen, before trying combinations, discard each choice for an unknown
+    // that fails even when the other unknowns are chosen separately for each occurrence:  for
+    // Outer<X, X, Y, Y, ...>.Inner and Outer<String, Integer, String, String, ...>.Inner, no choice
+    // for X remains, however many candidates there are.  Such a choice is part of no valid
+    // combination.
+    List<List<ReferenceType>> choices = new ArrayList<>(repeated.size());
+    double combinations = 1;
+    for (TypeVariable variable : repeated) {
+      List<ReferenceType> viable = new ArrayList<>();
+      for (ReferenceType candidate : candidates) {
+        ReferenceType partlyChosen = upperType.substitute(new Substitution(variable, candidate));
+        if (Subtyping.isSubtypeOrEqual(type, partlyChosen, subst)) {
+          viable.add(candidate);
+        }
+      }
+      if (viable.isEmpty()) {
+        return false;
+      }
+      choices.add(viable);
+      combinations *= viable.size();
+    }
+    if (combinations > MAX_CHOICES) {
+      // Too many combinations remain to try them all.  This is not a confirmed choice, but each
+      // remaining choice is consistent with `type` on its own, so, as documented, the occurrences
+      // are chosen separately, rather than rejecting a type that might be valid.
       return true;
     }
-    // indices[i] is the index in `candidates` of the choice for repeated.get(i).
+    // indices[i] is the index in choices.get(i) of the choice for repeated.get(i).
     int[] indices = new int[repeated.size()];
     while (true) {
       List<ReferenceType> chosen = new ArrayList<>(indices.length);
-      for (int index : indices) {
-        chosen.add(candidates.get(index));
+      for (int i = 0; i < indices.length; i++) {
+        chosen.add(choices.get(i).get(indices[i]));
       }
       Substitution context = subst;
       for (int i = 0; i < repeated.size(); i++) {
@@ -856,7 +927,7 @@ class EagerReferenceBound extends ReferenceBound {
         return true;
       }
       int i = 0;
-      while (i < indices.length && ++indices[i] == candidates.size()) {
+      while (i < indices.length && ++indices[i] == choices.get(i).size()) {
         indices[i] = 0;
         i++;
       }
