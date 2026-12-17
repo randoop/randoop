@@ -18,11 +18,9 @@ import java.net.URL;
 import java.nio.charset.MalformedInputException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.After;
@@ -43,19 +41,11 @@ public class ReplaceCallAgentTest {
   /** The value of {@link ReplaceCallAgent#dont_transform} before the test. */
   private Path origDontTransform;
 
-  /** The value of {@link ReplaceCallAgent#disable_default_replacement} before the test. */
-  private List<String> origDisableDefaultReplacement;
-
-  /** The value of {@link ReplaceCallAgent#disable_default_replacements_file} before the test. */
-  private Path origDisableDefaultReplacementsFile;
-
   /** Saves the agent's options, which each test changes. */
   @Before
   public void saveOptions() {
     origReplacementFile = ReplaceCallAgent.replacement_file;
     origDontTransform = ReplaceCallAgent.dont_transform;
-    origDisableDefaultReplacement = ReplaceCallAgent.disable_default_replacement;
-    origDisableDefaultReplacementsFile = ReplaceCallAgent.disable_default_replacements_file;
   }
 
   /** Restores the agent's options. */
@@ -64,8 +54,6 @@ public class ReplaceCallAgentTest {
   public void restoreOptions() {
     ReplaceCallAgent.replacement_file = origReplacementFile;
     ReplaceCallAgent.dont_transform = origDontTransform;
-    ReplaceCallAgent.disable_default_replacement = origDisableDefaultReplacement;
-    ReplaceCallAgent.disable_default_replacements_file = origDisableDefaultReplacementsFile;
   }
 
   /**
@@ -146,32 +134,7 @@ public class ReplaceCallAgentTest {
 
   @Test
   public void createAgentArgsTest() throws ArgException {
-    Path replacementFile = Paths.get("my replacements.txt");
-    Path dontTransformFile = Paths.get("dont-transform.txt");
-    Path disabledFile = Paths.get("don't replace.txt");
-    assumeParseable(replacementFile);
-    assumeParseable(dontTransformFile);
-    assumeParseable(disabledFile);
-    ReplaceCallAgent.replacement_file = replacementFile;
-    ReplaceCallAgent.dont_transform = dontTransformFile;
-    ReplaceCallAgent.disable_default_replacement =
-        new ArrayList<>(
-            Arrays.asList("java.lang.System.exit(int)", "a.B.m(int, java.lang.String)"));
-    ReplaceCallAgent.disable_default_replacements_file = disabledFile;
-    String args = ReplaceCallAgent.createAgentArgs();
-    String[] expected = {
-      "--replacement-file",
-      replacementFile.toAbsolutePath().toString(),
-      "--dont-transform",
-      dontTransformFile.toAbsolutePath().toString(),
-      "--disable-default-replacement=java.lang.System.exit(int)",
-      "--disable-default-replacement=a.B.m(int, java.lang.String)",
-      "--disable-default-replacements-file",
-      disabledFile.toAbsolutePath().toString()
-    };
-    assertArrayEquals(expected, ReplaceCallAgent.tokenize(args));
-
-    checkParse(args, replacementFile.toAbsolutePath(), dontTransformFile.toAbsolutePath());
+    checkCreateAgentArgs(Paths.get("my replacements.txt"), Paths.get("don't transform.txt"));
   }
 
   @Test

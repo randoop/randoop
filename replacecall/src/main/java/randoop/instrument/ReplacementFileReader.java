@@ -13,7 +13,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -33,9 +35,9 @@ import org.plumelib.reflection.Signatures;
 import org.plumelib.util.StringsPlume;
 
 /**
- * Provides the methods {@link #readReplacements(Reader, String)} and {@link
- * #readReplacements(Path)} that read a replacecall agent replacement file and populate the method
- * replacement map used by the agent. See the <a
+ * Provides the methods {@link #readReplacements(Reader, String)}, {@link #readReplacements(Path)},
+ * and {@link #readUserReplacements(Path)} that read a replacecall agent replacement file and
+ * populate the method replacement map used by the agent. See the <a
  * href="https://randoop.github.io/randoop/manual/index.html#replacecall">replacecall user
  * documentation</a> for the file format.
  */
@@ -73,6 +75,20 @@ public final class ReplacementFileReader {
    */
   private static final @Regex(2) Pattern SIGNATURE_LINE =
       Pattern.compile("(" + SIGNATURE_STRING + ")[ \\t]+(" + SIGNATURE_STRING + ")");
+
+  /**
+   * The text that follows an original method signature, in a user replacement file, to disable the
+   * default replacement of the method.
+   */
+  /*package*/ static final String DO_NOT_REPLACE = "DO-NOT-REPLACE";
+
+  /**
+   * Matches a line that disables the default replacement of a method: the naive signature pattern
+   * followed by one or more spaces or tabs and {@link #DO_NOT_REPLACE}. Group 1 is the signature.
+   * (Use with {@code matches}.)
+   */
+  private static final @Regex(1) Pattern DO_NOT_REPLACE_LINE =
+      Pattern.compile("(" + SIGNATURE_STRING + ")[ \\t]+" + DO_NOT_REPLACE);
 
   /**
    * Pattern to match class or package replacements consisting of a pair of class or package name
@@ -119,45 +135,144 @@ public final class ReplacementFileReader {
    * @throws ReplacementFileException if there is an error in the replacement file
    */
   /*package*/
-  @SuppressWarnings("nullness:argument") // https://tinyurl.com/cfissue/4006
   static Map<MethodSignature, MethodSignature> readReplacements(@Owning Reader in, String filename)
       throws ReplacementFileException, IOException {
     Map<MethodSignature, MethodSignature> replacementMap = new HashMap<>();
+    readReplacements(in, filename, replacementMap, null);
+    return replacementMap;
+  }
 
+  /**
+   * Reads a user replacement file, which can also disable default replacements. See the <a
+   * href="https://randoop.github.io/randoop/manual/index.html#replacecall">replacecall user
+   * documentation</a> for the file format.
+   *
+   * @param replacementFile a user replacement file
+   * @return the replacements that {@code replacementFile} specifies, and the original methods whose
+   *     default replacements it disables
+   * @throws IOException if there is an error reading the file
+   * @throws ReplacementFileException if there is an error in the replacement file
+   */
+  /*package*/ static UserReplacements readUserReplacements(Path replacementFile)
+      throws IOException, ReplacementFileException {
+    Map<MethodSignature, MethodSignature> replacementMap = new HashMap<>();
+    Set<MethodSignature> unreplaced = new LinkedHashSet<>();
+    try (Reader replacementReader =
+        Files.newBufferedReader(replacementFile, StandardCharsets.UTF_8)) {
+      readReplacements(replacementReader, replacementFile.toString(), replacementMap, unreplaced);
+    }
+    return new UserReplacements(replacementMap, unreplaced);
+  }
+
+  /**
+   * Reads a replacement file. Adds each replacement to {@code replacementMap}, and adds each
+   * original method that a {@link #DO_NOT_REPLACE} line names to {@code unreplaced}.
+   *
+   * @param in the {@code Reader} for the replacement file
+   * @param filename the name of the file read by {@code in}; used for diagnostics
+   * @param replacementMap the map to which to add the replacements; is side-effected
+   * @param unreplaced the set to which to add the original methods whose default replacements the
+   *     file disables, or null if the file is not permitted to disable default replacements; is
+   *     side-effected
+   * @throws IOException if there is an error while reading the file
+   * @throws ReplacementFileException if there is an error in the replacement file, including a
+   *     {@link #DO_NOT_REPLACE} line when {@code unreplaced} is null, or a method that the file
+   *     both replaces and does not replace
+   */
+  @SuppressWarnings("nullness:argument") // https://tinyurl.com/cfissue/4006
+  private static void readReplacements(
+      @Owning Reader in,
+      String filename,
+      Map<MethodSignature, MethodSignature> replacementMap,
+      @Nullable Set<MethodSignature> unreplaced)
+      throws ReplacementFileException, IOException {
     EntryFileReader.<ReplacementFileException>forEachEntry(
         in,
         filename,
         (String line, int lineNumber) -> {
-          Matcher signatureLineMatcher = SIGNATURE_LINE.matcher(line);
-          if (signatureLineMatcher.matches()) {
+          Matcher doNotReplaceLineMatcher = DO_NOT_REPLACE_LINE.matcher(line);
+          if (doNotReplaceLineMatcher.matches()) {
+            if (unreplaced == null) {
+              String msg = DO_NOT_REPLACE + " is permitted only in a user replacement file";
+              throw new ReplacementFileException(msg, filename, lineNumber, line);
+            }
+            MethodSignature original;
             try {
-              addMethodReplacement(
-                  replacementMap, signatureLineMatcher.group(1), signatureLineMatcher.group(2));
+              original = resolveOriginal(doNotReplaceLineMatcher.group(1));
             } catch (ReplacementException e) {
               throw new ReplacementFileException(e, filename, lineNumber, line);
+            } catch (ClassNotFoundException
+                | IllegalClassFormatException
+                | NoSuchMethodException e) {
+              throw new ReplacementFileException(
+                  new ReplacementException("Bad original method", e), filename, lineNumber, line);
+            }
+            if (!unreplaced.add(original)) {
+              String msg = String.format("Duplicate %s for %s", DO_NOT_REPLACE, original);
+              throw new ReplacementFileException(msg, filename, lineNumber, line);
             }
           } else {
-            Matcher packageOrClassLineMatcher = PACKAGE_OR_CLASS_LINE.matcher(line);
-            if (packageOrClassLineMatcher.matches()) {
-              try {
-                @SuppressWarnings("signature:assignment") // regex match enforces
-                @DotSeparatedIdentifiers String original = packageOrClassLineMatcher.group(1);
-                @SuppressWarnings("signature:assignment") // regex match enforces
-                @DotSeparatedIdentifiers String replacement = packageOrClassLineMatcher.group(2);
-                addReplacementsForClassOrPackage(replacementMap, original, replacement);
-              } catch (ReplacementException
-                  | IOException
-                  | ClassNotFoundException
-                  | NoClassDefFoundError e) {
-                throw new ReplacementFileException(e, filename, lineNumber, line);
+            readReplacementLine(line, lineNumber, filename, replacementMap);
+          }
+          if (unreplaced != null) {
+            for (MethodSignature original : unreplaced) {
+              MethodSignature replacement = replacementMap.get(original);
+              if (replacement != null) {
+                String msg =
+                    String.format(
+                        "Method %s has both replacement %s and %s",
+                        original, replacement, DO_NOT_REPLACE);
+                throw new ReplacementFileException(msg, filename, lineNumber, line);
               }
-            } else {
-              String msg = "Error in replacement file: bad format";
-              throw new ReplacementFileException(msg, filename, lineNumber, line);
             }
           }
         });
-    return replacementMap;
+  }
+
+  /**
+   * Adds to {@code replacementMap} the replacements that one line of a replacement file specifies.
+   * The line gives two method signatures, two class names, or two package names.
+   *
+   * @param line a line of a replacement file, without its comment
+   * @param lineNumber the line number of {@code line}; used for diagnostics
+   * @param filename the name of the replacement file; used for diagnostics
+   * @param replacementMap the map to which to add the replacements; is side-effected
+   * @throws ReplacementFileException if the line is badly formed or a replacement is not valid
+   */
+  private static void readReplacementLine(
+      String line,
+      int lineNumber,
+      String filename,
+      Map<MethodSignature, MethodSignature> replacementMap)
+      throws ReplacementFileException {
+    Matcher signatureLineMatcher = SIGNATURE_LINE.matcher(line);
+    if (signatureLineMatcher.matches()) {
+      try {
+        addMethodReplacement(
+            replacementMap, signatureLineMatcher.group(1), signatureLineMatcher.group(2));
+      } catch (ReplacementException e) {
+        throw new ReplacementFileException(e, filename, lineNumber, line);
+      }
+    } else {
+      Matcher packageOrClassLineMatcher = PACKAGE_OR_CLASS_LINE.matcher(line);
+      if (packageOrClassLineMatcher.matches()) {
+        try {
+          @SuppressWarnings("signature:assignment") // regex match enforces
+          @DotSeparatedIdentifiers String original = packageOrClassLineMatcher.group(1);
+          @SuppressWarnings("signature:assignment") // regex match enforces
+          @DotSeparatedIdentifiers String replacement = packageOrClassLineMatcher.group(2);
+          addReplacementsForClassOrPackage(replacementMap, original, replacement);
+        } catch (ReplacementException
+            | IOException
+            | ClassNotFoundException
+            | NoClassDefFoundError e) {
+          throw new ReplacementFileException(e, filename, lineNumber, line);
+        }
+      } else {
+        String msg = "Error in replacement file: bad format";
+        throw new ReplacementFileException(msg, filename, lineNumber, line);
+      }
+    }
   }
 
   /**
@@ -215,7 +330,7 @@ public final class ReplacementFileReader {
    * @throws NoSuchMethodException if the method or constructor does not exist
    */
   @SuppressWarnings("PMD.AvoidInstanceofChecksInCatchClause") // one handler for several exceptions
-  /*package*/ static MethodSignature resolveOriginal(String signatureString)
+  private static MethodSignature resolveOriginal(String signatureString)
       throws ReplacementException,
           ClassNotFoundException,
           IllegalClassFormatException,
@@ -872,6 +987,31 @@ public final class ReplacementFileReader {
           new IllegalClassFormatException("Unable to read " + classname);
       unreadable.initCause(e);
       throw unreadable;
+    }
+  }
+
+  /**
+   * The contents of a user replacement file: the replacements that it specifies, and the original
+   * methods whose default replacements it disables.
+   */
+  /*package*/ static final class UserReplacements {
+
+    /** The map from an original method to its replacement. */
+    /*package*/ final Map<MethodSignature, MethodSignature> replacements;
+
+    /** The original methods whose default replacements the file disables. */
+    /*package*/ final Set<MethodSignature> unreplaced;
+
+    /**
+     * Creates a UserReplacements.
+     *
+     * @param replacements the map from an original method to its replacement
+     * @param unreplaced the original methods whose default replacements the file disables
+     */
+    /*package*/ UserReplacements(
+        Map<MethodSignature, MethodSignature> replacements, Set<MethodSignature> unreplaced) {
+      this.replacements = replacements;
+      this.unreplaced = unreplaced;
     }
   }
 
