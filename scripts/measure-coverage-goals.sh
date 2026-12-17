@@ -24,9 +24,10 @@
 # generates under the JDK whose home directory is the value of the environment
 # variable JAVAN_HOME, such as JAVA17_HOME, or else /usr/lib/jvm/java-N-openjdk-*.
 # This script skips a version that has no such JDK, and update-coverage-goals.py
-# then leaves the goals of that version unchanged.  Gradle itself runs under
-# the JDK of JAVA_HOME, or, if JAVA_HOME is not set, under the JDK of the
-# `java` command on the PATH.
+# then leaves the goals of that version unchanged.  This script gives that
+# home directory to Gradle's toolchain discovery, so the JDK can be anywhere.
+# Gradle itself runs under the JDK of JAVA_HOME, or, if JAVA_HOME is not set,
+# under the JDK of the `java` command on the PATH.
 #
 # This script measures the code of the commit HEAD, not uncommitted changes:
 # it runs each measurement in a fresh worktree of HEAD, so that the Gradle
@@ -74,6 +75,9 @@ if [ $# -eq 0 ]; then
   IFS=, read -r -a jdks <<< "${DEFAULT_JDKS}"
   set -- "${jdks[@]}"
 fi
+# The JDK versions to measure, without duplicates.  Two measurements of one
+# version would share a worktree, a coverage file, and a log file.
+VERSIONS=()
 for jdk in "$@"; do
   # update-coverage-goals.py rejects a version that is not in DEFAULT_JDKS, so
   # reject it here, before any measurement.
@@ -81,20 +85,10 @@ for jdk in "$@"; do
     echo "$0: bad JDK version ${jdk}, not one of ${DEFAULT_JDKS}" >&2
     exit 2
   fi
-done
-
-# Each measurement puts the bin/ directory of the measured JDK first on the
-# PATH, and gradlew uses the `java` on the PATH if JAVA_HOME is not set.  The
-# measured JDK can be too old to run Gradle, so make JAVA_HOME name the JDK
-# that would otherwise run Gradle.
-if [ -z "${JAVA_HOME}" ]; then
-  if ! java_command="$(command -v java)"; then
-    echo "$0: set JAVA_HOME, or put a java command on the PATH, to run Gradle." >&2
-    exit 2
+  if [[ " ${VERSIONS[*]} " != *" ${jdk} "* ]]; then
+    VERSIONS+=("${jdk}")
   fi
-  JAVA_HOME="$(dirname "$(dirname "$(readlink -f "${java_command}")")")"
-  export JAVA_HOME
-fi
+done
 
 # The goals file of a test method such as runJDKTest is JDKTest.covgoals.
 GOALS_FILE="${ROOT_DIR}/src/systemTest/resources/test-covgoals/${TEST_METHOD#run}.covgoals"
@@ -148,23 +142,55 @@ remove_worktree() {
 # Measures the coverage of TEST_METHOD on JDK version $1, whose home directory
 # is $2, in the worktree for JDK version $1, writing ${OUT_DIR}/jdk$1.txt and
 # ${OUT_DIR}/jdk$1.log.  A run whose coverage differs from the goals fails the
-# test, so this ignores the exit status of Gradle.
+# test, so this ignores the exit status of Gradle.  The build selects the JDK
+# that runs the test by its version, from the JDKs that Gradle's toolchain
+# discovery finds; org.gradle.java.installations.paths adds $2 to them.
 measure() {
   local version="$1"
   local home="$2"
   local worktree
   worktree="$(worktree_dir "${version}")"
-  PATH="${home}/bin:${PATH}" "${worktree}/gradlew" -p "${worktree}" systemTest --rerun \
+  "${worktree}/gradlew" -p "${worktree}" systemTest --rerun \
     --tests "randoop.main.RandoopSystemTest.${TEST_METHOD}" \
     "-PjdkTestVersion=${version}" \
+    "-Porg.gradle.java.installations.paths=${home}" \
     "-Drandoop.method.coverage.file=${OUT_DIR}/jdk${version}.txt" > "${OUT_DIR}/jdk${version}.log" 2>&1 || true
+}
+
+# Removes the worktree of each version in MEASURED, warning about each worktree
+# that it cannot remove.
+remove_measured_worktrees() {
+  local version
+  for version in "${MEASURED[@]}"; do
+    if ! remove_worktree "${version}"; then
+      echo "$0: warning: cannot remove the worktree $(worktree_dir "${version}")." >&2
+    fi
+  done
+}
+
+# Stops each measurement, removes its worktree, and exits with status $1.  Without job
+# control, each background measurement ignores SIGINT, so a Ctrl-C would leave
+# the Gradle builds running and their worktrees in place.  Stopping the Gradle
+# client, which gradlew execs, makes the Gradle daemon cancel the build.
+on_signal() {
+  trap '' INT TERM
+  local pid
+  for pid in $(jobs -p); do
+    pkill -TERM -P "${pid}" || true
+    kill -TERM "${pid}" 2> /dev/null || true
+  done
+  wait || true
+  remove_measured_worktrees
+  exit "$1"
 }
 
 # This loop runs every git command in the foreground, one at a time, so that
 # no two git commands contend for the repository's lock files, and so that the
 # user sees each git error.
 MEASURED=()
-for version in "$@"; do
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
+for version in "${VERSIONS[@]}"; do
   home="$(jdk_home "${version}")"
   if [ -z "${home}" ]; then
     echo "$0: skipping JDK ${version}: set JAVA${version}_HOME to measure it." >&2
@@ -179,17 +205,13 @@ for version in "$@"; do
     echo "$0: skipping JDK ${version}: cannot create the worktree $(worktree_dir "${version}")." >&2
     continue
   fi
+  MEASURED+=("${version}")
   echo "Measuring ${TEST_METHOD} on JDK ${version} (${home}); log is in ${OUT_DIR}/jdk${version}.log"
   measure "${version}" "${home}" &
-  MEASURED+=("${version}")
 done
 wait
-
-for version in "${MEASURED[@]}"; do
-  if ! remove_worktree "${version}"; then
-    echo "$0: warning: cannot remove the worktree $(worktree_dir "${version}")." >&2
-  fi
-done
+trap - INT TERM
+remove_measured_worktrees
 
 ARGS=()
 for version in "${MEASURED[@]}"; do
