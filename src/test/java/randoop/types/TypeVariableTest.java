@@ -324,6 +324,71 @@ public class TypeVariableTest {
   }
 
   @Test
+  public void testVariableBoundResolvedToOtherVariable() {
+    TypeVariable s = typeParameter(SiblingBound.class, 0);
+    TypeVariable t = typeParameter(SiblingBound.class, 1);
+    TypeVariable x = typeParameter(NumberBound.class, 0);
+    ReferenceType integer = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    // S is unknown, so it can be Integer.
+    assertTrue(t.canBeInstantiatedBy(integer, new Substitution(s, s)));
+    // S is replaced by X, which stands for itself.  Integer is not known to be a subtype of X,
+    // though Integer is within the bound of X.
+    assertFalse(t.canBeInstantiatedBy(integer, new Substitution(s, x)));
+  }
+
+  /**
+   * A type parameter whose bound is a sibling type parameter that has a bound of its own.
+   *
+   * @param <T> a type parameter bounded by {@code Number}
+   * @param <U> a type parameter bounded by {@code T}
+   */
+  static class NumberSiblingBound<T extends Number, U extends T> {}
+
+  @Test
+  public void testVariableBoundFixedByIdentity() {
+    TypeVariable t = typeParameter(NumberSiblingBound.class, 0);
+    TypeVariable u = typeParameter(NumberSiblingBound.class, 1);
+    ReferenceType integer = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    // T is unknown, so it can be Integer.
+    assertTrue(u.canBeInstantiatedBy(integer, Substitution.EMPTY));
+    assertTrue(u.canBeInstantiatedBy(integer, new Substitution(t, t)));
+    // withIdentityFor maps T to itself, but T stands for itself, as for an instantiated type that
+    // contains T.  Integer is not known to be a subtype of T.
+    Substitution fixed =
+        new Substitution(t, ClassOrInterfaceType.forClass(Number.class))
+            .withIdentityFor(Collections.singletonList(t));
+    assertTrue(fixed.mapsToItself(t));
+    assertFalse(fixed.isUnknown(t));
+    assertFalse(u.canBeInstantiatedBy(integer, fixed));
+  }
+
+  @Test
+  public void testVariableBoundReplacedByCopy() {
+    TypeVariable t = typeParameter(NumberSiblingBound.class, 0);
+    TypeVariable u = typeParameter(NumberSiblingBound.class, 1);
+    ReferenceType integer = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    TypeVariable copy =
+        t.createCopyWithBounds(t.getLowerTypeBound(), new EagerReferenceBound(integer));
+    // T is replaced by a copy of it, which stands for itself.  Integer is not known to be a
+    // subtype of the copy, though Integer is within the bound of the copy.
+    assertFalse(u.canBeInstantiatedBy(integer, new Substitution(t, copy)));
+  }
+
+  @Test
+  public void testVariableBoundFixedByReplacement() {
+    TypeVariable t = typeParameter(NumberSiblingBound.class, 0);
+    TypeVariable u = typeParameter(NumberSiblingBound.class, 1);
+    TypeVariable x = typeParameter(List.class, 0);
+    ReferenceType integer = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    // T has no entry, but it occurs in the replacement of X, so it stands for itself.  Integer is
+    // not known to be a subtype of T.
+    Substitution fixed = new Substitution(x, t);
+    assertTrue(fixed.isFixed(t));
+    assertFalse(fixed.mapsToItself(t));
+    assertFalse(u.canBeInstantiatedBy(integer, fixed));
+  }
+
+  @Test
   public void testLazyReferenceBoundUsesSubstitutionForUnknownVariable() {
     TypeVariable k = typeParameter(PartiallySubstitutedRecursiveBound.class, 0);
     TypeVariable v = typeParameter(PartiallySubstitutedRecursiveBound.class, 1);
@@ -1325,6 +1390,30 @@ public class TypeVariableTest {
   }
 
   /**
+   * As in {@link #testIsUnknownAfterCaptureVariableConversion()}, but {@code withIdentityFor}
+   * resets the mapping of {@code Y} before the conversion. The result still accounts for the
+   * replacement that it removed: after the conversion adds {@code X} to the bounds of the capture
+   * variable, {@code X} does not stand for an unknown type in the result either.
+   */
+  @Test
+  public void testIsUnknownAfterCaptureVariableConversionWithIdentityFor() {
+    TypeVariable x = typeParameter(ListBound.class, 0);
+    TypeVariable y = typeParameter(ListBound.class, 1);
+    CaptureTypeVariable capture =
+        new CaptureTypeVariable(
+            new WildcardArgument(
+                new WildcardType(new EagerReferenceBound(JavaTypes.OBJECT_TYPE), true)));
+    Substitution substitution = new Substitution(Arrays.asList(x, y), x, capture);
+    Substitution masked = substitution.withIdentityFor(Collections.singletonList(y));
+    assertTrue(substitution.isUnknown(x));
+    assertTrue(masked.isUnknown(x));
+    // The conversion makes List<X> the upper bound of the capture variable.
+    capture.convert(y, substitution);
+    assertFalse(substitution.isUnknown(x));
+    assertFalse(masked.isUnknown(x));
+  }
+
+  /**
    * As in {@link #testIsUnknownAfterCaptureVariableConversion()}, but the substitution also maps
    * another type parameter, before {@code Y}, to a copy of the capture variable. The copy is equal
    * to the capture variable and has complete bounds, but it must not hide that the capture
@@ -1446,6 +1535,87 @@ public class TypeVariableTest {
     Substitution substitution = new Substitution(Arrays.asList(t1, t2), t1, t2);
     assertTrue(substitution.mapsToItself(t1));
     assertTrue(substitution.mapsToItself(t2));
+  }
+
+  /**
+   * Extending a substitution that maps a copy {@code c} of a type variable {@code t} to itself by
+   * one that maps {@code t} to {@code c}, in either order, yields a substitution that replaces
+   * {@code t} by {@code c}.
+   */
+  @Test
+  public void testExtendKeepsNonIdentityEntry() {
+    TypeVariable t = typeParameter(SelfComparableBound.class, 0);
+    TypeVariable c =
+        t.createCopyWithBounds(
+            t.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.OBJECT_TYPE));
+    Substitution identity = new Substitution(c, c);
+    Substitution replacement = new Substitution(t, c);
+    for (Substitution substitution :
+        Arrays.asList(identity.extend(replacement), replacement.extend(identity))) {
+      assertFalse(substitution.mapsToItself(t));
+      assertSame(c, t.substitute(substitution));
+    }
+  }
+
+  /**
+   * {@link Substitution#withIdentityFor} replaces an entry that maps a type variable {@code t} to a
+   * copy {@code c} of it by one that maps {@code c} to itself, and reuses an entry that already
+   * does.
+   */
+  @Test
+  public void testWithIdentityForRekeysCopy() {
+    TypeVariable t = typeParameter(SelfComparableBound.class, 0);
+    TypeVariable c =
+        t.createCopyWithBounds(
+            t.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.OBJECT_TYPE));
+    Substitution replacement = new Substitution(t, c);
+    assertFalse(replacement.mapsToItself(c));
+    Substitution result = replacement.withIdentityFor(Collections.singletonList(c));
+    assertTrue(result.mapsToItself(c));
+    assertSame(c, result.keySet().iterator().next());
+    assertSame(result, result.withIdentityFor(Collections.singletonList(c)));
+  }
+
+  /**
+   * Extending a substitution that maps a type variable {@code t} to itself by one that maps it to a
+   * distinct copy {@code c} with identical bounds, in either order, keeps the key and value of the
+   * entry that maps {@code t} to {@code c} together.
+   */
+  @Test
+  public void testExtendKeepsKeyAndValueTogether() {
+    TypeVariable t = typeParameter(SelfComparableBound.class, 0);
+    TypeVariable c = t.createCopyWithBounds(t.getLowerTypeBound(), t.getUpperTypeBound());
+    assertNotSame(t, c);
+    Substitution identity = new Substitution(t, t);
+    Substitution replacement = new Substitution(t, c);
+    for (Substitution substitution :
+        Arrays.asList(identity.extend(replacement), replacement.extend(identity))) {
+      assertFalse(substitution.mapsToItself(t));
+      assertSame(c, substitution.get(t));
+    }
+  }
+
+  /**
+   * {@code withMapping} does not reuse an entry whose value is the given type but whose key is
+   * another copy of the given type variable.
+   */
+  @Test
+  public void testWithMappingChecksKey() {
+    TypeVariable t = typeParameter(SelfComparableBound.class, 0);
+    TypeVariable c =
+        t.createCopyWithBounds(
+            t.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.OBJECT_TYPE));
+    Substitution replacement = new Substitution(t, c);
+    assertFalse(replacement.mapsToItself(c));
+    assertTrue(replacement.withMapping(c, c).mapsToItself(c));
+
+    // The value and the self-mapping status are unchanged, so only the test of the key makes
+    // withMapping replace the entry, whose key becomes c.
+    Substitution stringSubstitution = new Substitution(t, JavaTypes.STRING_TYPE);
+    Substitution result = stringSubstitution.withMapping(c, JavaTypes.STRING_TYPE);
+    assertSame(JavaTypes.STRING_TYPE, result.get(c));
+    assertEquals(1, result.keySet().size());
+    assertSame(c, result.keySet().iterator().next());
   }
 
   /**
@@ -2322,6 +2492,86 @@ public class TypeVariableTest {
     assertFalse(JavaTypes.STRING_TYPE.isInstantiationOf(capture));
   }
 
+  /**
+   * A generic method whose parameter type has a wildcard whose lower bound is a type parameter.
+   *
+   * @param <X> the lower bound of the wildcard
+   * @param <T> the upper bound of {@code V}
+   * @param <V> a type parameter bounded by {@code T}
+   * @param list a list
+   */
+  @SuppressWarnings("PMD.UnusedFormalParameter") // used via reflection
+  public static <X, T, V extends T> void superOfX(List<? super X> list) {}
+
+  /**
+   * For {@code <X, T, V extends T>} and the substitution {@code [X := Integer, T := CAP]}, where
+   * {@code CAP} is the capture of {@code ? super X}, {@code Integer} can instantiate {@code V}: the
+   * substitution maps the lower bound {@code X} of {@code CAP} to {@code Integer}. {@code String}
+   * cannot.
+   */
+  @Test
+  public void testFixedCaptureLowerBoundUsesMapping() throws NoSuchMethodException {
+    Method m = TypeVariableTest.class.getMethod("superOfX", List.class);
+    java.lang.reflect.TypeVariable<Method>[] parameters = m.getTypeParameters();
+    TypeVariable x = TypeVariable.forType(parameters[0]);
+    TypeVariable t = TypeVariable.forType(parameters[1]);
+    TypeVariable v = TypeVariable.forType(parameters[2]);
+    InstantiatedType listType = (InstantiatedType) Type.forType(m.getGenericParameterTypes()[0]);
+    TypeVariable capture = typeArgument(listType.applyCaptureConversion(), 0);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    Substitution substitution = new Substitution(Arrays.asList(x, t), integerType, capture);
+    assertTrue(v.canBeInstantiatedBy(integerType, substitution));
+    assertFalse(v.canBeInstantiatedBy(JavaTypes.STRING_TYPE, substitution));
+
+    // The upper-bound API, which GenericClassType.instantiate uses, agrees, for an eager and for a
+    // lazy bound T.
+    Substitution vIsInteger = substitution.extend(new Substitution(v, integerType));
+    Substitution vIsString = substitution.extend(new Substitution(v, JavaTypes.STRING_TYPE));
+    for (ParameterBound bound :
+        Arrays.asList(new EagerReferenceBound(t), new LazyParameterBound(parameters[1]))) {
+      assertTrue(bound.toString(), bound.isUpperBound(integerType, vIsInteger));
+      assertFalse(bound.toString(), bound.isUpperBound(JavaTypes.STRING_TYPE, vIsString));
+    }
+  }
+
+  /**
+   * A generic method whose parameter type has a wildcard whose lower bound is a type parameter and
+   * whose capture has a type parameter as its upper bound.
+   *
+   * @param <K> the upper bound of the capture of the wildcard
+   * @param <X> the lower bound of the wildcard
+   * @param <T> the upper bound of {@code V}
+   * @param <V> a type parameter bounded by {@code T}
+   * @param box a box
+   */
+  @SuppressWarnings("PMD.UnusedFormalParameter") // used via reflection
+  public static <K, X, T, V extends T> void boundedSuperOfX(BoundedBox<K, ? super X> box) {}
+
+  /**
+   * For {@code <K, X, T, V extends T>} and the substitution {@code [K := String, X := Integer, T :=
+   * CAP]}, where {@code CAP} is the capture of {@code ? super X} in {@code BoundedBox<K, ? super
+   * X>}, {@code Integer} cannot instantiate {@code V}: the lower bound {@code Integer} of {@code
+   * CAP} is not within its upper bound {@code String}. With {@code K := Object}, it can.
+   */
+  @Test
+  public void testFixedCaptureLowerBoundOutsideUpperBound() throws NoSuchMethodException {
+    Method m = TypeVariableTest.class.getMethod("boundedSuperOfX", BoundedBox.class);
+    java.lang.reflect.TypeVariable<Method>[] parameters = m.getTypeParameters();
+    TypeVariable k = TypeVariable.forType(parameters[0]);
+    TypeVariable x = TypeVariable.forType(parameters[1]);
+    TypeVariable t = TypeVariable.forType(parameters[2]);
+    TypeVariable v = TypeVariable.forType(parameters[3]);
+    InstantiatedType boxType = (InstantiatedType) Type.forType(m.getGenericParameterTypes()[0]);
+    TypeVariable capture = typeArgument(boxType.applyCaptureConversion(), 1);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    Substitution kIsString =
+        new Substitution(Arrays.asList(k, x, t), JavaTypes.STRING_TYPE, integerType, capture);
+    assertFalse(v.canBeInstantiatedBy(integerType, kIsString));
+    Substitution kIsObject =
+        new Substitution(Arrays.asList(k, x, t), JavaTypes.OBJECT_TYPE, integerType, capture);
+    assertTrue(v.canBeInstantiatedBy(integerType, kIsObject));
+  }
+
   @Test
   public void testCaptureConversionOfSelfBoundInsideTypeArgument() throws NoSuchFieldException {
     TypeVariable v = typeParameter(Unbounded.class, 0);
@@ -2334,11 +2584,13 @@ public class TypeVariableTest {
           bound instanceof LazyReferenceBound);
       assertEquals(Collections.singletonList(capture), capturedType.getTypeParameters());
       ParameterBound lowerBound = capture.getLowerTypeBound();
-      // The substitution does not affect the captured type, whose bound refers to itself.  The
-      // comparison includes the bounds of the capture variable.
+      // The substitution does not affect the captured type, whose bound refers to itself.  Copies
+      // of a capture variable with other bounds are equal, so compare the bounds too.
       InstantiatedType substitutedType =
           capturedType.substitute(new Substitution(v, JavaTypes.STRING_TYPE));
-      assertTrue(TypeVariable.areIdentical(capturedType, substitutedType));
+      assertTrue(
+          capturedType + " and " + substitutedType + " should be identical",
+          TypeVariable.areIdentical(capturedType, substitutedType));
       // CaptureTypeVariable.equals compares only the capture IDs, so compare the bounds directly.
       // The substitution neither changes the bounds of the original capture variable nor gives the
       // capture variable in the result other bounds.
@@ -4522,6 +4774,132 @@ public class TypeVariableTest {
     ClassOrInterfaceType rawChild = ClassOrInterfaceType.forClass(RawHolder.RawChild.class);
     GenericClassType box = GenericClassType.forClass(RawHolder.Box.class);
     assertNull(rawChild.getMatchingSupertype(box));
+  }
+
+  /** A non-generic class with member classes, one of which extends the other. */
+  static class NonGenericOwner {
+    /**
+     * A generic member class.
+     *
+     * @param <X> the type parameter
+     */
+    class Base<X> {}
+
+    /** A member class that extends an instantiation of {@link Base}. */
+    class Child extends Base<String> {}
+  }
+
+  /**
+   * A method whose parameter is an instantiation of a member class of a non-generic class.
+   *
+   * @param <T> the type argument of the parameter type
+   * @param value a value
+   */
+  @SuppressWarnings({
+    "UnusedMethod",
+    "PMD.UnusedPrivateMethod",
+    "PMD.UnusedFormalParameter"
+  }) // used via reflection
+  private static <T> void useBase(NonGenericOwner.Base<T> value) {}
+
+  /**
+   * A subclass of a member class of a non-generic class binds the type arguments of a goal type
+   * that is an instantiation of that member class, through its supertype.
+   */
+  @Test
+  public void testMemberSubclassBindsGoalTypeArguments() throws NoSuchMethodException {
+    Method useBase =
+        TypeVariableTest.class.getDeclaredMethod("useBase", NonGenericOwner.Base.class);
+    ClassOrInterfaceType goal = ClassOrInterfaceType.forType(useBase.getGenericParameterTypes()[0]);
+    assertTrue(goal instanceof InstantiatedType);
+    TypeVariable t = TypeVariable.forType(useBase.getTypeParameters()[0]);
+    ClassOrInterfaceType child = ClassOrInterfaceType.forClass(NonGenericOwner.Child.class);
+    Substitution substitution = child.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    assertEquals(JavaTypes.STRING_TYPE, substitution.get(t));
+    // A raw type of the member class binds nothing.
+    NonParameterizedType rawBase = new NonParameterizedType(NonGenericOwner.Base.class);
+    rawBase.enclosingType = ClassOrInterfaceType.forClass(NonGenericOwner.class);
+    assertNull(rawBase.getInstantiatingSubstitution(goal));
+  }
+
+  /**
+   * A generic class with generic member classes, one of which extends the other.
+   *
+   * @param <T> the type parameter
+   */
+  static class WildcardOuter<T> {
+    /**
+     * A generic member class.
+     *
+     * @param <U> the type parameter
+     */
+    class Base<U> {}
+
+    /**
+     * A generic member class that extends {@link Base}, whose type argument is the type parameter
+     * of the enclosing class.
+     *
+     * @param <V> the type parameter
+     */
+    @SuppressWarnings("UnusedTypeParameter") // only the type argument of the superclass matters
+    class Derived<V> extends Base<T> {}
+  }
+
+  /** A field of type {@code WildcardOuter<?>.Derived<Integer>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  WildcardOuter<?>.Derived<Integer> wildcardOuterDerivedField;
+
+  /**
+   * Matching a member class whose enclosing type has a wildcard against the generic form of its
+   * superclass uses one capture of the wildcard for both the enclosing type and the type arguments.
+   */
+  @Test
+  public void testWildcardEnclosingTypeMatchesSupertypeOnce() throws NoSuchFieldException {
+    ClassOrInterfaceType derived = ownFieldType("wildcardOuterDerivedField");
+    GenericClassType base =
+        (GenericClassType) ClassOrInterfaceType.forClass(WildcardOuter.Base.class);
+    Substitution substitution = derived.getInstantiatingSubstitution(base);
+    assertNotNull(substitution);
+    TypeVariable t = TypeVariable.forType(WildcardOuter.class.getTypeParameters()[0]);
+    TypeVariable u = TypeVariable.forType(WildcardOuter.Base.class.getTypeParameters()[0]);
+    // The superclass of the capture of WildcardOuter<?>.Derived<Integer> is
+    // WildcardOuter<CAP>.Base<CAP>.  Both bindings must use the same capture variable; separate
+    // capture conversions would bind T and U to different ones.
+    ReferenceType tBinding = substitution.get(t);
+    assertTrue(String.valueOf(tBinding), tBinding instanceof CaptureTypeVariable);
+    assertSame(tBinding, substitution.get(u));
+  }
+
+  /**
+   * A class whose type argument for its superclass is a parameterized type.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings("serial") // not serialized
+  static class Nested<T> extends ArrayList<List<T>> {}
+
+  /**
+   * A class whose type parameter's bound has a wildcard within a type argument.
+   *
+   * @param <K> the type parameter
+   */
+  static class ListOfWildcardListBound<K extends List<List<?>>> {}
+
+  /** A field of type {@code Nested<?>}. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  Nested<?> nestedOfWildcardField;
+
+  /**
+   * The supertypes that {@link TypeVariable#canBeSupertypeOf} considers are those of the capture
+   * conversion: {@code List<List<?>>} is not a supertype of {@code Nested<?>}, whose capture has
+   * the supertype {@code List<List<CAP>>}.
+   */
+  @Test
+  public void testCanBeSupertypeOfCapturesWildcards() throws NoSuchFieldException {
+    TypeVariable k = typeParameter(ListOfWildcardListBound.class, 0);
+    ReferenceType nestedOfWildcard = ownFieldType("nestedOfWildcardField");
+    assertFalse(k.canBeSupertypeOf(nestedOfWildcard, Substitution.EMPTY));
   }
 
   /** A field of type {@code List<? extends List<String>[]>}. */

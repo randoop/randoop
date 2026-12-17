@@ -1038,4 +1038,162 @@ public class MemberClassOfParameterizedTypeTest {
         Arrays.asList(returnType("wildcardSupplier"), returnType("wildcardComparable")),
         both.getInterfaces());
   }
+
+  /**
+   * A generic class with a generic member class and a subclass of it.
+   *
+   * @param <T> the type parameter
+   */
+  static class WildcardOuter<T> {
+    /**
+     * A generic member class.
+     *
+     * @param <S> the type parameter
+     */
+    class Base<S> {}
+
+    /**
+     * A subclass of {@link Base} that passes its type parameter to it.
+     *
+     * @param <S> the type parameter
+     */
+    class Derived<S> extends Base<S> {}
+  }
+
+  /** Methods whose return types are used in {@link #testOwnerCapturedMemberWildcardKept()}. */
+  @SuppressWarnings({"unused", "TypeParameterUnusedInFormals"})
+  abstract static class WildcardOuterHolder {
+    abstract WildcardOuter<?>.Derived<? super Integer> wildcardDerived();
+
+    abstract <X> WildcardOuter<X>.Base<? super Integer> baseOfX();
+  }
+
+  /**
+   * {@code WildcardOuter<?>.Derived<? super Integer>} instantiates {@code WildcardOuter<X>.Base<?
+   * super Integer>}: its supertype, with the wildcard of the enclosing type captured and the type
+   * argument {@code ? super Integer} kept, is {@code WildcardOuter<CAP>.Base<? super Integer>},
+   * which binds {@code X} to the capture variable.
+   *
+   * @throws NoSuchMethodException if a method of {@link WildcardOuterHolder} is missing
+   */
+  @Test
+  public void testOwnerCapturedMemberWildcardKept() throws NoSuchMethodException {
+    ReferenceType derived =
+        (ReferenceType)
+            Type.forType(
+                WildcardOuterHolder.class
+                    .getDeclaredMethod("wildcardDerived")
+                    .getGenericReturnType());
+    java.lang.reflect.Method baseOfX = WildcardOuterHolder.class.getDeclaredMethod("baseOfX");
+    ReferenceType goal = (ReferenceType) Type.forType(baseOfX.getGenericReturnType());
+    TypeVariable x = TypeVariable.forType(baseOfX.getTypeParameters()[0]);
+    Substitution substitution = derived.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    ReferenceType xBinding = substitution.get(x);
+    assertNotNull(xBinding);
+    assertTrue(xBinding.isCaptureVariable());
+  }
+
+  /**
+   * A class whose type parameter is bounded by {@code Number}.
+   *
+   * @param <K> the type parameter
+   */
+  static class NumberHolder<K extends Number> {}
+
+  /**
+   * The generic form {@code Outer<T>.Inner}, where {@code T} is unbounded, is not within the bound
+   * {@code Outer<K>.Inner}, where {@code K extends Number}: {@code T} is not within the bound of
+   * {@code K}. {@code Outer<Integer>.Inner} is.
+   *
+   * @throws NoSuchMethodException if a method of {@link TypeHolder} is missing
+   */
+  @Test
+  public void testDeclarationFormNotWithinBoundWithBoundedOwnerArgument()
+      throws NoSuchMethodException {
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    TypeVariable k = TypeVariable.forType(NumberHolder.class.getTypeParameters()[0]);
+    ClassOrInterfaceType outerOfKInner =
+        genericInner.substitute(new Substitution(genericInner.getTypeParameters(), k));
+    ParameterBound bound = new EagerReferenceBound(outerOfKInner);
+    assertFalse(bound.isUpperBound(genericInner, Substitution.EMPTY));
+    assertTrue(bound.isUpperBound(returnType("integerInnerType"), Substitution.EMPTY));
+  }
+
+  /**
+   * A class with two type parameters, of which copies with other bounds are made.
+   *
+   * @param <A> a type parameter
+   * @param <Y> a type parameter
+   */
+  static class CopiedParameters<A, Y> {}
+
+  /**
+   * {@code Outer<Acopy>.GenericInner<Integer>}, where {@code Acopy} is a copy of {@code A} whose
+   * bound is {@code String}, instantiates {@code Outer<A>.GenericInner<Y>} by binding {@code A} to
+   * {@code Acopy}: the enclosing types are equal, but not identical, so {@code A} is not fixed.
+   */
+  @Test
+  public void testRefinedOwnerVariableIsBound() {
+    List<TypeVariable> parameters =
+        GenericClassType.forClass(CopiedParameters.class).getTypeParameters();
+    TypeVariable a = parameters.get(0);
+    TypeVariable y = parameters.get(1);
+    TypeVariable aCopy =
+        a.createCopyWithBounds(
+            a.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.STRING_TYPE));
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.GenericInner.class);
+    List<TypeVariable> innerParameters = genericInner.getTypeParameters();
+    ClassOrInterfaceType goal = genericInner.substitute(new Substitution(innerParameters, a, y));
+    ClassOrInterfaceType refined =
+        genericInner.substitute(
+            new Substitution(innerParameters, aCopy, ReferenceType.forClass(Integer.class)));
+    Substitution substitution = refined.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    ReferenceType aBinding = substitution.get(a);
+    assertNotNull(aBinding);
+    assertTrue(TypeVariable.areIdentical(aCopy, aBinding));
+  }
+
+  /**
+   * {@code ? extends Outer<Acopy>.Inner}, where {@code Acopy} is a copy of {@code A} whose bound is
+   * {@code String}, equals {@code ? extends Outer<A>.Inner}, but instantiates it only by binding
+   * {@code A} to {@code Acopy}. A wildcard with identical bounds instantiates it with the empty
+   * substitution.
+   */
+  @Test
+  public void testWildcardWithRefinedOwnerBindsVariable() {
+    TypeVariable a = TypeVariable.forType(CopiedParameters.class.getTypeParameters()[0]);
+    TypeVariable aCopy =
+        a.createCopyWithBounds(
+            a.getLowerTypeBound(), new EagerReferenceBound(JavaTypes.STRING_TYPE));
+    ClassOrInterfaceType genericInner = ClassOrInterfaceType.forClass(Outer.Inner.class);
+    List<TypeVariable> innerParameters = genericInner.getTypeParameters();
+    WildcardArgument goal =
+        new WildcardArgument(
+            new WildcardType(
+                new EagerReferenceBound(
+                    genericInner.substitute(new Substitution(innerParameters, a))),
+                true));
+    WildcardArgument refined =
+        new WildcardArgument(
+            new WildcardType(
+                new EagerReferenceBound(
+                    genericInner.substitute(new Substitution(innerParameters, aCopy))),
+                true));
+    assertEquals(goal, refined);
+    Substitution substitution = refined.getInstantiatingSubstitution(goal);
+    assertNotNull(substitution);
+    ReferenceType aBinding = substitution.get(a);
+    assertNotNull(aBinding);
+    assertTrue(TypeVariable.areIdentical(aCopy, aBinding));
+
+    WildcardArgument same =
+        new WildcardArgument(
+            new WildcardType(
+                new EagerReferenceBound(
+                    genericInner.substitute(new Substitution(innerParameters, a))),
+                true));
+    assertEquals(Substitution.EMPTY, same.getInstantiatingSubstitution(goal));
+  }
 }
