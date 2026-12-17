@@ -144,13 +144,15 @@ remove_worktree() {
 # ${OUT_DIR}/jdk$1.log.  A run whose coverage differs from the goals fails the
 # test, so this ignores the exit status of Gradle.  The build selects the JDK
 # that runs the test by its version, from the JDKs that Gradle's toolchain
-# discovery finds; org.gradle.java.installations.paths adds $2 to them.
+# discovery finds; org.gradle.java.installations.paths adds $2 to them.  The
+# build skips installCovgoalsMergeDriver, which writes the repository's shared
+# git configuration, so that no two builds contend for its lock file.
 measure() {
   local version="$1"
   local home="$2"
   local worktree
   worktree="$(worktree_dir "${version}")"
-  "${worktree}/gradlew" -p "${worktree}" systemTest --rerun \
+  "${worktree}/gradlew" -p "${worktree}" systemTest --rerun -x installCovgoalsMergeDriver \
     --tests "randoop.main.RandoopSystemTest.${TEST_METHOD}" \
     "-PjdkTestVersion=${version}" \
     "-Porg.gradle.java.installations.paths=${home}" \
