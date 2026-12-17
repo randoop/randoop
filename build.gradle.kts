@@ -530,6 +530,28 @@ gradle.taskGraph.whenReady {
   if (errorProneFixRequested && !isJava21orHigher) {
     throw GradleException("errorProneFix requires JDK 21 or higher, because Spotless does")
   }
+  // When `errorProneFix` is requested, every compilation omits -Werror and the Checker Framework,
+  // and javac compiles the sources as they were before Error Prone rewrote them.  So any other task,
+  // such as `build` or `publish`, would use those unchecked, stale classes.  Reject such a task.
+  if (errorProneFixRequested) {
+    val errorProneFixTask = allTasks.first { it.path == ":errorProneFix" }
+    val needed = mutableSetOf<Task>()
+    val worklist = ArrayDeque(listOf(errorProneFixTask))
+    while (worklist.isNotEmpty()) {
+      val task = worklist.removeFirst()
+      if (needed.add(task)) {
+        worklist.addAll(getDependencies(task))
+        worklist.addAll(task.finalizedBy.getDependencies(task))
+      }
+    }
+    val others = allTasks.filter { it !in needed }.map { it.path }
+    if (others.isNotEmpty()) {
+      throw GradleException(
+        "Run errorProneFix by itself, then run other tasks in a separate Gradle command. " +
+          "Other requested tasks: ${others.joinToString(" ")}",
+      )
+    }
+  }
 }
 
 // The classes in these source sets are inputs to, or harnesses for, Randoop's own tests.  Some of
