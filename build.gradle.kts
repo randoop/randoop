@@ -503,9 +503,6 @@ allprojects {
 tasks.register("errorProneFix") {
   description = "Applies Error Prone's suggested fixes to the source files"
   group = "Verification"
-  if (errorProneFix && !isJava21orHigher) {
-    throw GradleException("errorProneFix requires JDK 21 or higher, because Spotless does")
-  }
   // Each of these compilations is finalized by `spotlessJavaApply`; see above.
   allprojects.forEach { p ->
     dependsOn(p.tasks.withType<JavaCompile>().matching { it.name !in errorProneDisabledTasks })
@@ -514,15 +511,24 @@ tasks.register("errorProneFix") {
 
 // The `errorProneFix` variable above only approximates Gradle's task selection.  For example,
 // Gradle resolves "eP" to `eclipseProject` (a complete camel-case match) rather than to
-// `errorProneFix` (a prefix match).  If the approximation is wrong, then either an ordinary build
-// would rewrite source files, or `errorProneFix` would apply no fixes.  So, before any task runs,
-// check the approximation against the task graph that Gradle actually built.
+// `errorProneFix` (a prefix match), and in `help --task errorProneFix` the token "errorProneFix" is
+// an option value rather than a task name.  If the approximation is wrong, then either an ordinary
+// build would rewrite source files, or `errorProneFix` would apply no fixes.  So, before any task
+// runs, check the approximation against the task graph that Gradle actually built.  A false
+// positive is harmless if the build compiles nothing, as in `help --task errorProneFix`.
 gradle.taskGraph.whenReady {
-  if (hasTask(":errorProneFix") != errorProneFix) {
+  val errorProneFixRequested = hasTask(":errorProneFix")
+  if (
+    errorProneFixRequested != errorProneFix &&
+      (errorProneFixRequested || allTasks.any { it is JavaCompile })
+  ) {
     throw GradleException(
       "Could not tell whether the errorProneFix task was requested; " +
         "spell out its full name \"errorProneFix\" on the command line, or omit it.",
     )
+  }
+  if (errorProneFixRequested && !isJava21orHigher) {
+    throw GradleException("errorProneFix requires JDK 21 or higher, because Spotless does")
   }
 }
 
