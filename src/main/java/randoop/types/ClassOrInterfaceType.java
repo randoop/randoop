@@ -1458,6 +1458,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // The runtime classes are compared first:  no type of an unrelated class is a subtype, and
     // Subtyping would read the type parameters of this type's class, whose bounds can name a class
     // that is absent at run time.
+    // True if Subtyping has rejected otherRefType.  The search of the declared supertypes below
+    // then only reports compatibility that Subtyping does not, such as for a raw type.
+    boolean subtypingRejected = false;
     if ((comparesTypeArguments || comparesEnclosingTypes) && !otherClassOfGeneric) {
       boolean result =
           otherRefType.getRuntimeClass().isAssignableFrom(this.getRuntimeClass())
@@ -1465,6 +1468,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       if (result || comparesEnclosingTypes) {
         return result;
       }
+      subtypingRejected = true;
     }
     // For a member class that declares no type parameters, such as Outer<?>.Inner, compare this
     // type's supertype of that class by containment of the enclosing type, as
@@ -1485,10 +1489,21 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
         return true;
       }
     }
-    if (otherRefType.isInterface()) {
-      return this.isSubinterfaceOf(otherRefType);
-    } else {
-      return this.isSubclassOf(otherRefType);
+    try {
+      if (otherRefType.isInterface()) {
+        return this.isSubinterfaceOf(otherRefType);
+      } else {
+        return this.isSubclassOf(otherRefType);
+      }
+    } catch (TypeNotPresentException e) {
+      // The search read a signature that names a class that is absent at run time, as for Child
+      // extends Base implements Broken, where Broken extends Supplier<String>, Consumer<Missing>,
+      // and Base implements Supplier<String>.  Subtyping found the supertype through Base and
+      // rejected otherRefType, such as Supplier<Object>; keep its result.
+      if (subtypingRejected) {
+        return false;
+      }
+      throw e;
     }
   }
 
