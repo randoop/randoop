@@ -1594,12 +1594,17 @@ options are described below):
 "-javaagent:${RANDOOP_PATH}/replacecall-4.3.4.jar=--dont-transform=dont-transform.txt --replacement-file='my replacements.txt'"
 </pre>
 <p>
-Within a double-quoted shell argument, escape the double quotes that enclose a
+Within a double-quoted shell argument, escape with a backslash each double
+quote that must reach the agent, such as the double quotes that enclose a
 filename containing a single quote:
 </p>
 <pre>
 "-javaagent:${RANDOOP_PATH}/replacecall-4.3.4.jar=--replacement-file=\"don't replace.txt\""
 </pre>
+<p>
+Likewise, within a double-quoted shell argument, give the filename
+<code>a'b"c.txt</code> as <code>'a'\"'\"'b\"c.txt'</code>.
+</p>
 
 
 <h3 id="replacecall-disable-default">Disabling default replacements</h3>
