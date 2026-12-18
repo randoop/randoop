@@ -250,7 +250,10 @@ public class OrienteeringSelection extends InputSequenceSelector {
    * @param sequence the sequence to add
    * @param executionTimeNanos the execution time of the sequence, in nanoseconds
    */
-  private void createSequenceDetailsWithExecutionTime(Sequence sequence, long executionTimeNanos) {
+  private void createSequenceDetailsWithExecutionTime(
+      @UnknownInitialization(OrienteeringSelection.class) OrienteeringSelection this,
+      Sequence sequence,
+      long executionTimeNanos) {
     SequenceDetails sequenceDetails = new SequenceDetails(sequence, executionTimeNanos);
 
     sequenceDetailsMap.put(sequence, sequenceDetails);
