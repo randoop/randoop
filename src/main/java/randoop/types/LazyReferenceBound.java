@@ -161,16 +161,38 @@ class LazyReferenceBound extends EagerReferenceBound {
    * <p>The bound type can still contain type variables after the substitution is applied. It is
    * compared as an {@link EagerReferenceBound} would be, except as described in {@link
    * #getUnknownTypeVariable(Type, Substitution)}. For an upper bound, the unknown type variable can
-   * be {@code argType} or any of its supertypes.
+   * be {@code argType} or any of its supertypes, if it is the type variable of this bound. If the
+   * substitution replaced that type variable by another one, then {@code argType} is compared with
+   * the replacement by {@link Subtyping#isSubtypeOrEqual(ReferenceType, ReferenceType,
+   * Substitution)}, which chooses a type for the replacement only if the substitution makes it an
+   * unknown (see {@link Substitution#isUnknown(ReferenceType)}).
    */
   @Override
   public boolean isUpperBound(Type argType, Substitution substitution) {
+    if (argType.isVariable() && getBoundType().isVariable()) {
+      // getUnknownTypeVariable returns null for a type-variable argType, but a replacement type
+      // variable still stands for itself:  a type variable V extends Integer is not known to be a
+      // subtype of a fixed replacement U extends Number.
+      ReferenceType replacement = getBoundType().substitute(substitution);
+      if (replacement.isVariable()
+          && (!replacement.equals(getBoundType())
+              || substitution.isFixed((TypeVariable) replacement))) {
+        return Subtyping.isSubtypeOrEqual((ReferenceType) argType, replacement, substitution);
+      }
+    }
     TypeVariable unknown = getUnknownTypeVariable(argType, substitution);
     if (unknown != null) {
-      if (substitution.isFixed(unknown)) {
-        // The substitution replaces a type variable by this one, as when it maps K to a type
-        // parameter T of another declaration.  No type is chosen for T:  argType must be a subtype
-        // of T as it is.  This is as in TypeVariable.variableBoundAllows.
+      if (!unknown.equals(getBoundType()) || substitution.isFixed(unknown)) {
+        // The substitution replaced the type variable of this bound by another type variable,
+        // such as a type parameter of another declaration, or replaces a type variable by this
+        // one, as when it maps K to a type parameter T of another declaration.  As in
+        // TypeVariable.variableBoundAllows, that type variable stands for itself, unless the
+        // substitution makes it an unknown:  no supertype of argType is chosen for it, and argType
+        // must be a subtype of it as it is.  A copy of the type variable of this bound, with other
+        // bounds, is not such a replacement.
+        // The type variable of this bound can itself be such a replacement, which the
+        // substitution fixes:  LazyParameterBound instantiates the bound X, for the substitution
+        // [X := U], as this bound U, and compares it with a substitution that fixes U.
         return Subtyping.isSubtypeOrEqual(
             (ReferenceType) argType,
             substitution.getReplacement(getBoundType(), unknown),

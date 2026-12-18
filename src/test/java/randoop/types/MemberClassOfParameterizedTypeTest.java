@@ -804,7 +804,7 @@ public class MemberClassOfParameterizedTypeTest {
     ParameterBound bound = new EagerReferenceBound(outerOfKInner);
     ClassOrInterfaceType rawStringInnerSub =
         ClassOrInterfaceType.forClass(Outer.StringInnerSub.class).getRawtype();
-    assertFalse(rawStringInnerSub.isRawtype());
+    assertTrue(rawStringInnerSub.isRawtype());
     assertFalse(bound.isUpperBound(rawStringInnerSub, Substitution.EMPTY));
   }
 

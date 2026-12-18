@@ -182,6 +182,10 @@ public class TypeVariableTest {
     assertEquals(expected, direct.getUpperTypeBound());
     assertEquals(expected, throughV.getUpperTypeBound());
     assertEquals(direct.getUpperTypeBound(), throughV.getUpperTypeBound());
+    // The substitution reaches the component type of the array in the wildcard bound.
+    ReferenceType fieldExpected = fieldType("stringArrayWildcard");
+    assertEquals(fieldExpected, ((ReferenceBound) direct.getUpperTypeBound()).getBoundType());
+    assertEquals(fieldExpected, ((ReferenceBound) throughV.getUpperTypeBound()).getBoundType());
   }
 
   /**
@@ -287,6 +291,9 @@ public class TypeVariableTest {
 
     /** A wildcard type with a lower bound. */
     Comparable<? super String> superStringWildcard;
+
+    /** A wildcard type whose bound is an array type. */
+    Collection<? extends String[]> stringArrayWildcard;
   }
 
   @Test
@@ -386,6 +393,25 @@ public class TypeVariableTest {
     assertTrue(fixed.isFixed(t));
     assertFalse(fixed.mapsToItself(t));
     assertFalse(u.canBeInstantiatedBy(integer, fixed));
+  }
+
+  /**
+   * Tests that a lazy bound whose type variable the substitution fixes compares a type with that
+   * type variable, which stands for itself, rather than choosing a type for it. {@link
+   * LazyParameterBound} produces such a bound {@code T} from the bound {@code X} and the
+   * substitution {@code [X := T]}.
+   */
+  @Test
+  public void testLazyReferenceBoundFixedVariable() {
+    TypeVariable t = typeParameter(NumberSiblingBound.class, 0);
+    TypeVariable u = typeParameter(NumberSiblingBound.class, 1);
+    TypeVariable x = typeParameter(List.class, 0);
+    ReferenceType integer = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    LazyReferenceBound bound = new LazyReferenceBound(t);
+    // T occurs in the replacement of X, so it stands for itself.
+    assertFalse(bound.isUpperBound(integer, new Substitution(x, t)));
+    // The substitution instantiates U, a sibling of T, so T is an unknown, which can be Integer.
+    assertTrue(bound.isUpperBound(integer, new Substitution(u, integer)));
   }
 
   @Test
