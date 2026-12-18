@@ -3957,6 +3957,9 @@ public class TypeVariableTest {
     assertFalse(
         Subtyping.isSubtypeOrEqual(
             listType.instantiate(JavaTypes.STRING_TYPE), comparableList, Substitution.EMPTY));
+    // A wildcard with a lazy bound contains itself.
+    assertTrue(wildcard.contains(wildcard));
+    assertTrue(comparableList.isSubtypeOfOrEqualTo(comparableList));
   }
 
   @Test
@@ -6493,6 +6496,88 @@ public class TypeVariableTest {
     assertFalse(
         new EagerReferenceBound(comparable.instantiate(unbounded))
             .isUpperBound(unbounded, Substitution.EMPTY));
+  }
+
+  /**
+   * A class whose type parameter is bounded by an instantiation of {@link MutualB}, whose type
+   * parameter is bounded by an instantiation of this class.
+   *
+   * @param <T> a type parameter
+   */
+  static class MutualA<T extends MutualB<?>> {}
+
+  /**
+   * A class whose type parameter is bounded by an instantiation of {@link MutualA}.
+   *
+   * @param <U> a type parameter
+   */
+  static class MutualB<U extends MutualA<?>> {}
+
+  /** A field whose type arguments are unbounded wildcards. */
+  @SuppressWarnings("UnusedVariable") // the field is read reflectively
+  SecondBoundedByFirst<?, ?> unboundedPairField;
+
+  /**
+   * A substitution that maps only capture variables can map the capture variable that bounds
+   * another to a type variable. That type variable is fixed, so a type is within the bound only if
+   * it is a subtype of that type variable.
+   */
+  @Test
+  public void testCaptureOnlySubstitutionToTypeVariableIsFixed() throws NoSuchFieldException {
+    InstantiatedType capturedType = capturedFieldType("unboundedPairField");
+    TypeVariable first = typeArgument(capturedType, 0);
+    TypeVariable second = typeArgument(capturedType, 1);
+    // An unbounded type parameter.
+    TypeVariable e = typeParameter(MemberClassOfVariableBound.class, 0);
+    ReferenceType integerType = ClassOrInterfaceType.forClass(Integer.class);
+    assertFalse(second.canBeInstantiatedBy(integerType, new Substitution(first, e)));
+    assertTrue(
+        second.canBeInstantiatedBy(
+            integerType, new Substitution(first, ClassOrInterfaceType.forClass(Number.class))));
+  }
+
+  /**
+   * Creating a type variable whose bound mentions another class whose type parameter's bound
+   * mentions the first class creates both type variables, and neither is returned before its bound
+   * is set.
+   */
+  @Test
+  public void testMutuallyRecursiveBoundsAreComplete() {
+    TypeVariable t = TypeVariable.forType(MutualA.class.getTypeParameters()[0]);
+    TypeVariable u = TypeVariable.forType(MutualB.class.getTypeParameters()[0]);
+    assertFalse(t.getUpperTypeBound().isObject());
+    assertFalse(u.getUpperTypeBound().isObject());
+    assertSame(t, TypeVariable.forType(MutualA.class.getTypeParameters()[0]));
+    assertSame(u, TypeVariable.forType(MutualB.class.getTypeParameters()[0]));
+    assertSame(t, GenericClassType.forClass(MutualA.class).getTypeParameters().get(0));
+    assertSame(u, GenericClassType.forClass(MutualB.class).getTypeParameters().get(0));
+  }
+
+  /**
+   * The substitution is applied once to a bound that is a type variable: a type variable that it
+   * puts in the bound is not replaced again, even if the substitution also maps it.
+   */
+  @Test
+  public void testReplacementVariableIsNotSubstitutedAgain() {
+    TypeVariable k = typeParameter(ChainedPairBound.class, 0);
+    TypeVariable v = typeParameter(ChainedPairBound.class, 1);
+    TypeVariable x = typeParameter(SelfComparableBox.class, 0);
+    ReferenceType integerType = JavaTypes.INT_TYPE.toBoxedPrimitive();
+    // With K := X and X := Integer, the bound of V is X, and Integer is not known to be a subtype
+    // of X.
+    Substitution chained = new Substitution(Arrays.asList(k, x), Arrays.asList(x, integerType));
+    assertFalse(v.canBeInstantiatedBy(integerType, chained));
+    // Likewise, with K := List<X> and X := Integer, the bound of V is List<X>, not List<Integer>.
+    ReferenceType integerList = JDKTypes.ARRAY_LIST_TYPE.instantiate(integerType);
+    Substitution compound =
+        new Substitution(
+            Arrays.asList(k, x), Arrays.asList(JDKTypes.LIST_TYPE.instantiate(x), integerType));
+    assertFalse(v.canBeInstantiatedBy(integerList, compound));
+    // A direct mapping is still applied.
+    assertTrue(v.canBeInstantiatedBy(integerType, new Substitution(k, integerType)));
+    assertTrue(
+        v.canBeInstantiatedBy(
+            integerList, new Substitution(k, JDKTypes.LIST_TYPE.instantiate(integerType))));
   }
 
   /**

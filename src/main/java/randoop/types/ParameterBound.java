@@ -226,10 +226,6 @@ public abstract class ParameterBound {
         }
       }
     }
-    if (isNonGenericMemberClass(type)) {
-      java.lang.reflect.Type owner = ((java.lang.reflect.ParameterizedType) type).getOwnerType();
-      return owner != null && hasTypeVariable(owner, variableSet);
-    }
     if (type instanceof java.lang.reflect.ParameterizedType) {
       java.lang.reflect.ParameterizedType pt = (java.lang.reflect.ParameterizedType) type;
       for (java.lang.reflect.Type argType : pt.getActualTypeArguments()) {

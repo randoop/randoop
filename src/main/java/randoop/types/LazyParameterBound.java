@@ -30,6 +30,15 @@ class LazyParameterBound extends ParameterBound {
   private @Nullable List<TypeVariable> typeParameters = null;
 
   /**
+   * The result of {@link #toReferenceBound()}, which may be null; meaningful only if {@link
+   * #referenceBoundComputed} is true.
+   */
+  private @Nullable ReferenceBound referenceBound = null;
+
+  /** True if {@link #referenceBound} has been computed. */
+  private boolean referenceBoundComputed = false;
+
+  /**
    * Creates a {@code LazyParameterBound} from the given rawtype and type parameters.
    *
    * @param boundType the reflection type for this bound
@@ -137,12 +146,17 @@ class LazyParameterBound extends ParameterBound {
     if (!isSubstitutable()) {
       return null;
     }
+    if (referenceBoundComputed) {
+      return referenceBound;
+    }
     List<TypeVariable> parameters = getTypeParameters();
     // Map each type variable to itself, so that the conversion does not change the type that this
     // bound represents.
     Substitution identity = new Substitution(parameters, new ArrayList<>(parameters));
     ParameterBound result = substitute(identity);
-    return result instanceof ReferenceBound ? (ReferenceBound) result : null;
+    referenceBound = result instanceof ReferenceBound ? (ReferenceBound) result : null;
+    referenceBoundComputed = true;
+    return referenceBound;
   }
 
   /**
@@ -275,10 +289,10 @@ class LazyParameterBound extends ParameterBound {
         // parameter of Outer, unchanged.  Represent it by the declaration of the enclosing class,
         // as ClassOrInterfaceType.forType and ParameterizedType.forType do for the same type, so
         // that the two representations of the type are identical.  The comparison includes the
-        // owner's own enclosing types:  for O<A>.M<B>.I<U>, substituting only A changes only the
-        // enclosing type of M<B>.  The comparison is sensitive to the bounds of type variables:
-        // the substitution can map a type parameter of the owner to a copy with other bounds,
-        // which is equal to it but must be kept.
+        // owner's own enclosing types, which InstantiatedType.equals ignores:  for O<A>.M<B>.I<U>,
+        // substituting only A changes only the enclosing type of M<B>.  The comparison is sensitive
+        // to the bounds of type variables:  the substitution can map a type parameter of the owner
+        // to a copy with other bounds, which is equal to it but must be kept.
         if (rawType.getTypeParameters().length == 0) {
           return ClassOrInterfaceType.forType(type);
         }
@@ -339,11 +353,15 @@ class LazyParameterBound extends ParameterBound {
   private static ParameterBound substituteWildcardBound(
       java.lang.reflect.Type boundType, Substitution substitution) {
     if (boundType instanceof java.lang.reflect.TypeVariable) {
+      // Null if the substitution does not map the variable.  If the substitution maps the variable
+      // to itself, the replacement has the substitution applied to its bounds, as for `U extends
+      // Map<K, List<U>>` when the substitution also maps K.
       ReferenceType replacement = replacement(boundType, substitution);
       if (replacement != null) {
         return forType(replacement);
       }
-      // The substitution can still change the bounds of the type variable.
+      // As for a type variable that is a type argument, the substitution can still change the
+      // bounds of the type variable, as for `V extends U` when it maps U.
       return new LazyParameterBound(boundType).substitute(substitution);
     }
     return forType(new HashSet<>(0), boundType).substitute(substitution);
@@ -615,9 +633,15 @@ class LazyParameterBound extends ParameterBound {
           && Subtyping.isSubtypeOrEqual(
               ReferenceType.forType(boundType), (ReferenceType) argType, Substitution.EMPTY);
     }
+    // Apply the substitution to this bound, rather than comparing the converted bound with the
+    // substitution.  Substituting into the converted bound would replace a type variable by a copy
+    // of the replacement type variable with the substituted bounds of the original:  for `T[]` with
+    // `T extends F`, `T := E`, and `F := Number`, where `E extends Integer`, it would compare E[]
+    // with E bounded by Number rather than by Integer.
     ParameterBound b = substituteWithUnknowns(substitution);
     // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without
-    // applying the substitution to it again.
+    // applying the substitution to it again:  for `T[]` with `T := W` and `W := Integer`, the
+    // comparison uses W[], not Integer[].
     return b != null && b.isLowerBound(argType, substitutionAfterMaterializing(b, substitution));
   }
 
@@ -769,9 +793,8 @@ class LazyParameterBound extends ParameterBound {
 
   /**
    * Returns the given substitution, extended to map to itself each type variable in this bound that
-   * it does not map, but with the substitution applied to the bounds of that type variable. Such a
-   * type variable then stands for an unknown type when the substituted bound is compared with a
-   * type.
+   * it does not map. Such a type variable then stands for an unknown type when the substituted
+   * bound is compared with a type.
    *
    * @param substitution a type substitution
    * @return a substitution that maps every type variable in this bound
@@ -784,7 +807,8 @@ class LazyParameterBound extends ParameterBound {
    * Returns this bound with the given substitution applied, after the substitution is extended to
    * map each unmapped type variable. An unmapped type variable is one that is in this bound but
    * that the substitution does not map. The extended substitution maps each unmapped type variable
-   * to itself, but with the substitution applied to its bounds.
+   * to itself, and applying it applies the substitution to the bounds of such a type variable (see
+   * {@link #replacement}).
    *
    * <p>Each unmapped type variable stands for an unknown type in the result. Its bounds reflect the
    * substitution, so that a comparison with the result checks it under the mappings of the type
@@ -806,6 +830,11 @@ class LazyParameterBound extends ParameterBound {
     if (!isSubstitutable()) {
       return null;
     }
+    // The extended substitution maps each unmapped type variable to itself, rather than to a copy
+    // with the substituted bounds:  a mapping to a copy with other bounds would make the type
+    // variable stand for itself rather than for an unknown type (see Substitution#isUnknown).
+    // replacement() applies the substitution to the bounds of a type variable that is mapped to
+    // itself.
     return substituteCompleted(completeSubstitution(substitution));
   }
 
@@ -926,9 +955,9 @@ class LazyParameterBound extends ParameterBound {
    * variable that stands for itself. So a lower bound of it is the null type or a type that, after
    * the substitution, is a subtype of that bound's type with its type variables fixed, as {@link
    * ReferenceBound#hasLowerBound} determines. For example, for {@code <T, U extends T>}, {@code
-   * U[]} is a lower bound of {@code T[]}, but with {@code T := String}, the bound {@code String[]}
-   * is not a lower bound of {@code T[]}. Returns false if this bound has no equivalent {@link
-   * ReferenceBound}, as for a wildcard.
+   * U[]} is a lower bound of this bound {@code T[]}, but with {@code T := String}, {@code String[]}
+   * is not known to be a subtype of {@code T[]}. Returns false if this bound has no equivalent
+   * {@link ReferenceBound}, as for a wildcard.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {

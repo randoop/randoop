@@ -1199,69 +1199,6 @@ public class TypeInstantiatorTest {
   }
 
   /**
-   * A generic class with a member class that declares no type parameters.
-   *
-   * @param <T> the type parameter
-   */
-  public static class PublicMemberOuter<T> {
-    /** A member class whose type arguments are those of its enclosing type. */
-    public class Inner {}
-  }
-
-  /** A class with a generic factory of member classes. */
-  public static class InnerFactory {
-    /**
-     * Returns a member of the given object.
-     *
-     * @param <X> the type argument of the enclosing type
-     * @param owner the enclosing object
-     * @return a member of {@code owner}
-     */
-    public static <X> PublicMemberOuter<X>.Inner make(PublicMemberOuter<X> owner) {
-      return owner.new Inner();
-    }
-  }
-
-  /** A field whose type is a member class of {@code PublicMemberOuter<String>}. */
-  public PublicMemberOuter<String>.Inner stringInner;
-
-  /** A field whose type is a member class of {@code PublicMemberOuter<Integer>}. */
-  public PublicMemberOuter<Integer>.Inner integerInner;
-
-  /**
-   * Tests that the goal type is matched to choose the type arguments of the enclosing type of the
-   * output type, when the goal type is a member class that declares no type parameters.
-   */
-  @Test
-  public void testInstantiateForMemberClassGoal() throws Exception {
-    Set<Type> inputTypes = new LinkedHashSet<>();
-    addTypes(JavaTypes.STRING_TYPE, inputTypes);
-    addTypes(
-        GenericClassType.forClass(PublicMemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
-        inputTypes);
-    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
-    TypedClassOperation make =
-        TypedOperation.forMethod(InnerFactory.class.getMethod("make", PublicMemberOuter.class));
-    Type stringInnerType =
-        Type.forType(TypeInstantiatorTest.class.getField("stringInner").getGenericType());
-    TypedClassOperation operation = instantiator.instantiate(make, stringInnerType);
-    assertNotNull(operation);
-    assertEquals(stringInnerType, operation.getOutputType());
-    assertEquals(
-        GenericClassType.forClass(PublicMemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
-        operation.getInputTypes().get(0));
-    // The goal type determines the type argument, though it is not that of an input type.
-    Type integerInnerType =
-        Type.forType(TypeInstantiatorTest.class.getField("integerInner").getGenericType());
-    operation = instantiator.instantiate(make, integerInnerType);
-    assertNotNull(operation);
-    assertEquals(integerInnerType, operation.getOutputType());
-    assertEquals(
-        GenericClassType.forClass(PublicMemberOuter.class).instantiate(INTEGER_TYPE),
-        operation.getInputTypes().get(0));
-  }
-
-  /**
    * A generic class with a bounded type parameter and a static factory of its member class.
    *
    * @param <T> the type parameter
@@ -3073,6 +3010,69 @@ public class TypeInstantiatorTest {
     assertEquals(
         Collections.emptyList(),
         instantiator.extendingSubstitutions(typeParameters, Substitution.EMPTY));
+  }
+
+  /**
+   * A generic class with a member class that declares no type parameters.
+   *
+   * @param <T> the type parameter
+   */
+  public static class PublicMemberOuter<T> {
+    /** A member class whose type arguments are those of its enclosing type. */
+    public class Inner {}
+  }
+
+  /** A class with a generic factory of member classes. */
+  public static class InnerFactory {
+    /**
+     * Returns a member of the given object.
+     *
+     * @param <X> the type argument of the enclosing type
+     * @param owner the enclosing object
+     * @return a member of {@code owner}
+     */
+    public static <X> PublicMemberOuter<X>.Inner make(PublicMemberOuter<X> owner) {
+      return owner.new Inner();
+    }
+  }
+
+  /** A field whose type is a member class of {@code PublicMemberOuter<String>}. */
+  public PublicMemberOuter<String>.Inner stringInner;
+
+  /** A field whose type is a member class of {@code PublicMemberOuter<Integer>}. */
+  public PublicMemberOuter<Integer>.Inner integerInner;
+
+  /**
+   * Tests that the goal type is matched to choose the type arguments of the enclosing type of the
+   * output type, when the goal type is a member class that declares no type parameters.
+   */
+  @Test
+  public void testInstantiateForMemberClassGoal() throws Exception {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(
+        GenericClassType.forClass(PublicMemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
+        inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation make =
+        TypedOperation.forMethod(InnerFactory.class.getMethod("make", PublicMemberOuter.class));
+    Type stringInnerType =
+        Type.forType(TypeInstantiatorTest.class.getField("stringInner").getGenericType());
+    TypedClassOperation operation = instantiator.instantiate(make, stringInnerType);
+    assertNotNull(operation);
+    assertEquals(stringInnerType, operation.getOutputType());
+    assertEquals(
+        GenericClassType.forClass(PublicMemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
+        operation.getInputTypes().get(0));
+    // The goal type determines the type argument, though it is not that of an input type.
+    Type integerInnerType =
+        Type.forType(TypeInstantiatorTest.class.getField("integerInner").getGenericType());
+    operation = instantiator.instantiate(make, integerInnerType);
+    assertNotNull(operation);
+    assertEquals(integerInnerType, operation.getOutputType());
+    assertEquals(
+        GenericClassType.forClass(PublicMemberOuter.class).instantiate(INTEGER_TYPE),
+        operation.getInputTypes().get(0));
   }
 
   /**

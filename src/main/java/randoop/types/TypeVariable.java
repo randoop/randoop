@@ -89,8 +89,9 @@ public abstract class TypeVariable extends ParameterType {
       new HashMap<>();
 
   /**
-   * The type variables that {@link #forType(java.lang.reflect.Type)} is creating, whose bounds are
-   * not yet computed.
+   * The type variables that {@link #forType(java.lang.reflect.Type)} is creating, which are not yet
+   * in {@link #declaredTypeVariables}. The bounds of some of them are not yet computed. They are
+   * put in {@link #declaredTypeVariables} when the outermost call finishes.
    */
   private static final Map<java.lang.reflect.TypeVariable<?>, TypeVariable>
       typeVariablesInConstruction = new HashMap<>();
@@ -155,26 +156,41 @@ public abstract class TypeVariable extends ParameterType {
     }
     // Computing the bound can call this method for the same type variable, through an eager bound
     // that is an instantiation of the class that declares it, as in `class Node<T extends
-    // Node<?>>`:  converting `Node<?>` creates the GenericClassType for Node, which needs T.
-    // Such a call returns the type variable whose bound is being computed.
+    // Node<?>>`:  converting `Node<?>` creates the GenericClassType for Node, which needs T.  Such
+    // a call returns the type variable whose bound is being computed.  Likewise, a call for a type
+    // variable whose construction finished within the outermost construction returns it.
     result = typeVariablesInConstruction.get(v);
     if (result != null) {
       return result;
     }
+    boolean isOutermost = typeVariablesInConstruction.isEmpty();
     Set<java.lang.reflect.TypeVariable<?>> variableSet = new HashSet<>(1);
     variableSet.add(v);
     // The bound is set after it is computed.  Until then, the bound is Object.
     result = new ExplicitTypeVariable(v, new EagerReferenceBound(JavaTypes.OBJECT_TYPE));
     typeVariablesInConstruction.put(v, result);
+    boolean succeeded = false;
     try {
-      // Computing the bound can call this method for other type variables, so this method does
-      // not use Map.computeIfAbsent, which forbids such a recursive update.
+      // Computing the bound can call this method for other type variables, so this method does not
+      // use Map.computeIfAbsent, which forbids such a recursive update.
       result.setUpperBound(ParameterBound.forTypes(variableSet, v.getBounds()));
+      succeeded = true;
     } finally {
-      typeVariablesInConstruction.remove(v);
+      if (!succeeded) {
+        typeVariablesInConstruction.remove(v);
+      }
+      if (isOutermost) {
+        // A type variable constructed within this construction can have a bound that refers to a
+        // type variable whose bound is not yet set, as for `A<T extends B<?>>` and `B<U extends
+        // A<?>>`, where constructing T constructs U, whose bound refers to T.  So none of them is
+        // published until the outermost construction finishes, when all their bounds are set.
+        if (succeeded) {
+          declaredTypeVariables.putAll(typeVariablesInConstruction);
+        }
+        typeVariablesInConstruction.clear();
+      }
     }
-    TypeVariable previous = declaredTypeVariables.putIfAbsent(v, result);
-    return previous != null ? previous : result;
+    return result;
   }
 
   @Override
@@ -401,6 +417,11 @@ public abstract class TypeVariable extends ParameterType {
     return new Substitution(this, otherType);
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Also discards the cached resolved bounds of this variable.
+   */
   @Override
   void setUpperBound(ParameterBound upperBound) {
     super.setUpperBound(upperBound);
@@ -1055,10 +1076,10 @@ public abstract class TypeVariable extends ParameterType {
         classType = instantiated;
         typeToWiden = instantiated;
       } else if (classType.hasWildcardArgument()) {
-        // Computing the supertypes of a type with a wildcard argument would substitute the
-        // wildcard for a type parameter, which fails if the type parameter is the component type of
-        // an array type in a supertype, as for `C<T> extends Base<T[]>`.  The supertypes of the
-        // capture conversion that mention a capture variable are omitted by the test below.
+        // As in Subtyping, compute the supertypes from the capture conversion.  Substituting a
+        // wildcard into a supertype can create an invalid type:  for `class C<T> implements
+        // Box<T[]>`, the supertype of C<?> would be an array of a wildcard.  A supertype that
+        // mentions a capture variable is not a supertype of `type` itself; the test below skips it.
         classType = classType.applyCaptureConversion();
       }
       addWildcardWidening(typeToWiden, typeParameters, result);

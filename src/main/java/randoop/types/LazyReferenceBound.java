@@ -209,10 +209,12 @@ class LazyReferenceBound extends EagerReferenceBound {
   /**
    * Returns the bound type after the given substitution is applied, if the bound type is a type
    * variable, the substitution maps it to no type or to itself (as determined by {@link
-   * Substitution#mapsToItself(TypeVariable)}), and {@code argType} is a reference type that is not
-   * a type variable. Otherwise, returns null. A type variable that the substitution replaces the
-   * bound type with stands for itself, as in {@link EagerReferenceBound}: for {@code K} mapped to
-   * {@code U}, {@code String} is not known to be a subtype of {@code U}.
+   * Substitution#mapsToItself(TypeVariable)}), the resulting type variable stands for an unknown
+   * type rather than for itself (as determined by {@link Substitution#isUnknown(ReferenceType)}, or
+   * because the substitution instantiates no type parameter), and {@code argType} is a reference
+   * type that is not a type variable. Otherwise, returns null. A type variable that the
+   * substitution replaces the bound type with stands for itself, as in {@link EagerReferenceBound}:
+   * for {@code K} mapped to {@code U}, {@code String} is not known to be a subtype of {@code U}.
    *
    * <p>The substitution does not determine the type that the returned type variable will be. This
    * class treats {@code argType} as within this bound if the type variable can be instantiated by
@@ -248,13 +250,16 @@ class LazyReferenceBound extends EagerReferenceBound {
       return null;
     }
     TypeVariable variable = (TypeVariable) boundType;
-    // As in EagerReferenceBound, a type variable that is a type parameter of a declaration that the
-    // substitution does not instantiate, such as a type parameter of an enclosing class, stands for
-    // itself, if the substitution instantiates some type parameter.
-    if (substitution.instantiatesTypeParameters()
-        && !substitution
-            .extendWithIdentity(Collections.singletonList(variable))
-            .isUnknown(variable)) {
+    // As in TypeVariable.variableBoundAllows, a type variable is fixed rather than unknown if the
+    // substitution instantiates some type parameter and does not make the type variable an
+    // unknown, as for a type variable that the substitution put in the bound, or a type parameter
+    // of a declaration that the substitution does not instantiate, such as an enclosing class.  A
+    // fixed type variable stands for itself, so it is compared as an EagerReferenceBound would
+    // compare it:  for bound `K` with `K` mapped to an unrelated type variable `E`, `String` is not
+    // known to be a subtype of `E`.
+    Substitution completeSubstitution =
+        substitution.extendWithIdentity(Collections.singletonList(variable));
+    if (substitution.instantiatesTypeParameters() && !completeSubstitution.isUnknown(variable)) {
       return null;
     }
     return variable;

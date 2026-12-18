@@ -771,6 +771,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       // Outer<?>.Base<U>.
       result = getInstantiatingSubstitutionFrom(goalClassType, this);
     }
+    if (result == null && !captured && !sameClassGoal && hasWildcardArgument()) {
+      // Then match the supertypes of the capture conversion of this type, which has a wildcard
+      // argument of its own.  Substituting a wildcard into a supertype can create an invalid type:
+      // for `class Child<U> extends Owner.Base<U[]>`, the superclass of Child<?> would be an array
+      // of a wildcard, but that of its capture conversion is Owner.Base<CAP[]>.
+      result = getInstantiatingSubstitutionFrom(goalClassType, applyCaptureConversion());
+    }
     return result;
   }
 
