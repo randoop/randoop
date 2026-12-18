@@ -81,6 +81,9 @@ public final class ReplaceCallAgent {
   @Option("file listing packages whose classes should not be transformed")
   public static @Nullable Path dont_transform = null;
 
+  /** True if {@link #premain} has been called. */
+  private static boolean premainCalled = false;
+
   /**
    * Entry point of the replacecall Java agent. Initializes the {@link CallReplacementTransformer}
    * so that when classes are loaded they are transformed to replace calls to methods as specified
@@ -94,8 +97,15 @@ public final class ReplaceCallAgent {
   public static void premain(String agentArgs, Instrumentation instrumentation) throws IOException {
     try {
       // The JVM calls premain once per -javaagent option, so this may not be the first call.
-      // Do not let a previous call's options affect this call.
-      resetOptions();
+      // Each call would register its own transformer, but MethodReplacements (which Randoop uses
+      // to omit replaced methods and to run the agent in a child JVM) describes only one call.
+      if (premainCalled) {
+        System.err.println(
+            "The replacecall agent was given more than once."
+                + " Use a single -javaagent option for it.");
+        System.exit(1); // Exit on bad user input.
+      }
+      premainCalled = true;
       if (agentArgs != null) { // If there are any arguments, parse them
         Options options = new Options(ReplaceCallAgent.class);
         String[] target_args = options.parse(true, tokenize(agentArgs));
@@ -217,15 +227,6 @@ public final class ReplaceCallAgent {
       e.printStackTrace();
       replaceCallExit(e.toString());
     }
-  }
-
-  /** Sets every option to its default value. */
-  private static void resetOptions() {
-    debug = false;
-    debug_directory = null;
-    verbose = false;
-    replacement_file = null;
-    dont_transform = null;
   }
 
   /**
