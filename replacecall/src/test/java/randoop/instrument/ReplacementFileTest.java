@@ -11,6 +11,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.MalformedInputException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import org.junit.Rule;
 import org.junit.Test;
@@ -490,5 +492,48 @@ public class ReplacementFileTest {
             "randoop.mock.com.beust.jcommander.internal.Console.readPassword("
                 + "com.beust.jcommander.internal.Console, boolean)"),
         map.get(MethodSignature.of("com.beust.jcommander.internal.Console.readPassword(boolean)")));
+  }
+
+  @Test
+  public void doNotReplaceTest() throws IOException, ReplacementFileException {
+    Path file = Paths.get("build/resources/test/randoop/instrument/donotreplace.txt");
+    ReplacementFileReader.UserReplacements user = ReplacementFileReader.readUserReplacements(file);
+    assertEquals(1, user.replacements.size());
+    assertEquals(
+        MethodSignature.of("randoop.mock.javax.mail.Service.connect(javax.mail.Service)"),
+        user.replacements.get(MethodSignature.of("javax.mail.Service.connect()")));
+    assertEquals(
+        new LinkedHashSet<>(
+            Arrays.asList(
+                MethodSignature.of("java.util.Random.<init>()"),
+                MethodSignature.of("java.lang.System.exit(int)"))),
+        user.unreplaced);
+  }
+
+  @Test
+  public void doNotReplaceNotUserTest() throws IOException, ReplacementFileException {
+    Path file = Paths.get("build/resources/test/randoop/instrument/donotreplace.txt");
+    thrown.expect(ReplacementFileException.class);
+    thrown.expectMessage(
+        "donotreplace.txt:2: DO-NOT-REPLACE is permitted only in a user replacement file");
+    ReplacementFileReader.readReplacements(file);
+  }
+
+  @Test
+  public void doNotReplaceConflictTest() throws IOException, ReplacementFileException {
+    Path file = Paths.get("build/resources/test/randoop/instrument/donotreplaceconflict.txt");
+    thrown.expect(ReplacementFileException.class);
+    thrown.expectMessage(
+        "donotreplaceconflict.txt:4: Method javax.mail.Service.connect() has both replacement"
+            + " randoop.mock.javax.mail.Service.connect(javax.mail.Service) and DO-NOT-REPLACE");
+    ReplacementFileReader.readUserReplacements(file);
+  }
+
+  @Test
+  public void doNotReplaceMissingTest() throws IOException, ReplacementFileException {
+    Path file = Paths.get("build/resources/test/randoop/instrument/donotreplacemissing.txt");
+    thrown.expect(ReplacementFileException.class);
+    thrown.expectMessage("donotreplacemissing.txt:2: Bad original method");
+    ReplacementFileReader.readUserReplacements(file);
   }
 }
