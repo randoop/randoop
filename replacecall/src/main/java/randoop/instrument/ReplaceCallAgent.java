@@ -36,7 +36,8 @@ import randoop.MethodReplacements;
  * href="https://randoop.github.io/randoop/manual/index.html#replacecall">replacecall user
  * documentation</a> for the file format.) Default replacements are given in an internal resource
  * file {@code "default-replacements.txt"}. User replacements are then loaded using the {@code
- * --replacement-file} command-line argument. A user replacement may override a default replacement.
+ * --replacement-file} command-line argument. A user replacement may override a default replacement,
+ * and a user replacement file may disable a default replacement.
  *
  * <p>The classes of packages listed in the resource file {@code "default-load-exclusions.txt"} are
  * excluded from transformation.
@@ -169,15 +170,26 @@ public final class ReplaceCallAgent {
       }
 
       // If the user has provided a replacement file, load user replacements and put them into the
-      // map, possibly overriding default replacements that already appear in the map.
+      // map, possibly overriding default replacements that already appear in the map.  Remove the
+      // default replacements that the user replacement file disables.
       if (replacement_file != null) {
+        ReplacementFileReader.UserReplacements userReplacements = null;
         try {
-          replacementMap.putAll(ReplacementFileReader.readReplacements(replacement_file));
+          userReplacements = ReplacementFileReader.readUserReplacements(replacement_file);
         } catch (Throwable e) {
           System.err.printf(
               "Error reading replacement file %s:%n  %s%n", replacement_file, e.getMessage());
           System.exit(1);
         }
+        Set<MethodSignature> unmatched =
+            removeDisabledReplacements(replacementMap, userReplacements.unreplaced);
+        if (!unmatched.isEmpty()) {
+          System.err.printf(
+              "Error in replacement file %s:%n  %s for method(s) with no default replacement: %s%n",
+              replacement_file, ReplacementFileReader.DO_NOT_REPLACE, unmatched);
+          System.exit(1); // Exit on bad user input.
+        }
+        replacementMap.putAll(userReplacements.replacements);
       }
 
       /*
@@ -214,6 +226,24 @@ public final class ReplaceCallAgent {
       e.printStackTrace();
       replaceCallExit(e.toString());
     }
+  }
+
+  /**
+   * Removes the replacements for the given methods from the replacement map.
+   *
+   * @param replacementMap the map from original methods to their replacements; is side-effected
+   * @param disabled the original methods whose replacements to remove
+   * @return the elements of {@code disabled} that are not keys of {@code replacementMap}
+   */
+  static Set<MethodSignature> removeDisabledReplacements(
+      Map<MethodSignature, MethodSignature> replacementMap, Set<MethodSignature> disabled) {
+    Set<MethodSignature> unmatched = new LinkedHashSet<>();
+    for (MethodSignature signature : disabled) {
+      if (replacementMap.remove(signature) == null) {
+        unmatched.add(signature);
+      }
+    }
+    return unmatched;
   }
 
   /**
