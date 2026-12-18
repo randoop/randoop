@@ -361,6 +361,56 @@ val installCovgoalsMergeDriver =
 
 tasks.compileJava { dependsOn(installCovgoalsMergeDriver) }
 
+/*
+ * Install the git hooks that prek.toml configures, if prek is installed and some hook is missing
+ * from the hooks directory that all worktrees of the repository share.  The task does nothing in
+ * continuous integration or if the project directory is not the top level of a working tree (so it
+ * never modifies an enclosing repository).  A failure of `prek install`, or of starting `sh` (for
+ * example, on Windows without a Unix shell), does not fail the build.
+ */
+interface InjectedExecOperations {
+  @get:Inject val exec: ExecOperations
+}
+
+val installPrekGitHooks =
+  tasks.register("installPrekGitHooks") {
+    val projectDir = layout.projectDirectory.asFile
+    onlyIf { System.getenv("CI") == null && System.getenv("TF_BUILD") == null }
+    onlyIf { projectDir.resolve(".git").exists() }
+    val injected = objects.newInstance<InjectedExecOperations>()
+    doLast {
+      try {
+        injected.exec.exec {
+          workingDir = projectDir
+          // Make git and prek use the repository in the project directory.
+          environment.keys.removeAll(setOf("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"))
+          // The hook types must match `default_install_hook_types` in prek.toml.  `--scope repo`
+          // installs into the shared hooks directory.  Without it, `prek install` in a worktree
+          // installs hooks for that worktree only, which requires Git 2.54 or later.  The second
+          // `prek install`, without `--scope`, is for a version of prek that does not support
+          // `--scope`.
+          commandLine(
+            "sh",
+            "-c",
+            """
+            command -v prek > /dev/null || exit 0
+            hooks=${'$'}(git rev-parse --git-path hooks) || exit 0
+            [ -f "${'$'}hooks/pre-commit" ] && [ -f "${'$'}hooks/pre-merge-commit" ] && exit 0
+            prek install --scope repo || prek install
+            """
+              .trimIndent(),
+          )
+          isIgnoreExitValue = true
+        }
+      } catch (e: Exception) {
+        // `isIgnoreExitValue` does not cover a failure to start the process.
+        logger.info("Not installing prek git hooks: $e")
+      }
+    }
+  }
+
+tasks.compileJava { dependsOn(installPrekGitHooks) }
+
 val compileAll =
   tasks.register("compileAll") {
     dependsOn("compileJava")
