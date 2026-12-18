@@ -76,9 +76,10 @@ public class ForwardGenerator extends AbstractGenerator {
   private final List<TypedOperation> removedParameterlessOperations = new ArrayList<>();
 
   /**
-   * The size of the component set immediately after it was last cleared, or -1 if it has never been
-   * cleared. If the component set still has this size, then it has not changed since the last
-   * clear, and clearing it again would only discard the duplicate tracking in {@link
+   * The number of generated sequences in the component set (as counted by {@link
+   * ComponentManager#numGeneratedSequences}) immediately after it was last cleared, or -1 if it has
+   * never been cleared. If the count still has this value, then the component set has not changed
+   * since the last clear, and clearing it again would only discard the duplicate tracking in {@link
    * #sequencesSinceClear} and restore {@link #removedParameterlessOperations}. (The demand-driven
    * secondary pool, which a clear also empties, is tracked separately; see {@link #step}.)
    */
@@ -259,7 +260,7 @@ public class ForwardGenerator extends AbstractGenerator {
     // The secondary pool of demand-driven input creation is empty immediately after a clear.  It
     // can grow while the component set does not, so consider it when checking memory use.
     boolean secondaryPoolChanged = componentManager.numSecondarySequences() != 0;
-    if (componentsChanged && numComponents != 0 && numComponents % GenInputsAbstract.clear == 0) {
+    if (componentsChanged && numComponents >= GenInputsAbstract.clear) {
       clearComponents();
     } else if ((componentsChanged || secondaryPoolChanged)
         && SystemPlume.usedMemory(false) > GenInputsAbstract.clear_memory
