@@ -1,7 +1,10 @@
 package randoop.types;
 
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /** Represents a wildcard type argument to a parameterized type. */
@@ -9,6 +12,17 @@ public class WildcardArgument extends TypeArgument {
 
   /** The wildcard type. */
   private final WildcardType argumentType;
+
+  /**
+   * The (wildcard type, type) pairs whose {@link #contains(TypeArgument)} check of a non-wildcard
+   * argument is executing. The subtype test of the check can lead back to the same check. For
+   * example, where {@code C<T>} implements {@code G<G<? super C<T>>>}, checking that {@code ? super
+   * C<String>} contains {@code G<? super C<String>>} tests whether {@code C<String>} is a subtype
+   * of {@code G<? super C<String>>}. That test compares the supertype {@code G<G<? super
+   * C<String>>>} of {@code C<String>}, which repeats the check. As in {@link EagerReferenceBound},
+   * the repeated check returns true: it succeeds if the rest of the original check succeeds.
+   */
+  private static final Set<List<Type>> containsChecksInProgress = new HashSet<>();
 
   /**
    * Creates a WildcardArgument.
@@ -76,6 +90,11 @@ public class WildcardArgument extends TypeArgument {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    return argumentType.getOrderingName();
+  }
+
+  @Override
   public String toString() {
     return argumentType.toString();
   }
@@ -83,16 +102,67 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public WildcardArgument substitute(Substitution substitution) {
     WildcardType argType = this.argumentType.substitute(substitution);
+    // Copies of a type variable are equal even if their bounds differ, so an equality test would
+    // discard a change to the bounds of a type variable in the wildcard's bound.
     if (Type.sameType(argType, this.argumentType)) {
       return this;
     }
     return new WildcardArgument(argType);
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>For a non-wildcard argument {@code R}, considers the cases (JLS section 4.5.1):
+   *
+   * <ul>
+   *   <li>{@code ? extends B} (including {@code ?}) contains {@code R} if {@code R} is a subtype of
+   *       {@code B}
+   *   <li>{@code ? super B} contains {@code R} if {@code B} is a subtype of {@code R}
+   * </ul>
+   *
+   * <p>For a wildcard argument, considers the cases:
+   *
+   * <ul>
+   *   <li>{@code ? extends B} contains {@code ? extends S} if {@code S} is a subtype of {@code B}
+   *   <li>{@code ?} (that is, {@code ? extends Object}) contains every wildcard, including {@code ?
+   *       super S}
+   *   <li>{@code ? super B} contains {@code ? super S} if {@code B} is a subtype of {@code S}
+   *   <li>{@code ? super B} does not contain {@code ? extends S}, not even {@code ?}
+   * </ul>
+   *
+   * <p>A bound that is a {@link LazyParameterBound}, such as {@code Comparable<T>} for {@code T
+   * extends Comparable<T>}, is converted to the equivalent {@link ReferenceBound} before it is
+   * compared.
+   */
   @Override
   public boolean contains(TypeArgument argument) {
-    return argument.isWildcard()
-        && argumentType.contains(((WildcardArgument) argument).argumentType);
+    if (argument.isWildcard()) {
+      return Subtyping.contains(this, argument, Substitution.EMPTY);
+    }
+    ReferenceType otherType = ((ReferenceArgument) argument).getReferenceType();
+    List<Type> check = Arrays.asList(argumentType, otherType);
+    if (!containsChecksInProgress.add(check)) {
+      // This check depends on itself, so assume it holds. Any other condition still holds or fails
+      // on its own.
+      return true;
+    }
+    try {
+      // Subtyping compares the type arguments of enclosing types by containment, so that, for
+      // example, `? extends Outer<?>.Plain` contains Outer<String>.Plain.
+      return Subtyping.contains(this, argument, Substitution.EMPTY);
+    } finally {
+      containsChecksInProgress.remove(check);
+    }
+  }
+
+  /**
+   * Returns the wildcard type of this wildcard argument.
+   *
+   * @return the wildcard type of this wildcard argument
+   */
+  /*package*/ WildcardType getWildcardType() {
+    return argumentType;
   }
 
   /**
@@ -119,7 +189,7 @@ public class WildcardArgument extends TypeArgument {
    *
    * @return true if this wildcard argument has an upper bound, false if it has a lower bound
    */
-  /*package*/ boolean hasUpperBound() {
+  public boolean hasUpperBound() {
     return argumentType.hasUpperBound();
   }
 
@@ -141,39 +211,30 @@ public class WildcardArgument extends TypeArgument {
   /*package*/
   @Override
   boolean isInstantiationOfTypeArgument(TypeArgument otherArgument) {
-    if (this.equals(otherArgument)) {
-      return true;
-    }
-
-    if (otherArgument instanceof ReferenceArgument) {
-      ReferenceType otherReferenceType = ((ReferenceArgument) otherArgument).getReferenceType();
-      if (otherReferenceType instanceof CaptureTypeVariable) {
-        CaptureTypeVariable otherCaptureTypeVar = (CaptureTypeVariable) otherReferenceType;
-        if (this.equals(otherCaptureTypeVar.getWildcard())) {
-          return true;
-        }
-      }
-    }
-    return false;
+    // Consistent with getInstantiatingSubstitution:  ? super String instantiates ? super T.  A
+    // wildcard does not instantiate a capture variable, even the capture of an equal wildcard:  the
+    // capture variable stands for one unknown type, and no substitution of a type for it yields a
+    // wildcard.
+    return getInstantiatingSubstitution(otherArgument) != null;
   }
 
   @Override
   public @Nullable Substitution getInstantiatingSubstitution(TypeArgument goalType) {
-    if (this.equals(goalType)) {
-      return new Substitution();
+    // Not only `equals`, which ignores the bounds of type variables:  ? extends Outer<Tcopy>.Inner,
+    // where Tcopy is a copy of T with other bounds, equals ? extends Outer<T>.Inner, but it
+    // instantiates the latter only by binding T to Tcopy.
+    if (this.equals(goalType)
+        && TypeVariable.areIdentical(
+            this.argumentType, ((WildcardArgument) goalType).argumentType)) {
+      return Substitution.EMPTY;
     }
 
     if (goalType instanceof WildcardArgument) {
       return argumentType.getInstantiatingSubstitution(((WildcardArgument) goalType).argumentType);
     }
 
-    if (goalType instanceof ReferenceArgument) {
-      ReferenceType otherReferenceType = ((ReferenceArgument) goalType).getReferenceType();
-      if (otherReferenceType instanceof CaptureTypeVariable) {
-        CaptureTypeVariable otherCaptureTypeVar = (CaptureTypeVariable) otherReferenceType;
-        return this.getInstantiatingSubstitution(otherCaptureTypeVar.getWildcard());
-      }
-    }
+    // A wildcard does not instantiate a type variable, such as a capture variable; see
+    // isInstantiationOfTypeArgument.
     return null;
   }
 
@@ -185,14 +246,5 @@ public class WildcardArgument extends TypeArgument {
   @Override
   public boolean isVariable() {
     return false;
-  }
-
-  /**
-   * Returns the wildcard type of this argument.
-   *
-   * @return the wildcard type of this argument
-   */
-  /*package*/ WildcardType getWildcardType() {
-    return argumentType;
   }
 }

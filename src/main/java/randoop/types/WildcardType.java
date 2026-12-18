@@ -106,9 +106,29 @@ class WildcardType extends ParameterType {
       if (this.getUpperTypeBound().isObject()) {
         return "?";
       }
-      return "? extends " + this.getUpperTypeBound().toString();
+      return "? extends " + fqName(this.getUpperTypeBound());
     }
-    return "? super " + this.getLowerTypeBound().toString();
+    return "? super " + fqName(this.getLowerTypeBound());
+  }
+
+  /**
+   * Returns the fully-qualified name of the given bound, such as {@code
+   * java.util.Map.Entry<java.lang.String,java.lang.Integer>}. A member class in it is written
+   * {@code Map.Entry}, not {@code Map$Entry} as in its binary name.
+   *
+   * @param bound a bound of a wildcard
+   * @return the fully-qualified name of {@code bound}, or its binary name if it has no
+   *     fully-qualified name (as for a local class)
+   */
+  private static String fqName(ParameterBound bound) {
+    if (bound instanceof ReferenceBound) {
+      String result = ((ReferenceBound) bound).getBoundType().getFqName();
+      if (result != null) {
+        return result;
+      }
+    }
+    // A LazyParameterBound holds a java.lang.reflect.Type, which has no fully-qualified name.
+    return bound.toString();
   }
 
   @Override
@@ -120,6 +140,31 @@ class WildcardType extends ParameterType {
       return "? extends " + this.getUpperTypeBound().toString();
     }
     return "? super " + this.getLowerTypeBound().toString();
+  }
+
+  @Override
+  /*package*/ String getOrderingName() {
+    if (hasUpperBound) {
+      if (this.getUpperTypeBound().isObject()) {
+        return "?";
+      }
+      return "? extends " + orderingName(this.getUpperTypeBound());
+    }
+    return "? super " + orderingName(this.getLowerTypeBound());
+  }
+
+  /**
+   * Returns the ordering name of the given wildcard bound, as {@link Type#getOrderingName()} does
+   * for a type.
+   *
+   * @param bound a wildcard bound
+   * @return the ordering name of the bound
+   */
+  private static String orderingName(ParameterBound bound) {
+    if (bound instanceof ReferenceBound) {
+      return ((ReferenceBound) bound).getBoundType().getOrderingName();
+    }
+    return bound.toString();
   }
 
   @Override
@@ -142,6 +187,8 @@ class WildcardType extends ParameterType {
   @Override
   public WildcardType substitute(Substitution substitution) {
     ParameterBound bound = getTypeBound().substitute(substitution);
+    // Copies of a type variable are equal even if their bounds differ, so `equals` would not
+    // detect a substitution that changes only the bounds of a type variable.
     if (sameType(bound, this.getTypeBound())) {
       return this;
     }
@@ -149,41 +196,29 @@ class WildcardType extends ParameterType {
   }
 
   /**
-   * If this type has an upper bound, checks for containment cases:
+   * {@inheritDoc}
    *
-   * <ul>
-   *   <li>{@code ? extends T} contains {@code ? extends S} if {@code S.isSubtypeOfOrEqualTo(T)}
-   *   <li>{@code ? extends T} contains {@code ?}
-   * </ul>
-   *
-   * Both of which are technically the same because from a reflection perspective {@code ?} is just
-   * {@code ? extends Object}. Otherwise, checks for the cases
-   *
-   * <ul>
-   *   <li>{@code ? super T} contains {@code ? super S} if {@code T.isSubtypeOfOrEqualTo(S)}
-   *   <li>{@code ? super T} contains {@code ?}
-   *   <li>{@code ? super T} contains {@code ? extends Object}
-   * </ul>
-   *
-   * The last two being equivalent from the perspective of reflection.
-   *
-   * @param otherType the type to check for
-   * @return true if this type contains the other type, false otherwise
+   * <p>This wildcard instantiates a wildcard of the same kind, upper or lower bounded, if the bound
+   * type of this wildcard instantiates the bound type of the other. For example, {@code ? super
+   * String} instantiates {@code ? super T} by the substitution that maps {@code T} to {@code
+   * String}.
    */
-  public boolean contains(WildcardType otherType) {
-    if (this.hasUpperBound) {
-      if (otherType.hasUpperBound
-          && otherType.getUpperTypeBound().isSubtypeOfOrEqualTo(this.getUpperTypeBound())) {
-        return true;
-      }
-    } else {
-      if (otherType.hasUpperBound) {
-        return otherType.getUpperTypeBound().equals(new EagerReferenceBound(JavaTypes.OBJECT_TYPE));
-      } else {
-        return this.getLowerTypeBound().isSubtypeOfOrEqualTo(otherType.getLowerTypeBound());
+  @Override
+  public @Nullable Substitution getInstantiatingSubstitution(ReferenceType goalType) {
+    if (goalType instanceof WildcardType) {
+      WildcardType goalWildcard = (WildcardType) goalType;
+      if (this.hasUpperBound == goalWildcard.hasUpperBound
+          && this.getTypeBound() instanceof ReferenceBound
+          && goalWildcard.getTypeBound() instanceof ReferenceBound) {
+        ReferenceType boundType = ((ReferenceBound) this.getTypeBound()).getBoundType();
+        ReferenceType goalBoundType = ((ReferenceBound) goalWildcard.getTypeBound()).getBoundType();
+        if (!goalBoundType.isGeneric()) {
+          return boundType.equals(goalBoundType) ? Substitution.EMPTY : null;
+        }
+        return boundType.getInstantiatingSubstitution(goalBoundType);
       }
     }
-    return false;
+    return super.getInstantiatingSubstitution(goalType);
   }
 
   @Override

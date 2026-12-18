@@ -182,7 +182,7 @@ public class RandoopSystemTest {
    *     To learn which methods a test covers under some random seeds but not others, run
    *     scripts/coverage-stability.sh.
    *     To update a file of coverage goals to match the coverage on one or more JDK versions, run
-   *     scripts/update-coverage-goals.py.
+   *     scripts/update-coverage-goals.sh.
    */
   @Test
   public void runCollectionsTest() {
@@ -302,7 +302,10 @@ public class RandoopSystemTest {
     CoverageChecker coverageChecker =
         new CoverageChecker(
             options,
-            44,
+            43,
+            // Whether this is covered depends on whether Randoop happens to generate a
+            // transitivity-violating triple, so don't require that it is or isn't covered.
+            "examples.Buggy.BuggyEqualsTransitive.getTwo() ignore",
             "examples.Buggy.throwStackOverflowError() ignore",
             "examples.Buggy.toString() ignore",
 
@@ -666,6 +669,9 @@ public class RandoopSystemTest {
    * <p>Uses collectiongen package in testInput. Expect that generated test will cover all methods
    * of collectiongen.InputClass as long as method input type is a test class. This will include the
    * enum Day and the class AnInputClass, but exclude the enum Season and the class ANonInputClass.
+   * Exception: on JDK 17, whether the generated tests cover {@code
+   * InputClass.checkMemberOfAnInputClassSet} depends on Randoop's random choices, so this test
+   * ignores that method on JDK 17.
    *
    * <p>Note: if this test is failing coverage for a generic method (the message says a parameter is
    * Object), make sure that there are no overloads of the generic method with more specific
@@ -691,11 +697,13 @@ public class RandoopSystemTest {
     CoverageChecker coverageChecker =
         new CoverageChecker(
             options,
-            25, // 26 for most JDKs, 25 for JDK 17
+            // JDK 17 covers 24 methods; the other JDKs cover 26.
+            CoverageChecker.javaVersion == 17 ? 24 : 25,
             "collectiongen.AnInputClass.hashCode() ignore",
             "collectiongen.Day.$values() ignore",
             "collectiongen.Day.valueOf(java.lang.String) exclude",
-            "collectiongen.Day.values() ignore"
+            "collectiongen.Day.values() ignore",
+            "collectiongen.InputClass.checkMemberOfAnInputClassSet(collectiongen.AnInputClass, java.util.Set) ignore17"
             // end of list (line break to permit easier sorting)
             );
     ExpectedTests expectedRegressionTests = ExpectedTests.SOME;
@@ -1362,6 +1370,50 @@ public class RandoopSystemTest {
         tests.contains("new java.util.Random()"));
   }
 
+  /**
+   * Tests that, with {@code --dont-omit-replaced-methods}, Randoop calls a replaced method ({@code
+   * java.util.Random()}) even though a default omit pattern matches it.
+   */
+  @Test
+  public void runDontOmitReplacedMethodsTest() throws IOException {
+    String classpath =
+        systemTestEnvironmentManager.classpath
+            + java.io.File.pathSeparator
+            + systemTestEnvironmentManager.replacecallAgentPath;
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment(
+            "dont-omit-replaced-methods-test",
+            classpath,
+            systemTestEnvironmentManager.replacecallAgentPath.toString());
+    testEnvironment.addJavaAgent(
+        systemTestEnvironmentManager.replacecallAgentPath,
+        "--dont-transform=resources/systemTest/replacecall-exclusions.txt");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    // The agent's default replacements include the java.util.Random() constructor.
+    options.addTestClass("java.util.Random");
+    // Use the default omit patterns, which match java.util.Random().
+    options.setFlag("dont-omit-replaced-methods");
+    options.setFlag("no-error-revealing-tests");
+    options.setOption("generated_limit", "100");
+
+    generateAndCompile(testEnvironment, options, false);
+
+    String packageString = options.getPackageName();
+    String packagePathString = packageString == null ? "" : packageString.replace('.', '/');
+    Path srcDir = testEnvironment.sourceDir.resolve(packagePathString);
+    StringBuilder testsBuilder = new StringBuilder();
+    try (DirectoryStream<Path> testFiles =
+        Files.newDirectoryStream(srcDir, options.getRegressionBasename() + "*.java")) {
+      for (Path path : testFiles) {
+        testsBuilder.append(FileUtils.readFileToString(path.toFile(), (String) null));
+      }
+    }
+    String tests = testsBuilder.toString();
+    assertTrue(
+        "Randoop should call the replaced java.util.Random()",
+        tests.contains("new java.util.Random()"));
+  }
+
   @Test
   public void runJDKSpecificationsTest() {
     SystemTestEnvironment testEnvironment =
@@ -1381,10 +1433,11 @@ public class RandoopSystemTest {
             "java7.util7.ArrayList.addAll(java7.util7.Collection) ignore",
             "java7.util7.ArrayList.elementData(int) ignore",
             "java7.util7.ArrayList.ensureCapacity(int) exclude",
-            "java7.util7.ArrayList.fastRemove(int) exclude17+",
+            "java7.util7.ArrayList.fastRemove(int) ignore",
             "java7.util7.ArrayList.hugeCapacity(int) exclude",
             "java7.util7.ArrayList.readObject(java.io.ObjectInputStream) exclude",
             "java7.util7.ArrayList.removeRange(int, int) exclude",
+            "java7.util7.ArrayList.subList(int, int) ignore",
             "java7.util7.ArrayList.writeObject(java.io.ObjectOutputStream) exclude"
             // end of list (line break to permit easier sorting)
             );

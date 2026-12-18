@@ -1,7 +1,7 @@
 """Coverage goals, as in a file of coverage goals.
 
 The format of coverage goals is documented at CoverageChecker.methods().  This
-module is used by update-coverage-goals.py and merge-coverage-goals.py.
+module is used by apply-coverage-to-goals.py and merge-coverage-goals.py.
 """
 
 import itertools

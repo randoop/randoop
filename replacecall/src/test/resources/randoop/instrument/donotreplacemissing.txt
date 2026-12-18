@@ -1,0 +1,2 @@
+// replacement file for testing: DO-NOT-REPLACE for a nonexistent method
+java.lang.System.exitt(int) DO-NOT-REPLACE

@@ -1,6 +1,7 @@
 package randoop.test;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.StringJoiner;
 import randoop.contract.ObjectContract;
@@ -24,11 +25,10 @@ public class ContractSet {
    * @return the list of contracts with the given arity
    */
   public List<ObjectContract> getWithArity(int arity) {
-    List<ObjectContract> contractList = contractMap.get(arity);
-    if (contractList == null) {
-      contractList = new ArrayList<>();
+    if (arity >= contractMap.size()) {
+      return Collections.emptyList();
     }
-    return contractList;
+    return contractMap.get(arity);
   }
 
   /**
