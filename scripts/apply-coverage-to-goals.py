@@ -35,11 +35,12 @@ On other JDK versions, the goals may change.  Because a version that has no
 coverage file keeps its goal, a rewritten method's goals can differ between
 that version and a measured one, as in "exclude25-" when JDK 27 has no
 coverage file.  For each such method, this script prints a warning that names
-the nearest measured version, so that you can measure the other version or
-edit the goals by hand.  A method's goals are not rewritten if any of its
-lines has a comment; this script prints suggested goals for such a method
-instead.  The output file is sorted, so comment-only
-lines move to the beginning of the file.
+the nearest version whose coverage file lists the method, so that you can
+measure the other version or edit the goals by hand.  This script prints no
+such warning when the method is ignored on either version.  A method's goals
+are not rewritten if any of its lines has a comment; this script prints
+suggested goals for such a method instead.  The output file is sorted, so
+comment-only lines move to the beginning of the file.
 
 If, on one of these versions, any method in a coverage file has two goals of
 the same scope (which CoverageChecker rejects), this script reports every such
@@ -149,11 +150,12 @@ def main() -> None:
         print(f"{method}:")
         print(f"  old: {', '.join(str(goal) for goal in old_goals) or '(none)'}")
         print(f"  new: {', '.join(str(goal) for goal in new_goals) or '(none)'}")
+        measured = [j for j in coverage if method in coverage[j]]
         for jdk in jdks:
-            if jdk in coverage:
+            if jdk in coverage or target[jdk] == "ignore":
                 continue
-            nearest = nearest_measured(jdk, list(coverage))
-            if target[jdk] != target[nearest]:
+            nearest = nearest_measured(jdk, measured)
+            if target[nearest] != "ignore" and target[jdk] != target[nearest]:
                 print(
                     f"  warning: JDK {jdk} has no coverage file and keeps action"
                     f" {target[jdk]}, but JDK {nearest} has action {target[nearest]}"
