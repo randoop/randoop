@@ -4407,12 +4407,18 @@ public class ClassOrInterfaceTypeTest {
 
     /** A field whose outermost type arguments are the same type variable. */
     PairOuter<X, X>.Middle.Inner<Y> same;
+
+    /** A field whose type is an instantiation of the type of {@link #different}. */
+    PairOuter<X, X>.Middle.Inner<X> consistent;
   }
 
   /**
    * {@code PairOuter<X, Y>.Middle.Inner<X>} is not an instantiation of {@code PairOuter<X,
    * X>.Middle.Inner<Y>}, because the outermost type arguments would instantiate {@code X} as both
-   * {@code X} and {@code Y}.
+   * {@code X} and {@code Y}. Nor is the reverse true: the outermost type arguments would
+   * instantiate {@code X} as {@code X}, but the member type argument would instantiate it as {@code
+   * Y}. {@code PairOuter<X, X>.Middle.Inner<X>} is an instantiation of {@code PairOuter<X,
+   * Y>.Middle.Inner<X>}, by {@code [Y := X]}.
    */
   @Test
   public void inconsistentOutermostTypeArgumentsTest() throws NoSuchFieldException {
@@ -4423,7 +4429,11 @@ public class ClassOrInterfaceTypeTest {
         ClassOrInterfaceType.forType(
             PairOuterFields.class.getDeclaredField("same").getGenericType());
     assertFalse(different.isInstantiationOf(same));
-    assertTrue(same.isInstantiationOf(different));
+    assertFalse(same.isInstantiationOf(different));
+    ClassOrInterfaceType consistent =
+        ClassOrInterfaceType.forType(
+            PairOuterFields.class.getDeclaredField("consistent").getGenericType());
+    assertTrue(consistent.isInstantiationOf(different));
   }
 
   /**
