@@ -4,6 +4,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -112,7 +113,10 @@ final class Subtyping {
     // List<? extends List<? extends ...<Object>...>> reaches String <: Object, however deeply the
     // types are nested.  An expansive chain does not only shrink:  it repeatedly compares a type
     // with a supertype that is at least as large, and those queries are counted.
-    int size = structuralSize(type) + structuralSize(otherType);
+    // The sizes of the type objects that this query has measured, which a type can share, as in
+    // Map<P, P>.  Reusing them makes measuring take time linear in the number of distinct objects.
+    IdentityHashMap<ReferenceType, Long> sizes = new IdentityHashMap<>();
+    long size = saturatingAdd(structuralSize(type, sizes), structuralSize(otherType, sizes));
     boolean countsTowardDepth =
         !(type.isVariable()
             || otherType.isVariable()
@@ -138,48 +142,88 @@ final class Subtyping {
    * and in enclosing types. A type variable, including a capture variable, has size 1: its bounds
    * are not counted, so that the size of a type with a recursive bound is finite.
    *
+   * <p>Each occurrence of a type object counts, even if a type contains the same object several
+   * times, as in {@code Map<P, P>}. So the size can be exponential in the number of distinct
+   * objects in the type; it saturates at {@link Long#MAX_VALUE}. {@code sizes} records the size of
+   * each object that has been measured, so that it is measured once.
+   *
    * @param type a type
+   * @param sizes the sizes of the type objects measured so far, keyed by identity; modified by this
+   *     method
    * @return the structural size of {@code type}
    */
-  private static int structuralSize(ReferenceType type) {
+  private static long structuralSize(
+      ReferenceType type, IdentityHashMap<ReferenceType, Long> sizes) {
+    Long cached = sizes.get(type);
+    if (cached != null) {
+      return cached;
+    }
+    long size;
     if (type instanceof ArrayType) {
       Type componentType = ((ArrayType) type).getComponentType();
-      return 1
-          + (componentType.isReferenceType() ? structuralSize((ReferenceType) componentType) : 1);
-    }
-    if (type instanceof WildcardType) {
-      return 1 + structuralSize(((WildcardType) type).getTypeBound());
-    }
-    if (type instanceof ClassOrInterfaceType) {
+      size =
+          saturatingAdd(
+              1,
+              componentType.isReferenceType()
+                  ? structuralSize((ReferenceType) componentType, sizes)
+                  : 1);
+    } else if (type instanceof WildcardType) {
+      size = saturatingAdd(1, structuralSize(((WildcardType) type).getTypeBound(), sizes));
+    } else if (type instanceof ClassOrInterfaceType) {
       ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
-      int size = 1;
+      size = 1;
       for (TypeArgument argument : classType.getTypeArguments()) {
         if (argument instanceof ReferenceArgument) {
-          size += structuralSize(((ReferenceArgument) argument).getReferenceType());
+          size =
+              saturatingAdd(
+                  size, structuralSize(((ReferenceArgument) argument).getReferenceType(), sizes));
         } else if (argument instanceof WildcardArgument) {
-          size += 1 + structuralSize(((WildcardArgument) argument).getTypeBound());
+          size =
+              saturatingAdd(
+                  size,
+                  saturatingAdd(
+                      1, structuralSize(((WildcardArgument) argument).getTypeBound(), sizes)));
         } else {
-          size += 1;
+          size = saturatingAdd(size, 1);
         }
       }
       if (classType.isMemberClass()) {
-        size += structuralSize(classType.enclosingType);
+        size = saturatingAdd(size, structuralSize(classType.enclosingType, sizes));
       }
-      return size;
+    } else {
+      size = 1;
     }
-    return 1;
+    sizes.put(type, size);
+    return size;
   }
 
   /**
    * Returns the structural size of the type of the given bound; see {@link
-   * #structuralSize(ReferenceType)}. A bound that has no equivalent reference type has size 1.
+   * #structuralSize(ReferenceType, IdentityHashMap)}. A bound that has no equivalent reference type
+   * has size 1.
    *
    * @param bound a bound
+   * @param sizes the sizes of the type objects measured so far, keyed by identity; modified by this
+   *     method
    * @return the structural size of the type of {@code bound}
    */
-  private static int structuralSize(ParameterBound bound) {
+  private static long structuralSize(
+      ParameterBound bound, IdentityHashMap<ReferenceType, Long> sizes) {
     ReferenceType boundType = ReferenceBound.asReferenceType(bound);
-    return boundType == null ? 1 : structuralSize(boundType);
+    return boundType == null ? 1 : structuralSize(boundType, sizes);
+  }
+
+  /**
+   * Returns the sum of the given non-negative numbers, or {@link Long#MAX_VALUE} if the sum
+   * overflows.
+   *
+   * @param a a non-negative number
+   * @param b a non-negative number
+   * @return the sum of {@code a} and {@code b}, or {@link Long#MAX_VALUE} if it overflows
+   */
+  private static long saturatingAdd(long a, long b) {
+    long sum = a + b;
+    return sum < 0 ? Long.MAX_VALUE : sum;
   }
 
   /**
@@ -212,8 +256,11 @@ final class Subtyping {
     /** The type substitution. */
     final Substitution substitution;
 
-    /** The sum of the structural sizes of the types; see {@link #structuralSize(ReferenceType)}. */
-    final int size;
+    /**
+     * The sum of the structural sizes of the types; see {@link #structuralSize(ReferenceType,
+     * IdentityHashMap)}.
+     */
+    final long size;
 
     /** True if this query counts toward {@link #MAX_QUERY_DEPTH}. */
     final boolean countsTowardDepth;
@@ -231,7 +278,7 @@ final class Subtyping {
         ReferenceType type,
         ReferenceType otherType,
         Substitution substitution,
-        int size,
+        long size,
         boolean countsTowardDepth) {
       this.type = type;
       this.otherType = otherType;
@@ -420,10 +467,6 @@ final class Subtyping {
       // form of a class, such as Outer<T>.Inner, whose enclosing type can be a GenericClassType;
       // isSubtypeOfOrEqualTo would treat every Outer<...>.Inner as a subtype of it, but here, T
       // stands for itself.
-      // As above, capture this type before finding its supertype.  For
-      // `Child<N extends Number> extends Outer<N>.Inner`, the supertype of Child<?> is
-      // Outer<CAP>.Inner, where CAP extends Number, not Outer<?>.Inner, whose capture would lose
-      // the bound of N.
       ClassOrInterfaceType supertype;
       if (((ClassOrInterfaceType) type).isRawOrMemberOfRaw()) {
         // The supertypes of a raw type are erased (JLS section 4.8), so raw Sub, where Sub<U>
@@ -441,6 +484,10 @@ final class Subtyping {
         supertype =
             ((ClassOrInterfaceType) type).getUnerasedSuperclassOfClass(otherType.getRuntimeClass());
       } else {
+        // As above, capture this type before finding its supertype.  For
+        // `Child<N extends Number> extends Outer<N>.Inner`, the supertype of Child<?> is
+        // Outer<CAP>.Inner, where CAP extends Number, not Outer<?>.Inner, whose capture would lose
+        // the bound of N.
         // As in findMatchingSupertype, search the supertypes of the identity instantiation of a
         // GenericClassType, whose own supertypes are those of its raw class:  for `Child<U> extends
         // Outer<Integer>.Inner`, they would contain Outer<T>.Inner rather than
@@ -452,8 +499,8 @@ final class Subtyping {
       if (supertype == null) {
         return false;
       }
-      // As above, capture the wildcard arguments of the enclosing types, as in
-      // Outer<? extends Integer>.Inner.
+      // As for an InstantiatedType above, capture the wildcards, such as in Outer<? extends
+      // Integer>.Inner, so that a wildcard of otherType can contain the capture variable.
       supertype = supertype.applyCaptureConversion();
       // Containment compares each type argument of the enclosing types separately, so it would
       // choose a type for each occurrence of an unknown separately.  An unknown that occurs more
@@ -1277,8 +1324,8 @@ final class Subtyping {
       // Only a superclass can be of class runtimeClass, which is not an interface.  Searching the
       // superclasses reads no interface of a type.  An interface can mention a type that is not on
       // the classpath, so that reading the interface throws TypeNotPresentException.
-      // As in ClassOrInterfaceType.getSuperclassOfClass, use the declared superclass of a generic
-      // class type, whose own getSuperclass() is erased.
+      // As in ClassOrInterfaceType.getUnerasedSuperclassOfClass, use the declared superclass of a
+      // generic class type, whose own getSuperclass() is erased.
       for (ClassOrInterfaceType t =
               type instanceof GenericClassType
                   ? ((GenericClassType) type).getSuperclass(Substitution.EMPTY)
@@ -1706,8 +1753,8 @@ final class Subtyping {
         && hasNonRawOwner((NonParameterizedType) type)
         && lowerType instanceof ClassOrInterfaceType) {
       // A member class that declares no type parameters, of a parameterized type, such as
-      // Outer<U>.Inner.  Its type arguments are those of its enclosing types; compare the enclosing
-      // types, as in the same case in isSubtypeOrEqual, which also captures lowerType first.
+      // Outer<U>.Inner, as in isSubtypeOrEqual.  Its type arguments are those of its enclosing
+      // types, so compare the enclosing types.  As isSubtypeOrEqual does, capture lowerType first.
       ClassOrInterfaceType capturedType =
           captureWildcardArguments((ClassOrInterfaceType) lowerType);
       ClassOrInterfaceType supertype = findSupertypeOfClass(capturedType, type.getRuntimeClass());

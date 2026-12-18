@@ -124,12 +124,14 @@ public class WildcardArgument extends TypeArgument {
    * <p>For a wildcard argument, considers the cases:
    *
    * <ul>
-   *   <li>{@code ?} contains every wildcard, including {@code ? super S}
    *   <li>{@code ? extends B} contains {@code ? extends S} if {@code S} is a subtype of {@code B}
+   *   <li>{@code ?} (that is, {@code ? extends Object}) contains every wildcard, including {@code ?
+   *       super S}
    *   <li>{@code ? super B} contains {@code ? super S} if {@code B} is a subtype of {@code S}
+   *   <li>{@code ? super B} does not contain {@code ? extends S}, not even {@code ?}
    * </ul>
    *
-   * A bound that is a {@link LazyParameterBound}, such as {@code Comparable<T>} for {@code T
+   * <p>A bound that is a {@link LazyParameterBound}, such as {@code Comparable<T>} for {@code T
    * extends Comparable<T>}, is converted to the equivalent {@link ReferenceBound} before it is
    * compared.
    */
@@ -146,6 +148,8 @@ public class WildcardArgument extends TypeArgument {
       return true;
     }
     try {
+      // Subtyping compares the type arguments of enclosing types by containment, so that, for
+      // example, `? extends Outer<?>.Plain` contains Outer<String>.Plain.
       return Subtyping.contains(this, argument, Substitution.EMPTY);
     } finally {
       containsChecksInProgress.remove(check);

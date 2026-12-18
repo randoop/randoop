@@ -159,10 +159,13 @@ public abstract class ReferenceBound extends ParameterBound {
       // An intersection is a subtype of each of its components, so it is a lower bound if one of
       // its components is, as `ArrayList<T> & Serializable` is of `List<T>`.  This method compares
       // each component itself, because IntersectionTypeBound.isLowerBound(Type, Substitution) would
-      // apply the substitution twice to a lazy component.  This test precedes the test for the null
-      // type, which would substitute into every component, including one, such as a lazy wildcard,
-      // that cannot be substituted into; the recursive call tests whether a component is the null
-      // type, and the loop stops at the first component that is a lower bound.
+      // apply the substitution twice to a lazy component.  Comparing each component by this method
+      // also keeps this bound fixed:  `List<String> & Serializable` is not a lower bound of
+      // `List<T>`, though `List<String>` is an instantiation of `List<T>`.  This test precedes the
+      // test for the null type, which would substitute into every component, including one, such
+      // as a lazy wildcard, that cannot be substituted into; the recursive call tests whether a
+      // component is the null type, and the loop stops at the first component that is a lower
+      // bound.
       for (ParameterBound component : ((IntersectionTypeBound) lowerBound).getBounds()) {
         if (hasLowerBound(component, substitution)) {
           return true;
@@ -291,7 +294,7 @@ public abstract class ReferenceBound extends ParameterBound {
     // covariance makes, for example, `NullType[]` a subtype of `T[]`.  Subtyping does not treat a
     // type as a subtype of the generic form of its class, as `isSubtypeOfOrEqualTo` does; for
     // example, List<String>[] is not a subtype of each instantiation of List<E>[].
-    // A lazy bound whose type is compound, such as ArrayList<T>, is compared in the same way:  the
+    // A lazy bound whose type is compound, such as ArrayList<T>, is compared as an eager one:  the
     // type variables of this bound are fixed, so they must not be inferred.  Only a lazy bound
     // whose type is a type variable is compared by isLowerBound, which lets the variable be chosen.
     // But a type variable that the substitution replaces by a fixed type variable is not chosen:

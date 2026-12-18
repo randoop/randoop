@@ -144,8 +144,8 @@ public class LazyParameterBoundTest {
   @Test
   public void testDeclarationFormOwnerOfNonGenericMemberKeepsSubstitutedCopy() {
     TypeVariable a = GenericClassType.forClass(DeclarationOwner.class).getTypeParameters().get(0);
-    // The upper bound of T mentions only A, which is not recursive, so it is eager.  Construct a
-    // lazy bound directly.
+    // The bound of PlainHolder's type parameter does not mention that type parameter, so
+    // TypeVariable.forType gives it an eager bound.  Construct the lazy bound directly.
     ParameterBound bound =
         new LazyParameterBound(
             DeclarationOwner.PlainHolder.class.getTypeParameters()[0].getBounds()[0]);
@@ -309,6 +309,47 @@ public class LazyParameterBoundTest {
         ((ReferenceBound) substituted).getBoundType());
   }
 
+  /** Fields whose types are used in tests. */
+  @SuppressWarnings("UnusedVariable") // the fields are read reflectively
+  static class FieldTypes {
+    /** A wildcard whose upper bound is an array of a member class of a parameterized type. */
+    List<? extends Outer<String>.Inner[]> arrayOfMemberWildcard;
+  }
+
+  /**
+   * A generic class with an inner class.
+   *
+   * @param <T> the type parameter
+   */
+  static class Outer<T> {
+    /** An inner class that declares no type parameters. */
+    class Inner {}
+  }
+
+  @Test
+  public void testMemberClassArrayBoundWithEmptySubstitution() throws NoSuchFieldException {
+    java.lang.reflect.ParameterizedType fieldType =
+        (java.lang.reflect.ParameterizedType)
+            FieldTypes.class.getDeclaredField("arrayOfMemberWildcard").getGenericType();
+    java.lang.reflect.WildcardType wildcard =
+        (java.lang.reflect.WildcardType) fieldType.getActualTypeArguments()[0];
+    ParameterBound bound = new LazyParameterBound(wildcard.getUpperBounds()[0]);
+    // Converting Outer<String>.Inner does not create a GenericClassType for Inner, which declares
+    // no type parameters and for which GenericClassType.forClass would throw.
+    ParameterBound substituted = bound.substitute(Substitution.EMPTY);
+    assertTrue(substituted instanceof ReferenceBound);
+    ReferenceType boundType = ((ReferenceBound) substituted).getBoundType();
+    assertTrue(boundType.isArray());
+    ClassOrInterfaceType elementType =
+        (ClassOrInterfaceType) ((ArrayType) boundType).getComponentType();
+    assertTrue(elementType.isParameterized());
+    assertEquals(
+        TypeArgument.forType(JavaTypes.STRING_TYPE),
+        elementType.enclosingType.getTypeArguments().get(0));
+    assertTrue(bound.isUpperBound(boundType, Substitution.EMPTY));
+    assertFalse(bound.isUpperBound(JavaTypes.STRING_TYPE, Substitution.EMPTY));
+  }
+
   /**
    * A generic class with member classes.
    *
@@ -420,6 +461,48 @@ public class LazyParameterBoundTest {
     assertTrue(bound.isLowerBound(stringArray, nullSubstitution));
     assertFalse(bound.isUpperBound(stringArray, nullSubstitution));
     assertFalse(bound.isUpperBound(new EagerReferenceBound(stringArray), nullSubstitution));
+  }
+
+  /**
+   * A class with a field whose type is an array of a type parameter that is bounded by another.
+   * (Java does not permit an array type as the bound of a type parameter.)
+   *
+   * @param <F> the bound of {@code T}
+   * @param <T> the component type of the field
+   */
+  static class ArrayOfBoundedVariable<F, T extends F> {
+    /** A field of type {@code T[]}. */
+    @SuppressWarnings("UnusedVariable") // the field is read reflectively
+    T[] array;
+  }
+
+  /**
+   * A class whose type parameter is bounded by {@code CharSequence}.
+   *
+   * @param <E> a type parameter bounded by {@code CharSequence}
+   */
+  static class CharSequenceBounded<E extends CharSequence> {}
+
+  /**
+   * A type variable that the substitution maps a type variable in the bound to keeps its own bound,
+   * not the substituted bound of the type variable that it replaces.
+   */
+  @Test
+  public void testLowerBoundKeepsBoundOfReplacementVariable() throws NoSuchFieldException {
+    java.lang.reflect.TypeVariable<?>[] parameters =
+        ArrayOfBoundedVariable.class.getTypeParameters();
+    // T[]
+    LazyParameterBound bound =
+        new LazyParameterBound(
+            ArrayOfBoundedVariable.class.getDeclaredField("array").getGenericType());
+    TypeVariable f = TypeVariable.forType(parameters[0]);
+    TypeVariable t = TypeVariable.forType(parameters[1]);
+    TypeVariable e = TypeVariable.forType(CharSequenceBounded.class.getTypeParameters()[0]);
+    ReferenceType charSequenceType = ReferenceType.forClass(CharSequence.class);
+    // T := E, F := Number.  The bound is E[], where E is bounded by CharSequence, not by Number.
+    Substitution substitution =
+        new Substitution(t, e).extend(new Substitution(f, ReferenceType.forClass(Number.class)));
+    assertTrue(bound.isLowerBound(ArrayType.ofComponentType(charSequenceType), substitution));
   }
 
   /**

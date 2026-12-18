@@ -74,8 +74,8 @@ public class TypeInstantiator {
 
   /**
    * The maximum number of partial substitutions that {@link
-   * #selectSubstitutionSatisfyingBounds(Map, Substitution)} checks against the bounds of type
-   * variables before it gives up.
+   * #selectSubstitutionSatisfyingBounds(Map, Substitution, Predicate)} checks against the bounds of
+   * type variables before it gives up.
    */
   private static final int MAX_CHECKED_SUBSTITUTIONS = 1000;
 
@@ -2301,8 +2301,8 @@ public class TypeInstantiator {
    *         <li>Because the candidate types are computed for each type variable separately, a
    *             combination of them can violate the bounds. Return a randomly selected combination
    *             of candidate types that, when added to the substitution, satisfies the bounds; see
-   *             {@link #selectSubstitutionSatisfyingBounds(Map, Substitution)}. If the search for
-   *             such a combination finds none, the attempt fails.
+   *             {@link #selectSubstitutionSatisfyingBounds(Map, Substitution, Predicate)}. If the
+   *             search for such a combination finds none, the attempt fails.
    *       </ul>
    * </ol>
    *
@@ -2316,7 +2316,9 @@ public class TypeInstantiator {
    * <p>If an attempt fails, and step 1 chose an input type for some parameter type while other
    * input types that it had not rejected remained, this makes another attempt, up to {@link
    * #MAX_INSTANTIATION_ATTEMPTS} attempts in all. Otherwise, another attempt would make the same
-   * choices and fail the same way, so this returns null.
+   * choices in step 1, so this returns null. This is so even if the search in step 2 stopped
+   * because it checked {@link #MAX_CHECKED_SUBSTITUTIONS} partial substitutions: repeating the
+   * search would multiply the cost of an operation that has no instantiation.
    *
    * <p>Because the result extends {@code fixed}, the bounds of the type variables that {@code
    * fixed} maps are checked too, once the type variables in them are instantiated. For example,
@@ -2465,11 +2467,13 @@ public class TypeInstantiator {
               failure = "some type variable in " + parameters + " has no candidate types";
             }
           } else {
+            // The search checks each bound once its variables are instantiated.  It also checks all
+            // the bounds of each complete substitution, in case it scheduled some bound check too
+            // early, and it continues past a complete substitution that fails.
             Substitution result =
-                selectSubstitutionSatisfyingBounds(candidatesByVariable, substitution);
-            // The search checks each bound once its variables are instantiated; check the complete
-            // result too, in case the search scheduled some bound check too early.
-            if (result != null && satisfiesBounds(result)) {
+                selectSubstitutionSatisfyingBounds(
+                    candidatesByVariable, substitution, TypeInstantiator::satisfiesBounds);
+            if (result != null) {
               return result;
             }
             if (Log.isLoggingOn()) {
@@ -2547,21 +2551,20 @@ public class TypeInstantiator {
    * instantiates is <i>constrained by</i> {@code X} if its bounds mention {@code X} and no other
    * type variable that {@code substitution} does not instantiate; see {@link
    * #constrainedVariables(Substitution)}. The map's value for {@code X} contains each type that
-   * satisfies both of these conditions:
+   * satisfies all of these conditions:
    *
    * <ul>
    *   <li>The type is one of the {@link #candidateTypes(TypeVariable)} of {@code X}; or it is one
-   *       of the {@link #inferredTypes(Substitution)} that potentially satisfies the bounds of
-   *       {@code X} (such a type need not be an input type: it can be a type argument of one), and
-   *       that is a public type if {@code X} is in {@code namedVariables}; or it is the non-generic
-   *       type that {@code substitution} gives to a type variable whose bounds mention {@code X},
-   *       possibly among other uninstantiated type variables (see {@link
-   *       #boundingVariables(Substitution)}), or a supertype of that type, or a non-generic type
-   *       argument, possibly nested, of that type or of a supertype of it; see {@link
-   *       #relatedTypes(ReferenceType, boolean)}; or, if {@code X} is the upper bound of that type
-   *       variable, a non-generic supertype of that type, such as {@code Object[]} for {@code
-   *       String[]}; see {@link #nonGenericSupertypes(ReferenceType, int)}; or a type with no type
-   *       variables in the declared upper bound of {@code X}; see {@link
+   *       of the {@link #inferredTypes(Substitution)} (such a type need not be an input type: it
+   *       can be a type argument of one) that is a public type if {@code X} is in {@code
+   *       namedVariables}; or it is the non-generic type that {@code substitution} gives to a type
+   *       variable whose bounds mention {@code X}, possibly among other uninstantiated type
+   *       variables (see {@link #boundingVariables(Substitution)}), or a supertype of that type, or
+   *       a non-generic type argument, possibly nested, of that type or of a supertype of it; see
+   *       {@link #relatedTypes(ReferenceType, boolean)}; or, if {@code X} is the upper bound of
+   *       that type variable, a non-generic supertype of that type, such as {@code Object[]} for
+   *       {@code String[]}; see {@link #nonGenericSupertypes(ReferenceType, int)}; or a type with
+   *       no type variables in the declared upper bound of {@code X}; see {@link
    *       #groundUpperBoundTypes(TypeVariable)}; or it is a type for {@code X} that the type of
    *       that type variable implies through its bounds; see {@link #boundWitnesses(TypeVariable,
    *       TypeVariable, Substitution, int)}; or it is a type for {@code X} that a candidate type of
@@ -2570,6 +2573,8 @@ public class TypeInstantiator {
    *       namedVariables}, such a type must be an input type or a public type. A supertype or type
    *       argument through which it is reached need not be, because a generated test names only the
    *       type itself.
+   *   <li>The type is within the bounds of {@code X}, ignoring any bound that mentions another type
+   *       variable.
    *   <li>When {@code substitution} is extended by mapping {@code X} to the type, each type
    *       variable constrained by {@code X} is within its bounds.
    * </ul>
@@ -2627,41 +2632,32 @@ public class TypeInstantiator {
       // generated test names the type of `parameter`, then a type that the test might not be able
       // to name is not a candidate.  Otherwise, it is a candidate:  in the Node example above, if
       // Key is a private class, then Key is still a candidate for K.
+      Set<ReferenceType> derivedTypes = new LinkedHashSet<>();
       for (TypeVariable variable :
           boundingVariables.getOrDefault(parameter, Collections.emptyList())) {
         ReferenceType type = substitution.get(variable);
         if (type != null && !type.isGeneric()) {
-          for (ReferenceType related : relatedTypes(type, named)) {
-            if (!named || isNameable(related)) {
-              addCandidate(related, candidates);
-            }
-          }
+          derivedTypes.addAll(relatedTypes(type, named));
           // If `parameter` is the upper bound of the type variable, as for `T extends U`, then the
           // supertypes of the type are candidates too, including those of an array type, such as
           // Object[] for String[].  For example, for `<U, T extends U, S extends U>`, if T is
           // String and S is Integer, then only a common supertype, such as Object, satisfies both
           // bounds.
           if (isUpperBoundVariable(parameter, variable)) {
-            for (ReferenceType supertype : nonGenericSupertypes(type, Integer.MAX_VALUE)) {
-              if (!named || isNameable(supertype)) {
-                addCandidate(supertype, candidates);
-              }
-            }
-            for (ReferenceType boundType : groundUpperBoundTypes(parameter)) {
-              if (!named || isNameable(boundType)) {
-                addCandidate(boundType, candidates);
-              }
-            }
+            derivedTypes.addAll(nonGenericSupertypes(type, Integer.MAX_VALUE));
+            derivedTypes.addAll(groundUpperBoundTypes(parameter));
           }
         }
         // A type for `parameter` that the type of `variable` implies through its bounds is also a
         // candidate, even if those bounds mention other uninstantiated type variables, as for `T
         // extends Map<K, V>`; see boundWitnesses.
-        for (ReferenceType witness :
-            boundWitnesses(parameter, variable, substitution, Integer.MAX_VALUE)) {
-          if (!named || isNameable(witness)) {
-            addCandidate(witness, candidates);
-          }
+        derivedTypes.addAll(boundWitnesses(parameter, variable, substitution, Integer.MAX_VALUE));
+      }
+      // Omit each type that is outside the bounds of `parameter` itself, so that a type that cannot
+      // be chosen does not enlarge the combinations that selectSubstitutionSatisfyingBounds tries.
+      for (ReferenceType derived : candidateTypes(parameter, derivedTypes)) {
+        if (!named || isNameable(derived)) {
+          addCandidate(derived, candidates);
         }
       }
       result.put(parameter, candidates);
@@ -2769,9 +2765,11 @@ public class TypeInstantiator {
             // Each search below for witnesses can read a generic signature that names a class that
             // is absent at run time, such as that of a supertype of the candidate, which no bound
             // check has accepted yet:  reading it throws TypeNotPresentException, or
-            // NoClassDefFoundError if a class that it names cannot be linked.  Such a search adds
-            // no witnesses, but the others still add theirs; as below, omitting provisional
-            // candidate types adds no incorrect ones.
+            // NoClassDefFoundError if a class that it names cannot be linked.  A signature whose
+            // parameterized types do not match the classes that they name, as after one of them is
+            // recompiled, throws MalformedParameterizedTypeException.  Such a search adds no
+            // witnesses, but the others still add theirs; as below, omitting provisional candidate
+            // types adds no incorrect ones.
             List<ReferenceType> witnesses = new ArrayList<>();
             try {
               // The search neither computes nor matches a supertype of the candidate from which no
@@ -2779,7 +2777,9 @@ public class TypeInstantiator {
               witnesses.addAll(
                   boundWitnesses(
                       boundVariable, variable, provisional, MAX_PROVISIONAL_WITNESS_DEPTH));
-            } catch (TypeNotPresentException | LinkageError e) {
+            } catch (TypeNotPresentException
+                | MalformedParameterizedTypeException
+                | LinkageError e) {
               // Omit the witnesses that the bounds imply.
             }
             // As in consistentCandidatesByVariable, a type variable that is the upper bound of
@@ -2797,12 +2797,16 @@ public class TypeInstantiator {
                 // A supertype that is nested more deeply than the limit is not a witness, so the
                 // search does not compute it, nor the supertypes of its class.
                 witnesses.addAll(nonGenericSupertypes(candidate, MAX_PROVISIONAL_WITNESS_DEPTH));
-              } catch (TypeNotPresentException | LinkageError e) {
+              } catch (TypeNotPresentException
+                  | MalformedParameterizedTypeException
+                  | LinkageError e) {
                 // Omit the supertypes of the candidate.
               }
               try {
                 witnesses.addAll(groundUpperBoundTypes(boundVariable));
-              } catch (TypeNotPresentException | LinkageError e) {
+              } catch (TypeNotPresentException
+                  | MalformedParameterizedTypeException
+                  | LinkageError e) {
                 // Omit the types in the declared upper bound.
               }
             }
@@ -3193,8 +3197,6 @@ public class TypeInstantiator {
         }
       }
     } else if (type instanceof ArrayType) {
-      result.add(JavaTypes.CLONEABLE_TYPE);
-      result.add(JavaTypes.SERIALIZABLE_TYPE);
       // Arrays are covariant in a reference component type:  the supertypes of String[] include
       // Object[] and CharSequence[].  An array of a primitive type has no such supertypes.
       Type componentType = ((ArrayType) type).getComponentType();
@@ -3209,6 +3211,8 @@ public class TypeInstantiator {
           }
         }
       }
+      result.add(JavaTypes.CLONEABLE_TYPE);
+      result.add(JavaTypes.SERIALIZABLE_TYPE);
     }
     if (!type.isObject() && !result.contains(JavaTypes.OBJECT_TYPE)) {
       result.add(JavaTypes.OBJECT_TYPE);
@@ -3568,7 +3572,8 @@ public class TypeInstantiator {
   /**
    * Returns a randomly selected substitution that extends the given substitution by instantiating
    * the given type variables with the given candidate types, and that satisfies the bounds of all
-   * the type variables that it instantiates.
+   * the type variables that it instantiates, and that also satisfies the given predicate. The
+   * search continues past a complete substitution that fails the predicate.
    *
    * <p>This searches depth-first, instantiating the type variables in the order of the map's keys
    * and trying each one's candidate types in a random order that favors comparable types (see
@@ -3585,25 +3590,10 @@ public class TypeInstantiator {
    * @param candidatesByVariable a map from each type variable that {@code substitution} does not
    *     instantiate, but that the result instantiates, to its candidate types, which are not empty
    * @param substitution a substitution to extend
-   * @return an extending substitution that satisfies the bounds, or null if none was found
-   * @see #satisfiesBounds(Substitution)
-   */
-  private static @Nullable Substitution selectSubstitutionSatisfyingBounds(
-      Map<TypeVariable, List<ReferenceType>> candidatesByVariable, Substitution substitution) {
-    return selectSubstitutionSatisfyingBounds(candidatesByVariable, substitution, s -> true);
-  }
-
-  /**
-   * Returns a randomly selected substitution as {@link #selectSubstitutionSatisfyingBounds(Map,
-   * Substitution)} does, that also satisfies the given predicate. The search continues past a
-   * complete substitution that fails the predicate.
-   *
-   * @param candidatesByVariable a map from each type variable that {@code substitution} does not
-   *     instantiate, but that the result instantiates, to its candidate types, which are not empty
-   * @param substitution a substitution to extend
    * @param accept a test that the complete substitution must pass
    * @return an extending substitution that satisfies the bounds and {@code accept}, or null if none
    *     was found
+   * @see #satisfiesBounds(Substitution)
    */
   private static @Nullable Substitution selectSubstitutionSatisfyingBounds(
       Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
@@ -3669,7 +3659,7 @@ public class TypeInstantiator {
 
   /**
    * A depth-first search for a substitution that satisfies the bounds of the type variables that it
-   * instantiates; see {@link #selectSubstitutionSatisfyingBounds(Map, Substitution)}.
+   * instantiates; see {@link #selectSubstitutionSatisfyingBounds(Map, Substitution, Predicate)}.
    */
   private static final class BoundsSearch {
 

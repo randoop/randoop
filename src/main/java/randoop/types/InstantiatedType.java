@@ -135,9 +135,9 @@ public class InstantiatedType extends ParameterizedType {
     // parameters of genericType also include those of the enclosing classes if genericType has an
     // enclosing type, as the cached object from ClassOrInterfaceType.forClass does.  The type
     // parameters of the enclosing classes, which can occur in the bounds of those of this class,
-    // are mapped to the type arguments of the enclosing type with capture conversion applied.  For
-    // example, for `class Inner<U extends T>` declared in `Outer<T>`, the bound of the capture
-    // variable for Outer<String>.Inner<?> is String.
+    // as in Outer<T>.Inner<U extends T>, are mapped to the type arguments of the enclosing type
+    // with capture conversion applied.  For example, the bound of the capture variable for
+    // Outer<String>.Inner<?> is String.
     List<TypeVariable> typeParameters = genericType.directTypeParameters();
     Substitution substitution = new Substitution(typeParameters, convertedTypeList);
     if (convertedEnclosingType != null) {
@@ -545,11 +545,12 @@ public class InstantiatedType extends ParameterizedType {
         if (otherEnclosing.isGeneric()) {
           Substitution enclosingSubstitution =
               thisEnclosing.getInstantiatingSubstitution(otherEnclosing);
-          // The substitution can be null though the enclosing type is an instantiation, as for an
-          // enclosing type with a wildcard argument.  Then only the type arguments are checked.
-          if (enclosingSubstitution != null) {
-            substitution = enclosingSubstitution;
+          if (enclosingSubstitution == null) {
+            // isInstantiationOf does not compare the bindings of the type arguments with one
+            // another, so it accepts Outer<X, Y>.Middle as an instantiation of Outer<X, X>.Middle.
+            return null;
           }
+          substitution = enclosingSubstitution;
         }
       }
     }

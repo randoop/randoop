@@ -926,6 +926,13 @@ public class TypeInstantiatorTest {
     List<TypeVariable> independent = parameters.subList(2, parameters.size());
     TypeInstantiator instantiator = new TypeInstantiator(inputTypes());
 
+    // Among the input types, String and Comparable<String> are the subtypes of Comparable<U> for
+    // some U, and U must be String for both.
+    Set<List<ReferenceType>> expectedRelatedTypes = new HashSet<>();
+    expectedRelatedTypes.add(Arrays.asList(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE));
+    expectedRelatedTypes.add(
+        Arrays.asList(comparableOf(JavaTypes.STRING_TYPE), JavaTypes.STRING_TYPE));
+
     // Only T and U enter the joint enumeration:  every substitution has the same types for the
     // independent variables, and a distinct pair of types for T and U.
     List<Substitution> substitutions =
@@ -948,6 +955,8 @@ public class TypeInstantiatorTest {
           "duplicate types for T and U: " + substitution,
           relatedTypes.add(Arrays.asList(tType, uType)));
     }
+    // The joint enumeration finds every pair of types for T and U, not just some valid pairs.
+    assertEquals(expectedRelatedTypes, relatedTypes);
 
     TypedClassOperation constructor =
         TypedOperation.forConstructor(UnrelatedClassVariables.class.getDeclaredConstructor());
@@ -962,6 +971,9 @@ public class TypeInstantiatorTest {
       ReferenceType uType = typeArgument(instantiated.getOutputType(), 1);
       assertTrue(
           "bad instantiation: " + instantiated, tType.isSubtypeOfOrEqualTo(comparableOf(uType)));
+      assertTrue(
+          "unexpected instantiation: " + instantiated,
+          expectedRelatedTypes.contains(Arrays.asList(tType, uType)));
     }
     assertTrue("no instantiation found", instantiations > 0);
   }
@@ -1184,69 +1196,6 @@ public class TypeInstantiatorTest {
       assertEquals(consistentMap, typeArgument(operation.getInputTypes().get(0), 0));
     }
     assertTrue("no instantiation of " + repeatedInBound, instantiated > 0);
-  }
-
-  /**
-   * A generic class with a member class that declares no type parameters.
-   *
-   * @param <T> the type parameter
-   */
-  public static class PublicMemberOuter<T> {
-    /** A member class whose type arguments are those of its enclosing type. */
-    public class Inner {}
-  }
-
-  /** A class with a generic factory of member classes. */
-  public static class InnerFactory {
-    /**
-     * Returns a member of the given object.
-     *
-     * @param <X> the type argument of the enclosing type
-     * @param owner the enclosing object
-     * @return a member of {@code owner}
-     */
-    public static <X> PublicMemberOuter<X>.Inner make(PublicMemberOuter<X> owner) {
-      return owner.new Inner();
-    }
-  }
-
-  /** A field whose type is a member class of {@code PublicMemberOuter<String>}. */
-  public PublicMemberOuter<String>.Inner stringInner;
-
-  /** A field whose type is a member class of {@code PublicMemberOuter<Integer>}. */
-  public PublicMemberOuter<Integer>.Inner integerInner;
-
-  /**
-   * Tests that the goal type is matched to choose the type arguments of the enclosing type of the
-   * output type, when the goal type is a member class that declares no type parameters.
-   */
-  @Test
-  public void testInstantiateForMemberClassGoal() throws Exception {
-    Set<Type> inputTypes = new LinkedHashSet<>();
-    addTypes(JavaTypes.STRING_TYPE, inputTypes);
-    addTypes(
-        GenericClassType.forClass(PublicMemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
-        inputTypes);
-    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
-    TypedClassOperation make =
-        TypedOperation.forMethod(InnerFactory.class.getMethod("make", PublicMemberOuter.class));
-    Type stringInnerType =
-        Type.forType(TypeInstantiatorTest.class.getField("stringInner").getGenericType());
-    TypedClassOperation operation = instantiator.instantiate(make, stringInnerType);
-    assertNotNull(operation);
-    assertEquals(stringInnerType, operation.getOutputType());
-    assertEquals(
-        GenericClassType.forClass(PublicMemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
-        operation.getInputTypes().get(0));
-    // The goal type determines the type argument, though it is not that of an input type.
-    Type integerInnerType =
-        Type.forType(TypeInstantiatorTest.class.getField("integerInner").getGenericType());
-    operation = instantiator.instantiate(make, integerInnerType);
-    assertNotNull(operation);
-    assertEquals(integerInnerType, operation.getOutputType());
-    assertEquals(
-        GenericClassType.forClass(PublicMemberOuter.class).instantiate(INTEGER_TYPE),
-        operation.getInputTypes().get(0));
   }
 
   /**
@@ -2572,15 +2521,25 @@ public class TypeInstantiatorTest {
   public void testConflictingMatchIsRejected()
       throws NoSuchMethodException, RandoopSpecificationError {
     GenericClassType hashMapType = GenericClassType.forClass(HashMap.class);
-    Set<Type> inputTypes = new LinkedHashSet<>();
-    addTypes(JavaTypes.STRING_TYPE, inputTypes);
-    addTypes(INTEGER_TYPE, inputTypes);
-    addTypes(hashMapType.instantiate(JavaTypes.STRING_TYPE, INTEGER_TYPE), inputTypes);
-    addTypes(hashMapType.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE), inputTypes);
-    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
     TypedClassOperation sameKeyAndValue =
         TypedOperation.forMethod(
             TypeInstantiatorTest.class.getDeclaredMethod("sameKeyAndValue", Map.class));
+
+    // With only the conflicting map, there is no instantiation.  Otherwise, a match that kept only
+    // one of the bindings of T, such as T := String, would yield sameKeyAndValue(Map<String,
+    // String>), which the test below cannot distinguish from a match of the valid alternative.
+    Set<Type> conflictingInputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, conflictingInputTypes);
+    addTypes(INTEGER_TYPE, conflictingInputTypes);
+    addTypes(hashMapType.instantiate(JavaTypes.STRING_TYPE, INTEGER_TYPE), conflictingInputTypes);
+    TypeInstantiator conflictingInstantiator = new TypeInstantiator(conflictingInputTypes);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertNull(conflictingInstantiator.instantiate(sameKeyAndValue));
+    }
+
+    Set<Type> inputTypes = new LinkedHashSet<>(conflictingInputTypes);
+    addTypes(hashMapType.instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE), inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
 
     for (int i = 0; i < ATTEMPTS; i++) {
       TypedClassOperation operation = instantiator.instantiate(sameKeyAndValue);
@@ -3051,6 +3010,69 @@ public class TypeInstantiatorTest {
     assertEquals(
         Collections.emptyList(),
         instantiator.extendingSubstitutions(typeParameters, Substitution.EMPTY));
+  }
+
+  /**
+   * A generic class with a member class that declares no type parameters.
+   *
+   * @param <T> the type parameter
+   */
+  public static class PublicMemberOuter<T> {
+    /** A member class whose type arguments are those of its enclosing type. */
+    public class Inner {}
+  }
+
+  /** A class with a generic factory of member classes. */
+  public static class InnerFactory {
+    /**
+     * Returns a member of the given object.
+     *
+     * @param <X> the type argument of the enclosing type
+     * @param owner the enclosing object
+     * @return a member of {@code owner}
+     */
+    public static <X> PublicMemberOuter<X>.Inner make(PublicMemberOuter<X> owner) {
+      return owner.new Inner();
+    }
+  }
+
+  /** A field whose type is a member class of {@code PublicMemberOuter<String>}. */
+  public PublicMemberOuter<String>.Inner stringInner;
+
+  /** A field whose type is a member class of {@code PublicMemberOuter<Integer>}. */
+  public PublicMemberOuter<Integer>.Inner integerInner;
+
+  /**
+   * Tests that the goal type is matched to choose the type arguments of the enclosing type of the
+   * output type, when the goal type is a member class that declares no type parameters.
+   */
+  @Test
+  public void testInstantiateForMemberClassGoal() throws Exception {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(
+        GenericClassType.forClass(PublicMemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
+        inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation make =
+        TypedOperation.forMethod(InnerFactory.class.getMethod("make", PublicMemberOuter.class));
+    Type stringInnerType =
+        Type.forType(TypeInstantiatorTest.class.getField("stringInner").getGenericType());
+    TypedClassOperation operation = instantiator.instantiate(make, stringInnerType);
+    assertNotNull(operation);
+    assertEquals(stringInnerType, operation.getOutputType());
+    assertEquals(
+        GenericClassType.forClass(PublicMemberOuter.class).instantiate(JavaTypes.STRING_TYPE),
+        operation.getInputTypes().get(0));
+    // The goal type determines the type argument, though it is not that of an input type.
+    Type integerInnerType =
+        Type.forType(TypeInstantiatorTest.class.getField("integerInner").getGenericType());
+    operation = instantiator.instantiate(make, integerInnerType);
+    assertNotNull(operation);
+    assertEquals(integerInnerType, operation.getOutputType());
+    assertEquals(
+        GenericClassType.forClass(PublicMemberOuter.class).instantiate(INTEGER_TYPE),
+        operation.getInputTypes().get(0));
   }
 
   /**
