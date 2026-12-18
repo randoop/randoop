@@ -18,7 +18,7 @@ error-prone-core = "com.google.errorprone:error_prone_core:2.53.0"
 
 require-javadoc = "org.plumelib:require-javadoc:1.0.9"
 
-javaparser-core = "com.github.javaparser:javaparser-core:3.28.2"
+javaparser-core = "com.github.javaparser:javaparser-core:3.29.0"
 
 gson = "com.google.code.gson:gson:2.15.0"
 
