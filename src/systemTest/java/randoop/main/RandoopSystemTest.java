@@ -182,7 +182,7 @@ public class RandoopSystemTest {
    *     To learn which methods a test covers under some random seeds but not others, run
    *     scripts/coverage-stability.sh.
    *     To update a file of coverage goals to match the coverage on one or more JDK versions, run
-   *     scripts/update-coverage-goals.py.
+   *     scripts/update-coverage-goals.sh.
    */
   @Test
   public void runCollectionsTest() {
