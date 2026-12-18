@@ -32,15 +32,16 @@ goals, using as few lines as possible, so that on each of these versions:
    covered and excluded if it is not, and
  * on a version that has no coverage file, the goal is unchanged.
 On other JDK versions, the goals may change.  Because a version that has no
-coverage file keeps its goal, a rewritten method's goals can differ between
-that version and a measured one, as in "exclude25-" when JDK 27 has no
-coverage file.  For each such method, this script prints a warning that names
-the nearest version whose coverage file lists the method, so that you can
-measure the other version or edit the goals by hand.  This script prints no
-such warning when the method is ignored on either version.  A method's goals
-are not rewritten if any of its lines has a comment; this script prints
-suggested goals for such a method instead.  The output file is sorted, so
-comment-only lines move to the beginning of the file.
+coverage file keeps its goal, a method's new goals can differ between that
+version and a measured one, as in "exclude25-" when JDK 27 has no coverage
+file.  For each such method, this script prints a warning that names the
+nearest version whose coverage file lists the method, so that you can measure
+the other version or edit the goals by hand.  This script prints no such
+warning when the method is ignored on either version.  A method's goals are
+not rewritten if any of its lines has a comment; this script prints suggested
+goals for such a method instead, along with the warnings for the suggested
+goals.  The output file is sorted, so comment-only lines move to the
+beginning of the file.
 
 If, on one of these versions, any method in a coverage file has two goals of
 the same scope (which CoverageChecker rejects), this script reports every such
@@ -87,6 +88,36 @@ def nearest_measured(jdk: int, measured: list[int]) -> int:
         later of two equally near versions
     """
     return min(measured, key=lambda other: (abs(other - jdk), -other))
+
+
+def print_unmeasured_warnings(
+    method: str, target: dict[int, str], coverage: dict[int, dict[str, bool]]
+) -> None:
+    """Print a warning for each unmeasured JDK version whose action for `method` differs.
+
+    For each JDK version in `target` that has no coverage file, print a warning if
+    the version keeps an action for `method` that differs from the action of the
+    nearest version whose coverage file lists `method`.  Print no warning for a
+    version on which `method` is ignored, nor when `method` is ignored on that
+    nearest version.
+
+    Args:
+        method: a method, such as "java.lang.String.length()"
+        target: a map from each JDK version to the new action for the method,
+            such as "include", "exclude", or "ignore"
+        coverage: a map from each JDK version that has a coverage file to a map
+            from each method in that file to whether it is covered
+    """
+    measured = [jdk for jdk in coverage if method in coverage[jdk]]
+    for jdk, action in target.items():
+        if jdk in coverage or action == "ignore":
+            continue
+        nearest = nearest_measured(jdk, measured)
+        if target[nearest] != "ignore" and action != target[nearest]:
+            print(
+                f"  warning: JDK {jdk} has no coverage file and keeps action"
+                f" {action}, but JDK {nearest} has action {target[nearest]}"
+            )
 
 
 def main() -> None:
@@ -144,22 +175,14 @@ def main() -> None:
         if any(line.has_comment for line in old):
             print(f"Not changing commented goals for {method}.  Suggested goals:")
             print("\n".join(f"  {line}" for line in new) if new else "  (none)")
+            print_unmeasured_warnings(method, target, coverage)
             continue
         new_lines.difference_update(line.text for line in old)
         new_lines.update(new)
         print(f"{method}:")
         print(f"  old: {', '.join(str(goal) for goal in old_goals) or '(none)'}")
         print(f"  new: {', '.join(str(goal) for goal in new_goals) or '(none)'}")
-        measured = [j for j in coverage if method in coverage[j]]
-        for jdk in jdks:
-            if jdk in coverage or target[jdk] == "ignore":
-                continue
-            nearest = nearest_measured(jdk, measured)
-            if target[nearest] != "ignore" and target[jdk] != target[nearest]:
-                print(
-                    f"  warning: JDK {jdk} has no coverage file and keeps action"
-                    f" {target[jdk]}, but JDK {nearest} has action {target[nearest]}"
-                )
+        print_unmeasured_warnings(method, target, coverage)
 
     args.goals_file.write_text("".join(line + "\n" for line in sorted(new_lines)))
 
