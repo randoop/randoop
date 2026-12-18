@@ -78,9 +78,10 @@ public class ForwardGenerator extends AbstractGenerator {
   private final List<TypedOperation> removedParameterlessOperations = new ArrayList<>();
 
   /**
-   * The size of the component set immediately after it was last cleared, or -1 if it has never been
-   * cleared. If the component set still has this size, then it has not changed since the last
-   * clear, and clearing it again would only discard the duplicate tracking in {@link
+   * The number of generated sequences in the component set (as counted by {@link
+   * ComponentManager#numGeneratedSequences}) immediately after it was last cleared, or -1 if it has
+   * never been cleared. If the count still has this value, then the component set has not changed
+   * since the last clear, and clearing it again would only discard the duplicate tracking in {@link
    * #sequencesSinceClear} and restore {@link #removedParameterlessOperations}. (If {@link
    * #sequencesSinceClear} is non-empty, then clearing it frees memory, so {@link #step} clears it
    * when memory is low.) (The demand-driven secondary pool and the input selector's data, which a

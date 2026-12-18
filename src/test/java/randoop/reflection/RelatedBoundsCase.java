@@ -1,5 +1,6 @@
 package randoop.reflection;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -33,6 +34,17 @@ public class RelatedBoundsCase {
    */
   public static <A, B extends A, C extends B> A chain(B b, C c) {
     return b;
+  }
+
+  /**
+   * Returns the size of the given map.
+   *
+   * @param <X> the key and value type
+   * @param map a map whose keys and values have the same type
+   * @return the size of {@code map}
+   */
+  public static <X> int sameKeyAndValue(java.util.Map<X, X> map) {
+    return map.size();
   }
 
   /**
@@ -71,6 +83,32 @@ public class RelatedBoundsCase {
   public static class Node extends HashMap<Key, Node> {}
 
   /**
+   * A generic class with a member class.
+   *
+   * @param <E> the type parameter
+   */
+  public static class Outer<E> {
+    /** A member class that declares no type parameters. */
+    public class Inner {}
+  }
+
+  /** A list whose elements are of a member class of a parameterized type. */
+  public static @Nullable ArrayList<Outer<Key>.Inner> innerList = null;
+
+  /**
+   * Returns null. {@code V} is instantiated by matching an input type, and {@code K} occurs only in
+   * the enclosing type in the bound of {@code V}.
+   *
+   * @param <K> the result type
+   * @param <V> the type of the elements
+   * @param elements a list of elements
+   * @return null
+   */
+  public static <K, V extends Outer<K>.Inner> @Nullable K ownerKey(List<V> elements) {
+    return null;
+  }
+
+  /**
    * Returns null. {@code V} is instantiated by matching an input type, and {@code T} must then be a
    * proper supertype of the type of {@code V}.
    *
@@ -81,6 +119,20 @@ public class RelatedBoundsCase {
    */
   public static <T extends Comparable<T>, V extends T> @Nullable T comparableSupertype(
       List<V> elements) {
+    return null;
+  }
+
+  /**
+   * Returns null. {@code M} is instantiated by matching an input type, and {@code K} and {@code V}
+   * occur only in the bound of {@code M} and in the result type.
+   *
+   * @param <K> the result type, the key type of {@code M}
+   * @param <V> the value type of {@code M}
+   * @param <M> the type of the elements
+   * @param maps a collection of maps
+   * @return null
+   */
+  public static <K, V, M extends Map<K, V>> @Nullable K someKey(Collection<M> maps) {
     return null;
   }
 
@@ -115,7 +167,7 @@ public class RelatedBoundsCase {
    * A class that is comparable to itself. It exists to test the {@code Comparable<Base>} type
    * relationship, not the behavior of {@code equals} or {@code hashCode}.
    */
-  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // test input
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // only its type is used
   public static class Base implements Comparable<Base> {
     @Override
     public int compareTo(Base other) {
@@ -126,14 +178,21 @@ public class RelatedBoundsCase {
   /** A subclass of a comparable class. It is comparable only to {@link Base}, not to itself. */
   public static class Derived extends Base {}
 
-  /**
-   * Returns the size of the given map.
-   *
-   * @param <X> the key and value type
-   * @param map a map whose keys and values have the same type
-   * @return the size of {@code map}
-   */
-  public static <X> int sameKeyAndValue(java.util.Map<X, X> map) {
-    return map.size();
+  /** A class that is comparable to itself, and that code in another package cannot name. */
+  @SuppressWarnings("PMD.OverrideBothEqualsAndHashCodeOnComparable") // only its type is used
+  static class HiddenBase implements Comparable<HiddenBase> {
+    @Override
+    public int compareTo(HiddenBase other) {
+      return 0;
+    }
+  }
+
+  /** A public subclass of a class that code in another package cannot name. */
+  public static class PublicLeaf extends HiddenBase {}
+
+  /** A map whose keys are maps of its own type, and that code in another package cannot name. */
+  static class HiddenMap extends HashMap<HiddenMap, String> {
+    /** ID for serializing this class. */
+    private static final long serialVersionUID = 20261130;
   }
 }

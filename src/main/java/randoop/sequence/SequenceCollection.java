@@ -131,8 +131,8 @@ public final class SequenceCollection {
 
   /**
    * Returns the number of calls to {@link #add} that changed this collection since it was created
-   * or last cleared, including calls by {@code addAll}. A call changes this collection if its
-   * sequence has at least one active output.
+   * or last cleared, including calls by {@code addAll}. A call changes this collection if some
+   * variable of the last statement of its sequence is declared at an active index.
    *
    * @return the number of calls to {@link #add} that changed this collection since it was created
    *     or last cleared
@@ -216,25 +216,21 @@ public final class SequenceCollection {
   }
 
   /**
-   * Add a sequence to this collection. This method takes into account the active indices in the
-   * sequence. If sequence[i] creates a value of type T, and sequence[i].isActive==true, then the
-   * sequence is seen as creating a useful value at index i. More precisely, the method/constructor
-   * at that index is said to produce a useful value (and if the user later queries for all
-   * sequences that create a T, the sequence will be in the collection returned by the query). How a
-   * value is deemed useful or not is left up to the client.
+   * Add a sequence to this collection. This method considers only the variables of the last
+   * statement of the sequence: its result and its inputs. If such a variable has type T and is
+   * declared at index i, and sequence[i].isActive==true, then the sequence is seen as creating a
+   * useful value of type T (and if the user later queries for all sequences that create a T, the
+   * sequence will be in the collection returned by the query). How a value is deemed useful or not
+   * is left up to the client.
    *
-   * <p>Note that this takes into consideration only the assigned value for each statement. If a
-   * statement might side-effect some variable V, then V is considered as an output from the
-   * statement that declares/creates V, not the one that side-effects V.
-   *
-   * <p>(An alternative would be to only use outputs from the last statement, and include its inputs
-   * as well. That alternative is not implemented. It would probably be faster, but it would not
-   * handle the case of a method side-effecting a variable that was not explicitly passed to it.
-   * That case probably isn't important/common.)
+   * <p>A variable that an earlier statement declares and that the last statement does not use is
+   * not an output of the sequence, even if its statement is active. Therefore, this method does not
+   * treat a variable as an output when a method side-effects that variable without receiving it
+   * explicitly, but that case probably isn't important/common.
    *
    * @param sequence the sequence to add to this collection
-   * @return true if this collection changed; that is, if {@code sequence} has at least one active
-   *     output
+   * @return true if this collection changed; that is, if some variable of the last statement of
+   *     {@code sequence} is declared at an active index
    */
   @RequiresNonNull("this.sequenceMap")
   public boolean add(Sequence sequence) {

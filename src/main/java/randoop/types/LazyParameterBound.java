@@ -103,6 +103,11 @@ class LazyParameterBound extends ParameterBound {
           ((ReferenceArgument) typeArgument).getReferenceType());
     }
 
+    // ParameterBound.forType creates a lazy bound for a wildcard, which this method cannot
+    // materialize.  An empty substitution changes nothing, so it leaves such a bound unchanged.
+    if (substitution.isEmpty()) {
+      return this;
+    }
     throw new RandoopBug(
         "lazy parameter bounds should be a type variable, parameterized type, or array type");
   }
@@ -155,7 +160,8 @@ class LazyParameterBound extends ParameterBound {
    * @param substitution the type substitution
    * @return the type argument that results from applying {@code substitution} to {@code type}, or
    *     null if {@code type} is not a type variable, parameterized type (including a non-generic
-   *     member class of a generic class), class, generic array type, or wildcard
+   *     member class of a generic class), class, generic array type, or wildcard, or is a member
+   *     class whose owner type cannot be converted
    */
   private static @Nullable TypeArgument substitute(
       java.lang.reflect.Type type, Substitution substitution) {
@@ -236,35 +242,63 @@ class LazyParameterBound extends ParameterBound {
     ClassOrInterfaceType ownerClassType = null;
     // As ClassOrInterfaceType.forType does, preserve the owner type of a member class, as in
     // `Outer<String>.Middle<Integer>` or `Outer<String>.Inner`, with the substitution applied.
-    // This method also preserves an owner type in declaration form, as in
-    // `Outer<X>.Middle<Integer>`:  its type variables are type parameters of this type, and the
-    // substitution can instantiate them or change their bounds.  This method, rather than
-    // ClassOrInterfaceType.forType, converts
-    // the owner type, so that it treats type variables in the owner type as in type arguments:
-    // for `Outer<Y, X>.Inner` and `class Outer<Y, X extends Y>`, the substitution changes the bound
-    // of `X` if it maps `Y` to `Number`, even if it maps `X` to itself.  By contrast,
+    // Otherwise, the result would not equal the same type converted from reflection.  For example,
+    // substituting String for K in Outer<K>.Inner must give Outer<String>.Inner, which is the
+    // conversion of a field of type Outer<String>.Inner, not a type without an owner type, which
+    // would also be the result of substituting Integer for K.  This method also preserves an owner
+    // type in declaration form, as in `Outer<X>.Middle<Integer>`, if the substitution changes it:
+    // its type variables are type parameters of this type, and the substitution can instantiate
+    // them or change their bounds.  This method, rather than ClassOrInterfaceType.forType, converts
+    // the owner type, so that it treats type variables in the owner type as in type arguments:  for
+    // `Outer<Y, X>.Inner` and `class Outer<Y, X extends Y>`, the substitution changes the bound of
+    // `X` if it maps `Y` to `Number`, even if it maps `X` to itself.  By contrast,
     // GenericClassType.substitute would not apply the substitution to those bounds.  This method
     // also preserves an owner type that is a class, as in `NonGenericOuter.Inner<String>`, as
     // ParameterizedType.forType does.
     java.lang.reflect.Type ownerType = getConvertedOwnerType(type);
     if (ownerType instanceof ParameterizedType) {
-      ownerClassType = substituteParameterized((ParameterizedType) ownerType, substitution);
+      ParameterizedType owner = (ParameterizedType) ownerType;
+      // Substituting into the owner type also substitutes into the bounds of the type variables in
+      // it that the substitution does not map, as for B in Outer<A, B extends List<A>>.  So for
+      // Outer<K, T extends Comparable<K>> and K := String, T has the bound Comparable<String>.
+      // GenericClassType.substitute would keep the original T.
+      ownerClassType = substituteParameterized(owner, substitution);
       if (ownerClassType == null) {
         return null;
       }
+      // Compare the enclosing types of the owner too, which InstantiatedType.equals ignores:  for
+      // Outer<A>.Middle<B>.Leaf<C>, substituting String for A changes only the enclosing type of
+      // Middle<B>.
+      if (ClassOrInterfaceType.isDeclarationForm(owner)
+          && TypeVariable.areIdentical(ownerClassType, ClassOrInterfaceType.forType(owner))) {
+        // The substitution leaves a declaration-form owner, such as Outer<A> where A is the type
+        // parameter of Outer, unchanged.  Represent it by the declaration of the enclosing class,
+        // as ClassOrInterfaceType.forType and ParameterizedType.forType do for the same type, so
+        // that the two representations of the type are identical.  The comparison includes the
+        // owner's own enclosing types:  for O<A>.M<B>.I<U>, substituting only A changes only the
+        // enclosing type of M<B>.  The comparison is sensitive to the bounds of type variables:
+        // the substitution can map a type parameter of the owner to a copy with other bounds,
+        // which is equal to it but must be kept.
+        if (rawType.getTypeParameters().length == 0) {
+          return ClassOrInterfaceType.forType(type);
+        }
+        ownerClassType = ClassOrInterfaceType.forClass((Class<?>) owner.getRawType());
+      }
     } else if (ownerType instanceof Class<?>) {
-      // Match ParameterizedType.forType, which attaches a non-generic owner class, as in
-      // Plain.Inner<T>.
-      ownerClassType = ClassOrInterfaceType.forType(ownerType);
+      // Match ParameterizedType.forType, which uses the declaration of a non-generic owner class,
+      // as in Plain.Inner<T>, so that the result is a member class, like the conversion of the same
+      // type from reflection.
+      ownerClassType = ClassOrInterfaceType.forClass((Class<?>) ownerType);
     }
 
     if (rawType.getTypeParameters().length == 0) {
-      if (ownerClassType == null) {
-        return ClassOrInterfaceType.forClass(rawType);
+      if (!(ownerType instanceof ParameterizedType)) {
+        // The owner type has no type arguments, so the type mentions no type variable.
+        return ClassOrInterfaceType.forType(type);
       }
       // Do not use NonParameterizedType.forClass, which returns a shared cached object.
       NonParameterizedType result = new NonParameterizedType(rawType);
-      result.enclosingType = ownerClassType;
+      result.setEnclosingType(ownerClassType);
       return result;
     }
 
@@ -280,7 +314,9 @@ class LazyParameterBound extends ParameterBound {
     GenericClassType classType = GenericClassType.forClass(rawType);
     InstantiatedType result = new InstantiatedType(classType, argumentList);
     if (ownerClassType != null) {
-      result.enclosingType = ownerClassType;
+      // setEnclosingType represents an owner type that is the generic form of its class, such as
+      // Owner<T>, as the enclosing type that the InstantiatedType constructor gives the result.
+      result.setEnclosingType(ownerClassType);
     }
     return result;
   }
@@ -454,6 +490,10 @@ class LazyParameterBound extends ParameterBound {
       }
       return false;
     }
+    if (isNonGenericMemberClass(type)) {
+      java.lang.reflect.Type owner = ((ParameterizedType) type).getOwnerType();
+      return owner != null && instantiatesAny(owner, substitution, visited);
+    }
     if (type instanceof ParameterizedType) {
       for (java.lang.reflect.Type argType : ((ParameterizedType) type).getActualTypeArguments()) {
         if (instantiatesAny(argType, substitution, visited)) {
@@ -511,9 +551,18 @@ class LazyParameterBound extends ParameterBound {
     List<TypeVariable> variableList = new ArrayList<>();
     if (type instanceof java.lang.reflect.TypeVariable) {
       variableList.add(TypeVariable.forType(type));
+    } else if (isNonGenericMemberClass(type)) {
+      // The type arguments of a member class that declares no type parameters are those of its
+      // owner type.
+      java.lang.reflect.Type owner = ((ParameterizedType) type).getOwnerType();
+      if (owner != null) {
+        variableList.addAll(getTypeParameters(owner));
+      }
     } else if (type instanceof ParameterizedType) {
       ParameterizedType pt = (ParameterizedType) type;
-      // The type variables of the owner type come first, as in ClassOrInterfaceType.
+      // The owner type of a member class, as in Outer<T>.Middle<Integer>, can contain type
+      // variables too.  The type variables of the owner type come first, as in
+      // ClassOrInterfaceType.
       ParameterizedType ownerType = getParameterizedMemberOwnerType(pt);
       if (ownerType != null) {
         variableList.addAll(getTypeParameters(ownerType));
@@ -559,7 +608,16 @@ class LazyParameterBound extends ParameterBound {
    */
   @Override
   public boolean isLowerBound(Type argType, Substitution substitution) {
+    if (isNonGenericMemberClass(boundType) && getTypeParameterList().isEmpty()) {
+      // The bound has no type variable, so no substitution changes it.  Subtyping compares the
+      // whole chain of enclosing types, as for O<String>.M<Integer>.I and O<Number>.M<Integer>.I.
+      return argType.isReferenceType()
+          && Subtyping.isSubtypeOrEqual(
+              ReferenceType.forType(boundType), (ReferenceType) argType, Substitution.EMPTY);
+    }
     ParameterBound b = substituteWithUnknowns(substitution);
+    // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without
+    // applying the substitution to it again.
     return b != null && b.isLowerBound(argType, substitutionAfterMaterializing(b, substitution));
   }
 
@@ -585,33 +643,141 @@ class LazyParameterBound extends ParameterBound {
    */
   @Override
   public boolean isUpperBound(Type argType, Substitution substitution) {
+    if (isNonGenericMemberClass(boundType) && getTypeParameterList().isEmpty()) {
+      // The bound has no type variable, so no substitution changes it.  As in isLowerBound,
+      // Subtyping compares the whole chain of enclosing types.  If the owner type has a type
+      // variable, as in Outer<K>.Inner, then the substitution is applied to it below.
+      if (!argType.isReferenceType()) {
+        return false;
+      }
+      ReferenceType candidate = (ReferenceType) argType;
+      if (candidate instanceof GenericClassType) {
+        // The supertypes of a GenericClassType are erased, so they lose the type arguments of the
+        // owner type:  for Child<U> that extends Outer<String>.Inner, the superclass of the
+        // GenericClassType is Outer<T>.Inner.  The equivalent InstantiatedType has the declared
+        // supertypes, as EagerReferenceBound#isUpperBound also uses.
+        candidate = ((GenericClassType) candidate).substitute(Substitution.EMPTY);
+      }
+      return Subtyping.isSubtypeOrEqual(
+          candidate, ReferenceType.forType(boundType), Substitution.EMPTY);
+    }
     ParameterBound b = substituteWithUnknowns(substitution);
-    return b != null && b.isUpperBound(argType, substitutionAfterMaterializing(b, substitution));
+    if (b == null) {
+      return false;
+    }
+    // As in isLowerBound(ParameterBound, Substitution), compare the instantiated bound without
+    // applying the substitution to it again; comparing b with the substitution would apply the
+    // substitution to b again.  For the bound T[] and the substitution
+    // [T := U, U := String], the instantiated bound is U[], not String[].
+    Substitution comparison = substitutionAfterMaterializing(b, substitution);
+    ReferenceType materializedType = ReferenceBound.asReferenceType(b);
+    if (materializedType instanceof TypeVariable
+        && substitution.isFixed((TypeVariable) materializedType)) {
+      // A replacement variable stands for itself:  for the bound T and the substitution
+      // [T := U, U := String], the instantiated bound is U, which no choice can make Integer.
+      // Comparing the bound would choose a type for U, as for an unknown.  But a type below the
+      // lower bound of the replacement, with the substitution applied to that lower bound, is below
+      // the replacement:  for the capture CAP of `? super X` and the substitution
+      // [T := CAP, X := String], String is within the bound T.  The lower bound of CAP itself is
+      // X, which the comparison does not replace.
+      if (!argType.isReferenceType()) {
+        return false;
+      }
+      ReferenceType argReferenceType = (ReferenceType) argType;
+      return Subtyping.isSubtypeOrEqual(argReferenceType, materializedType, comparison)
+          || (!argReferenceType.isVariable()
+              && TypeVariable.isBelowSubstitutedLowerBound(
+                  argReferenceType, (TypeVariable) materializedType, substitution));
+    }
+    return b.isUpperBound(argType, comparison);
   }
 
   /**
    * Returns the substitution with which to compare {@code materialized}, the result of {@link
-   * #substituteWithUnknowns(Substitution)}, with a type. The substitution has already been applied
-   * to {@code materialized}, so the result does not map the type variables that occur in it, other
-   * than in the bounds of a type variable: under {@code {T -> U, U -> String}}, the bound {@code
-   * T[]} is {@code U[]}, and applying the substitution again would make it {@code String[]}. The
-   * result still maps the other type variables, which the bounds of the type variables in {@code
-   * materialized} can mention, as in {@link ReferenceBound#hasLowerBound(ParameterBound,
-   * Substitution, ReferenceType)}.
+   * #substituteWithUnknowns(Substitution)}, with a type. It is the completed substitution (see
+   * {@link #completeSubstitution(Substitution)}), so that each type variable of this bound that
+   * {@code substitution} does not map stands for an unknown type. The substitution has already been
+   * applied to {@code materialized}, so the result maps to itself each type variable that occurs in
+   * it, other than in the bounds of a type variable: under {@code {T -> U, U -> String}}, the bound
+   * {@code T[]} is {@code U[]}, and applying the substitution again would make it {@code String[]}.
+   * The result still maps the other type variables, which the bounds of the type variables in
+   * {@code materialized} can mention, as in {@link #isLowerBound(ParameterBound, Substitution)}.
+   * Each type variable is an unknown for the result if and only if it is one for the completed
+   * substitution; see {@link Substitution#withIdentityFor(java.util.Collection)}.
    *
    * @param materialized this bound, with {@code substitution} applied
    * @param substitution the substitution that was applied
-   * @return {@code substitution}, without the mappings of the type variables that occur in {@code
-   *     materialized}
+   * @return the substitution with which to compare {@code materialized}
    */
-  private static Substitution substitutionAfterMaterializing(
+  private Substitution substitutionAfterMaterializing(
       ParameterBound materialized, Substitution substitution) {
-    if (!(materialized instanceof ReferenceBound)) {
-      return substitution;
+    return completeSubstitution(substitution).withIdentityFor(variablesOutsideBounds(materialized));
+  }
+
+  /**
+   * Returns the substitution with which to compare the given instantiated bound, which is this
+   * bound with {@link #substituteWithUnknowns(Substitution)} applied. The result maps to itself
+   * each type variable in this bound that {@code substitution} does not map, as {@link
+   * #substituteWithUnknowns(Substitution)} does, so that each such type variable that remains in
+   * {@code instantiated} stands for an unknown type. The result also maps each type variable of
+   * {@code instantiated} to itself, so that the comparison does not apply the substitution to it a
+   * second time. Each type variable is an unknown for the result if and only if it is one for the
+   * completed substitution; see {@link Substitution#withIdentityFor(java.util.Collection)}.
+   *
+   * <p>For example, for {@code Host<V, S>}, a method type parameter {@code U extends Box<T,
+   * S>.Inner}, and the substitution {@code [T := V, V := String]}, the instantiated bound is {@code
+   * Box<V, S>.Inner}. {@code V} stands for itself, but {@code S} is an unknown, because the
+   * substitution instantiates its sibling {@code V}.
+   *
+   * @param substitution a type substitution
+   * @param instantiated this bound with {@code substitution} applied
+   * @return the substitution with which to compare {@code instantiated}
+   */
+  private Substitution comparisonSubstitution(
+      Substitution substitution, ParameterBound instantiated) {
+    return completeSubstitution(substitution).withIdentityFor(instantiated.getTypeParameters());
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>A type variable in this bound that the substitution does not replace stands for an unknown
+   * type, as in {@link #isUpperBound(Type, Substitution)}.
+   */
+  /*package*/
+  @Override
+  boolean isUpperBound(ParameterBound bound, Substitution substitution) {
+    // A bound that has no equivalent reference bound, such as a wildcard, is not one that
+    // substituteWithUnknowns handles.
+    if (!isSubstitutable()) {
+      return false;
     }
-    ReferenceType materializedType = ((ReferenceBound) materialized).getBoundType();
-    return substitution.withoutMappings(
-        ReferenceBound.occurringMappedVariables(materializedType, substitution));
+    ParameterBound b = substituteWithUnknowns(substitution);
+    // Compare the instantiated bound directly.  Calling b.isUpperBound would apply the
+    // substitution again, which can change b, such as by substituting into the bounds of a type
+    // variable that the substitution put in b.  As in isUpperBound(Type, Substitution), the
+    // comparison maps each type variable of b to itself, so a type variable that the substitution
+    // put in b stands for itself.  The comparison maps each type variable that the substitution
+    // does not map to itself (see completeSubstitution), so that the type variable is an unknown,
+    // even in b, where its bounds can differ:  for <X, U extends X, V extends Map<V, U>> and
+    // X := String, b is Map<V, Ucopy>, where Ucopy extends String, and Map<V, String> must be
+    // within it, with String chosen for U.
+    return b instanceof ReferenceBound
+        && bound.hasUpperBound(
+            ((ReferenceBound) b).getBoundType(), comparisonSubstitution(substitution, b));
+  }
+
+  /**
+   * Returns the given substitution, extended to map to itself each type variable in this bound that
+   * it does not map, but with the substitution applied to the bounds of that type variable. Such a
+   * type variable then stands for an unknown type when the substituted bound is compared with a
+   * type.
+   *
+   * @param substitution a type substitution
+   * @return a substitution that maps every type variable in this bound
+   */
+  private Substitution completeSubstitution(Substitution substitution) {
+    return substitution.extendWithIdentity(getTypeParameterList());
   }
 
   /**
@@ -629,7 +795,9 @@ class LazyParameterBound extends ParameterBound {
    * <p>Returns null if this bound is a kind of type that {@link #substitute(Substitution)} does not
    * handle, such as a wildcard. Also returns null if the result is still this bound, which happens
    * only if this bound contains such a kind of type; then this method also fails an assertion.
-   * Comparing the unchanged bound would recurse forever.
+   * Comparing the unchanged bound would recurse forever. A bound that has no type variable, such as
+   * the non-generic member class {@code Outer<String>.Inner}, is not lazy: {@link
+   * ParameterBound#forType(Set, java.lang.reflect.Type)} converts it to an eager bound.
    *
    * @param substitution a type substitution
    * @return this bound with the substitution applied, or null
@@ -638,17 +806,18 @@ class LazyParameterBound extends ParameterBound {
     if (!isSubstitutable()) {
       return null;
     }
-    Substitution completeSubstitution = substitution;
-    for (TypeVariable variable : getTypeParameterList()) {
-      if (completeSubstitution.get(variable) == null) {
-        // Map `variable` to itself, with the substitution applied to its bounds.  Because the
-        // substitution does not map `variable`, `variable.substitute(substitution)` is that type:
-        // `variable` if the substitution does not change its bounds, and otherwise a copy of
-        // `variable` with the changed bounds.
-        completeSubstitution =
-            completeSubstitution.withMapping(variable, variable.substitute(substitution));
-      }
-    }
+    return substituteCompleted(completeSubstitution(substitution));
+  }
+
+  /**
+   * Returns this bound with the given substitution applied, which {@link #completeSubstitution} has
+   * extended to map every type variable in this bound. See {@link
+   * #substituteWithUnknowns(Substitution)}.
+   *
+   * @param completeSubstitution a substitution returned by {@link #completeSubstitution}
+   * @return this bound with the substitution applied, or null if the result is still this bound
+   */
+  private @Nullable ParameterBound substituteCompleted(Substitution completeSubstitution) {
     ParameterBound b = this.substitute(completeSubstitution);
     boolean unchanged = b.equals(this);
     assert !unchanged : "substitution " + completeSubstitution + " does not instantiate " + this;
@@ -658,43 +827,116 @@ class LazyParameterBound extends ParameterBound {
   /**
    * {@inheritDoc}
    *
-   * <p>A type variable in this bound that the substitution does not replace stands for an unknown
-   * type, as in {@link #isUpperBound(Type, Substitution)}. Converts this bound to the equivalent
-   * {@link ReferenceBound}, in which each type variable remains a type variable, and compares that
-   * with {@code bound}; the comparison applies the substitution to both bounds, once. Returns false
-   * if this bound has no equivalent {@link ReferenceBound}, as for a wildcard.
+   * <p>Compares {@code upperBound} with the {@link ReferenceBound} that {@link #toReferenceBound()}
+   * converts this bound to. If this bound has no equivalent {@link ReferenceBound}, as for a
+   * wildcard, returns true only if {@code upperBound} is {@code Object}, which is an upper bound of
+   * every reference type, because the type of this bound cannot be determined without a
+   * substitution for its type variables.
    */
   @Override
-  boolean isUpperBound(ParameterBound bound, Substitution substitution) {
-    // Do not apply the substitution to this bound before the comparison, which applies it again:
-    // for a substitution such as {T -> U, U -> String}, that would compare with `String` rather
-    // than with `U`.
+  boolean hasUpperBound(ReferenceType upperBound, Substitution substitution) {
     ReferenceBound converted = toReferenceBound();
-    return converted != null && converted.isUpperBound(bound, substitution);
+    if (converted != null) {
+      return converted.hasUpperBound(upperBound, substitution);
+    }
+    return upperBound.isObject();
   }
 
   /**
    * {@inheritDoc}
    *
-   * <p>A type variable in this bound that the substitution does not instantiate stands for an
-   * unknown type, as in {@link #isUpperBound(Type, Substitution)}. Returns true if {@code
-   * lowerBound} is the null type, which is a lower bound of every reference type. Otherwise,
-   * returns false if this bound has no equivalent {@link ReferenceBound}, as for a wildcard.
+   * <p>A type variable in this bound that the substitution does not replace stands for an unknown
+   * type, as in {@link #isUpperBound(Type, Substitution)}. Returns false if this bound has no
+   * equivalent {@link ReferenceBound}, as for a wildcard.
+   *
+   * <p>The substitution is applied to this bound once. For example, with {@code T := U} and {@code
+   * U := String}, the bound {@code T[]} becomes {@code U[]}, which is not a lower bound of {@code
+   * String[]}.
+   */
+  @Override
+  boolean isLowerBound(ParameterBound bound, Substitution substitution) {
+    // A bound that has no equivalent reference bound, such as a wildcard, is not a lower bound.
+    ParameterBound b = substituteWithUnknowns(substitution);
+    // As in isUpperBound(ParameterBound, Substitution), compare the instantiated bound without
+    // applying the substitution to it again.  A type variable in b that the substitution maps to
+    // another type came from a replacement, such as U in Map<U, String> for the bound
+    // Map<T, String> and the substitution [T := U, U := String]; it stands for itself in b.
+    // Each type variable that occurs in b, other than in the bounds of a type variable, is mapped
+    // to itself, even if the substitution maps it to a copy of it with other bounds.  The
+    // comparison keeps the mappings for type variables that occur only in the bounds of the type
+    // variables in b.
+    return b != null
+        && b.isLowerBound(
+            bound, completeSubstitution(substitution).withIdentityFor(variablesOutsideBounds(b)));
+  }
+
+  /**
+   * Returns the type variables that occur in the given bound, other than in the bounds of a type
+   * variable. Mapping only them to themselves leaves the type variables in the bound unchanged, but
+   * applies the substitution to their bounds: under {@code {T -> U, U -> String, X -> Integer}} for
+   * {@code <X, T, U extends X>}, the bound {@code T} becomes {@code U}, which is mapped to itself,
+   * and whose bound is {@code Integer}, so {@code U} is not a subtype of {@code String}.
+   *
+   * @param bound a bound to which a substitution has been applied
+   * @return the type variables that occur in {@code bound}, other than in the bounds of a type
+   *     variable; all the type variables of {@code bound} if it has no equivalent reference type
+   */
+  private static List<TypeVariable> variablesOutsideBounds(ParameterBound bound) {
+    List<TypeVariable> variables = bound.getTypeParameters();
+    ReferenceType boundType = ReferenceBound.asReferenceType(bound);
+    if (boundType == null) {
+      return variables;
+    }
+    List<TypeVariable> result = new ArrayList<>(variables.size());
+    for (TypeVariable variable : variables) {
+      if (occursOutsideBounds(variable, boundType)) {
+        result.add(variable);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns true if the given type variable occurs in the given type other than in the bounds of a
+   * type variable. For example, for {@code List<U>}, where {@code U extends X}, the result is true
+   * for {@code U} but false for {@code X}.
+   *
+   * @param variable a type variable
+   * @param type a reference type
+   * @return true if {@code variable} occurs in {@code type} other than in the bounds of a type
+   *     variable
+   */
+  private static boolean occursOutsideBounds(TypeVariable variable, ReferenceType type) {
+    // A structural check, rather than a test of whether substituting for `variable` changes
+    // `type`:  substitution can change the representation of a type without changing the type, as
+    // it changes the generic-form owner type of Outer<A>.Inner from a GenericClassType to an
+    // InstantiatedType, which are not equal.
+    return GenericClassType.mentionsAny(type, Collections.singleton(variable));
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Returns true if {@code lowerBound} is the null type, which is a lower bound of every
+   * reference type, even if this bound has no equivalent {@link ReferenceBound} as described below.
+   *
+   * <p>As for other bounds, the substitution is applied only to {@code lowerBound}, not to this
+   * bound. {@code lowerBound} is compared with the {@link ReferenceBound} that {@link
+   * #toReferenceBound()} converts this bound to, in which each type variable remains a type
+   * variable that stands for itself. So a lower bound of it is the null type or a type that, after
+   * the substitution, is a subtype of that bound's type with its type variables fixed, as {@link
+   * ReferenceBound#hasLowerBound} determines. For example, for {@code <T, U extends T>}, {@code
+   * U[]} is a lower bound of {@code T[]}, but with {@code T := String}, the bound {@code String[]}
+   * is not a lower bound of {@code T[]}. Returns false if this bound has no equivalent {@link
+   * ReferenceBound}, as for a wildcard.
    */
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
     if (lowerBound.isNullType(substitution)) {
       return true;
     }
-    ParameterBound converted = substituteWithUnknowns(substitution);
-    if (!(converted instanceof ReferenceBound)) {
-      return false;
-    }
-    // substituteWithUnknowns has already applied the substitution to `converted`, so do not apply
-    // it again:  for a substitution such as {T -> U, U -> String}, that would compare with
-    // `String[]` rather than with `U[]` for this bound `T[]`.
-    ReferenceBound referenceBound = (ReferenceBound) converted;
-    return referenceBound.hasLowerBound(lowerBound, substitution, referenceBound.getBoundType());
+    ReferenceBound converted = toReferenceBound();
+    return converted != null && converted.hasLowerBound(lowerBound, substitution);
   }
 
   /**
