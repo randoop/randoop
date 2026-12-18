@@ -52,6 +52,7 @@ The Randoop homepage is
       <li><a href="#command-line-options">Command-line options</a></li>
       <li><a href="#replacecall">Avoiding calls to specific methods: the replacecall agent</a>
         <ul>
+          <li><a href="#replacecall-disable-default">Disabling default replacements</a></li>
           <li><a href="#replacecall-untransformed-classes">Classes that are not transformed</a></li>
           <li><a href="#replacecall-replacement-definition">Defining replacements</a>
             <ul>
@@ -1345,7 +1346,8 @@ old tests are chosen, from among all existing tests. [default: UNIFORM]
 </ul>
 
             <li id="option:clear"><b>--clear=</b><i>int</i>.
-             Clear the component set each time it contains the given number of inputs.
+             Clear the component set each time this many generated sequences have been added to it since it
+was last cleared. Seed sequences are not counted.
 
 <p>Randoop stores previously-generated tests in a "component" set, and uses them to generate
 new tests. Setting this variable to a small number can sometimes result in a greater variety of
@@ -1592,12 +1594,51 @@ options are described below):
 "-javaagent:${RANDOOP_PATH}/replacecall-4.3.4.jar=--dont-transform=dont-transform.txt --replacement-file='my replacements.txt'"
 </pre>
 <p>
-Within a double-quoted shell argument, escape the double quotes that enclose a
+Within a double-quoted shell argument, escape with a backslash each double
+quote that must reach the agent, such as the double quotes that enclose a
 filename containing a single quote:
 </p>
 <pre>
 "-javaagent:${RANDOOP_PATH}/replacecall-4.3.4.jar=--replacement-file=\"don't replace.txt\""
 </pre>
+<p>
+Likewise, within a double-quoted shell argument, give the filename
+<code>a'b"c.txt</code> as <code>'a'\"'\"'b\"c.txt'</code>.
+</p>
+
+
+<h3 id="replacecall-disable-default">Disabling default replacements</h3>
+
+<p>
+To disable a default replacement, write a line in your
+<a href="#replacecall-replacement-definition">replacement file</a>
+that consists of the signature of the original method, whitespace, and
+<code>DO-NOT-REPLACE</code>.
+(By contrast, the <a href="#replacecall-untransformed-classes"><code>--dont-transform</code></a>
+command-line option prevents all replacements in the classes of given packages.)
+For example, by default every <code>java.util.Random</code> object
+that is created without a seed uses a seed of 0.
+The following replacement file lets such objects be seeded randomly, and it
+lets the program show the dialog of one overload of <code>showMessageDialog</code>:
+</p>
+<pre>
+// Use randomly-seeded Random objects.
+java.util.Random.&lt;init&gt;()  DO-NOT-REPLACE
+// Do not replace direct calls to this overload of showMessageDialog.
+javax.swing.JOptionPane.showMessageDialog(java.awt.Component, java.lang.Object)  DO-NOT-REPLACE
+</pre>
+<p>
+Disabling the replacement for a method affects only calls to that method.
+Replacements still apply to calls within the original method.
+For example, the original two-argument <code>showMessageDialog</code> calls
+another overload, whose default replacement still suppresses the dialog.
+</p>
+
+<p>
+It is an error to disable a default replacement that does not exist, or to
+both replace and disable the replacement of a method in the same file.
+When a default replacement is disabled, Randoop may call the original method directly.
+</p>
 
 
 <h3 id="replacecall-untransformed-classes">Classes that are not transformed</h3>
@@ -1685,6 +1726,10 @@ Each line of a replacement file is one of:
     as <code>package-name.classname.&lt;init&gt;(argument-list)</code>.
     For a class in the unnamed package, omit <code>package-name.</code>, as
     in <code>MyClass(int)</code>.
+  </li>
+  <li>a method signature, as above, followed by whitespace and
+    <code>DO-NOT-REPLACE</code> (disable the method's default replacement; see
+    <a href="#replacecall-disable-default">Disabling default replacements</a>)
   </li>
 </ul>
 
