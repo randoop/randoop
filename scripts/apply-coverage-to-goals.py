@@ -31,9 +31,14 @@ goals, using as few lines as possible, so that on each of these versions:
  * on a version that has a coverage file, a method is included if it is
    covered and excluded if it is not, and
  * on a version that has no coverage file, the goal is unchanged.
-On other JDK versions, the goals may change.  A method's goals are not
-rewritten if any of its lines has a comment; this script prints suggested
-goals for such a method instead.  The output file is sorted, so comment-only
+On other JDK versions, the goals may change.  Because a version that has no
+coverage file keeps its goal, a rewritten method's goals can differ between
+that version and a measured one, as in "exclude25-" when JDK 27 has no
+coverage file.  For each such method, this script prints a warning that names
+the nearest measured version, so that you can measure the other version or
+edit the goals by hand.  A method's goals are not rewritten if any of its
+lines has a comment; this script prints suggested goals for such a method
+instead.  The output file is sorted, so comment-only
 lines move to the beginning of the file.
 
 If, on one of these versions, any method in a coverage file has two goals of
@@ -67,6 +72,20 @@ def read_coverage(path: Path) -> dict[str, bool]:
             sys.exit(f"{path}: bad line: {line}")
         result[method] = status == "covered"
     return result
+
+
+def nearest_measured(jdk: int, measured: list[int]) -> int:
+    """Return the JDK version in `measured` that is nearest to `jdk`.
+
+    Args:
+        jdk: a JDK version
+        measured: a non-empty list of JDK versions
+
+    Returns:
+        the version in `measured` that is nearest to `jdk`, or the
+        later of two equally near versions
+    """
+    return min(measured, key=lambda other: (abs(other - jdk), -other))
 
 
 def main() -> None:
@@ -130,6 +149,15 @@ def main() -> None:
         print(f"{method}:")
         print(f"  old: {', '.join(str(goal) for goal in old_goals) or '(none)'}")
         print(f"  new: {', '.join(str(goal) for goal in new_goals) or '(none)'}")
+        for jdk in jdks:
+            if jdk in coverage:
+                continue
+            nearest = nearest_measured(jdk, list(coverage))
+            if target[jdk] != target[nearest]:
+                print(
+                    f"  warning: JDK {jdk} has no coverage file and keeps action"
+                    f" {target[jdk]}, but JDK {nearest} has action {target[nearest]}"
+                )
 
     args.goals_file.write_text("".join(line + "\n" for line in sorted(new_lines)))
 
