@@ -586,40 +586,41 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
     // superclass can, as for Child extends Base implements Consumer<Missing>, where Base
     // implements Supplier<String>, and the goal type Supplier<T>.
     if (goalType.isInterface() && hasDirectInterfaceAssignableTo(goalType.getRuntimeClass())) {
-      List<ClassOrInterfaceType> interfaces;
       try {
-        interfaces =
+        List<ClassOrInterfaceType> interfaces =
             genericThis != null
                 ? genericThis.getInterfaces(Substitution.EMPTY)
                 : this.getInterfaces();
+        for (ClassOrInterfaceType interfaceType : interfaces) {
+          if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
+            // A non-generic member interface of a parameterized type, such as Outer<String>.Iface,
+            // is parameterized but is not an InstantiatedType.
+            if (interfaceType instanceof InstantiatedType) {
+              InstantiatedType type = (InstantiatedType) interfaceType;
+              if (type.isInstantiationOf(goalType)) {
+                return (InstantiatedType) interfaceType;
+              }
+              InstantiatedType result = type.getMatchingSupertype(goalType);
+              if (result != null) {
+                return result;
+              }
+            } else {
+              return interfaceType.getMatchingSupertype(goalType);
+            }
+          }
+        }
       } catch (TypeNotPresentException e) {
-        // A direct interface leads to the goal type, but the signature of another one names a
-        // class that is absent at run time, as for Child extends Base implements Supplier<String>,
-        // Consumer<Missing>, where Base implements Supplier<String>.  The superclass can still
+        // A direct interface leads to the goal type, but a signature that the search reads names a
+        // class that is absent at run time:  that of another direct interface, as for Child extends
+        // Base implements Supplier<String>, Consumer<Missing>, or that of a superinterface, as for
+        // Child extends Base implements Broken, where Broken extends Supplier<String>,
+        // Consumer<Missing>.  In both, Base implements Supplier<String>.  The superclass can still
         // lead to the goal type.
         InstantiatedType result = getMatchingSupertypeOfSuperclass(goalType, genericThis);
         if (result != null) {
           return result;
         }
         throw e;
-      }
-      for (ClassOrInterfaceType interfaceType : interfaces) {
-        if (goalType.getRuntimeClass().isAssignableFrom(interfaceType.getRuntimeClass())) {
-          // A non-generic member interface of a parameterized type, such as Outer<String>.Iface,
-          // is parameterized but is not an InstantiatedType.
-          if (interfaceType instanceof InstantiatedType) {
-            InstantiatedType type = (InstantiatedType) interfaceType;
-            if (type.isInstantiationOf(goalType)) {
-              return (InstantiatedType) interfaceType;
-            }
-            InstantiatedType result = type.getMatchingSupertype(goalType);
-            if (result != null) {
-              return result;
-            }
-          } else {
-            return interfaceType.getMatchingSupertype(goalType);
-          }
-        }
       }
     }
 

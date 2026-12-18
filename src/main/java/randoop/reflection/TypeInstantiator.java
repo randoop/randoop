@@ -2769,9 +2769,11 @@ public class TypeInstantiator {
             // Each search below for witnesses can read a generic signature that names a class that
             // is absent at run time, such as that of a supertype of the candidate, which no bound
             // check has accepted yet:  reading it throws TypeNotPresentException, or
-            // NoClassDefFoundError if a class that it names cannot be linked.  Such a search adds
-            // no witnesses, but the others still add theirs; as below, omitting provisional
-            // candidate types adds no incorrect ones.
+            // NoClassDefFoundError if a class that it names cannot be linked.  A signature whose
+            // parameterized types do not match the classes that they name, as after one of them is
+            // recompiled, throws MalformedParameterizedTypeException.  Such a search adds no
+            // witnesses, but the others still add theirs; as below, omitting provisional candidate
+            // types adds no incorrect ones.
             List<ReferenceType> witnesses = new ArrayList<>();
             try {
               // The search neither computes nor matches a supertype of the candidate from which no
@@ -2779,7 +2781,9 @@ public class TypeInstantiator {
               witnesses.addAll(
                   boundWitnesses(
                       boundVariable, variable, provisional, MAX_PROVISIONAL_WITNESS_DEPTH));
-            } catch (TypeNotPresentException | LinkageError e) {
+            } catch (TypeNotPresentException
+                | MalformedParameterizedTypeException
+                | LinkageError e) {
               // Omit the witnesses that the bounds imply.
             }
             // As in consistentCandidatesByVariable, a type variable that is the upper bound of
@@ -2797,12 +2801,16 @@ public class TypeInstantiator {
                 // A supertype that is nested more deeply than the limit is not a witness, so the
                 // search does not compute it, nor the supertypes of its class.
                 witnesses.addAll(nonGenericSupertypes(candidate, MAX_PROVISIONAL_WITNESS_DEPTH));
-              } catch (TypeNotPresentException | LinkageError e) {
+              } catch (TypeNotPresentException
+                  | MalformedParameterizedTypeException
+                  | LinkageError e) {
                 // Omit the supertypes of the candidate.
               }
               try {
                 witnesses.addAll(groundUpperBoundTypes(boundVariable));
-              } catch (TypeNotPresentException | LinkageError e) {
+              } catch (TypeNotPresentException
+                  | MalformedParameterizedTypeException
+                  | LinkageError e) {
                 // Omit the types in the declared upper bound.
               }
             }
