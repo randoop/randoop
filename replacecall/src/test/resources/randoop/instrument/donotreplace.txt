@@ -1,0 +1,4 @@
+// replacement file for testing: disable default replacements, and add a replacement
+java.util.Random()  DO-NOT-REPLACE  // a constructor, in the form without <init>
+java.lang.System.exit(int)	DO-NOT-REPLACE
+javax.mail.Service.connect() randoop.mock.javax.mail.Service.connect(javax.mail.Service)

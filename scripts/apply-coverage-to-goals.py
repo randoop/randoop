@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
 
-r"""Update a file of coverage goals to match measured coverage.
+r"""Update a file of coverage goals to match coverage files that a system test wrote.
 
 Usage:
-  scripts/update-coverage-goals.py [--jdks VERSIONS] GOALS_FILE JDK=COVERAGE_FILE ...
+  scripts/apply-coverage-to-goals.py [--jdks VERSIONS] GOALS_FILE JDK=COVERAGE_FILE ...
 
 GOALS_FILE is a file of coverage goals, such as
 src/systemTest/resources/test-covgoals/JDKTest.covgoals.  The format of
 coverage goals is documented at CoverageChecker.methods().
 
 Each JDK=COVERAGE_FILE argument gives the method coverage of a system test when
-run on a JDK version.  To create a coverage file, run the system test with the
-"randoop.method.coverage.file" system property set to an absolute file name:
+run on a JDK version.  scripts/update-coverage-goals.sh creates a coverage file
+for each JDK version and then runs this script; usually, run that script
+instead of this one.  To create a coverage file yourself, run the system test
+with the "randoop.method.coverage.file" system property set to an absolute file
+name:
 
   ./gradlew systemTest --rerun --tests randoop.main.RandoopSystemTest.runJDKTest \\
     -PjdkTestVersion=17 -Drandoop.method.coverage.file=$PWD/build/jdk17.txt
 
-The "java" command on PATH must be the same JDK version as -PjdkTestVersion,
-because Randoop and the tests that it generates run under that command.
+Randoop and the tests that it generates run under the JDK of version
+-PjdkTestVersion that Gradle's toolchain discovery finds, not under the "java"
+command on the PATH.
 
 --jdks VERSIONS is a comma-separated list of the JDK versions on which the
 system tests run; default: 8,11,17,21,25,27.  For each method whose coverage
@@ -27,10 +31,16 @@ goals, using as few lines as possible, so that on each of these versions:
  * on a version that has a coverage file, a method is included if it is
    covered and excluded if it is not, and
  * on a version that has no coverage file, the goal is unchanged.
-On other JDK versions, the goals may change.  A method's goals are not
-rewritten if any of its lines has a comment; this script prints suggested
-goals for such a method instead.  The output file is sorted, so comment-only
-lines move to the beginning of the file.
+On other JDK versions, the goals may change.  Because a version that has no
+coverage file keeps its goal, a rewritten method's goals can differ between
+that version and a measured one, as in "exclude25-" when JDK 27 has no
+coverage file.  For each such method, this script prints a warning that names
+the nearest version whose coverage file lists the method, so that you can
+measure the other version or edit the goals by hand.  This script prints no
+such warning when the method is ignored on either version.  A method's goals
+are not rewritten if any of its lines has a comment; this script prints
+suggested goals for such a method instead.  The output file is sorted, so
+comment-only lines move to the beginning of the file.
 
 If, on one of these versions, any method in a coverage file has two goals of
 the same scope (which CoverageChecker rejects), this script reports every such
@@ -63,6 +73,20 @@ def read_coverage(path: Path) -> dict[str, bool]:
             sys.exit(f"{path}: bad line: {line}")
         result[method] = status == "covered"
     return result
+
+
+def nearest_measured(jdk: int, measured: list[int]) -> int:
+    """Return the JDK version in `measured` that is nearest to `jdk`.
+
+    Args:
+        jdk: a JDK version
+        measured: a non-empty list of JDK versions
+
+    Returns:
+        the version in `measured` that is nearest to `jdk`, or the
+        later of two equally near versions
+    """
+    return min(measured, key=lambda other: (abs(other - jdk), -other))
 
 
 def main() -> None:
@@ -126,6 +150,16 @@ def main() -> None:
         print(f"{method}:")
         print(f"  old: {', '.join(str(goal) for goal in old_goals) or '(none)'}")
         print(f"  new: {', '.join(str(goal) for goal in new_goals) or '(none)'}")
+        measured = [j for j in coverage if method in coverage[j]]
+        for jdk in jdks:
+            if jdk in coverage or target[jdk] == "ignore":
+                continue
+            nearest = nearest_measured(jdk, measured)
+            if target[nearest] != "ignore" and target[jdk] != target[nearest]:
+                print(
+                    f"  warning: JDK {jdk} has no coverage file and keeps action"
+                    f" {target[jdk]}, but JDK {nearest} has action {target[nearest]}"
+                )
 
     args.goals_file.write_text("".join(line + "\n" for line in sorted(new_lines)))
 

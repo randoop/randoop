@@ -184,8 +184,20 @@ public abstract class ReferenceType extends Type {
    */
   public static @Nullable Substitution getInstantiatingSubstitutionforTypeVariable(
       ReferenceType instantiatedType, ReferenceType goalType) {
-    if (instantiatedType.equals(goalType)) {
-      return new Substitution();
+    // The types must be identical, including the enclosing types of member classes at any depth,
+    // as in List<Outer<X>.Inner<Integer>>.  InstantiatedType.equals ignores enclosing types, so
+    // Outer<String>.Inner<Integer> equals Outer<X>.Inner<Integer>, but the empty substitution would
+    // not instantiate X.  Otherwise the substitution for a generic goal type must map X, which
+    // argument matching does.  Copies of a type variable with different bounds are equal, but not
+    // identical; one need not be within the bounds of the other.  TypeVariable.areIdentical
+    // compares the enclosing types of member classes, and it treats the two representations of the
+    // generic form of a class, a GenericClassType and its identity instantiation, as identical,
+    // also as the component type of an array type such as List<E>[].  It compares enclosing types
+    // structurally, so it distinguishes an owner that contains a copy of a type parameter with
+    // other bounds, as in Outer<Tcopy>.Inner, at the top level or within a type argument, as in
+    // List<Outer<Tcopy>.Inner>.
+    if (TypeVariable.areIdentical(instantiatedType, goalType)) {
+      return Substitution.EMPTY;
     }
     if (goalType.isVariable()) {
       TypeVariable variable = (TypeVariable) goalType;
@@ -194,6 +206,36 @@ public abstract class ReferenceType extends Type {
           && variable.getUpperTypeBound().isUpperBound(instantiatedType, substitution)) {
         return substitution;
       }
+      // A type variable that TypeVariable.isInstantiationOf accepts, by the same check.  The check
+      // above can reject it:  for T extends Comparable<T> and <S extends Comparable<S>, U extends
+      // S>, the upper bound of U accepts T by choosing T for S, but the check above compares T
+      // with Comparable<S>, of which a type variable is not an instantiation.
+      if (instantiatedType instanceof TypeVariable
+          && variable.boundsAllowVariable((TypeVariable) instantiatedType, substitution)) {
+        return substitution;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns the substitution that maps {@code variable} to {@code type}, if {@code type} is within
+   * the bounds of {@code variable} when the type variables in those bounds are instantiated as
+   * {@code context} maps them; otherwise returns null. For example, for {@code <A, X extends A>}
+   * and the context {@code [A := CharSequence]}, the result for {@code X} and {@code String} is
+   * {@code [X := String]}.
+   *
+   * @param type the type that would instantiate {@code variable}
+   * @param variable a type variable
+   * @param context a substitution that maps type variables in the bounds of {@code variable}
+   * @return the substitution that maps {@code variable} to {@code type}, or null
+   */
+  /*package*/ static @Nullable Substitution getInstantiatingSubstitutionInContext(
+      ReferenceType type, TypeVariable variable, Substitution context) {
+    Substitution substitution = context.withMapping(variable, type);
+    if (isOrCanBeLowerBound(variable.getLowerTypeBound(), type, substitution)
+        && variable.getUpperTypeBound().isUpperBound(type, substitution)) {
+      return new Substitution(variable, type);
     }
     return null;
   }
@@ -254,7 +296,9 @@ public abstract class ReferenceType extends Type {
     }
 
     if (otherType.isVariable()) {
-      ParameterBound lowerBound = ((TypeVariable) otherType).getLowerTypeBound();
+      // The resolved lower bound is a ReferenceBound even if the lower bound is lazy, as for the
+      // capture of `? super List<T>` where `T extends Comparable<T>`.
+      ParameterBound lowerBound = ((TypeVariable) otherType).getResolvedLowerTypeBound();
       if (lowerBound instanceof ReferenceBound) {
         ReferenceType lowerBoundType = ((ReferenceBound) lowerBound).getBoundType();
         return !lowerBoundType.equals(JavaTypes.NULL_TYPE)
