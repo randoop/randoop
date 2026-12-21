@@ -146,28 +146,6 @@ public class ClearComponentsTest {
     assertNull(selector.getWeight(generated));
   }
 
-  /** A selector reports whether it has stored data since the last clear. */
-  @Test
-  public void selectorsReportDataSinceClear() {
-    Sequence seed = Sequence.createSequenceForPrimitive(1);
-    Sequence candidate = Sequence.createSequenceForPrimitive(2);
-    SIList<Sequence> candidates = SIList.from(Arrays.asList(seed, candidate));
-
-    SmallTestsSequenceSelection smallTests = new SmallTestsSequenceSelection();
-    assertFalse(smallTests.hasDataSinceClear());
-    smallTests.selectInputSequence(candidates);
-    assertTrue(smallTests.hasDataSinceClear());
-    smallTests.componentsCleared(Collections.singleton(seed));
-    assertFalse(smallTests.hasDataSinceClear());
-
-    OrienteeringSelection orienteering = new OrienteeringSelection(Collections.singleton(seed));
-    assertFalse(orienteering.hasDataSinceClear());
-    orienteering.selectInputSequence(candidates);
-    assertTrue(orienteering.hasDataSinceClear());
-    orienteering.componentsCleared(Collections.singleton(seed));
-    assertFalse(orienteering.hasDataSinceClear());
-  }
-
   /**
    * After a clear, sequences created before the clear can be created again to rebuild the component
    * set, but are not output as tests again.
@@ -291,23 +269,24 @@ public class ClearComponentsTest {
     assertTrue(numClears > 0);
   }
 
-  /** {@link ForwardGenerator#step} clears the component set when memory is low. */
+  /** {@link ForwardGenerator#step} clears the component set when memory is low, and not before. */
   @Test
   public void stepClearsAtMemoryThreshold() throws Exception {
-    GenInputsAbstract.clear_memory = 0;
+    GenInputsAbstract.clear_memory = 1000;
     Set<Sequence> seeds = SeedSequences.defaultSeeds();
     ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
     ForwardGenerator gen = createGenerator(Box.class, componentMgr);
-    // After a clear, a step does not clear until a sequence has been created.
-    gen.clearComponents();
+    long[] usedMemory = {999};
+    gen.usedMemory = forceGc -> usedMemory[0];
     int numSeeds = componentMgr.numGeneratedSequences();
 
-    for (int i = 0; i < 100 && gen.getAllSequences().isEmpty(); i++) {
+    for (int i = 0; i < 100; i++) {
       gen.step();
     }
-    assertFalse(gen.getAllSequences().isEmpty());
+    assertTrue(gen.getAllSequences().size() > 1);
     assertTrue(componentMgr.numGeneratedSequences() > numSeeds);
 
+    usedMemory[0] = 1001;
     // With no operations, a step creates no sequence, so the step's only effect is the clear.
     gen.operations.clear();
     assertNull(gen.step());
@@ -316,42 +295,48 @@ public class ClearComponentsTest {
   }
 
   /**
-   * When memory is low, {@link ForwardGenerator#step} clears if the input selector has stored data
-   * since the last clear, or if the history has grown, even though the component set has not.
+   * When a low-memory clear leaves memory above {@code --clear-memory}, {@link
+   * ForwardGenerator#step} does not clear again until the memory in use grows by a margin.
    */
   @Test
-  public void stepClearsAtMemoryThresholdWhenSelectorOrHistoryGrows() throws Exception {
-    GenInputsAbstract.input_selection = GenInputsAbstract.InputSelectionMode.ORIENTEERING;
-    GenInputsAbstract.clear_memory = 0;
+  public void stepDoesNotClearRepeatedlyWhenClearFreesLittleMemory() throws Exception {
+    GenInputsAbstract.clear_memory = 1000;
     Set<Sequence> seeds = SeedSequences.defaultSeeds();
     ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
     ForwardGenerator gen = createGenerator(Box.class, componentMgr);
-    OrienteeringSelection selector = (OrienteeringSelection) gen.getInputSequenceSelector();
+    // Memory that a clear cannot free keeps the memory in use above --clear-memory.
+    long[] usedMemory = {2000};
+    gen.usedMemory = forceGc -> usedMemory[0];
+    int numSeeds = componentMgr.numGeneratedSequences();
 
-    gen.clearComponents();
-    // With no operations, a step creates no sequence.
+    // The first step clears, because memory is low.  Later steps do not clear, because memory has
+    // not grown since that clear.
+    for (int i = 0; i < 100; i++) {
+      gen.step();
+    }
+    assertTrue(gen.getAllSequences().size() > 1);
+    assertTrue(componentMgr.numGeneratedSequences() > numSeeds);
+
+    // Growth up to the margin, which is a tenth of --clear-memory, does not cause a clear.
+    usedMemory[0] = 2100;
+    List<TypedOperation> operations = new ArrayList<>(gen.operations);
+    // With no operations, a step creates no sequence, so the step's only effect is any clear.
     gen.operations.clear();
-    int numComponents = componentMgr.numGeneratedSequences();
-
-    // The selector grows, but the component set and history do not.
-    // A clear discards the selector's details of a sequence that is not retained.
-    Sequence notRetained = Sequence.createSequenceForPrimitive(4242);
-    assertFalse(seeds.contains(notRetained));
-    selector.selectInputSequence(SIList.from(Collections.singletonList(notRetained)));
-    assertTrue(selector.hasDetails(notRetained));
-    assertTrue(selector.hasDataSinceClear());
-
     assertNull(gen.step());
-    assertEquals(numComponents, componentMgr.numGeneratedSequences());
-    assertTrue(gen.getAllSequences().isEmpty());
-    assertFalse(selector.hasDetails(notRetained));
-    assertFalse(selector.hasDataSinceClear());
+    assertFalse(gen.getAllSequences().isEmpty());
 
-    // The history grows, but the component set and selector do not.
-    gen.getAllSequences().add(notRetained);
-    assertFalse(selector.hasDataSinceClear());
+    // Growth above the margin causes a clear.
+    usedMemory[0] = 2101;
     assertNull(gen.step());
+    assertEquals(numSeeds, componentMgr.numGeneratedSequences());
     assertTrue(gen.getAllSequences().isEmpty());
+
+    // After that clear, generation continues without clearing on every step.
+    gen.operations.addAll(operations);
+    for (int i = 0; i < 100; i++) {
+      gen.step();
+    }
+    assertTrue(gen.getAllSequences().size() > 1);
   }
 
   /** A parameterless operation is used again after a clear. */

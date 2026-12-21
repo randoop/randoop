@@ -17,9 +17,6 @@ public class SmallTestsSequenceSelection extends InputSequenceSelector {
   /** Map from a sequence to its weight. */
   private final Map<Sequence, Double> weightMap = new HashMap<>();
 
-  /** The size of {@link #weightMap} immediately after {@link #componentsCleared} last ran. */
-  private int weightMapSizeAfterClear = 0;
-
   /** Creates a SmallTestsSequenceSelection. */
   public SmallTestsSequenceSelection() {
     super();
@@ -63,13 +60,6 @@ public class SmallTestsSequenceSelection extends InputSequenceSelector {
   @Override
   public void componentsCleared(Set<Sequence> retainedSequences) {
     weightMap.keySet().retainAll(retainedSequences);
-    weightMapSizeAfterClear = weightMap.size();
-  }
-
-  @Override
-  public boolean hasDataSinceClear() {
-    // Entries are removed only by componentsCleared, so a size change means an entry was added.
-    return weightMap.size() != weightMapSizeAfterClear;
   }
 
   /**

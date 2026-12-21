@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.function.ToLongFunction;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
@@ -82,12 +83,27 @@ public class ForwardGenerator extends AbstractGenerator {
    * ComponentManager#numGeneratedSequences}) immediately after it was last cleared, or -1 if it has
    * never been cleared. If the count still has this value, then the component set has not changed
    * since the last clear, and clearing it again would only discard the duplicate tracking in {@link
-   * #sequencesSinceClear} and restore {@link #removedParameterlessOperations}. (If {@link
-   * #sequencesSinceClear} is non-empty, then clearing it frees memory, so {@link #step} clears it
-   * when memory is low.) (The demand-driven secondary pool and the input selector's data, which a
-   * clear also discards, are tracked separately; see {@link #step}.)
+   * #sequencesSinceClear} and restore {@link #removedParameterlessOperations}.
    */
   private int numComponentsAfterClear = -1;
+
+  /**
+   * The memory, in bytes, that Randoop used immediately after the last clear of the component set,
+   * if {@link #step} performed that clear because memory was low; otherwise 0. A clear cannot free
+   * memory that something other than the generator's sequence data holds, such as the tests that
+   * Randoop has already generated, so this value can exceed {@link GenInputsAbstract#clear_memory}.
+   * {@link #step} clears for low memory again only when the memory in use exceeds this value by
+   * {@link #clearMemoryMargin}, so that Randoop does not clear on every step when a clear frees
+   * little memory.
+   */
+  private long usedMemoryAfterClear = 0;
+
+  /**
+   * The function that returns the memory, in bytes, that Randoop uses. If its argument is true, the
+   * function first runs the garbage collector. A test can replace this function to simulate memory
+   * use.
+   */
+  ToLongFunction<Boolean> usedMemory = SystemPlume::usedMemory;
 
   /** The side-effect-free methods. */
   private final Set<TypedOperation> sideEffectFreeMethods;
@@ -230,6 +246,17 @@ public class ForwardGenerator extends AbstractGenerator {
     removedParameterlessOperations.clear();
     inputSequenceSelector.componentsCleared(componentManager.getRetainedSequences());
     numComponentsAfterClear = componentManager.numGeneratedSequences();
+    usedMemoryAfterClear = 0;
+  }
+
+  /**
+   * Returns the amount by which the memory in use must exceed {@link #usedMemoryAfterClear} before
+   * {@link #step} clears the component set for low memory again.
+   *
+   * @return the margin, in bytes: a tenth of {@link GenInputsAbstract#clear_memory}
+   */
+  private static long clearMemoryMargin() {
+    return GenInputsAbstract.clear_memory / 10;
   }
 
   /**
@@ -251,29 +278,23 @@ public class ForwardGenerator extends AbstractGenerator {
 
     long startTimeNanos = System.nanoTime();
 
-    // Do not clear a component set that is unchanged since the last clear.  Doing so would not
-    // shrink it, but would discard duplicate tracking and restore removed parameterless operations,
-    // so the same sequences could be re-executed on every step.  When memory is low, also clear if
-    // sequences have been created since the last clear, even if none of them was added to the
-    // component set:  the record of those sequences (and the selector's data about them) uses
-    // memory that clearing frees.
+    // A clear discards duplicate tracking and restores removed parameterless operations, so a
+    // clear that frees little memory causes Randoop to re-execute sequences for little benefit.
+    // Therefore, a clear for reaching --clear requires that the component set has changed since
+    // the last clear.  A clear for low memory requires that the memory in use has grown by a
+    // margin since the last low-memory clear; that growth includes all the data that a clear
+    // discards, such as the record of the sequences created since the last clear and the input
+    // selector's data about them.
     int numComponents = componentManager.numGeneratedSequences();
     boolean componentsChanged = numComponents != numComponentsAfterClear;
-    // The secondary pool of demand-driven input creation is empty immediately after a clear.  It
-    // can grow while the component set does not, so consider it when checking memory use.
-    boolean secondaryPoolChanged = componentManager.numSecondarySequences() != 0;
-    // The input selector may store data about candidates (such as fresh helper sequences) even
-    // when an attempt creates no sequence.
-    boolean selectorChanged = inputSequenceSelector.hasDataSinceClear();
+    long memoryLimit =
+        Math.max(GenInputsAbstract.clear_memory, usedMemoryAfterClear + clearMemoryMargin());
     if (componentsChanged && numComponents >= GenInputsAbstract.clear) {
       clearComponents();
-    } else if ((componentsChanged
-            || secondaryPoolChanged
-            || selectorChanged
-            || !sequencesSinceClear.isEmpty())
-        && SystemPlume.usedMemory(false) > GenInputsAbstract.clear_memory
-        && SystemPlume.usedMemory(true) > GenInputsAbstract.clear_memory) {
+    } else if (usedMemory.applyAsLong(false) > memoryLimit
+        && usedMemory.applyAsLong(true) > memoryLimit) {
       clearComponents();
+      usedMemoryAfterClear = usedMemory.applyAsLong(true);
     }
 
     ExecutableSequence eSeq = createNewUniqueSequence();
