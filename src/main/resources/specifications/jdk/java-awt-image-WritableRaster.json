@@ -24,15 +24,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The DataBuffer that contains the image data.",
-        "guard": {
-          "condition": "aRegion.contains(aRegion)",
-          "description": "The DataBuffer that contains the image data."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -46,19 +38,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getParent())",
-          "description": "the parent of this WritableRaster, or null."
-        },
-        "description": "return the parent of this WritableRaster, or null.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -79,19 +59,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(childMinX)",
-          "description": "a WritableRaster the same as this one except for the specified location."
-        },
-        "description": "return a WritableRaster the same as this one except for the specified location.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

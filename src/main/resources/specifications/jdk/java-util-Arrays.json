@@ -580,14 +580,6 @@
     },
     "throws": [
       {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if fromIndex > toIndex or (optional) if the natural ordering of the array elements is found to violate the Comparable contract",
-        "guard": {
-          "condition": "fromIndex>toIndex",
-          "description": "if fromIndex > toIndex or (optional) if the natural ordering of the array elements is found to violate the Comparable contract"
-        }
-      },
-      {
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
@@ -622,14 +614,6 @@
     },
     "throws": [
       {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if fromIndex > toIndex or (optional) if the natural ordering of the array elements is found to violate the Comparable contract",
-        "guard": {
-          "condition": "fromIndex>toIndex",
-          "description": "if fromIndex > toIndex or (optional) if the natural ordering of the array elements is found to violate the Comparable contract"
-        }
-      },
-      {
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
@@ -661,14 +645,6 @@
       "returnName": "result"
     },
     "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if fromIndex > toIndex or (optional) if the natural ordering of the array elements is found to violate the Comparable contract",
-        "guard": {
-          "condition": "fromIndex>toIndex",
-          "description": "if fromIndex > toIndex or (optional) if the natural ordering of the array elements is found to violate the Comparable contract"
-        }
-      },
       {
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
@@ -703,14 +679,6 @@
       "returnName": "result"
     },
     "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if fromIndex > toIndex or (optional) if the comparator is found to violate the Comparator contract",
-        "guard": {
-          "condition": "fromIndex>toIndex",
-          "description": "if fromIndex > toIndex or (optional) if the comparator is found to violate the Comparator contract"
-        }
-      },
       {
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
@@ -1441,19 +1409,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the two arrays are equal"
-        },
-        "description": "return true if the two arrays are equal",
-        "guard": {
-          "condition": "target.equals(short[],short[])",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1474,19 +1430,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the two arrays are equal"
-        },
-        "description": "return true if the two arrays are equal",
-        "guard": {
-          "condition": "target.equals(short[],short[])",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1507,19 +1451,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the two arrays are equal"
-        },
-        "description": "return true if the two arrays are equal",
-        "guard": {
-          "condition": "target.equals(short[],short[])",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1540,19 +1472,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the two arrays are equal"
-        },
-        "description": "return true if the two arrays are equal",
-        "guard": {
-          "condition": "target.equals(short[],short[])",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1573,19 +1493,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the two arrays are equal"
-        },
-        "description": "return true if the two arrays are equal",
-        "guard": {
-          "condition": "target.equals(short[],short[])",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1606,19 +1514,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the two arrays are equal"
-        },
-        "description": "return true if the two arrays are equal",
-        "guard": {
-          "condition": "target.equals(short[],short[])",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1639,19 +1535,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the two arrays are equal"
-        },
-        "description": "return true if the two arrays are equal",
-        "guard": {
-          "condition": "target.equals(short[],short[])",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1672,19 +1556,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the two arrays are equal"
-        },
-        "description": "return true if the two arrays are equal",
-        "guard": {
-          "condition": "target.equals(short[],short[])",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1705,19 +1577,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the two arrays are equal"
-        },
-        "description": "return true if the two arrays are equal",
-        "guard": {
-          "condition": "target.equals(short[],short[])",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -2978,19 +2838,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a content-based hash code for a"
-        },
-        "description": "return a content-based hash code for a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3009,19 +2857,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a content-based hash code for a"
-        },
-        "description": "return a content-based hash code for a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3040,19 +2876,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a content-based hash code for a"
-        },
-        "description": "return a content-based hash code for a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3071,19 +2895,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a content-based hash code for a"
-        },
-        "description": "return a content-based hash code for a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3102,19 +2914,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a content-based hash code for a"
-        },
-        "description": "return a content-based hash code for a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3133,19 +2933,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a content-based hash code for a"
-        },
-        "description": "return a content-based hash code for a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3164,19 +2952,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a content-based hash code for a"
-        },
-        "description": "return a content-based hash code for a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3195,19 +2971,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a content-based hash code for a"
-        },
-        "description": "return a content-based hash code for a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3226,19 +2990,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a content-based hash code for a"
-        },
-        "description": "return a content-based hash code for a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3257,19 +3009,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a deep-content-based hash code for a"
-        },
-        "description": "return a deep-content-based hash code for a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3290,19 +3030,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the two arrays are equal"
-        },
-        "description": "return true if the two arrays are equal",
-        "guard": {
-          "condition": "target.equals(a1,a2)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3321,19 +3049,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a string representation of a"
-        },
-        "description": "return a string representation of a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3352,19 +3068,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a string representation of a"
-        },
-        "description": "return a string representation of a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3383,19 +3087,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a string representation of a"
-        },
-        "description": "return a string representation of a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3414,19 +3106,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a string representation of a"
-        },
-        "description": "return a string representation of a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3445,19 +3125,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a string representation of a"
-        },
-        "description": "return a string representation of a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3476,19 +3144,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a string representation of a"
-        },
-        "description": "return a string representation of a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3507,19 +3163,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a string representation of a"
-        },
-        "description": "return a string representation of a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3538,19 +3182,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a string representation of a"
-        },
-        "description": "return a string representation of a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3569,19 +3201,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a string representation of a"
-        },
-        "description": "return a string representation of a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3600,19 +3220,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "a string representation of a"
-        },
-        "description": "return a string representation of a",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3875,19 +3483,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Arrays.spliterator())",
-          "description": "a spliterator for the array elements"
-        },
-        "description": "return a spliterator for the array elements",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3910,19 +3506,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Arrays.spliterator())",
-          "description": "a spliterator for the array elements"
-        },
-        "description": "return a spliterator for the array elements",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3945,19 +3529,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Arrays.spliterator())",
-          "description": "a spliterator for the array elements"
-        },
-        "description": "return a spliterator for the array elements",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -3980,19 +3552,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Arrays.spliterator())",
-          "description": "a spliterator for the array elements"
-        },
-        "description": "return a spliterator for the array elements",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

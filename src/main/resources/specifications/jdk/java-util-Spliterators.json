@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.emptySpliterator())",
-          "description": "An empty spliterator"
-        },
-        "description": "return An empty spliterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -38,19 +26,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.emptySpliterator())",
-          "description": "An empty spliterator"
-        },
-        "description": "return An empty spliterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -65,19 +41,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.emptySpliterator())",
-          "description": "An empty spliterator"
-        },
-        "description": "return An empty spliterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -107,19 +71,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -153,19 +105,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -195,19 +135,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -241,19 +169,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -283,19 +199,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -329,19 +233,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -371,19 +263,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -417,19 +297,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -459,19 +327,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(c)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -503,19 +359,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -545,19 +389,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -589,19 +421,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -631,19 +451,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -675,19 +483,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -717,19 +513,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -761,19 +545,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -803,19 +575,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

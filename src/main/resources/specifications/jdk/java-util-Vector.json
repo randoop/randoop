@@ -239,19 +239,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(e)",
-          "description": "true (as specified by Collection.add(E))"
-        },
-        "description": "return true (as specified by Collection.add(E))",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -279,19 +267,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this Vector contains all of the elements in the specified collection"
-        },
-        "description": "return true if this Vector contains all of the elements in the specified collection",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

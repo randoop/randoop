@@ -42,14 +42,6 @@
           "condition": "t==null",
           "description": "if the DragSource for the trigger event is null."
         }
-      },
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if dscp, trigger, or t are null, or if dragImage is non-null and offset is null",
-        "guard": {
-          "condition": "dscp==null || t==null || dragImage!=null || offset==null && offset==null",
-          "description": "if dscp, trigger, or t are null, or if dragImage is non-null and offset is null"
-        }
       }
     ],
     "post": [],

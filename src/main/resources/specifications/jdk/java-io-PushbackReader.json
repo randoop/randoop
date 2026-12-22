@@ -27,15 +27,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "The reader from which characters will be read",
-        "guard": {
-          "condition": "in.ready()",
-          "description": "The reader from which characters will be read"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -54,15 +46,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The reader from which characters will be read",
-        "guard": {
-          "condition": "in.ready()",
-          "description": "The reader from which characters will be read"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

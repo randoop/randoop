@@ -248,14 +248,6 @@
     },
     "throws": [
       {
-        "exception": "java.lang.UnsatisfiedLinkError",
-        "description": "throws UnsatisfiedLinkError if either the libname argument contains a file path, the native library is not statically linked with the VM, or the library cannot be mapped to a native library image by the host system.",
-        "guard": {
-          "condition": "libname.contains(java.lang.CharSequence)",
-          "description": "if either the libname argument contains a file path, the native library is not statically linked with the VM, or the library cannot be mapped to a native library image by the host system."
-        }
-      },
-      {
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException if libname is null",
         "guard": {

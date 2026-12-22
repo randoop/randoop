@@ -16,14 +16,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the underlying output stream to be assigned to the field this.out for later use, or null if this instance is to be created without an underlying stream.",
-        "guard": {
-          "condition": "out==target",
-          "description": "the underlying output stream to be assigned to the field this.out for later use, or null if this instance is to be created without an underlying stream."
-        }
-      }
-    ]
+    "pre": []
   }
 ]

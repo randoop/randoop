@@ -97,19 +97,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result<{String}",
-          "description": "a Stream<String> providing the lines of text described by this BufferedReader"
-        },
-        "description": "return a Stream<String> providing the lines of text described by this BufferedReader",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

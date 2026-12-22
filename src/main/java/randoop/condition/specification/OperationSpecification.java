@@ -74,6 +74,12 @@ public class OperationSpecification {
   @SerializedName("throws")
   private final List<ThrowsCondition> throwsSpecifications;
 
+  /**
+   * True if this specification is built into Randoop rather than supplied by a user. It is
+   * transient because it is not part of the JSON serialization.
+   */
+  private transient boolean isBuiltIn = false;
+
   /** Gson serialization requires a no-argument constructor. */
   @SuppressWarnings({"unused", "nullness:assignment"}) // dummy constructor for Gson serialization
   private OperationSpecification() {
@@ -166,6 +172,20 @@ public class OperationSpecification {
    */
   public List<ThrowsCondition> getThrowsConditions() {
     return throwsSpecifications;
+  }
+
+  /**
+   * Returns true if this specification is built into Randoop rather than supplied by a user.
+   *
+   * @return true if this specification is built into Randoop
+   */
+  public boolean isBuiltIn() {
+    return isBuiltIn;
+  }
+
+  /** Records that this specification is built into Randoop rather than supplied by a user. */
+  public void setBuiltIn() {
+    isBuiltIn = true;
   }
 
   /**

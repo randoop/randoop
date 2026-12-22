@@ -18,15 +18,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "string to return if the first argument is null",
-        "guard": {
-          "condition": "o==null",
-          "description": "string to return if the first argument is null"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -102,19 +94,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the provided reference is non-null otherwise false"
-        },
-        "description": "return true if the provided reference is non-null otherwise false",
-        "guard": {
-          "condition": "obj!=null",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

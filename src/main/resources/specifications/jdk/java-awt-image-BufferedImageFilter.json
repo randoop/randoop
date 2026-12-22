@@ -56,16 +56,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if width or height are less than zero.",
-        "guard": {
-          "condition": "x<0 || x<0",
-          "description": "if width or height are less than zero."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -98,16 +89,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if width or height are less than zero.",
-        "guard": {
-          "condition": "x<0 || x<0",
-          "description": "if width or height are less than zero."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

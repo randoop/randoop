@@ -28,22 +28,6 @@
           "condition": "(w>0) == false || (h>0) == false",
           "description": "if w or h is not greater than 0"
         }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if the product of w and h is greater than Integer.MAX_VALUE",
-        "guard": {
-          "condition": "w>w.MAX_VALUE && w>w.MAX_VALUE",
-          "description": "if the product of w and h is greater than Integer.MAX_VALUE"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types",
-        "guard": {
-          "condition": "(dataType==1) == false",
-          "description": "if dataType is not one of the supported data types"
-        }
       }
     ],
     "post": [],
@@ -1091,19 +1075,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "a SampleModel with a subset of bands of this SampleModel."
-        },
-        "description": "return a SampleModel with a subset of bands of this SampleModel.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

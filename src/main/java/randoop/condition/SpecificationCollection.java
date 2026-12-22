@@ -32,13 +32,15 @@ import java.util.StringJoiner;
 import org.checkerframework.checker.calledmethods.qual.EnsuresCalledMethods;
 import org.checkerframework.checker.mustcall.qual.MustCall;
 import org.checkerframework.checker.mustcall.qual.Owning;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.signature.qual.ClassGetName;
 import randoop.compile.SequenceCompiler;
 import randoop.condition.specification.OperationSignature;
 import randoop.condition.specification.OperationSpecification;
 import randoop.main.RandoopBug;
 import randoop.operation.TypedOperation;
-import randoop.reflection.TypeNames;
+import randoop.types.PrimitiveTypes;
+import randoop.util.Log;
 import randoop.util.MultiMap;
 import randoop.util.Util;
 
@@ -100,7 +102,8 @@ import randoop.util.Util;
   }
 
   /**
-   * Creates a {@link SpecificationCollection} from the list of JSON specification files.
+   * Creates a {@link SpecificationCollection} from a list of user-supplied JSON specification
+   * files.
    *
    * @param specificationFiles files containing serialized specifications
    * @return the {@link SpecificationCollection} built from the serialized {@link
@@ -109,13 +112,45 @@ import randoop.util.Util;
    */
   public static SpecificationCollection create(List<Path> specificationFiles)
       throws RandoopSpecificationError {
-    if (specificationFiles == null) {
+    return create(specificationFiles, Collections.emptyList());
+  }
+
+  /**
+   * Creates a {@link SpecificationCollection} from JSON specification files. If both a
+   * user-supplied file and a built-in file specify an operation, the user-supplied specification is
+   * used.
+   *
+   * <p>A user cannot correct a built-in specification, and the running JDK might lack an operation
+   * that a built-in specification describes. Therefore, Randoop ignores (and logs) a built-in
+   * specification whose operation does not exist, and a built-in expression that does not compile
+   * or whose evaluation throws an exception. For a user-supplied specification, each of these is an
+   * error.
+   *
+   * @param specificationFiles user-supplied files containing serialized specifications, or null
+   * @param builtInSpecificationFiles files containing the serialized specifications that are built
+   *     into Randoop
+   * @return the {@link SpecificationCollection} built from the serialized {@link
+   *     OperationSpecification} objects, or null if {@code specificationFiles} is null and {@code
+   *     builtInSpecificationFiles} is empty
+   * @throws RandoopSpecificationError if a specification file is malformed
+   */
+  public static SpecificationCollection create(
+      @Nullable List<Path> specificationFiles, List<Path> builtInSpecificationFiles)
+      throws RandoopSpecificationError {
+    if (specificationFiles == null && builtInSpecificationFiles.isEmpty()) {
       return null;
     }
     MultiMap<OperationSignature, Method> signatureToMethods = new MultiMap<>();
     Map<AccessibleObject, OperationSpecification> specificationMap = new LinkedHashMap<>();
-    for (Path specificationFile : specificationFiles) {
-      readSpecificationFile(specificationFile, specificationMap, signatureToMethods);
+    // Read the built-in files first, because a later specification of an operation replaces an
+    // earlier one.
+    for (Path specificationFile : builtInSpecificationFiles) {
+      readSpecificationFile(specificationFile, true, specificationMap, signatureToMethods);
+    }
+    if (specificationFiles != null) {
+      for (Path specificationFile : specificationFiles) {
+        readSpecificationFile(specificationFile, false, specificationMap, signatureToMethods);
+      }
     }
     Map<AccessibleObject, Set<Method>> overridden = buildOverridingMap(signatureToMethods);
     return new SpecificationCollection(specificationMap, signatureToMethods, overridden);
@@ -190,7 +225,7 @@ import randoop.util.Util;
       for (int i = 0; i < argTypes.length; i++) {
         String typeName = paramTypeNames.get(i);
         try {
-          argTypes[i] = TypeNames.getTypeForName(typeName);
+          argTypes[i] = getTypeForName(typeName);
         } catch (ClassNotFoundException | LinkageError e) {
           throw new RandoopSpecificationError(
               "Could not load parameter type #"
@@ -205,7 +240,7 @@ import randoop.util.Util;
       String classname = operation.getClassname();
       Class<?> declaringClass;
       try {
-        declaringClass = TypeNames.getTypeForName(classname);
+        declaringClass = getTypeForName(classname);
       } catch (ClassNotFoundException | LinkageError e) {
         throw new RandoopSpecificationError(
             "Could not load declaring class "
@@ -247,16 +282,35 @@ import randoop.util.Util;
     return null;
   }
 
+  /**
+   * Returns the type with the given name. Does not initialize the type, because most specifications
+   * are not used, and initializing hundreds of JDK classes is slow and can have side effects.
+   *
+   * @param typeName the name of a primitive type, class, or array type
+   * @return the type named {@code typeName}
+   * @throws ClassNotFoundException if there is no type named {@code typeName}
+   */
+  private static Class<?> getTypeForName(@ClassGetName String typeName)
+      throws ClassNotFoundException {
+    Class<?> primitiveType = PrimitiveTypes.classForName(typeName);
+    if (primitiveType != null) {
+      return primitiveType;
+    }
+    return Class.forName(typeName, false, SpecificationCollection.class.getClassLoader());
+  }
+
   // Can't store an object of type {@code Type}, because the
   /** The type of {@code List<OperationSpecification>>}. */
   private static TypeToken<List<OperationSpecification>> LIST_OF_OS_TYPE_TOKEN =
       new TypeToken<List<OperationSpecification>>() {};
 
   /**
-   * Reads {@link OperationSpecification} objects from the given file, and adds them to the other
-   * two arguments, which are modified by side effect.
+   * Reads {@link OperationSpecification} objects from the given file, and adds them to {@code
+   * specificationMap} and {@code signatureToMethods}, which are modified by side effect.
    *
    * @param specificationFile the JSON file of {@link OperationSpecification} objects
+   * @param isBuiltIn true if the file is built into Randoop; if so, this method ignores each
+   *     specification whose operation does not exist
    * @param specificationMap side-effected by this method
    * @param signatureToMethods side-effected by this method
    * @throws RandoopSpecificationError if the file is malformed
@@ -267,11 +321,12 @@ import randoop.util.Util;
   })
   private static void readSpecificationFile(
       Path specificationFile,
+      boolean isBuiltIn,
       Map<AccessibleObject, OperationSpecification> specificationMap,
       MultiMap<OperationSignature, Method> signatureToMethods)
       throws RandoopSpecificationError {
     if (specificationFile.toString().toLowerCase(Locale.getDefault()).endsWith(".zip")) {
-      readSpecificationZipFile(specificationFile, specificationMap, signatureToMethods);
+      readSpecificationZipFile(specificationFile, isBuiltIn, specificationMap, signatureToMethods);
       return;
     }
 
@@ -294,7 +349,19 @@ import randoop.util.Util;
               "Duplicate name \"" + duplicateName + "\" in specification: " + specification);
         }
 
-        AccessibleObject accessibleObject = getAccessibleObject(operation);
+        AccessibleObject accessibleObject;
+        try {
+          accessibleObject = getAccessibleObject(operation);
+        } catch (RandoopSpecificationError e) {
+          if (isBuiltIn) {
+            Log.logPrintf("Ignoring built-in specification: %s%n", e.getMessage());
+            continue;
+          }
+          throw e;
+        }
+        if (isBuiltIn) {
+          specification.setBuiltIn();
+        }
         specificationMap.put(accessibleObject, specification);
         if (accessibleObject instanceof Method) {
           OperationSignature signature = OperationSignature.of(accessibleObject);
@@ -316,10 +383,12 @@ import randoop.util.Util;
 
   /**
    * Reads {@link OperationSpecification} objects from all the subfiles of the given zip file, and
-   * adds them to the other two arguments, which are modified by side effect.
+   * adds them to {@code specificationMap} and {@code signatureToMethods}, which are modified by
+   * side effect.
    *
    * @param specificationZipFile a zip file containing files that contain {@link
    *     OperationSpecification} objects
+   * @param isBuiltIn true if the zip file is built into Randoop
    * @param specificationMap side-effected by this method
    * @param signatureToMethods side-effected by this method
    * @throws RandoopSpecificationError if a subfile of the zip file is malformed
@@ -327,6 +396,7 @@ import randoop.util.Util;
   @SuppressWarnings("PMD.UseDiamondOperator") // Java can't infer SimpleFileVisitor<Path>.
   private static void readSpecificationZipFile(
       Path specificationZipFile,
+      final boolean isBuiltIn,
       final Map<AccessibleObject, OperationSpecification> specificationMap,
       final MultiMap<OperationSignature, Method> signatureToMethods)
       throws RandoopSpecificationError {
@@ -345,7 +415,7 @@ import randoop.util.Util;
                   throws IOException {
                 // You can do anything you want with the path here
                 try {
-                  readSpecificationFile(file, specificationMap, signatureToMethods);
+                  readSpecificationFile(file, isBuiltIn, specificationMap, signatureToMethods);
                 } catch (RandoopSpecificationError e) {
                   specificationError[0] = e;
                   return FileVisitResult.TERMINATE;

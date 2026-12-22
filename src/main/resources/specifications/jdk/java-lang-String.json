@@ -140,19 +140,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(index)",
-          "description": "the index within this String"
-        },
-        "description": "return the index within this String",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -171,30 +159,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the argument is not null and it represents an equivalent String ignoring case; false otherwise"
-        },
-        "description": "return true if the argument is not null and it represents an equivalent String ignoring case; false otherwise",
-        "guard": {
-          "condition": "(anotherString==null)==false",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the argument is not null and it represents an equivalent String ignoring case; false otherwise"
-        },
-        "description": "return true if the argument is not null and it represents an equivalent String ignoring case; false otherwise",
-        "guard": {
-          "condition": "(anotherString==null)==false",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -213,19 +178,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result=={or}",
-          "description": "a negative integer, zero, or a positive integer as the specified String is greater than, equal to, or less than this String, ignoring case considerations."
-        },
-        "description": "return a negative integer, zero, or a positive integer as the specified String is greater than, equal to, or less than this String, ignoring case considerations.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -250,30 +203,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the specified subregion of this string exactly matches the specified subregion of the string argument; false otherwise."
-        },
-        "description": "return true if the specified subregion of this string exactly matches the specified subregion of the string argument; false otherwise.",
-        "guard": {
-          "condition": "target.matches(other)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the specified subregion of this string exactly matches the specified subregion of the string argument; false otherwise."
-        },
-        "description": "return true if the specified subregion of this string exactly matches the specified subregion of the string argument; false otherwise.",
-        "guard": {
-          "condition": "target.matches(other)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -300,30 +230,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the specified subregion of this string matches the specified subregion of the string argument; false otherwise. Whether the matching is exact or case insensitive depends on the ignoreCase argument."
-        },
-        "description": "return true if the specified subregion of this string matches the specified subregion of the string argument; false otherwise. Whether the matching is exact or case insensitive depends on the ignoreCase argument.",
-        "guard": {
-          "condition": "target.matches(other)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the specified subregion of this string matches the specified subregion of the string argument; false otherwise. Whether the matching is exact or case insensitive depends on the ignoreCase argument."
-        },
-        "description": "return true if the specified subregion of this string matches the specified subregion of the string argument; false otherwise. Whether the matching is exact or case insensitive depends on the ignoreCase argument.",
-        "guard": {
-          "condition": "target.matches(other)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -486,19 +393,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the string itself."
-        },
-        "description": "return the string itself.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -518,16 +413,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.util.IllegalFormatException",
-        "description": "throws IllegalFormatException If a format string contains an illegal syntax, a format specifier that is incompatible with the given arguments, insufficient arguments given the format string, or other illegal conditions. For specification of all possible formatting errors, see the Details section of the formatter class specification.",
-        "guard": {
-          "condition": "format.contains(java.lang.CharSequence)",
-          "description": "If a format string contains an illegal syntax, a format specifier that is incompatible with the given arguments, insufficient arguments given the format string, or other illegal conditions. For specification of all possible formatting errors, see the Details section of the formatter class specification."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -550,38 +436,9 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.util.IllegalFormatException",
-        "description": "throws IllegalFormatException If a format string contains an illegal syntax, a format specifier that is incompatible with the given arguments, insufficient arguments given the format string, or other illegal conditions. For specification of all possible formatting errors, see the Details section of the formatter class specification",
-        "guard": {
-          "condition": "format.contains(java.lang.CharSequence)",
-          "description": "If a format string contains an illegal syntax, a format specifier that is incompatible with the given arguments, insufficient arguments given the format string, or other illegal conditions. For specification of all possible formatting errors, see the Details section of the formatter class specification"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(l)",
-          "description": "A formatted string"
-        },
-        "description": "return A formatted string",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
-    "pre": [
-      {
-        "description": "The locale to apply during formatting. If l is null then no localization is applied.",
-        "guard": {
-          "condition": "l==null",
-          "description": "The locale to apply during formatting. If l is null then no localization is applied."
-        }
-      }
-    ]
+    "throws": [],
+    "post": [],
+    "pre": []
   },
   {
     "operation": {
@@ -599,19 +456,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==null",
-          "description": "if the argument is null, then a string equal to \"null\"; otherwise, the value of obj.toString() is returned."
-        },
-        "description": "return if the argument is null, then a string equal to \"null\"; otherwise, the value of obj.toString() is returned.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -694,19 +539,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "if the argument is true, a string equal to \"true\" is returned; otherwise, a string equal to \"false\" is returned."
-        },
-        "description": "return if the argument is true, a string equal to \"true\" is returned; otherwise, a string equal to \"false\" is returned.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -725,19 +558,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(i)",
-          "description": "a string representation of the int argument."
-        },
-        "description": "return a string representation of the int argument.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -756,19 +577,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(l)",
-          "description": "a string representation of the long argument."
-        },
-        "description": "return a string representation of the long argument.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -787,19 +596,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(f)",
-          "description": "a string representation of the float argument."
-        },
-        "description": "return a string representation of the float argument.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -818,19 +615,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(d)",
-          "description": "a string representation of the double argument."
-        },
-        "description": "return a string representation of the double argument.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]
