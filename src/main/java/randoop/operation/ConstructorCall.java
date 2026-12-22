@@ -3,7 +3,6 @@ package randoop.operation;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.StringJoiner;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -12,7 +11,6 @@ import randoop.ExecutionOutcome;
 import randoop.reflection.ReflectionPredicate;
 import randoop.sequence.Variable;
 import randoop.types.ClassOrInterfaceType;
-import randoop.types.ReferenceType;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
 import randoop.util.ConstructorReflectionCode;
@@ -98,22 +96,16 @@ public final class ConstructorCall extends CallableOperation {
       Type outputType,
       List<Variable> inputVars,
       StringBuilder sb) {
-    appendCode(declaringType, Collections.emptyList(), inputTypes, outputType, inputVars, sb);
+    appendCode(declaringType, inputTypes, outputType, inputVars, CallForm.PLAIN, sb);
   }
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>If the constructor is generic and overloaded, writes type arguments or casts where the
-   * compiler would otherwise choose another overload; see {@link OverloadDisambiguator}.
-   */
   @Override
-  public void appendCode(
+  /*package*/ void appendCode(
       Type declaringType,
-      List<ReferenceType> typeArguments,
       TypeTuple inputTypes,
       Type outputType,
       List<Variable> inputVars,
+      CallForm form,
       StringBuilder sb) {
     assert declaringType instanceof ClassOrInterfaceType : "constructor must be member of class";
 
@@ -122,30 +114,33 @@ public final class ConstructorCall extends CallableOperation {
     boolean isMemberClass = declaringClassType.isMemberClass();
     assert Util.implies(isMemberClass, !inputVars.isEmpty());
 
-    int startIndex = isMemberClass ? 1 : 0;
-    OverloadDisambiguator disambiguator =
-        OverloadDisambiguator.create(
-            constructor, declaringType, inputTypes, startIndex, typeArguments);
-
     // If a class is a non-static member class, the
     // runtime signature of the constructor has an additional argument
     // (as the first argument) corresponding to the owning object. When printing
     // it out as source code, we need to treat it as a special case: instead
     // of printing "new Foo(x,y,z)" we have to print "x.new Foo(y,z)".
-    sb.append(isMemberClass ? inputVars.get(0) + "." : "")
+    String className =
+        isMemberClass
+            ? declaringClassType.getSimpleName()
+            : form.isRaw ? declaringClassType.getCanonicalName() : declaringClassType.getFqName();
+    sb.append(form.resultCast)
+        .append(isMemberClass ? inputVars.get(0) + "." : "")
         .append("new ")
-        .append(disambiguator.getTypeArgumentCode())
-        .append(
-            isMemberClass ? declaringClassType.getSimpleName() : declaringClassType.getFqName());
+        .append(form.typeArguments)
+        .append(className);
 
     StringJoiner arguments = new StringJoiner(", ", "(", ")");
-    for (int i = startIndex; i < inputVars.size(); i++) {
+    for (int i = (isMemberClass ? 1 : 0); i < inputVars.size(); i++) {
       // We cast whenever the variable and input types are not identical.
-      String cast =
-          disambiguator.getArgumentCastCode(
-              i - startIndex, inputTypes.get(i), inputVars.get(i).getType());
+      String cast;
+      if (inputVars.get(i).getType().equals(inputTypes.get(i))) {
+        cast = "";
+      } else {
+        // Cast if the argument and formal parameter types are not identical.
+        cast = "(" + inputTypes.get(i).getFqName() + ")";
+      }
       String param = getArgumentString(inputVars.get(i));
-      arguments.add(cast + param);
+      arguments.add(form.getInputCast(i) + cast + param);
     }
     sb.append(arguments.toString());
   }

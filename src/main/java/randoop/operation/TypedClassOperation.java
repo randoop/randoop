@@ -181,9 +181,8 @@ public class TypedClassOperation extends TypedOperation {
 
   /**
    * Returns true if source code can express this operation. Returns false if this calls an
-   * overloaded generic method or constructor, and {@link OverloadDisambiguator} finds no form of
-   * the call for which the compiler chooses it. Another instantiation of the same method might be
-   * expressible.
+   * overloaded method or constructor, and {@link CallForm} finds no form of the call for which the
+   * compiler chooses it. Another instantiation of the same method might be expressible.
    *
    * <p>For example, suppose that a class declares {@code <T extends Hidden> void f(T)} and {@code
    * void f(Sub)}, where {@code Sub} is a subclass of the inaccessible class {@code Hidden}. If the
@@ -193,19 +192,16 @@ public class TypedClassOperation extends TypedOperation {
    * @return true if source code can express this operation
    */
   public boolean isExpressible() {
-    AccessibleObject reflectionObject = getOperation().getReflectionObject();
-    if (!(reflectionObject instanceof Executable)) {
-      return true;
-    }
-    int startIndex =
-        isMethodCall() ? (isStatic() ? 0 : 1) : (declaringType.isMemberClass() ? 1 : 0);
-    return OverloadDisambiguator.create(
-            (Executable) reflectionObject,
-            declaringType,
-            getInputTypes(),
-            startIndex,
-            getMethodTypeArguments())
-        .isCallable();
+    return CallForm.choose(this, hasReceiver() ? getInputTypes().get(0) : declaringType) != null;
+  }
+
+  /**
+   * Returns true if this calls an instance method.
+   *
+   * @return true if this calls an instance method
+   */
+  private boolean hasReceiver() {
+    return isMethodCall() && !isStatic();
   }
 
   @Override
@@ -299,13 +295,15 @@ public class TypedClassOperation extends TypedOperation {
   public void appendCode(List<Variable> inputVars, StringBuilder b) {
     assert inputVars.size() == this.getInputTypes().size()
         : "number of inputs doesn't match on operation appendCode";
+    CallForm form =
+        CallForm.choose(this, hasReceiver() ? inputVars.get(0).getType() : declaringType);
     this.getOperation()
         .appendCode(
             declaringType,
-            getMethodTypeArguments(),
             getInputTypes(),
             getOutputType(),
             inputVars,
+            form == null ? CallForm.PLAIN : form,
             b);
   }
 

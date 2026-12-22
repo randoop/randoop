@@ -14,9 +14,12 @@ import java.util.List;
 import java.util.StringJoiner;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
+import javax.tools.FileObject;
+import javax.tools.ForwardingJavaFileManager;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileManager;
 import javax.tools.JavaFileObject;
+import javax.tools.JavaFileObject.Kind;
 import javax.tools.ToolProvider;
 import org.checkerframework.checker.calledmethods.qual.EnsuresCalledMethods;
 import org.checkerframework.checker.mustcall.qual.MustCall;
@@ -104,7 +107,7 @@ import randoop.util.Log;
   public boolean isCompilable(
       final @Nullable String packageName, final String classname, final String javaSource) {
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-    boolean result = compile(classname, javaSource, diagnostics);
+    boolean result = compile(classname, javaSource, diagnostics, fileManager);
 
     // Compilation can create multiple .class files; this only deletes the main one.
     Path dir = Paths.get((packageName == null) ? "." : packageName.replace(".", "/"));
@@ -132,6 +135,29 @@ import randoop.util.Log;
   }
 
   /**
+   * Compiles the given class, without writing a class file.
+   *
+   * @param classname the simple name of the class
+   * @param javaSource the source text of the class, which declares no other class
+   * @return the contents of the class file, or null if the source text does not compile
+   */
+  public byte @Nullable [] compileToByteCode(String classname, String javaSource) {
+    SequenceJavaFileObject classFile = new SequenceJavaFileObject(classname, Kind.CLASS);
+    @SuppressWarnings("resourceleak:required.method.not.called") // would close `fileManager`
+    JavaFileManager inMemoryFileManager =
+        new ForwardingJavaFileManager<JavaFileManager>(fileManager) {
+          @Override
+          public JavaFileObject getJavaFileForOutput(
+              Location location, String className, Kind kind, @Nullable FileObject sibling) {
+            return classFile;
+          }
+        };
+    boolean success =
+        compile(classname, javaSource, new DiagnosticCollector<>(), inMemoryFileManager);
+    return success ? classFile.getByteCode() : null;
+  }
+
+  /**
    * Compiles the given class. If this method returns normally, compilation was successful.
    *
    * @param classname the simple name of the class
@@ -142,7 +168,7 @@ import randoop.util.Log;
 
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
 
-    boolean success = compile(classname, javaSource, diagnostics);
+    boolean success = compile(classname, javaSource, diagnostics, fileManager);
     if (!success) {
       throw new SequenceCompilerException("Compilation failed", javaSource, diagnostics);
     }
@@ -156,19 +182,22 @@ import randoop.util.Log;
    * @param javaSource the source text of the class
    * @param diagnostics the {@code DiagnosticsCollector} object to use for the compilation. Always
    *     use a new diagnostics collector each compilation to avoid accumulating errors.
+   * @param outputManager the file manager for the compilation, which determines where the class
+   *     file goes
    * @return true if the class source is successfully compiled, false otherwise
    */
   private boolean compile(
       final String classname,
       final String javaSource,
-      DiagnosticCollector<JavaFileObject> diagnostics) {
+      DiagnosticCollector<JavaFileObject> diagnostics,
+      JavaFileManager outputManager) {
     String classFileName = classname + ".java";
     List<JavaFileObject> sources = new ArrayList<>(1);
     JavaFileObject source = new SequenceJavaFileObject(classFileName, javaSource);
     sources.add(source);
     JavaCompiler.CompilationTask task =
         compiler.getTask(
-            null, fileManager, diagnostics, new ArrayList<>(compilerOptions), null, sources);
+            null, outputManager, diagnostics, new ArrayList<>(compilerOptions), null, sources);
     Boolean succeededBoxed = task.call();
     boolean succeeded = (succeededBoxed != null && succeededBoxed);
 

@@ -5,15 +5,6 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import randoop.types.ArrayType;
-import randoop.types.ClassOrInterfaceType;
-import randoop.types.JavaTypes;
-import randoop.types.ReferenceArgument;
-import randoop.types.ReferenceBound;
-import randoop.types.ReferenceType;
-import randoop.types.Type;
-import randoop.types.TypeArgument;
-import randoop.types.WildcardArgument;
 
 /** Interface for predicates that check whether a class or class member is considered accessible. */
 public abstract class AccessibilityPredicate {
@@ -55,54 +46,6 @@ public abstract class AccessibilityPredicate {
    * @return true if this considers the field to be accessible
    */
   public abstract boolean isAccessible(Field f);
-
-  /**
-   * Returns true if this AccessibilityPredicate considers accessible every class that a {@link
-   * Type} mentions, so that a generated test can name the type. The classes that a type mentions
-   * include those in an array element type, a type argument, a wildcard bound, and an enclosing
-   * type. For example, if {@code Hidden} is not accessible, then neither are {@code Hidden[]},
-   * {@code List<? extends Hidden>}, and {@code Outer<Hidden>.Inner}.
-   *
-   * <p>A type variable is accessible even if its bound mentions an inaccessible class. An
-   * accessible type can instantiate the type variable, and a test that names that type does not
-   * name the bound.
-   *
-   * @param type the type to check
-   * @return true if this considers every class that {@code type} mentions to be accessible
-   */
-  public final boolean isAccessible(Type type) {
-    if (type.isArray()) {
-      return isAccessible(((ArrayType) type).getComponentType());
-    }
-    if (type.isVariable() || type.equals(JavaTypes.NULL_TYPE)) {
-      return true;
-    }
-    if (type instanceof ClassOrInterfaceType) {
-      for (TypeArgument argument : ((ClassOrInterfaceType) type).getTypeArgumentsWithEnclosing()) {
-        if (!isAccessible(argument)) {
-          return false;
-        }
-      }
-    }
-    return isAccessible(type.getRuntimeClass());
-  }
-
-  /**
-   * Returns true if this AccessibilityPredicate considers accessible every class that a type
-   * argument mentions.
-   *
-   * @param argument the type argument to check
-   * @return true if this considers every class that {@code argument} mentions to be accessible
-   */
-  private boolean isAccessible(TypeArgument argument) {
-    if (argument instanceof WildcardArgument) {
-      ReferenceType boundType =
-          ReferenceBound.asReferenceType(((WildcardArgument) argument).getTypeBound());
-      // The bound of a wildcard is a single type, so it always has a reference type.
-      return boundType != null && isAccessible(boundType);
-    }
-    return isAccessible(((ReferenceArgument) argument).getReferenceType());
-  }
 
   /** AnyAccessibilityPredicate is an {@link AccessibilityPredicate} that always returns true. */
   private static final class AnyAccessibilityPredicate extends AccessibilityPredicate {

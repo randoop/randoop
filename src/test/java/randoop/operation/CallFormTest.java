@@ -2,13 +2,16 @@ package randoop.operation;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -38,7 +41,7 @@ import randoop.types.TypeVariable;
  * Each test also compiles the code. In {@link Overloads}, the overloads of a method have
  * incompatible return types, so the code does not compile if the compiler chooses the wrong one.
  */
-public class OverloadDisambiguatorTest {
+public class CallFormTest {
 
   /** A generic class. */
   public static class Box<T> {}
@@ -231,6 +234,40 @@ public class OverloadDisambiguatorTest {
       return null;
     }
 
+    // Overloads whose applicability depends on capture conversion or on bounds.
+
+    public static <T> Box<T> captured(List<? extends T> x) {
+      return null;
+    }
+
+    public static <T> String captured(Collection<T> x) {
+      return null;
+    }
+
+    public static <T extends CharSequence> Box<T> disjointBounds(List<T> x) {
+      return null;
+    }
+
+    public static <T extends Number> String disjointBounds(Collection<T> x) {
+      return null;
+    }
+
+    public static <K, V> String mapValue(Map<K, V> x, V y) {
+      return null;
+    }
+
+    public static <K, V> Box<K> mapValue(Map<K, V> x, Box<? extends V> y) {
+      return null;
+    }
+
+    public static <T> Box<T> rawSupertype(T x) {
+      return null;
+    }
+
+    public static String rawSupertype(Box<String> x) {
+      return null;
+    }
+
     // Overloads that some argument types cannot distinguish.
 
     public static <T extends Hidden> void hiddenBound(T x) {}
@@ -238,7 +275,44 @@ public class OverloadDisambiguatorTest {
     public static void hiddenBound(Shown x) {}
   }
 
+  /** A class with a raw supertype. */
+  @SuppressWarnings("rawtypes")
+  public static class RawSubclass extends Box {}
+
+  /** Declares a method whose type parameter has an inaccessible bound. */
+  public static class Super {
+    public <T extends Hidden> Box<T> inSuperclass(T x) {
+      return null;
+    }
+  }
+
+  /** Overloads the method of its superclass. */
+  public static class Sub extends Super {
+    public String inSuperclass(Shown x) {
+      return null;
+    }
+  }
+
+  /** Declares overloads that differ only in the use of the type parameter of the class. */
+  public static class Bag<E> {
+    /** Creates a Bag. */
+    public Bag(E x) {}
+
+    /** Creates a Bag. */
+    public Bag(Integer x) {}
+
+    public Box<E> add(E x) {
+      return null;
+    }
+
+    public String add(Integer x) {
+      return null;
+    }
+  }
+
   // The fields are used only for their types.
+  Bag<Integer> integerBag;
+  Map<String, Integer> stringIntegerMap;
   Box<String> stringBox;
   Box<Integer> integerBox;
   Box<? extends Number> wildcardBox;
@@ -380,7 +454,7 @@ public class OverloadDisambiguatorTest {
         INTEGER);
     // The type argument Object makes both overloads applicable, and neither is more specific.
     checkCode(
-        "Box<Object> v = (Box<Object>) (Object) Overloads.plainOrBox((List<?>) x, (Box) y);",
+        "Box<Object> v = (Box<Object>) (Object) Overloads.plainOrBox((List<?>) x, (Box) (Box<?>) y);",
         method("plainOrBox", JavaTypes.OBJECT_TYPE),
         type("objectList"),
         type("stringBox"));
@@ -422,6 +496,82 @@ public class OverloadDisambiguatorTest {
         "Box<Box<String>> v = (Box<Box<String>>) (Object) Overloads.unused((Object) x);",
         method("unused", STRING_BOX),
         STRING_BOX);
+  }
+
+  /** Tests overloads that accept an argument only by capture conversion of its type. */
+  @Test
+  public void captureConversion() throws Exception {
+    checkCode(
+        "Box<String> v = Overloads.<String>captured((List<? extends String>) x);",
+        // TypeInstantiator also instantiates the wildcard.
+        method("captured", STRING).withInputTypes(new TypeTuple(Arrays.asList(type("stringList")))),
+        type("stringList"));
+  }
+
+  /** Tests an overload that is not applicable because of the bound of its type parameter. */
+  @Test
+  public void inapplicableBecauseOfBound() throws Exception {
+    checkCode(
+        "Box<String> v = Overloads.disjointBounds(x);",
+        method("disjointBounds", STRING),
+        type("stringList"));
+  }
+
+  /** Tests that a call has no type arguments if inference makes the other overload inapplicable. */
+  @Test
+  public void inapplicableBecauseOfInference() throws Exception {
+    checkCode(
+        "Box<String> v = Overloads.mapValue(x, (Box<? extends Integer>) y);",
+        method("mapValue", STRING, INTEGER),
+        type("stringIntegerMap"),
+        type("integerBox"));
+  }
+
+  /** Tests a competing overload that accepts an argument by an unchecked conversion. */
+  @Test
+  public void rawSupertype() throws Exception {
+    ReferenceType rawSubclass = ReferenceType.forClass(RawSubclass.class);
+    checkCode(
+        "Box<RawSubclass> v = (Box<RawSubclass>) (Object) Overloads.rawSupertype((Object) x);",
+        method("rawSupertype", rawSubclass),
+        rawSubclass);
+  }
+
+  /** Tests a competing overload that only the class of the receiver variable declares. */
+  @Test
+  public void overloadInSubclass() throws Exception {
+    ReferenceType shown = ReferenceType.forClass(Shown.class);
+    Method method = Super.class.getMethod("inSuperclass", Hidden.class);
+    TypedClassOperation operation =
+        TypedOperation.forMethod(method).substitute(methodSubstitution(method, shown));
+    checkCode(
+        "Box<Shown> v = ((Super) r).inSuperclass(x);",
+        operation,
+        ReferenceType.forClass(Sub.class),
+        shown);
+  }
+
+  /** Tests overloads whose parameter types become equal when the class is instantiated. */
+  @Test
+  public void classTypeParameter() throws Exception {
+    Substitution substitution =
+        new Substitution(TypeVariable.forType(Bag.class.getTypeParameters()[0]), INTEGER);
+    checkCode(
+        "Box<Integer> v = (Box<Integer>) (Object) ((Bag) r).add((Object) x);",
+        TypedOperation.forMethod(Bag.class.getMethod("add", Object.class)).substitute(substitution),
+        type("integerBag"),
+        INTEGER);
+    checkCode(
+        "String v = (String) (Object) ((Bag) r).add(x);",
+        TypedOperation.forMethod(Bag.class.getMethod("add", Integer.class))
+            .substitute(substitution),
+        type("integerBag"),
+        INTEGER);
+    checkCode(
+        "Bag<Integer> v = (Bag<Integer>) (Object) new Bag((Object) x);",
+        TypedOperation.forConstructor(Bag.class.getConstructor(Object.class))
+            .substitute(substitution),
+        INTEGER);
   }
 
   /** Tests a receiver of raw type, for which Java ignores type arguments. */
@@ -486,6 +636,7 @@ public class OverloadDisambiguatorTest {
    */
   private static void checkCode(
       String expected, TypedClassOperation operation, Type... variableTypes) throws IOException {
+    assertTrue(operation.isExpressible());
     Sequence sequence = new Sequence();
     for (Type type : variableTypes) {
       TypedOperation initialization =
@@ -506,19 +657,27 @@ public class OverloadDisambiguatorTest {
       code.append(System.lineSeparator());
     }
     String source = "public class T { void test() throws Throwable {\n" + code + "} }";
+    byte[] classFile;
     try (SequenceCompiler compiler = new SequenceCompiler()) {
-      assertTrue(source, compiler.isCompilable(null, "T", source));
+      classFile = compiler.compileToByteCode("T", source);
     }
+    assertNotNull(source, classFile);
+    // Check that the compiler chose the right overload.
+    Executable callee = (Executable) operation.getOperation().getReflectionObject();
+    String descriptor =
+        MethodType.methodType(void.class, callee.getParameterTypes()).toMethodDescriptorString();
+    String parameters = descriptor.substring(0, descriptor.indexOf(')') + 1);
+    assertTrue(source, new String(classFile, StandardCharsets.ISO_8859_1).contains(parameters));
 
     StringBuilder call = new StringBuilder();
     sequence.appendCode(call, inputs.size());
     String actual =
         call.toString()
-            .replace(OverloadDisambiguatorTest.class.getName() + ".", "")
+            .replace(CallFormTest.class.getName() + ".", "")
             .replace("java.lang.", "")
             .replace("java.util.", "")
             .replace(" " + sequence.getLastVariable().getName() + " =", " v =");
-    boolean hasReceiver = expected.contains(" r.");
+    boolean hasReceiver = expected.contains(" r.") || expected.contains(" r).");
     for (int i = 0; i < inputs.size(); i++) {
       String name = String.valueOf("rxy".charAt(hasReceiver ? i : i + 1));
       actual = actual.replaceAll("\\b" + inputs.get(i).getName() + "\\b", name);
@@ -554,12 +713,16 @@ public class OverloadDisambiguatorTest {
             "boxing",
             "nonGeneric",
             "unused",
+            "rawSupertype",
             "inherited")) {
       PARAMETER_TYPES.put(name, new Class<?>[] {Object.class});
     }
     PARAMETER_TYPES.put("parameterized", new Class<?>[] {List.class});
     PARAMETER_TYPES.put("repeated", new Class<?>[] {Object.class, Box.class});
     PARAMETER_TYPES.put("plainOrBox", new Class<?>[] {List.class, Box.class});
+    PARAMETER_TYPES.put("captured", new Class<?>[] {List.class});
+    PARAMETER_TYPES.put("disjointBounds", new Class<?>[] {List.class});
+    PARAMETER_TYPES.put("mapValue", new Class<?>[] {Map.class, Box.class});
     PARAMETER_TYPES.put("specific", new Class<?>[] {List.class});
     PARAMETER_TYPES.put("contravariant", new Class<?>[] {List.class, Comparator.class});
     PARAMETER_TYPES.put("specificBound", new Class<?>[] {Number.class});
@@ -626,8 +789,7 @@ public class OverloadDisambiguatorTest {
    */
   private static ReferenceType type(String fieldName) {
     try {
-      return ReferenceType.forType(
-          OverloadDisambiguatorTest.class.getDeclaredField(fieldName).getGenericType());
+      return ReferenceType.forType(CallFormTest.class.getDeclaredField(fieldName).getGenericType());
     } catch (NoSuchFieldException e) {
       throw new Error(e);
     }
