@@ -25,15 +25,16 @@ import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
 import randoop.operation.MethodCall;
 import randoop.operation.TypedOperation;
+import randoop.reflection.AccessibilityPredicate;
 import randoop.test.Check;
 import randoop.test.InvalidChecks;
 import randoop.test.InvalidValueCheck;
 import randoop.test.TestCheckGenerator;
 import randoop.test.TestChecks;
+import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
 import randoop.types.JavaTypes;
-import randoop.types.ParameterizedType;
 import randoop.types.ReferenceType;
 import randoop.types.Type;
 import randoop.util.IdentityMultiMap;
@@ -449,16 +450,17 @@ public class ExecutableSequence {
   /**
    * Side-effects the sequence by casting its output to its dynamic type. Its output is the value
    * returned by the last statement. This allows Randoop to call methods on the output that do not
-   * exist in the supertype. Has no effect only if the dynamic type (the run-time class) is the same
-   * as the static type.
+   * exist in the supertype. Has no effect if the dynamic type (the run-time class) is the same as
+   * the static type, or if source code in a generated test cannot perform the cast.
    *
    * <p>This implements the "GRT Elephant-Brain" component, as described in <a
    * href="https://people.kth.se/~artho/papers/lei-ase2015.pdf">GRT: Program-Analysis-Guided Random
    * Testing</a> by Ma et. al (ASE 2015).
    *
+   * @param accessibility decides which classes a generated test can name
    * @return true if the cast was performed, false otherwise (in which case no side effect occurs)
    */
-  public boolean castToRunTimeType() {
+  public boolean castToRunTimeType(AccessibilityPredicate accessibility) {
     if (!GenInputsAbstract.cast_to_run_time_type) {
       throw new RandoopBug("Bad call to castToRunTimeType: cast_to_run_time_type is false");
     }
@@ -473,7 +475,7 @@ public class ExecutableSequence {
 
     ReferenceValue lastValue = lastValues.get(0);
     Type declaredType = lastValue.getType();
-    Type runTimeType = getRunTimeType(lastValues, declaredType);
+    Type runTimeType = getRunTimeType(lastValues, declaredType, accessibility);
     if (runTimeType == null) {
       return false;
     }
@@ -493,13 +495,18 @@ public class ExecutableSequence {
   }
 
   /**
-   * Returns the run-time type of the last statement's output.
+   * Returns the run-time type of the last statement's output, if source code in a generated test
+   * can cast the output to that type.
    *
    * @param lastValues the non-empty values produced by the last statement
    * @param declaredType the declared type of the last statement's output
-   * @return the run-time type of the last statement's output, or null if it cannot be determined
+   * @param accessibility decides which classes a generated test can name
+   * @return the run-time type of the last statement's output, or null if the type arguments of that
+   *     type are not known or if source code in a generated test cannot cast the output to that
+   *     type
    */
-  private @Nullable Type getRunTimeType(List<ReferenceValue> lastValues, Type declaredType) {
+  private @Nullable Type getRunTimeType(
+      List<ReferenceValue> lastValues, Type declaredType, AccessibilityPredicate accessibility) {
 
     Type runTimeType;
     boolean lastOpIsGetClass = lastOpIsGetClass();
@@ -539,34 +546,84 @@ public class ExecutableSequence {
       runTimeType = Type.forClass(lastValues.get(0).getObjectValue().getClass());
     }
 
-    // Skip uncompilable un-instantiated generics.
-    if (runTimeType instanceof ParameterizedType && !(runTimeType instanceof InstantiatedType)) {
-      Log.logPrintf(
-          "Skipping cast to run-time type %s because it is not an instantiated type.%n",
-          runTimeType);
+    String obstacle = null;
+    if (runTimeType.isGeneric()) {
+      // The type arguments are not known, as for ArrayList<E>, ArrayList<E>[], or Outer<T>.Inner.
+      // A cast to the raw type would compile, but a later use of the result might not:  a call to
+      // get() on a raw ArrayList has type Object, not the type that Randoop expects.
+      obstacle = "it is not an instantiated type";
+    } else if (!accessibility.isAccessible(runTimeType)) {
+      obstacle = "it is not accessible";
+    } else if (!isNameable(runTimeType.getRuntimeClass())) {
+      obstacle = "source code cannot name its class";
+    } else if (!lastOpIsGetClass && !isLegalCast(declaredType, runTimeType)) {
+      obstacle = "its declared type, " + declaredType + ", is not a supertype";
+    }
+    if (obstacle != null) {
+      Log.logPrintf("Skipping cast to run-time type %s because %s.%n", runTimeType, obstacle);
       return null;
     }
-
-    Class<?> runtimeClass = runTimeType.getRuntimeClass();
-    if (runtimeClass.isSynthetic()) {
-      Log.logPrintf(
-          "Skipping cast to run-time type %s because it is a synthetic class.%n", runTimeType);
-      return null;
-    }
-
-    if (runtimeClass.isAnonymousClass()) {
-      Log.logPrintf(
-          "Skipping cast to run-time type %s because it is an anonymous class.%n", runTimeType);
-      return null;
-    }
-
-    // Sanity check.
-    assert lastOpIsGetClass || runTimeType.isSubtypeOfOrEqualTo(declaredType)
-        : String.format(
-            "Run-time type %s [%s] is not a subtype of declared type %s [%s]",
-            runTimeType, runTimeType.getClass(), declaredType, declaredType.getClass());
 
     return runTimeType;
+  }
+
+  /**
+   * Returns true if a class has a name that denotes it in source code, ignoring accessibility.
+   * Returns false for a local or anonymous class, and for a class that the compiler or a program
+   * synthesized, such as the class of a lambda or of a {@link java.lang.reflect.Proxy}. Also
+   * returns false for a class that is not on the classpath, such as one that a program loaded with
+   * its own class loader. Source code can name an array class if it can name the element class.
+   *
+   * @param c a class
+   * @return true if {@code c} has a name that denotes it in source code
+   */
+  private static boolean isNameable(Class<?> c) {
+    Class<?> elementClass = c;
+    for (Class<?> componentType = c.getComponentType();
+        componentType != null;
+        componentType = componentType.getComponentType()) {
+      elementClass = componentType;
+    }
+    if (elementClass.isPrimitive()) {
+      return true;
+    }
+    if (elementClass.getCanonicalName() == null || elementClass.isSynthetic()) {
+      return false;
+    }
+    String className = elementClass.getName();
+    // A class that was created at run time has no class file.
+    if (ClassLoader.getSystemResource(className.replace('.', '/') + ".class") == null) {
+      return false;
+    }
+    try {
+      return Class.forName(className, false, ClassLoader.getSystemClassLoader()) == elementClass;
+    } catch (ClassNotFoundException e) {
+      return false;
+    }
+  }
+
+  /**
+   * Returns true if Java permits a cast from {@code declaredType} to {@code runTimeType}, where the
+   * latter is the run-time type of a value of the former. The cast is not permitted if an unchecked
+   * conversion gave the value a declared type that is not one of its types. For example, a value of
+   * a subclass of {@code ArrayList<Integer>} can have the declared type {@code List<String>}.
+   *
+   * @param declaredType the declared type of a value
+   * @param runTimeType the run-time type of the value, which has no type variables
+   * @return true if Java permits a cast from {@code declaredType} to {@code runTimeType}
+   */
+  private static boolean isLegalCast(Type declaredType, Type runTimeType) {
+    if (declaredType.isAssignableFrom(runTimeType)) {
+      return true;
+    }
+    // A class that extends a raw type, as in `class RawList extends ArrayList`, is not a subtype of
+    // List<String>, but the cast is legal.
+    return declaredType instanceof InstantiatedType
+        && runTimeType instanceof ClassOrInterfaceType
+        && declaredType.getRuntimeClass().isAssignableFrom(runTimeType.getRuntimeClass())
+        && ((ClassOrInterfaceType) runTimeType)
+                .getMatchingSupertype(((InstantiatedType) declaredType).getGenericClassType())
+            == null;
   }
 
   /**

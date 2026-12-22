@@ -5,6 +5,8 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import randoop.main.RandoopBug;
 import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.JavaTypes;
@@ -27,11 +29,54 @@ public abstract class AccessibilityPredicate {
   /** A predicate that always returns true. */
   public static AccessibilityPredicate IS_ANY = new AnyAccessibilityPredicate();
 
+  /** The method {@code Class.getModule()}, or null under Java 8, which has no modules. */
+  private static final @Nullable Method GET_MODULE;
+
+  /** The method {@code Module.isExported(String)}, or null under Java 8, which has no modules. */
+  private static final @Nullable Method IS_EXPORTED;
+
+  static {
+    Method getModule = null;
+    Method isExported = null;
+    try {
+      getModule = Class.class.getMethod("getModule");
+      isExported = getModule.getReturnType().getMethod("isExported", String.class);
+    } catch (NoSuchMethodException e) {
+      // This is Java 8.
+    }
+    GET_MODULE = getModule;
+    IS_EXPORTED = isExported;
+  }
+
   /** Creates an AccessibilityPredicate. */
   public AccessibilityPredicate() {}
 
   /**
-   * Returns true if this AccessibilityPredicate considers a {@link Class} accessible.
+   * Returns true if the module of a class exports the package of the class to every module. A
+   * generated test is in the unnamed module, so it cannot name a class in any other package. For
+   * example, {@code sun.nio.cs.UTF_8} is public, but its module does not export its package. Under
+   * Java 8, returns true.
+   *
+   * @param c a class
+   * @return true if the module of {@code c} exports the package of {@code c} to every module
+   */
+  private static boolean isExported(Class<?> c) {
+    Package pkg = c.getPackage();
+    if (GET_MODULE == null || IS_EXPORTED == null || pkg == null) {
+      return true;
+    }
+    try {
+      Object module = GET_MODULE.invoke(c);
+      return Boolean.TRUE.equals(IS_EXPORTED.invoke(module, pkg.getName()));
+    } catch (ReflectiveOperationException e) {
+      throw new RandoopBug("Cannot determine whether a module exports " + pkg, e);
+    }
+  }
+
+  /**
+   * Returns true if this AccessibilityPredicate considers a {@link Class} accessible. Except for
+   * {@link #IS_ANY}, no predicate considers a class accessible if its module does not export its
+   * package.
    *
    * @param c the class object to check
    * @return true if this considers the class to be accessible
@@ -167,7 +212,7 @@ public abstract class AccessibilityPredicate {
     @Override
     public boolean isAccessible(Class<?> c) {
       Class<?> declaringClass = c.getDeclaringClass();
-      return (declaringClass == null || isAccessible(declaringClass))
+      return (declaringClass == null ? isExported(c) : isAccessible(declaringClass))
           && isAccessible(c.getModifiers() & Modifier.classModifiers());
     }
 
@@ -241,13 +286,29 @@ public abstract class AccessibilityPredicate {
     /**
      * {@inheritDoc}
      *
+     * <p>A class in the unnamed package is accessible only from the unnamed package, because no
+     * code in a named package can name it.
+     *
      * @return true if class is public or package private in {@code packageName}, false otherwise
      */
     @Override
     public boolean isAccessible(Class<?> c) {
-      int mods = c.getModifiers() & Modifier.classModifiers();
-      return (c.getDeclaringClass() == null || isAccessible(c.getDeclaringClass()))
-          && isAccessible(mods, c.getPackage());
+      Class<?> declaringClass = c.getDeclaringClass();
+      return (declaringClass == null
+              ? isExported(c) && (packageName.isEmpty() || !isInUnnamedPackage(c))
+              : isAccessible(declaringClass))
+          && isAccessible(c.getModifiers() & Modifier.classModifiers(), c.getPackage());
+    }
+
+    /**
+     * Returns true if a class or interface is in the unnamed package.
+     *
+     * @param c a class
+     * @return true if {@code c} is a class or interface in the unnamed package; false if it is in a
+     *     named package or is a primitive type, {@code void}, or an array type
+     */
+    private static boolean isInUnnamedPackage(Class<?> c) {
+      return !c.isPrimitive() && !c.isArray() && c.getName().indexOf('.') == -1;
     }
 
     /**
@@ -313,7 +374,7 @@ public abstract class AccessibilityPredicate {
     @Override
     public boolean isAccessible(Class<?> c) {
       Class<?> declaringClass = c.getDeclaringClass();
-      return (declaringClass == null || isAccessible(declaringClass))
+      return (declaringClass == null ? isExported(c) : isAccessible(declaringClass))
           && isAccessible(c.getModifiers() & Modifier.classModifiers());
     }
 

@@ -1243,6 +1243,54 @@ public class RandoopSystemTest {
   }
 
   /**
+   * Tests that Randoop casts a value to its non-generic run-time type if and only if a test in
+   * another package can name that type.
+   */
+  @Test
+  public void runRunTimeTypesTest() {
+    runTimeTypesTest(
+        "run-time-types",
+        null,
+        // Source code outside the package cannot name the parameter type.
+        "compileerr.RunTimeTypes.gotPackagePrivate() exclude",
+        "compileerr.RunTimeTypes.takesPackagePrivate(compileerr.PackagePrivate) exclude");
+  }
+
+  /**
+   * Tests that Randoop casts a value to its non-generic run-time type if and only if a test in the
+   * same package can name that type.
+   */
+  @Test
+  public void runRunTimeTypesSamePackageTest() {
+    runTimeTypesTest("run-time-types-same-package", "compileerr");
+  }
+
+  /**
+   * Runs Randoop on {@code compileerr.RunTimeTypes} with run-time casts, without checking whether
+   * each test compiles.
+   *
+   * @param directoryName the name of the working directory
+   * @param packageName the package of the generated tests, or null for the unnamed package
+   * @param methodSpecs the coverage goals of the methods that Randoop cannot cover
+   */
+  private void runTimeTypesTest(String directoryName, String packageName, String... methodSpecs) {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment(directoryName);
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.setPackageName(packageName);
+    options.addTestClass("compileerr.RunTimeTypes");
+    options.setErrorBasename("RunTimeTypesError");
+    options.setRegressionBasename("RunTimeTypesRegression");
+    options.setOption("cast_to_run_time_type", "true");
+    options.setOption("attempted_limit", "3000");
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 20, methodSpecs);
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
    * Expecting something like.
    *
    * <pre>

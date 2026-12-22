@@ -14,6 +14,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -645,6 +646,38 @@ public class AccessibilityTest {
     for (String signature : actual) {
       assertFalse(signature, signature.startsWith("values("));
     }
+  }
+
+  /**
+   * A class is accessible only if its module exports its package to every module, because generated
+   * tests are in the unnamed module. Under Java 8, {@code sun.nio.cs.UTF_8} is not public.
+   */
+  @Test
+  public void unexportedClass() {
+    Class<?> unexported = StandardCharsets.UTF_8.getClass();
+    for (AccessibilityPredicate accessibility :
+        new AccessibilityPredicate[] {IS_PUBLIC, SAME_PACKAGE}) {
+      assertFalse(accessibility.isAccessible(unexported));
+      assertFalse(accessibility.isAccessible(Type.forClass(unexported)));
+      assertTrue(accessibility.isAccessible(ArrayList.class));
+      assertTrue(accessibility.isAccessible(Map.Entry.class));
+      assertTrue(accessibility.isAccessible(int.class));
+      assertTrue(accessibility.isAccessible(void.class));
+      assertTrue(accessibility.isAccessible(int[].class));
+      assertTrue(accessibility.isAccessible(PublicClass.class));
+    }
+    assertTrue(AccessibilityPredicate.IS_ANY.isAccessible(unexported));
+  }
+
+  /** Only code in the unnamed package can name a class in the unnamed package. */
+  @Test
+  public void classInUnnamedPackage() throws ClassNotFoundException {
+    Class<?> c = Class.forName("ClassInUnnamedPackage");
+    Class<?> member = Class.forName("ClassInUnnamedPackage$Member");
+    assertTrue(IS_PUBLIC.isAccessible(c));
+    assertTrue(IS_PUBLIC.isAccessible(member));
+    assertFalse(SAME_PACKAGE.isAccessible(c));
+    assertFalse(SAME_PACKAGE.isAccessible(member));
   }
 
   /** Randoop uses a member that mentions an inaccessible type only if the test can name it. */
