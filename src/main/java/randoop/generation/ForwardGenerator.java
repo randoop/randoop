@@ -1,6 +1,6 @@
 package randoop.generation;
 
-import java.lang.reflect.Method;
+import java.lang.reflect.AccessibleObject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -28,7 +28,6 @@ import randoop.generation.literaltfidf.ScopeToLiteralStatistics;
 import randoop.generation.literaltfidf.TfIdfSelector;
 import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
-import randoop.operation.MethodCall;
 import randoop.operation.NonreceiverTerm;
 import randoop.operation.Operation;
 import randoop.operation.TypedClassOperation;
@@ -110,10 +109,11 @@ public class ForwardGenerator extends AbstractGenerator {
   ToLongFunction<Boolean> usedMemory = SystemPlume::usedMemory;
 
   /**
-   * The side-effect-free methods. This contains methods rather than operations because operations
-   * that call the same method can differ in their declaring types and type arguments.
+   * The methods and constructors that are side-effect-free. This contains reflective objects rather
+   * than operations because operations that call the same method can differ in their declaring
+   * types and type arguments.
    */
-  private final Set<Method> sideEffectFreeMethods;
+  private final Set<AccessibleObject> sideEffectFreeMethods;
 
   /**
    * Set and used only if {@link GenInputsAbstract#debug_checks}==true. This contains the same
@@ -186,8 +186,9 @@ public class ForwardGenerator extends AbstractGenerator {
 
     this.sideEffectFreeMethods = new HashSet<>(MapsP.mapCapacity(sideEffectFreeMethods.size()));
     for (TypedOperation op : sideEffectFreeMethods) {
-      if (op.isMethodCall()) {
-        this.sideEffectFreeMethods.add(((MethodCall) op.getOperation()).getMethod());
+      AccessibleObject reflectionObject = op.getOperation().getReflectionObject();
+      if (reflectionObject != null) {
+        this.sideEffectFreeMethods.add(reflectionObject);
       }
     }
 
@@ -237,15 +238,15 @@ public class ForwardGenerator extends AbstractGenerator {
   }
 
   /**
-   * Returns true if the given operation is a call to a side-effect-free method.
+   * Returns true if {@code op} invokes a side-effect-free method or constructor.
    *
    * @param op an operation
-   * @return true if {@code op} is a call to a side-effect-free method
+   * @return true if {@code op} invokes a side-effect-free method or constructor
    */
   private boolean isSideEffectFree(
       @UnknownInitialization(ForwardGenerator.class) ForwardGenerator this, TypedOperation op) {
-    return op.isMethodCall()
-        && sideEffectFreeMethods.contains(((MethodCall) op.getOperation()).getMethod());
+    AccessibleObject reflectionObject = op.getOperation().getReflectionObject();
+    return reflectionObject != null && sideEffectFreeMethods.contains(reflectionObject);
   }
 
   /**
@@ -490,7 +491,7 @@ public class ForwardGenerator extends AbstractGenerator {
       // that produces the value.)
       Sequence stmts = seq.sequence;
       Statement stmt = stmts.statements.get(i);
-      boolean isSideEffectFree = isSideEffectFree(stmt.getOperation());
+      boolean isSideEffectFree = stmt.isMethodCall() && isSideEffectFree(stmt.getOperation());
       Log.logPrintf("isSideEffectFree => %s for %s%n", isSideEffectFree, stmt);
       if (isSideEffectFree) {
         List<Integer> inputVars = stmts.getInputsAsAbsoluteIndices(i);
