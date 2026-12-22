@@ -295,15 +295,23 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   }
 
   /**
-   * Returns true if the name of a field is included among the omitted field names.
+   * Returns true if a test can use the given field. Returns false if the name of the field is among
+   * the omitted field names, if the covered-class instrumentation agent created the field, or if
+   * the field is synthetic. An example of a synthetic field is {@code this$0}, which holds the
+   * outer instance of an inner class. Source code cannot refer to a synthetic field.
    *
-   * @param f field to test
-   * @return true if field name does not occur in omitFields pattern, and false if it does
+   * @param f a field
+   * @return true if a test can use {@code f}
    */
   @Override
   public boolean test(Field f) {
 
     if (isRandoopInstrumentation(f)) {
+      return false;
+    }
+
+    if (f.isSynthetic()) {
+      Log.logPrintf("Will not use synthetic field: %s%n", f);
       return false;
     }
 
