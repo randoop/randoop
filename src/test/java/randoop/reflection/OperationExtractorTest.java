@@ -313,7 +313,8 @@ public class OperationExtractorTest {
   }
 
   /**
-   * Returns the number of operations extracted from the given class that get or set the given field.
+   * Returns the number of operations extracted from the given class that get or set the given
+   * field.
    *
    * @param c a class
    * @param fieldName the simple name of a field
