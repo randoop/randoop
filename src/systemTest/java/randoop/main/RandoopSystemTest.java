@@ -517,9 +517,10 @@ public class RandoopSystemTest {
     options.addTestClass("compileerr.AmbiguousFields$BelowMiddle");
     options.addTestClass("compileerr.AmbiguousFields$PrivateAndInterface");
     options.addTestClass("compileerr.AmbiguousFields$GenericSub");
-    // The test classes omit Middle and GenericMiddle. Randoop would create operations for their
-    // instance fields. A use of an ambiguous field through a variable of a subclass type needs a
-    // cast of the receiver, which Randoop does not write.
+    // The test classes omit Middle. Randoop would create operations for its instance fields. A use
+    // of an ambiguous field through a variable of a subclass type needs a cast of the receiver,
+    // which Randoop does not write. The test classes also omit GenericMiddle, so that only the
+    // operations for GenericSub can put GenericMiddle.s in the generated tests.
     options.setErrorBasename("AmbiguousFieldsError");
     options.setRegressionBasename("AmbiguousFieldsRegression");
     options.setOption("attempted_limit", "1000");

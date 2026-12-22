@@ -1,8 +1,9 @@
 package compileerr;
 
 /**
- * Input for {@code OperationExtractorTest.missingFieldTypeTest}, which makes {@link Missing}
- * unavailable at run time.
+ * Input for {@code OperationExtractorTest.missingFieldTypeTest} and {@code
+ * OperationExtractorTest.missingTypeArgumentTest}, which make {@link Missing} unavailable at run
+ * time.
  */
 @SuppressWarnings({"UnusedVariable", "PMD.ConstantsInInterface"}) // test input
 public class MissingFieldTypes {
