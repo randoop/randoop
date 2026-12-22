@@ -23,11 +23,15 @@ public final class EqualsToNullRetFalse extends ObjectContract {
     return instance;
   }
 
+  @SuppressWarnings("EqualsNull") // the contract is about the behavior of `equals(null)`
   @Override
   public boolean evaluate(Object... objects) {
     assert objects != null && objects.length == 1;
     Object o = objects[0];
-    return o != null;
+    assert o != null;
+    // Do not simplify to `o != null`, which does not call the `equals` method being tested.
+    // noinspection ObjectEqualsNull
+    return !o.equals(null);
   }
 
   @Override
