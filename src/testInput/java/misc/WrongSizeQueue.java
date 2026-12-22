@@ -9,10 +9,10 @@ import java.util.Iterator;
  * inherited method {@code remove()} violates its specification, which is to throw {@code
  * NoSuchElementException} if the queue is empty.
  */
-public class WrongSizeQueue extends AbstractQueue<String> {
+public class WrongSizeQueue extends AbstractQueue<Object> {
 
   /** The only element of this queue, or null if the element has been removed. */
-  private String element = "element";
+  private Object element = "element";
 
   /** Creates a WrongSizeQueue. */
   public WrongSizeQueue() {}
@@ -23,23 +23,23 @@ public class WrongSizeQueue extends AbstractQueue<String> {
   }
 
   @Override
-  public Iterator<String> iterator() {
+  public Iterator<Object> iterator() {
     return Collections.emptyIterator();
   }
 
   @Override
-  public boolean offer(String s) {
+  public boolean offer(Object o) {
     return false;
   }
 
   @Override
-  public String peek() {
+  public Object peek() {
     return element;
   }
 
   @Override
-  public String poll() {
-    String result = element;
+  public Object poll() {
+    Object result = element;
     element = null;
     return result;
   }

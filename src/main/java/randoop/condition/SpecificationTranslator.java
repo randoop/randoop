@@ -186,7 +186,7 @@ public final class SpecificationTranslator {
    * @return the constructed post-expression method signature
    */
   private static RawSignature getRawSignature(
-      @DotSeparatedIdentifiers String packageName,
+      @Nullable @DotSeparatedIdentifiers String packageName,
       @Nullable Class<?> receiverAType,
       Class<?>[] parameterTypes,
       Class<?> returnType) {
@@ -228,7 +228,8 @@ public final class SpecificationTranslator {
    *     "java." or "javax."; null if {@code aPackage} is null
    */
   @SuppressWarnings("signature") // string concatenation
-  private static @DotSeparatedIdentifiers String renamedPackage(Package aPackage) {
+  private static @Nullable @DotSeparatedIdentifiers String renamedPackage(
+      @Nullable Package aPackage) {
     String packageName = RawSignature.getPackageName(aPackage);
     if (packageName == null) {
       return null;

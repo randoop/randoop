@@ -105,12 +105,12 @@ import randoop.util.Util;
    * Creates a {@link SpecificationCollection} from a list of user-supplied JSON specification
    * files.
    *
-   * @param specificationFiles files containing serialized specifications
+   * @param specificationFiles files containing serialized specifications, or null
    * @return the {@link SpecificationCollection} built from the serialized {@link
    *     OperationSpecification} objects, or null if the argument is null
    * @throws RandoopSpecificationError if a specification file is malformed
    */
-  public static SpecificationCollection create(List<Path> specificationFiles)
+  public static @Nullable SpecificationCollection create(@Nullable List<Path> specificationFiles)
       throws RandoopSpecificationError {
     return create(specificationFiles, Collections.emptyList());
   }
@@ -134,7 +134,7 @@ import randoop.util.Util;
    *     builtInSpecificationFiles} is empty
    * @throws RandoopSpecificationError if a specification file is malformed
    */
-  public static SpecificationCollection create(
+  public static @Nullable SpecificationCollection create(
       @Nullable List<Path> specificationFiles, List<Path> builtInSpecificationFiles)
       throws RandoopSpecificationError {
     if (specificationFiles == null && builtInSpecificationFiles.isEmpty()) {
