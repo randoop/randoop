@@ -1464,6 +1464,63 @@ public class RandoopSystemTest {
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
 
+  /**
+   * Test that Randoop casts the receiver of a call or a field access if the static type of the
+   * receiver would make the expression denote a different member, or give the member a different
+   * type.
+   */
+  @Test
+  public void runHiddenMembersTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("hidden-members");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    // Do not discard a test that does not compile.
+    options.unsetFlag("check-compilable");
+    options.addTestClass("compileerr.HiddenMembers");
+    options.addTestClass("compileerr.HiddenMembers$Box");
+    options.addTestClass("compileerr.HiddenMembers$Base");
+    options.addTestClass("compileerr.HiddenMembers$Intermediate");
+    options.addTestClass("compileerr.HiddenMembers$Derived");
+    options.addTestClass("compileerr.HiddenMembers$ConverterFactory");
+    options.addTestClass("compileerr.HiddenMembers$RawConverterFactory");
+    // Do not use addTestClass, which would require the test to cover each method of Collection.
+    options.setOption("testclass", "java.util.Collection");
+    options.setOption("generated_limit", "5000");
+    options.setOption("output_limit", "3000");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            12,
+            // Coverage is not measured for an abstract method.
+            "compileerr.HiddenMembers.ConverterFactory.choose(java.lang.Object) exclude",
+            "compileerr.HiddenMembers.ConverterFactory.getConverter(java.lang.Class) exclude");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
+   * Test that Randoop casts the receiver if a non-public member is accessible in the class that
+   * declares it, but not in the class of the receiver, which is in a different package.
+   */
+  @Test
+  public void runHiddenNonPublicMembersTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("hidden-non-public-members");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    // Do not discard a test that does not compile.
+    options.unsetFlag("check-compilable");
+    options.setPackageName("compileerr");
+    options.addTestClass("compileerr.NonPublicMembers");
+    options.addTestClass("compileerr.hidden.NonPublicMembersSubclass");
+    options.setOption("generated_limit", "1000");
+    options.setOption("output_limit", "500");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 6);
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
   @Test
   public void runElephantBrainTest() {
     SystemTestEnvironment testEnvironment =
