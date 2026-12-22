@@ -24,9 +24,9 @@ public abstract class ExceptionCheck implements Check {
 
   /**
    * The name of exception to be caught. This might be a supertype of {@code exception}'s class C,
-   * for instance because C is private or because the method is declared to throw a superclass of C.
+   * for instance because C is private or because the method does not declare that it throws C.
    */
-  private String catchClassName;
+  protected final String catchClassName;
 
   /**
    * Creates an exception check for the statement at the statement index. The generated code for
@@ -102,9 +102,6 @@ public abstract class ExceptionCheck implements Check {
   @Override
   public final String toCodeStringPostStatement() {
     StringBuilder b = new StringBuilder(64);
-    if (catchClassName == null) {
-      catchClassName = "Exception";
-    }
     appendTryBehavior(b);
     b.append("} catch (").append(catchClassName).append(" e) {").append(Globals.lineSep);
     b.append("  // Expected exception.").append(Globals.lineSep);

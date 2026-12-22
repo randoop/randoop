@@ -736,6 +736,36 @@ public class RandoopSystemTest {
     generateAndTest(testEnvironment, options, 2, expectedRegressionTests, expectedErrorTests);
   }
 
+  /**
+   * Tests that Randoop generates code that compiles when a method throws an undeclared exception.
+   */
+  @Test
+  public void runUndeclaredExceptionTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("undeclared-exception");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.UndeclaredException");
+    options.addTestClass("compileerr.UndeclaredException$Acceptor");
+    options.addTestClass("compileerr.UndeclaredException$Action");
+    options.addTestClass("compileerr.UndeclaredException$UndeclaringAcceptor");
+    options.addTestClass("compileerr.UndeclaredException$UndeclaringAction");
+    options.setRegressionBasename("UndeclaredExceptionRegression");
+    options.setErrorBasename("UndeclaredExceptionError");
+    options.setOption("generated_limit", "500");
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            13,
+            "compileerr.UndeclaredException.Acceptor.accept(java.lang.Object) ignore",
+            "compileerr.UndeclaredException.Action.run() ignore",
+            "compileerr.UndeclaredException.UndeclaringAcceptor.accept(java.lang.Object) ignore");
+    // If a catch clause does not compile, Randoop comments it out and reports a flaky method.
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
+  }
+
   /** Test what happens when have empty input class names. */
   @Test
   public void runEmptyInputNamesTest() {

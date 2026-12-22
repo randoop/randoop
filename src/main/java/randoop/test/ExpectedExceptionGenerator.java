@@ -7,6 +7,7 @@ import randoop.ExecutionOutcome;
 import randoop.NotExecuted;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.ThrowsClause;
+import randoop.reflection.AccessibilityPredicate;
 import randoop.sequence.ExecutableSequence;
 import randoop.types.ClassOrInterfaceType;
 
@@ -63,8 +64,11 @@ public class ExpectedExceptionGenerator extends TestCheckGenerator {
           return getMissingExceptionTestChecks(finalIndex);
         }
       }
+      String catchClassName =
+          ExpectedExceptionCheckGen.getCatchClassName(
+              throwable, eseq.sequence, finalIndex, AccessibilityPredicate.IS_PUBLIC);
       return new RegressionChecks(
-          new ExpectedExceptionCheck(throwable, finalIndex, throwableType.getBinaryName()));
+          new ExpectedExceptionCheck(throwable, finalIndex, catchClassName));
     } else { // if execution was normal, then expected exception is missing
       return getMissingExceptionTestChecks(finalIndex);
     }

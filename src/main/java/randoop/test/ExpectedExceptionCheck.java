@@ -106,7 +106,9 @@ public class ExpectedExceptionCheck extends ExceptionCheck {
   /**
    * {@inheritDoc}
    *
-   * <p>Appends assertion to confirm expected exception caught.
+   * <p>Appends assertion to confirm expected exception caught, if the {@code catch} clause could
+   * catch an unrelated exception, such as the {@code AssertionError} that indicates that the
+   * statement did not throw an exception.
    */
   @Override
   protected void appendCatchBehavior(StringBuilder b) {
@@ -117,6 +119,13 @@ public class ExpectedExceptionCheck extends ExceptionCheck {
       b.append("  if (! ").append(condition).append(") {").append(Globals.lineSep);
       b.append("    ").append(assertion).append(';').append(Globals.lineSep);
       b.append("  }").append(Globals.lineSep);
+    } else if (catchClassName.equals("java.lang.Throwable")
+        || (catchClassName.equals("java.lang.Exception")
+            && exception.getClass() != Exception.class)) {
+      b.append("  org.junit.Assert.assertEquals(\"")
+          .append(StringsPlume.escapeJava(exception.getClass().getName()))
+          .append("\", e.getClass().getName());")
+          .append(Globals.lineSep);
     }
   }
 }
