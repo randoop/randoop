@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import org.junit.Test;
 import randoop.ExecutionOutcome;
 import randoop.condition.RandoopSpecificationError;
@@ -540,7 +541,7 @@ public class AccessibilityTest {
     expected.add("<get>(instanceField)(Sub) -> int");
     expected.add("<set>(instanceField)(Sub, int) -> void");
     expected.add("staticMethod() -> void");
-    expected.add("finalMethod(Sub) -> void");
+    expected.add("finalMethod(Sub) -> int");
     assertEquals(expected, actual);
   }
 
@@ -564,6 +565,66 @@ public class AccessibilityTest {
     expected.add("get(GenericSub<U>) -> U");
     expected.add("put(GenericSub<U>, java.util.List<U>) -> void");
     assertEquals(expected, signatures(InaccessibleTypesInput.GenericSub.class, IS_PUBLIC));
+  }
+
+  /**
+   * An accessible class provides each field that it inherits from a raw inaccessible class. The
+   * type of an instance field is erased (JLS section 4.8).
+   */
+  @Test
+  public void fieldInheritedFromInaccessibleRawClass() throws RandoopSpecificationError {
+    Set<String> expected = new TreeSet<>();
+    expected.add("<init>() -> RawSub");
+    expected.add("<get>(staticField)() -> java.util.List<java.lang.String>");
+    expected.add("<set>(staticField)(java.util.List<java.lang.String>) -> void");
+    expected.add("<get>(intField)(RawSub) -> int");
+    expected.add("<set>(intField)(RawSub, int) -> void");
+    expected.add("<get>(element)(RawSub) -> java.lang.Object");
+    expected.add("<set>(element)(RawSub, java.lang.Object) -> void");
+    expected.add("<get>(elements)(RawSub) -> java.util.List[]");
+    expected.add("<set>(elements)(RawSub, java.util.List[]) -> void");
+    expected.add("ownMethod(RawSub) -> void");
+    assertEquals(expected, signatures(InaccessibleTypesInput.RawSub.class, IS_PUBLIC));
+
+    Set<String> expectedGeneric = new TreeSet<>();
+    for (String signature : expected) {
+      if (!signature.startsWith("ownMethod")) {
+        expectedGeneric.add(signature.replace("RawSub", "GenericRawSub<U>"));
+      }
+    }
+    assertEquals(
+        expectedGeneric, signatures(InaccessibleTypesInput.GenericRawSub.class, IS_PUBLIC));
+  }
+
+  /**
+   * An omit pattern applies to a method inherited from an inaccessible class whether the pattern
+   * names the class that declares the method or the accessible class that inherits the method.
+   */
+  @Test
+  public void omitMethodInheritedFromInaccessibleClass() throws RandoopSpecificationError {
+    ClassOrInterfaceType subType = ClassOrInterfaceType.forClass(InaccessibleTypesInput.Sub.class);
+    for (String className : new String[] {"Base", "Sub"}) {
+      Pattern pattern =
+          Pattern.compile(
+              "^"
+                  + Pattern.quote(InaccessibleTypesInput.class.getName() + "$" + className)
+                  + "\\.finalMethod\\(\\)$");
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              subType,
+              new DefaultReflectionPredicate(),
+              new OmitMethodsPredicate(Collections.singletonList(pattern)),
+              IS_PUBLIC,
+              null);
+      for (TypedOperation operation : extractor.getOperations()) {
+        assertFalse(className, operation.getOperation().getName().equals("finalMethod"));
+      }
+      assertEquals(className, 1, extractor.getOmittedOperations().size());
+      TypedClassOperation omitted =
+          (TypedClassOperation) extractor.getOmittedOperations().iterator().next();
+      assertEquals(className, subType, omitted.getDeclaringType());
+    }
   }
 
   /** A class inherits only the members whose instantiated types are accessible. */

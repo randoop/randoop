@@ -69,6 +69,26 @@ public class InaccessibleTypes {
       this.element = element;
     }
   }
+
+  /** An accessible class that inherits fields from a raw inaccessible class. */
+  @SuppressWarnings({"rawtypes", "unchecked"}) // test input
+  public static class RawSub extends InaccessibleFields {
+    public RawSub() {
+      element = "element";
+      elements = new ArrayList();
+    }
+
+    public int ownMethod() {
+      return 88;
+    }
+  }
+}
+
+/** A generic class that is not accessible outside this package and that declares no methods. */
+class InaccessibleFields<T> {
+  public int count = 99;
+  public T element;
+  public List<T> elements;
 }
 
 /** An enum that is not accessible outside this package. */

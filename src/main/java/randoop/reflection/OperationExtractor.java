@@ -509,7 +509,10 @@ public class OperationExtractor extends DefaultClassVisitor {
    *
    * @param operation an operation for a member of {@link #classType}, whose types were instantiated
    *     by {@link #instantiateTypes}
-   * @return an operation for the same member that does not use an inaccessible declaring type
+   * @return an operation for the same member that does not use an inaccessible declaring type; or
+   *     {@code operation} itself, if its declaring type is accessible or if {@link #classType} is
+   *     generic and inherits the member from a raw type. In the latter case, the result is not
+   *     instantiated, and its declaring type can be inaccessible.
    */
   private TypedClassOperation useAccessibleDeclaringType(TypedClassOperation operation) {
     ClassOrInterfaceType declaringType = operation.getDeclaringType();
@@ -628,7 +631,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    *
    * <p>The created operation has the declaring class of {@code method} as the declaring type,
    * unless a test cannot name that type; see {@link #useAccessibleDeclaringType}. Creates no
-   * operation if some other type in the signature of the method is inaccessible.
+   * operation if some other type in the signature of the method is inaccessible, or if {@link
+   * #omitPredicate} omits the method.
    *
    * @param method a {@link Method} object to be represented as an {@link Operation}
    * @throws RandoopSpecificationError if a specification for the method is malformed
@@ -651,9 +655,11 @@ public class OperationExtractor extends DefaultClassVisitor {
       Log.logPrintf("  omitPredicate=%s%n", StringsPlume.toStringAndClass(omitPredicate));
     }
 
-    // Test the operation for the method's declaring class, because an omit pattern names the class
-    // that declares a method.
-    if (omitPredicate.shouldOmit(operation)) {
+    TypedClassOperation accessibleOperation = useAccessibleDeclaringType(operation);
+
+    // An omit pattern can name the class that declares the method.  It can also name the class that
+    // Randoop's output names, which is classType if a test cannot name the declaring class.
+    if (omitPredicate.shouldOmit(operation) || omitPredicate.shouldOmit(accessibleOperation)) {
       // Record the operation for classType, which might inherit the method, so that
       // OmitMethodsPredicate.omittingOverriddenMethods also omits the methods that classType
       // implements via the method.
@@ -663,7 +669,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       return;
     }
 
-    operation = useAccessibleDeclaringType(operation);
+    operation = accessibleOperation;
     if (debug) {
       Log.logPrintln("OperationExtractor.visit: operation is now " + operation);
     }
@@ -683,6 +689,11 @@ public class OperationExtractor extends DefaultClassVisitor {
   /**
    * Adds the {@link Operation} objects corresponding to getters and setters appropriate to the kind
    * of field.
+   *
+   * <p>Each created operation has the declaring class of {@code field} as the declaring type,
+   * unless a test cannot name that type, in which case the declaring type is {@link #classType}.
+   * Creates no operation if the type of the field is inaccessible, or if the field is static and
+   * final and its declaring class is inaccessible.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -710,9 +721,21 @@ public class OperationExtractor extends DefaultClassVisitor {
     }
 
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
-    addFieldOperation(TypedOperation.createGetterForField(field, declaringType));
+    Type fieldType = Type.forType(field.getGenericType());
+    if (declaringType.isGeneric()
+        && !accessibilityPredicate.isAccessible(field.getDeclaringClass())
+        && classType.getInstantiatingSubstitution(declaringType) == null) {
+      // classType inherits the field from a raw type, so there is no type argument with which to
+      // instantiate the declaring type.
+      declaringType = classType;
+      if (!Modifier.isStatic(mods)) {
+        // The type of an instance field of a raw type is erased (JLS section 4.8).
+        fieldType = Type.forType(field.getType());
+      }
+    }
+    addFieldOperation(TypedOperation.createGetterForField(field, declaringType, fieldType));
     if (!Modifier.isFinal(mods)) {
-      addFieldOperation(TypedOperation.createSetterForField(field, declaringType));
+      addFieldOperation(TypedOperation.createSetterForField(field, declaringType, fieldType));
     }
   }
 

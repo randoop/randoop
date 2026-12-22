@@ -72,7 +72,9 @@ public class InaccessibleTypesInput {
 
     public static void staticMethod() {}
 
-    public final void finalMethod() {}
+    public final int finalMethod() {
+      return 0;
+    }
   }
 
   /** An accessible class that inherits from an inaccessible class. */
@@ -99,6 +101,28 @@ public class InaccessibleTypesInput {
   /** An accessible generic class that inherits from an inaccessible class. */
   public static class GenericSub<U> extends GenericBase<U> {
     public GenericSub() {}
+  }
+
+  /** A generic class whose fields an accessible class inherits. */
+  static class RawBase<T> {
+    public static List<String> staticField;
+    public int intField;
+    public T element;
+    public List<T>[] elements;
+  }
+
+  /** An accessible class whose superclass is a raw inaccessible type. */
+  @SuppressWarnings("rawtypes") // test input
+  public static class RawSub extends RawBase {
+    public RawSub() {}
+
+    public void ownMethod() {}
+  }
+
+  /** An accessible generic class whose superclass is a raw inaccessible type. */
+  @SuppressWarnings("rawtypes") // test input
+  public static class GenericRawSub<U> extends RawBase {
+    public GenericRawSub() {}
   }
 
   /** An accessible class whose superclass has inaccessible type arguments. */

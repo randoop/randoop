@@ -1,5 +1,6 @@
 package randoop.generation;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -9,9 +10,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import org.checkerframework.checker.initialization.qual.UnknownInitialization;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
+import org.plumelib.util.MapsP;
 import org.plumelib.util.SIList;
 import org.plumelib.util.StringsPlume;
 import org.plumelib.util.SystemPlume;
@@ -24,6 +27,7 @@ import randoop.generation.literaltfidf.ScopeToLiteralStatistics;
 import randoop.generation.literaltfidf.TfIdfSelector;
 import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
+import randoop.operation.MethodCall;
 import randoop.operation.NonreceiverTerm;
 import randoop.operation.Operation;
 import randoop.operation.TypedClassOperation;
@@ -92,8 +96,11 @@ public class ForwardGenerator extends AbstractGenerator {
    */
   private int numSequencesCreated = 0;
 
-  /** The side-effect-free methods. */
-  private final Set<TypedOperation> sideEffectFreeMethods;
+  /**
+   * The side-effect-free methods. This contains methods rather than operations because operations
+   * that call the same method can differ in their declaring types and type arguments.
+   */
+  private final Set<Method> sideEffectFreeMethods;
 
   /**
    * Set and used only if {@link GenInputsAbstract#debug_checks}==true. This contains the same
@@ -164,7 +171,12 @@ public class ForwardGenerator extends AbstractGenerator {
       Set<ClassOrInterfaceType> classesUnderTest) {
     super(operations, limits, componentManager, stopper);
 
-    this.sideEffectFreeMethods = sideEffectFreeMethods;
+    this.sideEffectFreeMethods = new HashSet<>(MapsP.mapCapacity(sideEffectFreeMethods.size()));
+    for (TypedOperation op : sideEffectFreeMethods) {
+      if (op.isMethodCall()) {
+        this.sideEffectFreeMethods.add(((MethodCall) op.getOperation()).getMethod());
+      }
+    }
 
     switch (GenInputsAbstract.method_selection) {
       case UNIFORM:
@@ -205,12 +217,22 @@ public class ForwardGenerator extends AbstractGenerator {
         "allcheckers:unneeded.suppression" // that bug does not occur on full compiles
       })
       Set<TypedOperation> sideEffectingMethods =
-          new HashSet<>(
-              CollectionsPlume.filter(
-                  allOperations, op -> !this.sideEffectFreeMethods.contains(op)));
+          new HashSet<>(CollectionsPlume.filter(allOperations, op -> !isSideEffectFree(op)));
       GrtObjectFuzzer.getInstance()
           .initialize(sideEffectingMethods, this.componentManager, this.inputSequenceSelector);
     }
+  }
+
+  /**
+   * Returns true if the given operation is a call to a side-effect-free method.
+   *
+   * @param op an operation
+   * @return true if {@code op} is a call to a side-effect-free method
+   */
+  private boolean isSideEffectFree(
+      @UnknownInitialization(ForwardGenerator.class) ForwardGenerator this, TypedOperation op) {
+    return op.isMethodCall()
+        && sideEffectFreeMethods.contains(((MethodCall) op.getOperation()).getMethod());
   }
 
   /**
@@ -436,8 +458,7 @@ public class ForwardGenerator extends AbstractGenerator {
       // that produces the value.)
       Sequence stmts = seq.sequence;
       Statement stmt = stmts.statements.get(i);
-      boolean isSideEffectFree =
-          stmt.isMethodCall() && sideEffectFreeMethods.contains(stmt.getOperation());
+      boolean isSideEffectFree = isSideEffectFree(stmt.getOperation());
       Log.logPrintf("isSideEffectFree => %s for %s%n", isSideEffectFree, stmt);
       if (isSideEffectFree) {
         List<Integer> inputVars = stmts.getInputsAsAbsoluteIndices(i);

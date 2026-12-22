@@ -475,6 +475,7 @@ public class RandoopSystemTest {
         systemTestEnvironmentManager.createTestEnvironment("inaccessible-types");
     RandoopOptions options = createRandoopOptions(testEnvironment);
     options.addTestClass("compileerr.InaccessibleTypes");
+    options.addTestClass("compileerr.InaccessibleTypes$RawSub");
     options.addTestClass("compileerr.InaccessibleClass");
     options.addTestClass("compileerr.InaccessibleEnum");
     options.addTestClass("compileerr.InaccessibleGeneric");
