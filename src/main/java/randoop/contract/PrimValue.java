@@ -112,9 +112,7 @@ public final class PrimValue extends ObjectContract {
       }
       // The declared type of x0 might not be convertible to `isNaN`'s parameter type, but
       // `equals` is true for two boxed NaN values.
-      return "org.junit.Assert.assertEquals((Object) x0, (Object) "
-          + Value.toCodeString(value)
-          + ");";
+      return "org.junit.Assert.assertEquals(x0, (Object) " + Value.toCodeString(value) + ");";
     }
 
     if (equalityMode == EqualityMode.EQUALSMETHOD) {
