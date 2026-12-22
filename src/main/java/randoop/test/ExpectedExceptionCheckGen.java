@@ -2,9 +2,15 @@ package randoop.test;
 
 import static randoop.main.GenInputsAbstract.BehaviorType.EXPECTED;
 
+import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
-import java.util.List;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import randoop.ExceptionalExecution;
 import randoop.main.ExceptionBehaviorClassifier;
 import randoop.operation.CallableOperation;
@@ -51,14 +57,42 @@ public class ExpectedExceptionCheckGen {
   /*package*/ ExceptionCheck getExceptionCheck(
       ExceptionalExecution exec, ExecutableSequence eseq, int statementIndex) {
     Throwable e = exec.getException();
+    boolean enforce = ExceptionBehaviorClassifier.classify(exec, eseq) == EXPECTED;
+    return createExceptionCheck(e, eseq.sequence, statementIndex, accessibility, enforce);
+  }
 
-    String catchClassName = getCatchClassName(e, eseq.sequence, statementIndex, accessibility);
-
-    if (ExceptionBehaviorClassifier.classify(exec, eseq) == EXPECTED) {
-      return new ExpectedExceptionCheck(e, statementIndex, catchClassName);
-    } else {
-      return new EmptyExceptionCheck(e, statementIndex, catchClassName);
+  /**
+   * Returns a check for an exception that a statement throws. The {@code catch} clause names the
+   * nearest accessible superclass of the exception's class, unless the compiler might reject that
+   * clause because the statement does not declare the exception. In that case, the {@code catch}
+   * clause names {@code Exception} (or {@code Throwable} if the exception is not an {@code
+   * Exception}), and an {@link ExpectedExceptionCheck} also tests the exception's class.
+   *
+   * @param exception the exception that the statement throws
+   * @param sequence the sequence that contains the statement
+   * @param statementIndex the position of the statement in {@code sequence}
+   * @param accessibility a predicate that is true of each class that the generated test can name
+   * @param enforce if true, return an {@link ExpectedExceptionCheck}; if false, return an {@link
+   *     EmptyExceptionCheck}
+   * @return a check for {@code exception}
+   */
+  /*package*/ static ExceptionCheck createExceptionCheck(
+      Throwable exception,
+      Sequence sequence,
+      int statementIndex,
+      AccessibilityPredicate accessibility,
+      boolean enforce) {
+    Class<?> catchClass = nearestAccessibleSuperclass(exception.getClass(), accessibility);
+    boolean checkClass = false;
+    if (!isCatchable(catchClass, sequence, statementIndex)) {
+      catchClass = exception instanceof Exception ? Exception.class : Throwable.class;
+      checkClass = true;
     }
+    @SuppressWarnings("nullness:assignment") // nearestAccessibleSuperclass ensures it is non-null
+    String catchClassName = catchClass.getCanonicalName();
+    return enforce
+        ? new ExpectedExceptionCheck(exception, statementIndex, catchClassName, checkClass)
+        : new EmptyExceptionCheck(exception, statementIndex, catchClassName);
   }
 
   /**
@@ -79,41 +113,15 @@ public class ExpectedExceptionCheckGen {
   }
 
   /**
-   * Returns the canonical name of a class that a {@code catch} clause can use to catch an exception
-   * that a statement throws. It is the nearest accessible superclass of the exception's class,
-   * unless the compiler would reject a {@code catch} clause for that class because the statement
-   * does not declare it. In that case, it is {@code java.lang.Exception}, or {@code
-   * java.lang.Throwable} if the exception is not an {@code Exception}.
-   *
-   * @param exception the exception that the statement throws
-   * @param sequence the sequence that contains the statement
-   * @param statementIndex the position of the statement in {@code sequence}
-   * @param accessibility the result satisfies this predicate
-   * @return the canonical name of a class that can catch {@code exception}
-   */
-  @SuppressWarnings("nullness:return") // a catch class always has a name
-  /*package*/ static String getCatchClassName(
-      Throwable exception,
-      Sequence sequence,
-      int statementIndex,
-      AccessibilityPredicate accessibility) {
-    Class<?> catchClass = nearestAccessibleSuperclass(exception.getClass(), accessibility);
-    if (!isCatchable(catchClass, sequence, statementIndex)) {
-      catchClass = exception instanceof Exception ? Exception.class : Throwable.class;
-    }
-    return catchClass.getCanonicalName();
-  }
-
-  /**
-   * Returns true if a {@code catch} clause for the given class compiles when the {@code try} block
-   * contains only the given statement. See <a
+   * Returns true if a {@code catch} clause for a class is certain to compile when the {@code try}
+   * block contains only one statement. See <a
    * href="https://docs.oracle.com/javase/specs/jls/se17/html/jls-11.html#jls-11.2.3">JLS section
    * 11.2.3</a>.
    *
    * @param catchClass {@code Throwable} or a subclass of it
    * @param sequence the sequence that contains the statement
    * @param statementIndex the position of the statement in {@code sequence}
-   * @return true if a {@code catch} clause for {@code catchClass} compiles
+   * @return true if a {@code catch} clause for {@code catchClass} is certain to compile
    */
   private static boolean isCatchable(Class<?> catchClass, Sequence sequence, int statementIndex) {
     if (RuntimeException.class.isAssignableFrom(catchClass)
@@ -121,63 +129,145 @@ public class ExpectedExceptionCheckGen {
         || catchClass.isAssignableFrom(Exception.class)) {
       return true;
     }
-    for (Type declared : declaredExceptions(sequence, statementIndex)) {
-      // If `declared` is a type variable, the compiler might infer an unchecked exception for it.
-      if (declared instanceof Class) {
-        Class<?> declaredClass = (Class<?>) declared;
-        if (declaredClass.isAssignableFrom(catchClass)
-            || catchClass.isAssignableFrom(declaredClass)) {
-          return true;
-        }
+    try {
+      Collection<? extends Executable> declarations = declarations(sequence, statementIndex);
+      return !declarations.isEmpty()
+          && declarations.stream().allMatch(d -> declaresException(d, catchClass));
+    } catch (LinkageError | TypeNotPresentException e) {
+      // A class that some declaration mentions is not on the classpath.
+      return false;
+    }
+  }
+
+  /**
+   * Returns true if the {@code throws} clause of a method or constructor permits a {@code catch}
+   * clause for a checked exception.
+   *
+   * @param executable a method or constructor
+   * @param catchClass a checked exception class
+   * @return true if {@code executable} declares a subclass or superclass of {@code catchClass}
+   */
+  private static boolean declaresException(Executable executable, Class<?> catchClass) {
+    Class<?>[] erasures = executable.getExceptionTypes();
+    Type[] types = executable.getGenericExceptionTypes();
+    for (int i = 0; i < erasures.length; i++) {
+      // If types[i] is a type variable, then erasures[i] is its bound, and the compiler might infer
+      // any subtype of the bound (or RuntimeException, if that satisfies the bound).
+      if (catchClass.isAssignableFrom(erasures[i])
+          || (types[i] instanceof Class && erasures[i].isAssignableFrom(catchClass))) {
+        return true;
       }
     }
     return false;
   }
 
   /**
-   * Returns the exception types that, according to the compiler, a statement can throw.
+   * Returns the declarations whose {@code throws} clauses the compiler might use for a statement.
+   *
+   * <p>For a call to an instance method, the result is the declarations in the class of the
+   * receiver variable and in its supertypes, except those that another one overrides. The result
+   * can contain more than one method, for example if the receiver variable's class inherits the
+   * method from two interfaces. The result does not contain a bridge method, because the {@code
+   * throws} clause of a bridge method can differ from that of the method that the compiler uses.
    *
    * @param sequence the sequence that contains the statement
    * @param statementIndex the position of the statement in {@code sequence}
-   * @return the types in the {@code throws} clause of the method or constructor that the statement
-   *     calls. The result is empty if the statement does not call a method or constructor, or if
-   *     this method cannot determine the {@code throws} clause.
+   * @return the methods or constructors that the statement might call, according to the compiler;
+   *     is empty if the statement does not call a method or constructor
    */
-  private static Type[] declaredExceptions(Sequence sequence, int statementIndex) {
+  private static Collection<? extends Executable> declarations(
+      Sequence sequence, int statementIndex) {
     CallableOperation operation =
         sequence.getStatement(statementIndex).getOperation().getOperation();
     if (operation instanceof ConstructorCall) {
-      return ((ConstructorCall) operation).getConstructor().getGenericExceptionTypes();
+      return Collections.singleton(((ConstructorCall) operation).getConstructor());
     }
     if (!(operation instanceof MethodCall)) {
-      return new Type[0];
+      return Collections.emptySet();
     }
     Method method = ((MethodCall) operation).getMethod();
-    if (!operation.isStatic()) {
-      // The compiler uses the throws clause of the method in the receiver variable's class, which
-      // can declare fewer exceptions than the method that it overrides.
-      List<Variable> inputs = sequence.getInputs(statementIndex);
-      Class<?> receiverClass = inputs.get(0).getType().getRuntimeClass();
-      try {
-        method = receiverClass.getMethod(method.getName(), method.getParameterTypes());
-      } catch (NoSuchMethodException e) {
-        // The method is not public.  Use its own throws clause.
+    if (operation.isStatic()) {
+      return Collections.singleton(method);
+    }
+
+    Set<Method> candidates = new LinkedHashSet<>();
+    // The search below does not find a method of Object if the receiver's type is an interface.
+    candidates.add(method);
+    Variable receiver = sequence.getInputs(statementIndex).get(0);
+    for (Class<?> c : supertypes(receiver.getType().getRuntimeClass())) {
+      for (Method m : c.getDeclaredMethods()) {
+        if (!Modifier.isPrivate(m.getModifiers())
+            && !Modifier.isStatic(m.getModifiers())
+            && mightOverride(m, method)) {
+          candidates.add(m);
+        }
       }
     }
-    // A bridge method has the throws clause of the overridden method, not the overriding one.
-    return method.isBridge() ? new Type[0] : method.getGenericExceptionTypes();
+    candidates.removeIf(Method::isBridge);
+    Set<Method> result = new LinkedHashSet<>(candidates);
+    result.removeIf(m -> candidates.stream().anyMatch(other -> overrides(other, m)));
+    return Collections.unmodifiableSet(result);
   }
 
   /**
-   * Returns the canonical name for the nearest public class that will catch an exception with the
-   * given class.
+   * Returns true if one instance method is certain to override another.
    *
-   * @param c the exception class
-   * @return the nearest public accessible, c or a superclass of c
+   * @param overrider a non-private instance method
+   * @param overridden a non-private instance method with the same name as {@code overrider}
+   * @return true if {@code overrider} has the same parameter types as {@code overridden}, and its
+   *     class is a proper subtype of that of {@code overridden}
    */
-  @SuppressWarnings("nullness:return") // a catch class always has a name
-  public static String getCatchClassName(Class<? extends Throwable> c) {
-    Class<?> catchClass = nearestAccessibleSuperclass(c, AccessibilityPredicate.IS_PUBLIC);
-    return catchClass.getCanonicalName();
+  private static boolean overrides(Method overrider, Method overridden) {
+    Class<?> subtype = overrider.getDeclaringClass();
+    Class<?> supertype = overridden.getDeclaringClass();
+    return subtype != supertype
+        && supertype.isAssignableFrom(subtype)
+        && Arrays.equals(overrider.getParameterTypes(), overridden.getParameterTypes());
+  }
+
+  /**
+   * Returns a class and all its superclasses and superinterfaces.
+   *
+   * @param c a class or interface
+   * @return {@code c} and all its supertypes
+   */
+  private static Set<Class<?>> supertypes(Class<?> c) {
+    Set<Class<?>> result = new LinkedHashSet<>();
+    result.add(c);
+    Class<?> superclass = c.getSuperclass();
+    if (superclass != null) {
+      result.addAll(supertypes(superclass));
+    }
+    for (Class<?> superinterface : c.getInterfaces()) {
+      result.addAll(supertypes(superinterface));
+    }
+    return result;
+  }
+
+  /**
+   * Returns true if one method has the same name and erasure as another, or could have a different
+   * erasure because it overrides the other in a subtype that instantiates a type variable.
+   *
+   * @param overrider a method
+   * @param overridden a method
+   * @return true if the signature of {@code overrider} permits it to override {@code overridden}
+   */
+  private static boolean mightOverride(Method overrider, Method overridden) {
+    Class<?>[] subParameters = overrider.getParameterTypes();
+    Class<?>[] parameters = overridden.getParameterTypes();
+    if (!overrider.getName().equals(overridden.getName())
+        || subParameters.length != parameters.length) {
+      return false;
+    }
+    Type[] genericParameters = overridden.getGenericParameterTypes();
+    for (int i = 0; i < parameters.length; i++) {
+      // A bridge method has no information about type variables.
+      boolean canDiffer = overridden.isBridge() || !(genericParameters[i] instanceof Class);
+      if (subParameters[i] != parameters[i]
+          && !(canDiffer && parameters[i].isAssignableFrom(subParameters[i]))) {
+        return false;
+      }
+    }
+    return true;
   }
 }

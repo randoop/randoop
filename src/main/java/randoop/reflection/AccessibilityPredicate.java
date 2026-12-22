@@ -5,6 +5,7 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import randoop.main.GenInputsAbstract;
 
 /** Interface for predicates that check whether a class or class member is considered accessible. */
 public abstract class AccessibilityPredicate {
@@ -17,6 +18,20 @@ public abstract class AccessibilityPredicate {
 
   /** A predicate that always returns true. */
   public static AccessibilityPredicate IS_ANY = new AnyAccessibilityPredicate();
+
+  /**
+   * Returns a predicate that is true of each element that the generated tests can access. It
+   * depends on {@link GenInputsAbstract#junit_package_name} and {@link
+   * GenInputsAbstract#only_test_public_members}.
+   *
+   * @return the predicate for elements that the generated tests can access
+   */
+  public static AccessibilityPredicate forGeneratedTests() {
+    return GenInputsAbstract.junit_package_name == null
+            || GenInputsAbstract.only_test_public_members
+        ? IS_PUBLIC
+        : new PackageAccessibilityPredicate(GenInputsAbstract.junit_package_name);
+  }
 
   /** Creates an AccessibilityPredicate. */
   public AccessibilityPredicate() {}

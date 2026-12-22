@@ -3,6 +3,7 @@ package randoop.test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import compileerr.InheritedThrows;
 import compileerr.UndeclaredException;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -181,6 +182,119 @@ public class ExpectedExceptionCheckGenTest {
                 TypedOperation.forMethod(getClass().getMethod("throwsLocal")), new ArrayList<>()),
         new AccessibilityPredicate.PackageAccessibilityPredicate("randoop.test"),
         "java.io.IOException",
+        NO_ASSERTION);
+  }
+
+  /** The binary name of the exception that most methods of {@link InheritedThrows} throw. */
+  private static final String INHERITED_CHECKED = "compileerr.InheritedThrows$CheckedException";
+
+  /**
+   * Checks the {@code catch} clause for a call to a method that throws the exception {@link
+   * #INHERITED_CHECKED}.
+   *
+   * @param receiver a sequence whose last statement creates the receiver
+   * @param method the operation to call on the receiver
+   * @param isDeclared true if the {@code catch} clause should name the exception; false if it
+   *     should name {@code java.lang.Exception} and test the exception's class
+   */
+  private static void checkInherited(
+      Sequence receiver, TypedClassOperation method, boolean isDeclared)
+      throws RandoopSpecificationError {
+    checkCatch(
+        receiver.extend(method, Collections.singletonList(receiver.getLastVariable())),
+        new AccessibilityPredicate.PackageAccessibilityPredicate("compileerr"),
+        isDeclared ? INHERITED_CHECKED.replace('$', '.') : "java.lang.Exception",
+        isDeclared ? NO_ASSERTION : INHERITED_CHECKED);
+  }
+
+  /** Tests a method that a public class inherits from an inaccessible class. */
+  @Test
+  public void testVisibilityBridge() throws NoSuchMethodException, RandoopSpecificationError {
+    Class<?> c = InheritedThrows.AccessibleSubclass.class;
+    checkInherited(create(c), TypedOperation.forMethod(c.getMethod("visibilityBridge")), true);
+  }
+
+  /** Tests an overriding method that has a different erasure and declares the exception. */
+  @Test
+  public void testDeclaredByOverride() throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation accept =
+        TypedOperation.forMethod(InheritedThrows.Acceptor.class.getMethod("accept", Object.class));
+    Substitution substitution =
+        new Substitution(accept.getDeclaringType().getTypeParameters(), JavaTypes.STRING_TYPE);
+    Sequence acceptor =
+        create(InheritedThrows.DeclaringAcceptor.class)
+            .extend(TypedOperation.createPrimitiveInitialization(JavaTypes.STRING_TYPE, "s"));
+    checkCatch(
+        acceptor.extend(
+            accept.substitute(substitution), acceptor.getVariable(0), acceptor.getVariable(1)),
+        AccessibilityPredicate.IS_PUBLIC,
+        INHERITED_CHECKED.replace('$', '.'),
+        NO_ASSERTION);
+  }
+
+  /**
+   * Tests a method that a class inherits from two interfaces, only one of which declares the
+   * exception.
+   */
+  @Test
+  public void testInheritedTwice() throws NoSuchMethodException, RandoopSpecificationError {
+    Sequence receiver =
+        new Sequence()
+            .extend(
+                TypedOperation.forMethod(InheritedThrows.class.getMethod("createInheritsTwice")),
+                new ArrayList<>());
+    checkInherited(
+        receiver,
+        TypedOperation.forMethod(InheritedThrows.ThrowsChecked.class.getMethod("inheritedTwice")),
+        false);
+  }
+
+  /** Tests a package-private method that a subclass overrides without declaring the exception. */
+  @Test
+  public void testPackagePrivateOverride()
+      throws ReflectiveOperationException, RandoopSpecificationError {
+    Class<?> declares = Class.forName("compileerr.InheritedThrows$PackagePrivateDeclares");
+    Class<?> overrides = Class.forName("compileerr.InheritedThrows$PackagePrivateOverrides");
+    TypedClassOperation method =
+        TypedOperation.forMethod(declares.getDeclaredMethod("packagePrivate"));
+    checkInherited(createPackagePrivate(declares), method, true);
+    checkInherited(createPackagePrivate(overrides), method, false);
+  }
+
+  /**
+   * Returns a sequence that creates an instance of a package-private class.
+   *
+   * @param c a class with a package-private no-argument constructor
+   * @return a sequence that creates an instance of {@code c}
+   */
+  private static Sequence createPackagePrivate(Class<?> c) throws NoSuchMethodException {
+    return new Sequence()
+        .extend(TypedOperation.forConstructor(c.getDeclaredConstructor()), new ArrayList<>());
+  }
+
+  /** Tests a type variable whose bound is the exception. */
+  @Test
+  public void testBoundedTypeVariable() throws NoSuchMethodException, RandoopSpecificationError {
+    checkCatch(
+        new Sequence()
+            .extend(
+                TypedOperation.forMethod(InheritedThrows.class.getMethod("boundedTypeVariable")),
+                new ArrayList<>()),
+        AccessibilityPredicate.IS_PUBLIC,
+        INHERITED_CHECKED.replace('$', '.'),
+        NO_ASSERTION);
+  }
+
+  /** Tests a declared, inaccessible exception whose superclass is {@code Exception}. */
+  @Test
+  public void testDeclaredInaccessible() throws NoSuchMethodException, RandoopSpecificationError {
+    checkCatch(
+        new Sequence()
+            .extend(
+                TypedOperation.forMethod(InheritedThrows.class.getMethod("declaredInaccessible")),
+                new ArrayList<>()),
+        AccessibilityPredicate.IS_PUBLIC,
+        "java.lang.Exception",
         NO_ASSERTION);
   }
 }

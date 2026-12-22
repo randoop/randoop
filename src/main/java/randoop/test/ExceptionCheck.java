@@ -26,7 +26,7 @@ public abstract class ExceptionCheck implements Check {
    * The name of exception to be caught. This might be a supertype of {@code exception}'s class C,
    * for instance because C is private or because the method does not declare that it throws C.
    */
-  protected final String catchClassName;
+  private final String catchClassName;
 
   /**
    * Creates an exception check for the statement at the statement index. The generated code for

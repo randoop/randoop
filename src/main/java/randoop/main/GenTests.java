@@ -1,7 +1,5 @@
 package randoop.main;
 
-import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
-
 import com.github.javaparser.ParseException;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.stmt.BlockStmt;
@@ -329,21 +327,13 @@ public class GenTests extends GenInputsAbstract {
      * Setup model of classes under test
      */
 
-    AccessibilityPredicate accessibility;
-    if (GenInputsAbstract.junit_package_name == null) {
-      accessibility = IS_PUBLIC;
-    } else if (GenInputsAbstract.only_test_public_members) {
-      accessibility = IS_PUBLIC;
-      if (GenInputsAbstract.junit_package_name != null) {
-        System.out.println(
-            "Not using package "
-                + GenInputsAbstract.junit_package_name
-                + " since --only-test-public-members is set");
-      }
-    } else {
-      accessibility =
-          new AccessibilityPredicate.PackageAccessibilityPredicate(
-              GenInputsAbstract.junit_package_name);
+    AccessibilityPredicate accessibility = AccessibilityPredicate.forGeneratedTests();
+    if (GenInputsAbstract.junit_package_name != null
+        && GenInputsAbstract.only_test_public_members) {
+      System.out.println(
+          "Not using package "
+              + GenInputsAbstract.junit_package_name
+              + " since --only-test-public-members is set");
     }
 
     // Get names of classes under test

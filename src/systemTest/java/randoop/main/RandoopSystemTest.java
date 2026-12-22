@@ -767,6 +767,44 @@ public class RandoopSystemTest {
   }
 
   /**
+   * Tests that Randoop generates code that compiles when the exceptions that a method declares
+   * depend on inheritance. The generated tests can use package-private classes.
+   */
+  @Test
+  public void runInheritedThrowsTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("inherited-throws");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.setPackageName("compileerr");
+    options.addTestClass("compileerr.InheritedThrows");
+    options.addTestClass("compileerr.InheritedThrows$Acceptor");
+    options.addTestClass("compileerr.InheritedThrows$AccessibleSubclass");
+    options.addTestClass("compileerr.InheritedThrows$DeclaringAcceptor");
+    options.addTestClass("compileerr.InheritedThrows$InheritsTwice");
+    options.addTestClass("compileerr.InheritedThrows$PackagePrivateDeclares");
+    options.addTestClass("compileerr.InheritedThrows$PackagePrivateOverrides");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsChecked");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsIO");
+    options.setRegressionBasename("InheritedThrowsRegression");
+    options.setErrorBasename("InheritedThrowsError");
+    options.setOption("generated_limit", "500");
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            6,
+            "compileerr.InheritedThrows.Acceptor.accept(java.lang.Object) ignore",
+            "compileerr.InheritedThrows.AccessibleSubclass.visibilityBridge() ignore",
+            "compileerr.InheritedThrows.DeclaringAcceptor.accept(java.lang.Object) ignore",
+            "compileerr.InheritedThrows.ThrowsChecked.inheritedTwice() ignore",
+            "compileerr.InheritedThrows.ThrowsIO.inheritedTwice() ignore");
+    // If a catch clause does not compile, Randoop comments it out and reports a flaky method.
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
+  }
+
+  /**
    * Tests that Randoop generates code that compiles when the package of the test contains classes
    * with the same simple names as classes in {@code java.lang}.
    */

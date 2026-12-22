@@ -56,11 +56,14 @@ public final class Value {
       // its second character as the start of a Unicode escape if the letter "u" follows it.  So,
       // make the backslash start a new string literal.
       String[] pieces = HIGH_SURROGATE_BACKSLASH.split(value.toString());
-      StringJoiner literals = new StringJoiner("\" + \"", "\"", "\"");
+      if (pieces.length == 1) {
+        return "\"" + escaped + "\""; // + "/*length=" + escaped.length() + "*/"
+      }
+      StringJoiner literals = new StringJoiner("\" + \"", "(\"", "\")");
       for (String piece : pieces) {
         literals.add(StringsPlume.escapeJava(piece));
       }
-      return pieces.length == 1 ? literals.toString() : "(" + literals + ")";
+      return literals.toString();
     }
 
     if (valueType.getRuntimeClass().equals(Class.class)) {
