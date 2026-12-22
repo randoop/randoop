@@ -156,6 +156,8 @@ public final class ConstructorCall extends CallableOperation {
 
     // If the outer instance has a parameterized type, the Java language requires the type arguments
     // of a generic inner class.  If the outer instance has a raw type, it forbids them.
+    // It also forbids them for an instance of a non-generic subclass of a raw outer class, as in
+    // `class Sub extends Outer`, but Randoop does not pass such an instance.
     List<TypeArgument> typeArguments = innerType.getTypeArguments();
     if (!typeArguments.isEmpty() && (needsCast || !outer.getType().isRawtype())) {
       StringJoiner joiner = new StringJoiner(",", "<", ">");
@@ -184,54 +186,35 @@ public final class ConstructorCall extends CallableOperation {
     for (Class<?> k = c;
         k != null && !k.equals(memberClass.getDeclaringClass());
         k = k.getSuperclass()) {
-      if (declaresMemberClass(k, name)
+      if (hasMemberClass(k, name)
           || (isPackagePrivate && !Objects.equals(k.getPackage(), memberClass.getPackage()))) {
         return false;
-      }
-      for (Class<?> superinterface : k.getInterfaces()) {
-        if (hasMemberClass(superinterface, name)) {
-          return false;
-        }
       }
     }
     return true;
   }
 
   /**
-   * Returns true if {@code c} declares a member class or interface named {@code name}. Also returns
-   * true if a member class of {@code c} depends on a class that is absent at run time, because then
-   * reflection does not provide the member classes. That result is safe: it leads to a cast that is
-   * legal even if it is not needed.
+   * Returns true if {@code c} declares a member class or interface named {@code name}, or inherits
+   * one from a superinterface. Ignores the superclasses of {@code c}.
+   *
+   * <p>Also returns true if a member class of {@code c} or of a superinterface depends on a class
+   * that is absent at run time, because then reflection does not provide the member classes. That
+   * result is safe: it leads to a cast that is legal even if it is not needed.
    *
    * @param c a class or interface
    * @param name the simple name of a class
-   * @return true if {@code c} declares, or might declare, a member class or interface named {@code
-   *     name}
-   */
-  private static boolean declaresMemberClass(Class<?> c, String name) {
-    Class<?>[] memberClasses;
-    try {
-      memberClasses = c.getDeclaredClasses();
-    } catch (LinkageError e) {
-      return true;
-    }
-    for (Class<?> memberClass : memberClasses) {
-      if (memberClass.getSimpleName().equals(name)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Returns true if {@code c} declares or inherits a member class or interface named {@code name}.
-   *
-   * @param c an interface
-   * @param name the simple name of a class
-   * @return true if {@code c} has a member class or interface named {@code name}
+   * @return true if {@code c} or one of its superinterfaces declares, or might declare, a member
+   *     class or interface named {@code name}
    */
   private static boolean hasMemberClass(Class<?> c, String name) {
-    if (declaresMemberClass(c, name)) {
+    try {
+      for (Class<?> memberClass : c.getDeclaredClasses()) {
+        if (memberClass.getSimpleName().equals(name)) {
+          return true;
+        }
+      }
+    } catch (LinkageError e) {
       return true;
     }
     for (Class<?> superinterface : c.getInterfaces()) {

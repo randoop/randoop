@@ -87,6 +87,7 @@ public class OuterGeneric<T> {
 
     public <V> GenericConstructor(V v1, V v2) {}
   }
+
   /** An inner class that a subclass in another package does not inherit. */
   class PackagePrivateInner {
 

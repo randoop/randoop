@@ -466,21 +466,17 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     ConstructorCall op = new ConstructorCall(constructor);
     ClassOrInterfaceType declaringType =
         ClassOrInterfaceType.forClass(constructor.getDeclaringClass());
-    List<Type> paramTypes = new ArrayList<>(constructor.getParameterCount());
-    java.lang.reflect.Type[] genericParamTypes = constructor.getGenericParameterTypes();
-    // The index in genericParamTypes of the first parameter that appears in source code.
-    int firstExplicitParam = 0;
+    List<Type> paramTypes =
+        CollectionsPlume.mapList(Type::forType, constructor.getGenericParameterTypes());
     ClassOrInterfaceType enclosingType = declaringType.getEnclosingType();
     if (enclosingType != null) {
-      paramTypes.add(enclosingType);
       // getGenericParameterTypes() omits the outer instance if the class file has a generic
       // signature for the constructor.  Otherwise, it gives the raw type of the outer instance.
-      if (genericParamTypes.length == constructor.getParameterCount()) {
-        firstExplicitParam = 1;
+      if (paramTypes.size() == constructor.getParameterCount()) {
+        paramTypes.set(0, enclosingType);
+      } else {
+        paramTypes.add(0, enclosingType);
       }
-    }
-    for (int i = firstExplicitParam; i < genericParamTypes.length; i++) {
-      paramTypes.add(Type.forType(genericParamTypes[i]));
     }
     TypeTuple inputTypes = new TypeTuple(paramTypes);
     return new TypedClassOperation(op, declaringType, inputTypes, declaringType);

@@ -44,7 +44,7 @@ public class ConstructorCallTest {
    * Reflection represents this constructor's outer instance parameter by the raw outer class.
    */
   @Test
-  public void innerClassInputTypes() throws NoSuchMethodException {
+  public void innerClassInputTypes() {
     TypeTuple inputTypes = constructorOf(OuterGeneric.Inner.class).getInputTypes();
 
     assertEquals(1, inputTypes.size());
