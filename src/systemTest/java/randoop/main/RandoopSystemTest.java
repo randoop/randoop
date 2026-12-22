@@ -757,7 +757,7 @@ public class RandoopSystemTest {
     CoverageChecker coverageChecker =
         new CoverageChecker(
             options,
-            13,
+            18,
             "compileerr.UndeclaredException.Acceptor.accept(java.lang.Object) ignore",
             "compileerr.UndeclaredException.Action.run() ignore",
             "compileerr.UndeclaredException.UndeclaringAcceptor.accept(java.lang.Object) ignore");
@@ -780,11 +780,19 @@ public class RandoopSystemTest {
     options.addTestClass("compileerr.InheritedThrows$Acceptor");
     options.addTestClass("compileerr.InheritedThrows$AccessibleSubclass");
     options.addTestClass("compileerr.InheritedThrows$DeclaringAcceptor");
+    options.addTestClass("compileerr.InheritedThrows$GenericBase");
+    options.addTestClass("compileerr.InheritedThrows$InheritsDisjoint");
+    options.addTestClass("compileerr.InheritedThrows$InheritsImplementation");
     options.addTestClass("compileerr.InheritedThrows$InheritsTwice");
+    options.addTestClass("compileerr.InheritedThrows$OverloadedAcceptor");
     options.addTestClass("compileerr.InheritedThrows$PackagePrivateDeclares");
     options.addTestClass("compileerr.InheritedThrows$PackagePrivateOverrides");
     options.addTestClass("compileerr.InheritedThrows$ThrowsChecked");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsCheckedForString");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsEOF");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsFileNotFound");
     options.addTestClass("compileerr.InheritedThrows$ThrowsIO");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsTypeParameter");
     options.setRegressionBasename("InheritedThrowsRegression");
     options.setErrorBasename("InheritedThrowsError");
     options.setOption("generated_limit", "500");
@@ -793,11 +801,18 @@ public class RandoopSystemTest {
     CoverageChecker coverageChecker =
         new CoverageChecker(
             options,
-            6,
+            13,
             "compileerr.InheritedThrows.Acceptor.accept(java.lang.Object) ignore",
             "compileerr.InheritedThrows.AccessibleSubclass.visibilityBridge() ignore",
             "compileerr.InheritedThrows.DeclaringAcceptor.accept(java.lang.Object) ignore",
+            "compileerr.InheritedThrows.InheritsImplementation.implementedByBase(java.lang.String)"
+                + " ignore",
+            "compileerr.InheritedThrows.OverloadedAcceptor.accept(java.lang.Object) ignore",
             "compileerr.InheritedThrows.ThrowsChecked.inheritedTwice() ignore",
+            "compileerr.InheritedThrows.ThrowsCheckedForString.implementedByBase(java.lang.String)"
+                + " ignore",
+            "compileerr.InheritedThrows.ThrowsEOF.disjoint() ignore",
+            "compileerr.InheritedThrows.ThrowsFileNotFound.disjoint() ignore",
             "compileerr.InheritedThrows.ThrowsIO.inheritedTwice() ignore");
     // If a catch clause does not compile, Randoop comments it out and reports a flaky method.
     generateAndTest(

@@ -9,9 +9,11 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.junit.Test;
 import randoop.DummyVisitor;
 import randoop.condition.RandoopSpecificationError;
+import randoop.main.GenInputsAbstract;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.AccessibilityPredicate;
@@ -20,6 +22,7 @@ import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
 import randoop.sequence.Variable;
 import randoop.types.JavaTypes;
+import randoop.types.ReferenceType;
 import randoop.types.Substitution;
 import randoop.util.MultiMap;
 
@@ -47,26 +50,30 @@ public class ExpectedExceptionCheckGenTest {
    * Checks the {@code catch} clause for the exception that the last statement of a sequence throws.
    *
    * @param sequence a sequence whose last statement throws an exception
-   * @param accessibility determines which exception classes a test can name
+   * @param packageName the package of the generated test, or null for the unnamed package
    * @param catchClass the expected class in the {@code catch} clause
    * @param assertedName the class name that the {@code catch} block should compare to that of the
    *     exception, or {@link #NO_ASSERTION}
    */
   private static void checkCatch(
-      Sequence sequence,
-      AccessibilityPredicate accessibility,
-      String catchClass,
-      String assertedName)
+      Sequence sequence, @Nullable String packageName, String catchClass, String assertedName)
       throws RandoopSpecificationError {
     ExecutableSequence eseq = new ExecutableSequence(sequence);
-    eseq.execute(
-        new DummyVisitor(),
-        new RegressionCaptureGenerator(
-            new ExpectedExceptionCheckGen(accessibility),
-            new MultiMap<>(),
-            accessibility,
-            OmitMethodsPredicate.NO_OMISSION,
-            true));
+    @Nullable String originalPackageName = GenInputsAbstract.junit_package_name;
+    try {
+      GenInputsAbstract.junit_package_name = packageName;
+      AccessibilityPredicate accessibility = AccessibilityPredicate.forGeneratedTests();
+      eseq.execute(
+          new DummyVisitor(),
+          new RegressionCaptureGenerator(
+              new ExpectedExceptionCheckGen(accessibility),
+              new MultiMap<>(),
+              accessibility,
+              OmitMethodsPredicate.NO_OMISSION,
+              true));
+    } finally {
+      GenInputsAbstract.junit_package_name = originalPackageName;
+    }
     String code = eseq.toCodeString();
     assertTrue(code, code.contains("} catch (" + catchClass + " e) {"));
     assertEquals(code, !assertedName.isEmpty(), code.contains("e.getClass().getName()"));
@@ -88,11 +95,7 @@ public class ExpectedExceptionCheckGenTest {
     List<Variable> receiver = Collections.singletonList(sequence.getVariable(0));
     TypedClassOperation method =
         TypedOperation.forMethod(UndeclaredException.class.getMethod(methodName));
-    checkCatch(
-        sequence.extend(method, receiver),
-        AccessibilityPredicate.IS_PUBLIC,
-        catchClass,
-        assertedName);
+    checkCatch(sequence.extend(method, receiver), null, catchClass, assertedName);
   }
 
   @Test
@@ -110,6 +113,20 @@ public class ExpectedExceptionCheckGenTest {
         "compileerr.UndeclaredException$InaccessibleException");
   }
 
+  /** Tests an undeclared exception for which the nearest accessible superclass is general. */
+  @Test
+  public void testUndeclaredGeneral() throws NoSuchMethodException, RandoopSpecificationError {
+    checkCatch(
+        "undeclaredPrivate",
+        "java.lang.Exception",
+        "compileerr.UndeclaredException$PrivateException");
+    checkCatch(
+        "undeclaredPrivateThrowable",
+        "java.lang.Throwable",
+        "compileerr.UndeclaredException$PrivateThrowable");
+    checkCatch("undeclaredGeneral", "java.lang.Throwable", "java.lang.Throwable");
+  }
+
   @Test
   public void testDeclared() throws NoSuchMethodException, RandoopSpecificationError {
     String checkedSourceName = CHECKED.replace('$', '.');
@@ -117,6 +134,8 @@ public class ExpectedExceptionCheckGenTest {
     checkCatch("declaredSuperclass", checkedSourceName, NO_ASSERTION);
     checkCatch("declaredInaccessible", IOException.class.getName(), NO_ASSERTION);
     checkCatch("declaredException", "java.lang.Exception", NO_ASSERTION);
+    checkCatch("declaredByThrowable", "java.lang.Exception", NO_ASSERTION);
+    checkCatch("declaredPrivateThrowable", "java.lang.Throwable", NO_ASSERTION);
     checkCatch("unchecked", "java.lang.IllegalStateException", NO_ASSERTION);
   }
 
@@ -128,7 +147,7 @@ public class ExpectedExceptionCheckGenTest {
         sequence.extend(
             TypedOperation.forConstructor(UndeclaredException.class.getConstructor(int.class)),
             Collections.singletonList(sequence.getVariable(0))),
-        AccessibilityPredicate.IS_PUBLIC,
+        null,
         "java.lang.Exception",
         CHECKED);
   }
@@ -144,7 +163,7 @@ public class ExpectedExceptionCheckGenTest {
         action.extend(
             TypedOperation.forMethod(UndeclaredException.Action.class.getMethod("run")),
             Collections.singletonList(action.getVariable(0))),
-        AccessibilityPredicate.IS_PUBLIC,
+        null,
         "java.lang.Exception",
         CHECKED);
 
@@ -160,7 +179,7 @@ public class ExpectedExceptionCheckGenTest {
     checkCatch(
         acceptor.extend(
             accept.substitute(substitution), acceptor.getVariable(0), acceptor.getVariable(1)),
-        AccessibilityPredicate.IS_PUBLIC,
+        null,
         "java.lang.Exception",
         CHECKED);
   }
@@ -180,7 +199,7 @@ public class ExpectedExceptionCheckGenTest {
         new Sequence()
             .extend(
                 TypedOperation.forMethod(getClass().getMethod("throwsLocal")), new ArrayList<>()),
-        new AccessibilityPredicate.PackageAccessibilityPredicate("randoop.test"),
+        "randoop.test",
         "java.io.IOException",
         NO_ASSERTION);
   }
@@ -202,7 +221,7 @@ public class ExpectedExceptionCheckGenTest {
       throws RandoopSpecificationError {
     checkCatch(
         receiver.extend(method, Collections.singletonList(receiver.getLastVariable())),
-        new AccessibilityPredicate.PackageAccessibilityPredicate("compileerr"),
+        "compileerr",
         isDeclared ? INHERITED_CHECKED.replace('$', '.') : "java.lang.Exception",
         isDeclared ? NO_ASSERTION : INHERITED_CHECKED);
   }
@@ -217,19 +236,101 @@ public class ExpectedExceptionCheckGenTest {
   /** Tests an overriding method that has a different erasure and declares the exception. */
   @Test
   public void testDeclaredByOverride() throws NoSuchMethodException, RandoopSpecificationError {
+    checkAccept(InheritedThrows.DeclaringAcceptor.class);
+  }
+
+  /** Tests a class that has an unrelated overload that does not declare the exception. */
+  @Test
+  public void testUnrelatedOverload() throws NoSuchMethodException, RandoopSpecificationError {
+    checkAccept(InheritedThrows.OverloadedAcceptor.class);
+  }
+
+  /**
+   * Checks that the {@code catch} clause for a call to {@code Acceptor<String>.accept} names the
+   * exception.
+   *
+   * @param acceptorClass a class that implements {@code Acceptor<String>}
+   */
+  private static void checkAccept(Class<?> acceptorClass)
+      throws NoSuchMethodException, RandoopSpecificationError {
     TypedClassOperation accept =
         TypedOperation.forMethod(InheritedThrows.Acceptor.class.getMethod("accept", Object.class));
     Substitution substitution =
         new Substitution(accept.getDeclaringType().getTypeParameters(), JavaTypes.STRING_TYPE);
     Sequence acceptor =
-        create(InheritedThrows.DeclaringAcceptor.class)
+        create(acceptorClass)
             .extend(TypedOperation.createPrimitiveInitialization(JavaTypes.STRING_TYPE, "s"));
     checkCatch(
         acceptor.extend(
             accept.substitute(substitution), acceptor.getVariable(0), acceptor.getVariable(1)),
-        AccessibilityPredicate.IS_PUBLIC,
+        null,
         INHERITED_CHECKED.replace('$', '.'),
         NO_ASSERTION);
+  }
+
+  /** Tests a method whose {@code throws} clause names a type parameter of its class. */
+  @Test
+  public void testTypeParameter() throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation method =
+        TypedOperation.forMethod(
+            InheritedThrows.ThrowsTypeParameter.class.getMethod("throwsTypeParameter"));
+    Substitution substitution =
+        new Substitution(
+            method.getDeclaringType().getTypeParameters(),
+            ReferenceType.forClass(InheritedThrows.CheckedException.class));
+    checkInherited(callFactory("createThrowsTypeParameter"), method.substitute(substitution), true);
+  }
+
+  /**
+   * Tests a method that a class inherits from two interfaces, which declare different subclasses of
+   * the exception.
+   */
+  @Test
+  public void testDisjointSubclasses() throws NoSuchMethodException, RandoopSpecificationError {
+    Sequence receiver = callFactory("createInheritsDisjoint");
+    checkCatch(
+        receiver.extend(
+            TypedOperation.forMethod(InheritedThrows.ThrowsEOF.class.getMethod("disjoint")),
+            Collections.singletonList(receiver.getLastVariable())),
+        null,
+        "java.lang.Exception",
+        "java.io.IOException");
+  }
+
+  /**
+   * Tests a method of an interface, where the receiver's class inherits an implementation that does
+   * not declare the exception from a class that is not a subtype of the interface.
+   */
+  @Test
+  public void testInheritedImplementation()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Sequence sequence =
+        create(InheritedThrows.InheritsImplementation.class)
+            .extend(TypedOperation.createPrimitiveInitialization(JavaTypes.STRING_TYPE, "s"));
+    checkCatch(
+        sequence.extend(
+            TypedOperation.forMethod(
+                InheritedThrows.ThrowsCheckedForString.class.getMethod(
+                    "implementedByBase", String.class)),
+            sequence.getVariable(0),
+            sequence.getVariable(1)),
+        null,
+        "java.lang.Exception",
+        INHERITED_CHECKED);
+  }
+
+  /**
+   * Returns a sequence that calls a static method of {@link InheritedThrows}.
+   *
+   * @param methodName the name of a method that has no formal parameters
+   * @return a sequence that calls the method
+   */
+  private static Sequence callFactory(String methodName)
+      throws NoSuchMethodException, RandoopSpecificationError {
+    return new Sequence()
+        .extend(
+            TypedOperation.forMethod(InheritedThrows.class.getMethod(methodName)),
+            new ArrayList<>());
   }
 
   /**
@@ -238,13 +339,8 @@ public class ExpectedExceptionCheckGenTest {
    */
   @Test
   public void testInheritedTwice() throws NoSuchMethodException, RandoopSpecificationError {
-    Sequence receiver =
-        new Sequence()
-            .extend(
-                TypedOperation.forMethod(InheritedThrows.class.getMethod("createInheritsTwice")),
-                new ArrayList<>());
     checkInherited(
-        receiver,
+        callFactory("createInheritsTwice"),
         TypedOperation.forMethod(InheritedThrows.ThrowsChecked.class.getMethod("inheritedTwice")),
         false);
   }
@@ -276,25 +372,20 @@ public class ExpectedExceptionCheckGenTest {
   @Test
   public void testBoundedTypeVariable() throws NoSuchMethodException, RandoopSpecificationError {
     checkCatch(
-        new Sequence()
-            .extend(
-                TypedOperation.forMethod(InheritedThrows.class.getMethod("boundedTypeVariable")),
-                new ArrayList<>()),
-        AccessibilityPredicate.IS_PUBLIC,
+        callFactory("boundedTypeVariable"),
+        null,
         INHERITED_CHECKED.replace('$', '.'),
+        NO_ASSERTION);
+    checkCatch(
+        callFactory("boundedTypeVariableSubclass"),
+        null,
+        "compileerr.InheritedThrows.CheckedSubexception",
         NO_ASSERTION);
   }
 
   /** Tests a declared, inaccessible exception whose superclass is {@code Exception}. */
   @Test
   public void testDeclaredInaccessible() throws NoSuchMethodException, RandoopSpecificationError {
-    checkCatch(
-        new Sequence()
-            .extend(
-                TypedOperation.forMethod(InheritedThrows.class.getMethod("declaredInaccessible")),
-                new ArrayList<>()),
-        AccessibilityPredicate.IS_PUBLIC,
-        "java.lang.Exception",
-        NO_ASSERTION);
+    checkCatch(callFactory("declaredInaccessible"), null, "java.lang.Exception", NO_ASSERTION);
   }
 }

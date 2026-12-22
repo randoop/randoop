@@ -2,20 +2,19 @@ package randoop.test;
 
 import static randoop.main.GenInputsAbstract.BehaviorType.EXPECTED;
 
+import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Executable;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.lang.reflect.Type;
 import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
-import java.util.Set;
+import java.util.Map;
+import java.util.StringJoiner;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.ExceptionalExecution;
+import randoop.compile.SequenceCompiler;
 import randoop.main.ExceptionBehaviorClassifier;
-import randoop.operation.CallableOperation;
-import randoop.operation.ConstructorCall;
-import randoop.operation.MethodCall;
+import randoop.main.GenInputsAbstract;
+import randoop.operation.TypedOperation;
 import randoop.reflection.AccessibilityPredicate;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
@@ -30,6 +29,27 @@ import randoop.sequence.Variable;
  *     randoop.test.RegressionCaptureGenerator#generateTestChecks(randoop.sequence.ExecutableSequence)
  */
 public class ExpectedExceptionCheckGen {
+
+  /**
+   * The result of {@link #isCatchable} for each source code that it compiled. The result depends
+   * only on the source code.
+   */
+  private static final Map<String, Boolean> catchable = new HashMap<>();
+
+  /** Determines whether a {@code catch} clause compiles. */
+  @SuppressWarnings("resourceleak:required.method.not.called") // used until Randoop exits
+  private static final SequenceCompiler compiler =
+      new SequenceCompiler(
+          Arrays.asList(
+              "-Xmaxerrs",
+              "1",
+              "-implicit:none",
+              "-proc:none",
+              "-Xlint:none",
+              // Do not write a class file: stop after the phase that checks each `catch` clause.
+              // Java 8 uses the first name of the option, and later versions use the second one.
+              "-XDshouldStopPolicyIfNoError=FLOW",
+              "-XDshould-stop.ifNoError=FLOW"));
 
   /** A predicate to determine accessibility of exception classes. */
   private final AccessibilityPredicate accessibility;
@@ -63,10 +83,13 @@ public class ExpectedExceptionCheckGen {
 
   /**
    * Returns a check for an exception that a statement throws. The {@code catch} clause names the
-   * nearest accessible superclass of the exception's class, unless the compiler might reject that
-   * clause because the statement does not declare the exception. In that case, the {@code catch}
-   * clause names {@code Exception} (or {@code Throwable} if the exception is not an {@code
-   * Exception}), and an {@link ExpectedExceptionCheck} also tests the exception's class.
+   * nearest accessible superclass of the exception's class, unless the compiler rejects that clause
+   * because the statement does not declare the exception. In that case, the {@code catch} clause
+   * names {@code Exception} (or {@code Throwable} if the exception is not an {@code Exception}).
+   *
+   * <p>If the {@code catch} clause names {@code Exception} or {@code Throwable} and the statement
+   * does not declare the exception, then an {@link ExpectedExceptionCheck} also tests the
+   * exception's class.
    *
    * @param exception the exception that the statement throws
    * @param sequence the sequence that contains the statement
@@ -83,10 +106,17 @@ public class ExpectedExceptionCheckGen {
       AccessibilityPredicate accessibility,
       boolean enforce) {
     Class<?> catchClass = nearestAccessibleSuperclass(exception.getClass(), accessibility);
-    boolean checkClass = false;
-    if (!isCatchable(catchClass, sequence, statementIndex)) {
-      catchClass = exception instanceof Exception ? Exception.class : Throwable.class;
-      checkClass = true;
+    boolean checkClass;
+    if (exception instanceof RuntimeException || exception instanceof Error) {
+      checkClass = false;
+    } else if (catchClass.isAssignableFrom(Exception.class)) {
+      TypedOperation operation = sequence.getStatement(statementIndex).getOperation();
+      checkClass = !isDeclared(exception.getClass(), catchClass, operation);
+    } else {
+      checkClass = !isCatchable(catchClass.getCanonicalName(), sequence, statementIndex);
+      if (checkClass) {
+        catchClass = exception instanceof Exception ? Exception.class : Throwable.class;
+      }
     }
     @SuppressWarnings("nullness:assignment") // nearestAccessibleSuperclass ensures it is non-null
     String catchClassName = catchClass.getCanonicalName();
@@ -113,48 +143,27 @@ public class ExpectedExceptionCheckGen {
   }
 
   /**
-   * Returns true if a {@code catch} clause for a class is certain to compile when the {@code try}
-   * block contains only one statement. See <a
-   * href="https://docs.oracle.com/javase/specs/jls/se17/html/jls-11.html#jls-11.2.3">JLS section
-   * 11.2.3</a>.
+   * Returns true if the method or constructor that an operation calls declares an exception that a
+   * {@code catch} clause for {@code Exception} or {@code Throwable} catches.
    *
-   * @param catchClass {@code Throwable} or a subclass of it
-   * @param sequence the sequence that contains the statement
-   * @param statementIndex the position of the statement in {@code sequence}
-   * @return true if a {@code catch} clause for {@code catchClass} is certain to compile
+   * <p>If a test cannot name the exception's class, then a declaration of {@code Exception} or
+   * {@code Throwable} does not count, because it says nothing about that class.
+   *
+   * @param exceptionClass the class of an exception that {@code operation} throws
+   * @param catchClass the nearest accessible superclass of {@code exceptionClass}; is {@code
+   *     Exception} or {@code Throwable}
+   * @param operation an operation
+   * @return true if {@code operation} declares {@code exceptionClass} or a superclass of it
    */
-  private static boolean isCatchable(Class<?> catchClass, Sequence sequence, int statementIndex) {
-    if (RuntimeException.class.isAssignableFrom(catchClass)
-        || Error.class.isAssignableFrom(catchClass)
-        || catchClass.isAssignableFrom(Exception.class)) {
-      return true;
-    }
-    try {
-      Collection<? extends Executable> declarations = declarations(sequence, statementIndex);
-      return !declarations.isEmpty()
-          && declarations.stream().allMatch(d -> declaresException(d, catchClass));
-    } catch (LinkageError | TypeNotPresentException e) {
-      // A class that some declaration mentions is not on the classpath.
+  private static boolean isDeclared(
+      Class<?> exceptionClass, Class<?> catchClass, TypedOperation operation) {
+    AccessibleObject callee = operation.getOperation().getReflectionObject();
+    if (!(callee instanceof Executable)) {
       return false;
     }
-  }
-
-  /**
-   * Returns true if the {@code throws} clause of a method or constructor permits a {@code catch}
-   * clause for a checked exception.
-   *
-   * @param executable a method or constructor
-   * @param catchClass a checked exception class
-   * @return true if {@code executable} declares a subclass or superclass of {@code catchClass}
-   */
-  private static boolean declaresException(Executable executable, Class<?> catchClass) {
-    Class<?>[] erasures = executable.getExceptionTypes();
-    Type[] types = executable.getGenericExceptionTypes();
-    for (int i = 0; i < erasures.length; i++) {
-      // If types[i] is a type variable, then erasures[i] is its bound, and the compiler might infer
-      // any subtype of the bound (or RuntimeException, if that satisfies the bound).
-      if (catchClass.isAssignableFrom(erasures[i])
-          || (types[i] instanceof Class && erasures[i].isAssignableFrom(catchClass))) {
+    for (Class<?> declared : ((Executable) callee).getExceptionTypes()) {
+      if (declared.isAssignableFrom(exceptionClass)
+          && (exceptionClass == catchClass || !declared.isAssignableFrom(catchClass))) {
         return true;
       }
     }
@@ -162,112 +171,33 @@ public class ExpectedExceptionCheckGen {
   }
 
   /**
-   * Returns the declarations whose {@code throws} clauses the compiler might use for a statement.
+   * Returns true if a {@code catch} clause for a checked exception compiles when the {@code try}
+   * block contains only one statement. The compiler rejects the clause if, according to the
+   * declarations that the compiler uses, the statement cannot throw the exception.
    *
-   * <p>For a call to an instance method, the result is the declarations in the class of the
-   * receiver variable and in its supertypes, except those that another one overrides. The result
-   * can contain more than one method, for example if the receiver variable's class inherits the
-   * method from two interfaces. The result does not contain a bridge method, because the {@code
-   * throws} clause of a bridge method can differ from that of the method that the compiler uses.
-   *
+   * @param catchClassName the canonical name of a checked exception class
    * @param sequence the sequence that contains the statement
    * @param statementIndex the position of the statement in {@code sequence}
-   * @return the methods or constructors that the statement might call, according to the compiler;
-   *     is empty if the statement does not call a method or constructor
+   * @return true if a {@code catch} clause for {@code catchClassName} compiles
    */
-  private static Collection<? extends Executable> declarations(
-      Sequence sequence, int statementIndex) {
-    CallableOperation operation =
-        sequence.getStatement(statementIndex).getOperation().getOperation();
-    if (operation instanceof ConstructorCall) {
-      return Collections.singleton(((ConstructorCall) operation).getConstructor());
+  private static boolean isCatchable(
+      @Nullable String catchClassName, Sequence sequence, int statementIndex) {
+    // Each input is a formal parameter, so its value does not matter.
+    StringJoiner parameters = new StringJoiner(", ", "(", ")");
+    for (Variable input : new LinkedHashSet<>(sequence.getInputs(statementIndex))) {
+      parameters.add(input.getType().getFqName() + " " + input.getName());
     }
-    if (!(operation instanceof MethodCall)) {
-      return Collections.emptySet();
+    String packageName = GenInputsAbstract.junit_package_name;
+    String className = "RandoopCatchClause";
+    StringBuilder source = new StringBuilder();
+    if (packageName != null) {
+      source.append("package ").append(packageName).append("; ");
     }
-    Method method = ((MethodCall) operation).getMethod();
-    if (operation.isStatic()) {
-      return Collections.singleton(method);
-    }
-
-    Set<Method> candidates = new LinkedHashSet<>();
-    // The search below does not find a method of Object if the receiver's type is an interface.
-    candidates.add(method);
-    Variable receiver = sequence.getInputs(statementIndex).get(0);
-    for (Class<?> c : supertypes(receiver.getType().getRuntimeClass())) {
-      for (Method m : c.getDeclaredMethods()) {
-        if (!Modifier.isPrivate(m.getModifiers())
-            && !Modifier.isStatic(m.getModifiers())
-            && mightOverride(m, method)) {
-          candidates.add(m);
-        }
-      }
-    }
-    candidates.removeIf(Method::isBridge);
-    Set<Method> result = new LinkedHashSet<>(candidates);
-    result.removeIf(m -> candidates.stream().anyMatch(other -> overrides(other, m)));
-    return Collections.unmodifiableSet(result);
-  }
-
-  /**
-   * Returns true if one instance method is certain to override another.
-   *
-   * @param overrider a non-private instance method
-   * @param overridden a non-private instance method with the same name as {@code overrider}
-   * @return true if {@code overrider} has the same parameter types as {@code overridden}, and its
-   *     class is a proper subtype of that of {@code overridden}
-   */
-  private static boolean overrides(Method overrider, Method overridden) {
-    Class<?> subtype = overrider.getDeclaringClass();
-    Class<?> supertype = overridden.getDeclaringClass();
-    return subtype != supertype
-        && supertype.isAssignableFrom(subtype)
-        && Arrays.equals(overrider.getParameterTypes(), overridden.getParameterTypes());
-  }
-
-  /**
-   * Returns a class and all its superclasses and superinterfaces.
-   *
-   * @param c a class or interface
-   * @return {@code c} and all its supertypes
-   */
-  private static Set<Class<?>> supertypes(Class<?> c) {
-    Set<Class<?>> result = new LinkedHashSet<>();
-    result.add(c);
-    Class<?> superclass = c.getSuperclass();
-    if (superclass != null) {
-      result.addAll(supertypes(superclass));
-    }
-    for (Class<?> superinterface : c.getInterfaces()) {
-      result.addAll(supertypes(superinterface));
-    }
-    return result;
-  }
-
-  /**
-   * Returns true if one method has the same name and erasure as another, or could have a different
-   * erasure because it overrides the other in a subtype that instantiates a type variable.
-   *
-   * @param overrider a method
-   * @param overridden a method
-   * @return true if the signature of {@code overrider} permits it to override {@code overridden}
-   */
-  private static boolean mightOverride(Method overrider, Method overridden) {
-    Class<?>[] subParameters = overrider.getParameterTypes();
-    Class<?>[] parameters = overridden.getParameterTypes();
-    if (!overrider.getName().equals(overridden.getName())
-        || subParameters.length != parameters.length) {
-      return false;
-    }
-    Type[] genericParameters = overridden.getGenericParameterTypes();
-    for (int i = 0; i < parameters.length; i++) {
-      // A bridge method has no information about type variables.
-      boolean canDiffer = overridden.isBridge() || !(genericParameters[i] instanceof Class);
-      if (subParameters[i] != parameters[i]
-          && !(canDiffer && parameters[i].isAssignableFrom(subParameters[i]))) {
-        return false;
-      }
-    }
-    return true;
+    source.append("class ").append(className).append(" { void test").append(parameters);
+    source.append(" throws Throwable { try { ");
+    sequence.appendCode(source, statementIndex);
+    source.append(" } catch (").append(catchClassName).append(" e) { } } }");
+    return catchable.computeIfAbsent(
+        source.toString(), code -> compiler.isCompilable(packageName, className, code));
   }
 }

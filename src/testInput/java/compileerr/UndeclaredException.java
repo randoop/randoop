@@ -21,6 +21,12 @@ public class UndeclaredException {
   /** A checked exception that a test in another package cannot name. */
   static class InaccessibleException extends IOException {}
 
+  /** An inaccessible exception whose only accessible superclasses are general ones. */
+  private static class PrivateException extends Exception {}
+
+  /** An inaccessible exception that is not a subclass of {@code Exception}. */
+  private static class PrivateThrowable extends Throwable {}
+
   /** Declares a checked exception. */
   public interface Action {
     void run() throws CheckedException;
@@ -77,6 +83,25 @@ public class UndeclaredException {
     UndeclaredException.<RuntimeException>sneakyThrow(t);
   }
 
+  public void undeclaredPrivate() {
+    Throwable t = new PrivateException();
+    UndeclaredException.<RuntimeException>sneakyThrow(t);
+  }
+
+  public void undeclaredPrivateThrowable() {
+    Throwable t = new PrivateThrowable();
+    UndeclaredException.<RuntimeException>sneakyThrow(t);
+  }
+
+  public void declaredPrivateThrowable() throws PrivateThrowable {
+    throw new PrivateThrowable();
+  }
+
+  public void undeclaredGeneral() {
+    Throwable t = new Throwable();
+    UndeclaredException.<RuntimeException>sneakyThrow(t);
+  }
+
   public void unrelated() throws IOException {
     Throwable t = new CheckedException();
     UndeclaredException.<RuntimeException>sneakyThrow(t);
@@ -101,6 +126,10 @@ public class UndeclaredException {
   }
 
   public void declaredException() throws Exception {
+    throw new Exception();
+  }
+
+  public void declaredByThrowable() throws Throwable {
     throw new Exception();
   }
 

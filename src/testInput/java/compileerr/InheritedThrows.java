@@ -1,5 +1,7 @@
 package compileerr;
 
+import java.io.EOFException;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 
 /**
@@ -13,6 +15,9 @@ public class InheritedThrows {
 
   /** A checked exception. */
   public static class CheckedException extends Exception {}
+
+  /** A subclass of the checked exception. */
+  public static class CheckedSubexception extends CheckedException {}
 
   /** A checked exception that a test cannot name. */
   private static class InaccessibleException extends Exception {}
@@ -37,6 +42,70 @@ public class InheritedThrows {
     public void accept(String arg) throws CheckedException {
       throw new CheckedException();
     }
+  }
+
+  /** An unrelated overload does not declare the exception. */
+  public static class OverloadedAcceptor implements Acceptor<String> {
+    @Override
+    public void accept(String arg) throws CheckedException {
+      throw new CheckedException();
+    }
+
+    public void accept(Integer arg) {}
+  }
+
+  public interface ThrowsFileNotFound {
+    void disjoint() throws FileNotFoundException;
+  }
+
+  public interface ThrowsEOF {
+    void disjoint() throws EOFException;
+  }
+
+  /**
+   * According to the compiler, {@code disjoint} throws no exception, even though each declaration
+   * permits a subclass of {@code IOException}.
+   */
+  public abstract static class InheritsDisjoint implements ThrowsFileNotFound, ThrowsEOF {}
+
+  /** Throws an exception that the inherited declarations do not permit. */
+  private static class InheritsDisjointImpl extends InheritsDisjoint {
+    @Override
+    public void disjoint() {
+      Throwable t = new IOException();
+      InheritedThrows.<RuntimeException>sneakyThrow(t);
+    }
+  }
+
+  public static InheritsDisjoint createInheritsDisjoint() {
+    return new InheritsDisjointImpl();
+  }
+
+  public static class GenericBase<T> {
+    public void implementedByBase(T arg) {
+      Throwable t = new CheckedException();
+      InheritedThrows.<RuntimeException>sneakyThrow(t);
+    }
+  }
+
+  public interface ThrowsCheckedForString {
+    void implementedByBase(String arg) throws CheckedException;
+  }
+
+  /** Inherits an implementation, which does not declare the exception, from a generic class. */
+  public static class InheritsImplementation extends GenericBase<String>
+      implements ThrowsCheckedForString {}
+
+  public static class ThrowsTypeParameter<E extends Exception> {
+    /** Declares the exception if {@code E} is {@code CheckedException}. */
+    public void throwsTypeParameter() throws E {
+      Throwable t = new CheckedException();
+      InheritedThrows.<E>sneakyThrow(t);
+    }
+  }
+
+  public static ThrowsTypeParameter<CheckedException> createThrowsTypeParameter() {
+    return new ThrowsTypeParameter<>();
   }
 
   public interface ThrowsChecked {
@@ -81,6 +150,12 @@ public class InheritedThrows {
   /** The compiler infers that {@code E} is {@code CheckedException}. */
   public static <E extends CheckedException> void boundedTypeVariable() throws E {
     Throwable t = new CheckedException();
+    InheritedThrows.<E>sneakyThrow(t);
+  }
+
+  /** Throws a proper subclass of the exception that the compiler infers. */
+  public static <E extends CheckedException> void boundedTypeVariableSubclass() throws E {
+    Throwable t = new CheckedSubexception();
     InheritedThrows.<E>sneakyThrow(t);
   }
 
