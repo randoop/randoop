@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.regex.qual.Regex;
 import randoop.ExecutionOutcome;
@@ -42,20 +44,45 @@ public final class ObjectContractUtils {
   }
 
   /**
+   * Matches dummy variable names such as {@code x0} and {@code x12}. Capturing group 1 is the
+   * index.
+   */
+  private static final @Regex(1) Pattern DUMMY_VARIABLE_PATTERN = Pattern.compile("\\bx(\\d+)\\b");
+
+  /**
    * Replace dummy variables such as "x0" in the code by their real names.
+   *
+   * <p>All dummy names are replaced in one pass, so a real variable name that happens to look like
+   * a dummy name (for example {@code x2}) is not substituted again.
    *
    * @param str the contract code as a string with dummy variables
    * @param vars list of {@link randoop.sequence.Variable Variable} objects
    * @return the contract code with actual variable names substituted for dummy names
    */
   public static String localizeContractCode(String str, Variable... vars) {
-    for (int i = 0; i < vars.length; i++) {
-      // See documentation for ObjectContract.toCommentString().
-      @SuppressWarnings("regex:assignment")
-      @Regex String pattern = "\\bx" + i + "\\b";
-      str = str.replaceAll(pattern, Matcher.quoteReplacement(vars[i].getName()));
+    Matcher matcher = DUMMY_VARIABLE_PATTERN.matcher(str);
+    StringBuilder result = new StringBuilder();
+    int position = 0;
+    while (matcher.find()) {
+      @SuppressWarnings("nullness:assignment") // group 1 always participates in a match
+      @NonNull String indexString = matcher.group(1);
+      int i;
+      try {
+        i = Integer.parseInt(indexString);
+      } catch (NumberFormatException e) {
+        // The index does not fit in an int, so no variable has this dummy name.
+        continue;
+      }
+      // Require the canonical dummy spelling "x" + i, so that "x00" is not treated as "x0".
+      if (i < vars.length && matcher.group().equals("x" + i)) {
+        result.append(str, position, matcher.start());
+        // Append the real name as a literal, so characters such as '$' and '\' are preserved.
+        result.append(vars[i].getName());
+        position = matcher.end();
+      }
     }
-    return str;
+    result.append(str.substring(position));
+    return result.toString();
   }
 
   /**
