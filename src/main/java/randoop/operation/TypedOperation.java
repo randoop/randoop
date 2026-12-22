@@ -641,11 +641,11 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
    *
    * @param field the field
    * @param declaringType the declaring type for the field
+   * @param fieldType the type of the field, as a member of {@code declaringType}
    * @return an operation to access the given field of the declaring type
    */
   public static TypedClassOperation createGetterForField(
-      Field field, ClassOrInterfaceType declaringType) {
-    Type fieldType = Type.forType(field.getGenericType());
+      Field field, ClassOrInterfaceType declaringType, Type fieldType) {
     AccessibleField accessibleField = new AccessibleField(field, declaringType);
     List<Type> inputTypes = new ArrayList<>(1);
     if (!accessibleField.isStatic()) {
@@ -660,11 +660,11 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
    *
    * @param field the field
    * @param declaringType the declaring type of the field
+   * @param fieldType the type of the field, as a member of {@code declaringType}
    * @return an operation to set the value of the given field of the declaring type
    */
   public static TypedClassOperation createSetterForField(
-      Field field, ClassOrInterfaceType declaringType) {
-    Type fieldType = Type.forType(field.getGenericType());
+      Field field, ClassOrInterfaceType declaringType, Type fieldType) {
     AccessibleField accessibleField = new AccessibleField(field, declaringType);
     List<Type> inputTypes = new ArrayList<>(2);
     if (!accessibleField.isStatic()) {

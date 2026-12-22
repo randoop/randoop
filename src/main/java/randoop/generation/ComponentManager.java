@@ -94,7 +94,7 @@ public class ComponentManager {
     Set<Sequence> seedSequences = new LinkedHashSet<>(MapsP.mapCapacity(generalSeeds));
     seedSequences.addAll(generalSeeds);
     this.gralSeeds = Collections.unmodifiableSet(seedSequences);
-    gralComponents = new SequenceCollection(seedSequences);
+    gralComponents = new SequenceCollection(seedSequences, accessibility);
     numSeedSequencesAdded = gralComponents.numSequencesAdded();
     if (GenInputsAbstract.call_non_sut_methods) {
       DemandDrivenInputCreator ddic = new DemandDrivenInputCreator(gralComponents, accessibility);
@@ -113,20 +113,6 @@ public class ComponentManager {
    */
   public int numGeneratedSequences() {
     return gralComponents.numSequencesAdded() - numSeedSequencesAdded;
-  }
-
-  /**
-   * Returns the number of sequences in the demand-driven input creator's secondary sequence
-   * collection, or 0 if demand-driven input creation is disabled. The secondary collection is empty
-   * immediately after {@link #clearGeneratedSequences}.
-   *
-   * @return the number of sequences in the secondary sequence collection
-   */
-  int numSecondarySequences() {
-    if (!GenInputsAbstract.call_non_sut_methods) {
-      return 0;
-    }
-    return gralComponents.getDemandDrivenInputCreator().numSecondarySequences();
   }
 
   /**
