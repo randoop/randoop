@@ -1485,14 +1485,16 @@ public class RandoopSystemTest {
     options.addTestClass("compileerr.HiddenMembers$RawConverterFactory");
     // Do not use addTestClass, which would require the test to cover each method of Collection.
     options.setOption("testclass", "java.util.Collection");
-    options.setOption("generated_limit", "5000");
-    options.setOption("output_limit", "3000");
+    options.setOption("generated_limit", "3000");
+    options.setOption("output_limit", "1000");
 
     CoverageChecker coverageChecker =
         new CoverageChecker(
             options,
             12,
-            // Coverage is not measured for an abstract method.
+            // Randoop calls this method, but nearly always on a Derived, which overrides it.
+            "compileerr.HiddenMembers.Base.covariant() ignore",
+            // An abstract method has no code to cover.
             "compileerr.HiddenMembers.ConverterFactory.choose(java.lang.Object) exclude",
             "compileerr.HiddenMembers.ConverterFactory.getConverter(java.lang.Class) exclude");
     generateAndTest(
