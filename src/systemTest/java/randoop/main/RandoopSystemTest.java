@@ -12,9 +12,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import org.apache.commons.io.FileUtils;
 import org.junit.BeforeClass;
 import org.junit.FixMethodOrder;
@@ -600,6 +603,52 @@ public class RandoopSystemTest {
     ExpectedTests expectedRegressionTests = ExpectedTests.SOME;
     ExpectedTests expectedErrorTests = ExpectedTests.NONE;
     generateAndTest(testEnvironment, options, 2, expectedRegressionTests, expectedErrorTests);
+  }
+
+  /**
+   * Tests that Randoop generates only compilable tests for a class that has bridge methods, and
+   * that Randoop calls each public method that the class inherits from a package-private class.
+   */
+  @Test
+  public void runBridgeMethodsTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("bridge-methods");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.BridgeSub");
+    options.addTestClass("compileerr.BridgeMethods$Levels");
+    options.addTestClass("compileerr.BridgeMethods$RawChild");
+    options.addTestClass("compileerr.BridgeMethods$RawOverloadingChild");
+    options.addTestClass("compileerr.BridgeMethods$GenericMethodChild");
+    options.addTestClass("compileerr.BridgeMethods$CovariantGrandchild");
+    options.addTestClass("compileerr.BridgeMethods$CovariantChild");
+    options.addTestClass("compileerr.BridgeMethods$OverloadingChild");
+    options.addTestClass("compileerr.BridgeMethods$HiddenChild");
+    options.setErrorBasename("BridgeError");
+    options.setRegressionBasename("BridgeRegression");
+    options.setOption("generated_limit", "3000");
+    options.setOption("output_limit", "1000");
+    options.unsetFlag("check-compilable");
+
+    // Coverage measurement ignores a bridge method, so check the coverage of the methods that the
+    // bridge methods expose, which are in the package-private superclasses.
+    Set<String> superclasses =
+        new TreeSet<>(
+            Arrays.asList(
+                "compileerr.BridgeBase",
+                "compileerr.BridgeMethods$Base",
+                "compileerr.BridgeMethods$Middle",
+                "compileerr.BridgeMethods$GenericMethodBase",
+                "compileerr.BridgeMethods$CovariantMiddle",
+                "compileerr.BridgeMethods$OverloadedBase",
+                "compileerr.BridgeMethods$HiddenBase"));
+    CoverageChecker coverageChecker = new CoverageChecker(superclasses, 10);
+    coverageChecker.methods(
+        // The only public subclass overrides this method.
+        "compileerr.BridgeBase.put(java.lang.Object) exclude",
+        // This method is a bridge method.
+        "compileerr.BridgeMethods.Middle.put(java.lang.Object) ignore");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
 
   /** Runs Randoop on a class in the default package to ensure nothing breaks. */

@@ -427,7 +427,7 @@ public class OmitMethodsPredicate {
    * @return true if the parameter types of {@code candidate}, as seen from the subclass, erase (or
    *     might erase) to {@code paramTypes}
    */
-  private static boolean hasParameterTypes(
+  /*package*/ static boolean hasParameterTypes(
       Method candidate, Class<?>[] paramTypes, @Nullable Map<TypeVariable<?>, Type> typeArguments) {
     if (typeArguments == null) {
       return mightHaveParameterTypes(candidate, paramTypes);
@@ -488,7 +488,7 @@ public class OmitMethodsPredicate {
    *     arguments, or null if some generic signature is malformed or names a type that is not
    *     present
    */
-  private static @Nullable Map<TypeVariable<?>, Type> supertypeTypeArguments(Class<?> c) {
+  /*package*/ static @Nullable Map<TypeVariable<?>, Type> supertypeTypeArguments(Class<?> c) {
     Map<TypeVariable<?>, Type> result = new HashMap<>();
     Set<Class<?>> visited = new HashSet<>();
     List<Class<?>> worklist = new ArrayList<>();

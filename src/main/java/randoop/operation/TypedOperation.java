@@ -33,6 +33,8 @@ import randoop.condition.specification.Property;
 import randoop.condition.specification.ThrowsCondition;
 import randoop.field.AccessibleField;
 import randoop.main.RandoopBug;
+import randoop.reflection.AccessibilityPredicate;
+import randoop.reflection.DefaultReflectionPredicate;
 import randoop.reflection.ReflectionPredicate;
 import randoop.sequence.Variable;
 import randoop.types.ArrayType;
@@ -471,6 +473,11 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   /**
    * Constructs a {@link TypedOperation} for a method object.
    *
+   * <p>If the method is a visibility bridge, the types of the operation are those of the superclass
+   * method that the bridge exposes, as a member of the bridge's class. A bridge method has only
+   * erased types: if {@code Sub} extends {@code Base<String>}, then {@code Sub}'s bridge for {@code
+   * Base.remove(K)} is {@code remove(Object)}, but source code calls it as {@code remove(String)}.
+   *
    * @param method the reflective method object
    * @return the typed operation for the given method
    * @throws RandoopSpecificationError if a specification derived from the method's annotations does
@@ -478,10 +485,37 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
    */
   public static TypedClassOperation forMethod(Method method) throws RandoopSpecificationError {
 
+    Class<?> declaringClass = method.getDeclaringClass();
     List<Type> methodParamTypes =
         CollectionsPlume.mapList(Type::forType, method.getGenericParameterTypes());
+    Type outputType = Type.forType(method.getGenericReturnType());
+    // True if the method returns a type variable, so a call contains an implicit cast.
+    boolean returnsVariable = outputType.isVariable();
 
-    Class<?> declaringClass = method.getDeclaringClass();
+    Method exposedMethod = DefaultReflectionPredicate.getExposedMethod(method);
+    if (exposedMethod != null) {
+      Substitution substitution =
+          DefaultReflectionPredicate.getSuperclassSubstitution(
+              declaringClass, exposedMethod.getDeclaringClass());
+      // If the substitution is null, the class extends a raw type, so the types of the inherited
+      // method are erased, as those of the bridge method are.
+      if (substitution != null) {
+        methodParamTypes =
+            CollectionsPlume.mapList(
+                (java.lang.reflect.Type t) ->
+                    eraseIfInaccessible(Type.forType(t).substitute(substitution)),
+                exposedMethod.getGenericParameterTypes());
+        Type exposedOutputType = Type.forType(exposedMethod.getGenericReturnType());
+        returnsVariable = exposedOutputType.isVariable();
+        exposedOutputType = exposedOutputType.substitute(substitution);
+        if (AccessibilityPredicate.IS_PUBLIC.isAccessible(exposedOutputType)) {
+          outputType = exposedOutputType;
+        }
+        // Otherwise, a test cannot name the exact type, but it can use the result as a value of the
+        // bridge's return type, which is a supertype of the exact type.
+      }
+    }
+
     if (declaringClass.isAnonymousClass()) {
       Class<?> enclosingClass = declaringClass.getEnclosingClass();
       if (enclosingClass != null && enclosingClass.isEnum()) {
@@ -501,13 +535,27 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     }
     paramTypes.addAll(methodParamTypes);
     TypeTuple inputTypes = new TypeTuple(paramTypes);
-    Type outputType = Type.forType(method.getGenericReturnType());
     TypedClassOperation result =
-        outputType.isVariable()
+        returnsVariable
             ? new TypedClassOperationWithCast(op, declaringType, inputTypes, outputType)
             : new TypedClassOperation(op, declaringType, inputTypes, outputType);
     setSpecificationFromAnnotations(result);
     return result;
+  }
+
+  /**
+   * Returns {@code type}, or its erasure if {@code type} mentions a non-public class. For example,
+   * returns {@code List} for {@code List<Hidden>}: a test cannot name {@code List<Hidden>}, but it
+   * can pass a {@code List} where a method requires a {@code List<Hidden>}.
+   *
+   * @param type a type
+   * @return {@code type} if it mentions only public classes, or else its erasure
+   */
+  private static Type eraseIfInaccessible(Type type) {
+    // An inaccessible type is not a type variable, so it has a runtime class.
+    return AccessibilityPredicate.IS_PUBLIC.isAccessible(type)
+        ? type
+        : Type.forType(type.getRuntimeClass());
   }
 
   /**

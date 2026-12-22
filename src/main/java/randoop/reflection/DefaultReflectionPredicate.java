@@ -8,6 +8,8 @@ import java.util.Arrays;
 import java.util.Collection;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.CheckRep;
+import randoop.types.ClassOrInterfaceType;
+import randoop.types.Substitution;
 import randoop.util.Log;
 
 /**
@@ -137,13 +139,14 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * providing a facade to an API where implementation details are only accessible within the
    * package.)
    *
-   * <p>The only case in which a bridge method should be kept is when it is a visibility bridge.
+   * <p>The only case in which a bridge method should be kept is when it is a visibility bridge; see
+   * {@link #getExposedMethod}.
    *
    * @param m the bridge method to test
    * @return true if the bridge method should be discarded, false otherwise
    */
   private boolean discardBridge(Method m) {
-    if (!isVisibilityBridge(m)) {
+    if (getExposedMethod(m) == null) {
       Log.logPrintf("Will not use bridge method: %s%n", m);
       return true;
     } else if (m.getDeclaringClass().isAnonymousClass()
@@ -155,54 +158,119 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   }
 
   /**
-   * Returns true if a bridge method is a <i>visibility</i> bridge, which allows access to a
-   * definition of the method in a non-accessible superclass.
+   * Returns the superclass method that a <i>visibility</i> bridge exposes, or null if the given
+   * method is not a visibility bridge.
    *
-   * <p>The method is a visibility bridge if this class is public and some superclass defines the
-   * method as non-public.
+   * <p>A visibility bridge is a bridge method in a public class, whose only purpose is to make
+   * accessible a public method that the class inherits from a non-public class. For example, given
    *
-   * @param m the bridge method to test
-   * @return true iff {@code m} is a visibility bridge
-   * @throws Error if a {@link SecurityException} is thrown when accessing superclass methods
+   * <pre>{@code
+   * class Base<K> {
+   *   public void put(K k) { ... }
+   *   public void remove(K k) { ... }
+   * }
+   * public class Sub extends Base<String> {
+   *   public void put(String s) { ... }
+   * }
+   * }</pre>
+   *
+   * the compiler creates 2 bridge methods in {@code Sub}. The method {@code remove(Object)} is a
+   * visibility bridge that exposes {@code Base.remove(K)}. The method {@code put(Object)} is not a
+   * visibility bridge, because it delegates to {@code Sub.put(String)}, which overrides {@code
+   * Base.put(K)}; source code can call only {@code put(String)}.
+   *
+   * <p>The compiler creates no visibility bridge for a default method of a non-public interface.
+   *
+   * @param m a method
+   * @return the method that {@code m} exposes, or null if {@code m} is not a visibility bridge
    */
-  private boolean isVisibilityBridge(Method m) throws Error {
-    Class<?> c = m.getDeclaringClass();
-    if (!isPublic(c)) {
-      return false;
+  public static @Nullable Method getExposedMethod(Method m) {
+    Class<?> declaringClass = m.getDeclaringClass();
+    if (!m.isBridge() || !isPublic(declaringClass)) {
+      return null;
     }
-    c = c.getSuperclass();
-    while (c != null) {
-      if (!isPublic(c) && definesNonBridgeMethod(c, m)) {
-        // System.out.printf("class %s defines non-bridge method %s%n", c, m);
+    for (Class<?> c = declaringClass.getSuperclass(); c != null; c = c.getSuperclass()) {
+      Method inherited = getDeclaredMethodWithErasure(c, m);
+      if (inherited != null) {
+        // If the inherited method is itself a bridge method, then it delegates to a method that
+        // overrides the method that m would expose.
+        return isPublic(c) || inherited.isBridge() || isOverriddenIn(inherited, declaringClass)
+            ? null
+            : inherited;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns the method that {@code c} declares and that has the same name, erased parameter types,
+   * and erased return type as {@code goalMethod}. Ignores inheritance of methods.
+   *
+   * @param c the class whose methods to search
+   * @param goalMethod the method to search for
+   * @return the matching method that {@code c} declares, or null if there is none
+   */
+  private static @Nullable Method getDeclaredMethodWithErasure(Class<?> c, Method goalMethod) {
+    // Class.getDeclaredMethod ignores the return type, but a class can declare several methods that
+    // differ only in the return type, all but one of which are bridge methods.
+    for (Method candidate : c.getDeclaredMethods()) {
+      if (candidate.getName().equals(goalMethod.getName())
+          && candidate.getReturnType().equals(goalMethod.getReturnType())
+          && Arrays.equals(candidate.getParameterTypes(), goalMethod.getParameterTypes())) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns true if a non-bridge method that {@code subclass} declares overrides {@code method}.
+   * For example, {@code put(String)} in a subclass of {@code Base<String>} overrides {@code put(K)}
+   * in {@code Base<K>}. By contrast, {@code put(String)} overloads {@code put(Object)}, and it
+   * overloads {@code put(K)} if the subclass extends the raw type {@code Base}.
+   *
+   * @param method a public instance method
+   * @param subclass a subclass of the class that declares {@code method}
+   * @return true if {@code subclass} overrides {@code method}
+   */
+  private static boolean isOverriddenIn(Method method, Class<?> subclass) {
+    for (Method candidate : subclass.getDeclaredMethods()) {
+      if (candidate.isBridge()
+          || !candidate.getName().equals(method.getName())
+          || candidate.getParameterCount() != method.getParameterCount()) {
+        continue;
+      }
+      if (Arrays.equals(candidate.getParameterTypes(), method.getParameterTypes())) {
+        // The return types differ.
         return true;
       }
-      c = c.getSuperclass();
+      if (getSuperclassSubstitution(subclass, method.getDeclaringClass()) != null
+          && OmitMethodsPredicate.hasParameterTypes(
+              method,
+              candidate.getParameterTypes(),
+              OmitMethodsPredicate.supertypeTypeArguments(subclass))) {
+        return true;
+      }
     }
-    // System.out.printf("Never found superclass with definition of %s%n", m);
     return false;
   }
 
   /**
-   * Returns true if the class defines the given method, not as a bridge method. Returns false if
-   * the class does not define the given method, or if the class defines the method as a bridge
-   * method. Ignores inheritance of methods.
+   * Returns the substitution that maps each type parameter of {@code superclass} to the type
+   * argument with which {@code subclass} extends {@code superclass}, directly or indirectly. Each
+   * type argument is in terms of the type parameters of {@code subclass}. For example, if {@code
+   * Sub<E>} extends {@code Mid<E>}, and {@code Mid<F>} extends {@code Base<List<F>>}, then the
+   * result for {@code Sub} and {@code Base<K>} maps {@code K} to {@code List<E>}.
    *
-   * @param c the possibly-containing class
-   * @param goalMethod the method to search for
-   * @return true if the class defines the method
+   * @param subclass a class
+   * @param superclass a superclass of {@code subclass}
+   * @return the substitution for the type parameters of {@code superclass}, or null if {@code
+   *     subclass} extends the raw type of {@code superclass}
    */
-  private boolean definesNonBridgeMethod(Class<?> c, Method goalMethod) {
-    Method defined;
-    try {
-      defined = c.getDeclaredMethod(goalMethod.getName(), goalMethod.getParameterTypes());
-    } catch (NoSuchMethodException e) {
-      return false;
-    } catch (SecurityException e) {
-      String msg =
-          "Cannot access method " + goalMethod.getName() + " in class " + c.getCanonicalName();
-      throw new Error(msg, e);
-    }
-    return !defined.isBridge();
+  public static @Nullable Substitution getSuperclassSubstitution(
+      Class<?> subclass, Class<?> superclass) {
+    return ClassOrInterfaceType.forClass(subclass)
+        .getInstantiatingSubstitution(ClassOrInterfaceType.forClass(superclass));
   }
 
   /**
@@ -211,7 +279,7 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * @param c the class
    * @return true if {@code c} is a public class
    */
-  private boolean isPublic(Class<?> c) {
+  private static boolean isPublic(Class<?> c) {
     return Modifier.isPublic(c.getModifiers() & Modifier.classModifiers());
   }
 
