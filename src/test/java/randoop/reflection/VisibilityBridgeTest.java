@@ -1,10 +1,15 @@
 package randoop.reflection;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import compileerr.BridgeMethods;
 import compileerr.BridgeSub;
+import compileerr.MissingTypes;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -15,6 +20,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.StringJoiner;
+import org.apache.commons.io.IOUtils;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
@@ -145,7 +151,10 @@ public class VisibilityBridgeTest {
         "put(java.util.List<C>) -> java.util.List<C>");
   }
 
-  /** Tests a class that extends a raw type, whose methods have erased types. */
+  /**
+   * Regression guard: tests a class that extends a raw type. The erased types of the bridge method
+   * are correct, because the inherited methods have erased types.
+   */
   @Test
   public void testRawSuperclass() throws RandoopSpecificationError {
     assertMethods(
@@ -176,7 +185,11 @@ public class VisibilityBridgeTest {
     assertMethods(BridgeMethods.CovariantChild.class, "value() -> java.lang.String");
   }
 
-  /** Tests that Randoop calls a visibility bridge that a method of the class overloads. */
+  /**
+   * Regression guard: tests that Randoop calls a visibility bridge even if a method of the class
+   * overloads it. The erased types of the bridge method are correct, because the class whose method
+   * it exposes is not generic.
+   */
   @Test
   public void testOverloading() throws RandoopSpecificationError {
     assertMethods(
@@ -185,7 +198,10 @@ public class VisibilityBridgeTest {
         "count(java.lang.String) -> int");
   }
 
-  /** Tests that the types of a visibility bridge do not mention a package-private class. */
+  /**
+   * Regression guard: tests that the types of a visibility bridge do not mention a package-private
+   * class, even if those of the exposed method do.
+   */
   @Test
   public void testInaccessibleTypeArgument() throws RandoopSpecificationError {
     assertMethods(
@@ -195,11 +211,106 @@ public class VisibilityBridgeTest {
         "size(java.util.List) -> int");
   }
 
-  /** Tests that Randoop calls a default method of a package-private interface. */
+  /**
+   * Regression guard: tests that Randoop calls a default method of a package-private interface.
+   * javac creates no visibility bridge for such a method.
+   */
   @Test
   public void testDefaultMethod() throws RandoopSpecificationError {
     assertMethods(
         BridgeMethods.DefaultChild.class, "identity(java.lang.String) -> java.lang.String");
+  }
+
+  /** Tests that Randoop does not call a bridge to an override if a superclass is public. */
+  @Test
+  public void testPublicMiddle() throws RandoopSpecificationError {
+    List<String> methods = methodSignatures(BridgeMethods.PublicMiddleChild.class);
+    assertTrue(
+        methods.toString(),
+        methods.contains(
+            "put(java.util.List<java.lang.String>) -> java.util.List<java.lang.String>"));
+    assertFalse(methods.toString(), methods.contains("put(java.lang.Object) -> java.lang.Object"));
+  }
+
+  /** Tests that Randoop does not call a bridge to an override of a generic method. */
+  @Test
+  public void testGenericOverride() throws RandoopSpecificationError {
+    List<String> methods = methodSignatures(BridgeMethods.RecursiveBoundChild.class);
+    assertEquals(methods.toString(), 1, methods.size());
+  }
+
+  /** Tests a class whose superclass is an inner class of a parameterized type. */
+  @Test
+  public void testInnerSuperclass() throws RandoopSpecificationError {
+    assertMethods(
+        BridgeMethods.InnerChild.class,
+        "only(java.lang.String) -> java.lang.String",
+        "put(java.lang.String) -> java.lang.String");
+    // The bridge method put(CharSequence) delegates to an override, so it is not a visibility
+    // bridge.
+    // If Randoop used it, its operation would be a duplicate of the one for put(String).
+    for (Method m : BridgeMethods.InnerChild.class.getDeclaredMethods()) {
+      if (m.isBridge() && m.getName().equals("put")) {
+        assertNull(DefaultReflectionPredicate.getExposedMethod(m));
+      }
+    }
+  }
+
+  /**
+   * Tests that Randoop uses a class even if a method of its public superclass mentions a class that
+   * is missing at run time.
+   */
+  @Test
+  public void testMissingClassInPublicSuperclass()
+      throws ClassNotFoundException, RandoopSpecificationError {
+    assertMethods(
+        loadWithoutMissing(MissingTypes.PublicBaseChild.class.getName()),
+        "value() -> java.lang.String");
+  }
+
+  /**
+   * Tests that Randoop calls a visibility bridge with its erased types if the exposed method has a
+   * type argument that is missing at run time.
+   */
+  @Test
+  public void testMissingTypeArgument() throws ClassNotFoundException, RandoopSpecificationError {
+    assertMethods(
+        loadWithoutMissing(MissingTypes.MissingArgumentChild.class.getName()),
+        "count(java.util.List) -> int");
+  }
+
+  /**
+   * Loads a member class of {@link MissingTypes} such that {@link MissingTypes.Missing} is absent.
+   *
+   * @param className the binary name of a member class of {@link MissingTypes}
+   * @return the class, loaded by a class loader that cannot load {@link MissingTypes.Missing}
+   */
+  private static Class<?> loadWithoutMissing(String className) throws ClassNotFoundException {
+    String prefix = MissingTypes.class.getName();
+    String missing = MissingTypes.Missing.class.getName();
+    ClassLoader loader =
+        new ClassLoader(VisibilityBridgeTest.class.getClassLoader()) {
+          @Override
+          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (name.equals(missing)) {
+              throw new ClassNotFoundException(name);
+            }
+            if (!name.startsWith(prefix)) {
+              return super.loadClass(name, resolve);
+            }
+            Class<?> loaded = findLoadedClass(name);
+            if (loaded != null) {
+              return loaded;
+            }
+            try (InputStream in = getResourceAsStream(name.replace('.', '/') + ".class")) {
+              byte[] bytes = IOUtils.toByteArray(in);
+              return defineClass(name, bytes, 0, bytes.length);
+            } catch (IOException e) {
+              throw new ClassNotFoundException(name, e);
+            }
+          }
+        };
+    return loader.loadClass(className);
   }
 
   /**
@@ -211,6 +322,17 @@ public class VisibilityBridgeTest {
    *     receiver, and its return type
    */
   private void assertMethods(Class<?> c, String... expected) throws RandoopSpecificationError {
+    assertEquals(Arrays.asList(expected), methodSignatures(c));
+  }
+
+  /**
+   * Returns the methods that Randoop calls on the given class, other than {@code getClass}.
+   *
+   * @param c a class
+   * @return the sorted methods, each as its name, its parameter types without the receiver, and its
+   *     return type
+   */
+  private List<String> methodSignatures(Class<?> c) throws RandoopSpecificationError {
     List<String> actual = new ArrayList<>();
     for (TypedOperation op : getConcreteOperations(c)) {
       String name = op.getOperation().getName();
@@ -224,7 +346,7 @@ public class VisibilityBridgeTest {
       }
     }
     Collections.sort(actual);
-    assertEquals(Arrays.asList(expected), actual);
+    return actual;
   }
 
   private Set<TypedOperation> getConcreteOperations(Class<?> c) throws RandoopSpecificationError {

@@ -1,15 +1,26 @@
 package randoop.reflection;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.GenericSignatureFormatError;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.CheckRep;
+import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.ParameterBound;
+import randoop.types.ParameterType;
+import randoop.types.ReferenceBound;
+import randoop.types.ReferenceType;
 import randoop.types.Substitution;
+import randoop.types.Type;
 import randoop.util.Log;
 
 /**
@@ -190,13 +201,20 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
       return null;
     }
     for (Class<?> c = declaringClass.getSuperclass(); c != null; c = c.getSuperclass()) {
+      if (isPublic(c)) {
+        // Skip c, because m does not expose a method of a public class. Do not examine the methods
+        // of c, because Class.getDeclaredMethods throws an exception if any of them mentions a
+        // class that is missing at run time. Do not stop at c, because m can expose a method from
+        // above c: not every compiler creates each visibility bridge in c. If a method of c
+        // overrides that method, then m is a bridge only because a method of declaringClass also
+        // overrides it, and isOverriddenIn returns true.
+        continue;
+      }
       Method inherited = getDeclaredMethodWithErasure(c, m);
       if (inherited != null) {
         // If the inherited method is itself a bridge method, then it delegates to a method that
         // overrides the method that m would expose.
-        return isPublic(c) || inherited.isBridge() || isOverriddenIn(inherited, declaringClass)
-            ? null
-            : inherited;
+        return inherited.isBridge() || isOverriddenIn(inherited, declaringClass) ? null : inherited;
       }
     }
     return null;
@@ -244,11 +262,8 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
         // The return types differ.
         return true;
       }
-      if (getSuperclassSubstitution(subclass, method.getDeclaringClass()) != null
-          && OmitMethodsPredicate.hasParameterTypes(
-              method,
-              candidate.getParameterTypes(),
-              OmitMethodsPredicate.supertypeTypeArguments(subclass))) {
+      List<Type> memberTypes = getMemberTypes(method, subclass);
+      if (memberTypes != null && hasErasedParameterTypes(candidate, memberTypes)) {
         return true;
       }
     }
@@ -256,21 +271,76 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   }
 
   /**
-   * Returns the substitution that maps each type parameter of {@code superclass} to the type
-   * argument with which {@code subclass} extends {@code superclass}, directly or indirectly. Each
-   * type argument is in terms of the type parameters of {@code subclass}. For example, if {@code
-   * Sub<E>} extends {@code Mid<E>}, and {@code Mid<F>} extends {@code Base<List<F>>}, then the
-   * result for {@code Sub} and {@code Base<K>} maps {@code K} to {@code List<E>}.
+   * Returns true if the erased parameter types of {@code method} are the erasures of the leading
+   * elements of {@code types}.
    *
-   * @param subclass a class
-   * @param superclass a superclass of {@code subclass}
-   * @return the substitution for the type parameters of {@code superclass}, or null if {@code
-   *     subclass} extends the raw type of {@code superclass}
+   * @param method a method
+   * @param types types, at least as many as the parameters of {@code method}
+   * @return true if the parameter types of {@code method} have the same erasures as the leading
+   *     elements of {@code types}
    */
-  public static @Nullable Substitution getSuperclassSubstitution(
-      Class<?> subclass, Class<?> superclass) {
-    return ClassOrInterfaceType.forClass(subclass)
-        .getInstantiatingSubstitution(ClassOrInterfaceType.forClass(superclass));
+  private static boolean hasErasedParameterTypes(Method method, List<Type> types) {
+    Class<?>[] parameterTypes = method.getParameterTypes();
+    for (int i = 0; i < parameterTypes.length; i++) {
+      if (!erasure(types.get(i)).equals(parameterTypes[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns the erasure of {@code type}. The erasure of a type variable is that of its leftmost
+   * bound.
+   *
+   * @param type a type
+   * @return the erasure of {@code type}
+   */
+  private static Class<?> erasure(Type type) {
+    if (type instanceof ArrayType) {
+      Class<?> componentErasure = erasure(((ArrayType) type).getComponentType());
+      return Array.newInstance(componentErasure, 0).getClass();
+    }
+    if (type instanceof ParameterType) {
+      ParameterBound leftmostBound = ((ParameterType) type).getUpperTypeBound().getMembers().get(0);
+      ReferenceType boundType = ReferenceBound.asReferenceType(leftmostBound);
+      return boundType == null ? Object.class : erasure(boundType);
+    }
+    return type.getRuntimeClass();
+  }
+
+  /**
+   * Returns the parameter types of {@code method}, followed by its return type, as a member of
+   * {@code subclass}. For example, if {@code Sub<E>} extends {@code Base<List<E>>}, then as a
+   * member of {@code Sub}, the method {@code int remove(K)} of {@code Base<K>} has the types {@code
+   * [List<E>, int]}.
+   *
+   * @param method an instance method
+   * @param subclass a subclass of the class that declares {@code method}
+   * @return the types of {@code method} as a member of {@code subclass}; or null if they are the
+   *     erased types because {@code subclass} extends a raw type, or if a generic signature is
+   *     malformed or names a class that is missing at run time
+   */
+  public static @Nullable List<Type> getMemberTypes(Method method, Class<?> subclass) {
+    try {
+      Substitution substitution =
+          ClassOrInterfaceType.forClass(subclass)
+              .getInstantiatingSubstitution(
+                  ClassOrInterfaceType.forClass(method.getDeclaringClass()));
+      if (substitution == null) {
+        return null;
+      }
+      List<Type> result = new ArrayList<>(method.getParameterCount() + 1);
+      for (java.lang.reflect.Type parameterType : method.getGenericParameterTypes()) {
+        result.add(Type.forType(parameterType).substitute(substitution));
+      }
+      result.add(Type.forType(method.getGenericReturnType()).substitute(substitution));
+      return result;
+    } catch (TypeNotPresentException
+        | MalformedParameterizedTypeException
+        | GenericSignatureFormatError e) {
+      return null;
+    }
   }
 
   /**

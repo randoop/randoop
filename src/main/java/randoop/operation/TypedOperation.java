@@ -493,27 +493,28 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     boolean returnsVariable = outputType.isVariable();
 
     Method exposedMethod = DefaultReflectionPredicate.getExposedMethod(method);
-    if (exposedMethod != null) {
-      Substitution substitution =
-          DefaultReflectionPredicate.getSuperclassSubstitution(
-              declaringClass, exposedMethod.getDeclaringClass());
-      // If the substitution is null, the class extends a raw type, so the types of the inherited
-      // method are erased, as those of the bridge method are.
-      if (substitution != null) {
-        methodParamTypes =
-            CollectionsPlume.mapList(
-                (java.lang.reflect.Type t) ->
-                    eraseIfInaccessible(Type.forType(t).substitute(substitution)),
-                exposedMethod.getGenericParameterTypes());
-        Type exposedOutputType = Type.forType(exposedMethod.getGenericReturnType());
-        returnsVariable = exposedOutputType.isVariable();
-        exposedOutputType = exposedOutputType.substitute(substitution);
-        if (AccessibilityPredicate.IS_PUBLIC.isAccessible(exposedOutputType)) {
-          outputType = exposedOutputType;
-        }
-        // Otherwise, a test cannot name the exact type, but it can use the result as a value of the
-        // bridge's return type, which is a supertype of the exact type.
+    List<Type> exposedTypes =
+        exposedMethod == null
+            ? null
+            : DefaultReflectionPredicate.getMemberTypes(exposedMethod, declaringClass);
+    // If exposedTypes is null, use the types of the method itself. For a visibility bridge, those
+    // are the erased types.
+    if (exposedMethod != null && exposedTypes != null) {
+      // The choice of IS_PUBLIC is deliberate and conservative. This method does not know which
+      // accessibility predicate Randoop uses. If the tests are in the package of a package-private
+      // class, then they could name the exact type, but a less precise type also compiles.
+      int numParams = exposedTypes.size() - 1;
+      methodParamTypes =
+          CollectionsPlume.mapList(
+              TypedOperation::eraseIfInaccessible, exposedTypes.subList(0, numParams));
+      Type exposedOutputType = exposedTypes.get(numParams);
+      if (AccessibilityPredicate.IS_PUBLIC.isAccessible(exposedOutputType)) {
+        outputType = exposedOutputType;
       }
+      // Otherwise, a test cannot name the exact type, but it can use the result as a value of the
+      // bridge's return type, which is a supertype of the exact type.
+      returnsVariable =
+          exposedMethod.getGenericReturnType() instanceof java.lang.reflect.TypeVariable;
     }
 
     if (declaringClass.isAnonymousClass()) {

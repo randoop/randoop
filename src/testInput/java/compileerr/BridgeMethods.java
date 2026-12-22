@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Public classes for which javac creates a bridge method, because the class inherits a public
- * method from a package-private class or overrides such a method.
+ * Public classes, each of which inherits or overrides a public method of a package-private class
+ * or interface. javac creates a bridge method in each public class except {@link DefaultChild}.
  *
  * <p>The type variables have bounds so that Randoop does not instantiate them by a package-private
  * supertype of one of these classes.
@@ -31,8 +31,47 @@ public class BridgeMethods {
     }
   }
 
-  /** The superclass that it exposes is several levels up and depends on its type variable. */
+  /**
+   * Its bridge method {@code only(Object)} exposes a method that is declared several levels up and
+   * whose type, as a member of this class, depends on the type variable of this class.
+   */
   public static class Levels<C extends CharSequence> extends Middle<C> {}
+
+  /** A public class between {@link Base} and another public class. */
+  public static class PublicMiddle<B extends CharSequence> extends Base<List<B>> {}
+
+  /** Overrides a method of {@link Base}, which is above a public superclass. */
+  public static class PublicMiddleChild extends PublicMiddle<String> {
+    @Override
+    public List<String> put(List<String> list) {
+      return list;
+    }
+  }
+
+  /** A generic class whose type variable an inner class uses. */
+  public static class Outer<Q extends CharSequence> {
+    class Inner {
+      public Q only(Q q) {
+        return q;
+      }
+
+      public Q put(Q q) {
+        return q;
+      }
+    }
+  }
+
+  /** Extends an inner class of a parameterized type, which supplies the type argument. */
+  public static class InnerChild extends Outer<String>.Inner {
+    public InnerChild(Outer<String> outer) {
+      outer.super();
+    }
+
+    @Override
+    public String put(String s) {
+      return s;
+    }
+  }
 
   /** Extends a raw type, so it inherits {@code only(Object)}. */
   @SuppressWarnings("rawtypes")
@@ -59,6 +98,20 @@ public class BridgeMethods {
   }
 
   public static class GenericMethodChild extends GenericMethodBase<CharSequence> {}
+
+  static class RecursiveBoundBase<K> {
+    public <T extends Comparable<? super T>> T first(K k, T t) {
+      return t;
+    }
+  }
+
+  /** Overrides a generic method, using an array of a type variable as the type argument. */
+  public static class RecursiveBoundChild<E extends CharSequence> extends RecursiveBoundBase<E[]> {
+    @Override
+    public <T extends Comparable<? super T>> T first(E[] k, T t) {
+      return t;
+    }
+  }
 
   static class CovariantBase {
     public Object value() {
