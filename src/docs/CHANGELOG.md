@@ -12,6 +12,9 @@ With `--progressdisplay=false`, Randoop now exits when a test runs for more
 than 10 seconds, as it already did by default (unless `--usethreads` is
 given).  Previously, `--progressdisplay=false` disabled that check.
 
+Randoop now checks the contract `!x.equals(null)`.  Previously, Randoop never
+reported a violation of that contract.
+
 New command-line arguments:
 
 * `--call-non-sut-methods` calls methods outside the system under test to
