@@ -237,7 +237,7 @@
       "parameterTypes": [
         "int",
         "int",
-        "[F"
+        "[I"
       ]
     },
     "identifiers": {
@@ -301,7 +301,7 @@
       "parameterTypes": [
         "int",
         "int",
-        "[F"
+        "[D"
       ]
     },
     "identifiers": {
@@ -371,7 +371,7 @@
         "int",
         "int",
         "int",
-        "[I"
+        "[F"
       ]
     },
     "identifiers": {
@@ -407,7 +407,7 @@
         "int",
         "int",
         "int",
-        "[I"
+        "[D"
       ]
     },
     "identifiers": {
@@ -482,7 +482,7 @@
         "int",
         "int",
         "int",
-        "[I"
+        "[F"
       ]
     },
     "identifiers": {
@@ -520,7 +520,7 @@
         "int",
         "int",
         "int",
-        "[I"
+        "[D"
       ]
     },
     "identifiers": {

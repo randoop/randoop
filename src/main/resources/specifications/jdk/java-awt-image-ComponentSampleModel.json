@@ -171,15 +171,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "if non-null, a primitive array in which to return the pixel data",
-        "guard": {
-          "condition": "obj!=null",
-          "description": "if non-null, a primitive array in which to return the pixel data"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

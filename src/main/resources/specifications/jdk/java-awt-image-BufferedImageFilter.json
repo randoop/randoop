@@ -70,7 +70,7 @@
         "int",
         "int",
         "java.awt.image.ColorModel",
-        "[B",
+        "[I",
         "int",
         "int"
       ]

@@ -283,7 +283,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if delay less than or equal to zero",
         "guard": {
-          "condition": "initialDelay<=0",
+          "condition": "delay<=0",
           "description": "if delay less than or equal to zero"
         }
       }

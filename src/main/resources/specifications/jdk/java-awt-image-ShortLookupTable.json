@@ -4,8 +4,8 @@
       "classname": "java.awt.image.ShortLookupTable",
       "name": "lookupPixel",
       "parameterTypes": [
-        "[S",
-        "[S"
+        "[I",
+        "[I"
       ]
     },
     "identifiers": {

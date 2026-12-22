@@ -23,7 +23,7 @@
       "classname": "java.awt.geom.AffineTransform",
       "name": "java.awt.geom.AffineTransform",
       "parameterTypes": [
-        "[F"
+        "[D"
       ]
     },
     "identifiers": {

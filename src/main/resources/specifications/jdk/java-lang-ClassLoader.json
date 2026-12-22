@@ -179,14 +179,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "If not null, then this package is sealed with respect to the given code source URL object. Otherwise, the package is not sealed.",
-        "guard": {
-          "condition": "(sealBase==null) == false",
-          "description": "If not null, then this package is sealed with respect to the given code source URL object. Otherwise, the package is not sealed."
-        }
-      }
-    ]
+    "pre": []
   }
 ]

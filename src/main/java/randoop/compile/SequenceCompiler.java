@@ -1,21 +1,13 @@
 package randoop.compile;
 
 import java.io.Closeable;
-import java.io.File;
 import java.io.IOException;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.StringJoiner;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
-import javax.tools.JavaFileManager;
 import javax.tools.JavaFileObject;
 import javax.tools.ToolProvider;
 import org.checkerframework.checker.calledmethods.qual.EnsuresCalledMethods;
@@ -32,7 +24,7 @@ import randoop.main.RandoopUsageError;
 import randoop.util.Log;
 
 /**
- * Compiles a Java class given as a {@code String}.
+ * Compiles a Java class given as a {@code String}. Does not write any files.
  *
  * <p>A simplified version of the {@code javaxtools.compiler.CharSequenceCompiler} from <a
  * href="http://web.archive.org/web/20170202133304/https://www.ibm.com/developerworks/library/j-jcomp/index.html">Create
@@ -54,7 +46,7 @@ import randoop.util.Log;
 
   /** The {@code FileManager} for this compiler. */
   @SuppressWarnings("PMD.ModifierOrder") // `@Owning` isn't a type annotation, but should be.
-  private final @Owning JavaFileManager fileManager;
+  private final @Owning InMemoryFileManager fileManager;
 
   /** Creates a {@link SequenceCompiler}. */
   public SequenceCompiler() {
@@ -67,11 +59,9 @@ import randoop.util.Log;
    * @param compilerOptions the compiler options
    */
   public SequenceCompiler(List<String> compilerOptions) {
-    this.compilerOptions = new ArrayList<>(compilerOptions.size() + 3);
+    this.compilerOptions = new ArrayList<>(compilerOptions.size() + 1);
     this.compilerOptions.addAll(compilerOptions);
     this.compilerOptions.add("-XDuseUnsharedTable");
-    this.compilerOptions.add("-d");
-    this.compilerOptions.add(".");
     this.compiler = ToolProvider.getSystemJavaCompiler();
 
     if (this.compiler == null) {
@@ -83,7 +73,7 @@ import randoop.util.Log;
               + ReflectionPlume.classpathToString());
     }
 
-    this.fileManager = compiler.getStandardFileManager(null, null, null);
+    this.fileManager = new InMemoryFileManager(compiler.getStandardFileManager(null, null, null));
   }
 
   /** Releases any system resources associated with this. */
@@ -96,26 +86,13 @@ import randoop.util.Log;
   /**
    * Returns true if the given class is compilable.
    *
-   * @param packageName the package name for the class, null if default package
    * @param classname the simple name of the class
    * @param javaSource the source text of the class
    * @return true if class source was successfully compiled, false otherwise
    */
-  public boolean isCompilable(
-      final @Nullable String packageName, final String classname, final String javaSource) {
+  public boolean isCompilable(final String classname, final String javaSource) {
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
     boolean result = compile(classname, javaSource, diagnostics);
-
-    // Compilation can create multiple .class files; this only deletes the main one.
-    Path dir = Paths.get((packageName == null) ? "." : packageName.replace(".", "/"));
-    try {
-      Files.delete(dir.resolve(classname + ".class"));
-    } catch (NoSuchFileException e) {
-      // Nothing to do, but I wonder why the file doesn't exist.
-    } catch (IOException e) {
-      System.out.printf(
-          "Unable to delete %s: %s%n", dir.resolve(classname + ".class").toAbsolutePath(), e);
-    }
 
     if (!result
         && debugCompilationFailure != null
@@ -150,7 +127,8 @@ import randoop.util.Log;
 
   /**
    * A helper method for the {@link #compile(String, String)} and {@link #isCompilable(String,
-   * String, String)} methods: compiles the given class using the given diagnostics collector.
+   * String)} methods: compiles the given class using the given diagnostics collector. Afterward,
+   * {@link #fileManager} contains only the class files that this compilation created.
    *
    * @param classname the simple name of the class
    * @param javaSource the source text of the class
@@ -162,6 +140,7 @@ import randoop.util.Log;
       final String classname,
       final String javaSource,
       DiagnosticCollector<JavaFileObject> diagnostics) {
+    fileManager.clear();
     String classFileName = classname + ".java";
     List<JavaFileObject> sources = new ArrayList<>(1);
     JavaFileObject source = new SequenceJavaFileObject(classFileName, javaSource);
@@ -218,23 +197,9 @@ import randoop.util.Log;
       final String javaSource) {
     compile(classname, javaSource);
     String fqName = fullyQualifiedName(packageName, classname);
-    File dir = new File("").getAbsoluteFile();
-    return loadClassFile(dir, fqName);
-  }
-
-  /**
-   * Given a .class file, returns the corresponding Class object.
-   *
-   * @param directory the directory containing the .class file (possibly in a package-named
-   *     subdirectory)
-   * @param className the binary name of the class defined in the file
-   * @return the loaded Class object
-   */
-  private static Class<?> loadClassFile(File directory, @BinaryName String className) {
-    try (URLClassLoader cl = new URLClassLoader(new URL[] {directory.toURI().toURL()})) {
-      Class<?> cls = cl.loadClass(className);
-      return cls;
-    } catch (ClassNotFoundException | NoClassDefFoundError | IOException e) {
+    try {
+      return fileManager.createClassLoader().loadClass(fqName);
+    } catch (ClassNotFoundException | NoClassDefFoundError e) {
       throw new RandoopBug(e);
     }
   }

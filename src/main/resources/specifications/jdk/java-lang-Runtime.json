@@ -57,7 +57,7 @@
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException If command is null, or one of the elements of envp is null",
         "guard": {
-          "condition": "command==null || envp==null",
+          "condition": "command==null",
           "description": "If command is null, or one of the elements of envp is null"
         }
       },
@@ -97,7 +97,7 @@
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException If command is null, or one of the elements of envp is null",
         "guard": {
-          "condition": "command==null || envp==null",
+          "condition": "command==null",
           "description": "If command is null, or one of the elements of envp is null"
         }
       },
@@ -133,7 +133,7 @@
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException If cmdarray is null, or one of the elements of cmdarray is null",
         "guard": {
-          "condition": "cmdarray==null || cmdarray==null",
+          "condition": "cmdarray==null",
           "description": "If cmdarray is null, or one of the elements of cmdarray is null"
         }
       }
@@ -163,7 +163,7 @@
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException If cmdarray is null, or one of the elements of cmdarray is null, or one of the elements of envp is null",
         "guard": {
-          "condition": "cmdarray==null || envp==null || cmdarray==null || envp==null",
+          "condition": "cmdarray==null",
           "description": "If cmdarray is null, or one of the elements of cmdarray is null, or one of the elements of envp is null"
         }
       }
@@ -195,7 +195,7 @@
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException If cmdarray is null, or one of the elements of cmdarray is null, or one of the elements of envp is null",
         "guard": {
-          "condition": "cmdarray==null || envp==null || cmdarray==null || envp==null",
+          "condition": "cmdarray==null",
           "description": "If cmdarray is null, or one of the elements of cmdarray is null, or one of the elements of envp is null"
         }
       }

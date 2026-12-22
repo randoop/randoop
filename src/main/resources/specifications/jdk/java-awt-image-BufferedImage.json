@@ -43,15 +43,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "if not null, the rgb pixels are written here",
-        "guard": {
-          "condition": "(rgbArray==null) == false",
-          "description": "if not null, the rgb pixels are written here"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

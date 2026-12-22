@@ -49,7 +49,7 @@
       "classname": "java.util.Spliterators",
       "name": "spliterator",
       "parameterTypes": [
-        "[J",
+        "[Ljava.lang.Object;",
         "int"
       ]
     },
@@ -79,7 +79,71 @@
       "classname": "java.util.Spliterators",
       "name": "spliterator",
       "parameterTypes": [
-        "[J",
+        "[Ljava.lang.Object;",
+        "int",
+        "int",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "array",
+        "fromIndex",
+        "toIndex",
+        "additionalCharacteristics"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if the given array is null",
+        "guard": {
+          "condition": "array==null",
+          "description": "if the given array is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Spliterators",
+      "name": "spliterator",
+      "parameterTypes": [
+        "[I",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "array",
+        "additionalCharacteristics"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if the given array is null",
+        "guard": {
+          "condition": "array==null",
+          "description": "if the given array is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Spliterators",
+      "name": "spliterator",
+      "parameterTypes": [
+        "[I",
         "int",
         "int",
         "int"
@@ -177,7 +241,7 @@
       "classname": "java.util.Spliterators",
       "name": "spliterator",
       "parameterTypes": [
-        "[J",
+        "[D",
         "int"
       ]
     },
@@ -207,71 +271,7 @@
       "classname": "java.util.Spliterators",
       "name": "spliterator",
       "parameterTypes": [
-        "[J",
-        "int",
-        "int",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "array",
-        "fromIndex",
-        "toIndex",
-        "additionalCharacteristics"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the given array is null",
-        "guard": {
-          "condition": "array==null",
-          "description": "if the given array is null"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Spliterators",
-      "name": "spliterator",
-      "parameterTypes": [
-        "[J",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "array",
-        "additionalCharacteristics"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the given array is null",
-        "guard": {
-          "condition": "array==null",
-          "description": "if the given array is null"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Spliterators",
-      "name": "spliterator",
-      "parameterTypes": [
-        "[J",
+        "[D",
         "int",
         "int",
         "int"

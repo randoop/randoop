@@ -218,7 +218,7 @@
       "parameterTypes": [
         "int",
         "int",
-        "[I",
+        "[F",
         "java.awt.image.DataBuffer"
       ]
     },
@@ -252,7 +252,7 @@
       "parameterTypes": [
         "int",
         "int",
-        "[I",
+        "[D",
         "java.awt.image.DataBuffer"
       ]
     },
@@ -288,7 +288,7 @@
         "int",
         "int",
         "int",
-        "[F",
+        "[I",
         "java.awt.image.DataBuffer"
       ]
     },
@@ -364,7 +364,7 @@
         "int",
         "int",
         "int",
-        "[F",
+        "[D",
         "java.awt.image.DataBuffer"
       ]
     },
@@ -505,7 +505,7 @@
         "int",
         "int",
         "int",
-        "[D",
+        "[I",
         "java.awt.image.DataBuffer"
       ]
     },
@@ -545,7 +545,7 @@
         "int",
         "int",
         "int",
-        "[D",
+        "[F",
         "java.awt.image.DataBuffer"
       ]
     },
@@ -622,7 +622,7 @@
       "parameterTypes": [
         "int",
         "int",
-        "[D",
+        "[I",
         "java.awt.image.DataBuffer"
       ]
     },
@@ -656,7 +656,7 @@
       "parameterTypes": [
         "int",
         "int",
-        "[D",
+        "[F",
         "java.awt.image.DataBuffer"
       ]
     },
@@ -764,7 +764,7 @@
         "int",
         "int",
         "int",
-        "[I",
+        "[F",
         "java.awt.image.DataBuffer"
       ]
     },
@@ -802,7 +802,7 @@
         "int",
         "int",
         "int",
-        "[I",
+        "[D",
         "java.awt.image.DataBuffer"
       ]
     },
@@ -989,7 +989,7 @@
         "int",
         "int",
         "int",
-        "[I",
+        "[F",
         "java.awt.image.DataBuffer"
       ]
     },
@@ -1029,7 +1029,7 @@
         "int",
         "int",
         "int",
-        "[I",
+        "[D",
         "java.awt.image.DataBuffer"
       ]
     },

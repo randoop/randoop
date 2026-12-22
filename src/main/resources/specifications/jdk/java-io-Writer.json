@@ -18,16 +18,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IndexOutOfBoundsException",
-        "description": "throws IndexOutOfBoundsException If off is negative, or len is negative, or off+len is negative or greater than the length of the given string",
-        "guard": {
-          "condition": "off<0 || len<0 || off<0 || off<0",
-          "description": "If off is negative, or len is negative, or off+len is negative or greater than the length of the given string"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

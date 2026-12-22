@@ -187,16 +187,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified collection is null",
-        "guard": {
-          "condition": "c==null",
-          "description": "if the specified collection is null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

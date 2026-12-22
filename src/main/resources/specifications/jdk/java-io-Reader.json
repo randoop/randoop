@@ -42,16 +42,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException If n is negative.",
-        "guard": {
-          "condition": "n<0",
-          "description": "If n is negative."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

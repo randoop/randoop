@@ -4,7 +4,7 @@
       "classname": "java.util.Arrays",
       "name": "sort",
       "parameterTypes": [
-        "[J",
+        "[I",
         "int",
         "int"
       ]
@@ -23,7 +23,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -63,7 +63,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -84,7 +84,7 @@
       "classname": "java.util.Arrays",
       "name": "sort",
       "parameterTypes": [
-        "[J",
+        "[S",
         "int",
         "int"
       ]
@@ -103,7 +103,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -124,7 +124,7 @@
       "classname": "java.util.Arrays",
       "name": "sort",
       "parameterTypes": [
-        "[J",
+        "[C",
         "int",
         "int"
       ]
@@ -143,7 +143,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -164,7 +164,7 @@
       "classname": "java.util.Arrays",
       "name": "sort",
       "parameterTypes": [
-        "[J",
+        "[B",
         "int",
         "int"
       ]
@@ -183,7 +183,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -204,7 +204,7 @@
       "classname": "java.util.Arrays",
       "name": "sort",
       "parameterTypes": [
-        "[J",
+        "[F",
         "int",
         "int"
       ]
@@ -223,7 +223,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -244,7 +244,7 @@
       "classname": "java.util.Arrays",
       "name": "sort",
       "parameterTypes": [
-        "[J",
+        "[D",
         "int",
         "int"
       ]
@@ -263,7 +263,47 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
+          "description": "if fromIndex > toIndex"
+        }
+      },
+      {
+        "exception": "java.lang.ArrayIndexOutOfBoundsException",
+        "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
+        "guard": {
+          "condition": "fromIndex<0 || toIndex>a.length",
+          "description": "if fromIndex < 0 or toIndex > a.length"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "parallelSort",
+      "parameterTypes": [
+        "[I",
+        "int",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "a",
+        "fromIndex",
+        "toIndex"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.IllegalArgumentException",
+        "description": "throws IllegalArgumentException if fromIndex > toIndex",
+        "guard": {
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -303,7 +343,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -324,7 +364,7 @@
       "classname": "java.util.Arrays",
       "name": "parallelSort",
       "parameterTypes": [
-        "[J",
+        "[S",
         "int",
         "int"
       ]
@@ -343,7 +383,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -364,7 +404,7 @@
       "classname": "java.util.Arrays",
       "name": "parallelSort",
       "parameterTypes": [
-        "[J",
+        "[C",
         "int",
         "int"
       ]
@@ -383,7 +423,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -404,7 +444,7 @@
       "classname": "java.util.Arrays",
       "name": "parallelSort",
       "parameterTypes": [
-        "[J",
+        "[B",
         "int",
         "int"
       ]
@@ -423,7 +463,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -444,7 +484,7 @@
       "classname": "java.util.Arrays",
       "name": "parallelSort",
       "parameterTypes": [
-        "[J",
+        "[F",
         "int",
         "int"
       ]
@@ -463,7 +503,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -484,7 +524,7 @@
       "classname": "java.util.Arrays",
       "name": "parallelSort",
       "parameterTypes": [
-        "[J",
+        "[D",
         "int",
         "int"
       ]
@@ -503,7 +543,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -524,7 +564,7 @@
       "classname": "java.util.Arrays",
       "name": "parallelSort",
       "parameterTypes": [
-        "[J",
+        "[Ljava.lang.Comparable;",
         "int",
         "int"
       ]
@@ -543,42 +583,10 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
-      {
-        "exception": "java.lang.ArrayIndexOutOfBoundsException",
-        "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
-        "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
-          "description": "if fromIndex < 0 or toIndex > a.length"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "parallelSort",
-      "parameterTypes": [
-        "[J",
-        "int",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "a",
-        "fromIndex",
-        "toIndex"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
       {
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
@@ -630,7 +638,7 @@
       "classname": "java.util.Arrays",
       "name": "sort",
       "parameterTypes": [
-        "[J",
+        "[Ljava.lang.Object;",
         "int",
         "int"
       ]
@@ -645,6 +653,14 @@
       "returnName": "result"
     },
     "throws": [
+      {
+        "exception": "java.lang.IllegalArgumentException",
+        "description": "throws IllegalArgumentException if fromIndex > toIndex",
+        "guard": {
+          "condition": "a!=null && fromIndex>toIndex",
+          "description": "if fromIndex > toIndex"
+        }
+      },
       {
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
@@ -1396,8 +1412,8 @@
       "classname": "java.util.Arrays",
       "name": "equals",
       "parameterTypes": [
-        "[B",
-        "[B"
+        "[Ljava.lang.Object;",
+        "[Ljava.lang.Object;"
       ]
     },
     "identifiers": {
@@ -1417,8 +1433,8 @@
       "classname": "java.util.Arrays",
       "name": "equals",
       "parameterTypes": [
-        "[B",
-        "[B"
+        "[S",
+        "[S"
       ]
     },
     "identifiers": {
@@ -1438,8 +1454,8 @@
       "classname": "java.util.Arrays",
       "name": "equals",
       "parameterTypes": [
-        "[B",
-        "[B"
+        "[I",
+        "[I"
       ]
     },
     "identifiers": {
@@ -1459,8 +1475,8 @@
       "classname": "java.util.Arrays",
       "name": "equals",
       "parameterTypes": [
-        "[B",
-        "[B"
+        "[J",
+        "[J"
       ]
     },
     "identifiers": {
@@ -1480,8 +1496,8 @@
       "classname": "java.util.Arrays",
       "name": "equals",
       "parameterTypes": [
-        "[B",
-        "[B"
+        "[C",
+        "[C"
       ]
     },
     "identifiers": {
@@ -1501,8 +1517,8 @@
       "classname": "java.util.Arrays",
       "name": "equals",
       "parameterTypes": [
-        "[B",
-        "[B"
+        "[F",
+        "[F"
       ]
     },
     "identifiers": {
@@ -1522,8 +1538,8 @@
       "classname": "java.util.Arrays",
       "name": "equals",
       "parameterTypes": [
-        "[B",
-        "[B"
+        "[D",
+        "[D"
       ]
     },
     "identifiers": {
@@ -1543,8 +1559,8 @@
       "classname": "java.util.Arrays",
       "name": "equals",
       "parameterTypes": [
-        "[B",
-        "[B"
+        "[Z",
+        "[Z"
       ]
     },
     "identifiers": {
@@ -1963,7 +1979,7 @@
       "classname": "java.util.Arrays",
       "name": "copyOf",
       "parameterTypes": [
-        "[F",
+        "[Ljava.lang.Object;",
         "int"
       ]
     },
@@ -2041,7 +2057,121 @@
       "classname": "java.util.Arrays",
       "name": "copyOf",
       "parameterTypes": [
-        "[F",
+        "[S",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "original",
+        "newLength"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.NegativeArraySizeException",
+        "description": "throws NegativeArraySizeException if newLength is negative",
+        "guard": {
+          "condition": "newLength<0",
+          "description": "if newLength is negative"
+        }
+      },
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if original is null",
+        "guard": {
+          "condition": "original==null",
+          "description": "if original is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "copyOf",
+      "parameterTypes": [
+        "[I",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "original",
+        "newLength"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.NegativeArraySizeException",
+        "description": "throws NegativeArraySizeException if newLength is negative",
+        "guard": {
+          "condition": "newLength<0",
+          "description": "if newLength is negative"
+        }
+      },
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if original is null",
+        "guard": {
+          "condition": "original==null",
+          "description": "if original is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "copyOf",
+      "parameterTypes": [
+        "[J",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "original",
+        "newLength"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.NegativeArraySizeException",
+        "description": "throws NegativeArraySizeException if newLength is negative",
+        "guard": {
+          "condition": "newLength<0",
+          "description": "if newLength is negative"
+        }
+      },
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if original is null",
+        "guard": {
+          "condition": "original==null",
+          "description": "if original is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "copyOf",
+      "parameterTypes": [
+        "[C",
         "int"
       ]
     },
@@ -2117,7 +2247,7 @@
       "classname": "java.util.Arrays",
       "name": "copyOf",
       "parameterTypes": [
-        "[F",
+        "[D",
         "int"
       ]
     },
@@ -2155,7 +2285,7 @@
       "classname": "java.util.Arrays",
       "name": "copyOf",
       "parameterTypes": [
-        "[F",
+        "[Z",
         "int"
       ]
     },
@@ -2193,121 +2323,7 @@
       "classname": "java.util.Arrays",
       "name": "copyOf",
       "parameterTypes": [
-        "[F",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "original",
-        "newLength"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.NegativeArraySizeException",
-        "description": "throws NegativeArraySizeException if newLength is negative",
-        "guard": {
-          "condition": "newLength<0",
-          "description": "if newLength is negative"
-        }
-      },
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if original is null",
-        "guard": {
-          "condition": "original==null",
-          "description": "if original is null"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "copyOf",
-      "parameterTypes": [
-        "[F",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "original",
-        "newLength"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.NegativeArraySizeException",
-        "description": "throws NegativeArraySizeException if newLength is negative",
-        "guard": {
-          "condition": "newLength<0",
-          "description": "if newLength is negative"
-        }
-      },
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if original is null",
-        "guard": {
-          "condition": "original==null",
-          "description": "if original is null"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "copyOf",
-      "parameterTypes": [
-        "[F",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "original",
-        "newLength"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.NegativeArraySizeException",
-        "description": "throws NegativeArraySizeException if newLength is negative",
-        "guard": {
-          "condition": "newLength<0",
-          "description": "if newLength is negative"
-        }
-      },
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if original is null",
-        "guard": {
-          "condition": "original==null",
-          "description": "if original is null"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "copyOf",
-      "parameterTypes": [
-        "[F",
+        "[B",
         "int"
       ]
     },
@@ -2345,7 +2361,7 @@
       "classname": "java.util.Arrays",
       "name": "copyOfRange",
       "parameterTypes": [
-        "[B",
+        "[Ljava.lang.Object;",
         "int",
         "int"
       ]
@@ -2443,7 +2459,295 @@
       "classname": "java.util.Arrays",
       "name": "copyOfRange",
       "parameterTypes": [
-        "[B",
+        "[S",
+        "int",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "original",
+        "from",
+        "to"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.ArrayIndexOutOfBoundsException",
+        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
+        "guard": {
+          "condition": "from<0 || from>original.length",
+          "description": "if from < 0 or from > original.length"
+        }
+      },
+      {
+        "exception": "java.lang.IllegalArgumentException",
+        "description": "throws IllegalArgumentException if from > to",
+        "guard": {
+          "condition": "from>to",
+          "description": "if from > to"
+        }
+      },
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if original is null",
+        "guard": {
+          "condition": "original==null",
+          "description": "if original is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "copyOfRange",
+      "parameterTypes": [
+        "[I",
+        "int",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "original",
+        "from",
+        "to"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.ArrayIndexOutOfBoundsException",
+        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
+        "guard": {
+          "condition": "from<0 || from>original.length",
+          "description": "if from < 0 or from > original.length"
+        }
+      },
+      {
+        "exception": "java.lang.IllegalArgumentException",
+        "description": "throws IllegalArgumentException if from > to",
+        "guard": {
+          "condition": "from>to",
+          "description": "if from > to"
+        }
+      },
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if original is null",
+        "guard": {
+          "condition": "original==null",
+          "description": "if original is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "copyOfRange",
+      "parameterTypes": [
+        "[J",
+        "int",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "original",
+        "from",
+        "to"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.ArrayIndexOutOfBoundsException",
+        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
+        "guard": {
+          "condition": "from<0 || from>original.length",
+          "description": "if from < 0 or from > original.length"
+        }
+      },
+      {
+        "exception": "java.lang.IllegalArgumentException",
+        "description": "throws IllegalArgumentException if from > to",
+        "guard": {
+          "condition": "from>to",
+          "description": "if from > to"
+        }
+      },
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if original is null",
+        "guard": {
+          "condition": "original==null",
+          "description": "if original is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "copyOfRange",
+      "parameterTypes": [
+        "[C",
+        "int",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "original",
+        "from",
+        "to"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.ArrayIndexOutOfBoundsException",
+        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
+        "guard": {
+          "condition": "from<0 || from>original.length",
+          "description": "if from < 0 or from > original.length"
+        }
+      },
+      {
+        "exception": "java.lang.IllegalArgumentException",
+        "description": "throws IllegalArgumentException if from > to",
+        "guard": {
+          "condition": "from>to",
+          "description": "if from > to"
+        }
+      },
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if original is null",
+        "guard": {
+          "condition": "original==null",
+          "description": "if original is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "copyOfRange",
+      "parameterTypes": [
+        "[F",
+        "int",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "original",
+        "from",
+        "to"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.ArrayIndexOutOfBoundsException",
+        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
+        "guard": {
+          "condition": "from<0 || from>original.length",
+          "description": "if from < 0 or from > original.length"
+        }
+      },
+      {
+        "exception": "java.lang.IllegalArgumentException",
+        "description": "throws IllegalArgumentException if from > to",
+        "guard": {
+          "condition": "from>to",
+          "description": "if from > to"
+        }
+      },
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if original is null",
+        "guard": {
+          "condition": "original==null",
+          "description": "if original is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "copyOfRange",
+      "parameterTypes": [
+        "[D",
+        "int",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "original",
+        "from",
+        "to"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.ArrayIndexOutOfBoundsException",
+        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
+        "guard": {
+          "condition": "from<0 || from>original.length",
+          "description": "if from < 0 or from > original.length"
+        }
+      },
+      {
+        "exception": "java.lang.IllegalArgumentException",
+        "description": "throws IllegalArgumentException if from > to",
+        "guard": {
+          "condition": "from>to",
+          "description": "if from > to"
+        }
+      },
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if original is null",
+        "guard": {
+          "condition": "original==null",
+          "description": "if original is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "copyOfRange",
+      "parameterTypes": [
+        "[Z",
         "int",
         "int"
       ]
@@ -2537,297 +2841,9 @@
   {
     "operation": {
       "classname": "java.util.Arrays",
-      "name": "copyOfRange",
-      "parameterTypes": [
-        "[B",
-        "int",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "original",
-        "from",
-        "to"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.ArrayIndexOutOfBoundsException",
-        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
-        "guard": {
-          "condition": "from<0 || from>original.length",
-          "description": "if from < 0 or from > original.length"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if from > to",
-        "guard": {
-          "condition": "from>to",
-          "description": "if from > to"
-        }
-      },
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if original is null",
-        "guard": {
-          "condition": "original==null",
-          "description": "if original is null"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "copyOfRange",
-      "parameterTypes": [
-        "[B",
-        "int",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "original",
-        "from",
-        "to"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.ArrayIndexOutOfBoundsException",
-        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
-        "guard": {
-          "condition": "from<0 || from>original.length",
-          "description": "if from < 0 or from > original.length"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if from > to",
-        "guard": {
-          "condition": "from>to",
-          "description": "if from > to"
-        }
-      },
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if original is null",
-        "guard": {
-          "condition": "original==null",
-          "description": "if original is null"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "copyOfRange",
-      "parameterTypes": [
-        "[B",
-        "int",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "original",
-        "from",
-        "to"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.ArrayIndexOutOfBoundsException",
-        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
-        "guard": {
-          "condition": "from<0 || from>original.length",
-          "description": "if from < 0 or from > original.length"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if from > to",
-        "guard": {
-          "condition": "from>to",
-          "description": "if from > to"
-        }
-      },
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if original is null",
-        "guard": {
-          "condition": "original==null",
-          "description": "if original is null"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "copyOfRange",
-      "parameterTypes": [
-        "[B",
-        "int",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "original",
-        "from",
-        "to"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.ArrayIndexOutOfBoundsException",
-        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
-        "guard": {
-          "condition": "from<0 || from>original.length",
-          "description": "if from < 0 or from > original.length"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if from > to",
-        "guard": {
-          "condition": "from>to",
-          "description": "if from > to"
-        }
-      },
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if original is null",
-        "guard": {
-          "condition": "original==null",
-          "description": "if original is null"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "copyOfRange",
-      "parameterTypes": [
-        "[B",
-        "int",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "original",
-        "from",
-        "to"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.ArrayIndexOutOfBoundsException",
-        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
-        "guard": {
-          "condition": "from<0 || from>original.length",
-          "description": "if from < 0 or from > original.length"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if from > to",
-        "guard": {
-          "condition": "from>to",
-          "description": "if from > to"
-        }
-      },
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if original is null",
-        "guard": {
-          "condition": "original==null",
-          "description": "if original is null"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "copyOfRange",
-      "parameterTypes": [
-        "[B",
-        "int",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "original",
-        "from",
-        "to"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.ArrayIndexOutOfBoundsException",
-        "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
-        "guard": {
-          "condition": "from<0 || from>original.length",
-          "description": "if from < 0 or from > original.length"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if from > to",
-        "guard": {
-          "condition": "from>to",
-          "description": "if from > to"
-        }
-      },
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if original is null",
-        "guard": {
-          "condition": "original==null",
-          "description": "if original is null"
-        }
-      }
-    ],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
       "name": "hashCode",
       "parameterTypes": [
-        "[B"
+        "[Ljava.lang.Object;"
       ]
     },
     "identifiers": {
@@ -2846,7 +2862,7 @@
       "classname": "java.util.Arrays",
       "name": "hashCode",
       "parameterTypes": [
-        "[B"
+        "[S"
       ]
     },
     "identifiers": {
@@ -2865,7 +2881,7 @@
       "classname": "java.util.Arrays",
       "name": "hashCode",
       "parameterTypes": [
-        "[B"
+        "[I"
       ]
     },
     "identifiers": {
@@ -2884,7 +2900,7 @@
       "classname": "java.util.Arrays",
       "name": "hashCode",
       "parameterTypes": [
-        "[B"
+        "[J"
       ]
     },
     "identifiers": {
@@ -2903,7 +2919,7 @@
       "classname": "java.util.Arrays",
       "name": "hashCode",
       "parameterTypes": [
-        "[B"
+        "[C"
       ]
     },
     "identifiers": {
@@ -2922,7 +2938,7 @@
       "classname": "java.util.Arrays",
       "name": "hashCode",
       "parameterTypes": [
-        "[B"
+        "[F"
       ]
     },
     "identifiers": {
@@ -2941,7 +2957,7 @@
       "classname": "java.util.Arrays",
       "name": "hashCode",
       "parameterTypes": [
-        "[B"
+        "[D"
       ]
     },
     "identifiers": {
@@ -2960,7 +2976,7 @@
       "classname": "java.util.Arrays",
       "name": "hashCode",
       "parameterTypes": [
-        "[B"
+        "[Z"
       ]
     },
     "identifiers": {
@@ -3038,7 +3054,121 @@
       "classname": "java.util.Arrays",
       "name": "toString",
       "parameterTypes": [
-        "[Z"
+        "[Ljava.lang.Object;"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "a"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "toString",
+      "parameterTypes": [
+        "[S"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "a"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "toString",
+      "parameterTypes": [
+        "[I"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "a"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "toString",
+      "parameterTypes": [
+        "[J"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "a"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "toString",
+      "parameterTypes": [
+        "[C"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "a"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "toString",
+      "parameterTypes": [
+        "[F"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "a"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "toString",
+      "parameterTypes": [
+        "[D"
       ]
     },
     "identifiers": {
@@ -3076,121 +3206,7 @@
       "classname": "java.util.Arrays",
       "name": "toString",
       "parameterTypes": [
-        "[Z"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "a"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "toString",
-      "parameterTypes": [
-        "[Z"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "a"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "toString",
-      "parameterTypes": [
-        "[Z"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "a"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "toString",
-      "parameterTypes": [
-        "[Z"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "a"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "toString",
-      "parameterTypes": [
-        "[Z"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "a"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "toString",
-      "parameterTypes": [
-        "[Z"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "a"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "toString",
-      "parameterTypes": [
-        "[Z"
+        "[B"
       ]
     },
     "identifiers": {
@@ -3468,7 +3484,30 @@
       "classname": "java.util.Arrays",
       "name": "spliterator",
       "parameterTypes": [
-        "[J",
+        "[Ljava.lang.Object;",
+        "int",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "array",
+        "startInclusive",
+        "endExclusive"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Arrays",
+      "name": "spliterator",
+      "parameterTypes": [
+        "[I",
         "int",
         "int"
       ]
@@ -3514,30 +3553,7 @@
       "classname": "java.util.Arrays",
       "name": "spliterator",
       "parameterTypes": [
-        "[J",
-        "int",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "array",
-        "startInclusive",
-        "endExclusive"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [],
-    "post": [],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Arrays",
-      "name": "spliterator",
-      "parameterTypes": [
-        "[J",
+        "[D",
         "int",
         "int"
       ]

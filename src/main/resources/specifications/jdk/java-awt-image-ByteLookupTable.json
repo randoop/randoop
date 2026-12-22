@@ -35,7 +35,7 @@
       "name": "java.awt.image.ByteLookupTable",
       "parameterTypes": [
         "int",
-        "[[B"
+        "[B"
       ]
     },
     "identifiers": {
@@ -64,8 +64,8 @@
       "classname": "java.awt.image.ByteLookupTable",
       "name": "lookupPixel",
       "parameterTypes": [
-        "[B",
-        "[B"
+        "[I",
+        "[I"
       ]
     },
     "identifiers": {
