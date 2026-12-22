@@ -551,7 +551,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    *
    * <p>The created operation has the declaring class of {@code method} as the declaring type. An
    * exception is a static method for which the declaring class is not public, in which case {@link
-   * #classType} is used as the declaring class.
+   * #classType} is used as the declaring class. Creates no operation for a static method if that
+   * class is local or anonymous, because source code cannot name the class.
    *
    * @param method a {@link Method} object to be represented as an {@link Operation}
    * @throws RandoopSpecificationError if a specification for the method is malformed
@@ -596,6 +597,12 @@ public class OperationExtractor extends DefaultClassVisitor {
         if (debug) {
           Log.logPrintln("OperationExtractor.visit: operation changed to " + operation);
         }
+      }
+      // A call to a static method names the declaring class, but source code cannot name a local or
+      // anonymous class.
+      if (operation.getDeclaringType().getCanonicalName() == null) {
+        Log.logPrintf("Will not use static method of class without canonical name: %s%n", method);
+        return;
       }
     }
 

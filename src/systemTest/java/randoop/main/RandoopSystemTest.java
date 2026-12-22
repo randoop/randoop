@@ -1177,7 +1177,7 @@ public class RandoopSystemTest {
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
 
-  /** This test uses an input class whose name contains {@code $}. */
+  /** This test uses an input class whose name contains {@code $}, as does a method's name. */
   @Test
   public void runDollarNameTest() {
     SystemTestEnvironment testEnvironment =
@@ -1190,7 +1190,7 @@ public class RandoopSystemTest {
     // Fail, rather than discard the test, if a generated test does not compile.
     options.unsetFlag("check-compilable");
 
-    CoverageChecker coverageChecker = new CoverageChecker(options, 1);
+    CoverageChecker coverageChecker = new CoverageChecker(options, 2);
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }

@@ -260,4 +260,45 @@ public class OperationExtractorTest {
     assertEquals(integerType, outputTypes.get("getT"));
     assertEquals(JavaTypes.STRING_TYPE, outputTypes.get("getI"));
   }
+
+  /** A non-public class with a public static method, which subclasses inherit. */
+  static class NonPublicBase {
+    /**
+     * Returns the argument.
+     *
+     * @param x an integer
+     * @return {@code x}
+     */
+    public static int id(int x) {
+      return x;
+    }
+  }
+
+  /** A public class that inherits a static method from a non-public class. */
+  public static class PublicSubclass extends NonPublicBase {}
+
+  /**
+   * A static method is extracted only if source code can name the class through which the method is
+   * called. Source code cannot name a local or anonymous class.
+   */
+  @Test
+  public void staticMethodOfUnnameableClassTest() throws RandoopSpecificationError {
+    class Local extends NonPublicBase {}
+    Object anonymous = new NonPublicBase() {};
+
+    assertTrue(methodOutputTypes(PublicSubclass.class).containsKey("id"));
+    assertFalse(methodOutputTypes(Local.class).containsKey("id"));
+    assertFalse(methodOutputTypes(anonymous.getClass()).containsKey("id"));
+  }
+
+  /** The reflection predicate accepts a method of a local class, which has no canonical name. */
+  @Test
+  public void localClassMethodPredicateTest() throws NoSuchMethodException {
+    class Local {
+      @SuppressWarnings("unused") // used via reflection
+      public void m() {}
+    }
+
+    assertTrue(new DefaultReflectionPredicate().test(Local.class.getDeclaredMethod("m")));
+  }
 }
