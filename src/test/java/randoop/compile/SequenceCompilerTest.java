@@ -6,6 +6,8 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.IsEqual.equalTo;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Modifier;
@@ -117,6 +119,36 @@ public class SequenceCompilerTest {
         }
       }
     }
+  }
+
+  /** A compilation error describes the first error, not a later one. */
+  @Test
+  public void compilationErrorTest() {
+    SequenceCompiler compiler = getSequenceCompiler();
+    CompilationError error =
+        compiler.getCompilationError(null, "SimplyBad", createUncompilableClass());
+    assertTrue(error.code, error.code.startsWith("compiler.err."));
+    assertTrue(error.message, error.message.contains("String"));
+    assertEquals("int i = \"one\";", error.sourceLine.trim());
+  }
+
+  /** A compilation error that concerns no source line has no source line. */
+  @Test
+  public void compilationErrorWithoutSourceLineTest() {
+    List<String> compilerOptions = new ArrayList<>();
+    compilerOptions.add("-processor");
+    compilerOptions.add("NoSuchProcessor");
+    SequenceCompiler compiler = new SequenceCompiler(compilerOptions);
+    CompilationError error =
+        compiler.getCompilationError(null, "SimplyBad", createUncompilableClass());
+    assertTrue(error.message, error.message.contains("NoSuchProcessor"));
+    assertNull(error.sourceLine);
+  }
+
+  /** A class that compiles has no compilation error. */
+  @Test
+  public void noCompilationErrorTest() {
+    assertNull(getSequenceCompiler().getCompilationError(null, "Good", "public class Good {}"));
   }
 
   private String createUncompilableClass() {

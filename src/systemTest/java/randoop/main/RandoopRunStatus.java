@@ -18,6 +18,8 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.StringJoiner;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Captures the status of a Randoop run, along with status from the compilation of the
@@ -37,23 +39,32 @@ class RandoopRunStatus {
   /** The number of generated error-revealing tests. */
   final int errorTestCount;
 
+  /** The number of candidate tests that Randoop discarded because they do not compile. */
+  final int uncompilableCount;
+
   /**
    * The top suspected "flaky" nondeterministic methods to output. The size is no greater than
    * {@code randoop.main.GenInputsAbstract#nondeterministic_methods_to_output}.
    */
   final List<String> suspectedFlakyMethodNames;
 
+  /** Matches the line of Randoop's output that gives the number of uncompilable candidate tests. */
+  private static final Pattern UNCOMPILABLE_PATTERN =
+      Pattern.compile("Uncompilable sequences generated \\(count: (\\d+)\\)\\.");
+
   /** Is output to the user before each possibly flaky method. */
   public static final String POSSIBLY_FLAKY_PREFIX = "  Possibly flaky:  ";
 
   /**
    * Creates a {@link RandoopRunStatus} object with the given {@link ProcessStatus}, operator count,
-   * generated test counts, and suspected flaky method names.
+   * generated test counts, uncompilable test count, and suspected flaky method names.
    *
    * @param processStatus the status of Randoop execution
    * @param operatorCount the number of operators used in generation
    * @param regressionTestCount the number of generated regression tests
    * @param errorTestCount the number of generated error-revealing tests
+   * @param uncompilableCount the number of candidate tests that Randoop discarded because they do
+   *     not compile
    * @param suspectedFlakyMethodNames the suspected flaky methods (in descending order of tf-idf)
    */
   private RandoopRunStatus(
@@ -61,11 +72,13 @@ class RandoopRunStatus {
       int operatorCount,
       int regressionTestCount,
       int errorTestCount,
+      int uncompilableCount,
       List<String> suspectedFlakyMethodNames) {
     this.processStatus = processStatus;
     this.operatorCount = operatorCount;
     this.regressionTestCount = regressionTestCount;
     this.errorTestCount = errorTestCount;
+    this.uncompilableCount = uncompilableCount;
     this.suspectedFlakyMethodNames = suspectedFlakyMethodNames;
   }
 
@@ -153,7 +166,8 @@ class RandoopRunStatus {
   }
 
   /**
-   * Runs Randoop and compiles.
+   * Runs Randoop and compiles. Fails the calling test if Randoop discarded a candidate test because
+   * it does not compile, which is a bug in Randoop.
    *
    * @param testEnvironment the {@link SystemTestEnvironment} for this run
    * @param options the command-line arguments to Randoop
@@ -176,6 +190,17 @@ class RandoopRunStatus {
                 "Test generation exited with %d exit status, see process status details above.",
                 randoopExitStatus.exitStatus));
       }
+    }
+
+    // Check that Randoop discarded no uncompilable test.
+
+    RandoopRunStatus runStatus = getRandoopRunStatus(randoopExitStatus);
+    if (runStatus.uncompilableCount != 0) {
+      System.out.println(randoopExitStatus.dump());
+      fail(
+          String.format(
+              "Randoop discarded %d uncompilable tests, see process status details above.",
+              runStatus.uncompilableCount));
     }
 
     // Check that test files are there.
@@ -227,7 +252,7 @@ class RandoopRunStatus {
     assertEquals(testSourceFiles.size(), testClassFiles.size());
 
     // Compilation succeeded.  Return the result of test generation.
-    return getRandoopRunStatus(randoopExitStatus);
+    return runStatus;
   }
 
   /**
@@ -261,8 +286,8 @@ class RandoopRunStatus {
 
   /**
    * Converts the {@link ProcessStatus} of a Randoop run to a {@link RandoopRunStatus} object.
-   * Counts the numbers of operators collected, regression tests generated, and error-revealing
-   * tests generated.
+   * Counts the numbers of operators collected, regression tests generated, error-revealing tests
+   * generated, and uncompilable tests discarded.
    *
    * @param ps the {@link ProcessStatus} from a Randoop run
    * @return the {@link RandoopRunStatus} for the given process status
@@ -271,10 +296,14 @@ class RandoopRunStatus {
     int operatorCount = 0;
     int regressionTestCount = 0;
     int errorTestCount = 0;
+    int uncompilableCount = 0;
     List<String> suspectedFlakyMethodNames = new ArrayList<>();
 
     for (String line : ps.outputLines) {
-      if (line.startsWith(POSSIBLY_FLAKY_PREFIX)) {
+      Matcher uncompilableMatcher = UNCOMPILABLE_PATTERN.matcher(line);
+      if (uncompilableMatcher.matches()) {
+        uncompilableCount = Integer.parseInt(uncompilableMatcher.group(1));
+      } else if (line.startsWith(POSSIBLY_FLAKY_PREFIX)) {
         suspectedFlakyMethodNames.add(line.substring(POSSIBLY_FLAKY_PREFIX.length()));
       } else if (line.contains("PUBLIC MEMBERS=") || line.contains("test count:")) {
         int count = Integer.parseInt(line.replaceFirst("\\D*(\\d*).*", "$1"));
@@ -289,7 +318,12 @@ class RandoopRunStatus {
     }
 
     return new RandoopRunStatus(
-        ps, operatorCount, regressionTestCount, errorTestCount, suspectedFlakyMethodNames);
+        ps,
+        operatorCount,
+        regressionTestCount,
+        errorTestCount,
+        uncompilableCount,
+        suspectedFlakyMethodNames);
   }
 
   @Override
@@ -300,6 +334,7 @@ class RandoopRunStatus {
     sb.add(String.format("  operatorCount %s", operatorCount));
     sb.add(String.format("  regressionTestCount %s", regressionTestCount));
     sb.add(String.format("  errorTestCount %s", errorTestCount));
+    sb.add(String.format("  uncompilableCount %s", uncompilableCount));
     return sb.toString();
   }
 }

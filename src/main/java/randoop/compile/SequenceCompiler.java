@@ -94,14 +94,15 @@ import randoop.util.Log;
   }
 
   /**
-   * Returns true if the given class is compilable.
+   * Compiles the given class, then discards the resulting class file. Returns the reason that the
+   * class does not compile.
    *
    * @param packageName the package name for the class, null if default package
    * @param classname the simple name of the class
    * @param javaSource the source text of the class
-   * @return true if class source was successfully compiled, false otherwise
+   * @return the first error that the compiler issued, or null if the class compiles
    */
-  public boolean isCompilable(
+  public @Nullable CompilationError getCompilationError(
       final @Nullable String packageName, final String classname, final String javaSource) {
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
     boolean result = compile(classname, javaSource, diagnostics);
@@ -121,14 +122,14 @@ import randoop.util.Log;
         && debugCompilationFailure != null
         && javaSource.contains(debugCompilationFailure)) {
       StringJoiner sj = new StringJoiner(Globals.lineSep);
-      sj.add("isCompilable => false");
+      sj.add("Compilation failed");
       for (Diagnostic<?> d : diagnostics.getDiagnostics()) {
         sj.add(d.toString());
       }
       sj.add(javaSource);
       System.out.println(sj.toString());
     }
-    return result;
+    return result ? null : CompilationError.firstError(diagnostics.getDiagnostics());
   }
 
   /**
@@ -149,8 +150,9 @@ import randoop.util.Log;
   }
 
   /**
-   * A helper method for the {@link #compile(String, String)} and {@link #isCompilable(String,
-   * String, String)} methods: compiles the given class using the given diagnostics collector.
+   * A helper method for the {@link #compile(String, String)} and {@link
+   * #getCompilationError(String, String, String)} methods: compiles the given class using the given
+   * diagnostics collector.
    *
    * @param classname the simple name of the class
    * @param javaSource the source text of the class
@@ -183,14 +185,7 @@ import randoop.util.Log;
           headerPrinted = true;
         }
 
-        String message;
-        try {
-          @SuppressWarnings("nullness:argument") // needed in CF 3.49.4 and earlier
-          String message_temp = diagnostic.getMessage(null);
-          message = message_temp;
-        } catch (Throwable t) {
-          message = diagnostic.toString();
-        }
+        String message = getMessage(diagnostic);
         if (lineNumber == Diagnostic.NOPOS) {
           Log.logPrintf("Error in %s: %s%n", sourceUri, message);
         } else {
@@ -200,6 +195,22 @@ import randoop.util.Log;
     }
 
     return succeeded;
+  }
+
+  /**
+   * Returns the text of {@code diagnostic}, in the default locale.
+   *
+   * @param diagnostic a message from the compiler
+   * @return the text of {@code diagnostic}
+   */
+  /*package*/ static String getMessage(Diagnostic<?> diagnostic) {
+    try {
+      @SuppressWarnings("nullness:argument") // needed in CF 3.49.4 and earlier
+      String message = diagnostic.getMessage(null);
+      return message;
+    } catch (Throwable t) {
+      return diagnostic.toString();
+    }
   }
 
   /**

@@ -3,6 +3,7 @@ package randoop.main;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -606,6 +607,62 @@ public class RandoopSystemTest {
                 + " access operations")
         || line.startsWith(
             "WARNING: All illegal access operations will be denied in a future release"));
+  }
+
+  /**
+   * Returns options that make each candidate test uncompilable, because the code that runs before
+   * each test does not compile. Thus, Randoop discards each candidate test.
+   *
+   * @param testEnvironment a working environment
+   * @return options that make each candidate test uncompilable
+   */
+  private RandoopOptions uncompilableOptions(SystemTestEnvironment testEnvironment) {
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("examples.Dummy");
+    options.setOption("junit-before-each", "resources/systemTest/uncompilablecode.txt");
+    options.setOption("attempted_limit", "20");
+    // Randoop reports an uncompilable test even when it prints nothing else.
+    options.setOption("progressdisplay", "false");
+    return options;
+  }
+
+  /**
+   * Fails the calling test unless {@code outputLines} reports uncompilable tests, with the code and
+   * the source line of a compilation error.
+   *
+   * @param outputLines the output of Randoop
+   */
+  private void checkUncompilableReport(List<String> outputLines) {
+    for (int i = 0; i < outputLines.size() - 1; i++) {
+      if (outputLines.get(i).startsWith("Uncompilable sequences generated (count: ")) {
+        String detail = outputLines.get(i + 1);
+        assertTrue(detail, detail.contains("code: compiler.err."));
+        assertTrue(detail, detail.endsWith("source line: int i = \"a string\";"));
+        return;
+      }
+    }
+    fail("No report of uncompilable tests in: " + StringsPlume.join(lineSep, outputLines));
+  }
+
+  /** Tests that Randoop reports why it discarded a candidate test that does not compile. */
+  @Test
+  public void runUncompilableReportTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("uncompilable-report");
+    checkUncompilableReport(
+        generate(testEnvironment, uncompilableOptions(testEnvironment)).outputLines);
+  }
+
+  /** Tests that a system test fails if Randoop discards an uncompilable candidate test. */
+  @Test
+  public void runUncompilableFailsSystemTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("uncompilable-fails");
+    AssertionError e =
+        assertThrows(
+            AssertionError.class,
+            () -> generateAndCompile(testEnvironment, uncompilableOptions(testEnvironment), false));
+    assertTrue(e.getMessage(), e.getMessage().startsWith("Randoop discarded "));
   }
 
   /** Runs with --side-effect-free-methods flag. */

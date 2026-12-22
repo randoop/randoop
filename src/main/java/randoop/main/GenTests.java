@@ -237,8 +237,8 @@ public class GenTests extends GenInputsAbstract {
           ForwardGenerator.class,
           AbstractGenerator.class);
 
-  /** The count of sequences that failed to compile. */
-  private int sequenceCompileFailureCount = 0;
+  /** The sequences that failed to compile. */
+  private final UncompilableSequences uncompilableSequences = new UncompilableSequences();
 
   /** GenTests constructor that uses default messages. */
   public GenTests() {
@@ -808,15 +808,8 @@ public class GenTests extends GenInputsAbstract {
       System.out.flush();
     }
 
-    if (this.sequenceCompileFailureCount > 0) {
-      System.out.printf(
-          "%nUncompilable sequences generated (count: %d).%n", this.sequenceCompileFailureCount);
-      System.out.println(
-          "Please report uncompilable sequences at https://github.com/randoop/randoop/issues ,");
-      System.out.println(
-          "providing the information requested at"
-              + " https://randoop.github.io/randoop/manual/index.html#bug-reporting .");
-    }
+    // Print this even if --progressdisplay=false, because it reports a bug in Randoop.
+    System.out.print(uncompilableSequences.report());
 
     // Operation history includes counts determined by getting regression sequences from explorer,
     // so dump after all done.
@@ -1617,8 +1610,17 @@ public class GenTests extends GenInputsAbstract {
     return fileSystem.getPath(resourceDirectory);
   }
 
-  /** Increments the count of sequence compilation failures. */
-  public void incrementSequenceCompileFailureCount() {
-    this.sequenceCompileFailureCount++;
+  /**
+   * Records that a sequence failed to compile.
+   *
+   * @param diagnosticCode the compiler's code for the error, such as
+   *     "compiler.err.cant.apply.symbol"
+   * @param message the compiler's message
+   * @param sourceLine the source line that the compiler rejected, or null if the compiler does not
+   *     give one
+   */
+  public void recordSequenceCompileFailure(
+      String diagnosticCode, String message, @Nullable String sourceLine) {
+    uncompilableSequences.add(diagnosticCode, message, sourceLine);
   }
 }
