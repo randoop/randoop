@@ -1,7 +1,6 @@
 package randoop.test;
 
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -48,11 +47,19 @@ public class EqualsToNullTests {
     assertFalse(EqualsToNullRetFalse.getInstance().evaluate(new EqualToEverything()));
   }
 
-  /** Evaluating the contract propagates an exception that {@code equals(null)} throws. */
+  /** The contract fails for an object whose {@code equals(null)} throws an exception. */
   @Test
-  public void exceptionInEqualsPropagates() {
-    assertThrows(
-        NullPointerException.class,
-        () -> EqualsToNullRetFalse.getInstance().evaluate(new EqualsThrowsOnNull()));
+  public void exceptionInEqualsViolatesContract() {
+    assertFalse(EqualsToNullRetFalse.getInstance().evaluate(new EqualsThrowsOnNull()));
+  }
+
+  /**
+   * The generated code calls {@code equals(Object)}, as {@code evaluate} does, even if the class
+   * under test overloads {@code equals}.
+   */
+  @Test
+  public void codeCallsEqualsObject() {
+    String code = EqualsToNullRetFalse.getInstance().toCodeString();
+    assertTrue(code, code.contains("!x0.equals((java.lang.Object) null)"));
   }
 }

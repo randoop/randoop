@@ -23,15 +23,20 @@ public final class EqualsToNullRetFalse extends ObjectContract {
     return instance;
   }
 
-  @SuppressWarnings("EqualsNull") // the contract is about the behavior of `equals(null)`
+  @SuppressWarnings({"EqualsNull", "PMD.EqualsNull"}) // the contract tests `equals(null)`
   @Override
   public boolean evaluate(Object... objects) {
     assert objects != null && objects.length == 1;
     Object o = objects[0];
     assert o != null;
     // Do not simplify to `o != null`, which does not call the `equals` method being tested.
-    // noinspection ObjectEqualsNull
-    return !o.equals(null);
+    try {
+      // noinspection ObjectEqualsNull
+      return !o.equals(null);
+    } catch (Exception e) {
+      // `equals(null)` should return false, not throw an exception.
+      return false;
+    }
   }
 
   @Override
@@ -62,7 +67,8 @@ public final class EqualsToNullRetFalse extends ObjectContract {
     StringBuilder b = new StringBuilder(128);
     b.append("org.junit.Assert.assertTrue(\"Contract failed: ");
     b.append(toCommentString());
-    b.append("\", !x0.equals(null));");
+    // The cast makes the code call `equals(Object)` even if the class overloads `equals`.
+    b.append("\", !x0.equals((java.lang.Object) null));");
     return b.toString();
   }
 }
