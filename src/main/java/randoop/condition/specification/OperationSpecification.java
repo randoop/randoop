@@ -54,25 +54,28 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 public class OperationSpecification {
 
   // NOTE: changing field names or @SerializedName annotations could affect integration with other
-  // tools
+  // tools.
+
+  // The fields that Gson sets are not `final`, because Java 26 and later issue a warning when
+  // reflection sets a final field.
 
   /** The reflection object for the operation. */
-  private final OperationSignature operation;
+  private OperationSignature operation;
 
   /** The identifier names used in the specifications. */
-  private final Identifiers identifiers;
+  private Identifiers identifiers;
 
   /** The list of pre-conditions for the operation. */
   @SerializedName("pre")
-  private final List<Precondition> preSpecifications;
+  private List<Precondition> preSpecifications;
 
   /** The list of post-conditions for the operation. */
   @SerializedName("post")
-  private final List<Postcondition> postSpecifications;
+  private List<Postcondition> postSpecifications;
 
   /** The specification of expected exceptions for the operation. */
   @SerializedName("throws")
-  private final List<ThrowsCondition> throwsSpecifications;
+  private List<ThrowsCondition> throwsSpecifications;
 
   /**
    * True if this specification is built into Randoop rather than supplied by a user. It is

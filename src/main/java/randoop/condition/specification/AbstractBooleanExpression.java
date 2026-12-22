@@ -15,14 +15,17 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 public abstract class AbstractBooleanExpression {
 
   // NOTE: changing field names or @SerializedName annotations could affect integration with other
-  // tools
+  // tools.
+
+  // The fields that Gson sets are not `final`, because Java 26 and later issue a warning when
+  // reflection sets a final field.
 
   /** The text of the Java code for this expression. */
   @SerializedName("condition")
-  private final String conditionSource;
+  private String conditionSource;
 
   /** The description of the expression. Used as the descriptive text in test assertions. */
-  private final String description;
+  private String description;
 
   /** Gson serialization requires a default constructor. */
   @SuppressWarnings("unused") // dummy constructor for Gson serialization

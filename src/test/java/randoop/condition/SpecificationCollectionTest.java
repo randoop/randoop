@@ -7,13 +7,24 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
 import java.lang.reflect.Executable;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import randoop.condition.specification.Guard;
+import randoop.condition.specification.Identifiers;
+import randoop.condition.specification.OperationSignature;
+import randoop.condition.specification.OperationSpecification;
+import randoop.condition.specification.Postcondition;
+import randoop.condition.specification.Precondition;
+import randoop.condition.specification.Property;
+import randoop.condition.specification.ThrowsCondition;
 
 /** Tests how {@link SpecificationCollection} treats user-supplied and built-in specifications. */
 public class SpecificationCollectionTest {
@@ -190,5 +201,32 @@ public class SpecificationCollectionTest {
     return String.format(
         "\"description\": \"d\", \"guard\": {\"condition\": \"%s\", \"description\": \"d\"}",
         condition);
+  }
+
+  /**
+   * No field that Gson sets is final. Java 26 and later issue a warning when Gson sets a final
+   * field.
+   */
+  @Test
+  public void noFinalFields() {
+    for (Class<?> specificationClass :
+        Arrays.asList(
+            Guard.class,
+            Identifiers.class,
+            OperationSignature.class,
+            OperationSpecification.class,
+            Postcondition.class,
+            Precondition.class,
+            Property.class,
+            ThrowsCondition.class)) {
+      for (Class<?> c = specificationClass; c != Object.class; c = c.getSuperclass()) {
+        for (Field field : c.getDeclaredFields()) {
+          int modifiers = field.getModifiers();
+          if (!Modifier.isStatic(modifiers) && !Modifier.isTransient(modifiers)) {
+            assertFalse(field.toString(), Modifier.isFinal(modifiers));
+          }
+        }
+      }
+    }
   }
 }

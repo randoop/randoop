@@ -87,11 +87,12 @@ public class JdkSpecificationsTest {
     Set<JsonElement> operations = new HashSet<>();
     List<JsonElement> duplicates = new ArrayList<>();
     for (Path file : new GenTests().getJDKSpecificationFiles()) {
-      String json = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
-      for (JsonElement specification : new JsonParser().parse(json).getAsJsonArray()) {
-        JsonElement operation = specification.getAsJsonObject().get("operation");
-        if (!operations.add(operation)) {
-          duplicates.add(operation);
+      try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+        for (JsonElement specification : JsonParser.parseReader(reader).getAsJsonArray()) {
+          JsonElement operation = specification.getAsJsonObject().get("operation");
+          if (!operations.add(operation)) {
+            duplicates.add(operation);
+          }
         }
       }
     }
