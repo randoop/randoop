@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import java.lang.reflect.Array;
@@ -676,8 +677,45 @@ public class AccessibilityTest {
     Class<?> member = Class.forName("ClassInUnnamedPackage$Member");
     assertTrue(IS_PUBLIC.isAccessible(c));
     assertTrue(IS_PUBLIC.isAccessible(member));
-    assertFalse(SAME_PACKAGE.isAccessible(c));
-    assertFalse(SAME_PACKAGE.isAccessible(member));
+    AccessibilityPredicate publicFromNamedPackage =
+        AccessibilityPredicate.isPublicFrom("randoop.reflection.accessibilitytest");
+    for (AccessibilityPredicate accessibility :
+        new AccessibilityPredicate[] {SAME_PACKAGE, publicFromNamedPackage}) {
+      assertFalse(accessibility.isAccessible(c));
+      assertFalse(accessibility.isAccessible(member));
+      assertTrue(accessibility.isAccessible(PublicClass.class));
+      assertTrue(accessibility.isAccessible(int.class));
+    }
+    assertFalse(
+        publicFromNamedPackage.isAccessible(
+            Class.forName("randoop.reflection.accessibilitytest.PackagePrivateClass")));
+  }
+
+  /** The Java 8 compiler hides some public JDK classes, but not every internal one. */
+  @Test
+  public void classHiddenByJava8Compiler() throws ClassNotFoundException {
+    assumeTrue(System.getProperty("java.version").startsWith("1.8."));
+    for (AccessibilityPredicate accessibility :
+        new AccessibilityPredicate[] {IS_PUBLIC, SAME_PACKAGE}) {
+      for (String name :
+          new String[] {
+            "com.sun.xml.internal.stream.XMLInputFactoryImpl",
+            "com.sun.xml.internal.stream.XMLOutputFactoryImpl"
+          }) {
+        assertFalse(name, accessibility.isAccessible(Class.forName(name)));
+      }
+      for (String name :
+          new String[] {
+            "java.util.BitSet",
+            "sun.util.calendar.ZoneInfo",
+            "sun.nio.ch.FileChannelImpl",
+            "com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl",
+            // The extension class loader loads this class.
+            "sun.net.spi.nameservice.dns.DNSNameService"
+          }) {
+        assertTrue(name, accessibility.isAccessible(Class.forName(name)));
+      }
+    }
   }
 
   /** Randoop uses a member that mentions an inaccessible type only if the test can name it. */

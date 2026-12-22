@@ -8,6 +8,8 @@ import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Target;
 import java.lang.reflect.Array;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -18,6 +20,7 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.function.Supplier;
+import javax.xml.stream.XMLInputFactory;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.junit.Test;
 import randoop.DummyVisitor;
@@ -37,6 +40,10 @@ import randoop.util.MultiMap;
  * in a generated test can perform the cast and the run-time type is not generic.
  */
 public class RunTimeCastTest {
+
+  /** An annotation on a package, for which the compiler creates a class file. */
+  @Target(ElementType.PACKAGE)
+  public @interface PackageAnnotation {}
 
   /** The predicate for a test that is in the package of this class. */
   private static final AccessibilityPredicate SAME_PACKAGE =
@@ -135,6 +142,16 @@ public class RunTimeCastTest {
 
     public static Object unexportedArray() {
       return Array.newInstance(StandardCharsets.UTF_8.getClass(), 0);
+    }
+
+    /** The Java 8 compiler hides the class. Under later versions, the class is unexported. */
+    public static Object hiddenByCompiler() {
+      return XMLInputFactory.newInstance();
+    }
+
+    /** The compiler generates a synthetic interface, and a class file, for an annotated package. */
+    public static Object syntheticArray() throws ClassNotFoundException {
+      return Array.newInstance(Class.forName("randoop.sequence.annotatedpackage.package-info"), 0);
     }
 
     public static Object localClass() {
@@ -256,6 +273,8 @@ public class RunTimeCastTest {
           "memberOfPrivate",
           "unexported",
           "unexportedArray",
+          "hiddenByCompiler",
+          "syntheticArray",
           "localClass",
           "memberOfLocalClass",
           "localClassArray",
@@ -271,6 +290,15 @@ public class RunTimeCastTest {
       assertNull(methodName, castType(methodName, IS_PUBLIC));
       assertNull(methodName, castType(methodName, SAME_PACKAGE));
     }
+  }
+
+  /** Even source code in the package of a synthetic class cannot name the class. */
+  @Test
+  public void synthetic() throws ReflectiveOperationException, RandoopSpecificationError {
+    AccessibilityPredicate annotatedPackage =
+        new AccessibilityPredicate.PackageAccessibilityPredicate(
+            "randoop.sequence.annotatedpackage");
+    assertNull(castType("syntheticArray", annotatedPackage));
   }
 
   /** The value does not belong to its declared type, so Java forbids the cast. */

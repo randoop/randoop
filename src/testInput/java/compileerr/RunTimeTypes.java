@@ -8,6 +8,7 @@ import java.util.BitSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.function.Supplier;
+import javax.xml.stream.XMLInputFactory;
 
 /**
  * Input class for RandoopSystemTest.runRunTimeTypesTest. Each method whose name starts with "get"
@@ -62,6 +63,11 @@ public class RunTimeTypes {
     return StandardCharsets.UTF_8;
   }
 
+  /** The Java 8 compiler hides the class. Later versions do not export the package. */
+  public static Object getHiddenByCompiler() {
+    return XMLInputFactory.newInstance();
+  }
+
   /** The element type is not nameable. */
   public static Object getUnexportedArray() {
     Object charset = StandardCharsets.UTF_8;
@@ -71,6 +77,11 @@ public class RunTimeTypes {
   /** The class is a private member of a generic class. */
   public static Iterator<String> getIterator() {
     return new ArrayList<String>().iterator();
+  }
+
+  /** Only a test in the unnamed package can name the class. */
+  public static Object getUnnamedPackage() throws ReflectiveOperationException {
+    return Class.forName("ClassInDefaultPackage").getDeclaredConstructor(int.class).newInstance(3);
   }
 
   /** The class was created at run time. */

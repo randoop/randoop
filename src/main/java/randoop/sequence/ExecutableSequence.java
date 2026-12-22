@@ -451,7 +451,8 @@ public class ExecutableSequence {
    * Side-effects the sequence by casting its output to its dynamic type. Its output is the value
    * returned by the last statement. This allows Randoop to call methods on the output that do not
    * exist in the supertype. Has no effect if the dynamic type (the run-time class) is the same as
-   * the static type, or if source code in a generated test cannot perform the cast.
+   * the static type, if the type arguments of the dynamic type are not known (as for {@code
+   * ArrayList}), or if source code in a generated test cannot perform the cast.
    *
    * <p>This implements the "GRT Elephant-Brain" component, as described in <a
    * href="https://people.kth.se/~artho/papers/lei-ase2015.pdf">GRT: Program-Analysis-Guided Random
@@ -579,10 +580,8 @@ public class ExecutableSequence {
    */
   private static boolean isNameable(Class<?> c) {
     Class<?> elementClass = c;
-    for (Class<?> componentType = c.getComponentType();
-        componentType != null;
-        componentType = componentType.getComponentType()) {
-      elementClass = componentType;
+    while (elementClass.isArray()) {
+      elementClass = elementClass.getComponentType();
     }
     if (elementClass.isPrimitive()) {
       return true;
@@ -610,20 +609,30 @@ public class ExecutableSequence {
    *
    * @param declaredType the declared type of a value
    * @param runTimeType the run-time type of the value, which has no type variables
-   * @return true if Java permits a cast from {@code declaredType} to {@code runTimeType}
+   * @return true if Java permits a cast from {@code declaredType} to {@code runTimeType}; false if
+   *     a supertype of {@code runTimeType} mentions a class that is absent at run time
    */
   private static boolean isLegalCast(Type declaredType, Type runTimeType) {
-    if (declaredType.isAssignableFrom(runTimeType)) {
-      return true;
+    try {
+      if (runTimeType instanceof ClassOrInterfaceType) {
+        // This call throws TypeNotPresentException if a supertype mentions an absent class. If this
+        // method permitted the cast, SequenceCollection.add would throw the same exception.
+        ((ClassOrInterfaceType) runTimeType).getSupertypesInclusive();
+      }
+      if (declaredType.isAssignableFrom(runTimeType)) {
+        return true;
+      }
+      // A class that extends a raw type, as in `class RawList extends ArrayList`, is not a subtype
+      // of List<String>, but the cast is legal.
+      return declaredType instanceof InstantiatedType
+          && runTimeType instanceof ClassOrInterfaceType
+          && declaredType.getRuntimeClass().isAssignableFrom(runTimeType.getRuntimeClass())
+          && ((ClassOrInterfaceType) runTimeType)
+                  .getMatchingSupertype(((InstantiatedType) declaredType).getGenericClassType())
+              == null;
+    } catch (TypeNotPresentException e) {
+      return false;
     }
-    // A class that extends a raw type, as in `class RawList extends ArrayList`, is not a subtype of
-    // List<String>, but the cast is legal.
-    return declaredType instanceof InstantiatedType
-        && runTimeType instanceof ClassOrInterfaceType
-        && declaredType.getRuntimeClass().isAssignableFrom(runTimeType.getRuntimeClass())
-        && ((ClassOrInterfaceType) runTimeType)
-                .getMatchingSupertype(((InstantiatedType) declaredType).getGenericClassType())
-            == null;
   }
 
   /**

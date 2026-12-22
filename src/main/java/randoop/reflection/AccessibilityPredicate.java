@@ -1,11 +1,20 @@
 package randoop.reflection;
 
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileManager;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardLocation;
+import javax.tools.ToolProvider;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.checkerframework.checker.nullness.qual.RequiresNonNull;
 import randoop.main.RandoopBug;
 import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
@@ -20,8 +29,8 @@ import randoop.types.WildcardArgument;
 /** Interface for predicates that check whether a class or class member is considered accessible. */
 public abstract class AccessibilityPredicate {
 
-  /** A predicate that returns true for public elements. */
-  public static AccessibilityPredicate IS_PUBLIC = new PublicAccessibilityPredicate();
+  /** A predicate that returns true for public elements, for tests in the unnamed package. */
+  public static AccessibilityPredicate IS_PUBLIC = new PublicAccessibilityPredicate("");
 
   /** A predicate that returns true for non-private elements. */
   public static AccessibilityPredicate IS_NOT_PRIVATE = new NotPrivateAccessibilityPredicate();
@@ -48,35 +57,121 @@ public abstract class AccessibilityPredicate {
     IS_EXPORTED = isExported;
   }
 
+  /**
+   * Under Java 8, finds the JDK classes that the compiler can find; null if there is no compiler.
+   * Null under other versions of Java.
+   */
+  @SuppressWarnings("resourceleak:required.method.not.called") // in use until Randoop exits
+  private static final @Nullable JavaFileManager JAVA_8_FILE_MANAGER = createJava8FileManager();
+
+  /** Under Java 8, caches the result of {@link #isVisibleToJava8Compiler}. */
+  private static final Map<Class<?>, Boolean> visibleToJava8Compiler = new ConcurrentHashMap<>();
+
+  /**
+   * Returns a new file manager of the Java 8 compiler.
+   *
+   * @return a new file manager of the Java 8 compiler, or null if there is no compiler or if this
+   *     is not Java 8
+   */
+  private static @Nullable JavaFileManager createJava8FileManager() {
+    JavaCompiler compiler = GET_MODULE == null ? ToolProvider.getSystemJavaCompiler() : null;
+    return compiler == null ? null : compiler.getStandardFileManager(null, null, null);
+  }
+
+  /**
+   * Returns a predicate that returns true for public elements that a test in the given package can
+   * name.
+   *
+   * @param packageName the name of the package that contains the tests; the empty string for the
+   *     unnamed package
+   * @return a predicate that returns true for public elements that a test in {@code packageName}
+   *     can name
+   */
+  public static AccessibilityPredicate isPublicFrom(String packageName) {
+    return new PublicAccessibilityPredicate(packageName);
+  }
+
   /** Creates an AccessibilityPredicate. */
   public AccessibilityPredicate() {}
 
   /**
-   * Returns true if the module of a class exports the package of the class to every module. A
-   * generated test is in the unnamed module, so it cannot name a class in any other package. For
-   * example, {@code sun.nio.cs.UTF_8} is public, but its module does not export its package. Under
-   * Java 8, returns true.
+   * Returns true if source code in the package {@code packageName} of the unnamed module can name a
+   * class that is not a member class, ignoring the access modifiers of the class. Each generated
+   * test is in the unnamed module. Returns false in these cases:
+   *
+   * <ul>
+   *   <li>The module of the class does not export the package of the class to every module. For
+   *       example, {@code sun.nio.cs.UTF_8} is public, but its module does not export its package.
+   *   <li>The compiler hides the class. This occurs only under Java 8.
+   *   <li>The class is in the unnamed package, but {@code packageName} is a named package.
+   * </ul>
+   *
+   * @param c a class that is not a member class
+   * @param packageName the name of the package that contains the source code; the empty string for
+   *     the unnamed package
+   * @return true if source code in {@code packageName} can name {@code c}
+   */
+  private static boolean isNameableFrom(Class<?> c, String packageName) {
+    if (c.isPrimitive() || c.isArray()) {
+      return true;
+    }
+    if (c.getName().indexOf('.') == -1) {
+      return packageName.isEmpty();
+    }
+    return GET_MODULE == null ? isVisibleToJava8Compiler(c) : isExported(c);
+  }
+
+  /**
+   * Returns true if the module of a class exports the package of the class to every module.
    *
    * @param c a class
    * @return true if the module of {@code c} exports the package of {@code c} to every module
    */
+  @RequiresNonNull({"GET_MODULE", "IS_EXPORTED"})
   private static boolean isExported(Class<?> c) {
-    Package pkg = c.getPackage();
-    if (GET_MODULE == null || IS_EXPORTED == null || pkg == null) {
-      return true;
-    }
     try {
       Object module = GET_MODULE.invoke(c);
-      return Boolean.TRUE.equals(IS_EXPORTED.invoke(module, pkg.getName()));
+      return Boolean.TRUE.equals(IS_EXPORTED.invoke(module, c.getPackage().getName()));
     } catch (ReflectiveOperationException e) {
-      throw new RandoopBug("Cannot determine whether a module exports " + pkg, e);
+      throw new RandoopBug("Cannot determine whether a module exports " + c, e);
     }
   }
 
   /**
+   * Returns true unless the class is a JDK class that the Java 8 compiler hides, such as {@code
+   * com.sun.xml.internal.stream.XMLInputFactoryImpl}. The compiler reads the JDK classes from file
+   * {@code ct.sym}, which omits some of the classes that exist at run time. Call this method only
+   * under Java 8.
+   *
+   * @param c a class
+   * @return false if {@code c} is a JDK class that the compiler hides
+   */
+  private static boolean isVisibleToJava8Compiler(Class<?> c) {
+    ClassLoader loader = c.getClassLoader();
+    // The parent of the system class loader is the extension class loader.
+    boolean isJdkClass =
+        loader == null || loader.equals(ClassLoader.getSystemClassLoader().getParent());
+    JavaFileManager fileManager = JAVA_8_FILE_MANAGER;
+    if (!isJdkClass || fileManager == null) {
+      return true;
+    }
+    return visibleToJava8Compiler.computeIfAbsent(
+        c,
+        __ -> {
+          try {
+            return fileManager.getJavaFileForInput(
+                    StandardLocation.PLATFORM_CLASS_PATH, c.getName(), JavaFileObject.Kind.CLASS)
+                != null;
+          } catch (IOException e) {
+            throw new RandoopBug("Cannot determine whether the compiler hides " + c, e);
+          }
+        });
+  }
+
+  /**
    * Returns true if this AccessibilityPredicate considers a {@link Class} accessible. Except for
-   * {@link #IS_ANY}, no predicate considers a class accessible if its module does not export its
-   * package.
+   * {@link #IS_ANY}, no predicate considers a class accessible if a generated test cannot name the
+   * class because of its module or package.
    *
    * @param c the class object to check
    * @return true if this considers the class to be accessible
@@ -199,9 +294,20 @@ public abstract class AccessibilityPredicate {
    */
   private static final class PublicAccessibilityPredicate extends AccessibilityPredicate {
 
-    /** Creates a new PublicAccessibilityPredicate. */
-    private PublicAccessibilityPredicate() {
+    /**
+     * The name of the package that contains the tests; the empty string for the unnamed package.
+     */
+    private final String packageName;
+
+    /**
+     * Creates a new PublicAccessibilityPredicate.
+     *
+     * @param packageName the name of the package that contains the tests; the empty string for the
+     *     unnamed package
+     */
+    private PublicAccessibilityPredicate(String packageName) {
       super();
+      this.packageName = packageName;
     }
 
     /**
@@ -212,7 +318,9 @@ public abstract class AccessibilityPredicate {
     @Override
     public boolean isAccessible(Class<?> c) {
       Class<?> declaringClass = c.getDeclaringClass();
-      return (declaringClass == null ? isExported(c) : isAccessible(declaringClass))
+      return (declaringClass == null
+              ? isNameableFrom(c, packageName)
+              : isAccessible(declaringClass))
           && isAccessible(c.getModifiers() & Modifier.classModifiers());
     }
 
@@ -286,29 +394,15 @@ public abstract class AccessibilityPredicate {
     /**
      * {@inheritDoc}
      *
-     * <p>A class in the unnamed package is accessible only from the unnamed package, because no
-     * code in a named package can name it.
-     *
      * @return true if class is public or package private in {@code packageName}, false otherwise
      */
     @Override
     public boolean isAccessible(Class<?> c) {
       Class<?> declaringClass = c.getDeclaringClass();
       return (declaringClass == null
-              ? isExported(c) && (packageName.isEmpty() || !isInUnnamedPackage(c))
+              ? isNameableFrom(c, packageName)
               : isAccessible(declaringClass))
           && isAccessible(c.getModifiers() & Modifier.classModifiers(), c.getPackage());
-    }
-
-    /**
-     * Returns true if a class or interface is in the unnamed package.
-     *
-     * @param c a class
-     * @return true if {@code c} is a class or interface in the unnamed package; false if it is in a
-     *     named package or is a primitive type, {@code void}, or an array type
-     */
-    private static boolean isInUnnamedPackage(Class<?> c) {
-      return !c.isPrimitive() && !c.isArray() && c.getName().indexOf('.') == -1;
     }
 
     /**
@@ -374,7 +468,7 @@ public abstract class AccessibilityPredicate {
     @Override
     public boolean isAccessible(Class<?> c) {
       Class<?> declaringClass = c.getDeclaringClass();
-      return (declaringClass == null ? isExported(c) : isAccessible(declaringClass))
+      return (declaringClass == null ? isNameableFrom(c, "") : isAccessible(declaringClass))
           && isAccessible(c.getModifiers() & Modifier.classModifiers());
     }
 
