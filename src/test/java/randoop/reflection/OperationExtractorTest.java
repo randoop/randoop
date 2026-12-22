@@ -18,6 +18,9 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
+import randoop.operation.CallableOperation;
+import randoop.operation.FieldGet;
+import randoop.operation.FieldSet;
 import randoop.operation.TypedOperation;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
@@ -261,8 +264,11 @@ public class OperationExtractorTest {
     assertEquals(JavaTypes.STRING_TYPE, outputTypes.get("getI"));
   }
 
-  /** A non-public class with a public static method, which subclasses inherit. */
+  /** A non-public class with public static members, which subclasses inherit. */
   static class NonPublicBase {
+    /** A static field. */
+    public static int staticField = 0;
+
     /**
      * Returns the argument.
      *
@@ -274,7 +280,7 @@ public class OperationExtractorTest {
     }
   }
 
-  /** A public class that inherits a static method from a non-public class. */
+  /** A public class that inherits static members from a non-public class. */
   public static class PublicSubclass extends NonPublicBase {}
 
   /**
@@ -289,6 +295,41 @@ public class OperationExtractorTest {
     assertTrue(methodOutputTypes(PublicSubclass.class).containsKey("id"));
     assertFalse(methodOutputTypes(Local.class).containsKey("id"));
     assertFalse(methodOutputTypes(anonymous.getClass()).containsKey("id"));
+  }
+
+  /**
+   * A static field is extracted only if source code can name the class through which the field is
+   * accessed. Source code cannot name a local or anonymous class.
+   */
+  @Test
+  public void staticFieldOfUnnameableClassTest() throws RandoopSpecificationError {
+    class Local extends NonPublicBase {}
+    Object anonymous = new NonPublicBase() {};
+
+    // Each non-final field has a getter and a setter.
+    assertEquals(2, numFieldOperations(PublicSubclass.class, "staticField"));
+    assertEquals(0, numFieldOperations(Local.class, "staticField"));
+    assertEquals(0, numFieldOperations(anonymous.getClass(), "staticField"));
+  }
+
+  /**
+   * Returns the number of operations extracted from the given class that get or set the given field.
+   *
+   * @param c a class
+   * @param fieldName the simple name of a field
+   * @return the number of getters and setters for the field
+   * @throws RandoopSpecificationError if a specification is malformed
+   */
+  private static int numFieldOperations(Class<?> c, String fieldName)
+      throws RandoopSpecificationError {
+    int result = 0;
+    for (TypedOperation operation : OperationExtractor.operations(c)) {
+      CallableOperation op = operation.getOperation();
+      if ((op instanceof FieldGet || op instanceof FieldSet) && op.getName().contains(fieldName)) {
+        result++;
+      }
+    }
+    return result;
   }
 
   /** The reflection predicate accepts a method of a local class, which has no canonical name. */

@@ -620,7 +620,8 @@ public class OperationExtractor extends DefaultClassVisitor {
 
   /**
    * Adds the {@link Operation} objects corresponding to getters and setters appropriate to the kind
-   * of field.
+   * of field. Creates no operation for a static field if the class through which it is accessed is
+   * local or anonymous, because source code cannot name the class.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -650,6 +651,12 @@ public class OperationExtractor extends DefaultClassVisitor {
       if (!(declaringType.isGeneric() && classType.isInstantiationOf(declaringType))) {
         declaringType = classType;
       }
+    }
+    // An access to a static field names the declaring class, but source code cannot name a local or
+    // anonymous class.
+    if (Modifier.isStatic(mods) && declaringType.getCanonicalName() == null) {
+      Log.logPrintf("Will not use static field of class without canonical name: %s%n", field);
+      return;
     }
 
     TypedClassOperation getter =
