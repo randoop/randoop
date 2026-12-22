@@ -93,6 +93,10 @@ public class UndeclaredException {
     UndeclaredException.<RuntimeException>sneakyThrow(t);
   }
 
+  public void declaredByGeneralSuperclass() throws Exception {
+    throw new PrivateException();
+  }
+
   public void declaredPrivateThrowable() throws PrivateThrowable {
     throw new PrivateThrowable();
   }

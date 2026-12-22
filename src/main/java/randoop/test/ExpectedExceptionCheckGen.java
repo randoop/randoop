@@ -9,7 +9,6 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.StringJoiner;
-import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.ExceptionalExecution;
 import randoop.compile.SequenceCompiler;
 import randoop.main.ExceptionBehaviorClassifier;
@@ -111,9 +110,9 @@ public class ExpectedExceptionCheckGen {
       checkClass = false;
     } else if (catchClass.isAssignableFrom(Exception.class)) {
       TypedOperation operation = sequence.getStatement(statementIndex).getOperation();
-      checkClass = !isDeclared(exception.getClass(), catchClass, operation);
+      checkClass = !isDeclared(exception.getClass(), operation);
     } else {
-      checkClass = !isCatchable(catchClass.getCanonicalName(), sequence, statementIndex);
+      checkClass = !isCatchable(catchClass, sequence, statementIndex);
       if (checkClass) {
         catchClass = exception instanceof Exception ? Exception.class : Throwable.class;
       }
@@ -143,27 +142,19 @@ public class ExpectedExceptionCheckGen {
   }
 
   /**
-   * Returns true if the method or constructor that an operation calls declares an exception that a
-   * {@code catch} clause for {@code Exception} or {@code Throwable} catches.
-   *
-   * <p>If a test cannot name the exception's class, then a declaration of {@code Exception} or
-   * {@code Throwable} does not count, because it says nothing about that class.
+   * Returns true if the method or constructor that an operation calls declares an exception.
    *
    * @param exceptionClass the class of an exception that {@code operation} throws
-   * @param catchClass the nearest accessible superclass of {@code exceptionClass}; is {@code
-   *     Exception} or {@code Throwable}
    * @param operation an operation
    * @return true if {@code operation} declares {@code exceptionClass} or a superclass of it
    */
-  private static boolean isDeclared(
-      Class<?> exceptionClass, Class<?> catchClass, TypedOperation operation) {
+  private static boolean isDeclared(Class<?> exceptionClass, TypedOperation operation) {
     AccessibleObject callee = operation.getOperation().getReflectionObject();
     if (!(callee instanceof Executable)) {
       return false;
     }
     for (Class<?> declared : ((Executable) callee).getExceptionTypes()) {
-      if (declared.isAssignableFrom(exceptionClass)
-          && (exceptionClass == catchClass || !declared.isAssignableFrom(catchClass))) {
+      if (declared.isAssignableFrom(exceptionClass)) {
         return true;
       }
     }
@@ -175,13 +166,12 @@ public class ExpectedExceptionCheckGen {
    * block contains only one statement. The compiler rejects the clause if, according to the
    * declarations that the compiler uses, the statement cannot throw the exception.
    *
-   * @param catchClassName the canonical name of a checked exception class
+   * @param catchClass a checked exception class that has a canonical name
    * @param sequence the sequence that contains the statement
    * @param statementIndex the position of the statement in {@code sequence}
-   * @return true if a {@code catch} clause for {@code catchClassName} compiles
+   * @return true if a {@code catch} clause for {@code catchClass} compiles
    */
-  private static boolean isCatchable(
-      @Nullable String catchClassName, Sequence sequence, int statementIndex) {
+  private static boolean isCatchable(Class<?> catchClass, Sequence sequence, int statementIndex) {
     // Each input is a formal parameter, so its value does not matter.
     StringJoiner parameters = new StringJoiner(", ", "(", ")");
     for (Variable input : new LinkedHashSet<>(sequence.getInputs(statementIndex))) {
@@ -196,7 +186,7 @@ public class ExpectedExceptionCheckGen {
     source.append("class ").append(className).append(" { void test").append(parameters);
     source.append(" throws Throwable { try { ");
     sequence.appendCode(source, statementIndex);
-    source.append(" } catch (").append(catchClassName).append(" e) { } } }");
+    source.append(" } catch (").append(catchClass.getCanonicalName()).append(" e) { } } }");
     return catchable.computeIfAbsent(
         source.toString(), code -> compiler.isCompilable(packageName, className, code));
   }

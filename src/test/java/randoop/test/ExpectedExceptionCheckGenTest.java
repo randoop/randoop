@@ -139,6 +139,16 @@ public class ExpectedExceptionCheckGenTest {
     checkCatch("unchecked", "java.lang.IllegalStateException", NO_ASSERTION);
   }
 
+  /**
+   * Tests a method that declares {@code Exception} and throws an inaccessible direct subclass of
+   * it.
+   */
+  @Test
+  public void testDeclaredByGeneralSuperclass()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    checkCatch("declaredByGeneralSuperclass", "java.lang.Exception", NO_ASSERTION);
+  }
+
   @Test
   public void testUndeclaredByConstructor()
       throws NoSuchMethodException, RandoopSpecificationError {
