@@ -24,6 +24,7 @@ import randoop.types.Substitution;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
 import randoop.types.TypeVariable;
+import randoop.util.Log;
 
 /**
  * Represents a TypedOperation and its declaring class. Examples of TypedOperations that have a
@@ -180,19 +181,39 @@ public class TypedClassOperation extends TypedOperation {
   }
 
   /**
-   * Returns true if source code can express this operation. Returns false if this calls an
-   * overloaded method or constructor, and {@link CallForm} finds no form of the call for which the
-   * compiler chooses it. Another instantiation of the same method might be expressible.
+   * Returns true if source code can call this operation on the given variables. Returns false, and
+   * logs the operation, if this calls an overloaded method or constructor, and {@link CallForm}
+   * finds no form of the call for which the compiler chooses it. Another instantiation of the same
+   * method might be expressible, as might a call on a receiver of another type.
    *
    * <p>For example, suppose that a class declares {@code <T extends Hidden> void f(T)} and {@code
    * void f(Sub)}, where {@code Sub} is a subclass of the inaccessible class {@code Hidden}. If the
    * argument has type {@code Sub}, the compiler always chooses the second method, and source code
    * cannot cast the argument to {@code Hidden}.
    *
-   * @return true if source code can express this operation
+   * @param inputVars the variables that are inputs to this operation
+   * @return true if source code can express the call
    */
-  public boolean isExpressible() {
-    return CallForm.choose(this, hasReceiver() ? getInputTypes().get(0) : declaringType) != null;
+  @Override
+  public boolean isExpressible(List<Variable> inputVars) {
+    if (chooseCallForm(inputVars) != null) {
+      return true;
+    }
+    Log.logPrintf(
+        "Source code cannot express a call, because the compiler does not choose this overload:"
+            + " %s%n",
+        this);
+    return false;
+  }
+
+  /**
+   * Returns the form of a call to this operation.
+   *
+   * @param inputVars the variables that are inputs to this operation
+   * @return the form of the call; null if no form works
+   */
+  private @Nullable CallForm chooseCallForm(List<Variable> inputVars) {
+    return CallForm.choose(this, hasReceiver() ? inputVars.get(0).getType() : declaringType);
   }
 
   /**
@@ -295,8 +316,7 @@ public class TypedClassOperation extends TypedOperation {
   public void appendCode(List<Variable> inputVars, StringBuilder b) {
     assert inputVars.size() == this.getInputTypes().size()
         : "number of inputs doesn't match on operation appendCode";
-    CallForm form =
-        CallForm.choose(this, hasReceiver() ? inputVars.get(0).getType() : declaringType);
+    CallForm form = chooseCallForm(inputVars);
     this.getOperation()
         .appendCode(
             declaringType,

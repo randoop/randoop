@@ -6,6 +6,7 @@ import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.GenericArrayType;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.TypeVariable;
 import java.util.ArrayList;
@@ -13,10 +14,12 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.StringJoiner;
 import org.apache.bcel.classfile.ClassParser;
 import org.apache.bcel.classfile.Constant;
@@ -30,6 +33,7 @@ import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
 import randoop.sequence.Sequence;
 import randoop.sequence.Variable;
+import randoop.types.ClassOrInterfaceType;
 import randoop.types.ReferenceType;
 import randoop.types.Substitution;
 import randoop.types.Type;
@@ -184,7 +188,8 @@ final class CallForm {
       }
       return false;
     } catch (LinkageError | TypeNotPresentException e) {
-      // A class that an overload mentions is absent, so the compiler probably rejects every call.
+      // A class that an overload mentions is absent, so the overloads are unknown. Use the plain
+      // form.
       return false;
     }
   }
@@ -346,8 +351,11 @@ final class CallForm {
       Class<?> erasure = erasures[erasures.length - formals.length + i];
       String rawCast = getRawCast(callee, formals[i], erasure, isRaw);
       raw.add(rawCast);
+      // The raw cast is not the erasure if the argument needs an intersection type or no cast.
+      boolean canHaveWildcards =
+          formals[i] instanceof Class || rawCast.equals("(" + erasure.getCanonicalName() + ") ");
       wild.add(
-          erasure.getTypeParameters().length > 0 && !(formals[i] instanceof TypeVariable)
+          canHaveWildcards && erasure.getTypeParameters().length > 0
               ? "("
                   + erasure.getCanonicalName()
                   + "<"
@@ -464,26 +472,94 @@ final class CallForm {
     } catch (IOException e) {
       throw new RandoopBug(e);
     }
-    // A method that overrides `callee` in a subclass can have a different descriptor, as in
-    // Integer.compareTo(Integer), which overrides Comparable.compareTo(T). Its parameter types are
-    // the types of the arguments. If it did not override `callee`, then the call would be
-    // ambiguous.
-    String overrider =
-        receiverType.getRuntimeClass().equals(callee.getDeclaringClass())
-            ? parameters
-            : getParameterDescriptor(getArgumentClasses(callee, inputTypes));
+    Set<String> descriptors = new HashSet<>();
+    descriptors.add(parameters);
+    if (hasReceiver) {
+      for (Method overrider : getOverriders((Method) callee, inputTypes, receiverType)) {
+        descriptors.add(getParameterDescriptor(overrider.getParameterTypes()));
+      }
+    }
     // The class contains no other call to a method of the same name.
     for (Constant constant : constantPool.getConstantPool()) {
       if (constant instanceof ConstantNameAndType) {
         ConstantNameAndType nameAndType = (ConstantNameAndType) constant;
         if (nameAndType.getName(constantPool).equals(name)
-            && (nameAndType.getSignature(constantPool).startsWith(parameters)
-                || nameAndType.getSignature(constantPool).startsWith(overrider))) {
+            && descriptors.contains(
+                nameAndType.getSignature(constantPool).replaceFirst("[^)]*$", ""))) {
           return true;
         }
       }
     }
     return false;
+  }
+
+  /**
+   * Returns the methods that override {@code callee} in the class of the receiver expression or in
+   * its supertypes. The compiler might choose an overrider, and the erased parameter types of an
+   * overrider can differ from those of {@code callee}. For example, {@code
+   * Integer.compareTo(Integer)} overrides {@code Comparable.compareTo(T)}.
+   *
+   * @param callee an instance method
+   * @param inputTypes the types of the inputs, including a receiver
+   * @param receiverType the type of the receiver expression
+   * @return the methods that override {@code callee}
+   */
+  private static List<Method> getOverriders(
+      Method callee, TypeTuple inputTypes, Type receiverType) {
+    List<Method> result = new ArrayList<>();
+    Class<?> declaringClass = callee.getDeclaringClass();
+    try {
+      for (Class<?> c :
+          ClassUtils.hierarchy(receiverType.getRuntimeClass(), ClassUtils.Interfaces.INCLUDE)) {
+        if (c.equals(declaringClass) || !declaringClass.isAssignableFrom(c)) {
+          continue;
+        }
+        Substitution substitution =
+            ((ClassOrInterfaceType) receiverType)
+                .getInstantiatingSubstitution(ClassOrInterfaceType.forClass(c));
+        for (Method method : c.getDeclaredMethods()) {
+          if (method.getName().equals(callee.getName())
+              && !method.isSynthetic()
+              && overrides(
+                  method,
+                  callee,
+                  inputTypes,
+                  substitution == null ? Substitution.EMPTY : substitution)) {
+            result.add(method);
+          }
+        }
+      }
+    } catch (LinkageError | TypeNotPresentException e) {
+      // A class that a method mentions is absent. Use the overriders found so far.
+    }
+    return result;
+  }
+
+  /**
+   * Returns true if a method in a subclass overrides {@code callee}. If so, the type of each of its
+   * parameters is the one that {@code callee} has in the subclass.
+   *
+   * @param method a method that has the same name as {@code callee}
+   * @param callee an instance method
+   * @param inputTypes the types of the inputs of {@code callee}, including a receiver
+   * @param substitution instantiates the type parameters of the class of {@code method}
+   * @return true if {@code method} overrides {@code callee}
+   */
+  private static boolean overrides(
+      Method method, Method callee, TypeTuple inputTypes, Substitution substitution) {
+    if (method.getParameterCount() != callee.getParameterCount()
+        || method.getTypeParameters().length != callee.getTypeParameters().length) {
+      return false;
+    }
+    Class<?>[] erasures = method.getParameterTypes();
+    java.lang.reflect.Type[] formals = method.getGenericParameterTypes();
+    for (int i = 0; i < erasures.length; i++) {
+      if (!erasures[i].equals(callee.getParameterTypes()[i])
+          && !Type.forType(formals[i]).substitute(substitution).equals(inputTypes.get(i + 1))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

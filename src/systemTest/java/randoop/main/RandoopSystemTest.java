@@ -1461,6 +1461,8 @@ public class RandoopSystemTest {
     options.addTestClass("compileerr.OverloadedGeneric$Zero");
     options.addTestClass("compileerr.OverloadedGeneric$IntBox");
     options.addTestClass("compileerr.OverloadedGeneric$Constructors");
+    options.addTestClass("compileerr.OverloadedGeneric$AmbiguousConstructor");
+    options.addTestClass("compileerr.OverloadedGeneric$QuietAndLoud");
     options.addTestClass("compileerr.OverloadedGeneric$Interface");
     options.addTestClass("compileerr.OverloadedGeneric$Super");
     options.addTestClass("compileerr.OverloadedGeneric$Sub");
@@ -1472,6 +1474,9 @@ public class RandoopSystemTest {
         new CoverageChecker(
             options,
             35,
+            // Source code cannot call this constructor.
+            "compileerr.OverloadedGeneric.AmbiguousConstructor.AmbiguousConstructor(java.util.List)"
+                + " exclude",
             // This is a bridge method.
             "compileerr.OverloadedGeneric.Zero.compareTo(java.lang.Object) ignore");
     generateAndTest(

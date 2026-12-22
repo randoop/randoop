@@ -322,6 +322,16 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   }
 
   /**
+   * Returns true if source code can call this operation on the given variables.
+   *
+   * @param inputVars the variables that are inputs to this operation
+   * @return true if source code can express the call
+   */
+  public boolean isExpressible(List<Variable> inputVars) {
+    return true;
+  }
+
+  /**
    * Returns true if some input or output type of this operation has a wildcard type argument.
    *
    * @return true if at least one input or output type has a wildcard type argument, false otherwise

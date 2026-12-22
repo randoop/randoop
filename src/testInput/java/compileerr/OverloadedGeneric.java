@@ -1,6 +1,8 @@
 package compileerr;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -141,6 +143,38 @@ public class OverloadedGeneric {
     public <T> Constructors(Box<T> value) {
       isBox = true;
     }
+  }
+
+  // The compiler rejects each call to the first constructor as ambiguous.
+
+  public static class AmbiguousConstructor {
+    @SuppressWarnings("rawtypes")
+    public AmbiguousConstructor(List value) {}
+
+    public <T> AmbiguousConstructor(Collection<T> value) {}
+  }
+
+  public static List<String> stringList() {
+    return new ArrayList<>();
+  }
+
+  // The compiler rejects a call as ambiguous unless the call casts the receiver to an interface.
+
+  public interface Quiet<T> {
+    void inherited(T value);
+  }
+
+  public interface Loud {
+    void inherited(String value) throws IOException;
+  }
+
+  public abstract static class QuietAndLoud implements Quiet<String>, Loud {}
+
+  public static QuietAndLoud quietAndLoud() {
+    return new QuietAndLoud() {
+      @Override
+      public void inherited(String value) {}
+    };
   }
 
   // An overload that is inherited, or is declared in an interface.

@@ -3,7 +3,6 @@ package randoop.operation;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -23,7 +22,6 @@ import java.util.Map;
 import org.junit.Test;
 import randoop.compile.SequenceCompiler;
 import randoop.condition.RandoopSpecificationError;
-import randoop.reflection.TypeInstantiator;
 import randoop.sequence.Sequence;
 import randoop.sequence.Variable;
 import randoop.types.ClassOrInterfaceType;
@@ -268,6 +266,14 @@ public class CallFormTest {
       return null;
     }
 
+    public static <T extends List<?>> Box<T> wildcardBound(T x) {
+      return null;
+    }
+
+    public static String wildcardBound(Collection<String> x) {
+      return null;
+    }
+
     // Overloads that some argument types cannot distinguish.
 
     public static <T extends Hidden> void hiddenBound(T x) {}
@@ -284,6 +290,8 @@ public class CallFormTest {
     public <T extends Hidden> Box<T> inSuperclass(T x) {
       return null;
     }
+
+    public <T> void noResult(T x) {}
   }
 
   /** Overloads the method of its superclass. */
@@ -291,6 +299,76 @@ public class CallFormTest {
     public String inSuperclass(Shown x) {
       return null;
     }
+
+    /** Does not override {@code noResult(T)}, and returns the same type. */
+    public void noResult(Box<String> x) {}
+  }
+
+  /** Declares a method that has a type parameter of the class. */
+  public static class Element<E> {
+    public void element(E x) {}
+  }
+
+  /** Overloads the method of its superclass, but does not override it. */
+  @SuppressWarnings("rawtypes")
+  public static class OverloadsElement extends Element<List> {
+    public <T> void element(List<T> x) {}
+  }
+
+  /** Overrides the method of its superclass. */
+  public static class OverridesElement<F> extends Element<ArrayList<F>> {
+    @Override
+    public void element(ArrayList<F> x) {}
+  }
+
+  /** Declares a method that has a type parameter of the class. */
+  public interface GenericInterface<T> {
+    void inInterface(T x);
+  }
+
+  /** Declares a method that is not generic. */
+  public interface StringInterface {
+    void inInterface(String x);
+  }
+
+  /** Inherits both overloads, so the compiler rejects a call that does not cast the receiver. */
+  public abstract static class Ambiguous implements GenericInterface<String>, StringInterface {}
+
+  /** Declares a method that has a type parameter of the class, in an inaccessible interface. */
+  interface HiddenGenericInterface<T> {
+    void inHiddenInterface(T x);
+  }
+
+  /** Declares a method that is not generic, in an inaccessible interface. */
+  interface HiddenStringInterface {
+    void inHiddenInterface(String x);
+  }
+
+  /** Inherits both overloads. */
+  public abstract static class HiddenInterfaces
+      implements HiddenGenericInterface<String>, HiddenStringInterface {}
+
+  /** Inherits one of the overloads. */
+  public abstract static class OneHiddenInterface implements HiddenStringInterface {}
+
+  /** Declares overloads in an inaccessible interface. */
+  interface HiddenOverloads<E> {
+    void overloaded(List<E> x);
+
+    <T> void overloaded(T x);
+  }
+
+  /** Inherits the overloads of an inaccessible interface. */
+  public abstract static class ShownOverloads implements HiddenOverloads<String> {}
+
+  /** A class for which source code cannot call one constructor. */
+  public static class AmbiguousConstructor {
+    /** Creates an AmbiguousConstructor. */
+    @SuppressWarnings("rawtypes")
+    public AmbiguousConstructor(List x) {}
+
+    /** Creates an AmbiguousConstructor. */
+    public <T> AmbiguousConstructor(Collection<T> x) {}
   }
 
   /** Declares overloads that differ only in the use of the type parameter of the class. */
@@ -319,12 +397,17 @@ public class CallFormTest {
   List<String> stringList;
   List<Integer> integerList;
   List<Object> objectList;
+  ArrayList<String> stringArrayList;
+  OverridesElement<String> overridesElement;
   ArrayList<?> wildcardList;
   Comparator<? super Integer> integerComparator;
   Overloads<Integer> overloads;
 
   @SuppressWarnings("rawtypes")
   Overloads rawOverloads;
+
+  @SuppressWarnings("rawtypes")
+  List rawList;
 
   private static final ReferenceType INTEGER = ReferenceType.forClass(Integer.class);
   private static final ReferenceType STRING = JavaTypes.STRING_TYPE;
@@ -482,13 +565,13 @@ public class CallFormTest {
             .getReferenceType();
     assertTrue(capture.isCaptureVariable());
     checkCode(
-        "ArrayList<?> v = (ArrayList<?>) (Object) Overloads.boundOnly((Collection) x);",
+        "ArrayList<?> v = (ArrayList<?>) (Object) Overloads.boundOnly((Collection<?>) x);",
         method("boundOnly", capture, WILDCARD_LIST),
         WILDCARD_LIST);
 
     ReferenceType hiddenList = ReferenceType.forClass(HiddenList.class);
     checkCode(
-        "HiddenList v = (HiddenList) (Object) Overloads.boundOnly((Collection) x);",
+        "HiddenList v = (HiddenList) (Object) Overloads.boundOnly((Collection<?>) x);",
         method("boundOnly", ReferenceType.forClass(Hidden.class), hiddenList),
         hiddenList);
 
@@ -549,6 +632,66 @@ public class CallFormTest {
         operation,
         ReferenceType.forClass(Sub.class),
         shown);
+
+    // The overloads have the same return type, so the code compiles even if the compiler chooses
+    // the wrong one.
+    method = Super.class.getMethod("noResult", Object.class);
+    checkCode(
+        "r.noResult((Object) x);",
+        TypedOperation.forMethod(method).substitute(methodSubstitution(method, STRING_BOX)),
+        ReferenceType.forClass(Sub.class),
+        STRING_BOX);
+  }
+
+  /** Tests a method that a subclass overloads or overrides with other erased parameter types. */
+  @Test
+  public void overriddenMethod() throws Exception {
+    Method method = Element.class.getMethod("element", Object.class);
+    TypeVariable typeParameter = TypeVariable.forType(Element.class.getTypeParameters()[0]);
+    checkCode(
+        "((Element<List>) r).element((List) x);",
+        TypedOperation.forMethod(method)
+            .substitute(new Substitution(typeParameter, type("rawList"))),
+        ReferenceType.forClass(OverloadsElement.class),
+        type("stringList"));
+    // The compiler chooses the overrider, which is a call to the same method.
+    TypedClassOperation operation =
+        TypedOperation.forMethod(method)
+            .substitute(new Substitution(typeParameter, type("stringArrayList")));
+    List<Variable> inputs = createVariables(type("overridesElement"), type("stringArrayList"));
+    StringBuilder code = new StringBuilder();
+    operation.appendCode(inputs, code);
+    assertEquals(
+        inputs.get(0).getName() + ".element(" + inputs.get(1).getName() + ")", code.toString());
+  }
+
+  /** Tests overloads that a class inherits from different interfaces. */
+  @Test
+  public void overloadsInInterfaces() throws Exception {
+    ReferenceType ambiguous = ReferenceType.forClass(Ambiguous.class);
+    checkCode(
+        "((GenericInterface<String>) r).inInterface(x);",
+        TypedOperation.forMethod(GenericInterface.class.getMethod("inInterface", Object.class))
+            .substitute(
+                new Substitution(
+                    TypeVariable.forType(GenericInterface.class.getTypeParameters()[0]), STRING)),
+        ambiguous,
+        STRING);
+    checkCode(
+        "((StringInterface) r).inInterface(x);",
+        TypedOperation.forMethod(StringInterface.class.getMethod("inInterface", String.class)),
+        ambiguous,
+        STRING);
+  }
+
+  /** Tests a type variable whose bound has a wildcard. */
+  @Test
+  public void wildcardBound() throws Exception {
+    checkCode(
+        "Box<List<String>> v ="
+            + " (Box<List<String>>) (Object) Overloads.wildcardBound((List<?>) x);",
+        method("wildcardBound", type("stringList")),
+        type("stringList"));
   }
 
   /** Tests overloads whose parameter types become equal when the class is instantiated. */
@@ -584,24 +727,38 @@ public class CallFormTest {
         STRING_BOX);
   }
 
+  /** Tests calls that source code cannot express. */
   @Test
-  public void isExpressible() throws Exception {
-    // No type arguments or casts are needed.
-    assertTrue(method("specificBound", INTEGER).isExpressible());
-    assertTrue(method("not", STRING_BOX).isExpressible());
-    assertTrue(method("nonGeneric", INTEGER).isExpressible());
+  public void inexpressible() throws Exception {
     // No accessible type is a supertype of Shown and a subtype of Hidden.
-    assertFalse(method("hiddenBound", ReferenceType.forClass(Shown.class)).isExpressible());
+    ReferenceType shown = ReferenceType.forClass(Shown.class);
+    assertFalse(isExpressible(method("hiddenBound", shown), shown));
+    // Both constructors accept every List, and neither is more specific.
+    assertFalse(
+        isExpressible(
+            TypedOperation.forConstructor(AmbiguousConstructor.class.getConstructor(List.class)),
+            type("stringList")));
+    // The code cannot cast the receiver, because the interfaces are inaccessible.
+    ReferenceType hiddenInterfaces = ReferenceType.forClass(HiddenInterfaces.class);
+    TypedClassOperation operation =
+        TypedOperation.forMethod(
+            HiddenStringInterface.class.getMethod("inHiddenInterface", String.class));
+    assertFalse(isExpressible(operation, hiddenInterfaces, STRING));
+    // A receiver of another type can express a call to the same method.
+    assertTrue(isExpressible(operation, ReferenceType.forClass(OneHiddenInterface.class), STRING));
   }
 
-  /** Tests that TypeInstantiator rejects an instantiation that source code cannot express. */
+  /** Tests a method of an inaccessible interface, for a receiver whose type is accessible. */
   @Test
-  public void instantiateInexpressible() throws Exception {
-    TypeInstantiator instantiator =
-        new TypeInstantiator(Collections.singleton(ReferenceType.forClass(Shown.class)));
-    assertNull(
-        instantiator.instantiate(
-            TypedOperation.forMethod(Overloads.class.getMethod("hiddenBound", Hidden.class))));
+  public void inaccessibleDeclaringType() throws Exception {
+    checkCode(
+        "r.overloaded(x);",
+        TypedOperation.forMethod(HiddenOverloads.class.getMethod("overloaded", List.class))
+            .substitute(
+                new Substitution(
+                    TypeVariable.forType(HiddenOverloads.class.getTypeParameters()[0]), STRING)),
+        ReferenceType.forClass(ShownOverloads.class),
+        type("stringList"));
   }
 
   @Test
@@ -636,20 +793,9 @@ public class CallFormTest {
    */
   private static void checkCode(
       String expected, TypedClassOperation operation, Type... variableTypes) throws IOException {
-    assertTrue(operation.isExpressible());
-    Sequence sequence = new Sequence();
-    for (Type type : variableTypes) {
-      TypedOperation initialization =
-          type.isPrimitive()
-              ? TypedOperation.createNullOrZeroInitializationForType(type)
-              : TypedOperation.createNonreceiverInitialization(new NonreceiverTerm(type, null));
-      sequence = sequence.extend(initialization);
-    }
-    List<Variable> inputs = new ArrayList<>();
-    for (int i = 0; i < variableTypes.length; i++) {
-      inputs.add(sequence.getVariable(i));
-    }
-    sequence = sequence.extend(operation, inputs);
+    List<Variable> inputs = createVariables(variableTypes);
+    assertTrue(operation.isExpressible(inputs));
+    Sequence sequence = inputs.get(0).sequence.extend(operation, inputs);
 
     StringBuilder code = new StringBuilder();
     for (int i = 0; i < sequence.size(); i++) {
@@ -677,12 +823,46 @@ public class CallFormTest {
             .replace("java.lang.", "")
             .replace("java.util.", "")
             .replace(" " + sequence.getLastVariable().getName() + " =", " v =");
-    boolean hasReceiver = expected.contains(" r.") || expected.contains(" r).");
+    boolean hasReceiver =
+        expected.contains(" r.") || expected.startsWith("r.") || expected.contains(" r).");
     for (int i = 0; i < inputs.size(); i++) {
       String name = String.valueOf("rxy".charAt(hasReceiver ? i : i + 1));
       actual = actual.replaceAll("\\b" + inputs.get(i).getName() + "\\b", name);
     }
     assertEquals(expected, actual);
+  }
+
+  /**
+   * Returns true if source code can call {@code operation} on variables of the given types.
+   *
+   * @param operation an operation
+   * @param variableTypes the types of the variables that are the inputs to {@code operation}
+   * @return true if source code can express the call
+   */
+  private static boolean isExpressible(TypedClassOperation operation, Type... variableTypes) {
+    return operation.isExpressible(createVariables(variableTypes));
+  }
+
+  /**
+   * Returns the variables of a new sequence that initializes each of them to null or zero.
+   *
+   * @param types the types of the variables
+   * @return the variables
+   */
+  private static List<Variable> createVariables(Type... types) {
+    Sequence sequence = new Sequence();
+    for (Type type : types) {
+      TypedOperation initialization =
+          type.isPrimitive()
+              ? TypedOperation.createNullOrZeroInitializationForType(type)
+              : TypedOperation.createNonreceiverInitialization(new NonreceiverTerm(type, null));
+      sequence = sequence.extend(initialization);
+    }
+    List<Variable> result = new ArrayList<>();
+    for (int i = 0; i < types.length; i++) {
+      result.add(sequence.getVariable(i));
+    }
+    return result;
   }
 
   /**
@@ -720,6 +900,7 @@ public class CallFormTest {
     PARAMETER_TYPES.put("parameterized", new Class<?>[] {List.class});
     PARAMETER_TYPES.put("repeated", new Class<?>[] {Object.class, Box.class});
     PARAMETER_TYPES.put("plainOrBox", new Class<?>[] {List.class, Box.class});
+    PARAMETER_TYPES.put("wildcardBound", new Class<?>[] {List.class});
     PARAMETER_TYPES.put("captured", new Class<?>[] {List.class});
     PARAMETER_TYPES.put("disjointBounds", new Class<?>[] {List.class});
     PARAMETER_TYPES.put("mapValue", new Class<?>[] {Map.class, Box.class});
