@@ -6,8 +6,12 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.StringsPlume;
 import randoop.condition.ExecutableSpecification;
@@ -691,9 +695,10 @@ public class OperationExtractor extends DefaultClassVisitor {
    * of field.
    *
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
-   * unless a test cannot name that type, in which case the declaring type is {@link #classType}.
-   * Creates no operation if the type of the field is inaccessible, or if the field is static and
-   * final and its declaring class is inaccessible.
+   * unless a test cannot name that class, in which case the declaring type is {@link #classType}
+   * (or, for a static field, possibly a supertype of {@link #classType}; see {@link
+   * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible, or if
+   * source code in a test cannot name the field.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -709,26 +714,21 @@ public class OperationExtractor extends DefaultClassVisitor {
     }
 
     int mods = field.getModifiers() & Modifier.fieldModifiers();
-    if (Modifier.isStatic(mods)
-        && Modifier.isFinal(mods)
-        && !accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
-      // XXX This is a stop-gap to handle potentially ambiguous inherited constants.
-      // A static final field of a non-public class may be accessible via a subclass, but only
-      // if the field is not ambiguously inherited in the subclass. Without knowing for sure
-      // whether there are two inherited fields with the same name, we cannot decide which case
-      // is presented. So, assuming that there is an ambiguity and bailing on type.
-      return;
-    }
-
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
     Type fieldType = Type.forType(field.getGenericType());
-    if (declaringType.isGeneric()
-        && !accessibilityPredicate.isAccessible(field.getDeclaringClass())
-        && classType.getInstantiatingSubstitution(declaringType) == null) {
-      // classType inherits the field from a raw type, so there is no type argument with which to
-      // instantiate the declaring type.
-      declaringType = classType;
-      if (!Modifier.isStatic(mods)) {
+    if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
+      ClassOrInterfaceType qualifier = findFieldQualifier(field);
+      if (qualifier == null) {
+        Log.logPrintf("Will not use field that a test cannot name: %s%n", field);
+        return;
+      }
+      if (Modifier.isStatic(mods)) {
+        declaringType = qualifier;
+      } else if (declaringType.isGeneric()
+          && classType.getInstantiatingSubstitution(declaringType) == null) {
+        // classType inherits the field from a raw type, so there is no type argument with which to
+        // instantiate the declaring type.
+        declaringType = classType;
         // The type of an instance field of a raw type is erased (JLS section 4.8).
         fieldType = Type.forType(field.getType());
       }
@@ -737,6 +737,65 @@ public class OperationExtractor extends DefaultClassVisitor {
     if (!Modifier.isFinal(mods)) {
       addFieldOperation(TypedOperation.createSetterForField(field, declaringType, fieldType));
     }
+  }
+
+  /**
+   * Returns a type through which source code in a test can name {@code field}: an accessible type
+   * {@code T} such that {@code T.name}, or {@code x.name} where the type of {@code x} is {@code T},
+   * denotes {@code field}. For a non-static field, the result is {@link #classType}, because a test
+   * does not cast a receiver to a supertype. For a static field, the result is {@link #classType}
+   * if possible, and otherwise a supertype of it that is not generic.
+   *
+   * <p>For example, if {@code class Sub extends Base implements Constants}, and both {@code Base}
+   * and {@code Constants} have a field named {@code f}, then {@code Sub.f} is ambiguous.
+   *
+   * @param field a field that {@link #classType} inherits or declares
+   * @return a type through which a test can name {@code field}, or null if there is none
+   */
+  private @Nullable ClassOrInterfaceType findFieldQualifier(Field field) {
+    Set<ClassOrInterfaceType> candidates =
+        Modifier.isStatic(field.getModifiers())
+            ? classType.getSupertypesInclusive()
+            : Collections.singleton(classType);
+    for (ClassOrInterfaceType candidate : candidates) {
+      Class<?> c = candidate.getRuntimeClass();
+      if ((candidate.equals(classType) || !candidate.isGeneric())
+          && accessibilityPredicate.isAccessible(c)
+          && findFields(c, field.getName()).equals(Collections.singleton(field))) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns each field that a test can access and that the simple name {@code name} might denote in
+   * {@code c}. If the result contains more than one field, then {@code name} is ambiguous.
+   *
+   * <p>A field that {@code c} declares hides each field of the same name in a supertype, even if a
+   * test cannot access it. In that case, the result is empty.
+   *
+   * @param c a class
+   * @param name the name of a field
+   * @return each accessible field that {@code name} might denote in {@code c}
+   */
+  private Set<Field> findFields(Class<?> c, String name) {
+    for (Field field : c.getDeclaredFields()) {
+      if (field.getName().equals(name)) {
+        return accessibilityPredicate.isAccessible(field)
+            ? Collections.singleton(field)
+            : Collections.emptySet();
+      }
+    }
+    Set<Field> result = new HashSet<>();
+    Class<?> superclass = c.getSuperclass();
+    if (superclass != null) {
+      result.addAll(findFields(superclass, name));
+    }
+    for (Class<?> superinterface : c.getInterfaces()) {
+      result.addAll(findFields(superinterface, name));
+    }
+    return result;
   }
 
   /**

@@ -503,6 +503,33 @@ public class RandoopSystemTest {
   }
 
   /**
+   * Tests that Randoop generates only compilable tests for classes that inherit a field whose
+   * simple name is ambiguous or denotes a different field.
+   */
+  @Test
+  public void runAmbiguousFieldsTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("ambiguous-fields");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.AmbiguousFields$Ambiguous");
+    options.addTestClass("compileerr.AmbiguousFields$TwoInterfaces");
+    options.addTestClass("compileerr.AmbiguousFields$HiddenByIntermediate");
+    options.addTestClass("compileerr.AmbiguousFields$BelowMiddle");
+    options.addTestClass("compileerr.AmbiguousFields$PrivateAndInterface");
+    options.setErrorBasename("AmbiguousFieldsError");
+    options.setRegressionBasename("AmbiguousFieldsRegression");
+    options.setOption("attempted_limit", "1000");
+    options.unsetFlag("check-compilable");
+
+    generateAndTest(
+        testEnvironment,
+        options,
+        ExpectedTests.SOME,
+        ExpectedTests.NONE,
+        new CoverageChecker(options, 0));
+  }
+
+  /**
    * Test formerly known as randoop-no-output. Runs with {@code --progressdisplay=false} and so
    * should have no output.
    */

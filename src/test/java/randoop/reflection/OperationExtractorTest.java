@@ -10,14 +10,17 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedOperation;
+import randoop.reflection.accessibilitytest.AmbiguousFieldsInput;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
 import randoop.types.JavaTypes;
@@ -188,6 +191,99 @@ public class OperationExtractorTest {
                       "randoop.reflection.accessibilitytest.InaccessibleArgumentInput.mWildcard")),
               is(equalTo("java.lang.Object.getClass"))));
     }
+  }
+
+  /**
+   * {@link OperationExtractor} creates an operation for a field only if source code can name the
+   * field.
+   */
+  @Test
+  public void ambiguousFieldTest() throws RandoopSpecificationError {
+    // `f`, `s`, and `t` of `Hidden` are ambiguous.
+    assertEquals(
+        fieldOperations(
+            "Ambiguous.<get>(UNIQUE)",
+            "Ambiguous.<get>(g)",
+            "Ambiguous.<get>(u)",
+            "Ambiguous.<set>(g)",
+            "Ambiguous.<set>(u)",
+            "Constants.<get>(f)",
+            "Constants.<get>(s)",
+            "Constants.<get>(t)"),
+        fieldOperations(AmbiguousFieldsInput.Ambiguous.class, AccessibilityPredicate.IS_PUBLIC));
+    assertEquals(
+        fieldOperations("PublicInterface.<get>(K)"),
+        fieldOperations(
+            AmbiguousFieldsInput.TwoInterfaces.class, AccessibilityPredicate.IS_PUBLIC));
+    // Fields of `Intermediate` hide `f` and `s` of `Hidden`.
+    assertEquals(
+        fieldOperations(
+            "HiddenByIntermediate.<get>(UNIQUE)",
+            "HiddenByIntermediate.<get>(g)",
+            "HiddenByIntermediate.<get>(t)",
+            "HiddenByIntermediate.<get>(u)",
+            "HiddenByIntermediate.<set>(g)",
+            "HiddenByIntermediate.<set>(u)"),
+        fieldOperations(
+            AmbiguousFieldsInput.HiddenByIntermediate.class, AccessibilityPredicate.IS_PUBLIC));
+    // A static field can be named through `Middle`.
+    assertEquals(
+        fieldOperations(
+            "BelowMiddle.<get>(UNIQUE)",
+            "BelowMiddle.<get>(g)",
+            "BelowMiddle.<get>(u)",
+            "BelowMiddle.<set>(g)",
+            "BelowMiddle.<set>(u)",
+            "Constants.<get>(f)",
+            "Constants.<get>(s)",
+            "Constants.<get>(t)",
+            "Middle.<get>(s)",
+            "Middle.<get>(t)",
+            "Middle.<set>(s)"),
+        fieldOperations(AmbiguousFieldsInput.BelowMiddle.class, AccessibilityPredicate.IS_PUBLIC));
+    assertEquals(
+        fieldOperations("PrivateAndInterface.<get>(K)"),
+        fieldOperations(
+            AmbiguousFieldsInput.PrivateAndInterface.class, AccessibilityPredicate.IS_PUBLIC));
+    // A test in the package of `Hidden` can name `Hidden`.
+    assertTrue(
+        fieldOperations(
+                AmbiguousFieldsInput.Ambiguous.class,
+                new AccessibilityPredicate.PackageAccessibilityPredicate(
+                    AmbiguousFieldsInput.class.getPackage().getName()))
+            .contains("Hidden.<get>(s)"));
+  }
+
+  /**
+   * Returns a set of the elements of {@code operations}.
+   *
+   * @param operations descriptions of field operations
+   * @return the set of {@code operations}
+   */
+  private static Set<String> fieldOperations(String... operations) {
+    return new TreeSet<>(Arrays.asList(operations));
+  }
+
+  /**
+   * Returns a description, such as "Constants.<get>(f)", of each getter and setter that {@link
+   * OperationExtractor} returns for {@code c}.
+   *
+   * @param c a member class of {@link AmbiguousFieldsInput}
+   * @param accessibility the predicate for test accessibility
+   * @return a description of each field operation of {@code c}
+   */
+  private static Set<String> fieldOperations(Class<?> c, AccessibilityPredicate accessibility)
+      throws RandoopSpecificationError {
+    Set<String> result = new TreeSet<>();
+    for (TypedOperation operation :
+        OperationExtractor.operations(c, new DefaultReflectionPredicate(), accessibility)) {
+      String name = operation.getName();
+      if (name.contains(".<get>") || name.contains(".<set>")) {
+        // The name of a member class follows "Input.", or "Input$" in a binary name.
+        result.add(name.substring(name.indexOf("Input") + "Input".length() + 1));
+      }
+    }
+    return result;
   }
 
   /**
