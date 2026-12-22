@@ -9,6 +9,7 @@ import randoop.sequence.Value;
 import randoop.types.JavaTypes;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
+import randoop.util.JavaLangNames;
 
 /**
  * A check recording the value of a primitive value (or String) obtained during execution (e.g.,
@@ -105,9 +106,13 @@ public final class PrimValue extends ObjectContract {
     // We special-case printing for this type of expression,
     // to improve readability.
     if (value.equals(Double.NaN)) {
-      return "org.junit.Assert.assertTrue(Double.isNaN(x0));";
+      return "org.junit.Assert.assertTrue("
+          + JavaLangNames.nameInTest(Double.class)
+          + ".isNaN(x0));";
     } else if (value.equals(Float.NaN)) {
-      return "org.junit.Assert.assertTrue(Float.isNaN(x0));";
+      return "org.junit.Assert.assertTrue("
+          + JavaLangNames.nameInTest(Float.class)
+          + ".isNaN(x0));";
     }
 
     if (equalityMode == EqualityMode.EQUALSMETHOD) {

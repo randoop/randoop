@@ -766,6 +766,54 @@ public class RandoopSystemTest {
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
   }
 
+  /**
+   * Tests that Randoop generates code that compiles when the package of the test contains classes
+   * with the same simple names as classes in {@code java.lang}.
+   */
+  @Test
+  public void runShadowedJavaLangTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("shadowed-java-lang");
+    RandoopOptions options = createShadowedJavaLangOptions(testEnvironment);
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options, 8, "compileerr.shadow.Shadowed.compareTo(java.lang.Object) ignore");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.SOME, coverageChecker, null);
+  }
+
+  /** Like {@link #runShadowedJavaLangTest}, but generates a driver instead of a JUnit suite. */
+  @Test
+  public void runShadowedJavaLangDriverTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("shadowed-java-lang-driver");
+    RandoopOptions options = createShadowedJavaLangOptions(testEnvironment);
+    options.unsetFlag("junit-reflection-allowed");
+
+    generateAndCompile(testEnvironment, options, false);
+  }
+
+  /**
+   * Returns options for a test whose package contains classes with the same simple names as classes
+   * in {@code java.lang}.
+   *
+   * @param testEnvironment the working environment
+   * @return the options
+   */
+  private static RandoopOptions createShadowedJavaLangOptions(
+      SystemTestEnvironment testEnvironment) {
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.setPackageName("compileerr.shadow");
+    options.addTestClass("compileerr.shadow.Shadowed");
+    options.setRegressionBasename("ShadowedRegression");
+    options.setErrorBasename("ShadowedError");
+    options.setOption("generated_limit", "500");
+    options.setFlag("cast-to-run-time-type");
+    options.unsetFlag("check-compilable");
+    return options;
+  }
+
   /** Test what happens when have empty input class names. */
   @Test
   public void runEmptyInputNamesTest() {
