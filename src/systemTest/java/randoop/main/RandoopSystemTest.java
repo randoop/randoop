@@ -605,6 +605,55 @@ public class RandoopSystemTest {
     generateAndTest(testEnvironment, options, 5, expectedRegressionTests, expectedErrorTests);
   }
 
+  /**
+   * Tests that a call to the constructor of an inner class of a generic class compiles. The type of
+   * the new object depends on the type of the outer instance, which can be raw. See issue #178.
+   */
+  @Test
+  public void runInnerClassOfGenericClassTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("inner-class-of-generic-class");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.OuterGeneric");
+    options.addTestClass("compileerr.OuterGeneric$Inner");
+    options.addTestClass("compileerr.OuterGeneric$Inner$Deep");
+    options.addTestClass("compileerr.OuterGeneric$GInner");
+    options.addTestClass("compileerr.OuterGeneric$GInner$GDeep");
+    options.addTestClass("compileerr.OuterGeneric$GenericConstructor");
+    options.setRegressionBasename("InnerOfGenericRegression");
+    options.setErrorBasename("InnerOfGenericError");
+    options.setOption("attempted_limit", "3000");
+    options.unsetFlag("check-compilable");
+
+    generateAndTest(testEnvironment, options, 13, ExpectedTests.SOME, ExpectedTests.NONE);
+  }
+
+  /**
+   * Tests that a call to the constructor of an inner class compiles if the static type of the outer
+   * instance is a subclass of the class that declares the inner class, even if the subclass hides
+   * the inner class. The generated tests are in the package of the classes under test, so that they
+   * can access package-private members, but they must not use the synthetic field {@code this$0}
+   * that holds the outer instance.
+   */
+  @Test
+  public void runInheritedInnerClassTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("inherited-inner-class");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.OuterGeneric$Inner");
+    options.addTestClass("compileerr.OuterGeneric$GInner");
+    options.addTestClass("compileerr.OuterSubclass");
+    options.addTestClass("compileerr.OuterSubclass$Inner");
+    options.addTestClass("compileerr.OuterSubclass$SubclassInner");
+    options.setPackageName("compileerr");
+    options.setRegressionBasename("InheritedInnerRegression");
+    options.setErrorBasename("InheritedInnerError");
+    options.setOption("attempted_limit", "3000");
+    options.unsetFlag("check-compilable");
+
+    generateAndTest(testEnvironment, options, 10, ExpectedTests.SOME, ExpectedTests.NONE);
+  }
+
   @Test
   public void runParameterizedTypeTest() {
     SystemTestEnvironment testEnvironment =

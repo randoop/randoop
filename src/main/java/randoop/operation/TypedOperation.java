@@ -457,6 +457,10 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   /**
    * Constructs a {@link TypedOperation} for a constructor object.
    *
+   * <p>The first input type of the constructor of an inner class, such as {@code Outer<T>.Inner},
+   * is the type of the outer instance, {@code Outer<T>}. Therefore, a substitution gives the outer
+   * instance and the new object the same type arguments.
+   *
    * @param constructor the reflective constructor object
    * @return the typed operation for the constructor
    */
@@ -466,6 +470,16 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
         ClassOrInterfaceType.forClass(constructor.getDeclaringClass());
     List<Type> paramTypes =
         CollectionsPlume.mapList(Type::forType, constructor.getGenericParameterTypes());
+    ClassOrInterfaceType enclosingType = declaringType.getEnclosingType();
+    if (enclosingType != null) {
+      // getGenericParameterTypes() omits the outer instance if the class file has a generic
+      // signature for the constructor.  Otherwise, it gives the raw type of the outer instance.
+      if (paramTypes.size() == constructor.getParameterCount()) {
+        paramTypes.set(0, enclosingType);
+      } else {
+        paramTypes.add(0, enclosingType);
+      }
+    }
     TypeTuple inputTypes = new TypeTuple(paramTypes);
     return new TypedClassOperation(op, declaringType, inputTypes, declaringType);
   }
