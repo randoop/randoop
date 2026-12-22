@@ -117,8 +117,9 @@ public class ExpectedExceptionCheckGen {
         catchClass = exception instanceof Exception ? Exception.class : Throwable.class;
       }
     }
-    @SuppressWarnings("nullness:assignment") // nearestAccessibleSuperclass ensures it is non-null
     String catchClassName = catchClass.getCanonicalName();
+    assert catchClassName != null
+        : "@AssumeAssertion(nullness): nearestAccessibleSuperclass ensures it is non-null";
     return enforce
         ? new ExpectedExceptionCheck(exception, statementIndex, catchClassName, checkClass)
         : new EmptyExceptionCheck(exception, statementIndex, catchClassName);
@@ -135,9 +136,11 @@ public class ExpectedExceptionCheckGen {
   private static Class<?> nearestAccessibleSuperclass(
       Class<?> c, AccessibilityPredicate accessibility) {
     while (!accessibility.isAccessible(c) || c.getCanonicalName() == null) {
-      c = c.getSuperclass();
+      Class<?> superclass = c.getSuperclass();
+      assert superclass != null
+          : "@AssumeAssertion(nullness): Object is accessible and has a canonical name";
+      c = superclass;
     }
-    assert c != null : "@AssumeAssertion(nullness): Object is accessible";
     return c;
   }
 
