@@ -6,6 +6,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.ExecutionOutcome;
 import randoop.reflection.ReflectionPredicate;
 import randoop.sequence.Variable;
+import randoop.types.ReferenceType;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
 
@@ -95,6 +96,29 @@ public abstract class CallableOperation implements Operation {
       Type outputType,
       List<Variable> inputVars,
       StringBuilder b);
+
+  /**
+   * Produces a Java source code representation of this statement and appends it to the given
+   * StringBuilder. This implementation ignores {@code typeArguments}. An operation that can call a
+   * generic method or constructor overrides this method.
+   *
+   * @param declaringType the declaring type for this operation
+   * @param typeArguments the type arguments for the type parameters of the method or constructor
+   *     that this operation calls, or an empty list if there are none or they are not known
+   * @param inputTypes the input types for this operation
+   * @param outputType the output type for this operation
+   * @param inputVars the list of variables that are inputs to operation
+   * @param b the {@link StringBuilder} to which code is added
+   */
+  public void appendCode(
+      Type declaringType,
+      List<ReferenceType> typeArguments,
+      TypeTuple inputTypes,
+      Type outputType,
+      List<Variable> inputVars,
+      StringBuilder b) {
+    appendCode(declaringType, inputTypes, outputType, inputVars, b);
+  }
 
   /**
    * Returns the variable as a string to be used as an argument to an operation. Determines if the

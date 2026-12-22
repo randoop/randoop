@@ -3,6 +3,7 @@ package randoop.operation;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
@@ -11,6 +12,7 @@ import randoop.ExecutionOutcome;
 import randoop.condition.RandoopSpecificationError;
 import randoop.reflection.ReflectionPredicate;
 import randoop.sequence.Variable;
+import randoop.types.ReferenceType;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
 import randoop.util.Log;
@@ -120,6 +122,30 @@ public final class MethodCall extends CallableOperation {
       Type outputType,
       List<Variable> inputVars,
       StringBuilder sb) {
+    appendCode(declaringType, Collections.emptyList(), inputTypes, outputType, inputVars, sb);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>If the method is generic and overloaded, writes type arguments or casts where the compiler
+   * would otherwise choose another overload; see {@link OverloadDisambiguator}.
+   */
+  @Override
+  public void appendCode(
+      Type declaringType,
+      List<ReferenceType> typeArguments,
+      TypeTuple inputTypes,
+      Type outputType,
+      List<Variable> inputVars,
+      StringBuilder sb) {
+
+    int startIndex = (isStatic() ? 0 : 1);
+    Type receiverType =
+        isStatic() || inputTypes.get(0).isPrimitive() ? declaringType : inputVars.get(0).getType();
+    OverloadDisambiguator disambiguator =
+        OverloadDisambiguator.create(method, receiverType, inputTypes, startIndex, typeArguments);
+    sb.append(disambiguator.getResultCastCode(method, outputType));
 
     // The name of the method.
     String methodName = getMethod().getName();
@@ -144,18 +170,17 @@ public final class MethodCall extends CallableOperation {
     }
 
     sb.append('.');
+    sb.append(disambiguator.getTypeArgumentCode());
     sb.append(methodName);
 
     StringJoiner arguments = new StringJoiner(", ", "(", ")");
-    int startIndex = (isStatic() ? 0 : 1);
     for (int i = startIndex; i < inputVars.size(); i++) {
       // CASTING.
-      String cast;
-      if (inputVars.get(i).getType().equals(inputTypes.get(i))) {
-        cast = "";
-      } else {
-        // Cast if the argument and formal parameter types are not identical.
-        cast = "(" + inputTypes.get(i).getFqName() + ") ";
+      String cast =
+          disambiguator.getArgumentCastCode(
+              i - startIndex, inputTypes.get(i), inputVars.get(i).getType());
+      if (!cast.isEmpty()) {
+        cast += " ";
       }
       String param = getArgumentString(inputVars.get(i));
       arguments.add(cast + param);

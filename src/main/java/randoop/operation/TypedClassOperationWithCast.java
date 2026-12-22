@@ -1,5 +1,6 @@
 package randoop.operation;
 
+import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.ExceptionalExecution;
 import randoop.ExecutionOutcome;
@@ -7,6 +8,7 @@ import randoop.NormalExecution;
 import randoop.condition.ExecutableSpecification;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.ParameterType;
+import randoop.types.ReferenceType;
 import randoop.types.Substitution;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
@@ -51,6 +53,27 @@ public class TypedClassOperationWithCast extends TypedClassOperation {
     super(op, declaringType, inputTypes, outputType, execSpec);
   }
 
+  /**
+   * Creates a TypedClassOperationWithCast with the given type arguments for the method.
+   *
+   * @param op the operation
+   * @param declaringType the declaring type of the operation
+   * @param inputTypes the input types of the operation
+   * @param outputType the output type of the operation
+   * @param execSpec the specification of the operation, or null
+   * @param methodTypeArguments the type arguments for the type parameters of the method, in which a
+   *     type parameter that is not instantiated is represented by itself
+   */
+  private TypedClassOperationWithCast(
+      CallableOperation op,
+      ClassOrInterfaceType declaringType,
+      TypeTuple inputTypes,
+      Type outputType,
+      @Nullable ExecutableSpecification execSpec,
+      List<ReferenceType> methodTypeArguments) {
+    super(op, declaringType, inputTypes, outputType, execSpec, methodTypeArguments);
+  }
+
   @Override
   public TypedClassOperationWithCast substitute(Substitution substitution) {
     if (substitution.isEmpty()) {
@@ -64,7 +87,8 @@ public class TypedClassOperationWithCast extends TypedClassOperation {
         declaringType,
         inputTypes,
         outputType,
-        this.getExecutableSpecification());
+        this.getExecutableSpecification(),
+        substituteMethodTypeArguments(substitution));
   }
 
   @Override
@@ -74,7 +98,8 @@ public class TypedClassOperationWithCast extends TypedClassOperation {
         this.getDeclaringType(),
         inputTypes,
         this.getOutputType(),
-        this.getExecutableSpecification());
+        this.getExecutableSpecification(),
+        getPartialMethodTypeArguments());
   }
 
   @Override
@@ -84,7 +109,8 @@ public class TypedClassOperationWithCast extends TypedClassOperation {
         this.getDeclaringType(),
         this.getInputTypes().applyCaptureConversion(),
         this.getOutputType(),
-        this.getExecutableSpecification());
+        this.getExecutableSpecification(),
+        getPartialMethodTypeArguments());
   }
 
   /**

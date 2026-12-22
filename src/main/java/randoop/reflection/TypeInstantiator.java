@@ -486,7 +486,7 @@ public class TypeInstantiator {
           // `<T extends Comparable<U>, S extends Comparable<U>, U> Map<T, S> make()`.  Choosing a
           // single type for each such type variable checks that the bounds are consistent with
           // one another.  The choice does not change the signature.
-          result = substituted;
+          result = isExpressible(substituted) ? substituted : null;
         } else {
           return null;
         }
@@ -2223,7 +2223,8 @@ public class TypeInstantiator {
    *     capture conversion did not change it
    * @param fixed a substitution that was already applied to {@code operation}; see {@link
    *     #selectOperationSubstitution(TypedClassOperation, TypedClassOperation, Substitution)}
-   * @return the operation with generic types instantiated, or null if no instantiation was found
+   * @return the operation with generic types instantiated, or null if no instantiation was found or
+   *     source code cannot express the operation (see {@link TypedClassOperation#isExpressible()})
    */
   private @Nullable TypedClassOperation instantiateOperationTypes(
       TypedClassOperation operation, TypedClassOperation uncaptured, Substitution fixed) {
@@ -2258,7 +2259,23 @@ public class TypeInstantiator {
         || operation.getOutputType().hasCaptureVariable()) {
       return null;
     }
-    return operation;
+    return isExpressible(operation) ? operation : null;
+  }
+
+  /**
+   * Returns true if source code can express the given operation, as {@link
+   * TypedClassOperation#isExpressible()} does. Also logs an operation that source code cannot
+   * express.
+   *
+   * @param operation an instantiated operation
+   * @return true if source code can express {@code operation}
+   */
+  private static boolean isExpressible(TypedClassOperation operation) {
+    boolean result = operation.isExpressible();
+    if (!result) {
+      Log.logPrintf("Source code cannot express %s%n", operation);
+    }
+    return result;
   }
 
   /**
