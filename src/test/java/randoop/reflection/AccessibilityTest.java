@@ -2,18 +2,25 @@ package randoop.reflection;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.junit.Test;
 import randoop.ExecutionOutcome;
 import randoop.condition.RandoopSpecificationError;
@@ -26,7 +33,10 @@ import randoop.operation.FieldSet;
 import randoop.operation.MethodCall;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
+import randoop.reflection.accessibilitytest.InaccessibleTypesInput;
 import randoop.reflection.accessibilitytest.PublicClass;
+import randoop.sequence.Sequence;
+import randoop.sequence.SequenceCollection;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.JavaTypes;
 import randoop.types.NonParameterizedType;
@@ -490,6 +500,218 @@ public class AccessibilityTest {
         }
       }
     }
+  }
+
+  /** The predicate for a test that is in the package of {@link InaccessibleTypesInput}. */
+  private static final AccessibilityPredicate SAME_PACKAGE =
+      new AccessibilityPredicate.PackageAccessibilityPredicate(
+          "randoop.reflection.accessibilitytest");
+
+  /**
+   * Returns a string for each operation of {@code c}: its name (without the name of the declaring
+   * class), its input types, and its output type. Omits {@code getClass}.
+   *
+   * @param c a class
+   * @param accessibility the accessibility predicate
+   * @return the signatures of the operations of {@code c}
+   */
+  private Set<String> signatures(Class<?> c, AccessibilityPredicate accessibility)
+      throws RandoopSpecificationError {
+    Set<String> result = new TreeSet<>();
+    for (TypedOperation op :
+        OperationExtractor.operations(c, new DefaultReflectionPredicate(), accessibility)) {
+      String name = op.getOperation().getName();
+      if (!name.equals("getClass")) {
+        String signature = name + op.getInputTypes() + " -> " + op.getOutputType();
+        result.add(signature.replace(InaccessibleTypesInput.class.getName() + "$", ""));
+      }
+    }
+    return result;
+  }
+
+  /** An accessible class provides each member that it inherits from an inaccessible class. */
+  @Test
+  public void inheritedFromInaccessibleClass() throws RandoopSpecificationError {
+    Set<String> actual = signatures(InaccessibleTypesInput.Sub.class, IS_PUBLIC);
+    Set<String> expected = new TreeSet<>();
+    expected.add("<init>() -> Sub");
+    expected.add("<get>(staticField)() -> int");
+    expected.add("<set>(staticField)(int) -> void");
+    expected.add("<get>(instanceField)(Sub) -> int");
+    expected.add("<set>(instanceField)(Sub, int) -> void");
+    expected.add("staticMethod() -> void");
+    expected.add("finalMethod(Sub) -> void");
+    assertEquals(expected, actual);
+  }
+
+  /**
+   * The receiver type of an inherited member is accessible, and its other types are instantiated.
+   */
+  @Test
+  public void inheritedFromInaccessibleGenericClass() throws RandoopSpecificationError {
+    Set<String> expected = new TreeSet<>();
+    expected.add("<init>() -> StringSub");
+    expected.add("<get>(element)(StringSub) -> java.lang.String");
+    expected.add("<set>(element)(StringSub, java.lang.String) -> void");
+    expected.add("get(StringSub) -> java.lang.String");
+    expected.add("put(StringSub, java.util.List<java.lang.String>) -> void");
+    assertEquals(expected, signatures(InaccessibleTypesInput.StringSub.class, IS_PUBLIC));
+
+    expected.clear();
+    expected.add("<init>() -> GenericSub<U>");
+    expected.add("<get>(element)(GenericSub<U>) -> U");
+    expected.add("<set>(element)(GenericSub<U>, U) -> void");
+    expected.add("get(GenericSub<U>) -> U");
+    expected.add("put(GenericSub<U>, java.util.List<U>) -> void");
+    assertEquals(expected, signatures(InaccessibleTypesInput.GenericSub.class, IS_PUBLIC));
+  }
+
+  /** A class inherits only the members whose instantiated types are accessible. */
+  @Test
+  public void inheritedWithInaccessibleTypeArgument() throws RandoopSpecificationError {
+    Set<String> actual = signatures(InaccessibleTypesInput.HiddenMap.class, IS_PUBLIC);
+    for (String signature : actual) {
+      assertFalse(signature, signature.contains("Hidden>") || signature.contains("Hidden,"));
+      assertFalse(signature, signature.endsWith("-> Hidden"));
+    }
+    assertTrue(actual.toString(), actual.contains("size(HiddenMap) -> int"));
+    assertTrue(actual.toString(), actual.contains("clear(HiddenMap) -> void"));
+
+    actual = signatures(InaccessibleTypesInput.GenericHiddenMap.class, IS_PUBLIC);
+    assertTrue(actual.toString(), actual.contains("size(GenericHiddenMap<A>) -> int"));
+    assertTrue(
+        actual.toString(), actual.contains("keySet(GenericHiddenMap<A>) -> java.util.Set<A>"));
+    for (String signature : actual) {
+      assertFalse(signature, signature.startsWith("values("));
+    }
+  }
+
+  /** Randoop uses a member that mentions an inaccessible type only if the test can name it. */
+  @Test
+  public void membersThatMentionInaccessibleTypes() throws RandoopSpecificationError {
+    Set<String> publicSignatures = signatures(InaccessibleTypesInput.class, IS_PUBLIC);
+    Set<String> packageSignatures = signatures(InaccessibleTypesInput.class, SAME_PACKAGE);
+    for (String name :
+        new String[] {
+          "<get>(hiddenField)",
+          "<set>(hiddenField)",
+          "<get>(hiddenArrayField)",
+          "typeArgument",
+          "upperBound",
+          "lowerBound",
+          "boundWithTypeVariable",
+          "nested",
+          "enclosingType"
+        }) {
+      assertFalse(name, hasOperation(publicSignatures, name));
+      assertTrue(name, hasOperation(packageSignatures, name));
+    }
+    for (Set<String> signatures : Arrays.asList(publicSignatures, packageSignatures)) {
+      assertFalse(hasOperation(signatures, "<get>(privateField)"));
+      for (String name :
+          new String[] {
+            "<get>(stringArrayField)",
+            "accessibleUpperBound",
+            "accessibleEnclosingType",
+            "recursiveBound",
+            "typeVariableWithInaccessibleBound",
+            "takesMap"
+          }) {
+        assertTrue(name, hasOperation(signatures, name));
+      }
+    }
+  }
+
+  /** Whether a type is accessible depends on every class that the type mentions. */
+  @Test
+  public void accessibleTypes() throws ReflectiveOperationException {
+    for (String name :
+        new String[] {
+          "typeArgument",
+          "upperBound",
+          "lowerBound",
+          "boundWithTypeVariable",
+          "nested",
+          "enclosingType"
+        }) {
+      Type type = returnType(name);
+      assertFalse(type.toString(), IS_PUBLIC.isAccessible(type));
+      assertTrue(type.toString(), SAME_PACKAGE.isAccessible(type));
+    }
+    for (String name :
+        new String[] {"accessibleUpperBound", "accessibleEnclosingType", "recursiveBound"}) {
+      Type type = returnType(name);
+      assertTrue(type.toString(), IS_PUBLIC.isAccessible(type));
+    }
+
+    Class<?> hidden =
+        Class.forName("randoop.reflection.accessibilitytest.InaccessibleTypesInput$Hidden");
+    Class<?> privateClass =
+        Class.forName("randoop.reflection.accessibilitytest.InaccessibleTypesInput$Private");
+    for (Type type :
+        new Type[] {
+          Type.forClass(hidden), Type.forClass(Array.newInstance(hidden, 0, 0).getClass())
+        }) {
+      assertFalse(type.toString(), IS_PUBLIC.isAccessible(type));
+      assertTrue(type.toString(), SAME_PACKAGE.isAccessible(type));
+    }
+    assertFalse(SAME_PACKAGE.isAccessible(Type.forClass(privateClass)));
+    assertFalse(
+        SAME_PACKAGE.isAccessible(Type.forClass(Array.newInstance(privateClass, 0).getClass())));
+    for (Class<?> c :
+        new Class<?>[] {void.class, int.class, int[].class, String[][].class, Map.Entry.class}) {
+      assertTrue(c.toString(), IS_PUBLIC.isAccessible(Type.forClass(c)));
+      assertTrue(c.toString(), SAME_PACKAGE.isAccessible(Type.forClass(c)));
+    }
+  }
+
+  /**
+   * Returns the return type of a method of {@link InaccessibleTypesInput}.
+   *
+   * @param methodName the name of a method that has no parameters
+   * @return the generic return type of the method
+   */
+  private Type returnType(String methodName) throws NoSuchMethodException {
+    return Type.forType(InaccessibleTypesInput.class.getMethod(methodName).getGenericReturnType());
+  }
+
+  /** A sequence collection does not offer an inaccessible type as a type argument. */
+  @Test
+  public void inaccessibleTypeArgument() throws ReflectiveOperationException {
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(InaccessibleTypesInput.HiddenMap.class.getConstructor());
+    List<Sequence> sequences =
+        Collections.singletonList(
+            Sequence.createSequence(constructor, new ArrayList<>(), new ArrayList<>()));
+    TypedClassOperation takesMap;
+    try {
+      takesMap =
+          TypedOperation.forMethod(InaccessibleTypesInput.class.getMethod("takesMap", Map.class));
+    } catch (RandoopSpecificationError e) {
+      throw new Error(e);
+    }
+    assertNull(
+        new SequenceCollection(sequences, IS_PUBLIC).getTypeInstantiator().instantiate(takesMap));
+    assertNotNull(
+        new SequenceCollection(sequences, SAME_PACKAGE)
+            .getTypeInstantiator()
+            .instantiate(takesMap));
+  }
+
+  /**
+   * Returns true if one of the signatures is for an operation with the given name.
+   *
+   * @param signatures the result of {@link #signatures}
+   * @param name an operation name
+   * @return true if one of {@code signatures} is for an operation named {@code name}
+   */
+  private boolean hasOperation(Set<String> signatures, String name) {
+    for (String signature : signatures) {
+      if (signature.startsWith(name + "(")) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private boolean isPubliclyAccessible(int mods) {

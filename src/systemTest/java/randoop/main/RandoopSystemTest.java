@@ -465,6 +465,43 @@ public class RandoopSystemTest {
   }
 
   /**
+   * Tests that Randoop generates only compilable tests for classes whose members mention
+   * inaccessible types, and that Randoop still calls each member that an accessible class inherits
+   * from an inaccessible class.
+   */
+  @Test
+  public void runInaccessibleTypesTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("inaccessible-types");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.InaccessibleTypes");
+    options.addTestClass("compileerr.InaccessibleClass");
+    options.addTestClass("compileerr.InaccessibleEnum");
+    options.addTestClass("compileerr.InaccessibleGeneric");
+    options.addTestClass("compileerr.InaccessibleUtilities");
+    options.setErrorBasename("InaccessibleTypesError");
+    options.setRegressionBasename("InaccessibleTypesRegression");
+    options.setOption("attempted_limit", "3000");
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            7,
+            // Source code cannot name the type of these methods.
+            "compileerr.InaccessibleTypes.countPrivs(java.util.List) exclude",
+            "compileerr.InaccessibleTypes.getPrivs() exclude",
+            // Source code cannot name the class of these methods.
+            "compileerr.InaccessibleEnum.$values() ignore",
+            "compileerr.InaccessibleEnum.value() exclude",
+            "compileerr.InaccessibleEnum.valueOf(java.lang.String) exclude",
+            "compileerr.InaccessibleEnum.values() exclude",
+            "compileerr.InaccessibleUtilities.utility() exclude");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
    * Test formerly known as randoop-no-output. Runs with {@code --progressdisplay=false} and so
    * should have no output.
    */

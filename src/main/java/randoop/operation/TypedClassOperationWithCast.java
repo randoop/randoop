@@ -78,6 +78,16 @@ public class TypedClassOperationWithCast extends TypedClassOperation {
   }
 
   @Override
+  public TypedClassOperationWithCast getOperationForType(ClassOrInterfaceType type) {
+    return new TypedClassOperationWithCast(
+        this.getOperation(),
+        type,
+        this.getInputTypes(),
+        this.getOutputType(),
+        this.getExecutableSpecification());
+  }
+
+  @Override
   public TypedClassOperationWithCast applyCaptureConversion() {
     return new TypedClassOperationWithCast(
         this.getOperation(),

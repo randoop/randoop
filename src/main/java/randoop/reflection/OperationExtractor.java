@@ -497,6 +497,83 @@ public class OperationExtractor extends DefaultClassVisitor {
   }
 
   /**
+   * Returns an operation that uses the same member as {@code operation}, but that a test can call
+   * even if the test cannot name the declaring type of {@code operation}. If {@link #classType}
+   * inherits the member from an inaccessible type, then the result uses {@link #classType} as the
+   * declaring type and as the receiver type. For example, if the public class {@code Sub} extends
+   * the package-private class {@code Base<String>}, then for the method {@code T Base<T>.get()},
+   * the result is {@code String Sub.get()}.
+   *
+   * <p>A supertype of {@link #classType} can be inaccessible though its class is accessible, as
+   * {@code HashMap<Hidden, Hidden>} is.
+   *
+   * @param operation an operation for a member of {@link #classType}, whose types were instantiated
+   *     by {@link #instantiateTypes}
+   * @return an operation for the same member that does not use an inaccessible declaring type
+   */
+  private TypedClassOperation useAccessibleDeclaringType(TypedClassOperation operation) {
+    ClassOrInterfaceType declaringType = operation.getDeclaringType();
+    if (operation.isStatic()) {
+      // Source code names only the class, not its type arguments, to use a static member.
+      return accessibilityPredicate.isAccessible(declaringType.getRuntimeClass())
+          ? operation
+          : operation.getOperationForType(classType);
+    }
+
+    TypedClassOperation instantiated = operation;
+    if (declaringType.isGeneric() && !declaringType.runtimeClassIs(classType.getRuntimeClass())) {
+      // instantiateTypes does not change the operation if classType is generic.  Express the types
+      // of the operation in terms of the type parameters of classType.
+      Substitution substitution = classType.getInstantiatingSubstitution(declaringType);
+      if (substitution == null) {
+        // classType inherits from a raw type.  No type argument is known for the member.
+        return operation;
+      }
+      instantiated = operation.substitute(substitution);
+    }
+    if (accessibilityPredicate.isAccessible(instantiated.getDeclaringType())) {
+      return operation;
+    }
+    List<Type> inputTypes = new ArrayList<>(instantiated.getInputTypes().size());
+    for (Type inputType : instantiated.getInputTypes()) {
+      inputTypes.add(inputType);
+    }
+    inputTypes.set(0, classType);
+    return instantiated.withInputTypes(new TypeTuple(inputTypes)).getOperationForType(classType);
+  }
+
+  /**
+   * Adds {@code operation} to {@link #operations} if each of its input and output types is
+   * accessible. Instantiating the types of an inherited member can introduce an inaccessible type.
+   *
+   * @param operation the operation to add
+   */
+  private void addIfAccessible(TypedClassOperation operation) {
+    if (typesAreAccessible(operation, accessibilityPredicate)) {
+      operations.add(operation);
+    } else {
+      Log.logPrintf("Will not use operation with non-accessible type: %s%n", operation);
+    }
+  }
+
+  /**
+   * Returns true if each input type and the output type of {@code operation} are accessible.
+   *
+   * @param operation an operation
+   * @param accessibilityPredicate the predicate to test accessibility
+   * @return true if each input type and the output type of {@code operation} are accessible
+   */
+  static boolean typesAreAccessible(
+      TypedOperation operation, AccessibilityPredicate accessibilityPredicate) {
+    for (Type inputType : operation.getInputTypes()) {
+      if (!accessibilityPredicate.isAccessible(inputType)) {
+        return false;
+      }
+    }
+    return accessibilityPredicate.isAccessible(operation.getOutputType());
+  }
+
+  /**
    * Creates a {@link ConstructorCall} object for the {@link Constructor}.
    *
    * @param constructor a {@link Constructor} object to be represented as an {@link Operation}
@@ -535,7 +612,7 @@ public class OperationExtractor extends DefaultClassVisitor {
         Log.logPrintln(
             "OperationExtractor.visit: add operation " + StringsPlume.toStringAndClass(operation));
       }
-      operations.add(operation);
+      addIfAccessible(operation);
     } else {
       if (debug) {
         Log.logPrintf(
@@ -549,9 +626,9 @@ public class OperationExtractor extends DefaultClassVisitor {
   /**
    * Creates a {@link MethodCall} object for the {@link Method}.
    *
-   * <p>The created operation has the declaring class of {@code method} as the declaring type. An
-   * exception is a static method for which the declaring class is not public, in which case {@link
-   * #classType} is used as the declaring class.
+   * <p>The created operation has the declaring class of {@code method} as the declaring type,
+   * unless a test cannot name that type; see {@link #useAccessibleDeclaringType}. Creates no
+   * operation if some other type in the signature of the method is inaccessible.
    *
    * @param method a {@link Method} object to be represented as an {@link Operation}
    * @throws RandoopSpecificationError if a specification for the method is malformed
@@ -586,17 +663,9 @@ public class OperationExtractor extends DefaultClassVisitor {
       return;
     }
 
-    if (operation.isStatic()) {
-      // If this classType inherits this static method, but declaring class is not public, then
-      // consider method to have classType as declaring class.
-      int declaringClassMods =
-          method.getDeclaringClass().getModifiers() & Modifier.classModifiers();
-      if (!Modifier.isPublic(declaringClassMods)) {
-        operation = operation.getOperationForType(classType);
-        if (debug) {
-          Log.logPrintln("OperationExtractor.visit: operation changed to " + operation);
-        }
-      }
+    operation = useAccessibleDeclaringType(operation);
+    if (debug) {
+      Log.logPrintln("OperationExtractor.visit: operation is now " + operation);
     }
 
     if (operationSpecifications != null) {
@@ -608,7 +677,7 @@ public class OperationExtractor extends DefaultClassVisitor {
     if (debug) {
       Log.logPrintln("OperationExtractor.visit: add operation " + operation);
     }
-    operations.add(operation);
+    addIfAccessible(operation);
   }
 
   /**
@@ -628,36 +697,35 @@ public class OperationExtractor extends DefaultClassVisitor {
       return;
     }
 
-    ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
-
     int mods = field.getModifiers() & Modifier.fieldModifiers();
-    if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
-      if (Modifier.isStatic(mods) && Modifier.isFinal(mods)) {
-        // XXX This is a stop-gap to handle potentially ambiguous inherited constants.
-        // A static final field of a non-public class may be accessible via a subclass, but only
-        // if the field is not ambiguously inherited in the subclass. Without knowing for sure
-        // whether there are two inherited fields with the same name, we cannot decide which case
-        // is presented. So, assuming that there is an ambiguity and bailing on type.
-        return;
-      }
-      if (!(declaringType.isGeneric() && classType.isInstantiationOf(declaringType))) {
-        declaringType = classType;
-      }
+    if (Modifier.isStatic(mods)
+        && Modifier.isFinal(mods)
+        && !accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
+      // XXX This is a stop-gap to handle potentially ambiguous inherited constants.
+      // A static final field of a non-public class may be accessible via a subclass, but only
+      // if the field is not ambiguously inherited in the subclass. Without knowing for sure
+      // whether there are two inherited fields with the same name, we cannot decide which case
+      // is presented. So, assuming that there is an ambiguity and bailing on type.
+      return;
     }
 
-    TypedClassOperation getter =
-        instantiateTypes(TypedOperation.createGetterForField(field, declaringType));
-    assertSubtypeOfDeclaringType(getter);
-    if (getter != null) {
-      operations.add(getter);
-    }
+    ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
+    addFieldOperation(TypedOperation.createGetterForField(field, declaringType));
     if (!Modifier.isFinal(mods)) {
-      TypedClassOperation operation =
-          instantiateTypes(TypedOperation.createSetterForField(field, declaringType));
-      if (operation != null) {
-        operations.add(operation);
-      }
+      addFieldOperation(TypedOperation.createSetterForField(field, declaringType));
     }
+  }
+
+  /**
+   * Instantiates the types of a getter or setter to match {@link #classType}, and adds the result
+   * to {@link #operations} if a test can call it.
+   *
+   * @param operation a getter or setter for a field of {@link #classType}
+   */
+  private void addFieldOperation(TypedClassOperation operation) {
+    operation = instantiateTypes(operation);
+    assertSubtypeOfDeclaringType(operation);
+    addIfAccessible(useAccessibleDeclaringType(operation));
   }
 
   /**
@@ -672,7 +740,7 @@ public class OperationExtractor extends DefaultClassVisitor {
     EnumConstant op = new EnumConstant(e);
     TypedClassOperation operation =
         new TypedClassOperation(op, enumType, new TypeTuple(), enumType);
-    operations.add(operation);
+    addIfAccessible(operation);
   }
 
   /**

@@ -9,7 +9,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -138,10 +137,11 @@ public class OperationExtractorTest {
   @Test
   public void partialInstantiationTest() throws RandoopSpecificationError {
     final Set<TypedOperation> operations = new LinkedHashSet<>();
-    ReflectionManager mgr =
-        new ReflectionManager(
-            new AccessibilityPredicate.PackageAccessibilityPredicate(
-                this.getClass().getPackage().getName()));
+    // The superclass of PartialBindingInput has a package-private type argument.
+    AccessibilityPredicate accessibility =
+        new AccessibilityPredicate.PackageAccessibilityPredicate(
+            this.getClass().getPackage().getName());
+    ReflectionManager mgr = new ReflectionManager(accessibility);
 
     String classname = "randoop.reflection.PartialBindingInput";
     Class<?> c;
@@ -156,7 +156,7 @@ public class OperationExtractorTest {
     assertFalse(classType.isParameterized());
     assertTrue(classType.getTypeParameters().isEmpty());
     final OperationExtractor extractor =
-        new OperationExtractor(classType, new DefaultReflectionPredicate(), IS_PUBLIC);
+        new OperationExtractor(classType, new DefaultReflectionPredicate(), accessibility);
     mgr.apply(extractor, classType.getRuntimeClass());
     operations.addAll(extractor.getOperations());
     assertEquals(4, operations.size());
