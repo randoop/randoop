@@ -742,9 +742,9 @@ public class OperationExtractor extends DefaultClassVisitor {
   /**
    * Returns a type through which source code in a test can name {@code field}: an accessible type
    * {@code T} such that {@code T.name}, or {@code x.name} where the type of {@code x} is {@code T},
-   * denotes {@code field}. For a non-static field, the result is {@link #classType}, because a test
-   * does not cast a receiver to a supertype. For a static field, the result is {@link #classType}
-   * if possible, and otherwise a supertype of it that is not generic.
+   * denotes {@code field}. For a non-static field, the result is {@link #classType} or null,
+   * because this method does not search the supertypes for a non-static field. For a static field,
+   * the result is {@link #classType} if possible, and otherwise a supertype of it.
    *
    * <p>For example, if {@code class Sub extends Base implements Constants}, and both {@code Base}
    * and {@code Constants} have a field named {@code f}, then {@code Sub.f} is ambiguous.
@@ -753,19 +753,37 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @return a type through which a test can name {@code field}, or null if there is none
    */
   private @Nullable ClassOrInterfaceType findFieldQualifier(Field field) {
-    Set<ClassOrInterfaceType> candidates =
-        Modifier.isStatic(field.getModifiers())
-            ? classType.getSupertypesInclusive()
-            : Collections.singleton(classType);
-    for (ClassOrInterfaceType candidate : candidates) {
-      Class<?> c = candidate.getRuntimeClass();
-      if ((candidate.equals(classType) || !candidate.isGeneric())
-          && accessibilityPredicate.isAccessible(c)
-          && findFields(c, field.getName()).equals(Collections.singleton(field))) {
-        return candidate;
+    if (denotes(classType, field)) {
+      return classType;
+    }
+    if (!Modifier.isStatic(field.getModifiers())) {
+      return null;
+    }
+    try {
+      for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
+        if (denotes(supertype, field)) {
+          return supertype;
+        }
       }
+    } catch (LinkageError | TypeNotPresentException e) {
+      // A type argument of a supertype is absent at run time.
+      Log.logPrintf("Cannot determine the supertypes of %s: %s%n", classType, e);
     }
     return null;
+  }
+
+  /**
+   * Returns true if a test can name {@code type}, and the simple name of {@code field} denotes
+   * {@code field} in {@code type}.
+   *
+   * @param type {@link #classType} or one of its supertypes
+   * @param field a field
+   * @return true if source code in a test can name {@code field} through {@code type}
+   */
+  private boolean denotes(ClassOrInterfaceType type, Field field) {
+    Class<?> c = type.getRuntimeClass();
+    return accessibilityPredicate.isAccessible(c)
+        && findFields(c, field.getName()).equals(Collections.singleton(field));
   }
 
   /**
@@ -780,12 +798,11 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @return each accessible field that {@code name} might denote in {@code c}
    */
   private Set<Field> findFields(Class<?> c, String name) {
-    for (Field field : c.getDeclaredFields()) {
-      if (field.getName().equals(name)) {
-        return accessibilityPredicate.isAccessible(field)
-            ? Collections.singleton(field)
-            : Collections.emptySet();
-      }
+    Field declared = findDeclaredField(c, name);
+    if (declared != null) {
+      return accessibilityPredicate.isAccessible(declared)
+          ? Collections.singleton(declared)
+          : Collections.emptySet();
     }
     Set<Field> result = new HashSet<>();
     Class<?> superclass = c.getSuperclass();
@@ -796,6 +813,37 @@ public class OperationExtractor extends DefaultClassVisitor {
       result.addAll(findFields(superinterface, name));
     }
     return result;
+  }
+
+  /**
+   * Returns the field named {@code name} that {@code c} declares, or null if there is none. If
+   * reflection cannot list the fields of {@code c}, because the type of some field is absent at run
+   * time, then this method considers only the public fields of {@code c}.
+   *
+   * @param c {@link #classType} or one of its supertypes
+   * @param name the name of a field
+   * @return the field named {@code name} that {@code c} declares, or null
+   */
+  private static @Nullable Field findDeclaredField(Class<?> c, String name) {
+    try {
+      for (Field field : c.getDeclaredFields()) {
+        if (field.getName().equals(name)) {
+          return field;
+        }
+      }
+      return null;
+    } catch (LinkageError | TypeNotPresentException e) {
+      Log.logPrintf("Cannot list the fields of %s: %s%n", c, e);
+      try {
+        // getField reads only public fields, and it searches c before the supertypes of c.  It does
+        // not fail for an absent type, because ReflectionManager has already called getFields on
+        // classType, which reads the public fields of every supertype.
+        Field field = c.getField(name);
+        return field.getDeclaringClass().equals(c) ? field : null;
+      } catch (NoSuchFieldException e2) {
+        return null;
+      }
+    }
   }
 
   /**

@@ -1,9 +1,10 @@
 package compileerr;
 
 /**
- * Input for {@code RandoopSystemTest.runAmbiguousFieldsTest}. Each public class inherits a field
- * that a test cannot name through that class, because the simple name is ambiguous or denotes a
- * different field.
+ * Input for {@code RandoopSystemTest.runAmbiguousFieldsTest} and {@code
+ * OperationExtractorTest.ambiguousFieldTest}. The member classes inherit fields from classes that a
+ * test cannot name. In some of the public member classes, the simple name of such a field is
+ * ambiguous or denotes a different field.
  */
 @SuppressWarnings({"UnusedVariable", "PMD.ConstantsInInterface"}) // test input
 public class AmbiguousFields {
@@ -58,4 +59,17 @@ public class AmbiguousFields {
 
   /** The name {@code K} is not ambiguous, because a private field is not inherited. */
   public static class PrivateAndInterface extends PrivateField implements HiddenInterface {}
+
+  static class GenericHidden<T> {
+    public static int s = 7;
+  }
+
+  public static class GenericMiddle<T> extends GenericHidden<T> {}
+
+  /** The name {@code s} is ambiguous in this class but not in {@link GenericMiddle}. */
+  public static class GenericSub<T> extends GenericMiddle<T> implements Constants {}
+
+  /** Like {@link GenericSub}, but its superclass is a raw type. */
+  @SuppressWarnings("rawtypes") // test input
+  public static class RawSub extends GenericMiddle implements Constants {}
 }

@@ -10,6 +10,10 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import compileerr.AmbiguousFields;
+import compileerr.MissingFieldTypes;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -17,10 +21,10 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.apache.commons.io.IOUtils;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedOperation;
-import randoop.reflection.accessibilitytest.AmbiguousFieldsInput;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
 import randoop.types.JavaTypes;
@@ -210,11 +214,10 @@ public class OperationExtractorTest {
             "Constants.<get>(f)",
             "Constants.<get>(s)",
             "Constants.<get>(t)"),
-        fieldOperations(AmbiguousFieldsInput.Ambiguous.class, AccessibilityPredicate.IS_PUBLIC));
+        fieldOperations(AmbiguousFields.Ambiguous.class, AccessibilityPredicate.IS_PUBLIC));
     assertEquals(
         fieldOperations("PublicInterface.<get>(K)"),
-        fieldOperations(
-            AmbiguousFieldsInput.TwoInterfaces.class, AccessibilityPredicate.IS_PUBLIC));
+        fieldOperations(AmbiguousFields.TwoInterfaces.class, AccessibilityPredicate.IS_PUBLIC));
     // Fields of `Intermediate` hide `f` and `s` of `Hidden`.
     assertEquals(
         fieldOperations(
@@ -225,8 +228,8 @@ public class OperationExtractorTest {
             "HiddenByIntermediate.<set>(g)",
             "HiddenByIntermediate.<set>(u)"),
         fieldOperations(
-            AmbiguousFieldsInput.HiddenByIntermediate.class, AccessibilityPredicate.IS_PUBLIC));
-    // A static field can be named through `Middle`.
+            AmbiguousFields.HiddenByIntermediate.class, AccessibilityPredicate.IS_PUBLIC));
+    // A test can name a static field through `Middle`.
     assertEquals(
         fieldOperations(
             "BelowMiddle.<get>(UNIQUE)",
@@ -240,18 +243,102 @@ public class OperationExtractorTest {
             "Middle.<get>(s)",
             "Middle.<get>(t)",
             "Middle.<set>(s)"),
-        fieldOperations(AmbiguousFieldsInput.BelowMiddle.class, AccessibilityPredicate.IS_PUBLIC));
+        fieldOperations(AmbiguousFields.BelowMiddle.class, AccessibilityPredicate.IS_PUBLIC));
     assertEquals(
         fieldOperations("PrivateAndInterface.<get>(K)"),
         fieldOperations(
-            AmbiguousFieldsInput.PrivateAndInterface.class, AccessibilityPredicate.IS_PUBLIC));
+            AmbiguousFields.PrivateAndInterface.class, AccessibilityPredicate.IS_PUBLIC));
+    // A test can name a static field through `GenericMiddle`, whether or not it is raw.
+    assertEquals(
+        fieldOperations(
+            "Constants.<get>(f)",
+            "Constants.<get>(s)",
+            "Constants.<get>(t)",
+            "GenericMiddle<T>.<get>(s)",
+            "GenericMiddle<T>.<set>(s)"),
+        fieldOperations(AmbiguousFields.GenericSub.class, AccessibilityPredicate.IS_PUBLIC));
+    assertEquals(
+        fieldOperations(
+            "Constants.<get>(f)",
+            "Constants.<get>(s)",
+            "Constants.<get>(t)",
+            "GenericMiddle.<get>(s)",
+            "GenericMiddle.<set>(s)"),
+        fieldOperations(AmbiguousFields.RawSub.class, AccessibilityPredicate.IS_PUBLIC));
     // A test in the package of `Hidden` can name `Hidden`.
     assertTrue(
         fieldOperations(
-                AmbiguousFieldsInput.Ambiguous.class,
+                AmbiguousFields.Ambiguous.class,
                 new AccessibilityPredicate.PackageAccessibilityPredicate(
-                    AmbiguousFieldsInput.class.getPackage().getName()))
+                    AmbiguousFields.class.getPackage().getName()))
             .contains("Hidden.<get>(s)"));
+  }
+
+  /**
+   * {@link OperationExtractor} creates operations for the fields of a class even if reflection
+   * cannot list the fields of its superclass, because the type of a private field is absent.
+   */
+  @Test
+  public void missingFieldTypeTest() throws ClassNotFoundException, RandoopSpecificationError {
+    assertEquals(
+        fieldOperations(
+            "Visible.<get>(f)", "Visible.<get>(s)", "Visible.<set>(f)", "Visible.<set>(s)"),
+        fieldOperations(
+            loadWithoutMissing(MissingFieldTypes.Visible.class.getName()),
+            AccessibilityPredicate.IS_PUBLIC));
+    assertEquals(
+        fieldOperations("Ambiguous.<get>(s)", "Ambiguous.<set>(s)", "Constants.<get>(f)"),
+        fieldOperations(
+            loadWithoutMissing(MissingFieldTypes.Ambiguous.class.getName()),
+            AccessibilityPredicate.IS_PUBLIC));
+  }
+
+  /**
+   * {@link OperationExtractor} does not abort if reflection cannot determine the supertypes of a
+   * class, because a type argument is absent.
+   */
+  @Test
+  public void missingTypeArgumentTest() throws ClassNotFoundException, RandoopSpecificationError {
+    assertEquals(
+        fieldOperations("GenericChild.<get>(C)"),
+        fieldOperations(
+            loadWithoutMissing(MissingFieldTypes.GenericChild.class.getName()),
+            AccessibilityPredicate.IS_PUBLIC));
+  }
+
+  /**
+   * Loads a member class of {@link MissingFieldTypes} such that {@link MissingFieldTypes.Missing}
+   * is absent.
+   *
+   * @param className the binary name of a member class of {@link MissingFieldTypes}
+   * @return the class, loaded by a class loader that cannot load {@link MissingFieldTypes.Missing}
+   */
+  private static Class<?> loadWithoutMissing(String className) throws ClassNotFoundException {
+    String prefix = MissingFieldTypes.class.getName();
+    String missing = MissingFieldTypes.Missing.class.getName();
+    ClassLoader loader =
+        new ClassLoader(OperationExtractorTest.class.getClassLoader()) {
+          @Override
+          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (name.equals(missing)) {
+              throw new ClassNotFoundException(name);
+            }
+            if (!name.startsWith(prefix)) {
+              return super.loadClass(name, resolve);
+            }
+            Class<?> loaded = findLoadedClass(name);
+            if (loaded != null) {
+              return loaded;
+            }
+            try (InputStream in = getResourceAsStream(name.replace('.', '/') + ".class")) {
+              byte[] bytes = IOUtils.toByteArray(in);
+              return defineClass(name, bytes, 0, bytes.length);
+            } catch (IOException e) {
+              throw new ClassNotFoundException(name, e);
+            }
+          }
+        };
+    return loader.loadClass(className);
   }
 
   /**
@@ -279,8 +366,9 @@ public class OperationExtractorTest {
         OperationExtractor.operations(c, new DefaultReflectionPredicate(), accessibility)) {
       String name = operation.getName();
       if (name.contains(".<get>") || name.contains(".<set>")) {
-        // The name of a member class follows "Input.", or "Input$" in a binary name.
-        result.add(name.substring(name.indexOf("Input") + "Input".length() + 1));
+        // Remove the name of the top-level class, which a '.' or '$' follows.
+        String topLevel = c.getEnclosingClass().getSimpleName();
+        result.add(name.substring(name.indexOf(topLevel) + topLevel.length() + 1));
       }
     }
     return result;

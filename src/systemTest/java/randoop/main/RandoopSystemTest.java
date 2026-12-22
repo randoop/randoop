@@ -507,7 +507,7 @@ public class RandoopSystemTest {
    * simple name is ambiguous or denotes a different field.
    */
   @Test
-  public void runAmbiguousFieldsTest() {
+  public void runAmbiguousFieldsTest() throws IOException {
     SystemTestEnvironment testEnvironment =
         systemTestEnvironmentManager.createTestEnvironment("ambiguous-fields");
     RandoopOptions options = createRandoopOptions(testEnvironment);
@@ -516,6 +516,10 @@ public class RandoopSystemTest {
     options.addTestClass("compileerr.AmbiguousFields$HiddenByIntermediate");
     options.addTestClass("compileerr.AmbiguousFields$BelowMiddle");
     options.addTestClass("compileerr.AmbiguousFields$PrivateAndInterface");
+    options.addTestClass("compileerr.AmbiguousFields$GenericSub");
+    // The test classes omit Middle and GenericMiddle. Randoop would create operations for their
+    // instance fields. A use of an ambiguous field through a variable of a subclass type needs a
+    // cast of the receiver, which Randoop does not write.
     options.setErrorBasename("AmbiguousFieldsError");
     options.setRegressionBasename("AmbiguousFieldsRegression");
     options.setOption("attempted_limit", "1000");
@@ -527,6 +531,20 @@ public class RandoopSystemTest {
         ExpectedTests.SOME,
         ExpectedTests.NONE,
         new CoverageChecker(options, 0));
+
+    String packageString = options.getPackageName();
+    String packagePathString = packageString == null ? "" : packageString.replace('.', '/');
+    Path srcDir = testEnvironment.sourceDir.resolve(packagePathString);
+    StringBuilder testsBuilder = new StringBuilder();
+    try (DirectoryStream<Path> testFiles =
+        Files.newDirectoryStream(srcDir, options.getRegressionBasename() + "*.java")) {
+      for (Path path : testFiles) {
+        testsBuilder.append(FileUtils.readFileToString(path.toFile(), (String) null));
+      }
+    }
+    assertTrue(
+        "Randoop should use a static field through a generic superclass",
+        testsBuilder.toString().contains("compileerr.AmbiguousFields.GenericMiddle.s"));
   }
 
   /**
