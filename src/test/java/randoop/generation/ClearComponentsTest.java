@@ -121,9 +121,14 @@ public class ClearComponentsTest {
     Double seedWeight = selector.getWeight(seed);
     assertNotNull(seedWeight);
 
+    assertTrue(selector.hasDetails(seed));
+    assertTrue(selector.hasDetails(generated));
+
     selector.componentsCleared(Collections.singleton(seed));
     assertEquals(seedWeight, selector.getWeight(seed));
     assertNull(selector.getWeight(generated));
+    assertTrue(selector.hasDetails(seed));
+    assertFalse(selector.hasDetails(generated));
   }
 
   /** Clearing the component set keeps the small-tests weights of the retained sequences only. */
@@ -139,6 +144,226 @@ public class ClearComponentsTest {
     selector.componentsCleared(Collections.singleton(seed));
     assertNotNull(selector.getWeight(seed));
     assertNull(selector.getWeight(generated));
+  }
+
+  /**
+   * After a clear, sequences created before the clear can be created again to rebuild the component
+   * set, but are not output as tests again.
+   */
+  @Test
+  public void sequencesAreCreatedAgainButNotOutputAfterClear() throws Exception {
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
+    gen.setTestPredicate(eSeq -> true);
+    gen.limits.attempted_limit = 100;
+
+    gen.createAndClassifySequences();
+    Set<Sequence> outputBeforeClear = new HashSet<>();
+    for (ExecutableSequence eSeq : gen.outRegressionSeqs) {
+      outputBeforeClear.add(eSeq.sequence);
+    }
+    for (ExecutableSequence eSeq : gen.outErrorSeqs) {
+      outputBeforeClear.add(eSeq.sequence);
+    }
+    assertFalse(outputBeforeClear.isEmpty());
+    Set<Sequence> poolBeforeClear = new HashSet<>(componentMgr.getAllGeneratedSequences());
+
+    gen.clearComponents();
+
+    for (int i = 0; i < 1000; i++) {
+      ExecutableSequence eSeq = gen.step();
+      if (eSeq != null) {
+        assertFalse(outputBeforeClear.contains(eSeq.sequence));
+      }
+    }
+    Set<Sequence> recreated = new HashSet<>(componentMgr.getAllGeneratedSequences());
+    recreated.removeAll(seeds);
+    recreated.retainAll(poolBeforeClear);
+    recreated.retainAll(outputBeforeClear);
+    assertFalse(recreated.isEmpty());
+  }
+
+  /** After a clear, a sequence that was created but not output before the clear can be output. */
+  @Test
+  public void sequencesNotOutputCanBeOutputAfterClear() throws Exception {
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
+
+    // step() does not classify the sequences that it returns, so no sequence is output.
+    Set<Sequence> createdBeforeClear = new HashSet<>();
+    for (int i = 0; i < 100; i++) {
+      ExecutableSequence eSeq = gen.step();
+      if (eSeq != null) {
+        createdBeforeClear.add(eSeq.sequence);
+      }
+    }
+
+    gen.clearComponents();
+
+    Set<Sequence> createdAgain = new HashSet<>();
+    for (int i = 0; i < 1000; i++) {
+      ExecutableSequence eSeq = gen.step();
+      if (eSeq != null && createdBeforeClear.contains(eSeq.sequence)) {
+        createdAgain.add(eSeq.sequence);
+      }
+    }
+    assertFalse(createdAgain.isEmpty());
+  }
+
+  /**
+   * Clearing the component set discards the generator's record of the sequences created before the
+   * clear, but they still count as generated.
+   */
+  @Test
+  public void clearDiscardsCreatedSequences() throws Exception {
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
+
+    for (int i = 0; i < 100; i++) {
+      gen.step();
+    }
+    int numCreatedBeforeClear = gen.numGeneratedSequences();
+    assertTrue(numCreatedBeforeClear > 0);
+    assertEquals(numCreatedBeforeClear, gen.getAllSequences().size());
+
+    gen.clearComponents();
+    assertTrue(gen.getAllSequences().isEmpty());
+    assertEquals(numCreatedBeforeClear, gen.numGeneratedSequences());
+
+    for (int i = 0; i < 100; i++) {
+      gen.step();
+    }
+    assertFalse(gen.getAllSequences().isEmpty());
+    assertEquals(numCreatedBeforeClear + gen.getAllSequences().size(), gen.numGeneratedSequences());
+  }
+
+  /** {@link ForwardGenerator#step} clears the component set when it reaches {@code --clear}. */
+  @Test
+  public void stepClearsAtCountThreshold() throws Exception {
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    GenInputsAbstract.clear_memory = Long.MAX_VALUE;
+    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
+    int numSeeds = componentMgr.numGeneratedSequences();
+    GenInputsAbstract.clear = numSeeds + 3;
+
+    List<TypedOperation> operations = new ArrayList<>(gen.operations);
+    int numClears = 0;
+    for (int i = 0; i < 1000; i++) {
+      // One step can add several sequences, so the count can pass the threshold in one step.
+      if (componentMgr.numGeneratedSequences() >= GenInputsAbstract.clear) {
+        // With no operations, a step creates no sequence, so the step's only effect is the clear.
+        gen.operations.clear();
+        assertNull(gen.step());
+        assertEquals(numSeeds, componentMgr.numGeneratedSequences());
+        assertTrue(gen.getAllSequences().isEmpty());
+        gen.operations.addAll(operations);
+        numClears++;
+      } else {
+        gen.step();
+      }
+    }
+    assertTrue(numClears > 0);
+  }
+
+  /** {@link ForwardGenerator#step} clears the component set when memory is low, and not before. */
+  @Test
+  public void stepClearsAtMemoryThreshold() throws Exception {
+    GenInputsAbstract.clear_memory = 1000;
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
+    long[] usedMemory = {999};
+    gen.usedMemory = forceGc -> usedMemory[0];
+    int numSeeds = componentMgr.numGeneratedSequences();
+
+    for (int i = 0; i < 100; i++) {
+      gen.step();
+    }
+    assertTrue(gen.getAllSequences().size() > 1);
+    assertTrue(componentMgr.numGeneratedSequences() > numSeeds);
+
+    usedMemory[0] = 1001;
+    // With no operations, a step creates no sequence, so the step's only effect is the clear.
+    gen.operations.clear();
+    assertNull(gen.step());
+    assertEquals(numSeeds, componentMgr.numGeneratedSequences());
+    assertTrue(gen.getAllSequences().isEmpty());
+  }
+
+  /**
+   * When a low-memory clear leaves memory above {@code --clear-memory}, {@link
+   * ForwardGenerator#step} does not clear again until the memory in use grows by a margin.
+   */
+  @Test
+  public void stepDoesNotClearRepeatedlyWhenClearFreesLittleMemory() throws Exception {
+    GenInputsAbstract.clear_memory = 1000;
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
+    // Memory that a clear cannot free keeps the memory in use above --clear-memory.
+    long[] usedMemory = {2000};
+    gen.usedMemory = forceGc -> usedMemory[0];
+    int numSeeds = componentMgr.numGeneratedSequences();
+
+    // The first step clears, because memory is low.  Later steps do not clear, because memory has
+    // not grown since that clear.
+    for (int i = 0; i < 100; i++) {
+      gen.step();
+    }
+    assertTrue(gen.getAllSequences().size() > 1);
+    assertTrue(componentMgr.numGeneratedSequences() > numSeeds);
+
+    // Growth up to the margin, which is a tenth of --clear-memory, does not cause a clear.
+    usedMemory[0] = 2100;
+    List<TypedOperation> operations = new ArrayList<>(gen.operations);
+    // With no operations, a step creates no sequence, so the step's only effect is any clear.
+    gen.operations.clear();
+    assertNull(gen.step());
+    assertFalse(gen.getAllSequences().isEmpty());
+
+    // Growth above the margin causes a clear.
+    usedMemory[0] = 2101;
+    assertNull(gen.step());
+    assertEquals(numSeeds, componentMgr.numGeneratedSequences());
+    assertTrue(gen.getAllSequences().isEmpty());
+
+    // After that clear, generation continues without clearing on every step.
+    gen.operations.addAll(operations);
+    for (int i = 0; i < 100; i++) {
+      gen.step();
+    }
+    assertTrue(gen.getAllSequences().size() > 1);
+  }
+
+  /** A parameterless operation is used again after a clear. */
+  @Test
+  public void parameterlessOperationIsUsedAgainAfterClear() throws Exception {
+    Set<Sequence> seeds = SeedSequences.defaultSeeds();
+    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
+    ForwardGenerator gen = createGenerator(Adder.class, componentMgr);
+    // The parameterless operation is the constructor of Adder.
+    Sequence newAdder = null;
+    for (int i = 0; i < 100 && newAdder == null; i++) {
+      gen.step();
+      for (Sequence s : componentMgr.getAllGeneratedSequences()) {
+        if (s.getLastVariable().getType().getRuntimeClass() == Adder.class) {
+          newAdder = s;
+        }
+      }
+    }
+    assertNotNull(newAdder);
+
+    gen.clearComponents();
+    assertFalse(componentMgr.getAllGeneratedSequences().contains(newAdder));
+
+    for (int i = 0; i < 100 && !componentMgr.getAllGeneratedSequences().contains(newAdder); i++) {
+      gen.step();
+    }
+    assertTrue(componentMgr.getAllGeneratedSequences().contains(newAdder));
   }
 
   /**
@@ -265,44 +490,6 @@ public class ClearComponentsTest {
   }
 
   /**
-   * After a clear, sequences created before the clear can be created again to rebuild the component
-   * set, but are not output as tests again.
-   */
-  @Test
-  public void sequencesAreCreatedAgainButNotOutputAfterClear() throws Exception {
-    Set<Sequence> seeds = SeedSequences.defaultSeeds();
-    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
-    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
-    gen.setTestPredicate(eSeq -> true);
-    gen.limits.attempted_limit = 100;
-
-    gen.createAndClassifySequences();
-    Set<Sequence> outputBeforeClear = new HashSet<>();
-    for (ExecutableSequence eSeq : gen.outRegressionSeqs) {
-      outputBeforeClear.add(eSeq.sequence);
-    }
-    for (ExecutableSequence eSeq : gen.outErrorSeqs) {
-      outputBeforeClear.add(eSeq.sequence);
-    }
-    assertFalse(outputBeforeClear.isEmpty());
-    Set<Sequence> poolBeforeClear = new HashSet<>(componentMgr.getAllGeneratedSequences());
-
-    gen.clearComponents();
-
-    for (int i = 0; i < 1000; i++) {
-      ExecutableSequence eSeq = gen.step();
-      if (eSeq != null) {
-        assertFalse(outputBeforeClear.contains(eSeq.sequence));
-      }
-    }
-    Set<Sequence> recreated = new HashSet<>(componentMgr.getAllGeneratedSequences());
-    recreated.removeAll(seeds);
-    recreated.retainAll(poolBeforeClear);
-    recreated.retainAll(outputBeforeClear);
-    assertFalse(recreated.isEmpty());
-  }
-
-  /**
    * After a clear, a sequence that was output as a regression test before the clear is output again
    * if it now reveals a failure, but only once.
    */
@@ -363,61 +550,6 @@ public class ClearComponentsTest {
             }
           });
     }
-  }
-
-  /** After a clear, a sequence that was created but not output before the clear can be output. */
-  @Test
-  public void sequencesNotOutputCanBeOutputAfterClear() throws Exception {
-    Set<Sequence> seeds = SeedSequences.defaultSeeds();
-    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
-    ForwardGenerator gen = createGenerator(Box.class, componentMgr);
-
-    // step() does not classify the sequences that it returns, so no sequence is output.
-    Set<Sequence> createdBeforeClear = new HashSet<>();
-    for (int i = 0; i < 100; i++) {
-      ExecutableSequence eSeq = gen.step();
-      if (eSeq != null) {
-        createdBeforeClear.add(eSeq.sequence);
-      }
-    }
-
-    gen.clearComponents();
-
-    Set<Sequence> createdAgain = new HashSet<>();
-    for (int i = 0; i < 1000; i++) {
-      ExecutableSequence eSeq = gen.step();
-      if (eSeq != null && createdBeforeClear.contains(eSeq.sequence)) {
-        createdAgain.add(eSeq.sequence);
-      }
-    }
-    assertFalse(createdAgain.isEmpty());
-  }
-
-  /** A parameterless operation is used again after a clear. */
-  @Test
-  public void parameterlessOperationIsUsedAgainAfterClear() throws Exception {
-    Set<Sequence> seeds = SeedSequences.defaultSeeds();
-    ComponentManager componentMgr = new ComponentManager(seeds, IS_PUBLIC);
-    ForwardGenerator gen = createGenerator(Adder.class, componentMgr);
-    // The parameterless operation is the constructor of Adder.
-    Sequence newAdder = null;
-    for (int i = 0; i < 100 && newAdder == null; i++) {
-      gen.step();
-      for (Sequence s : componentMgr.getAllGeneratedSequences()) {
-        if (s.getLastVariable().getType().getRuntimeClass() == Adder.class) {
-          newAdder = s;
-        }
-      }
-    }
-    assertNotNull(newAdder);
-
-    gen.clearComponents();
-    assertFalse(componentMgr.getAllGeneratedSequences().contains(newAdder));
-
-    for (int i = 0; i < 100 && !componentMgr.getAllGeneratedSequences().contains(newAdder); i++) {
-      gen.step();
-    }
-    assertTrue(componentMgr.getAllGeneratedSequences().contains(newAdder));
   }
 
   /**
