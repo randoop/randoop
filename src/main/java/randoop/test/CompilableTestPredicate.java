@@ -129,7 +129,7 @@ import randoop.util.Log;
     if (error == null) {
       return true;
     }
-    genTests.recordSequenceCompileFailure(error.code, error.message, error.sourceLine);
+    genTests.recordSequenceCompileFailure(error);
     return false;
   }
 }

@@ -649,8 +649,31 @@ public class RandoopSystemTest {
   public void runUncompilableReportTest() {
     SystemTestEnvironment testEnvironment =
         systemTestEnvironmentManager.createTestEnvironment("uncompilable-report");
-    checkUncompilableReport(
-        generate(testEnvironment, uncompilableOptions(testEnvironment)).outputLines);
+    List<String> outputLines =
+        generate(testEnvironment, uncompilableOptions(testEnvironment)).outputLines;
+    checkUncompilableReport(outputLines);
+    // The error is in the user's code, so the report does not simply blame Randoop.
+    String output = StringsPlume.join(lineSep, outputLines);
+    assertTrue(output, output.contains("--junit-before-each"));
+    assertFalse(output, output.contains("This is a bug in Randoop."));
+  }
+
+  /**
+   * Tests that Randoop reports a discarded candidate test before it writes any test, so that a
+   * crash while writing tests does not hide the report.
+   */
+  @Test
+  public void runUncompilableReportPrecedesWritingTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("uncompilable-report-order");
+    RandoopOptions options = uncompilableOptions(testEnvironment);
+    options.setOption("progressdisplay", "true");
+    List<String> outputLines = generate(testEnvironment, options).outputLines;
+    checkUncompilableReport(outputLines);
+    String output = StringsPlume.join(lineSep, outputLines);
+    int writingIndex = output.indexOf("No error-revealing tests to output.");
+    assertNotEquals(output, -1, writingIndex);
+    assertTrue(output, output.indexOf("Uncompilable sequences generated") < writingIndex);
   }
 
   /** Tests that a system test fails if Randoop discards an uncompilable candidate test. */
@@ -1842,9 +1865,8 @@ public class RandoopSystemTest {
             12,
             // Randoop calls this method, but nearly always on a Derived, which overrides it.
             "compileerr.HiddenMembers.Base.covariant() ignore",
-            // With about half of the random seeds, Randoop calls these methods only on an instance
-            // of
-            // a subclass that overrides them.
+            // With some random seeds, Randoop calls these methods only on an instance of a subclass
+            // that overrides them.
             "compileerr.HiddenMembers.Node.accept(compileerr.HiddenMembers.Converter) ignore",
             "compileerr.HiddenMembers.Node.same(java.lang.Class) ignore",
             // An abstract method has no code to cover.

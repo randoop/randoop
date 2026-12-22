@@ -55,6 +55,7 @@ import org.plumelib.util.UtilPlume;
 import randoop.ExecutionVisitor;
 import randoop.Globals;
 import randoop.MethodReplacements;
+import randoop.compile.CompilationError;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.SpecificationCollection;
 import randoop.execution.TestEnvironment;
@@ -698,6 +699,10 @@ public class GenTests extends GenInputsAbstract {
       throw e;
     }
 
+    // Print this even if --progressdisplay=false, because it reports an error. Print it before
+    // writing tests, so that a crash while writing tests does not hide it.
+    System.out.print(uncompilableSequences.report(hasFixtureCode()));
+
     // post generation
     if (GenInputsAbstract.dont_output_tests) {
       return true;
@@ -807,9 +812,6 @@ public class GenTests extends GenInputsAbstract {
       System.out.printf("%nInvalid tests generated: %d%n", explorer.invalidSequenceCount);
       System.out.flush();
     }
-
-    // Print this even if --progressdisplay=false, because it reports a bug in Randoop.
-    System.out.print(uncompilableSequences.report());
 
     // Operation history includes counts determined by getting regression sequences from explorer,
     // so dump after all done.
@@ -1611,16 +1613,23 @@ public class GenTests extends GenInputsAbstract {
   }
 
   /**
+   * Returns true if the user supplied fixture code, which each generated test class contains.
+   *
+   * @return true if a command-line option such as {@code --junit-before-each} is set
+   */
+  private static boolean hasFixtureCode() {
+    return GenInputsAbstract.junit_before_all != null
+        || GenInputsAbstract.junit_after_all != null
+        || GenInputsAbstract.junit_before_each != null
+        || GenInputsAbstract.junit_after_each != null;
+  }
+
+  /**
    * Records that a sequence failed to compile.
    *
-   * @param diagnosticCode the compiler's code for the error, such as
-   *     "compiler.err.cant.apply.symbol"
-   * @param message the compiler's message
-   * @param sourceLine the source line that the compiler rejected, or null if the compiler does not
-   *     give one
+   * @param error the reason that the sequence does not compile
    */
-  public void recordSequenceCompileFailure(
-      String diagnosticCode, String message, @Nullable String sourceLine) {
-    uncompilableSequences.add(diagnosticCode, message, sourceLine);
+  public void recordSequenceCompileFailure(CompilationError error) {
+    uncompilableSequences.add(error);
   }
 }

@@ -1,12 +1,14 @@
 package randoop.main;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.junit.Test;
+import randoop.compile.CompilationError;
 
 /** Tests of {@link UncompilableSequences}. */
 public class UncompilableSequencesTest {
@@ -21,22 +23,22 @@ public class UncompilableSequencesTest {
    * @return the lines of the report
    */
   private static List<String> reportLines(UncompilableSequences sequences) {
-    return Arrays.asList(sequences.report().split("\\R"));
+    return Arrays.asList(sequences.report(false).split("\\R"));
   }
 
   @Test
   public void noReportIfEmpty() {
-    assertEquals("", new UncompilableSequences().report());
+    assertEquals("", new UncompilableSequences().report(true));
   }
 
   /** The report has one line per code, with the first example, in a deterministic order. */
   @Test
   public void oneLinePerCode() {
     UncompilableSequences sequences = new UncompilableSequences();
-    sequences.add("code.c", "message c", "source c");
-    sequences.add("code.b", "message b1", "source b1");
-    sequences.add("code.a", "message a", null);
-    sequences.add("code.b", "message b2", "source b2");
+    sequences.add(new CompilationError("code.c", "message c", "source c"));
+    sequences.add(new CompilationError("code.b", "message b1", "source b1"));
+    sequences.add(new CompilationError("code.a", "message a", null));
+    sequences.add(new CompilationError("code.b", "message b2", "source b2"));
 
     List<String> lines = reportLines(sequences);
     assertEquals("", lines.get(0));
@@ -47,15 +49,46 @@ public class UncompilableSequencesTest {
             "  count: 1, code: code.a, first message: message a, source line: (unknown)",
             "  count: 1, code: code.c, first message: message c, source line: source c"),
         lines.subList(2, 5));
-    assertTrue(lines.get(5).contains("bug in Randoop"));
-    assertTrue(lines.get(6).contains("https://github.com/randoop/randoop/issues"));
+  }
+
+  /** Without fixture code, each uncompilable sequence is due to a bug in Randoop. */
+  @Test
+  public void adviceWithoutFixtureCode() {
+    String report = reportOfOneSequence(false);
+    assertTrue(report, report.contains("This is a bug in Randoop."));
+    assertTrue(report, report.contains("https://github.com/randoop/randoop/issues"));
+    assertTrue(report, report.contains("--log=FILE"));
+    assertFalse(report, report.contains("--junit-"));
+  }
+
+  /** With fixture code, an uncompilable sequence might be due to an error in that code. */
+  @Test
+  public void adviceWithFixtureCode() {
+    String report = reportOfOneSequence(true);
+    assertFalse(report, report.contains("This is a bug in Randoop."));
+    assertTrue(report, report.contains("--junit-before-each"));
+    assertTrue(report, report.contains("correct that file"));
+    assertTrue(report, report.contains("https://github.com/randoop/randoop/issues"));
+    assertTrue(report, report.contains("--log=FILE"));
+  }
+
+  /**
+   * Returns the report of one uncompilable sequence.
+   *
+   * @param hasFixtureCode true if the user supplied fixture code
+   * @return the report of one uncompilable sequence
+   */
+  private static String reportOfOneSequence(boolean hasFixtureCode) {
+    UncompilableSequences sequences = new UncompilableSequences();
+    sequences.add(new CompilationError("code", "message", "source"));
+    return sequences.report(hasFixtureCode);
   }
 
   /** A message with multiple lines occupies one line of the report. */
   @Test
   public void multiLineMessage() {
     UncompilableSequences sequences = new UncompilableSequences();
-    sequences.add("code", "first\r\n  second\n  third", "    f(\"a  b\");");
+    sequences.add(new CompilationError("code", "first\r\n  second\n  third", "    f(\"a  b\");"));
     assertEquals(
         "  count: 1, code: code, first message: first second third, source line: f(\"a  b\");",
         reportLines(sequences).get(2));
@@ -66,7 +99,7 @@ public class UncompilableSequencesTest {
   public void longText() {
     String maximal = String.join("", Collections.nCopies(MAX_LENGTH, "x"));
     UncompilableSequences sequences = new UncompilableSequences();
-    sequences.add("code", maximal, maximal + "y");
+    sequences.add(new CompilationError("code", maximal, maximal + "y"));
     assertEquals(
         "  count: 1, code: code, first message: " + maximal + ", source line: " + maximal + "...",
         reportLines(sequences).get(2));

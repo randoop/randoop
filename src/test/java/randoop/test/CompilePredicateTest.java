@@ -14,6 +14,7 @@ import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
+import randoop.compile.CompilationError;
 import randoop.main.GenTests;
 import randoop.output.JUnitCreator;
 
@@ -22,24 +23,15 @@ public class CompilePredicateTest {
 
   private static final JavaParser javaParser = new JavaParser();
 
-  /** Stores the arguments of each call to {@link #recordSequenceCompileFailure}. */
+  /** Stores the argument of each call to {@link #recordSequenceCompileFailure}. */
   private static class RecordingGenTests extends GenTests {
 
-    /** The diagnostic code of each failure. */
-    final List<String> codes = new ArrayList<>();
-
-    /** The compiler's message for each failure. */
-    final List<String> messages = new ArrayList<>();
-
-    /** The rejected source line of each failure. */
-    final List<String> sourceLines = new ArrayList<>();
+    /** The error of each failure. */
+    final List<CompilationError> errors = new ArrayList<>();
 
     @Override
-    public void recordSequenceCompileFailure(
-        String diagnosticCode, String message, String sourceLine) {
-      codes.add(diagnosticCode);
-      messages.add(message);
-      sourceLines.add(sourceLine);
+    public void recordSequenceCompileFailure(CompilationError error) {
+      errors.add(error);
     }
   }
 
@@ -170,15 +162,16 @@ public class CompilePredicateTest {
 
     assertFalse(pred.testSource("CompRegression0", parseCU.getResult().get(), ""));
 
-    assertEquals(1, genTests.codes.size());
+    assertEquals(1, genTests.errors.size());
+    CompilationError error = genTests.errors.get(0);
     // The code depends on the version of Java.
-    assertTrue(genTests.codes.get(0), genTests.codes.get(0).startsWith("compiler.err."));
-    assertTrue(genTests.messages.get(0), genTests.messages.get(0).contains("CharSequence"));
+    assertTrue(error.code, error.code.startsWith("compiler.err."));
+    assertTrue(error.message, error.message.contains("CharSequence"));
     // The predicate reports only the first of the errors.
     assertEquals(
         "        java.util.List<? extends java.lang.CharSequence> list_wildcard6 ="
             + " compileerr.WildcardCollection.munge(list_i4, list_i5);",
-        genTests.sourceLines.get(0));
+        error.sourceLine);
   }
 
   @Test
@@ -218,6 +211,6 @@ public class CompilePredicateTest {
 
     assertTrue(
         pred.testSource("CompilablePredicateTestClass", parseCU.getResult().get(), "foo.bar"));
-    assertEquals(0, genTests.codes.size());
+    assertEquals(0, genTests.errors.size());
   }
 }

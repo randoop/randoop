@@ -32,7 +32,7 @@ public class CompilationError {
    * @param sourceLine the line of source code that contains the error, or null if the compiler does
    *     not give one
    */
-  private CompilationError(String code, String message, @Nullable String sourceLine) {
+  public CompilationError(String code, String message, @Nullable String sourceLine) {
     this.code = code;
     this.message = message;
     this.sourceLine = sourceLine;
