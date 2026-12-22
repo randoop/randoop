@@ -410,18 +410,19 @@ class CoverageChecker {
       // Deterministic order is needed because of println within the loop.
       for (Method m : ClassDeterministic.getDeclaredMethods(c)) {
         String methodname = methodName(m);
+        // JaCoCo writes each "$" in a name as ".", even a "$" that is part of an identifier.
+        boolean isCovered = coveredMethods.contains(methodname.replace('$', '.'));
         boolean isIgnored = isIgnoredMethod(methodname);
         if (!isIgnored) {
-          methodCoverage.add(
-              (coveredMethods.contains(methodname) ? "covered " : "uncovered ") + methodname);
+          methodCoverage.add((isCovered ? "covered " : "uncovered ") + methodname);
         }
         if (!isIgnored && !ignoredMethodsGoal.contains(methodname)) {
           if (excludedMethodsGoal.contains(methodname)) {
-            if (coveredMethods.contains(methodname)) {
+            if (isCovered) {
               shouldBeMissingMethods.add(methodname);
             }
           } else {
-            if (!coveredMethods.contains(methodname)) {
+            if (!isCovered) {
               missingMethods.add(methodname);
             }
           }
