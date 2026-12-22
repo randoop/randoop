@@ -1,6 +1,5 @@
 package randoop.operation;
 
-import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
@@ -94,7 +93,7 @@ public final class ReceiverCaster {
       ClassOrInterfaceType formalType,
       Type outputType,
       ClassOrInterfaceType variableType) {
-    if (denotes(variableType, member, formalType, outputType)) {
+    if (denotes(variableType, member, outputType)) {
       return null;
     }
     String testPackage = GenInputsAbstract.junit_package_name;
@@ -108,7 +107,7 @@ public final class ReceiverCaster {
     for (ClassOrInterfaceType supertype : variableType.getSupertypesStrict()) {
       if (accessibility.isAccessible(supertype.getRuntimeClass())
           && supertype.isSubtypeOfOrEqualTo(formalType)
-          && denotes(supertype, member, formalType, outputType)) {
+          && denotes(supertype, member, outputType)) {
         return supertype;
       }
     }
@@ -122,41 +121,28 @@ public final class ReceiverCaster {
    *
    * @param receiverType the static type of a receiver
    * @param member a non-static method or field
-   * @param formalType the type of the receiver in the operation that accesses {@code member}
-   * @param outputType the output type of the operation
+   * @param outputType the output type of the operation that accesses {@code member}
    * @return true if a receiver of type {@code receiverType} needs no cast
    */
   private static boolean denotes(
-      ClassOrInterfaceType receiverType,
-      Member member,
-      ClassOrInterfaceType formalType,
-      Type outputType) {
+      ClassOrInterfaceType receiverType, Member member, Type outputType) {
     Class<?> receiverClass = receiverType.getRuntimeClass();
-    if (receiverType.isRawtype()
-        && formalType.runtimeClassIs(receiverClass)
-        && !outputType.isVoid()
-        && !outputType.isGeneric()) {
-      // The type of a member of a raw type is the erasure of its declared type.  An unchecked
-      // conversion makes the erasure assignable to a type that has the same class.
-      Class<?> erasure =
-          member instanceof Method ? ((Method) member).getReturnType() : ((Field) member).getType();
-      if (!erasure.equals(outputType.getRuntimeClass())) {
-        return false;
-      }
-    }
-
     if (!isInherited(member, receiverClass)) {
       return false;
     }
-    return member instanceof Method
-        ? denotesMethod(receiverType, (Method) member, outputType)
-        : findFields(receiverClass, member.getName()).equals(Collections.singleton(member));
+    if (member instanceof Method) {
+      return denotesMethod(receiverType, (Method) member, outputType);
+    }
+    Field field = (Field) member;
+    return findFields(receiverClass, field.getName()).equals(Collections.singleton(field))
+        && (isErasureAssignable(field.getType(), outputType)
+            || !isRawSupertype(field.getDeclaringClass(), receiverType));
   }
 
   /**
    * Returns true if {@code c} inherits (or declares) {@code member}, supposing that no class hides
-   * or overrides it. A package-private member is not inherited by a class in another package, nor
-   * by any subclass of such a class.
+   * or overrides it. A class in another package does not inherit a package-private member, nor does
+   * any subclass of such a class.
    *
    * @param member a non-private member of a superclass or superinterface of {@code c}, or of {@code
    *     c} itself
@@ -209,8 +195,8 @@ public final class ReceiverCaster {
    * receiverType} inherits {@code method} if it does not override it.
    *
    * <p>If a method overrides {@code method}, the call can denote the overriding method. That is
-   * harmless unless a test cannot access the overriding method, or the overriding method has a
-   * return type that is not assignable to {@code outputType}.
+   * harmless unless a test cannot access the overriding method, or the type of the call is not
+   * assignable to {@code outputType}.
    *
    * @param receiverType the static type of a receiver
    * @param method a non-static method
@@ -222,11 +208,13 @@ public final class ReceiverCaster {
     Class<?> receiverClass = receiverType.getRuntimeClass();
     Class<?> declaringClass = method.getDeclaringClass();
     boolean isImplemented = false;
-    // Each class whose declaration of the method overrides the declarations in its supertypes.
+    // Each class whose declaration of the method overrides the declarations in its strict
+    // supertypes.
     List<Class<?>> overriders = new ArrayList<>();
     overriders.add(declaringClass);
     for (Class<?> c : getSupertypesInclusive(receiverClass)) {
-      boolean isOverridden = overriders.stream().anyMatch(c::isAssignableFrom);
+      boolean isOverridden =
+          overriders.stream().anyMatch(o -> !o.equals(c) && c.isAssignableFrom(o));
       for (Method m : c.getDeclaredMethods()) {
         if (!m.getName().equals(method.getName())
             || !Arrays.equals(m.getParameterTypes(), method.getParameterTypes())) {
@@ -244,7 +232,11 @@ public final class ReceiverCaster {
           // `method` is not public either, so the test is in the package of `declaringClass`.
           return false;
         }
-        if (isErasedOverride(m, method) && !isResultAssignable(receiverType, m, outputType)) {
+        boolean isAssignable =
+            isRawSupertype(c, receiverType)
+                ? isErasureAssignable(m.getReturnType(), outputType)
+                : !isErasedOverride(m, method) || isResultAssignable(receiverType, m, outputType);
+        if (!isAssignable) {
           return false;
         }
       }
@@ -256,6 +248,45 @@ public final class ReceiverCaster {
     return isImplemented
         || !declaringClass.isInterface()
         || Modifier.isAbstract(receiverClass.getModifiers());
+  }
+
+  /**
+   * Returns true if the supertype of {@code type} whose class is {@code c} is a raw type. Then, for
+   * a receiver of type {@code type}, the type of each member that {@code c} declares is the erasure
+   * of its declared type. For example, for {@code class Sub extends Box}, where {@code Box} is
+   * generic, this returns true if {@code c} is {@code Box} and {@code type} is {@code Sub}.
+   *
+   * @param c the class of {@code type}, or a superclass or superinterface of it
+   * @param type a type
+   * @return true if the supertype of {@code type} whose class is {@code c} is a raw type
+   */
+  private static boolean isRawSupertype(Class<?> c, ClassOrInterfaceType type) {
+    // For an inner class of a generic class, `isGeneric()` returns true.
+    if (!ClassOrInterfaceType.forClass(c).isGeneric()) {
+      return false;
+    }
+    // Every supertype of a raw type is erased, even a supertype of a non-generic supertype.
+    // `getSupertypesInclusive()` erases only up to the first non-generic supertype.
+    for (ClassOrInterfaceType supertype : type.getSupertypesInclusive()) {
+      if (supertype.isRawtype() && c.isAssignableFrom(supertype.getRuntimeClass())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns true if the erased type of a member is assignable to a variable of type {@code
+   * outputType}, possibly by an unchecked conversion.
+   *
+   * @param erasure the erasure of the declared type of a member
+   * @param outputType a type
+   * @return true if {@code erasure} is assignable to {@code outputType}
+   */
+  private static boolean isErasureAssignable(Class<?> erasure, Type outputType) {
+    return outputType.isVoid()
+        || outputType.isGeneric()
+        || outputType.getRuntimeClass().isAssignableFrom(erasure);
   }
 
   /**
@@ -273,15 +304,15 @@ public final class ReceiverCaster {
   }
 
   /**
-   * Returns true if the signature of the given method or constructor (its type parameters and
-   * formal parameter types, but not its return type) differs from its erasure.
+   * Returns true if the signature of {@code method} (its type parameters and formal parameter
+   * types, but not its return type) differs from its erasure.
    *
-   * @param executable a method or constructor
-   * @return true if the signature of {@code executable} differs from its erasure
+   * @param method a method
+   * @return true if the signature of {@code method} differs from its erasure
    */
-  private static boolean hasGenericSignature(Executable executable) {
-    return executable.getTypeParameters().length > 0
-        || !Arrays.equals(executable.getGenericParameterTypes(), executable.getParameterTypes());
+  private static boolean hasGenericSignature(Method method) {
+    return method.getTypeParameters().length > 0
+        || !Arrays.equals(method.getGenericParameterTypes(), method.getParameterTypes());
   }
 
   /**

@@ -118,4 +118,51 @@ public class HiddenMembers {
       return x;
     }
   }
+
+  /** A non-generic class that declares generic methods. */
+  public static class Node {
+    public <R> R accept(Converter<R> converter) {
+      return converter.convert("Node");
+    }
+
+    public <R> Class<R> same(Class<R> c) {
+      return c;
+    }
+  }
+
+  /** A raw view of this class erases the types of the methods that it declares. */
+  public static class GenericNode<E> extends Node {
+    @Override
+    public <R> R accept(Converter<R> converter) {
+      return converter.convert("GenericNode");
+    }
+
+    @Override
+    public <R> Class<R> same(Class<R> c) {
+      return c;
+    }
+  }
+
+  /** A non-generic class whose superclass is a raw type. */
+  @SuppressWarnings({"rawtypes"})
+  public static class RawNodeSubclass extends GenericNode {}
+
+  /** A non-generic class whose superclass is not a raw type. */
+  public static class StringNode extends GenericNode<String> {}
+
+  /**
+   * A raw view of this class makes {@code GenericNode} a raw type, even though a non-generic class
+   * is between the two classes.
+   */
+  public static class StringNodeSubclass<E> extends StringNode {}
+
+  @SuppressWarnings({"rawtypes"})
+  public static StringNodeSubclass rawStringNodeSubclass() {
+    return new StringNodeSubclass<String>();
+  }
+
+  @SuppressWarnings({"rawtypes"})
+  public static GenericNode rawNode() {
+    return new GenericNode<String>();
+  }
 }

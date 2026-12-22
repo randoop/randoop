@@ -1483,6 +1483,12 @@ public class RandoopSystemTest {
     options.addTestClass("compileerr.HiddenMembers$Derived");
     options.addTestClass("compileerr.HiddenMembers$ConverterFactory");
     options.addTestClass("compileerr.HiddenMembers$RawConverterFactory");
+    options.addTestClass("compileerr.HiddenMembers$StringConverter");
+    options.addTestClass("compileerr.HiddenMembers$Node");
+    options.addTestClass("compileerr.HiddenMembers$GenericNode");
+    options.addTestClass("compileerr.HiddenMembers$RawNodeSubclass");
+    options.addTestClass("compileerr.HiddenMembers$StringNode");
+    options.addTestClass("compileerr.HiddenMembers$StringNodeSubclass");
     // Do not use addTestClass, which would require the test to cover each method of Collection.
     options.setOption("testclass", "java.util.Collection");
     options.setOption("generated_limit", "3000");

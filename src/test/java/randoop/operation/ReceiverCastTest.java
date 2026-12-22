@@ -3,6 +3,7 @@ package randoop.operation;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 
+import compileerr.GenericOuter;
 import compileerr.HiddenMembers;
 import compileerr.InaccessibleSupertype;
 import compileerr.NonPublicMembers;
@@ -127,6 +128,42 @@ public class ReceiverCastTest {
         new NonParameterizedType(Collection.class));
 
     check("box0.size()", method(HiddenMembers.Box.class, "size").substitute(boxOfString), rawBox);
+  }
+
+  /**
+   * A receiver whose class views the class of an overriding method as raw needs a cast if erasure
+   * changes the type of the call, even if the declaring class of the overridden method is not
+   * generic.
+   */
+  @Test
+  public void testRawViewOfOverrider() throws Exception {
+    Type rawNode = new NonParameterizedType(HiddenMembers.GenericNode.class);
+    Type rawNodeSubclass = Type.forClass(HiddenMembers.RawNodeSubclass.class);
+    TypedOperation accept =
+        forString(method(HiddenMembers.Node.class, "accept", HiddenMembers.Converter.class));
+    TypedOperation same = forString(method(HiddenMembers.Node.class, "same", Class.class));
+    String receiver = "((compileerr.HiddenMembers.Node) ";
+    checkCast(receiver + "genericNode0).accept(strConverter1)", accept, rawNode);
+    checkCast(receiver + "rawNodeSubclass0).accept(strConverter1)", accept, rawNodeSubclass);
+    checkCast(
+        receiver + "stringNodeSubclass0).accept(strConverter1)",
+        accept,
+        new NonParameterizedType(HiddenMembers.StringNodeSubclass.class));
+    checkCast(
+        receiver + "innerNode0).accept(strConverter1)",
+        accept,
+        new NonParameterizedType(GenericOuter.InnerNode.class).getRawtype());
+    // An unchecked conversion makes the erased type Class assignable to Class<String>.
+    check("genericNode0.same(strClass1)", same, rawNode);
+    check("rawNodeSubclass0.same(strClass1)", same, rawNodeSubclass);
+
+    // Not raw.
+    ClassOrInterfaceType nodeOfString =
+        GenericClassType.forClass(HiddenMembers.GenericNode.class)
+            .substitute(substitution(HiddenMembers.GenericNode.class, JavaTypes.STRING_TYPE));
+    check("strGenericNode0.accept(strConverter1)", accept, nodeOfString);
+    Type stringNode = Type.forClass(HiddenMembers.StringNode.class);
+    check("stringNode0.accept(strConverter1)", accept, stringNode);
   }
 
   /** A raw override of a generic method needs a cast. */
