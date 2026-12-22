@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -144,6 +145,14 @@ public class OverloadDisambiguatorTest {
       return null;
     }
 
+    public static <T> String contravariant(Collection<T> x, Comparator<? super T> y) {
+      return null;
+    }
+
+    public static <T> Box<T> contravariant(List<T> x, Comparator<? super T> y) {
+      return null;
+    }
+
     public static <T extends Comparable<T>> String specificBound(T x) {
       return null;
     }
@@ -214,6 +223,14 @@ public class OverloadDisambiguatorTest {
       return null;
     }
 
+    public static <T> String plainOrBox(Collection<T> x, T y) {
+      return null;
+    }
+
+    public static <T> Box<T> plainOrBox(List<T> x, Box<? extends T> y) {
+      return null;
+    }
+
     // Overloads that some argument types cannot distinguish.
 
     public static <T extends Hidden> void hiddenBound(T x) {}
@@ -227,7 +244,9 @@ public class OverloadDisambiguatorTest {
   Box<? extends Number> wildcardBox;
   List<String> stringList;
   List<Integer> integerList;
+  List<Object> objectList;
   ArrayList<?> wildcardList;
+  Comparator<? super Integer> integerComparator;
   Overloads<Integer> overloads;
 
   @SuppressWarnings("rawtypes")
@@ -317,6 +336,11 @@ public class OverloadDisambiguatorTest {
         method("specific", INTEGER),
         type("integerList"));
     checkCode(
+        "Box<Integer> v = Overloads.contravariant(x, y);",
+        method("contravariant", INTEGER),
+        type("integerList"),
+        type("integerComparator"));
+    checkCode(
         "Box<Integer> v = Overloads.specificBound(x);", method("specificBound", INTEGER), INTEGER);
     checkCode(
         "String v = Overloads.boundOnly(x);",
@@ -354,6 +378,12 @@ public class OverloadDisambiguatorTest {
         method("inherited", INTEGER),
         type("overloads"),
         INTEGER);
+    // The type argument Object makes both overloads applicable, and neither is more specific.
+    checkCode(
+        "Box<Object> v = (Box<Object>) (Object) Overloads.plainOrBox((List<?>) x, (Box) y);",
+        method("plainOrBox", JavaTypes.OBJECT_TYPE),
+        type("objectList"),
+        type("stringBox"));
   }
 
   /** Tests a call that has a primitive argument, which the compiler does not cast directly. */
@@ -529,7 +559,9 @@ public class OverloadDisambiguatorTest {
     }
     PARAMETER_TYPES.put("parameterized", new Class<?>[] {List.class});
     PARAMETER_TYPES.put("repeated", new Class<?>[] {Object.class, Box.class});
+    PARAMETER_TYPES.put("plainOrBox", new Class<?>[] {List.class, Box.class});
     PARAMETER_TYPES.put("specific", new Class<?>[] {List.class});
+    PARAMETER_TYPES.put("contravariant", new Class<?>[] {List.class, Comparator.class});
     PARAMETER_TYPES.put("specificBound", new Class<?>[] {Number.class});
     PARAMETER_TYPES.put("intersection", new Class<?>[] {Number.class});
     PARAMETER_TYPES.put("comparable", new Class<?>[] {Object[].class});

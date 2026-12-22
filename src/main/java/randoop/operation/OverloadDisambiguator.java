@@ -154,7 +154,10 @@ final class OverloadDisambiguator {
         if (casts == null) {
           casts = getGeneralTypes(callee, formalTypes.size(), accessibility);
         }
-        castsSuffice = castsSuffice && casts != null && !isApplicableToCasts(other, callee, casts);
+        castsSuffice =
+            castsSuffice
+                && casts != null
+                && !isApplicableToCasts(other, otherFormals, callee, calleeFormals, casts);
       }
     } catch (LinkageError | TypeNotPresentException e) {
       // A class that an overload mentions is absent at run time, so reflection cannot determine
@@ -401,12 +404,18 @@ final class OverloadDisambiguator {
    * Returns true if {@code other} might be applicable to arguments that are cast to general types.
    *
    * @param other an overload of {@code callee} that is not less specific than {@code callee}
+   * @param otherFormals the parameter types of {@code other}
    * @param callee a method or constructor
+   * @param calleeFormals the parameter types of {@code callee}
    * @param casts the general types for {@code callee}; see {@link #getGeneralTypes}
    * @return true if {@code other} might be applicable
    */
   private static boolean isApplicableToCasts(
-      Executable other, Executable callee, List<@Nullable GeneralType> casts) {
+      Executable other,
+      List<Type> otherFormals,
+      Executable callee,
+      List<Type> calleeFormals,
+      List<@Nullable GeneralType> casts) {
     if (acceptsEveryInstantiation(callee)) {
       // The casts use wildcards.  A wildcard does not match a particular type argument, so `other`
       // is applicable only if it is less specific.
@@ -420,6 +429,49 @@ final class OverloadDisambiguator {
       List<Class<?>> argumentErasures =
           cast == null ? Collections.singletonList(calleeErasures.get(i)) : cast.erasures;
       if (argumentErasures.stream().noneMatch(erasure -> accepts(otherErasure, erasure))) {
+        return false;
+      }
+    }
+
+    // Each type parameter of `other` that must equal the capture of a wildcard in a cast, mapped to
+    // the type argument of `callee` that the wildcard stands for.
+    Map<Type, TypeArgument> captured = new HashMap<>();
+    for (int i = 0; i < casts.size(); i++) {
+      GeneralType cast = casts.get(i);
+      Type otherFormal = otherFormals.get(i);
+      if (cast == null || !cast.hasWildcards || !(otherFormal instanceof InstantiatedType)) {
+        continue;
+      }
+      InstantiatedType otherClassType = (InstantiatedType) otherFormal;
+      InstantiatedType matchingType =
+          ((ClassOrInterfaceType) calleeFormals.get(i))
+              .getMatchingSupertype(otherClassType.getGenericClassType());
+      if (matchingType == null) {
+        continue;
+      }
+      for (int j = 0; j < matchingType.getTypeArguments().size(); j++) {
+        TypeArgument otherArgument = otherClassType.getTypeArguments().get(j);
+        TypeArgument calleeArgument = matchingType.getTypeArguments().get(j);
+        if (otherArgument.isWildcard()
+            || !(calleeArgument.isWildcard() || calleeArgument.isVariable())) {
+          continue;
+        }
+        Type otherType = ((ReferenceArgument) otherArgument).getReferenceType();
+        if (getBounds(otherType, other) == null) {
+          // The capture of a wildcard differs from every type that a declaration mentions.
+          return false;
+        }
+        TypeArgument previous = captured.putIfAbsent(otherType, calleeArgument);
+        if (previous != null && !previous.equals(calleeArgument)) {
+          return false;
+        }
+      }
+    }
+    // No cast is to a capture variable, so a parameter whose type is one accepts no argument.
+    for (Type otherFormal : otherFormals) {
+      Type elementType =
+          otherFormal.isArray() ? ((ArrayType) otherFormal).getElementType() : otherFormal;
+      if (captured.containsKey(elementType)) {
         return false;
       }
     }
@@ -520,12 +572,11 @@ final class OverloadDisambiguator {
     }
 
     if (supertype.isArray() && subtype.isArray()) {
-      return isSupertype(
-          ((ArrayType) supertype).getComponentType(),
-          other,
-          ((ArrayType) subtype).getComponentType(),
-          callee,
-          inferred);
+      Type superComponent = ((ArrayType) supertype).getComponentType();
+      Type subComponent = ((ArrayType) subtype).getComponentType();
+      // An array type such as int[] has no supertype such as long[].
+      return !superComponent.isPrimitive()
+          && isSupertype(superComponent, other, subComponent, callee, inferred);
     }
 
     if (!(supertype instanceof InstantiatedType)) {
@@ -550,30 +601,28 @@ final class OverloadDisambiguator {
       if (superArgument.equals(subArgument)) {
         continue;
       }
-      boolean contains;
-      if (superArgument.isWildcard()) {
-        WildcardArgument wildcard = (WildcardArgument) superArgument;
-        Type superBound = ReferenceBound.asReferenceType(wildcard.getTypeBound());
-        Type subBound = getUpperBound(subArgument);
-        contains =
-            wildcard.hasUpperBound()
-                && superBound != null
-                && (superBound.isObject()
-                    || (subBound != null
-                        && isSupertype(superBound, other, subBound, callee, inferred)));
-      } else {
-        Type superType = ((ReferenceArgument) superArgument).getReferenceType();
-        // Unlike a parameter type, a type argument must be equal, not merely a supertype.
-        contains =
-            !subArgument.isWildcard()
-                && getBounds(superType, other) != null
-                && isSupertype(
-                    superType,
-                    other,
-                    ((ReferenceArgument) subArgument).getReferenceType(),
-                    callee,
-                    inferred);
+      // The type that `superArgument` mentions, and the corresponding type for `subArgument`.
+      Type superType = getMentionedType(superArgument);
+      Type subType = getMentionedType(subArgument);
+      if (superType == null || subType == null) {
+        return false;
       }
+      boolean contains;
+      if (!superArgument.isWildcard()) {
+        contains = !subArgument.isWildcard() && getBounds(superType, other) != null;
+      } else if (((WildcardArgument) superArgument).hasUpperBound()) {
+        if (superType.isObject()) {
+          continue;
+        }
+        contains = !subArgument.isWildcard() || ((WildcardArgument) subArgument).hasUpperBound();
+      } else {
+        contains =
+            getBounds(superType, other) != null
+                && (!subArgument.isWildcard() || !((WildcardArgument) subArgument).hasUpperBound());
+      }
+      // Except for a wildcard with an upper bound, the types must be equal. In that case,
+      // `superType` is a type parameter, for which isSupertype requires equality.
+      contains = contains && isSupertype(superType, other, subType, callee, inferred);
       if (!contains) {
         return false;
       }
@@ -600,20 +649,16 @@ final class OverloadDisambiguator {
   }
 
   /**
-   * Returns the most specific known supertype of each type that a type argument stands for.
+   * Returns the type in a type argument, such as {@code String} for {@code String}, {@code ?
+   * extends String}, or {@code ? super String}.
    *
    * @param argument a type argument
-   * @return the type argument or, for a wildcard, its upper bound; null for a wildcard that has a
-   *     lower bound
+   * @return the type argument or, for a wildcard, its bound; null if the bound is not a single type
    */
-  private static @Nullable Type getUpperBound(TypeArgument argument) {
-    if (argument.isWildcard()) {
-      WildcardArgument wildcard = (WildcardArgument) argument;
-      return wildcard.hasUpperBound()
-          ? ReferenceBound.asReferenceType(wildcard.getTypeBound())
-          : null;
-    }
-    return ((ReferenceArgument) argument).getReferenceType();
+  private static @Nullable Type getMentionedType(TypeArgument argument) {
+    return argument.isWildcard()
+        ? ReferenceBound.asReferenceType(((WildcardArgument) argument).getTypeBound())
+        : ((ReferenceArgument) argument).getReferenceType();
   }
 
   /**
@@ -644,47 +689,113 @@ final class OverloadDisambiguator {
     Set<java.lang.reflect.Type> argumentVariables = new HashSet<>();
     for (java.lang.reflect.Type type : executable.getGenericParameterTypes()) {
       if (type instanceof ParameterizedType) {
-        ParameterizedType parameterizedType = (ParameterizedType) type;
-        if (parameterizedType.getOwnerType() instanceof ParameterizedType) {
+        if (!acceptsWildcards((ParameterizedType) type, executable, argumentVariables)) {
           return false;
         }
-        for (java.lang.reflect.Type argument : parameterizedType.getActualTypeArguments()) {
-          if (argument instanceof WildcardType) {
-            WildcardType wildcard = (WildcardType) argument;
-            if (wildcard.getLowerBounds().length > 0) {
-              return false;
-            }
-            argument = wildcard.getUpperBounds()[0];
-            if (argument.equals(Object.class)) {
-              continue;
-            }
-          }
-          if (!isTypeParameter(argument, executable)
-              || !Arrays.equals(
-                  ((TypeVariable<?>) argument).getBounds(), new Class<?>[] {Object.class})
-              || !argumentVariables.add(argument)) {
-            return false;
-          }
-        }
-      } else {
-        while (type instanceof GenericArrayType) {
-          type = ((GenericArrayType) type).getGenericComponentType();
-        }
-        if (type instanceof Class) {
-          continue;
-        }
-        if (!isTypeParameter(type, executable)) {
-          return false;
-        }
-        for (java.lang.reflect.Type bound : ((TypeVariable<?>) type).getBounds()) {
-          if (!(bound instanceof Class)) {
-            return false;
-          }
-        }
-        plainVariables.add(type);
+        continue;
       }
+      java.lang.reflect.Type elementType = getElementType(type);
+      if (elementType instanceof Class) {
+        continue;
+      }
+      if (!isTypeParameter(elementType, executable)) {
+        return false;
+      }
+      for (java.lang.reflect.Type bound : ((TypeVariable<?>) elementType).getBounds()) {
+        if (!(bound instanceof Class)) {
+          return false;
+        }
+      }
+      plainVariables.add(elementType);
     }
     return Collections.disjoint(plainVariables, argumentVariables);
+  }
+
+  /**
+   * Returns true if a parameter of type {@code type} accepts an argument of the same class whose
+   * type arguments are all {@code ?}. If so, adds to {@code unavailable} the type parameters that
+   * such an argument instantiates.
+   *
+   * @param type the type of a parameter of {@code executable}
+   * @param executable a method or constructor
+   * @param unavailable the type parameters that {@code ?} must not instantiate
+   * @return true if the parameter accepts an argument whose type arguments are all {@code ?}
+   */
+  private static boolean acceptsWildcards(
+      ParameterizedType type, Executable executable, Set<java.lang.reflect.Type> unavailable) {
+    if (type.getOwnerType() instanceof ParameterizedType) {
+      return false;
+    }
+    Set<java.lang.reflect.Type> instantiated = new HashSet<>();
+    for (java.lang.reflect.Type argument : type.getActualTypeArguments()) {
+      if (argument instanceof WildcardType) {
+        WildcardType wildcard = (WildcardType) argument;
+        if (wildcard.getLowerBounds().length > 0) {
+          return false;
+        }
+        argument = wildcard.getUpperBounds()[0];
+        if (argument.equals(Object.class)) {
+          continue;
+        }
+      }
+      if (!isTypeParameter(argument, executable)
+          || !hasOnlyObjectBound((TypeVariable<?>) argument)
+          || unavailable.contains(argument)
+          || !instantiated.add(argument)) {
+        return false;
+      }
+    }
+    unavailable.addAll(instantiated);
+    return true;
+  }
+
+  /**
+   * Returns true if the only bound of {@code typeVariable} is {@code Object}.
+   *
+   * @param typeVariable a type variable
+   * @return true if the only bound of {@code typeVariable} is {@code Object}
+   */
+  private static boolean hasOnlyObjectBound(TypeVariable<?> typeVariable) {
+    return Arrays.equals(typeVariable.getBounds(), new Class<?>[] {Object.class});
+  }
+
+  /**
+   * Returns the element type of an array type whose element type is generic.
+   *
+   * @param type a type
+   * @return the element type of {@code type}, or {@code type} if it is not a generic array type
+   */
+  private static java.lang.reflect.Type getElementType(java.lang.reflect.Type type) {
+    while (type instanceof GenericArrayType) {
+      type = ((GenericArrayType) type).getGenericComponentType();
+    }
+    return type;
+  }
+
+  /**
+   * Adds to {@code variables} each type variable that {@code type} mentions.
+   *
+   * @param type a bound of a type parameter, or a part of one
+   * @param variables the set to add to
+   */
+  private static void addTypeVariables(
+      java.lang.reflect.Type type, Set<java.lang.reflect.Type> variables) {
+    if (type instanceof TypeVariable) {
+      variables.add(type);
+    } else if (type instanceof GenericArrayType) {
+      addTypeVariables(((GenericArrayType) type).getGenericComponentType(), variables);
+    } else if (type instanceof ParameterizedType) {
+      for (java.lang.reflect.Type argument : ((ParameterizedType) type).getActualTypeArguments()) {
+        addTypeVariables(argument, variables);
+      }
+    } else if (type instanceof WildcardType) {
+      for (java.lang.reflect.Type bound : ((WildcardType) type).getUpperBounds()) {
+        addTypeVariables(bound, variables);
+      }
+      for (java.lang.reflect.Type bound : ((WildcardType) type).getLowerBounds()) {
+        addTypeVariables(bound, variables);
+      }
+    }
   }
 
   /**
@@ -709,15 +820,20 @@ final class OverloadDisambiguator {
     /** The erasure of the type, or of each component of an intersection type. */
     final List<Class<?>> erasures;
 
+    /** True if each type argument of the type is {@code ?}; false if the type has none. */
+    final boolean hasWildcards;
+
     /**
      * Creates a GeneralType.
      *
      * @param name source code for the type
      * @param erasures the erasure of the type, or of each component of an intersection type
+     * @param hasWildcards true if each type argument of the type is {@code ?}
      */
-    GeneralType(String name, List<Class<?>> erasures) {
+    GeneralType(String name, List<Class<?>> erasures, boolean hasWildcards) {
       this.name = name;
       this.erasures = erasures;
+      this.hasWildcards = hasWildcards;
     }
   }
 
@@ -725,9 +841,11 @@ final class OverloadDisambiguator {
    * Returns, for each parameter of {@code callee}, a type that is as general as {@code callee}
    * accepts. An element is null if the parameter type contains no type variable or type argument.
    *
-   * <p>Each type is raw if a wildcard would not be compatible with every parameter type. For
-   * example, {@code <T> f(T, Box<T>)} does not accept an {@code Object} and a {@code Box<?>}, but
-   * it accepts an {@code Object} and a raw {@code Box}, by an unchecked conversion.
+   * <p>A type has wildcards, which make more overloads inapplicable, unless that would make {@code
+   * callee} inapplicable; then it is raw. For example, {@code <T> f(T, Box<T>)} does not accept an
+   * {@code Object} and a {@code Box<?>}, but it accepts an {@code Object} and a raw {@code Box}, by
+   * an unchecked conversion. Likewise, {@code <T> f(Box<T>, Box<T>)} accepts a {@code Box<?>} and a
+   * raw {@code Box}.
    *
    * @param callee a method or constructor
    * @param count the number of parameters, not counting an outer instance
@@ -737,7 +855,19 @@ final class OverloadDisambiguator {
    */
   private static @Nullable List<@Nullable GeneralType> getGeneralTypes(
       Executable callee, int count, AccessibilityPredicate accessibility) {
-    boolean useWildcards = acceptsEveryInstantiation(callee);
+    // The type parameters that a type argument `?` must not instantiate.
+    Set<java.lang.reflect.Type> unavailable = new HashSet<>();
+    for (java.lang.reflect.Type type : callee.getGenericParameterTypes()) {
+      unavailable.add(getElementType(type));
+    }
+    for (TypeVariable<?> typeParameter : callee.getTypeParameters()) {
+      if (!hasOnlyObjectBound(typeParameter)) {
+        unavailable.add(typeParameter);
+      }
+      for (java.lang.reflect.Type bound : typeParameter.getBounds()) {
+        addTypeVariables(bound, unavailable);
+      }
+    }
     List<@Nullable GeneralType> result = new ArrayList<>(count);
     for (java.lang.reflect.Type type : lastElements(callee.getGenericParameterTypes(), count)) {
       if (type instanceof Class) {
@@ -762,7 +892,11 @@ final class OverloadDisambiguator {
         name.add(String.valueOf(erasure.getCanonicalName()));
       }
       String suffix = String.join("", Collections.nCopies(dimensions, "[]"));
-      if (useWildcards && type instanceof ParameterizedType) {
+      boolean hasWildcards =
+          dimensions == 0
+              && type instanceof ParameterizedType
+              && acceptsWildcards((ParameterizedType) type, callee, unavailable);
+      if (hasWildcards) {
         int numArguments = ((ParameterizedType) type).getActualTypeArguments().length;
         suffix = "<" + String.join(", ", Collections.nCopies(numArguments, "?")) + ">";
       }
@@ -771,7 +905,7 @@ final class OverloadDisambiguator {
             CollectionsPlume.mapList(
                 (Class<?> erasure) -> Array.newInstance(erasure, 0).getClass(), erasures);
       }
-      result.add(new GeneralType(name + suffix, erasures));
+      result.add(new GeneralType(name + suffix, erasures, hasWildcards));
     }
     return result;
   }
