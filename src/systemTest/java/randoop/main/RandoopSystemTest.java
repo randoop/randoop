@@ -1785,6 +1785,11 @@ public class RandoopSystemTest {
             12,
             // Randoop calls this method, but nearly always on a Derived, which overrides it.
             "compileerr.HiddenMembers.Base.covariant() ignore",
+            // With about half of the random seeds, Randoop calls these methods only on an instance
+            // of
+            // a subclass that overrides them.
+            "compileerr.HiddenMembers.Node.accept(compileerr.HiddenMembers.Converter) ignore",
+            "compileerr.HiddenMembers.Node.same(java.lang.Class) ignore",
             // An abstract method has no code to cover.
             "compileerr.HiddenMembers.ConverterFactory.choose(java.lang.Object) exclude",
             "compileerr.HiddenMembers.ConverterFactory.getConverter(java.lang.Class) exclude");
