@@ -15,6 +15,7 @@ import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.nullness.qual.RequiresNonNull;
+import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
 import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
@@ -89,6 +90,23 @@ public abstract class AccessibilityPredicate {
    */
   public static AccessibilityPredicate isPublicFrom(String packageName) {
     return new PublicAccessibilityPredicate(packageName);
+  }
+
+  /**
+   * Returns a predicate that is true of each element that the generated tests can access. It
+   * depends on {@link GenInputsAbstract#junit_package_name} and {@link
+   * GenInputsAbstract#only_test_public_members}.
+   *
+   * @return the predicate for elements that the generated tests can access
+   */
+  public static AccessibilityPredicate forGeneratedTests() {
+    String packageName = GenInputsAbstract.junit_package_name;
+    if (packageName == null) {
+      return IS_PUBLIC;
+    }
+    return GenInputsAbstract.only_test_public_members
+        ? isPublicFrom(packageName)
+        : new PackageAccessibilityPredicate(packageName);
   }
 
   /** Creates an AccessibilityPredicate. */

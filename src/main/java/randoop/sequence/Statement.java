@@ -13,6 +13,7 @@ import randoop.operation.TypedOperation;
 import randoop.sequence.Sequence.RelativeNegativeIndex;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
+import randoop.util.JavaLangNames;
 
 /**
  * Statement represents a Java statement, such as a method call {@code Foo f = m(i1...iN)} or a
@@ -116,7 +117,10 @@ public final class Statement {
     Type type = operation.getOutputType();
     if (!type.isVoid()) {
       if (operation.isUncheckedCast()) {
-        b.append("@SuppressWarnings(\"unchecked\")").append(Globals.lineSep);
+        b.append('@')
+            .append(JavaLangNames.nameInTest(SuppressWarnings.class))
+            .append("(\"unchecked\")")
+            .append(Globals.lineSep);
       }
       String typeName = type.getFqName();
       b.append(typeName);

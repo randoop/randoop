@@ -38,6 +38,12 @@ public class ExpectedExceptionCheck extends ExceptionCheck {
                   NullPointerException.class)));
 
   /**
+   * True if the {@code catch} block tests the class of the exception that it catches. This is
+   * necessary if the {@code catch} clause names a class that is too general.
+   */
+  private final boolean checkClass;
+
+  /**
    * Creates check that enforces expectation that an exception is thrown by the statement at the
    * statement index.
    *
@@ -50,7 +56,22 @@ public class ExpectedExceptionCheck extends ExceptionCheck {
    * @param catchClassName the name of exception to be caught
    */
   public ExpectedExceptionCheck(Throwable exception, int statementIndex, String catchClassName) {
+    this(exception, statementIndex, catchClassName, false);
+  }
+
+  /**
+   * Creates a check that enforces the expectation that a statement throws an exception.
+   *
+   * @param exception the expected exception
+   * @param statementIndex the index of the statement in the sequence where exception is thrown
+   * @param catchClassName the name of exception to be caught
+   * @param checkClass true if the {@code catch} block should test that the class of the exception
+   *     that it catches is the class of {@code exception}
+   */
+  public ExpectedExceptionCheck(
+      Throwable exception, int statementIndex, String catchClassName, boolean checkClass) {
     super(exception, statementIndex, catchClassName);
+    this.checkClass = checkClass;
   }
 
   /**
@@ -106,11 +127,20 @@ public class ExpectedExceptionCheck extends ExceptionCheck {
   /**
    * {@inheritDoc}
    *
-   * <p>Appends assertion to confirm expected exception caught.
+   * <p>Appends code to confirm expected exception caught.
    */
   @Override
   protected void appendCatchBehavior(StringBuilder b) {
-    if (exception.getClass().isAnonymousClass()) {
+    if (checkClass) {
+      // Rethrowing preserves the message and the stack trace.  The exception might be the
+      // AssertionError that indicates that the statement did not throw an exception.
+      b.append("  if (!e.getClass().getName().equals(\"")
+          .append(StringsPlume.escapeJava(exception.getClass().getName()))
+          .append("\")) {")
+          .append(Globals.lineSep);
+      b.append("    throw e;").append(Globals.lineSep);
+      b.append("  }").append(Globals.lineSep);
+    } else if (exception.getClass().isAnonymousClass()) {
       String condition = "e.getClass().isAnonymousClass()";
       String message = "Expected anonymous exception, got \" + e.getClass().getCanonicalName()";
       String assertion = "org.junit.Assert.fail(\"" + message + ")";
