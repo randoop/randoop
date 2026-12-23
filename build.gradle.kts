@@ -258,6 +258,8 @@ configurations {
 
   create("junit")
 
+  create("requireJavadoc")
+
   named("implementation") {
     extendsFrom(configurations["plumelib"], configurations["junit"])
   }
@@ -281,7 +283,7 @@ dependencies {
   implementation(libs.commons.lang3)
   implementation(libs.commons.io)
 
-  compileOnly(libs.require.javadoc)
+  "requireJavadoc"(libs.require.javadoc)
 
   /* Jacoco measures coverage of classes and methods under test. */
   implementation(libs.org.jacoco.core)
@@ -1141,27 +1143,34 @@ tasks.register<Javadoc>("javadocPrivate") {
 
 tasks.check { dependsOn(tasks.javadoc) }
 
-allprojects {
-  tasks.register<JavaExec>("requireJavadoc") {
-    description = "Ensures that Javadoc documentation exists."
-    group = "Documentation"
-    mainClass = "org.plumelib.javadoc.RequireJavadoc"
-    classpath = sourceSets["test"].compileClasspath
-    args("agent", "src/main/java", "--exclude=replacecall/src/main/java/randoop/mock")
-    jvmArgs(
-      "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
-      "--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
-      "--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
-      "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
-    )
-  }
-  // This doesn't yet pass.  TODO: make it pass.  (We are incrementally approaching that goal.)
-  // tasks.named("check") { dependsOn(tasks.named("requireJavadoc")) }
+// This is one task for all the projects, rather than one task for each project, for two reasons.
+// Gradle does not run the task of another project after one fails, and the filenames in the output
+// must be relative to the root directory, as they are in the output of `git diff`.
+tasks.register<JavaExec>("requireJavadoc") {
+  description = "Ensures that Javadoc documentation exists."
+  group = "Documentation"
+  mainClass = "org.plumelib.javadoc.RequireJavadoc"
+  classpath = configurations["requireJavadoc"]
+  args(
+    "--exclude=replacecall/src/main/java/randoop/mock",
+    "src/main/java",
+    "replacecall/src/main/java",
+    "covered-class/src/main/java",
+  )
+  jvmArgs(
+    "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
+  )
 }
+
+// This doesn't yet pass.  TODO: make it pass.  (We are incrementally approaching that goal.)
+// tasks.check { dependsOn(tasks.named("requireJavadoc")) }
 
 // needed for javadoc.doLast
 tasks.javadoc { dependsOn(cloneLibs) }
