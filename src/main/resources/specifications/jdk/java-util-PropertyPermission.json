@@ -53,30 +53,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the specified permission is implied by this object, false if not."
-        },
-        "description": "return true if the specified permission is implied by this object, false if not.",
-        "guard": {
-          "condition": "p.implies(p)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the specified permission is implied by this object, false if not."
-        },
-        "description": "return true if the specified permission is implied by this object, false if not.",
-        "guard": {
-          "condition": "p.implies(p)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

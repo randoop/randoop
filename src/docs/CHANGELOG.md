@@ -19,6 +19,10 @@ Randoop now tests a class that extends or implements a raw type, such as `class
 C implements Iterator`.  Previously, Randoop dropped such a class if it inherited
 a method from the raw type.
 
+Randoop now uses its built-in specifications of JDK classes, as the manual says
+that it does by default.  Previously, Randoop never read those specifications.
+To disable them, use `--use-jdk-specifications=false`.
+
 New command-line arguments:
 
 * `--call-non-sut-methods` calls methods outside the system under test to

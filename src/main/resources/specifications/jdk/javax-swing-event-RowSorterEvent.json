@@ -71,19 +71,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getSource())",
-          "description": "the source of the event as a RowSorter"
-        },
-        "description": "return the source of the event as a RowSorter",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

@@ -142,7 +142,7 @@ public class CompilePredicateTest {
     JUnitCreator jUnitCreator = JUnitCreator.getTestCreator(null, null, null, null, null);
     CompilableTestPredicate pred = new CompilableTestPredicate(jUnitCreator, null);
 
-    assertFalse(pred.testSource("CompRegression0", parseCU.getResult().get(), ""));
+    assertFalse(pred.testSource("CompRegression0", parseCU.getResult().get()));
   }
 
   @Test
@@ -179,7 +179,6 @@ public class CompilePredicateTest {
     JUnitCreator jUnitCreator = JUnitCreator.getTestCreator("foo.bar", null, null, null, null);
     CompilableTestPredicate pred = new CompilableTestPredicate(jUnitCreator, null);
 
-    assertTrue(
-        pred.testSource("CompilablePredicateTestClass", parseCU.getResult().get(), "foo.bar"));
+    assertTrue(pred.testSource("CompilablePredicateTestClass", parseCU.getResult().get()));
   }
 }

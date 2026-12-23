@@ -104,14 +104,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the item to be removed from the menu. If item is null or is not in this menu, this method does nothing.",
-        "guard": {
-          "condition": "item==null",
-          "description": "the item to be removed from the menu. If item is null or is not in this menu, this method does nothing."
-        }
-      }
-    ]
+    "pre": []
   }
 ]

@@ -16,16 +16,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException If sz <= 0",
-        "guard": {
-          "condition": "sz<=0",
-          "description": "If sz <= 0"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -97,19 +88,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result<{String}",
-          "description": "a Stream<String> providing the lines of text described by this BufferedReader"
-        },
-        "description": "return a Stream<String> providing the lines of text described by this BufferedReader",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

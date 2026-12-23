@@ -67,15 +67,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "A boolean that equals true if the event is one of a series of multiple adjusting events, otherwise false",
-        "guard": {
-          "condition": "target.equals(java.lang.Object) || target==1",
-          "description": "A boolean that equals true if the event is one of a series of multiple adjusting events, otherwise false"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -89,30 +81,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this is one of multiple adjustment events, otherwise returns false"
-        },
-        "description": "return true if this is one of multiple adjustment events, otherwise returns false",
-        "guard": {
-          "condition": "target==1",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if this is one of multiple adjustment events, otherwise returns false"
-        },
-        "description": "return true if this is one of multiple adjustment events, otherwise returns false",
-        "guard": {
-          "condition": "target==1",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

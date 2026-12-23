@@ -77,19 +77,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.wait())",
-          "description": "the bit masks for all bands."
-        },
-        "description": "return the bit masks for all bands.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

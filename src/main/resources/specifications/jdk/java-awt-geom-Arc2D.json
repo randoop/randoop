@@ -15,30 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the arc contains the angle, false if the arc doesn't contain the angle."
-        },
-        "description": "return true if the arc contains the angle, false if the arc doesn't contain the angle.",
-        "guard": {
-          "condition": "target.contains(angle)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the arc contains the angle, false if the arc doesn't contain the angle."
-        },
-        "description": "return true if the arc contains the angle, false if the arc doesn't contain the angle.",
-        "guard": {
-          "condition": "target.contains(angle)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -63,30 +40,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the arc intersects the rectangle, false if the arc doesn't intersect the rectangle."
-        },
-        "description": "return true if the arc intersects the rectangle, false if the arc doesn't intersect the rectangle.",
-        "guard": {
-          "condition": "target.intersects(java.awt.geom.Rectangle2D)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the arc intersects the rectangle, false if the arc doesn't intersect the rectangle."
-        },
-        "description": "return true if the arc intersects the rectangle, false if the arc doesn't intersect the rectangle.",
-        "guard": {
-          "condition": "target.intersects(java.awt.geom.Rectangle2D)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -111,30 +65,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the arc contains the rectangle, false if the arc doesn't contain the rectangle."
-        },
-        "description": "return true if the arc contains the rectangle, false if the arc doesn't contain the rectangle.",
-        "guard": {
-          "condition": "target.contains(x,y,w,h)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the arc contains the rectangle, false if the arc doesn't contain the rectangle."
-        },
-        "description": "return true if the arc contains the rectangle, false if the arc doesn't contain the rectangle.",
-        "guard": {
-          "condition": "target.contains(x,y,w,h)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -153,30 +84,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the arc contains the rectangle, false if the arc doesn't contain the rectangle."
-        },
-        "description": "return true if the arc contains the rectangle, false if the arc doesn't contain the rectangle.",
-        "guard": {
-          "condition": "r.contains(r)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the arc contains the rectangle, false if the arc doesn't contain the rectangle."
-        },
-        "description": "return true if the arc contains the rectangle, false if the arc doesn't contain the rectangle.",
-        "guard": {
-          "condition": "r.contains(r)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -191,19 +99,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the hashcode for this Arc2D."
-        },
-        "description": "return the hashcode for this Arc2D.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -222,30 +118,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if obj is an instance of Arc2D and has the same values; false otherwise."
-        },
-        "description": "return true if obj is an instance of Arc2D and has the same values; false otherwise.",
-        "guard": {
-          "condition": "objinstanceofArc2D",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if obj is an instance of Arc2D and has the same values; false otherwise."
-        },
-        "description": "return true if obj is an instance of Arc2D and has the same values; false otherwise.",
-        "guard": {
-          "condition": "objinstanceofArc2D",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

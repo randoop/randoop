@@ -18,14 +18,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "an initial listener; can be null",
-        "guard": {
-          "condition": "listener==null",
-          "description": "an initial listener; can be null"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

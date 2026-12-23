@@ -411,30 +411,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the specified GlyphVector equals this GlyphVector; false otherwise."
-        },
-        "description": "return true if the specified GlyphVector equals this GlyphVector; false otherwise.",
-        "guard": {
-          "condition": "set.equals(java.lang.Object)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the specified GlyphVector equals this GlyphVector; false otherwise."
-        },
-        "description": "return true if the specified GlyphVector equals this GlyphVector; false otherwise.",
-        "guard": {
-          "condition": "set.equals(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]
