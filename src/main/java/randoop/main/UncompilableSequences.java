@@ -2,6 +2,7 @@ package randoop.main;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.StringJoiner;
 import java.util.TreeMap;
@@ -78,12 +79,13 @@ class UncompilableSequences {
 
     StringJoiner sj = new StringJoiner(Globals.lineSep, Globals.lineSep, Globals.lineSep);
     // A script might depend on the format of this line; RandoopRunStatus does.
-    sj.add(String.format("Uncompilable sequences generated (count: %d).", count));
+    sj.add(String.format(Locale.ROOT, "Uncompilable sequences generated (count: %d).", count));
     for (Map.Entry<String, Failures> entry : entries) {
       Failures failures = entry.getValue();
       String sourceLine = failures.firstError.sourceLine;
       sj.add(
           String.format(
+              Locale.ROOT,
               "  count: %d, code: %s, first message: %s, source line: %s",
               failures.count,
               entry.getKey(),
@@ -113,7 +115,14 @@ class UncompilableSequences {
    *     line separator and the whitespace around it, and truncated if it is long
    */
   private static String abbreviate(String text) {
-    String line = text.trim().replaceAll("\\s*\\R\\s*", " ");
+    StringJoiner sj = new StringJoiner(" ");
+    for (String piece : text.split("\\R")) {
+      String trimmed = piece.trim();
+      if (!trimmed.isEmpty()) {
+        sj.add(trimmed);
+      }
+    }
+    String line = sj.toString();
     return line.length() <= MAX_LENGTH ? line : line.substring(0, MAX_LENGTH) + "...";
   }
 }

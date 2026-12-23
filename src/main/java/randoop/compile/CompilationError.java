@@ -76,7 +76,8 @@ public class CompilationError {
     }
     String[] lines;
     try {
-      lines = source.getCharContent(true).toString().split("\\R", -1);
+      // Unlike "\\R", this regex matches only the line terminators of Java (JLS section 3.4).
+      lines = source.getCharContent(true).toString().split("\r\n|\r|\n", -1);
     } catch (IOException e) {
       return null;
     }

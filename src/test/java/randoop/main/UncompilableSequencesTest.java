@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import org.junit.Test;
 import randoop.compile.CompilationError;
 
@@ -91,6 +92,37 @@ public class UncompilableSequencesTest {
     sequences.add(new CompilationError("code", "first\r\n  second\n  third", "    f(\"a  b\");"));
     assertEquals(
         "  count: 1, code: code, first message: first second third, source line: f(\"a  b\");",
+        reportLines(sequences).get(2));
+  }
+
+  /** The report uses ASCII digits in every locale, because a program might parse the report. */
+  @Test
+  public void localeWithOtherDigits() {
+    Locale defaultLocale = Locale.getDefault();
+    // The digits of this locale are Arabic-Indic digits.
+    Locale.setDefault(Locale.forLanguageTag("ar-EG-u-nu-arab"));
+    try {
+      UncompilableSequences sequences = new UncompilableSequences();
+      sequences.add(new CompilationError("code", "message", "source"));
+      List<String> lines = reportLines(sequences);
+      assertEquals("Uncompilable sequences generated (count: 1).", lines.get(1));
+      assertEquals(
+          "  count: 1, code: code, first message: message, source line: source", lines.get(2));
+    } finally {
+      Locale.setDefault(defaultLocale);
+    }
+  }
+
+  /** The time to abbreviate text is not quadratic in the length of a run of spaces. */
+  @Test(timeout = 10000)
+  public void longRunOfSpaces() {
+    String spaces = String.join("", Collections.nCopies(200000, " "));
+    UncompilableSequences sequences = new UncompilableSequences();
+    sequences.add(new CompilationError("code", "message", "\"" + spaces + "\""));
+    assertEquals(
+        "  count: 1, code: code, first message: message, source line: \""
+            + spaces.substring(0, MAX_LENGTH - 1)
+            + "...",
         reportLines(sequences).get(2));
   }
 

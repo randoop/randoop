@@ -134,6 +134,15 @@ public class SequenceCompilerTest {
     assertEquals("int i = \"one\";", error.sourceLine.trim());
   }
 
+  /** The compiler does not end a line of source code at a Unicode line separator. */
+  @Test
+  public void compilationErrorAfterUnicodeLineSeparatorTest() {
+    String source =
+        "class LineSeparator {\n  String s = \"a\u0085b\u2028c\u2029d\";\r\n  int i = \"one\";\r}\n";
+    CompilationError error = getSequenceCompiler().getCompilationError("LineSeparator", source);
+    assertEquals("  int i = \"one\";", error.sourceLine);
+  }
+
   /** A compilation error that concerns no source line has no source line. */
   @Test
   public void compilationErrorWithoutSourceLineTest() {
