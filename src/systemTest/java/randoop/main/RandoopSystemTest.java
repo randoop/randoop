@@ -1483,6 +1483,34 @@ public class RandoopSystemTest {
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
 
+  /**
+   * This test calls an overloaded constructor that source code cannot call, when GRT Fuzzing uses
+   * the constructor as a mutator. It turns off {@code --check-compilable}, so it fails if any
+   * generated call does not compile.
+   */
+  @Test
+  public void runGrtFuzzingOverloadedGenericTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("fuzzing-overloaded-generic");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.OverloadedGeneric$AmbiguousConstructor");
+    options.addTestClass("compileerr.OverloadedGeneric$ListFactory");
+    options.unsetFlag("check-compilable");
+    options.setOption("generated_limit", "500");
+    options.setOption("output_limit", "250");
+    options.setOption("grt-fuzzing", "true");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            3,
+            // Source code cannot call this constructor.
+            "compileerr.OverloadedGeneric.AmbiguousConstructor.AmbiguousConstructor(java.util.List)"
+                + " exclude");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
   /** Test GRT Fuzzing component {@link randoop.generation.GrtFuzzing} */
   @Test
   public void runGrtFuzzingSeedCollectionTest() {

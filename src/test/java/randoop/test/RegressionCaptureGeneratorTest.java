@@ -1,19 +1,23 @@
 package randoop.test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.StringJoiner;
 import org.junit.Test;
 import randoop.DummyVisitor;
 import randoop.condition.RandoopSpecificationError;
+import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.OmitMethodsPredicate;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
+import randoop.types.Type;
 import randoop.util.MultiMap;
 
 /** Tests for {@link RegressionCaptureGenerator}. */
@@ -42,6 +46,88 @@ public class RegressionCaptureGeneratorTest {
   }
 
   /**
+   * A class that has overloaded observers.
+   *
+   * @param <T> the type of an element
+   */
+  @SuppressWarnings({"rawtypes", "serial"})
+  public static class Observed<T> extends ArrayList<T> {
+
+    /**
+     * Returns a new Observed, as a raw type.
+     *
+     * @return a new Observed
+     */
+    public static Observed make() {
+      return new Observed();
+    }
+
+    /**
+     * Returns "1". The compiler rejects each call as ambiguous.
+     *
+     * @param x a value, which is ignored
+     * @return "1"
+     */
+    public static String ambiguous(Observed x) {
+      return "1";
+    }
+
+    /**
+     * Returns "2".
+     *
+     * @param <E> the type of an element
+     * @param x a value, which is ignored
+     * @return "2"
+     */
+    public static <E> String ambiguous(Collection<E> x) {
+      return "2";
+    }
+
+    /**
+     * Returns "1". The compiler rejects a call as ambiguous unless the call casts the argument.
+     *
+     * @param x a value, which is ignored
+     * @return "1"
+     */
+    public static String needsCast(Observed x) {
+      return "1";
+    }
+
+    /**
+     * Returns "2".
+     *
+     * @param x a value, which is ignored
+     * @return "2"
+     */
+    public static String needsCast(Collection<String> x) {
+      return "2";
+    }
+  }
+
+  /**
+   * Returns the code of the regression assertions that call an observer of {@link Observed}.
+   *
+   * @param observerName the name of an observer, which has a parameter of type {@code Observed}
+   * @return the code of the assertions that call the observer
+   */
+  private static String observerCode(String observerName)
+      throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation observer =
+        TypedOperation.forMethod(Observed.class.getMethod(observerName, Observed.class));
+    MultiMap<Type, TypedClassOperation> observers = new MultiMap<>();
+    observers.add(observer.getInputTypes().get(0), observer);
+    StringJoiner code = new StringJoiner(System.lineSeparator());
+    for (String line :
+        assertionCode(TypedOperation.forMethod(Observed.class.getMethod("make")), observers)
+            .split(System.lineSeparator())) {
+      if (line.contains(observerName)) {
+        code.add(line);
+      }
+    }
+    return code.toString();
+  }
+
+  /**
    * Returns the code of the regression assertions for a sequence that calls the given method of
    * {@link ArrayProducers}.
    *
@@ -50,14 +136,27 @@ public class RegressionCaptureGeneratorTest {
    */
   private static String assertionCode(String methodName)
       throws NoSuchMethodException, RandoopSpecificationError {
-    TypedOperation op = TypedOperation.forMethod(ArrayProducers.class.getMethod(methodName));
+    return assertionCode(
+        TypedOperation.forMethod(ArrayProducers.class.getMethod(methodName)), new MultiMap<>());
+  }
+
+  /**
+   * Returns the code of the regression assertions for a sequence that calls an operation.
+   *
+   * @param op an operation that has no inputs
+   * @param observers the side-effect-free methods for each type
+   * @return the code of the assertions for a call to {@code op}
+   */
+  private static String assertionCode(
+      TypedOperation op, MultiMap<Type, TypedClassOperation> observers)
+      throws RandoopSpecificationError {
     Sequence sequence = new Sequence().extend(op, new ArrayList<>());
     ExecutableSequence eseq = new ExecutableSequence(sequence);
     eseq.execute(new DummyVisitor(), new DummyCheckGenerator());
     RegressionCaptureGenerator gen =
         new RegressionCaptureGenerator(
             new ExpectedExceptionCheckGen(IS_PUBLIC),
-            new MultiMap<>(),
+            observers,
             IS_PUBLIC,
             OmitMethodsPredicate.NO_OMISSION,
             true);
@@ -78,5 +177,19 @@ public class RegressionCaptureGeneratorTest {
       throws NoSuchMethodException, RandoopSpecificationError {
     assertTrue(assertionCode("asArray").contains("assertArrayEquals"));
     assertFalse(assertionCode("asSerializable").contains("assertArrayEquals"));
+  }
+
+  /** Tests an observer that source code can call only with a cast. */
+  @Test
+  public void testOverloadedObserver() throws NoSuchMethodException, RandoopSpecificationError {
+    String className = Observed.class.getCanonicalName();
+    String code = observerCode("needsCast");
+    assertTrue(code, code.contains(className + ".needsCast((" + className + "<?>) observed0)"));
+  }
+
+  /** Tests an observer that source code cannot call. */
+  @Test
+  public void testAmbiguousObserver() throws NoSuchMethodException, RandoopSpecificationError {
+    assertEquals("", observerCode("ambiguous"));
   }
 }

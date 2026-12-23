@@ -154,6 +154,16 @@ public class OverloadedGeneric {
     public <T> AmbiguousConstructor(Collection<T> value) {}
   }
 
+  public static class ListFactory {
+    public static int length(List<String> value) {
+      return value.size();
+    }
+
+    public static List<String> make() {
+      return new ArrayList<>();
+    }
+  }
+
   public static List<String> stringList() {
     return new ArrayList<>();
   }

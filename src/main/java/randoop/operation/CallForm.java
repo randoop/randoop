@@ -2,11 +2,11 @@ package randoop.operation;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.GenericArrayType;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.TypeVariable;
 import java.util.ArrayList;
@@ -14,17 +14,24 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.StringJoiner;
+import org.apache.bcel.Const;
+import org.apache.bcel.classfile.ClassFormatException;
 import org.apache.bcel.classfile.ClassParser;
+import org.apache.bcel.classfile.Code;
 import org.apache.bcel.classfile.Constant;
 import org.apache.bcel.classfile.ConstantNameAndType;
 import org.apache.bcel.classfile.ConstantPool;
+import org.apache.bcel.classfile.JavaClass;
+import org.apache.bcel.classfile.Method;
+import org.apache.bcel.generic.ConstantPoolGen;
+import org.apache.bcel.generic.Instruction;
+import org.apache.bcel.generic.InstructionList;
+import org.apache.bcel.generic.InvokeInstruction;
 import org.apache.commons.lang3.ClassUtils;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
@@ -33,7 +40,6 @@ import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
 import randoop.sequence.Sequence;
 import randoop.sequence.Variable;
-import randoop.types.ClassOrInterfaceType;
 import randoop.types.ReferenceType;
 import randoop.types.Substitution;
 import randoop.types.Type;
@@ -282,6 +288,7 @@ final class CallForm {
       }
     }
 
+    Class<?>[] argumentClasses = getArgumentClasses(callee, inputTypes);
     List<CallForm> result = new ArrayList<>();
     List<String> receiverCasts = new ArrayList<>();
     receiverCasts.add("");
@@ -298,7 +305,7 @@ final class CallForm {
             new CallForm(
                 "", typeArgumentCode, withPrefix(offset, receiverCast, formalCasts), false));
       }
-      for (List<String> casts : getGeneralCasts(callee, formals, false)) {
+      for (List<String> casts : getGeneralCasts(callee, formals, argumentClasses, false)) {
         result.add(new CallForm(resultCast, "", withPrefix(offset, receiverCast, casts), false));
       }
     }
@@ -306,7 +313,7 @@ final class CallForm {
     if (declaringClass.getTypeParameters().length > 0
         && !Modifier.isStatic(callee.getModifiers())) {
       String rawCast = hasReceiver ? "(" + declaringClass.getCanonicalName() + ") " : "";
-      for (List<String> casts : getGeneralCasts(callee, formals, true)) {
+      for (List<String> casts : getGeneralCasts(callee, formals, argumentClasses, true)) {
         result.add(new CallForm(resultCast, "", withPrefix(offset, rawCast, casts), true));
       }
     }
@@ -339,27 +346,36 @@ final class CallForm {
    *
    * @param callee a method or constructor
    * @param formals the generic parameter types of {@code callee}
+   * @param argumentClasses the erased types of the arguments
    * @param isRaw true if the receiver or the constructed class is raw
    * @return lists of casts, each of which has one element for each of {@code formals}
    */
   private static Collection<List<String>> getGeneralCasts(
-      Executable callee, java.lang.reflect.Type[] formals, boolean isRaw) {
+      Executable callee,
+      java.lang.reflect.Type[] formals,
+      Class<?>[] argumentClasses,
+      boolean isRaw) {
     List<String> raw = new ArrayList<>();
     List<String> wild = new ArrayList<>();
     Class<?>[] erasures = callee.getParameterTypes();
     for (int i = 0; i < formals.length; i++) {
-      Class<?> erasure = erasures[erasures.length - formals.length + i];
+      int index = erasures.length - formals.length + i;
+      Class<?> erasure = erasures[index];
       String rawCast = getRawCast(callee, formals[i], erasure, isRaw);
       raw.add(rawCast);
-      // The raw cast is not the erasure if the argument needs an intersection type or no cast.
+      // If the parameter type is a type parameter of the class, its type argument can be a raw
+      // type.
+      Class<?> wildClass = rawCast.isEmpty() ? argumentClasses[index] : erasure;
+      // The raw cast is not the erasure if the argument needs an intersection type.
       boolean canHaveWildcards =
-          formals[i] instanceof Class || rawCast.equals("(" + erasure.getCanonicalName() + ") ");
+          rawCast.isEmpty() || rawCast.equals("(" + erasure.getCanonicalName() + ") ");
+      int typeParameterCount = wildClass.getTypeParameters().length;
       wild.add(
-          canHaveWildcards && erasure.getTypeParameters().length > 0
+          canHaveWildcards && typeParameterCount > 0
               ? "("
-                  + erasure.getCanonicalName()
+                  + wildClass.getCanonicalName()
                   + "<"
-                  + String.join(", ", Collections.nCopies(erasure.getTypeParameters().length, "?"))
+                  + String.join(", ", Collections.nCopies(typeParameterCount, "?"))
                   + ">) "
               : rawCast);
     }
@@ -464,7 +480,10 @@ final class CallForm {
       return false;
     }
     String name = callee instanceof Constructor ? "<init>" : callee.getName();
-    String parameters = getParameterDescriptor(callee.getParameterTypes());
+    String parameters =
+        getParameters(
+            MethodType.methodType(void.class, callee.getParameterTypes())
+                .toMethodDescriptorString());
     ConstantPool constantPool;
     try {
       constantPool =
@@ -472,21 +491,17 @@ final class CallForm {
     } catch (IOException e) {
       throw new RandoopBug(e);
     }
-    Set<String> descriptors = new HashSet<>();
-    descriptors.add(parameters);
-    if (hasReceiver) {
-      for (Method overrider : getOverriders((Method) callee, inputTypes, receiverType)) {
-        descriptors.add(getParameterDescriptor(overrider.getParameterTypes()));
-      }
-    }
     // The class contains no other call to a method of the same name.
     for (Constant constant : constantPool.getConstantPool()) {
       if (constant instanceof ConstantNameAndType) {
         ConstantNameAndType nameAndType = (ConstantNameAndType) constant;
-        if (nameAndType.getName(constantPool).equals(name)
-            && descriptors.contains(
-                nameAndType.getSignature(constantPool).replaceFirst("[^)]*$", ""))) {
-          return true;
+        if (nameAndType.getName(constantPool).equals(name)) {
+          String chosen = getParameters(nameAndType.getSignature(constantPool));
+          if (chosen.equals(parameters)
+              || (hasReceiver
+                  && isOverrider(receiverType.getRuntimeClass(), name, parameters, chosen))) {
+            return true;
+          }
         }
       }
     }
@@ -494,83 +509,67 @@ final class CallForm {
   }
 
   /**
-   * Returns the methods that override {@code callee} in the class of the receiver expression or in
-   * its supertypes. The compiler might choose an overrider, and the erased parameter types of an
-   * overrider can differ from those of {@code callee}. For example, {@code
-   * Integer.compareTo(Integer)} overrides {@code Comparable.compareTo(T)}.
+   * Returns true if the class of the receiver expression has a method that overrides the callee and
+   * that has different erased parameter types. The compiler might choose such an overrider. For
+   * example, {@code Integer.compareTo(Integer)} overrides {@code Comparable.compareTo(T)}.
    *
-   * @param callee an instance method
-   * @param inputTypes the types of the inputs, including a receiver
-   * @param receiverType the type of the receiver expression
-   * @return the methods that override {@code callee}
+   * <p>For such an overrider, the compiler creates a bridge method that has the erased parameter
+   * types of the callee and that calls the overrider. This method searches for the bridge method.
+   *
+   * <p>There is no bridge method if an abstract class or an interface inherits both methods, and
+   * both are abstract. Then neither method overrides the other, and this method returns false. A
+   * cast of the receiver to the declaring type of the callee expresses such a call.
+   *
+   * @param receiverClass the class of the receiver expression
+   * @param name the name of the callee
+   * @param calleeParameters the parameter part of the callee's descriptor
+   * @param overriderParameters the parameter part of the descriptor of a possible overrider
+   * @return true if a bridge method shows that the method that has {@code overriderParameters}
+   *     overrides the callee
    */
-  private static List<Method> getOverriders(
-      Method callee, TypeTuple inputTypes, Type receiverType) {
-    List<Method> result = new ArrayList<>();
-    Class<?> declaringClass = callee.getDeclaringClass();
-    try {
-      for (Class<?> c :
-          ClassUtils.hierarchy(receiverType.getRuntimeClass(), ClassUtils.Interfaces.INCLUDE)) {
-        if (c.equals(declaringClass) || !declaringClass.isAssignableFrom(c)) {
+  private static boolean isOverrider(
+      Class<?> receiverClass, String name, String calleeParameters, String overriderParameters) {
+    for (Class<?> c : ClassUtils.hierarchy(receiverClass, ClassUtils.Interfaces.INCLUDE)) {
+      String className = c.getName();
+      String fileName = className.substring(className.lastIndexOf('.') + 1) + ".class";
+      try (InputStream classFile = c.getResourceAsStream(fileName)) {
+        if (classFile == null) {
           continue;
         }
-        Substitution substitution =
-            ((ClassOrInterfaceType) receiverType)
-                .getInstantiatingSubstitution(ClassOrInterfaceType.forClass(c));
-        for (Method method : c.getDeclaredMethods()) {
-          if (method.getName().equals(callee.getName())
-              && !method.isSynthetic()
-              && overrides(
-                  method,
-                  callee,
-                  inputTypes,
-                  substitution == null ? Substitution.EMPTY : substitution)) {
-            result.add(method);
+        JavaClass javaClass = new ClassParser(classFile, fileName).parse();
+        ConstantPoolGen constantPool = new ConstantPoolGen(javaClass.getConstantPool());
+        for (Method method : javaClass.getMethods()) {
+          if ((method.getAccessFlags() & Const.ACC_BRIDGE) == 0
+              || !method.getName().equals(name)
+              || !getParameters(method.getSignature()).equals(calleeParameters)) {
+            continue;
+          }
+          Code code = method.getCode();
+          if (code == null) {
+            continue;
+          }
+          for (Instruction instruction : new InstructionList(code.getCode()).getInstructions()) {
+            if (instruction instanceof InvokeInstruction
+                && getParameters(((InvokeInstruction) instruction).getSignature(constantPool))
+                    .equals(overriderParameters)) {
+              return true;
+            }
           }
         }
-      }
-    } catch (LinkageError | TypeNotPresentException e) {
-      // A class that a method mentions is absent. Use the overriders found so far.
-    }
-    return result;
-  }
-
-  /**
-   * Returns true if a method in a subclass overrides {@code callee}. If so, the type of each of its
-   * parameters is the one that {@code callee} has in the subclass.
-   *
-   * @param method a method that has the same name as {@code callee}
-   * @param callee an instance method
-   * @param inputTypes the types of the inputs of {@code callee}, including a receiver
-   * @param substitution instantiates the type parameters of the class of {@code method}
-   * @return true if {@code method} overrides {@code callee}
-   */
-  private static boolean overrides(
-      Method method, Method callee, TypeTuple inputTypes, Substitution substitution) {
-    if (method.getParameterCount() != callee.getParameterCount()
-        || method.getTypeParameters().length != callee.getTypeParameters().length) {
-      return false;
-    }
-    Class<?>[] erasures = method.getParameterTypes();
-    java.lang.reflect.Type[] formals = method.getGenericParameterTypes();
-    for (int i = 0; i < erasures.length; i++) {
-      if (!erasures[i].equals(callee.getParameterTypes()[i])
-          && !Type.forType(formals[i]).substitute(substitution).equals(inputTypes.get(i + 1))) {
-        return false;
+      } catch (IOException | ClassFormatException e) {
+        // The class file is unreadable, so whether it has a bridge method is unknown.
       }
     }
-    return true;
+    return false;
   }
 
   /**
    * Returns the part of a method descriptor that describes the parameters.
    *
-   * @param parameterTypes the erased types of the parameters
-   * @return the descriptor, such as {@code "(Ljava/lang/Object;I)"}
+   * @param descriptor a method descriptor, such as {@code "(Ljava/lang/Object;I)V"}
+   * @return the parameter part, such as {@code "(Ljava/lang/Object;I)"}
    */
-  private static String getParameterDescriptor(Class<?>[] parameterTypes) {
-    String descriptor =
-        MethodType.methodType(void.class, parameterTypes).toMethodDescriptorString();
+  private static String getParameters(String descriptor) {
     return descriptor.substring(0, descriptor.indexOf(')') + 1);
   }
 }

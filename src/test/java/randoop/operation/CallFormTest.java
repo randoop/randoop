@@ -5,7 +5,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
@@ -304,6 +306,13 @@ public class CallFormTest {
     public void noResult(Box<String> x) {}
   }
 
+  /** Declares overloads that are ambiguous for a raw List, if E is a raw List. */
+  public static class ElementOrCollection<E> {
+    public void elementOrCollection(E x) {}
+
+    public void elementOrCollection(Collection<String> x) {}
+  }
+
   /** Declares a method that has a type parameter of the class. */
   public static class Element<E> {
     public void element(E x) {}
@@ -324,6 +333,36 @@ public class CallFormTest {
   /** Declares a method that has a type parameter of the class. */
   public interface GenericInterface<T> {
     void inInterface(T x);
+  }
+
+  /** Implements a method of {@link GenericInterface}, but does not implement the interface. */
+  public static class SuperclassOfImplementer {
+    public void inInterface(String x) {}
+
+    public void inHiddenInterface(String x) {}
+  }
+
+  /** Inherits the methods that implement its interfaces. */
+  public static class Implementer extends SuperclassOfImplementer
+      implements GenericInterface<String>, HiddenGenericInterface<String> {}
+
+  /** Declares generic methods whose parameter types mention a type parameter of the class. */
+  public static class GenericMethods<E> {
+    public <T> void overriddenByErasure(E x, T y) {}
+
+    public <T extends E> void bounded(T x) {}
+  }
+
+  /** Overrides each method with one that has different erased parameter types. */
+  public static class OverridesByErasure extends GenericMethods<String> {
+    @Override
+    public void overriddenByErasure(String x, Object y) {}
+  }
+
+  /** Overrides a method whose type parameter has a bound that is a type parameter of the class. */
+  public static class OverridesBounded extends GenericMethods<Number> {
+    @Override
+    public <T extends Number> void bounded(T x) {}
   }
 
   /** Declares a method that is not generic. */
@@ -408,6 +447,9 @@ public class CallFormTest {
 
   @SuppressWarnings("rawtypes")
   List rawList;
+
+  @SuppressWarnings("rawtypes")
+  ElementOrCollection<List> rawListOrCollection;
 
   private static final ReferenceType INTEGER = ReferenceType.forClass(Integer.class);
   private static final ReferenceType STRING = JavaTypes.STRING_TYPE;
@@ -665,6 +707,113 @@ public class CallFormTest {
         inputs.get(0).getName() + ".element(" + inputs.get(1).getName() + ")", code.toString());
   }
 
+  /** Tests a method that implements a method of an interface that its class does not implement. */
+  @Test
+  public void implementedBySuperclass() throws Exception {
+    checkOverridden(
+        "r.inInterface(x);",
+        GenericInterface.class,
+        STRING,
+        null,
+        ReferenceType.forClass(Implementer.class),
+        STRING);
+  }
+
+  /** Tests a method that implements a method of an inaccessible interface. */
+  @Test
+  public void implementsInaccessibleInterface() throws Exception {
+    checkOverridden(
+        "r.inHiddenInterface(x);",
+        HiddenGenericInterface.class,
+        STRING,
+        null,
+        ReferenceType.forClass(Implementer.class),
+        STRING);
+  }
+
+  /** Tests a method that is not generic, and that overrides a generic method. */
+  @Test
+  public void overriddenByErasure() throws Exception {
+    checkOverridden(
+        "r.overriddenByErasure(x, y);",
+        GenericMethods.class,
+        STRING,
+        INTEGER,
+        ReferenceType.forClass(OverridesByErasure.class),
+        STRING,
+        INTEGER);
+  }
+
+  /** Tests a receiver whose class file cannot be parsed. */
+  @Test
+  public void unparsableClassFile() throws Exception {
+    String className = OverridesByErasure.class.getName();
+    ClassLoader loader =
+        new ClassLoader(CallFormTest.class.getClassLoader()) {
+          @Override
+          protected Class<?> findClass(String name) throws ClassNotFoundException {
+            byte[] classFile = new byte[10000];
+            int length = 0;
+            try (InputStream is =
+                getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
+              for (int n = 0; n != -1; n = is.read(classFile, length, classFile.length - length)) {
+                length += n;
+              }
+            } catch (IOException e) {
+              throw new ClassNotFoundException(name, e);
+            }
+            return defineClass(name, classFile, 0, length);
+          }
+
+          @Override
+          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            return name.equals(className) ? findClass(name) : super.loadClass(name, resolve);
+          }
+
+          @Override
+          public InputStream getResourceAsStream(String name) {
+            return new ByteArrayInputStream(new byte[100]);
+          }
+        };
+    Class<?> receiverClass = loader.loadClass(className);
+    Method method =
+        GenericMethods.class.getMethod("overriddenByErasure", Object.class, Object.class);
+    TypedClassOperation operation =
+        TypedOperation.forMethod(method)
+            .substitute(
+                new Substitution(
+                    TypeVariable.forType(GenericMethods.class.getTypeParameters()[0]), STRING))
+            .substitute(methodSubstitution(method, INTEGER));
+    assertTrue(isExpressible(operation, ReferenceType.forClass(receiverClass), STRING, INTEGER));
+  }
+
+  /** Tests a generic method whose overrider has a type parameter with a different bound. */
+  @Test
+  public void overriddenWithDifferentBound() throws Exception {
+    checkOverridden(
+        "r.bounded(x);",
+        GenericMethods.class,
+        ReferenceType.forClass(Number.class),
+        INTEGER,
+        ReferenceType.forClass(OverridesBounded.class),
+        INTEGER);
+  }
+
+  /** Tests a parameter whose type is a type parameter of the class, instantiated by a raw type. */
+  @Test
+  public void rawTypeArgument() throws Exception {
+    checkCode(
+        "r.elementOrCollection((List<?>) x);",
+        TypedOperation.forMethod(
+                ElementOrCollection.class.getMethod("elementOrCollection", Object.class))
+            .substitute(
+                new Substitution(
+                    TypeVariable.forType(ElementOrCollection.class.getTypeParameters()[0]),
+                    type("rawList"))),
+        type("rawListOrCollection"),
+        type("rawList"));
+  }
+
   /** Tests overloads that a class inherits from different interfaces. */
   @Test
   public void overloadsInInterfaces() throws Exception {
@@ -830,6 +979,51 @@ public class CallFormTest {
       actual = actual.replaceAll("\\b" + inputs.get(i).getName() + "\\b", name);
     }
     assertEquals(expected, actual);
+  }
+
+  /**
+   * Checks the source code for a call for which the compiler chooses an overrider of the called
+   * method.
+   *
+   * @param expected the source code, where the variable for the receiver is {@code r}, and the ones
+   *     for the arguments are {@code x} and {@code y}
+   * @param declaringClass a generic class that declares one method of the name in {@code expected}
+   * @param classArgument the type argument for {@code declaringClass}
+   * @param methodArgument the type argument for the method; null if the method is not generic
+   * @param variableTypes the types of the variables that are the inputs to the method
+   */
+  private static void checkOverridden(
+      String expected,
+      Class<?> declaringClass,
+      ReferenceType classArgument,
+      ReferenceType methodArgument,
+      Type... variableTypes)
+      throws RandoopSpecificationError {
+    String name = expected.substring(2, expected.indexOf('('));
+    for (Method method : declaringClass.getDeclaredMethods()) {
+      if (method.getName().equals(name)) {
+        TypedClassOperation operation =
+            TypedOperation.forMethod(method)
+                .substitute(
+                    new Substitution(
+                        TypeVariable.forType(declaringClass.getTypeParameters()[0]),
+                        classArgument));
+        if (methodArgument != null) {
+          operation = operation.substitute(methodSubstitution(method, methodArgument));
+        }
+        List<Variable> inputs = createVariables(variableTypes);
+        assertTrue(operation.isExpressible(inputs));
+        StringBuilder code = new StringBuilder();
+        operation.appendCode(inputs, code);
+        String actual = code + ";";
+        for (int i = 0; i < inputs.size(); i++) {
+          actual = actual.replace(inputs.get(i).getName(), String.valueOf("rxy".charAt(i)));
+        }
+        assertEquals(expected, actual);
+        return;
+      }
+    }
+    throw new Error("No method " + name + " in " + declaringClass);
   }
 
   /**
