@@ -31,16 +31,17 @@ begins "Expected methods not covered" or "Excluded methods that are covered", na
 the goals file and lists each mismatched method with a goal for the JDK version that
 the job used, as in "java7.util7.TreeMap.clear() include27".  This script uses each
 message that names a file with the same base name as GOALS_FILE, and it reports an
-error if LOG contains no such message.  The message does not list a method that
-matches its goals, is ignored, or does not exist on that JDK version, and this script
-does not change the action of such a method on that version.  Therefore, the CI job
-must have tested the current contents of GOALS_FILE.  If a JDK version also has a
-coverage file, this script uses the coverage file and ignores the log's goals for that
-version.  You can give --ci-log more than once.  If only some of the logs for a JDK
-version list a method, then the coverage of the method differs among the CI jobs; this
-script uses the action from the logs that list the method, and it prints a warning that
-suggests ignoring the method on that version.  Give at least one --ci-log or
-JDK=COVERAGE_FILE argument.
+error if LOG contains no such message.  It prints a warning if other output or the end
+of LOG interrupts the message, because LOG might then omit some mismatched methods.
+The message does not list a method that matches its goals, is ignored, or does not
+exist on that JDK version, and this script does not change the action of such a method
+on that version.  Therefore, the CI job must have tested the current contents of
+GOALS_FILE.  If a JDK version also has a coverage file, this script uses the coverage
+file and ignores the log's goals for that version.  You can give --ci-log more than
+once.  If only some of the logs for a JDK version list a method, then the coverage of
+the method differs among the CI jobs; this script uses the action from the logs that
+list the method, and it prints a warning that suggests ignoring the method on that
+version.  Give at least one --ci-log or JDK=COVERAGE_FILE argument.
 
 --jdks VERSIONS is a comma-separated list of the JDK versions on which the
 system tests run; default: 8,11,17,21,25,27.  For each method whose coverage
@@ -89,12 +90,17 @@ TIMESTAMP_RE = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?", re.MULTILINE)
 # methods whose coverage does not match the goals.  Group "file" is the goals file, such
 # as "src/systemTest/resources/test-covgoals/JDKTest.covgoals", and group "goals" is the
 # following lines, each of which is a method and a goal, such as
-# "  java7.util7.TreeMap.clear() include27".
+# "  java7.util7.TreeMap.clear() include27".  Group "goals" is empty if other output or
+# the end of the log interrupts the message before the first such line.
 MISMATCH_RE = re.compile(
     r"(?:Expected methods not covered|Excluded methods that are covered)"
     r" \(given lines adjust goals in\s+(?P<file>\S+)\):[ \t]*\r?\n"
-    r"(?P<goals>(?:[ \t]+\S.* (?:include|exclude)\d+[ \t]*\r?(?:\n|\Z))+)"
+    r"(?P<goals>(?:[ \t]+\S.* (?:include|exclude)\d+[ \t]*\r?(?:\n|\Z))*)"
 )
+# Matches the start of the text that follows an uninterrupted match of MISMATCH_RE:  a
+# blank line, a line of a stack trace, or the start of the other list in the same failure
+# message.
+MISMATCH_END_RE = re.compile(r"[ \t]*(?:\r?\n|at |Excluded methods that are covered )")
 
 
 def read_coverage(path: Path) -> dict[str, bool]:
@@ -122,7 +128,8 @@ def read_ci_log(
 
     Exits with an error message if the log contains no failure message about
     `goals_file`, or if it gives two actions for one method on one JDK version that is
-    not in `covered_jdks`.
+    not in `covered_jdks`.  Prints a warning if other output or the end of the log
+    interrupts such a message.
 
     Args:
         path: the log of a CI job in which a system test failed because the methods that
@@ -150,6 +157,13 @@ def read_ci_log(
                 continue
             if actions.setdefault(goal_line.method, goal.action) != goal.action:
                 sys.exit(f"{path}: two actions for {goal_line.method} on JDK {goal.jdk}")
+        if not MISMATCH_END_RE.match(log, message.end()):
+            next_line = log[message.end() :].partition("\n")[0].strip()
+            interruption = f"this line: {next_line}" if next_line else "the end of the log"
+            print(
+                f"{path}: warning: the log might omit some mismatched methods, because a"
+                f" list of them is interrupted by {interruption}"
+            )
     if not result:
         sys.exit(f"{path}: no test failure that adjusts goals in {goals_file.name}")
     return result
