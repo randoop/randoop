@@ -210,6 +210,7 @@ public class Substitution {
    *
    * @return the type variables that occur in the retained replacements
    */
+  @SuppressWarnings("MixedMutabilityReturnType")
   private Set<TypeVariable> retainedReplacementVariables() {
     if (retainedReplacements.isEmpty()) {
       return Collections.emptySet();
