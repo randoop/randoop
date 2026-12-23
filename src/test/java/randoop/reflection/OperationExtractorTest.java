@@ -297,6 +297,21 @@ public class OperationExtractorTest {
   }
 
   /**
+   * {@link OperationExtractor} creates no operation for an inherited field if a class between the
+   * field's class and the class under test might hide the field. Reflection cannot list the fields
+   * of the class in between, because the type of a private field is absent.
+   */
+  @Test
+  public void missingFieldTypeHidingTest()
+      throws ClassNotFoundException, RandoopSpecificationError {
+    assertEquals(
+        fieldOperations(),
+        fieldOperations(
+            loadWithoutMissing(MissingFieldTypes.UnlistableChild.class.getName()),
+            AccessibilityPredicate.IS_PUBLIC));
+  }
+
+  /**
    * {@link OperationExtractor} does not abort if reflection cannot determine the supertypes of a
    * class, because a type argument is absent.
    */
