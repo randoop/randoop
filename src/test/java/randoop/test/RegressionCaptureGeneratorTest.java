@@ -104,22 +104,60 @@ public class RegressionCaptureGeneratorTest {
     }
   }
 
+  /** A class that has generic observers. */
+  public static class GenericObserved {
+
+    /**
+     * Returns a new GenericObserved.
+     *
+     * @return a new GenericObserved
+     */
+    public static GenericObserved make() {
+      return new GenericObserved();
+    }
+
+    /**
+     * Returns "1".
+     *
+     * @param <T> the type of the argument
+     * @param x a value, which is ignored
+     * @return "1"
+     */
+    public static <T extends GenericObserved> String bounded(T x) {
+      return "1";
+    }
+
+    /**
+     * Returns "1". The compiler rejects a call whose argument has type {@code GenericObserved},
+     * which is not a subtype of {@code Serializable}.
+     *
+     * @param <T> the type of the argument
+     * @param x a value, which is ignored
+     * @return "1"
+     */
+    public static <T extends GenericObserved & Serializable> String unsatisfiedBound(T x) {
+      return "1";
+    }
+  }
+
   /**
-   * Returns the code of the regression assertions that call an observer of {@link Observed}.
+   * Returns the code of the regression assertions that call an observer.
    *
-   * @param observerName the name of an observer, which has a parameter of type {@code Observed}
+   * @param observedClass a class that has a static method {@code make()} that returns an instance
+   *     of the class
+   * @param observerName the name of an observer in {@code observedClass}, which has a parameter
+   *     whose erased type is {@code observedClass}
    * @return the code of the assertions that call the observer
    */
-  private static String observerCode(String observerName)
+  private static String observerCode(Class<?> observedClass, String observerName)
       throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation make = TypedOperation.forMethod(observedClass.getMethod("make"));
     TypedClassOperation observer =
-        TypedOperation.forMethod(Observed.class.getMethod(observerName, Observed.class));
+        TypedOperation.forMethod(observedClass.getMethod(observerName, observedClass));
     MultiMap<Type, TypedClassOperation> observers = new MultiMap<>();
-    observers.add(observer.getInputTypes().get(0), observer);
+    observers.add(make.getOutputType(), observer);
     StringJoiner code = new StringJoiner(System.lineSeparator());
-    for (String line :
-        assertionCode(TypedOperation.forMethod(Observed.class.getMethod("make")), observers)
-            .split(System.lineSeparator())) {
+    for (String line : assertionCode(make, observers).split(System.lineSeparator())) {
       if (line.contains(observerName)) {
         code.add(line);
       }
@@ -183,13 +221,31 @@ public class RegressionCaptureGeneratorTest {
   @Test
   public void testOverloadedObserver() throws NoSuchMethodException, RandoopSpecificationError {
     String className = Observed.class.getCanonicalName();
-    String code = observerCode("needsCast");
+    String code = observerCode(Observed.class, "needsCast");
     assertTrue(code, code.contains(className + ".needsCast((" + className + "<?>) observed0)"));
   }
 
   /** Tests an observer that source code cannot call. */
   @Test
   public void testAmbiguousObserver() throws NoSuchMethodException, RandoopSpecificationError {
-    assertEquals("", observerCode("ambiguous"));
+    assertEquals("", observerCode(Observed.class, "ambiguous"));
+  }
+
+  /** Tests an observer whose parameter type is a type variable, which a cast cannot name. */
+  @Test
+  public void testGenericObserver() throws NoSuchMethodException, RandoopSpecificationError {
+    String className = GenericObserved.class.getCanonicalName();
+    String code = observerCode(GenericObserved.class, "bounded");
+    assertTrue(code, code.contains(className + ".bounded(genericObserved0)"));
+  }
+
+  /**
+   * Tests a generic observer that source code cannot call, because the observed value does not
+   * satisfy the bounds of the type parameter.
+   */
+  @Test
+  public void testUnsatisfiedBoundObserver()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    assertEquals("", observerCode(GenericObserved.class, "unsatisfiedBound"));
   }
 }

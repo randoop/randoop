@@ -25,6 +25,7 @@ import java.util.Map;
 import org.junit.Test;
 import randoop.compile.SequenceCompiler;
 import randoop.condition.RandoopSpecificationError;
+import randoop.main.GenInputsAbstract;
 import randoop.sequence.Sequence;
 import randoop.sequence.Variable;
 import randoop.types.ClassOrInterfaceType;
@@ -615,6 +616,24 @@ public class CallFormTest {
         method("plainOrBox", JavaTypes.OBJECT_TYPE),
         type("objectList"),
         type("stringBox"));
+  }
+
+  /**
+   * Tests calls from a package that declares classes named {@code Object} and {@code Throwable}. In
+   * that package, those simple names do not denote the classes in {@code java.lang}.
+   */
+  @Test
+  public void shadowedJavaLang() throws Exception {
+    String oldPackageName = GenInputsAbstract.junit_package_name;
+    GenInputsAbstract.junit_package_name = "randoop.operation.shadow";
+    try {
+      // This call needs a type argument.
+      assertTrue(method("not", STRING_BOX).isExpressible(createVariables(STRING_BOX)));
+      // This call needs casts.
+      assertTrue(method("nonGeneric", INTEGER).isExpressible(createVariables(INTEGER)));
+    } finally {
+      GenInputsAbstract.junit_package_name = oldPackageName;
+    }
   }
 
   /** Tests a call that has a primitive argument, which the compiler does not cast directly. */
