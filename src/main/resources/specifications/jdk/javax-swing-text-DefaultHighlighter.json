@@ -20,14 +20,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the end offset of the range to highlight >= p0",
-        "guard": {
-          "condition": "p0>=p0",
-          "description": "the end offset of the range to highlight >= p0"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

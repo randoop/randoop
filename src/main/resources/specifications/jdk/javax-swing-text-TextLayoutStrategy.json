@@ -20,15 +20,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the current allocation of the view inside of the insets. This value will be null if the view has not yet been displayed.",
-        "guard": {
-          "condition": "alloc==null",
-          "description": "the current allocation of the view inside of the insets. This value will be null if the view has not yet been displayed."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

@@ -42,7 +42,7 @@
         "result"
       ],
       "receiverName": "target",
-      "returnName": "result"
+      "returnName": "returnValue"
     },
     "throws": [
       {

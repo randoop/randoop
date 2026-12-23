@@ -24,19 +24,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(e)",
-          "description": "true (as specified by Collection.add(E))"
-        },
-        "description": "return true (as specified by Collection.add(E))",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -142,16 +130,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null (optional)",
-        "guard": {
-          "condition": "o==null",
-          "description": "if the specified element is null (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -170,16 +149,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null (optional)",
-        "guard": {
-          "condition": "target.element()==null",
-          "description": "if the specified element is null (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

@@ -15,19 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.hashCode())",
-          "description": "a hash code value for a char value."
-        },
-        "description": "return a hash code value for a char value.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -281,14 +269,6 @@
           "condition": "dst==null",
           "description": "if the specified dst is null."
         }
-      },
-      {
-        "exception": "java.lang.IndexOutOfBoundsException",
-        "description": "throws IndexOutOfBoundsException if dstIndex is negative or not less than dst.length, or if dst at dstIndex doesn't have enough array element(s) to store the resulting char value(s). (If dstIndex is equal to dst.length-1 and the specified codePoint is a supplementary character, the high-surrogate value is not stored in dst[dstIndex].)",
-        "guard": {
-          "condition": "(dstIndex<0) || (dstIndex==dst.length-1)",
-          "description": "if dstIndex is negative or not less than dst.length, or if dst at dstIndex doesn't have enough array element(s) to store the resulting char value(s). (If dstIndex is equal to dst.length-1 and the specified codePoint is a supplementary character, the high-surrogate value is not stored in dst[dstIndex].)"
-        }
       }
     ],
     "post": [],
@@ -411,19 +391,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(index)",
-          "description": "the index within the char sequence"
-        },
-        "description": "return the index within the char sequence",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -467,19 +435,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "the index within the subarray"
-        },
-        "description": "return the index within the subarray",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -498,30 +454,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is lowercase; false otherwise."
-        },
-        "description": "return true if the character is lowercase; false otherwise.",
-        "guard": {
-          "condition": "target.isLowerCase(int)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is lowercase; false otherwise."
-        },
-        "description": "return true if the character is lowercase; false otherwise.",
-        "guard": {
-          "condition": "target.isLowerCase(int)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -540,30 +473,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is lowercase; false otherwise."
-        },
-        "description": "return true if the character is lowercase; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isLowerCase(codePoint)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is lowercase; false otherwise."
-        },
-        "description": "return true if the character is lowercase; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isLowerCase(codePoint)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -582,30 +492,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is uppercase; false otherwise."
-        },
-        "description": "return true if the character is uppercase; false otherwise.",
-        "guard": {
-          "condition": "target.isUpperCase(int)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is uppercase; false otherwise."
-        },
-        "description": "return true if the character is uppercase; false otherwise.",
-        "guard": {
-          "condition": "target.isUpperCase(int)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -624,30 +511,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is uppercase; false otherwise."
-        },
-        "description": "return true if the character is uppercase; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isUpperCase(codePoint)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is uppercase; false otherwise."
-        },
-        "description": "return true if the character is uppercase; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isUpperCase(codePoint)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -666,30 +530,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is titlecase; false otherwise."
-        },
-        "description": "return true if the character is titlecase; false otherwise.",
-        "guard": {
-          "condition": "target.isTitleCase(int)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is titlecase; false otherwise."
-        },
-        "description": "return true if the character is titlecase; false otherwise.",
-        "guard": {
-          "condition": "target.isTitleCase(int)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -708,30 +549,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is titlecase; false otherwise."
-        },
-        "description": "return true if the character is titlecase; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isTitleCase(codePoint)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is titlecase; false otherwise."
-        },
-        "description": "return true if the character is titlecase; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isTitleCase(codePoint)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -750,30 +568,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is a digit; false otherwise."
-        },
-        "description": "return true if the character is a digit; false otherwise.",
-        "guard": {
-          "condition": "target.isDigit(int)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is a digit; false otherwise."
-        },
-        "description": "return true if the character is a digit; false otherwise.",
-        "guard": {
-          "condition": "target.isDigit(int)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -792,30 +587,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is a digit; false otherwise."
-        },
-        "description": "return true if the character is a digit; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isDigit(codePoint)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is a digit; false otherwise."
-        },
-        "description": "return true if the character is a digit; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isDigit(codePoint)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -834,30 +606,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is a letter; false otherwise."
-        },
-        "description": "return true if the character is a letter; false otherwise.",
-        "guard": {
-          "condition": "target.isLetter(int)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is a letter; false otherwise."
-        },
-        "description": "return true if the character is a letter; false otherwise.",
-        "guard": {
-          "condition": "target.isLetter(int)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -876,30 +625,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is a letter; false otherwise."
-        },
-        "description": "return true if the character is a letter; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isLetter(codePoint)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is a letter; false otherwise."
-        },
-        "description": "return true if the character is a letter; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isLetter(codePoint)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -918,30 +644,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is a letter or digit; false otherwise."
-        },
-        "description": "return true if the character is a letter or digit; false otherwise.",
-        "guard": {
-          "condition": "target.isLetter(ch)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is a letter or digit; false otherwise."
-        },
-        "description": "return true if the character is a letter or digit; false otherwise.",
-        "guard": {
-          "condition": "target.isLetter(ch)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -960,30 +663,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is a letter or digit; false otherwise."
-        },
-        "description": "return true if the character is a letter or digit; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isLetter(codePoint)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is a letter or digit; false otherwise."
-        },
-        "description": "return true if the character is a letter or digit; false otherwise.",
-        "guard": {
-          "condition": "java.lang.Character.isLetter(codePoint)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1002,30 +682,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the char is mirrored, false if the char is not mirrored or is not defined."
-        },
-        "description": "return true if the char is mirrored, false if the char is not mirrored or is not defined.",
-        "guard": {
-          "condition": "java.lang.Character.isMirrored(ch)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the char is mirrored, false if the char is not mirrored or is not defined."
-        },
-        "description": "return true if the char is mirrored, false if the char is not mirrored or is not defined.",
-        "guard": {
-          "condition": "java.lang.Character.isMirrored(ch)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1044,30 +701,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the character is mirrored, false if the character is not mirrored or is not defined."
-        },
-        "description": "return true if the character is mirrored, false if the character is not mirrored or is not defined.",
-        "guard": {
-          "condition": "java.lang.Character.isMirrored(codePoint)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the character is mirrored, false if the character is not mirrored or is not defined."
-        },
-        "description": "return true if the character is mirrored, false if the character is not mirrored or is not defined.",
-        "guard": {
-          "condition": "java.lang.Character.isMirrored(codePoint)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1088,30 +722,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(x)",
-          "description": "the value 0 if x == y; a value less than 0 if x < y; and a value greater than 0 if x > y"
-        },
-        "description": "return the value 0 if x == y; a value less than 0 if x < y; and a value greater than 0 if x > y",
-        "guard": {
-          "condition": "x==y",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==x",
-          "description": "the value 0 if x == y; a value less than 0 if x < y; and a value greater than 0 if x > y"
-        },
-        "description": "return the value 0 if x == y; a value less than 0 if x < y; and a value greater than 0 if x > y",
-        "guard": {
-          "condition": "x==y",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

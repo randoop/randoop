@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if the sets contains elements that are not of type PosixFilePermission",
-        "guard": {
-          "condition": "perms.contains(java.lang.Object)",
-          "description": "if the sets contains elements that are not of type PosixFilePermission"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

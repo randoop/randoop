@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get())",
-          "description": "an empty Optional"
-        },
-        "description": "return an empty Optional",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -78,19 +66,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get())",
-          "description": "an Optional with a present value if the specified value is non-null, otherwise an empty Optional"
-        },
-        "description": "return an Optional with a present value if the specified value is non-null, otherwise an empty Optional",
-        "guard": {
-          "condition": "value!=null",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -193,19 +169,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get())",
-          "description": "the present value"
-        },
-        "description": "return the present value",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -220,19 +184,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get())",
-          "description": "the string representation of this instance"
-        },
-        "description": "return the string representation of this instance",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

@@ -16,16 +16,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.util.MissingResourceException",
-        "description": "throws MissingResourceException if the resourceBundleName is non-null and no corresponding resource can be found.",
-        "guard": {
-          "condition": "resourceBundleName!=null",
-          "description": "if the resourceBundleName is non-null and no corresponding resource can be found."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -76,14 +67,6 @@
     },
     "throws": [
       {
-        "exception": "java.util.MissingResourceException",
-        "description": "throws MissingResourceException if the resourceBundleName is non-null and no corresponding resource can be found.",
-        "guard": {
-          "condition": "resourceBundleName!=null",
-          "description": "if the resourceBundleName is non-null and no corresponding resource can be found."
-        }
-      },
-      {
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException if the name is null.",
         "guard": {
@@ -110,16 +93,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.util.MissingResourceException",
-        "description": "throws MissingResourceException if the resourceBundleName is non-null and no corresponding resource can be found.",
-        "guard": {
-          "condition": "resourceBundleName!=null",
-          "description": "if the resourceBundleName is non-null and no corresponding resource can be found."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -148,15 +122,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "name of resource bundle to localize msg, can be null",
-        "guard": {
-          "condition": "bundleName==null",
-          "description": "name of resource bundle to localize msg, can be null"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -185,15 +151,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "name of resource bundle to localize msg, can be null",
-        "guard": {
-          "condition": "bundleName==null",
-          "description": "name of resource bundle to localize msg, can be null"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -222,15 +180,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "name of resource bundle to localize msg, can be null.",
-        "guard": {
-          "condition": "bundleName==null",
-          "description": "name of resource bundle to localize msg, can be null."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -259,15 +209,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "Resource bundle to localize msg, can be null.",
-        "guard": {
-          "condition": "bundle==null",
-          "description": "Resource bundle to localize msg, can be null."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -296,15 +238,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "name of resource bundle to localize msg, can be null",
-        "guard": {
-          "condition": "bundleName==null",
-          "description": "name of resource bundle to localize msg, can be null"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -333,15 +267,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "Resource bundle to localize msg, can be null",
-        "guard": {
-          "condition": "bundle==null",
-          "description": "Resource bundle to localize msg, can be null"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -355,19 +281,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==null",
-          "description": "logger name. Will be null for anonymous Loggers."
-        },
-        "description": "return logger name. Will be null for anonymous Loggers.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

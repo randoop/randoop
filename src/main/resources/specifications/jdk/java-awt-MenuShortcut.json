@@ -16,15 +16,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the MenuShortcut to compare with this.",
-        "guard": {
-          "condition": "s==target",
-          "description": "the MenuShortcut to compare with this."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -43,14 +35,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the Object to compare with this.",
-        "guard": {
-          "condition": "obj==target",
-          "description": "the Object to compare with this."
-        }
-      }
-    ]
+    "pre": []
   }
 ]
