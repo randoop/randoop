@@ -761,7 +761,7 @@ val extractJacocoAgent =
     into(layout.buildDirectory.dir("jacocoagent"))
   }
 
-/** The JaCoCo javaagent jar file, which distributionZip includes. */
+/** The JaCoCo javaagent jar file, which distributionZip includes and the system tests use. */
 val jacocoAgentJar = extractJacocoAgent.map { it.destinationDir.resolve("jacocoagent.jar") }
 
 /*
@@ -775,13 +775,18 @@ val coveredClassAgentJar =
   project(":covered-class").tasks.named<ShadowJar>("shadowJar").flatMap { it.archiveFile }
 
 /*
+ * Randoop reads git.properties only to report its version.  The file's contents change at every
+ * commit, which should not make Gradle rerun a test task.
+ */
+normalization { runtimeClasspath { ignore("git.properties") } }
+
+/*
  * Runs JUnit over all classes in systemTest sourceSet.
  * JUnit tests assume that working directories can be found in the build directory.
  */
 val systemTest =
   tasks.register<Test>("systemTest") {
     dependsOn(
-      "extractJacocoAgent",
       "generateWorkingDirs",
       "assemble",
     )
@@ -789,7 +794,18 @@ val systemTest =
     description = "Run system tests"
 
     /*
-     * Set system properties for jar paths, used by randoop.main.SystemTestEnvironment
+     * The system tests run these jar files in other processes, so the jar files are not on this
+     * task's classpath.  Without this declaration, a change to only Randoop's main code would leave
+     * this task UP-TO-DATE.  The declaration also makes this task depend on the tasks that create
+     * the jar files.
+     */
+    inputs
+      .files(randoopJar, replacecallAgentJar, coveredClassAgentJar, jacocoAgentJar)
+      .withPropertyName("systemTestJars")
+      .withNormalizer(ClasspathNormalizer::class)
+
+    /*
+     * Set system properties for jar paths, used by randoop.main.SystemTestEnvironmentManager
      */
     doFirst {
       systemProperty("jar.randoop", randoopJar.get())
@@ -814,8 +830,6 @@ val systemTest =
     /* Turn off HTML reports -- handled by testReport task */
     reports.html.required = false
   }
-
-systemTest { dependsOn(tasks.shadowJar) }
 
 /*
  * Checks the system tests' coverage goals for every JDK that CI tests.  Unlike the systemTest
