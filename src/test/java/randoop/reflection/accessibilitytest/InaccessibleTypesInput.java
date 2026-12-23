@@ -109,6 +109,8 @@ public class InaccessibleTypesInput {
     public int intField;
     public T element;
     public List<T>[] elements;
+    public static List<Hidden> staticHiddenElements;
+    public List<Hidden> hiddenElements;
   }
 
   /** An accessible class whose superclass is a raw inaccessible type. */
