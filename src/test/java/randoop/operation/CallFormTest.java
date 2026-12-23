@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodType;
@@ -744,45 +745,53 @@ public class CallFormTest {
         INTEGER);
   }
 
+  /**
+   * Defines its own copy of this test class and its member classes, with unparsable class files.
+   */
+  private static class UnparsableLoader extends ClassLoader {
+    /** Creates an UnparsableLoader. */
+    UnparsableLoader() {
+      super(CallFormTest.class.getClassLoader());
+    }
+
+    @Override
+    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+      if (!name.startsWith(CallFormTest.class.getName())) {
+        return super.loadClass(name, resolve);
+      }
+      Class<?> loaded = findLoadedClass(name);
+      if (loaded != null) {
+        return loaded;
+      }
+      ByteArrayOutputStream classFile = new ByteArrayOutputStream();
+      try (InputStream is = getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
+        byte[] buffer = new byte[10000];
+        for (int n = is.read(buffer); n != -1; n = is.read(buffer)) {
+          classFile.write(buffer, 0, n);
+        }
+      } catch (IOException e) {
+        throw new ClassNotFoundException(name, e);
+      }
+      return defineClass(name, classFile.toByteArray(), 0, classFile.size());
+    }
+
+    @Override
+    public InputStream getResourceAsStream(String name) {
+      return new ByteArrayInputStream(new byte[100]);
+    }
+  }
+
   /** Tests a receiver whose class file cannot be parsed. */
   @Test
   public void unparsableClassFile() throws Exception {
-    String className = OverridesByErasure.class.getName();
-    ClassLoader loader =
-        new ClassLoader(CallFormTest.class.getClassLoader()) {
-          @Override
-          protected Class<?> findClass(String name) throws ClassNotFoundException {
-            byte[] classFile = new byte[10000];
-            int length = 0;
-            try (InputStream is =
-                getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
-              for (int n = 0; n != -1; n = is.read(classFile, length, classFile.length - length)) {
-                length += n;
-              }
-            } catch (IOException e) {
-              throw new ClassNotFoundException(name, e);
-            }
-            return defineClass(name, classFile, 0, length);
-          }
-
-          @Override
-          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-            return name.equals(className) ? findClass(name) : super.loadClass(name, resolve);
-          }
-
-          @Override
-          public InputStream getResourceAsStream(String name) {
-            return new ByteArrayInputStream(new byte[100]);
-          }
-        };
-    Class<?> receiverClass = loader.loadClass(className);
-    Method method =
-        GenericMethods.class.getMethod("overriddenByErasure", Object.class, Object.class);
+    Class<?> receiverClass = new UnparsableLoader().loadClass(OverridesByErasure.class.getName());
+    Class<?> declaringClass = receiverClass.getSuperclass();
+    Method method = declaringClass.getMethod("overriddenByErasure", Object.class, Object.class);
     TypedClassOperation operation =
         TypedOperation.forMethod(method)
             .substitute(
                 new Substitution(
-                    TypeVariable.forType(GenericMethods.class.getTypeParameters()[0]), STRING))
+                    TypeVariable.forType(declaringClass.getTypeParameters()[0]), STRING))
             .substitute(methodSubstitution(method, INTEGER));
     assertTrue(isExpressible(operation, ReferenceType.forClass(receiverClass), STRING, INTEGER));
   }
