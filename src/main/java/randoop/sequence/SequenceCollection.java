@@ -187,10 +187,7 @@ public final class SequenceCollection {
    * @param accessibility determines which types {@link #getTypeInstantiator} can use as type
    *     arguments
    */
-  @SuppressWarnings({
-    "this-escape", // checkRep does not leak this
-    "nullness:method.invocation" // sufficiently initialized for addAll()
-  })
+  @SuppressWarnings("this-escape") // checkRep does not leak this
   public SequenceCollection(
       Collection<Sequence> initialSequences, AccessibilityPredicate accessibility) {
     if (initialSequences == null) {
