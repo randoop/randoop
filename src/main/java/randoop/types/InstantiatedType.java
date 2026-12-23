@@ -370,6 +370,13 @@ public class InstantiatedType extends ParameterizedType {
     return genericType.isAbstract();
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Also returns true if an unchecked conversion applies, possibly after a widening reference
+   * conversion (JLS section 5.2). For example, {@code Outer<String>} is assignable from raw {@code
+   * Outer}, and from {@code Sub} if {@code class Sub extends Outer}.
+   */
   @Override
   public boolean isAssignableFrom(Type otherType) {
     if (super.isAssignableFrom(otherType)) {
@@ -377,7 +384,8 @@ public class InstantiatedType extends ParameterizedType {
     }
 
     // unchecked conversion
-    return otherType.isRawtype() && otherType.runtimeClassIs(this.getRuntimeClass());
+    return otherType instanceof ClassOrInterfaceType
+        && ((ClassOrInterfaceType) otherType).hasRawSupertype(this.getRuntimeClass());
   }
 
   /**

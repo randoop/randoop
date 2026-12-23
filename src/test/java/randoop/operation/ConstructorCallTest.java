@@ -116,6 +116,17 @@ public class ConstructorCallTest {
     assertCode(".new GInner(\"\")", instantiated(OuterGeneric.GInner.class), rawOuter);
   }
 
+  /**
+   * The Java language forbids type arguments in a qualified creation from an instance of a subclass
+   * of the raw outer class.
+   */
+  @Test
+  public void innerClassCodeForSubclassOfRawOuter() {
+    Type subclass = ClassOrInterfaceType.forClass(RawOuterSubclass.class);
+    assertCode(".new Inner()", instantiated(OuterGeneric.Inner.class), subclass);
+    assertCode(".new GInner(\"\")", instantiated(OuterGeneric.GInner.class), subclass);
+  }
+
   /** The outer instance needs a cast only if its static type hides the inner class. */
   @Test
   public void innerClassCodeForSubclassOuter() {
@@ -153,6 +164,10 @@ public class ConstructorCallTest {
 
   /** A class that inherits two member classes named {@code Inner}. */
   public static class AmbiguousOuter extends OuterGeneric<String> implements HasInner {}
+
+  /** A subclass of the raw type {@link OuterGeneric}. */
+  @SuppressWarnings("rawtypes")
+  public static class RawOuterSubclass extends OuterGeneric {}
 
   /** A subclass of {@link OuterGeneric} in another package. */
   public static class OtherPackageOuter extends OuterGeneric<String> {}
