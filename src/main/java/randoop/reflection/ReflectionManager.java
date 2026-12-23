@@ -388,17 +388,21 @@ public class ReflectionManager {
   }
 
   /**
-   * Returns true if a field and its type are both accessible.
+   * Returns true if a field and the erasure of its type are both accessible.
+   *
+   * <p>Ignores the type arguments of the field's type, because a class that inherits the field from
+   * a raw type inherits it with an erased type (JLS section 4.8). Each visitor is responsible for
+   * checking the type arguments.
    *
    * @param f the field
-   * @return true if the field and its type are both accessible
+   * @return true if the field and the erasure of its type are both accessible
    */
   private boolean isAccessible(Field f) {
     if (!predicate.isAccessible(f)) {
       Log.logPrintf("Will not use non-accessible field: %s%n", f.toGenericString());
       return false;
     }
-    if (!isAccessible(f.getGenericType())) {
+    if (!isAccessible(f.getType())) {
       Log.logPrintf("Will not use field with non-accessible type: %s%n", f.toGenericString());
       return false;
     }
