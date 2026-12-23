@@ -47,10 +47,18 @@ class TypeExtractor extends DefaultClassVisitor {
    * {@inheritDoc}
    *
    * <p>Adds all concrete parameter types from the constructor to the input types set of this
-   * object.
+   * object. For the constructor of an inner class, also adds the raw type of the outer instance,
+   * which stands for every instantiation of the outer class.
    */
   @Override
   public void visit(Constructor<?> c) {
+    // getGenericParameterTypes() omits the outer instance if the class file has a generic signature
+    // for the constructor.
+    ClassOrInterfaceType enclosingType =
+        ClassOrInterfaceType.forClass(c.getDeclaringClass()).getEnclosingType();
+    if (enclosingType != null) {
+      addIfConcrete(enclosingType.getRawtype());
+    }
     for (java.lang.reflect.Type paramType : c.getGenericParameterTypes()) {
       addIfConcrete(Type.forType(paramType));
     }

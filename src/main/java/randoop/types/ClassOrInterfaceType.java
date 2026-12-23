@@ -1257,6 +1257,31 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
+   * Returns true if this type or one of its supertypes is the raw type of {@code c}. For example,
+   * if {@code class Sub extends Outer} for a generic class {@code Outer}, then {@code Sub} has the
+   * raw supertype {@code Outer}.
+   *
+   * @param c a class or interface
+   * @return true if this type or one of its supertypes is the raw type of {@code c}; false if there
+   *     is no such type, or if a class that a supertype's declaration names is absent at run time
+   */
+  public boolean hasRawSupertype(Class<?> c) {
+    if (!c.isAssignableFrom(this.getRuntimeClass())) {
+      return false;
+    }
+    try {
+      for (ClassOrInterfaceType supertype : getSupertypesInclusive()) {
+        if (supertype.runtimeClassIs(c) && supertype.isRawtype()) {
+          return true;
+        }
+      }
+    } catch (TypeNotPresentException e) {
+      return false;
+    }
+    return false;
+  }
+
+  /**
    * Returns true if this class is abstract.
    *
    * @return true if this class is abstract, false otherwise

@@ -180,11 +180,15 @@ public final class ConstructorCall extends CallableOperation {
     sb.append(".new ").append(form.typeArguments).append(innerType.getSimpleName());
 
     // If the outer instance has a parameterized type, the Java language requires the type arguments
-    // of a generic inner class.  If the outer instance has a raw type, it forbids them.
-    // It also forbids them for an instance of a non-generic subclass of a raw outer class, as in
-    // `class Sub extends Outer`, but Randoop does not pass such an instance.
+    // of a generic inner class.  If the outer instance has a raw type, or its type is a subclass of
+    // the raw outer class as in `class Sub extends Outer`, the Java language forbids them.
     List<TypeArgument> typeArguments = innerType.getTypeArguments();
-    if (!typeArguments.isEmpty() && !form.isRaw && (needsCast || !outer.getType().isRawtype())) {
+    boolean isRawOuter =
+        form.isRaw
+            || (!needsCast
+                && ((ClassOrInterfaceType) outer.getType())
+                    .hasRawSupertype(outerType.getRuntimeClass()));
+    if (!typeArguments.isEmpty() && !isRawOuter) {
       StringJoiner joiner = new StringJoiner(",", "<", ">");
       for (TypeArgument typeArgument : typeArguments) {
         joiner.add(typeArgument.getFqName());
@@ -223,9 +227,9 @@ public final class ConstructorCall extends CallableOperation {
    * Returns true if {@code c} declares a member class or interface named {@code name}, or inherits
    * one from a superinterface. Ignores the superclasses of {@code c}.
    *
-   * <p>Also returns true if a member class of {@code c} or of a superinterface depends on a class
-   * that is absent at run time, because then reflection does not provide the member classes. That
-   * result is safe: it leads to a cast that is legal even if it is not needed.
+   * <p>Also returns true if reflection does not provide the member classes of {@code c} or of a
+   * superinterface, or their simple names. That result is safe: it leads to a cast that is legal
+   * even if it is not needed.
    *
    * @param c a class or interface
    * @param name the simple name of a class
@@ -243,7 +247,10 @@ public final class ConstructorCall extends CallableOperation {
           return true;
         }
       }
-    } catch (LinkageError e) {
+    } catch (LinkageError | InternalError e) {
+      // A LinkageError means that a member class depends on a class that is absent at run time.
+      // On Java 8, getSimpleName() throws InternalError if the binary name of a member class does
+      // not follow javac's conventions, as for some classes that the Scala compiler creates.
       return true;
     }
     for (Class<?> superinterface : c.getInterfaces()) {

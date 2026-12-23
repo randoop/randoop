@@ -126,6 +126,31 @@ public class ParameterizedTypeTest {
     assertFalse(strIntEType.isAssignableFrom(strIntFType));
   }
 
+  /** A non-generic class whose superclass is raw. */
+  @SuppressWarnings("rawtypes")
+  static class RawListSubclass extends ArrayList {
+    /** The serial version UID. */
+    private static final long serialVersionUID = 1L;
+  }
+
+  /** An unchecked conversion can follow a widening reference conversion (JLS section 5.2). */
+  @Test
+  public void testAssignabilityFromRawSupertype() {
+    InstantiatedType stringList =
+        GenericClassType.forClass(List.class).instantiate(JavaTypes.STRING_TYPE);
+    Type rawSubclass = NonParameterizedType.forClass(RawListSubclass.class);
+    Type rawArrayList = NonParameterizedType.forClass(ArrayList.class);
+
+    assertTrue(stringList.isAssignableFrom(rawSubclass));
+    assertTrue(stringList.isAssignableFrom(rawArrayList));
+    // Unchecked conversion is not subtyping.
+    assertFalse(rawSubclass.isSubtypeOfOrEqualTo(stringList));
+
+    InstantiatedType stringSet =
+        GenericClassType.forClass(Set.class).instantiate(JavaTypes.STRING_TYPE);
+    assertFalse(stringSet.isAssignableFrom(rawSubclass));
+  }
+
   @Test
   public void testNames() {
     Type strALType =

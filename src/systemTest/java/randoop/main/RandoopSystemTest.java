@@ -780,6 +780,49 @@ public class RandoopSystemTest {
     generateAndTest(testEnvironment, options, 10, ExpectedTests.SOME, ExpectedTests.NONE);
   }
 
+  /**
+   * Tests that Randoop creates an object of an inner class if every possible outer instance is an
+   * instance of a subclass of the raw outer class.
+   */
+  @Test
+  public void runInnerClassOfRawSuperclassTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("inner-class-of-raw-superclass");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.AbstractOuter");
+    options.addTestClass("compileerr.AbstractOuter$Inner");
+    options.addTestClass("compileerr.AbstractOuter$GInner");
+    options.addTestClass("compileerr.RawOuterSubclass");
+    options.setRegressionBasename("InnerOfRawSuperclassRegression");
+    options.setErrorBasename("InnerOfRawSuperclassError");
+    options.setOption("attempted_limit", "1000");
+    options.unsetFlag("check-compilable");
+
+    // An abstract class's constructor cannot be called directly, but a subclass's constructor calls
+    // it.
+    generateAndTest(testEnvironment, options, 6, ExpectedTests.SOME, ExpectedTests.NONE);
+  }
+
+  /**
+   * Tests that demand-driven input creation creates the outer instance of an inner class of a
+   * generic class that is not under test.
+   */
+  @Test
+  public void runDemandDrivenOuterInstanceTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("demand-driven-outer-instance");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    // The class file has a generic signature for the constructor of this class.
+    options.addTestClass("compileerr.OuterGeneric$GInner");
+    options.setRegressionBasename("DemandDrivenOuterRegression");
+    options.setErrorBasename("DemandDrivenOuterError");
+    options.setOption("call_non_sut_methods", "true");
+    options.setOption("attempted_limit", "1000");
+    options.unsetFlag("check-compilable");
+
+    generateAndTest(testEnvironment, options, 2, ExpectedTests.SOME, ExpectedTests.NONE);
+  }
+
   @Test
   public void runParameterizedTypeTest() {
     SystemTestEnvironment testEnvironment =
