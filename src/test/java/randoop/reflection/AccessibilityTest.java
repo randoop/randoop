@@ -569,7 +569,8 @@ public class AccessibilityTest {
 
   /**
    * An accessible class provides each field that it inherits from a raw inaccessible class. The
-   * type of an instance field is erased (JLS section 4.8).
+   * type of an instance field is erased (JLS section 4.8), so a test can use the field even if the
+   * erasure removes an inaccessible type argument.
    */
   @Test
   public void fieldInheritedFromInaccessibleRawClass() throws RandoopSpecificationError {
@@ -583,6 +584,8 @@ public class AccessibilityTest {
     expected.add("<set>(element)(RawSub, java.lang.Object) -> void");
     expected.add("<get>(elements)(RawSub) -> java.util.List[]");
     expected.add("<set>(elements)(RawSub, java.util.List[]) -> void");
+    expected.add("<get>(hiddenElements)(RawSub) -> java.util.List");
+    expected.add("<set>(hiddenElements)(RawSub, java.util.List) -> void");
     expected.add("ownMethod(RawSub) -> void");
     assertEquals(expected, signatures(InaccessibleTypesInput.RawSub.class, IS_PUBLIC));
 
