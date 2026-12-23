@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.GenericArrayType;
@@ -130,10 +131,11 @@ final class CallForm {
    * @return the form of the call; null if no form works
    */
   static @Nullable CallForm choose(TypedClassOperation operation, Type receiverType) {
-    if (!(operation.getOperation().getReflectionObject() instanceof Executable)) {
+    AccessibleObject reflectionObject = operation.getOperation().getReflectionObject();
+    if (!(reflectionObject instanceof Executable)) {
       return PLAIN;
     }
-    Executable callee = (Executable) operation.getOperation().getReflectionObject();
+    Executable callee = (Executable) reflectionObject;
     TypeTuple inputTypes = operation.getInputTypes();
     for (Type inputType : inputTypes) {
       if (inputType.isGeneric(/* ignoreWildcards= */ true) || inputType.hasCaptureVariable()) {

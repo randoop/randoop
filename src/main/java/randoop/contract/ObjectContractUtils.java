@@ -74,8 +74,7 @@ public final class ObjectContractUtils {
   /*package*/ static String castEqualsReceivers(String code, Variable... vars) {
     for (int i = 0; i < vars.length; i++) {
       if (isOverloaded(vars[i].getType(), "equals", Object.class, vars)) {
-        code =
-            code.replaceAll("\\bx" + i + "(?=\\.equals\\(x\\d)", "((java.lang.Object) x" + i + ")");
+        code = code.replace("x" + i + ".equals(x", "((java.lang.Object) x" + i + ").equals(x");
       }
     }
     return code;
