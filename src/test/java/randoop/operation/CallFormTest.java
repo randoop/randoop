@@ -1042,6 +1042,8 @@ public class CallFormTest {
 
     StringBuilder call = new StringBuilder();
     sequence.appendCode(call, inputs.size());
+    // The package of a generated test might declare a class named `Object`.
+    assertFalse(call.toString(), call.toString().contains("(Object)"));
     String actual =
         call.toString()
             .replace(CallFormTest.class.getName() + ".", "")

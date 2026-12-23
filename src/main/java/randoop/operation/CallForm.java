@@ -267,7 +267,8 @@ final class CallForm {
     boolean hasReceiver = inputTypes.size() > count;
     List<ReferenceType> typeArguments = operation.getMethodTypeArguments();
     Type outputType = operation.getOutputType();
-    String resultCast = outputType.isVoid() ? "" : "(" + outputType.getFqName() + ") (Object) ";
+    String resultCast =
+        outputType.isVoid() ? "" : "(" + outputType.getFqName() + ") (java.lang.Object) ";
     java.lang.reflect.Type[] formals = callee.getGenericParameterTypes();
     // The generic parameter types can omit the outer instance of an inner class.
     int offset = inputTypes.size() - formals.length;
