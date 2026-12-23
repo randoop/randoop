@@ -1571,6 +1571,27 @@ public class RandoopSystemTest {
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
 
+  /**
+   * Tests that the object fuzzer instantiates the type parameters of a generic method that it
+   * calls.
+   */
+  @Test
+  public void runGenericMutatorFuzzingTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("generic-mutator-fuzzing");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.GenericMutator");
+    options.addTestClass("compileerr.GenericMutator$Box");
+    options.setOption("grt-fuzzing", "true");
+    options.setOption("attempted_limit", "500");
+    // Do not discard an uncompilable test.
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 4);
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
   // Test randoop.generation.DemandDrivenInputCreator
   @Test
   public void runDemandDrivenTest() {

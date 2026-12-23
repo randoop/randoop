@@ -574,7 +574,8 @@ public class ForwardGenerator extends AbstractGenerator {
     try {
       inputs = selectInputs(operation);
     } catch (RandoopInstantiationError e) {
-      // Demand-driven input creation failed to instantiate a producer of an input.
+      // Demand-driven input creation failed to instantiate a producer of an input, or the object
+      // fuzzer failed to instantiate an operation.
       throw e;
     } catch (Throwable e) {
       if (GenInputsAbstract.fail_on_generation_error) {
