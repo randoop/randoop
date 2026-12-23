@@ -604,6 +604,7 @@ public class RandoopSystemTest {
     options.addTestClass("compileerr.OuterSubclass");
     options.addTestClass("compileerr.OuterSubclass$Inner");
     options.addTestClass("compileerr.OuterSubclass$SubclassInner");
+    options.addTestClass("compileerr.GenericOuterSubclass");
     options.setPackageName("compileerr");
     options.setRegressionBasename("InheritedInnerRegression");
     options.setErrorBasename("InheritedInnerError");
@@ -634,6 +635,24 @@ public class RandoopSystemTest {
     // An abstract class's constructor cannot be called directly, but a subclass's constructor calls
     // it.
     generateAndTest(testEnvironment, options, 6, ExpectedTests.SOME, ExpectedTests.NONE);
+  }
+
+  /**
+   * Tests that a use of a member compiles if the static type of the receiver is a subclass of the
+   * raw type of the class that declares the member.
+   */
+  @Test
+  public void runRawReceiverSubclassTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("raw-receiver-subclass");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.RawReceiver");
+    options.setRegressionBasename("RawReceiverRegression");
+    options.setErrorBasename("RawReceiverError");
+    options.setOption("attempted_limit", "500");
+    options.unsetFlag("check-compilable");
+
+    generateAndTest(testEnvironment, options, 3, ExpectedTests.SOME, ExpectedTests.NONE);
   }
 
   /**

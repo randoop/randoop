@@ -3020,6 +3020,20 @@ public class TypeInstantiatorTest {
   public static class PublicMemberOuter<T> {
     /** A member class whose type arguments are those of its enclosing type. */
     public class Inner {}
+
+    /**
+     * A member class that declares a type parameter.
+     *
+     * @param <U> the type parameter
+     */
+    public class GenericInner<U> {
+      /**
+       * Creates a GenericInner.
+       *
+       * @param u ignored
+       */
+      public GenericInner(U u) {}
+    }
   }
 
   /** A class with a generic factory of member classes. */
@@ -3073,6 +3087,58 @@ public class TypeInstantiatorTest {
     assertEquals(
         GenericClassType.forClass(PublicMemberOuter.class).instantiate(INTEGER_TYPE),
         operation.getInputTypes().get(0));
+  }
+
+  /**
+   * Tests that the constructor of an inner class is instantiated for an outer instance that the
+   * input types can supply. The input types contain {@code PublicMemberOuter<String>} but not
+   * {@code PublicMemberOuter<Integer>}, so no {@code PublicMemberOuter<Integer>.Inner} can be
+   * created.
+   */
+  @Test
+  public void testInnerClassConstructorUsesExistingOuterType() {
+    ClassOrInterfaceType outerOfString =
+        GenericClassType.forClass(PublicMemberOuter.class).instantiate(JavaTypes.STRING_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(INTEGER_TYPE, inputTypes);
+    addTypes(outerOfString, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+
+    for (Class<?> inner :
+        new Class<?>[] {PublicMemberOuter.Inner.class, PublicMemberOuter.GenericInner.class}) {
+      TypedClassOperation constructor =
+          TypedOperation.forConstructor(inner.getDeclaredConstructors()[0]);
+      Set<Type> lastInputTypes = new HashSet<>();
+      for (int i = 0; i < ATTEMPTS; i++) {
+        TypedClassOperation operation = instantiator.instantiate(constructor);
+        assertNotNull("no instantiation of " + constructor, operation);
+        assertEquals(outerOfString, operation.getInputTypes().get(0));
+        lastInputTypes.add(operation.getInputTypes().get(operation.getInputTypes().size() - 1));
+      }
+      if (inner.equals(PublicMemberOuter.GenericInner.class)) {
+        // The outer instance does not restrict the type argument of the inner class itself.
+        assertTrue(lastInputTypes.toString(), lastInputTypes.contains(INTEGER_TYPE));
+        assertTrue(lastInputTypes.toString(), lastInputTypes.contains(JavaTypes.STRING_TYPE));
+      }
+    }
+  }
+
+  /**
+   * Tests that the constructor of an inner class is instantiated even if no input type is an
+   * instantiation of the outer class. Demand-driven input creation might create the outer instance,
+   * or an input type might be the raw outer class.
+   */
+  @Test
+  public void testInnerClassConstructorWithoutExistingOuterType() {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(PublicMemberOuter.Inner.class.getDeclaredConstructors()[0]);
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertNotNull("no instantiation of " + constructor, instantiator.instantiate(constructor));
+    }
   }
 
   /**
