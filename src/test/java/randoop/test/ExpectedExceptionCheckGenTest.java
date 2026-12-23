@@ -150,8 +150,38 @@ public class ExpectedExceptionCheckGenTest {
     checkCatch("declaredInaccessible", IOException.class.getName(), NO_ASSERTION);
     checkCatch("declaredException", "java.lang.Exception", NO_ASSERTION);
     checkCatch("declaredByThrowable", "java.lang.Exception", NO_ASSERTION);
-    checkCatch("declaredPrivateThrowable", "java.lang.Throwable", NO_ASSERTION);
     checkCatch("unchecked", "java.lang.IllegalStateException", NO_ASSERTION);
+  }
+
+  /** An error that a generated test cannot name. */
+  private static class PrivateError extends Error {
+    static final long serialVersionUID = 20261223;
+  }
+
+  /** Throws an error that a generated test cannot name. */
+  public static void throwsPrivateError() {
+    throw new PrivateError();
+  }
+
+  /**
+   * Tests a {@code catch} clause that also catches the {@code AssertionError} that indicates that
+   * the statement did not throw an exception. The {@code catch} block must rethrow that {@code
+   * AssertionError}.
+   */
+  @Test
+  public void testCatchesAssertionError() throws NoSuchMethodException, RandoopSpecificationError {
+    checkCatch(
+        "declaredPrivateThrowable",
+        "java.lang.Throwable",
+        "compileerr.UndeclaredException$PrivateThrowable");
+    checkCatch(
+        new Sequence()
+            .extend(
+                TypedOperation.forMethod(getClass().getMethod("throwsPrivateError")),
+                new ArrayList<>()),
+        null,
+        "java.lang.Error",
+        PrivateError.class.getName());
   }
 
   /** Tests a generated test whose package contains a class named {@code Throwable}. */

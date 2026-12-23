@@ -94,11 +94,17 @@ public class ExpectedExceptionCheckGen {
    * because the statement does not declare the exception. In that case, the {@code catch} clause
    * names {@code Exception} (or {@code Throwable} if the exception is not an {@code Exception}).
    *
-   * <p>If the {@code catch} clause names {@code Exception} or {@code Throwable} and the statement
-   * does not declare the exception, then an {@link ExpectedExceptionCheck} also tests the
-   * exception's class. It also does so if some class in {@code requiredClasses} is not a superclass
-   * of the class that the {@code catch} clause names, because the {@code catch} clause then catches
-   * exceptions that do not satisfy the specification that requires that class.
+   * <p>An {@link ExpectedExceptionCheck} also tests the exception's class in each of these cases:
+   *
+   * <ul>
+   *   <li>The {@code catch} clause names {@code Exception} or {@code Throwable}, and the statement
+   *       does not declare the exception.
+   *   <li>The {@code catch} clause catches {@code AssertionError}, which the generated test throws
+   *       if the statement does not throw an exception.
+   *   <li>Some class in {@code requiredClasses} is not a superclass of the class that the {@code
+   *       catch} clause names. The {@code catch} clause then catches exceptions that do not satisfy
+   *       the specification that requires that class.
+   * </ul>
    *
    * @param exception the exception that the statement throws
    * @param sequence the sequence that contains the statement
@@ -131,6 +137,9 @@ public class ExpectedExceptionCheckGen {
         catchClass = exception instanceof Exception ? Exception.class : Throwable.class;
       }
     }
+    // If the statement does not throw an exception, then the `try` block throws an AssertionError,
+    // which the `catch` block must rethrow.
+    checkClass |= catchClass.isAssignableFrom(AssertionError.class);
     for (Class<?> requiredClass : requiredClasses) {
       checkClass |= !requiredClass.isAssignableFrom(catchClass);
     }
