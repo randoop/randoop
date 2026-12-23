@@ -30,6 +30,7 @@ import randoop.test.InvalidChecks;
 import randoop.test.InvalidValueCheck;
 import randoop.test.TestCheckGenerator;
 import randoop.test.TestChecks;
+import randoop.types.AbsentTypes;
 import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
 import randoop.types.JavaTypes;
@@ -537,6 +538,16 @@ public class ExecutableSequence {
     } else {
       // Ordinary case: use the dynamic class of the returned value.
       runTimeType = Type.forClass(lastValues.get(0).getObjectValue().getClass());
+    }
+
+    // Test this first, because runTimeType.toString() might fail if a type is absent.
+    String absentType = AbsentTypes.findAbsentType(runTimeType);
+    if (absentType != null) {
+      Log.logPrintf(
+          "Skipping cast to run-time type %s because it depends on %s,"
+              + " which is not on the classpath.%n",
+          runTimeType.getRuntimeClass().getName(), absentType);
+      return null;
     }
 
     // Skip uncompilable un-instantiated generics.

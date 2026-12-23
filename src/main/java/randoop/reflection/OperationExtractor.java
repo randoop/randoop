@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.TreeSet;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.StringsPlume;
 import randoop.condition.ExecutableSpecification;
@@ -20,6 +21,7 @@ import randoop.operation.MethodCall;
 import randoop.operation.Operation;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
+import randoop.types.AbsentTypes;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.NonParameterizedType;
 import randoop.types.Substitution;
@@ -497,6 +499,42 @@ public class OperationExtractor extends DefaultClassVisitor {
   }
 
   /**
+   * Adds {@code operation} to {@link #operations}, unless Randoop cannot use one of its types
+   * because the type depends on a type that is not on the classpath.
+   *
+   * @param operation the operation to add
+   */
+  private void addIfTypesPresent(TypedClassOperation operation) {
+    String absentType = findAbsentType(operation);
+    if (absentType == null) {
+      operations.add(operation);
+    } else {
+      Log.logPrintf(
+          "Will not use operation that depends on %s, which is not on the classpath: %s%n",
+          absentType, operation.getOperation());
+    }
+  }
+
+  /**
+   * Returns the name of a type that is not on the classpath and that makes an input type or the
+   * output type of {@code operation} unusable.
+   *
+   * @param operation an operation
+   * @return the name of an absent type that makes {@code operation} unusable, or null if there is
+   *     none
+   * @see AbsentTypes#findAbsentType
+   */
+  static @Nullable String findAbsentType(TypedOperation operation) {
+    for (Type inputType : operation.getInputTypes()) {
+      String absentType = AbsentTypes.findAbsentType(inputType);
+      if (absentType != null) {
+        return absentType;
+      }
+    }
+    return AbsentTypes.findAbsentType(operation.getOutputType());
+  }
+
+  /**
    * Creates a {@link ConstructorCall} object for the {@link Constructor}.
    *
    * @param constructor a {@link Constructor} object to be represented as an {@link Operation}
@@ -535,7 +573,7 @@ public class OperationExtractor extends DefaultClassVisitor {
         Log.logPrintln(
             "OperationExtractor.visit: add operation " + StringsPlume.toStringAndClass(operation));
       }
-      operations.add(operation);
+      addIfTypesPresent(operation);
     } else {
       if (debug) {
         Log.logPrintf(
@@ -608,7 +646,7 @@ public class OperationExtractor extends DefaultClassVisitor {
     if (debug) {
       Log.logPrintln("OperationExtractor.visit: add operation " + operation);
     }
-    operations.add(operation);
+    addIfTypesPresent(operation);
   }
 
   /**
@@ -649,13 +687,13 @@ public class OperationExtractor extends DefaultClassVisitor {
         instantiateTypes(TypedOperation.createGetterForField(field, declaringType));
     assertSubtypeOfDeclaringType(getter);
     if (getter != null) {
-      operations.add(getter);
+      addIfTypesPresent(getter);
     }
     if (!Modifier.isFinal(mods)) {
       TypedClassOperation operation =
           instantiateTypes(TypedOperation.createSetterForField(field, declaringType));
       if (operation != null) {
-        operations.add(operation);
+        addIfTypesPresent(operation);
       }
     }
   }
@@ -672,7 +710,7 @@ public class OperationExtractor extends DefaultClassVisitor {
     EnumConstant op = new EnumConstant(e);
     TypedClassOperation operation =
         new TypedClassOperation(op, enumType, new TypeTuple(), enumType);
-    operations.add(operation);
+    addIfTypesPresent(operation);
   }
 
   /**

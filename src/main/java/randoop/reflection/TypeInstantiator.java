@@ -147,10 +147,28 @@ public class TypeInstantiator {
    * Instantiate the given operation by choosing type arguments for its type parameters.
    *
    * @param operation the generic operation to instantiate
-   * @return an instantiated version of the operation, or null
+   * @return an instantiated version of the operation, or null if none was found or if it depends on
+   *     a type that is not on the classpath
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
-    return instantiateWithin(operation, Substitution.EMPTY);
+    return nullIfTypeAbsent(instantiateWithin(operation, Substitution.EMPTY));
+  }
+
+  /**
+   * Returns {@code operation}, or null if Randoop cannot use one of its types because the type
+   * depends on a type that is not on the classpath. An operation that Randoop can use might have an
+   * instantiation that Randoop cannot use. For example, if {@code C} depends on an absent type,
+   * then {@code class Sub extends Box<C>} supplies the type argument {@code C} for {@code Box<T>}.
+   *
+   * @param operation an instantiated operation, or null
+   * @return {@code operation}, or null if it depends on a type that is not on the classpath
+   * @see randoop.types.AbsentTypes#findAbsentType
+   */
+  private static @Nullable TypedClassOperation nullIfTypeAbsent(
+      @Nullable TypedClassOperation operation) {
+    return operation == null || OperationExtractor.findAbsentType(operation) != null
+        ? null
+        : operation;
   }
 
   /**
@@ -292,9 +310,24 @@ public class TypeInstantiator {
    * @param operation a generic operation
    * @param goalType a type
    * @return an instantiated version of {@code operation} whose output type is assignable to {@code
-   *     goalType}, or null if none was found
+   *     goalType}, or null if none was found or if it depends on a type that is not on the
+   *     classpath
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation, Type goalType) {
+    return nullIfTypeAbsent(instantiateWithGoal(operation, goalType));
+  }
+
+  /**
+   * Like {@link #instantiate(TypedClassOperation, Type)}, but the result can depend on a type that
+   * is not on the classpath.
+   *
+   * @param operation a generic operation
+   * @param goalType a type
+   * @return an instantiated version of {@code operation} whose output type is assignable to {@code
+   *     goalType}, or null if none was found
+   */
+  private @Nullable TypedClassOperation instantiateWithGoal(
+      TypedClassOperation operation, Type goalType) {
     assert operation.isGeneric() || operation.hasWildcardTypes()
         : "operation " + operation + " must be generic or have wildcards";
 

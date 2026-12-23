@@ -59,6 +59,7 @@ import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.sequence.Sequence;
 import randoop.test.ContractSet;
+import randoop.types.AbsentTypes;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
@@ -851,6 +852,16 @@ public final class OperationModel {
     Iterator<ClassOrInterfaceType> itor = classTypes.iterator();
     while (itor.hasNext()) {
       ClassOrInterfaceType classType = itor.next();
+      // Test this first, because classType.toString() might fail if a type is absent.
+      String absentType = AbsentTypes.findAbsentType(classType);
+      if (absentType != null) {
+        System.out.printf(
+            "Removing %s from the classes under test because it depends on %s,"
+                + " which is not on the classpath.%n",
+            classType.getRuntimeClass().getName(), absentType);
+        itor.remove();
+        continue;
+      }
       Log.logPrintf("addOperationsFromClasses: classType=%s%n", classType);
       try {
         OperationExtractor extractor =
@@ -911,6 +922,13 @@ public final class OperationModel {
           try {
             TypedClassOperation operation =
                 signatureToOperation(sig, accessibility, reflectionPredicate);
+            String absentType = OperationExtractor.findAbsentType(operation);
+            if (absentType != null) {
+              System.out.printf(
+                  "Ignoring %s that depends on %s, which is not on the classpath.%n",
+                  sig, absentType);
+              continue;
+            }
             if (omitMethodsPredicate.shouldOmit(operation)) {
               omittedOperations.add(operation);
             } else {

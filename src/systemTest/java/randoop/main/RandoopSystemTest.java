@@ -12,9 +12,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 import org.apache.commons.io.FileUtils;
 import org.junit.BeforeClass;
 import org.junit.FixMethodOrder;
@@ -1502,6 +1507,79 @@ public class RandoopSystemTest {
     generateAndTest(testEnvironment, options, 4, ExpectedTests.SOME, ExpectedTests.NONE);
   }
 
+  /**
+   * Tests that Randoop drops only a class or an operation that depends on a type that is not on the
+   * classpath, and generates tests for the others.
+   *
+   * <p>{@code Bound} and {@code Mark} depend on {@code Absent}. {@code Factory}, {@code Cell}, and
+   * {@code MarkCell} do not, but Randoop can obtain a {@code Mark} from {@code Factory.mark()},
+   * from the run-time class of the result of {@code Factory.object()}, and from {@code
+   * Cell.value()} on a {@code MarkCell}.
+   */
+  @Test
+  public void runAbsentTypeTest() throws IOException {
+    // The classpath, which contains this directory, is needed to create the test environment, so
+    // this directory is not in the test environment's directory.
+    Path dir = Files.createTempDirectory("absent-type");
+    writeAndCompile(
+        dir,
+        "package absent; public class Absent {}",
+        "package absent; public class Bound<T extends Absent> { public int two() { return 2; } }",
+        "package absent; interface Tag<T> {}",
+        "package absent; public class Mark implements Comparable<Mark>, Tag<Absent> {"
+            + " public int compareTo(Mark m) { return 0; } }",
+        "package absent; public class Factory {"
+            + " public static Mark mark() { return new Mark(); }"
+            + " public static Object object() { return new Mark(); }"
+            + " public static int one() { return 1; } }",
+        "package absent; public class Cell<T> { T x; public T value() { return x; } }",
+        "package absent; public class MarkCell extends Cell<Mark> {"
+            + " public MarkCell() { x = new Mark(); } public int three() { return 3; } }");
+    Files.delete(dir.resolve("absent/Absent.class"));
+
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment(
+            "absent-type",
+            systemTestEnvironmentManager.classpath + java.io.File.pathSeparator + dir,
+            null);
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    for (String className : Arrays.asList("Bound", "Mark", "Factory", "Cell", "MarkCell")) {
+      options.addTestClass("absent." + className);
+    }
+    options.setRegressionBasename("AbsentTypeRegression");
+    options.setOption("cast-to-run-time-type", "true");
+    options.setOption("attempted_limit", "300");
+
+    // Do not use generateAndTest, because a CoverageChecker cannot load the classes in `dir`.
+    RandoopRunStatus runStatus = generateAndCompile(testEnvironment, options, false);
+    for (String className : Arrays.asList("Bound", "Mark")) {
+      assertTrue(
+          className,
+          runStatus.processStatus.outputLines.contains(
+              "Removing absent."
+                  + className
+                  + " from the classes under test because it depends on absent.Absent, which is not"
+                  + " on the classpath."));
+    }
+    runRegressionTests(
+        testEnvironment, options, ExpectedTests.SOME, runStatus, options.getPackageName());
+
+    StringBuilder tests = new StringBuilder();
+    try (DirectoryStream<Path> testFiles =
+        Files.newDirectoryStream(testEnvironment.sourceDir, "AbsentTypeRegression*.java")) {
+      for (Path path : testFiles) {
+        tests.append(FileUtils.readFileToString(path.toFile(), (String) null));
+      }
+    }
+    for (String used :
+        Arrays.asList("absent.Factory.one()", "absent.Factory.object()", ".three()")) {
+      assertTrue("No generated test uses " + used, tests.indexOf(used) != -1);
+    }
+    for (String unused : Arrays.asList("absent.Bound", "absent.Mark ", "absent.Factory.mark()")) {
+      assertEquals("A generated test uses " + unused, -1, tests.indexOf(unused));
+    }
+  }
+
   @Test
   public void UnaryObserverPurityEnforcementTest() {
     SystemTestEnvironment testEnvironment =
@@ -1570,6 +1648,28 @@ public class RandoopSystemTest {
   }
 
   /* ------------------------------ utility methods ---------------------------------- */
+
+  /**
+   * Writes and compiles Java source files.
+   *
+   * @param dir the directory in which to write the source files and the class files
+   * @param sources the contents of the source files, each of which declares one top-level class or
+   *     interface
+   * @throws IOException if writing a file fails
+   */
+  private static void writeAndCompile(Path dir, String... sources) throws IOException {
+    List<String> arguments = new ArrayList<>(Arrays.asList("-d", dir.toString()));
+    Pattern declaredName = Pattern.compile("\\b(?:class|interface) (\\w+)");
+    for (String source : sources) {
+      Matcher matcher = declaredName.matcher(source);
+      assertTrue(matcher.find());
+      Path file = dir.resolve(matcher.group(1) + ".java");
+      Files.write(file, Collections.singletonList(source));
+      arguments.add(file.toString());
+    }
+    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    assertEquals(0, compiler.run(null, null, null, arguments.toArray(new String[0])));
+  }
 
   /**
    * Runs a standard system test:
