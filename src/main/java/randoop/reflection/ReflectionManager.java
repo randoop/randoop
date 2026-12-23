@@ -48,15 +48,18 @@ import randoop.util.Log;
  *   <li>methods defined for enum constants that satisfy predicate.
  * </ul>
  *
- * <p>Note that visitors may have their own predicates, but need not check accessibility.
+ * <p>A visitor can have its own predicate, but it needs to check accessibility only for the type of
+ * a field. This class does not check that type, because it depends on the class that inherits the
+ * field: the type is instantiated if the superclass is parameterized, and erased if the superclass
+ * is raw (JLS section 4.8).
  */
 public class ReflectionManager {
 
   /**
    * The accessibility predicate for classes and class members.
    *
-   * <p>DO NOT use this field directly (except on classes)! Instead, call the methods {@code
-   * isAccessible()} that are defined in this class.
+   * <p>DO NOT use this field directly (except on classes and fields)! Instead, call the methods
+   * {@code isAccessible()} that are defined in this class.
    */
   private final AccessibilityPredicate predicate;
 
@@ -189,14 +192,14 @@ public class ReflectionManager {
       Set<String> declaredNames = new TreeSet<>();
       for (Field f : ClassDeterministic.getDeclaredFields(c)) { // for fields declared by c
         declaredNames.add(f.getName());
-        if (isAccessible(f)) {
+        if (predicate.isAccessible(f)) {
           applyTo(visitor, f);
         }
       }
       for (Field f : ClassDeterministic.getFields(c)) { // for all public fields of c
         // keep a field that satisfies filter, and is not inherited and shadowed by
         // local declaration
-        if (!declaredNames.contains(f.getName()) && isAccessible(f)) {
+        if (!declaredNames.contains(f.getName()) && predicate.isAccessible(f)) {
           applyTo(visitor, f);
         }
       }
@@ -383,28 +386,6 @@ public class ReflectionManager {
             p, c.toGenericString());
         return false;
       }
-    }
-    return true;
-  }
-
-  /**
-   * Returns true if a field and the erasure of its type are both accessible.
-   *
-   * <p>Ignores the type arguments of the field's type, because a class that inherits the field from
-   * a raw type inherits it with an erased type (JLS section 4.8). Each visitor is responsible for
-   * checking the type arguments.
-   *
-   * @param f the field
-   * @return true if the field and the erasure of its type are both accessible
-   */
-  private boolean isAccessible(Field f) {
-    if (!predicate.isAccessible(f)) {
-      Log.logPrintf("Will not use non-accessible field: %s%n", f.toGenericString());
-      return false;
-    }
-    if (!isAccessible(f.getType())) {
-      Log.logPrintf("Will not use field with non-accessible type: %s%n", f.toGenericString());
-      return false;
     }
     return true;
   }
