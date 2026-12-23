@@ -31,11 +31,15 @@ begins "Expected methods not covered" or "Excluded methods that are covered", na
 the goals file and lists each mismatched method with a goal for the JDK version that
 the job used, as in "java7.util7.TreeMap.clear() include27".  This script uses each
 message that names a file with the same base name as GOALS_FILE, and it reports an
-error if LOG contains no such message.  This script assumes that a method that the
-message does not list matches its goals on that JDK version, so the CI job must have
-tested the current contents of GOALS_FILE.  If a JDK version also has a coverage
-file, this script uses the coverage file and ignores the log's goals for that
-version.  You can give --ci-log more than once.  Give at least one --ci-log or
+error if LOG contains no such message.  The message does not list a method that
+matches its goals, is ignored, or does not exist on that JDK version, and this script
+does not change the action of such a method on that version.  Therefore, the CI job
+must have tested the current contents of GOALS_FILE.  If a JDK version also has a
+coverage file, this script uses the coverage file and ignores the log's goals for that
+version.  You can give --ci-log more than once.  If only some of the logs for a JDK
+version list a method, then the coverage of the method differs among the CI jobs; this
+script uses the action from the logs that list the method, and it prints a warning that
+suggests ignoring the method on that version.  Give at least one --ci-log or
 JDK=COVERAGE_FILE argument.
 
 --jdks VERSIONS is a comma-separated list of the JDK versions on which the
@@ -52,7 +56,7 @@ On other JDK versions, the goals can change.  Because a version that has no
 coverage file and no CI log keeps its goal, a method's new goals can differ between that
 version and a measured one, as in "exclude25-" when JDK 27 has neither.  For
 each such method, this script prints a warning that names the nearest version
-whose coverage file or CI log determines the method's action, so that you can
+whose coverage file or CI log lists the method, so that you can
 measure the other version or edit the goals by hand.  This script prints no such
 warning when the method is ignored on either version.  A method's goals are
 not rewritten if any of its lines has a comment; this script prints suggested
@@ -167,9 +171,9 @@ def print_unmeasured_warnings(
 
     For each JDK version in `target` that has no coverage file and no CI log, print a
     warning if the version keeps an action for `method` that differs from the action of
-    the nearest version that has a CI log or whose coverage file lists `method`.  Print
-    no warning for a version on which `method` is ignored, nor when `method` is ignored
-    on that nearest version.
+    the nearest version whose coverage file or CI log lists `method`.  Print no warning
+    for a version on which `method` is ignored, nor when `method` is ignored on that
+    nearest version.
 
     Args:
         method: a method, such as "java.lang.String.length()"
@@ -178,10 +182,12 @@ def print_unmeasured_warnings(
         coverage: a map from each JDK version that has a coverage file to a map
             from each method in that file to whether it is covered
         ci_actions: a map from each JDK version that has a CI log but no coverage file to
-            a map from each method that the log lists to its action.  A method that the
-            log does not list matches its goals on that version.
+            a map from each method that the log lists to its action
     """
-    measured = [jdk for jdk in coverage if method in coverage[jdk]] + list(ci_actions)
+    # A CI log that does not list `method` does not determine its action:  the method might
+    # match its goals on that JDK version, or it might not exist there.
+    measured = [jdk for jdk in coverage if method in coverage[jdk]]
+    measured += [jdk for jdk in ci_actions if method in ci_actions[jdk]]
     for jdk, action in target.items():
         if jdk in coverage or jdk in ci_actions or action == "ignore":
             continue
@@ -190,6 +196,37 @@ def print_unmeasured_warnings(
             print(
                 f"  warning: JDK {jdk} has no coverage file or CI log and keeps action"
                 f" {action}, but JDK {nearest} has action {target[nearest]}"
+            )
+
+
+def print_disagreement_warnings(
+    method: str, target: dict[int, str], ci_logs: dict[int, dict[Path, dict[str, str]]]
+) -> None:
+    """Print a warning for each JDK version on which only some CI logs list `method`.
+
+    A CI log lists only each method that does not match its goals.  Therefore, if two CI
+    jobs tested the same goals but only one of their logs lists `method`, then the coverage
+    of `method` differs between the jobs, and neither "include" nor "exclude" satisfies both.
+    Print no warning for a version on which `method` is ignored.
+
+    Args:
+        method: a method, such as "java.lang.String.length()"
+        target: a map from each JDK version to the new action for the method,
+            such as "include", "exclude", or "ignore"
+        ci_logs: a map from each JDK version that has a CI log but no coverage file to a
+            map from each of its logs to a map from each method that the log lists to its
+            action
+    """
+    for jdk, actions_for_log in ci_logs.items():
+        if target[jdk] == "ignore":
+            continue
+        listing = [str(log) for log, actions in actions_for_log.items() if method in actions]
+        omitting = [str(log) for log, actions in actions_for_log.items() if method not in actions]
+        if listing and omitting:
+            print(
+                f"{method}: warning: CI logs disagree on JDK {jdk}:"
+                f" listed in {', '.join(listing)} but not in {', '.join(omitting)}."
+                f"  Consider the goal ignore{jdk}."
             )
 
 
@@ -202,7 +239,9 @@ def main() -> None:
     parser.add_argument("--ci-log", action="append", default=[], type=Path, metavar="LOG")
     parser.add_argument("goals_file", type=Path)
     parser.add_argument("coverage", nargs="*", metavar="JDK=COVERAGE_FILE")
-    args = parser.parse_args()
+    # In some versions of Python, such as 3.10, parse_args() rejects a coverage argument that
+    # is separated from the goals file by an option.
+    args = parser.parse_intermixed_args()
     if not args.coverage and not args.ci_log:
         parser.error("give at least one --ci-log or JDK=COVERAGE_FILE argument")
 
@@ -219,6 +258,8 @@ def main() -> None:
     # A map from each JDK version that has a CI log but no coverage file to a map from each
     # method that the log lists to its action.
     ci_actions: dict[int, dict[str, str]] = {}
+    # Like `ci_actions`, but with a separate map for each log.
+    ci_logs: dict[int, dict[Path, dict[str, str]]] = {}
     for log in args.ci_log:
         for ci_jdk, actions in read_ci_log(log, args.goals_file).items():
             if ci_jdk not in jdks:
@@ -226,6 +267,7 @@ def main() -> None:
             if ci_jdk in coverage:
                 print(f"{log}: ignoring its goals for JDK {ci_jdk}, which has a coverage file.")
                 continue
+            ci_logs.setdefault(ci_jdk, {})[log] = actions
             merged = ci_actions.setdefault(ci_jdk, {})
             for method, action in actions.items():
                 if merged.setdefault(method, action) != action:
@@ -263,6 +305,7 @@ def main() -> None:
                 target[jdk] = "include" if coverage[jdk][method] else "exclude"
             else:
                 target[jdk] = ci_actions.get(jdk, {}).get(method, target[jdk])
+        print_disagreement_warnings(method, target, ci_logs)
         if target == old_actions:
             continue
         new_goals = minimal_goals(target)
