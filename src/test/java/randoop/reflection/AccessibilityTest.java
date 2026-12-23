@@ -9,6 +9,8 @@ import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -24,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import org.apache.commons.io.IOUtils;
 import org.junit.Test;
 import randoop.ExecutionOutcome;
 import randoop.condition.RandoopSpecificationError;
@@ -36,6 +39,7 @@ import randoop.operation.FieldSet;
 import randoop.operation.MethodCall;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
+import randoop.reflection.accessibilitytest.AbsentBoundInput;
 import randoop.reflection.accessibilitytest.InaccessibleTypesInput;
 import randoop.reflection.accessibilitytest.PublicClass;
 import randoop.sequence.Sequence;
@@ -808,6 +812,38 @@ public class AccessibilityTest {
    */
   private Type returnType(String methodName) throws NoSuchMethodException {
     return Type.forType(InaccessibleTypesInput.class.getMethod(methodName).getGenericReturnType());
+  }
+
+  /**
+   * {@link AccessibilityPredicate#IS_ANY} accepts a type without reading the declaration of its
+   * class, which reflection cannot do if the bound of a type parameter is absent at run time.
+   * {@code OperationModel.readOperations} depends on this, because a file of side-effect-free
+   * methods can list a member of such a class.
+   */
+  @Test
+  public void absentBound() throws ClassNotFoundException {
+    String bounded = AbsentBoundInput.class.getName();
+    String absent = AbsentBoundInput.Absent.class.getName();
+    ClassLoader loader =
+        new ClassLoader(AccessibilityTest.class.getClassLoader()) {
+          @Override
+          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (name.equals(absent)) {
+              throw new ClassNotFoundException(name);
+            }
+            if (!name.equals(bounded)) {
+              return super.loadClass(name, resolve);
+            }
+            try (InputStream in = getResourceAsStream(name.replace('.', '/') + ".class")) {
+              byte[] bytes = IOUtils.toByteArray(in);
+              return defineClass(name, bytes, 0, bytes.length);
+            } catch (IOException e) {
+              throw new ClassNotFoundException(name, e);
+            }
+          }
+        };
+    Type type = ClassOrInterfaceType.forClass(loader.loadClass(bounded));
+    assertTrue(AccessibilityPredicate.IS_ANY.isAccessible(type));
   }
 
   /** A sequence collection does not offer an inaccessible type as a type argument. */
