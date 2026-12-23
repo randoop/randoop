@@ -135,14 +135,14 @@ final class CallForm {
     }
     Executable callee = (Executable) operation.getOperation().getReflectionObject();
     TypeTuple inputTypes = operation.getInputTypes();
-    if (!isOverloaded(callee, receiverType.getRuntimeClass(), inputTypes)) {
-      return PLAIN;
-    }
     for (Type inputType : inputTypes) {
       if (inputType.isGeneric(/* ignoreWildcards= */ true) || inputType.hasCaptureVariable()) {
         // The operation is not instantiated, so its code is only for people to read.
         return PLAIN;
       }
+    }
+    if (!isOverloaded(callee, receiverType.getRuntimeClass(), inputTypes)) {
+      return PLAIN;
     }
 
     List<Object> key =
@@ -309,12 +309,17 @@ final class CallForm {
         result.add(new CallForm(resultCast, "", withPrefix(offset, receiverCast, casts), false));
       }
     }
-    Class<?> declaringClass = callee.getDeclaringClass();
-    if (declaringClass.getTypeParameters().length > 0
-        && !Modifier.isStatic(callee.getModifiers())) {
-      String rawCast = hasReceiver ? "(" + declaringClass.getCanonicalName() + ") " : "";
-      for (List<String> casts : getGeneralCasts(callee, formals, argumentClasses, true)) {
-        result.add(new CallForm(resultCast, "", withPrefix(offset, rawCast, casts), true));
+    // The declaring type of the operation can be an accessible subclass of the callee's class.
+    for (Class<?> declaringClass :
+        new LinkedHashSet<>(
+            Arrays.asList(
+                callee.getDeclaringClass(), operation.getDeclaringType().getRuntimeClass()))) {
+      if (declaringClass.getTypeParameters().length > 0
+          && !Modifier.isStatic(callee.getModifiers())) {
+        String rawCast = hasReceiver ? "(" + declaringClass.getCanonicalName() + ") " : "";
+        for (List<String> casts : getGeneralCasts(callee, formals, argumentClasses, true)) {
+          result.add(new CallForm(resultCast, "", withPrefix(offset, rawCast, casts), true));
+        }
       }
     }
     return result;
@@ -517,8 +522,10 @@ final class CallForm {
    * types of the callee and that calls the overrider. This method searches for the bridge method.
    *
    * <p>There is no bridge method if an abstract class or an interface inherits both methods, and
-   * both are abstract. Then neither method overrides the other, and this method returns false. A
-   * cast of the receiver to the declaring type of the callee expresses such a call.
+   * both are abstract (then neither method overrides the other), or if the overrider is in an
+   * interface that was compiled for Java 7 or earlier. Then this method returns false, though the
+   * compiler's choice is right. If the declaring type of the callee is accessible, a cast of the
+   * receiver to that type expresses the call.
    *
    * @param receiverClass the class of the receiver expression
    * @param name the name of the callee
