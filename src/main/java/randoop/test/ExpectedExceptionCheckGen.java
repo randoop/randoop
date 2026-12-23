@@ -52,7 +52,7 @@ public class ExpectedExceptionCheckGen {
               "-implicit:none",
               "-proc:none",
               "-Xlint:none",
-              // Do not write a class file: stop after the phase that checks each `catch` clause.
+              // Do not create a class file: stop after the phase that checks each `catch` clause.
               // Java 8 uses the first name of the option, and later versions use the second one.
               "-XDshouldStopPolicyIfNoError=FLOW",
               "-XDshould-stop.ifNoError=FLOW"));

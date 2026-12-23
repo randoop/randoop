@@ -20,15 +20,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "String that will be returned from component.getUIClassID. This will be null if this is a subregion.",
-        "guard": {
-          "condition": "ui==null || target.isSubregion()",
-          "description": "String that will be returned from component.getUIClassID. This will be null if this is a subregion."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -42,19 +34,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getName())",
-          "description": "name of the Region."
-        },
-        "description": "return name of the Region.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

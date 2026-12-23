@@ -26,15 +26,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "an integer array of 3 elements. The first element must be greater than 0. The second element must be must be greater than 0. The third element must be either 3 or 4.",
-        "guard": {
-          "condition": "printerResolution.length>0",
-          "description": "an integer array of 3 elements. The first element must be greater than 0. The second element must be must be greater than 0. The third element must be either 3 or 4."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -135,16 +127,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if orientationRequested is not 3 or 4",
-        "guard": {
-          "condition": "(orientationRequested==3) == false",
-          "description": "if orientationRequested is not 3 or 4"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -219,16 +202,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if printQuality is not 3 , 4, or 5",
-        "guard": {
-          "condition": "(printQuality==4) == false",
-          "description": "if printQuality is not 3 , 4, or 5"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -244,19 +218,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==3",
-          "description": "an integer array of 3 elements. The first element must be greater than 0. The second element must be must be greater than 0. The third element must be either 3 or 4."
-        },
-        "description": "return an integer array of 3 elements. The first element must be greater than 0. The second element must be must be greater than 0. The third element must be either 3 or 4.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -276,15 +238,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "an integer array of 3 elements. The first element must be greater than 0. The second element must be must be greater than 0. The third element must be either 3 or 4.",
-        "guard": {
-          "condition": "(printerResolution.length>0) || (target.getPrinterResolution()==3)",
-          "description": "an integer array of 3 elements. The first element must be greater than 0. The second element must be must be greater than 0. The third element must be either 3 or 4."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

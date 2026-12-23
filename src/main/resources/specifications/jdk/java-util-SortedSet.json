@@ -16,16 +16,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromElement or toElement is null and this set does not permit null elements",
-        "guard": {
-          "condition": "fromElement==null || toElement==null",
-          "description": "if fromElement or toElement is null and this set does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -44,29 +35,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if toElement is null and this set does not permit null elements",
-        "guard": {
-          "condition": "toElement==null",
-          "description": "if toElement is null and this set does not permit null elements"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result<{toElement}",
-          "description": "a view of the portion of this set whose elements are strictly less than toElement"
-        },
-        "description": "return a view of the portion of this set whose elements are strictly less than toElement",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {
@@ -84,29 +54,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromElement is null and this set does not permit null elements",
-        "guard": {
-          "condition": "fromElement==null",
-          "description": "if fromElement is null and this set does not permit null elements"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result>={fromElement}",
-          "description": "a view of the portion of this set whose elements are greater than or equal to fromElement"
-        },
-        "description": "return a view of the portion of this set whose elements are greater than or equal to fromElement",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {

@@ -16,16 +16,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this list does not permit null elements",
-        "guard": {
-          "condition": "element==null",
-          "description": "if the specified element is null and this list does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -46,16 +37,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this list does not permit null elements",
-        "guard": {
-          "condition": "element==null",
-          "description": "if the specified element is null and this list does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

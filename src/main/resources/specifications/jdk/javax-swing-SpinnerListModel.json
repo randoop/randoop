@@ -67,19 +67,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getValue())",
-          "description": "the value of the list property"
-        },
-        "description": "return the value of the list property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -127,14 +115,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the string to be matched",
-        "guard": {
-          "condition": "substring.matches(substring)",
-          "description": "the string to be matched"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

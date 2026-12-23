@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.SecurityException",
-        "description": "throws SecurityException if the security manager has already been set and its checkPermission method doesn't allow it to be replaced.",
-        "guard": {
-          "condition": "s!=null",
-          "description": "if the security manager has already been set and its checkPermission method doesn't allow it to be replaced."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -79,19 +70,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.hashCode())",
-          "description": "the hashCode"
-        },
-        "description": "return the hashCode",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -106,19 +85,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the system properties"
-        },
-        "description": "return the system properties",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -341,14 +308,6 @@
       "returnName": "result"
     },
     "throws": [
-      {
-        "exception": "java.lang.UnsatisfiedLinkError",
-        "description": "throws UnsatisfiedLinkError if either the libname argument contains a file path, the native library is not statically linked with the VM, or the library cannot be mapped to a native library image by the host system.",
-        "guard": {
-          "condition": "libname.contains(java.lang.CharSequence)",
-          "description": "if either the libname argument contains a file path, the native library is not statically linked with the VM, or the library cannot be mapped to a native library image by the host system."
-        }
-      },
       {
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException if libname is null",

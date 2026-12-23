@@ -19,7 +19,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -398,16 +397,13 @@ public class GenTests extends GenInputsAbstract {
     /*
      * Setup pre/post/throws-conditions for operations.
      */
-    if (GenInputsAbstract.use_jdk_specifications) {
-      if (GenInputsAbstract.specifications == null) {
-        GenInputsAbstract.specifications = new ArrayList<>(getJDKSpecificationFiles());
-      } else {
-        GenInputsAbstract.specifications.addAll(getJDKSpecificationFiles());
-      }
-    }
+    List<Path> jdkSpecifications =
+        GenInputsAbstract.use_jdk_specifications
+            ? getJDKSpecificationFiles()
+            : Collections.emptyList();
     OperationModel operationModel = null;
     try (SpecificationCollection operationSpecifications =
-        SpecificationCollection.create(GenInputsAbstract.specifications)) {
+        SpecificationCollection.create(GenInputsAbstract.specifications, jdkSpecifications)) {
 
       try {
         operationModel =
@@ -1549,24 +1545,30 @@ public class GenTests extends GenInputsAbstract {
   }
 
   /**
-   * Returns the list of JDK specification files from the {@code specifications/jdk} resources
-   * directory in the Randoop jar file.
+   * Returns the JDK specification files from the {@code specifications/jdk} resources directory,
+   * sorted by name.
    *
-   * @throws randoop.main.RandoopBug if there is an error locating the specification files
+   * @throws randoop.main.RandoopBug if there is an error locating the specification files, or if
+   *     there are none
    * @return the list of JDK specification files
    */
-  private Collection<? extends Path> getJDKSpecificationFiles() {
+  /*package*/ List<Path> getJDKSpecificationFiles() {
     List<Path> fileList = new ArrayList<>();
     final String specificationDirectory = "/specifications/jdk/";
     Path directoryPath = getResourceDirectoryPath(specificationDirectory);
 
-    try (DirectoryStream<Path> stream = Files.newDirectoryStream(directoryPath, "json")) {
+    try (DirectoryStream<Path> stream = Files.newDirectoryStream(directoryPath, "*.json")) {
       for (Path entry : stream) {
         fileList.add(entry);
       }
     } catch (IOException e) {
       throw new RandoopBug("Error reading JDK specification directory", e);
     }
+    if (fileList.isEmpty()) {
+      throw new RandoopBug("No JDK specification files in " + directoryPath);
+    }
+    // The iteration order of a DirectoryStream is unspecified.
+    Collections.sort(fileList);
 
     return fileList;
   }
@@ -1578,10 +1580,11 @@ public class GenTests extends GenInputsAbstract {
   private final Map<URI, FileSystem> fileSystemCache = new HashMap<>();
 
   /**
-   * Returns the path for the resource directory in the jar file.
+   * Returns the path for the resource directory, which is in a jar file or, if Randoop is run from
+   * its build directory, in the file system.
    *
-   * @param resourceDirectory the resource directory relative to the root of the jar file, should
-   *     start with "/"
+   * @param resourceDirectory the resource directory relative to the root of the classpath element
+   *     that contains it, should start with "/"
    * @throws randoop.main.RandoopBug if an error occurs when locating the directory
    * @return the {@code Path} for the resource directory
    */
@@ -1591,6 +1594,10 @@ public class GenTests extends GenInputsAbstract {
       directoryURI = GenTests.class.getResource(resourceDirectory).toURI();
     } catch (URISyntaxException e) {
       throw new RandoopBug("Error locating directory " + resourceDirectory, e);
+    }
+
+    if (directoryURI.getScheme().equals("file")) {
+      return Paths.get(directoryURI);
     }
 
     FileSystem fileSystem = fileSystemCache.get(directoryURI);
