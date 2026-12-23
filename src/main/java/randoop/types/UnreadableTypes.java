@@ -1,6 +1,8 @@
 package randoop.types;
 
 import java.lang.reflect.MalformedParameterizedTypeException;
+import java.util.HashSet;
+import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /**
@@ -23,10 +25,11 @@ public final class UnreadableTypes {
   /**
    * Returns a description of the failure if reflection cannot read the type parameters or the
    * supertypes of a type that {@code type} mentions. The types that a type mentions are the type
-   * itself, an array element type, a type argument (including one of an enclosing type), and a
-   * wildcard bound. All of them matter: to test whether {@code C[]} is assignable to {@code
-   * Comparable<String>[]}, or {@code List<C>} to {@code List<? extends Comparable<String>>},
-   * Randoop reads the supertypes of {@code C}.
+   * itself, an array element type, a type argument (including one of an enclosing type), a wildcard
+   * bound, and each type that a supertype mentions. All of them matter: to test whether {@code C[]}
+   * is assignable to {@code Comparable<String>[]}, or whether {@code List<C>} or a subclass of
+   * {@code List<C>} is assignable to {@code List<? extends Comparable<String>>}, Randoop reads the
+   * supertypes of {@code C}.
    *
    * <p>This method does not examine the bound of a type variable that {@code type} mentions,
    * because Randoop uses only a type that instantiates the type variable.
@@ -37,46 +40,68 @@ public final class UnreadableTypes {
    *     read them all
    */
   public static @Nullable String findReadError(Type type) {
-    if (type.isArray()) {
-      return findReadError(((ArrayType) type).getComponentType());
-    }
-    if (!(type instanceof ClassOrInterfaceType)) {
-      return null;
-    }
-    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
     try {
-      readDeclaration(classType);
-      for (TypeArgument argument : classType.getTypeArgumentsWithEnclosing()) {
-        ReferenceType argumentType =
-            argument instanceof WildcardArgument
-                ? ReferenceBound.asReferenceType(((WildcardArgument) argument).getTypeBound())
-                : ((ReferenceArgument) argument).getReferenceType();
-        String error = argumentType == null ? null : findReadError(argumentType);
-        if (error != null) {
-          return error;
-        }
-      }
+      readDeclarations(type, new HashSet<>());
+      return null;
     } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
       return e.toString();
     }
-    return null;
   }
 
   /**
-   * Reads the type parameters and all the supertypes of {@code type}. Throws an exception if
-   * reflection cannot read them.
+   * Reads the type parameters and the supertypes of each type that {@code type} mentions. Throws an
+   * exception if reflection cannot read them.
    *
    * @param type a type
+   * @param visited the classes whose supertypes this method has read; is side-effected. It contains
+   *     classes rather than types because a class can mention infinitely many types, as in {@code
+   *     class C<T> implements Tag<C<C<T>>>}.
    * @throws TypeNotPresentException if a declaration mentions a type that is not on the classpath
    * @throws MalformedParameterizedTypeException if a declaration gives a generic class the wrong
    *     number of type arguments
    * @throws LinkageError if a class that is needed to read a declaration cannot be loaded
    */
-  private static void readDeclaration(ClassOrInterfaceType type) {
-    type.getTypeParameters();
-    // The supertypes of a GenericClassType are erased, but those of an InstantiatedType are not.
-    ClassOrInterfaceType unerased =
-        type instanceof GenericClassType ? ((GenericClassType) type).toInstantiatedType() : type;
-    unerased.getSupertypesInclusive();
+  private static void readDeclarations(Type type, Set<Class<?>> visited) {
+    if (type.isArray()) {
+      readDeclarations(((ArrayType) type).getComponentType(), visited);
+      return;
+    }
+    if (!(type instanceof ClassOrInterfaceType)) {
+      return;
+    }
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    classType.getTypeParameters();
+    readTypeArguments(classType, visited);
+    // The supertypes of a raw type are erased, so reading them does not read those of its class.
+    if (classType.isRawtype() || visited.add(classType.getRuntimeClass())) {
+      // The supertypes of a GenericClassType are erased, but those of an InstantiatedType are not.
+      ClassOrInterfaceType unerased =
+          classType instanceof GenericClassType
+              ? ((GenericClassType) classType).toInstantiatedType()
+              : classType;
+      for (ClassOrInterfaceType supertype : unerased.getSupertypesInclusive()) {
+        readTypeArguments(supertype, visited);
+      }
+    }
+  }
+
+  /**
+   * Calls {@link #readDeclarations} on each type argument of {@code type} and of its enclosing
+   * types. For a wildcard, uses the bound of the wildcard.
+   *
+   * @param type a type
+   * @param visited the classes whose supertypes {@link #readDeclarations} has read; is
+   *     side-effected
+   */
+  private static void readTypeArguments(ClassOrInterfaceType type, Set<Class<?>> visited) {
+    for (TypeArgument argument : type.getTypeArgumentsWithEnclosing()) {
+      ReferenceType argumentType =
+          argument instanceof WildcardArgument
+              ? ReferenceBound.asReferenceType(((WildcardArgument) argument).getTypeBound())
+              : ((ReferenceArgument) argument).getReferenceType();
+      if (argumentType != null) {
+        readDeclarations(argumentType, visited);
+      }
+    }
   }
 }

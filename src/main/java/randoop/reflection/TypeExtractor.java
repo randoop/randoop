@@ -8,6 +8,7 @@ import randoop.condition.RandoopSpecificationError;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.PrimitiveType;
 import randoop.types.Type;
+import randoop.types.UnreadableTypes;
 import randoop.util.Log;
 
 /**
@@ -39,8 +40,11 @@ class TypeExtractor extends DefaultClassVisitor {
   @Override
   public void visit(Class<?> c, ReflectionManager reflectionManager)
       throws RandoopSpecificationError {
-    addIfConcrete(ClassOrInterfaceType.forClass(c));
-    reflectionManager.apply(this, c);
+    ClassOrInterfaceType type = ClassOrInterfaceType.forClass(c);
+    if (UnreadableTypes.findReadError(type) == null) {
+      addIfConcrete(type);
+      reflectionManager.apply(this, c);
+    }
   }
 
   /**

@@ -37,8 +37,9 @@ public class DeclarationExtractor extends DefaultClassVisitor {
     if (!reflectionPredicate.test(c)) {
       return;
     }
-    // This calls `visitBefore(c)`, which adds the type of `c`.
-    reflectionManager.apply(this, c);
+    if (addIfReadable(c)) {
+      reflectionManager.apply(this, c);
+    }
   }
 
   @Override
@@ -54,19 +55,21 @@ public class DeclarationExtractor extends DefaultClassVisitor {
    * declaration of {@code c} or that of a type on which it depends, prints a message instead.
    *
    * @param c a class
+   * @return true if reflection can read the declarations
    */
-  private void addIfReadable(Class<?> c) {
+  private boolean addIfReadable(Class<?> c) {
     ClassOrInterfaceType type = ClassOrInterfaceType.forClass(c);
     // Test this before adding the type, because comparing two types can read their type parameters.
     String readError = UnreadableTypes.findReadError(type);
     if (readError == null) {
       classDeclarationTypes.add(type);
-    } else {
-      System.out.printf(
-          "Will not test %s because Randoop cannot read its declaration"
-              + " or that of a type on which it depends:%n%s%n",
-          c.getName(), readError);
+      return true;
     }
+    System.out.printf(
+        "Will not test %s because Randoop cannot read its declaration"
+            + " or that of a type on which it depends:%n%s%n",
+        c.getName(), readError);
+    return false;
   }
 
   /**

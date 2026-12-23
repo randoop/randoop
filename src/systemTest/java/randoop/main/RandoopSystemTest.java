@@ -1516,9 +1516,11 @@ public class RandoopSystemTest {
    * Tests that Randoop drops only a class or an operation that depends on a type that is not on the
    * classpath, and generates tests for the others.
    *
-   * <p>{@code Bound} and {@code Mark} depend on {@code Absent}. The other classes under test do
-   * not, but Randoop can obtain a {@code Mark} from {@code Factory.mark()}, from the run-time class
-   * of the result of {@code Factory.object()}, and from {@code Cell.value()} on a {@code MarkCell}.
+   * <p>{@code Bound}, {@code Mark}, and {@code MarkCell} depend on {@code Absent}. The other
+   * classes under test do not, but Randoop can obtain a {@code Mark} from {@code Factory.mark()}
+   * and from the run-time class of the result of {@code Factory.object()}. To choose an argument
+   * for {@code Factory.six}, Randoop tests whether each type is a subtype of the type of its formal
+   * parameter.
    */
   @Test
   public void runAbsentTypeTest() throws IOException {
@@ -1535,7 +1537,8 @@ public class RandoopSystemTest {
         "package absent; public class Factory {"
             + " public static Mark mark() { return new Mark(); }"
             + " public static Object object() { return new Mark(); }"
-            + " public static int one() { return 1; } }",
+            + " public static int one() { return 1; }"
+            + " public static int six(Cell<? extends Comparable<String>>[] a) { return 6; } }",
         "package absent; public class Cell<T> { T x; public T value() { return x; } }",
         "package absent; public class MarkCell extends Cell<Mark> {"
             + " public MarkCell() { x = new Mark(); } public int three() { return 3; } }");
@@ -1560,7 +1563,7 @@ public class RandoopSystemTest {
 
     // Do not use generateAndTest, because a CoverageChecker cannot load the classes in `dir`.
     RandoopRunStatus runStatus = generateAndCompile(testEnvironment, options, false);
-    for (String className : Arrays.asList("Bound", "Mark")) {
+    for (String className : Arrays.asList("Bound", "Mark", "MarkCell")) {
       assertTrue(
           className,
           runStatus.processStatus.outputLines.contains(
@@ -1580,7 +1583,7 @@ public class RandoopSystemTest {
       }
     }
     for (String used :
-        Arrays.asList("absent.Factory.one()", "absent.Factory.object()", ".three()", ".four()")) {
+        Arrays.asList("absent.Factory.one()", "absent.Factory.object()", ".four()")) {
       assertTrue("No generated test uses " + used, tests.indexOf(used) != -1);
     }
     for (String unused :

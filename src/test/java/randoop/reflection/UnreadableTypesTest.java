@@ -1,4 +1,4 @@
-package randoop.types;
+package randoop.reflection;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -12,7 +12,6 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -27,11 +26,10 @@ import org.junit.rules.TemporaryFolder;
 import org.plumelib.util.CollectionsPlume;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
-import randoop.reflection.DeclarationExtractor;
-import randoop.reflection.DefaultReflectionPredicate;
-import randoop.reflection.OperationExtractor;
-import randoop.reflection.ReflectionManager;
-import randoop.reflection.TypeInstantiator;
+import randoop.types.ClassOrInterfaceType;
+import randoop.types.JavaTypes;
+import randoop.types.Type;
+import randoop.types.UnreadableTypes;
 
 /**
  * Tests that Randoop recognizes a type whose declaration reflection cannot read. The tests compile
@@ -69,7 +67,9 @@ public class UnreadableTypesTest {
             "class Outer<T> { class Inner {} }",
             "class Cell<T> { T get() { return null; } static <U> U id(U u) { return u; } }",
             "class InterfaceArgumentCell extends Cell<InterfaceArgument> {}",
+            "class ChildOfInterfaceArgumentCell extends InterfaceArgumentCell {}",
             "class StringCell extends Cell<String> {}",
+            "class Expansive<T> extends Cell<Expansive<Expansive<T>>> {}",
             "public class Fields {",
             "  public InterfaceArgument interfaceArgument;",
             "  public ChildOfNested absentOuter;",
@@ -77,6 +77,10 @@ public class UnreadableTypesTest {
             "  public Bound<?>.Inner innerOfBound;",
             "  public SuperclassArgument superclassArgument;",
             "  public Child child;",
+            "  public InterfaceArgumentCell supertypeArgument;",
+            "  public ChildOfInterfaceArgumentCell childSupertypeArgument;",
+            "  public List<InterfaceArgumentCell> nestedSupertypeArgument;",
+            "  public Expansive<InterfaceArgument> expansiveArgument;",
             "  public Bound<?> bound;",
             "  @SuppressWarnings(\"rawtypes\") public Bound rawBound;",
             "  public InterfaceArgument[][] array;",
@@ -90,7 +94,12 @@ public class UnreadableTypesTest {
             "  public int[] primitiveArray;",
             "  public List<? super String> present;",
             "  public Outer<String>.Inner presentInner;",
-            "  public static class Nested implements Tag<Absent> {}",
+            "  public StringCell presentSupertypeArgument;",
+            "  public Expansive<String> expansive;",
+            "  public static class Nested implements Tag<Absent> {",
+            "    public Absent absent() { return null; }",
+            "  }",
+            "  public static class ReadableNested {}",
             "  public static Nested readsAbsent() { return null; }",
             "  public static String doesNotReadAbsent() { return null; }",
             "}"));
@@ -126,6 +135,10 @@ public class UnreadableTypesTest {
             "superclassArgument",
             "genericArgument",
             "child",
+            "supertypeArgument",
+            "childSupertypeArgument",
+            "nestedSupertypeArgument",
+            "expansiveArgument",
             "bound",
             "innerOfBound",
             "array",
@@ -163,7 +176,9 @@ public class UnreadableTypesTest {
             "primitive",
             "primitiveArray",
             "present",
-            "presentInner")) {
+            "presentInner",
+            "presentSupertypeArgument",
+            "expansive")) {
       assertNull(name, UnreadableTypes.findReadError(fieldType(name)));
     }
     assertNull(UnreadableTypes.findReadError(JavaTypes.VOID_TYPE));
@@ -183,8 +198,9 @@ public class UnreadableTypesTest {
   }
 
   /**
-   * Tests that {@link DeclarationExtractor} omits an unreadable class. The set is sorted, as it is
-   * in Randoop, because comparing an unreadable type to itself fails.
+   * Tests that {@link DeclarationExtractor} omits an unreadable class, and that it visits the other
+   * nested classes of a class that has an unreadable nested class. The set is sorted, as it is in
+   * Randoop, because comparing an unreadable type to itself fails.
    */
   @Test
   public void testDeclarationExtractor() throws Exception {
@@ -195,9 +211,24 @@ public class UnreadableTypesTest {
           new DeclarationExtractor(classTypes, new DefaultReflectionPredicate()),
           loader.loadClass(className));
     }
-    assertEquals(
-        Collections.singleton(ClassOrInterfaceType.forClass(loader.loadClass("Fields"))),
-        classTypes);
+    Set<ClassOrInterfaceType> expected = new TreeSet<>();
+    expected.add(ClassOrInterfaceType.forClass(loader.loadClass("Fields")));
+    expected.add(ClassOrInterfaceType.forClass(loader.loadClass("Fields$ReadableNested")));
+    assertEquals(expected, classTypes);
+  }
+
+  /**
+   * Tests that {@link TypeExtractor} visits the other nested classes of a class that has an
+   * unreadable nested class.
+   */
+  @Test
+  public void testTypeExtractor() throws Exception {
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    new ReflectionManager(IS_PUBLIC)
+        .apply(new TypeExtractor(inputTypes, IS_PUBLIC), loader.loadClass("Fields"));
+    assertTrue(
+        inputTypes.toString(),
+        inputTypes.contains(Type.forClass(loader.loadClass("Fields$ReadableNested"))));
   }
 
   /** Tests that {@link OperationExtractor} omits only an operation that has an unreadable type. */
