@@ -3,7 +3,8 @@
 r"""Update a file of coverage goals to match coverage files that a system test wrote.
 
 Usage:
-  scripts/apply-coverage-to-goals.py [--jdks VERSIONS] GOALS_FILE JDK=COVERAGE_FILE ...
+  scripts/apply-coverage-to-goals.py [--jdks VERSIONS] [--ci-log LOG] ... GOALS_FILE \\
+    [JDK=COVERAGE_FILE ...]
 
 GOALS_FILE is a file of coverage goals, such as
 src/systemTest/resources/test-covgoals/JDKTest.covgoals.  The format of
@@ -23,20 +24,36 @@ Randoop and the tests that it generates run under the JDK of version
 -PjdkTestVersion that Gradle's toolchain discovery finds, not under the "java"
 command on the PATH.
 
+--ci-log LOG gives the log of a CI job in which the system test failed because the
+methods that it covers do not match GOALS_FILE.  Use it for a JDK version that is
+not installed on your machine, such as 27.  The failure message in the log, which
+begins "Expected methods not covered" or "Excluded methods that are covered", names
+the goals file and lists each mismatched method with a goal for the JDK version that
+the job used, as in "java7.util7.TreeMap.clear() include27".  This script uses each
+message that names a file with the same base name as GOALS_FILE, and it reports an
+error if LOG contains no such message.  This script assumes that a method that the
+message does not list matches its goals on that JDK version, so the CI job must have
+tested the current contents of GOALS_FILE.  If a JDK version also has a coverage
+file, this script uses the coverage file and ignores the log's goals for that
+version.  You can give --ci-log more than once.  Give at least one --ci-log or
+JDK=COVERAGE_FILE argument.
+
 --jdks VERSIONS is a comma-separated list of the JDK versions on which the
 system tests run; default: 8,11,17,21,25,27.  For each method whose coverage
 differs from its goals on some JDK version, this script rewrites the method's
 goals, using as few lines as possible, so that on each of these versions:
  * a method that is ignored remains ignored,
  * on a version that has a coverage file, a method is included if it is
-   covered and excluded if it is not, and
- * on a version that has no coverage file, the goal is unchanged.
-On other JDK versions, the goals may change.  Because a version that has no
-coverage file keeps its goal, a method's new goals can differ between that
-version and a measured one, as in "exclude25-" when JDK 27 has no coverage
-file.  For each such method, this script prints a warning that names the
-nearest version whose coverage file lists the method, so that you can measure
-the other version or edit the goals by hand.  This script prints no such
+   covered and excluded if it is not,
+ * on a version that has no coverage file but whose CI log lists the method, the
+   method has the action that the log gives, and
+ * on any other version, the goal is unchanged.
+On other JDK versions, the goals can change.  Because a version that has no
+coverage file and no CI log keeps its goal, a method's new goals can differ between that
+version and a measured one, as in "exclude25-" when JDK 27 has neither.  For
+each such method, this script prints a warning that names the nearest version
+whose coverage file or CI log determines the method's action, so that you can
+measure the other version or edit the goals by hand.  This script prints no such
 warning when the method is ignored on either version.  A method's goals are
 not rewritten if any of its lines has a comment; this script prints suggested
 goals for such a method instead, along with the warnings for the suggested
@@ -52,10 +69,27 @@ file, copy the goals to a file, run this script on it, and copy them back.
 """
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
-from coverage_goals import DEFAULT_JDKS, GoalsFile, action_for, minimal_goals
+from coverage_goals import DEFAULT_JDKS, GoalLine, GoalsFile, action_for, minimal_goals
+
+# Matches a terminal color code, such as "\x1b[31m".
+COLOR_CODE_RE = re.compile(r"\x1b\[[0-9;]*m")
+# Matches the time with which Azure Pipelines and GitHub Actions begin each line of a
+# log, such as "2026-12-22T20:42:02.0852945Z ".
+TIMESTAMP_RE = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?", re.MULTILINE)
+# Matches the part of a failure message of CoverageChecker.checkCoverage() that lists the
+# methods whose coverage does not match the goals.  Group "file" is the goals file, such
+# as "src/systemTest/resources/test-covgoals/JDKTest.covgoals", and group "goals" is the
+# following lines, each of which is a method and a goal, such as
+# "  java7.util7.TreeMap.clear() include27".
+MISMATCH_RE = re.compile(
+    r"(?:Expected methods not covered|Excluded methods that are covered)"
+    r" \(given lines adjust goals in\s+(?P<file>\S+)\):[ \t]*\r?\n"
+    r"(?P<goals>(?:[ \t]+\S.* (?:include|exclude)\d+[ \t]*\r?(?:\n|\Z))+)"
+)
 
 
 def read_coverage(path: Path) -> dict[str, bool]:
@@ -76,6 +110,39 @@ def read_coverage(path: Path) -> dict[str, bool]:
     return result
 
 
+def read_ci_log(path: Path, goals_file: Path) -> dict[int, dict[str, str]]:
+    """Return the actions that a CI log gives for the methods that do not match their goals.
+
+    Exits with an error message if the log contains no failure message about
+    `goals_file`, or if it gives two actions for one method on one JDK version.
+
+    Args:
+        path: the log of a CI job in which a system test failed because the methods that
+            the test covers do not match the goals in `goals_file`
+        goals_file: a file of coverage goals, of which only the base name is used
+
+    Returns:
+        a map from each JDK version that a failure message about `goals_file` mentions to
+        a map from each method that the message lists to its action, "include" or
+        "exclude"
+    """
+    log = path.read_text(encoding="utf-8", errors="replace")
+    log = TIMESTAMP_RE.sub("", COLOR_CODE_RE.sub("", log))
+    result: dict[int, dict[str, str]] = {}
+    for message in MISMATCH_RE.finditer(log):
+        if Path(message["file"]).name != goals_file.name:
+            continue
+        for line in message["goals"].splitlines():
+            goal_line = GoalLine.parse(line)
+            goal = goal_line.goal
+            actions = result.setdefault(goal.jdk, {})
+            if actions.setdefault(goal_line.method, goal.action) != goal.action:
+                sys.exit(f"{path}: two actions for {goal_line.method} on JDK {goal.jdk}")
+    if not result:
+        sys.exit(f"{path}: no test failure that adjusts goals in {goals_file.name}")
+    return result
+
+
 def nearest_measured(jdk: int, measured: list[int]) -> int:
     """Return the JDK version in `measured` that is nearest to `jdk`.
 
@@ -91,15 +158,18 @@ def nearest_measured(jdk: int, measured: list[int]) -> int:
 
 
 def print_unmeasured_warnings(
-    method: str, target: dict[int, str], coverage: dict[int, dict[str, bool]]
+    method: str,
+    target: dict[int, str],
+    coverage: dict[int, dict[str, bool]],
+    ci_actions: dict[int, dict[str, str]],
 ) -> None:
     """Print a warning for each unmeasured JDK version whose action for `method` differs.
 
-    For each JDK version in `target` that has no coverage file, print a warning if
-    the version keeps an action for `method` that differs from the action of the
-    nearest version whose coverage file lists `method`.  Print no warning for a
-    version on which `method` is ignored, nor when `method` is ignored on that
-    nearest version.
+    For each JDK version in `target` that has no coverage file and no CI log, print a
+    warning if the version keeps an action for `method` that differs from the action of
+    the nearest version that has a CI log or whose coverage file lists `method`.  Print
+    no warning for a version on which `method` is ignored, nor when `method` is ignored
+    on that nearest version.
 
     Args:
         method: a method, such as "java.lang.String.length()"
@@ -107,15 +177,18 @@ def print_unmeasured_warnings(
             such as "include", "exclude", or "ignore"
         coverage: a map from each JDK version that has a coverage file to a map
             from each method in that file to whether it is covered
+        ci_actions: a map from each JDK version that has a CI log but no coverage file to
+            a map from each method that the log lists to its action.  A method that the
+            log does not list matches its goals on that version.
     """
-    measured = [jdk for jdk in coverage if method in coverage[jdk]]
+    measured = [jdk for jdk in coverage if method in coverage[jdk]] + list(ci_actions)
     for jdk, action in target.items():
-        if jdk in coverage or action == "ignore":
+        if jdk in coverage or jdk in ci_actions or action == "ignore":
             continue
         nearest = nearest_measured(jdk, measured)
         if target[nearest] != "ignore" and action != target[nearest]:
             print(
-                f"  warning: JDK {jdk} has no coverage file and keeps action"
+                f"  warning: JDK {jdk} has no coverage file or CI log and keeps action"
                 f" {action}, but JDK {nearest} has action {target[nearest]}"
             )
 
@@ -126,9 +199,12 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--jdks", default=DEFAULT_JDKS)
+    parser.add_argument("--ci-log", action="append", default=[], type=Path, metavar="LOG")
     parser.add_argument("goals_file", type=Path)
-    parser.add_argument("coverage", nargs="+", metavar="JDK=COVERAGE_FILE")
+    parser.add_argument("coverage", nargs="*", metavar="JDK=COVERAGE_FILE")
     args = parser.parse_args()
+    if not args.coverage and not args.ci_log:
+        parser.error("give at least one --ci-log or JDK=COVERAGE_FILE argument")
 
     jdks = [int(jdk) for jdk in args.jdks.split(",")]
     coverage: dict[int, dict[str, bool]] = {}
@@ -140,12 +216,27 @@ def main() -> None:
             sys.exit(f"JDK {jdk} is not in --jdks {args.jdks}")
         coverage[int(jdk)] = read_coverage(Path(path))
 
+    # A map from each JDK version that has a CI log but no coverage file to a map from each
+    # method that the log lists to its action.
+    ci_actions: dict[int, dict[str, str]] = {}
+    for log in args.ci_log:
+        for ci_jdk, actions in read_ci_log(log, args.goals_file).items():
+            if ci_jdk not in jdks:
+                sys.exit(f"{log}: JDK {ci_jdk} is not in --jdks {args.jdks}")
+            if ci_jdk in coverage:
+                print(f"{log}: ignoring its goals for JDK {ci_jdk}, which has a coverage file.")
+                continue
+            merged = ci_actions.setdefault(ci_jdk, {})
+            for method, action in actions.items():
+                if merged.setdefault(method, action) != action:
+                    sys.exit(f"{log}: another log has a different action for {method}")
+
     try:
         contents = GoalsFile.read(args.goals_file)
     except ValueError as e:
         sys.exit(str(e))
 
-    methods = sorted(set().union(*(set(c) for c in coverage.values())))
+    methods = sorted(set().union(*coverage.values(), *ci_actions.values()))
     old_actions_for_method: dict[str, dict[int, str]] = {}
     errors = []
     for method in methods:
@@ -166,8 +257,12 @@ def main() -> None:
         old_actions = old_actions_for_method[method]
         target = dict(old_actions)
         for jdk in jdks:
-            if target[jdk] != "ignore" and method in coverage.get(jdk, {}):
+            if target[jdk] == "ignore":
+                continue
+            if method in coverage.get(jdk, {}):
                 target[jdk] = "include" if coverage[jdk][method] else "exclude"
+            else:
+                target[jdk] = ci_actions.get(jdk, {}).get(method, target[jdk])
         if target == old_actions:
             continue
         new_goals = minimal_goals(target)
@@ -175,14 +270,14 @@ def main() -> None:
         if any(line.has_comment for line in old):
             print(f"Not changing commented goals for {method}.  Suggested goals:")
             print("\n".join(f"  {line}" for line in new) if new else "  (none)")
-            print_unmeasured_warnings(method, target, coverage)
+            print_unmeasured_warnings(method, target, coverage, ci_actions)
             continue
         new_lines.difference_update(line.text for line in old)
         new_lines.update(new)
         print(f"{method}:")
         print(f"  old: {', '.join(str(goal) for goal in old_goals) or '(none)'}")
         print(f"  new: {', '.join(str(goal) for goal in new_goals) or '(none)'}")
-        print_unmeasured_warnings(method, target, coverage)
+        print_unmeasured_warnings(method, target, coverage, ci_actions)
 
     args.goals_file.write_text("".join(line + "\n" for line in sorted(new_lines)))
 
