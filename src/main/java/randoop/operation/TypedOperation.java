@@ -294,8 +294,8 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
 
   /**
    * Returns the tuple of input types for this operation. For a non-static method call or an
-   * instance field access, the first input type is always the declaring class of the method or
-   * field.
+   * instance field access, the first input type is the type of the receiver: the declaring class of
+   * the method or field, or a subtype that inherits the method or field.
    *
    * @return tuple of concrete input types
    */
@@ -608,8 +608,13 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     if (!accessibleField.isStatic()) {
       inputTypes.add(declaringType);
     }
-    return new TypedClassOperation(
-        new FieldGet(accessibleField), declaringType, new TypeTuple(inputTypes), fieldType);
+    FieldGet op = new FieldGet(accessibleField);
+    TypeTuple inputTypeTuple = new TypeTuple(inputTypes);
+    // If the type of the field is a type variable, then compiled code that reads the field contains
+    // an implicit cast.
+    return fieldType.isVariable()
+        ? new TypedClassOperationWithCast(op, declaringType, inputTypeTuple, fieldType)
+        : new TypedClassOperation(op, declaringType, inputTypeTuple, fieldType);
   }
 
   /**

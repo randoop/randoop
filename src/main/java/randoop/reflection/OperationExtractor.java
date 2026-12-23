@@ -516,9 +516,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param operation an operation for a member of {@link #classType}, whose types were instantiated
    *     by {@link #instantiateTypes}
    * @return an operation for the same member that does not use an inaccessible declaring type; or
-   *     {@code operation} itself, if its declaring type is accessible or if {@link #classType} is
-   *     generic and inherits the member from a raw type. In the latter case, the result is not
-   *     instantiated, and its declaring type can be inaccessible.
+   *     {@code operation} itself, if its declaring type is accessible
    */
   private TypedClassOperation useAccessibleDeclaringType(TypedClassOperation operation) {
     ClassOrInterfaceType declaringType = operation.getDeclaringType();
@@ -535,8 +533,10 @@ public class OperationExtractor extends DefaultClassVisitor {
       // of the operation in terms of the type parameters of classType.
       Substitution substitution = classType.getInstantiatingSubstitution(declaringType);
       if (substitution == null) {
-        // classType inherits from a raw type.  No type argument is known for the member.
-        return operation;
+        // If classType inherits from a raw type, then instantiateTypes makes declaringType raw.
+        throw new RandoopBug(
+            String.format(
+                "%s does not instantiate the declaring type of %s", classType, operation));
       }
       instantiated = operation.substitute(substitution);
     }
@@ -728,17 +728,6 @@ public class OperationExtractor extends DefaultClassVisitor {
 
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
     Type fieldType = Type.forType(field.getGenericType());
-    if (declaringType.isGeneric()
-        && !accessibilityPredicate.isAccessible(field.getDeclaringClass())
-        && classType.getInstantiatingSubstitution(declaringType) == null) {
-      // classType inherits the field from a raw type, so there is no type argument with which to
-      // instantiate the declaring type.
-      declaringType = classType;
-      if (!Modifier.isStatic(mods)) {
-        // The type of an instance field of a raw type is erased (JLS section 4.8).
-        fieldType = Type.forType(field.getType());
-      }
-    }
     addFieldOperation(TypedOperation.createGetterForField(field, declaringType, fieldType));
     if (!Modifier.isFinal(mods)) {
       addFieldOperation(TypedOperation.createSetterForField(field, declaringType, fieldType));

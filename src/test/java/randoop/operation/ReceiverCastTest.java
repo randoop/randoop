@@ -10,6 +10,7 @@ import compileerr.NonPublicMembers;
 import compileerr.hidden.NonPublicMembersSubclass;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -392,8 +393,9 @@ public class ReceiverCastTest {
    */
   private static TypedClassOperation getter(Class<?> declaringClass, String name)
       throws NoSuchFieldException {
+    Field field = declaringClass.getDeclaredField(name);
     return TypedOperation.createGetterForField(
-        declaringClass.getDeclaredField(name), ClassOrInterfaceType.forClass(declaringClass));
+        field, ClassOrInterfaceType.forClass(declaringClass), Type.forType(field.getGenericType()));
   }
 
   /**
@@ -405,8 +407,9 @@ public class ReceiverCastTest {
    */
   private static TypedClassOperation setter(Class<?> declaringClass, String name)
       throws NoSuchFieldException {
+    Field field = declaringClass.getDeclaredField(name);
     return TypedOperation.createSetterForField(
-        declaringClass.getDeclaredField(name), ClassOrInterfaceType.forClass(declaringClass));
+        field, ClassOrInterfaceType.forClass(declaringClass), Type.forType(field.getGenericType()));
   }
 
   /**

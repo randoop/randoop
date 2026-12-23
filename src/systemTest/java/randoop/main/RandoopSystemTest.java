@@ -1224,6 +1224,7 @@ public class RandoopSystemTest {
     SystemTestEnvironment testEnvironment =
         systemTestEnvironmentManager.createTestEnvironment("raw-supertypes");
     RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.RawSupertypes$Base");
     options.addTestClass("compileerr.RawSupertypes$RawIterator");
     options.addTestClass("compileerr.RawSupertypes$RawMap");
     options.addTestClass("compileerr.RawSupertypes$RawSub");

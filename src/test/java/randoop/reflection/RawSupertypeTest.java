@@ -1,6 +1,8 @@
 package randoop.reflection;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -9,6 +11,8 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.TreeSet;
 import org.junit.Test;
+import randoop.ExceptionalExecution;
+import randoop.ExecutionOutcome;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedOperation;
 
@@ -102,6 +106,75 @@ public class RawSupertypeTest {
      * @param x a value
      */
     public void own(X x) {}
+  }
+
+  /** A class that a test cannot name. */
+  static class Hidden {}
+
+  /**
+   * A generic class whose type parameter has an inaccessible bound.
+   *
+   * @param <H> the type of the value
+   */
+  public static class HiddenBound<H extends Hidden> {
+    /** A field whose erased type is inaccessible. */
+    public H value;
+
+    /** Creates a HiddenBound. */
+    protected HiddenBound() {}
+
+    /**
+     * Returns null.
+     *
+     * @return null
+     */
+    public H get() {
+      return null;
+    }
+
+    /**
+     * Returns 0.
+     *
+     * @return 0
+     */
+    public int size() {
+      return 0;
+    }
+  }
+
+  /** Extends a raw class. The erased types of some inherited members are inaccessible. */
+  @SuppressWarnings("rawtypes")
+  public static class RawHiddenBoundSub extends HiddenBound {
+    /** Creates a RawHiddenBoundSub. */
+    public RawHiddenBoundSub() {}
+  }
+
+  /**
+   * A generic class that a test cannot name.
+   *
+   * @param <T> the type of the value
+   */
+  static class HiddenBase<T extends CharSequence> {
+    /** A field whose type is the type parameter. */
+    public T value;
+
+    /**
+     * Returns the argument.
+     *
+     * @param <U> the type of the argument
+     * @param u a value
+     * @return the argument
+     */
+    public static <U> U id(U u) {
+      return u;
+    }
+  }
+
+  /** Extends the raw type of an inaccessible class. */
+  @SuppressWarnings("rawtypes")
+  public static class RawHiddenBaseSub extends HiddenBase {
+    /** Creates a RawHiddenBaseSub. */
+    public RawHiddenBaseSub() {}
   }
 
   /** Extends a parameterized type, not a raw type. */
@@ -289,5 +362,46 @@ public class RawSupertypeTest {
             + receiver
             + ", S extends java.lang.String) -> S extends java.lang.String",
         receiver + ".id : (U) -> U");
+  }
+
+  /** Randoop does not use an inherited member if its erased type is inaccessible. */
+  @Test
+  public void inaccessibleErasedType() throws RandoopSpecificationError {
+    assertOperations(
+        RawHiddenBoundSub.class,
+        "RawHiddenBoundSub.<init> : () -> RawHiddenBoundSub",
+        "HiddenBound.size : (RawHiddenBoundSub) -> int");
+  }
+
+  /** A test can use a member of an inaccessible raw class as a member of an accessible subclass. */
+  @Test
+  public void inaccessibleRawSuperclass() throws RandoopSpecificationError {
+    assertOperations(
+        RawHiddenBaseSub.class,
+        "RawHiddenBaseSub.<init> : () -> RawHiddenBaseSub",
+        "RawHiddenBaseSub.<get>(value) : (RawHiddenBaseSub) -> java.lang.CharSequence",
+        "RawHiddenBaseSub.<set>(value) : (RawHiddenBaseSub, java.lang.CharSequence) -> void",
+        "RawHiddenBaseSub.id : (U) -> U");
+  }
+
+  /**
+   * A test can store a value of the wrong type in a {@code Base<String>}, via its raw type. Reading
+   * the field throws an exception in compiled code, so executing the operation must do so too.
+   */
+  @Test
+  @SuppressWarnings("unchecked")
+  public void fieldOfWrongType() throws RandoopSpecificationError {
+    RawSub receiver = new RawSub();
+    receiver.value = new StringBuilder();
+    TypedOperation getter = null;
+    for (TypedOperation operation : OperationExtractor.operations(StringSub.class)) {
+      if (operation.getName().endsWith(".<get>(value)")) {
+        getter = operation;
+      }
+    }
+    assertNotNull(getter);
+    ExecutionOutcome outcome = getter.execute(new Object[] {receiver});
+    assertTrue(outcome.toString(), outcome instanceof ExceptionalExecution);
+    assertTrue(((ExceptionalExecution) outcome).getException() instanceof ClassCastException);
   }
 }
