@@ -495,6 +495,9 @@ public class RandoopSystemTest {
             // Source code cannot name the type of these methods.
             "compileerr.InaccessibleTypes.countPrivs(java.util.List) exclude",
             "compileerr.InaccessibleTypes.getPrivs() exclude",
+            // The only method that yields an accessible Map type is HashMap.newHashMap,
+            // which JDK 19 introduced.
+            "compileerr.InaccessibleTypes.sizeOf(java.util.Map) exclude18-",
             // Source code cannot name the class of these methods.
             "compileerr.InaccessibleEnum.$values() ignore",
             "compileerr.InaccessibleEnum.value() exclude",
