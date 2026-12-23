@@ -3,8 +3,10 @@ package randoop.operation;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.StringJoiner;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.ExceptionalExecution;
@@ -186,7 +188,7 @@ public final class ConstructorCall extends CallableOperation {
     for (Class<?> k = c;
         k != null && !k.equals(memberClass.getDeclaringClass());
         k = k.getSuperclass()) {
-      if (hasMemberClass(k, name)
+      if (hasMemberClass(k, name, new HashSet<>())
           || (isPackagePrivate && !Objects.equals(k.getPackage(), memberClass.getPackage()))) {
         return false;
       }
@@ -204,10 +206,14 @@ public final class ConstructorCall extends CallableOperation {
    *
    * @param c a class or interface
    * @param name the simple name of a class
-   * @return true if {@code c} or one of its superinterfaces declares, or might declare, a member
-   *     class or interface named {@code name}
+   * @param visited the types that this search has already examined; this method adds to it
+   * @return true if {@code c} or one of its unvisited superinterfaces declares, or might declare, a
+   *     member class or interface named {@code name}
    */
-  private static boolean hasMemberClass(Class<?> c, String name) {
+  private static boolean hasMemberClass(Class<?> c, String name, Set<Class<?>> visited) {
+    if (!visited.add(c)) {
+      return false;
+    }
     try {
       for (Class<?> memberClass : c.getDeclaredClasses()) {
         if (memberClass.getSimpleName().equals(name)) {
@@ -218,7 +224,7 @@ public final class ConstructorCall extends CallableOperation {
       return true;
     }
     for (Class<?> superinterface : c.getInterfaces()) {
-      if (hasMemberClass(superinterface, name)) {
+      if (hasMemberClass(superinterface, name, visited)) {
         return true;
       }
     }
