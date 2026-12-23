@@ -118,13 +118,23 @@ public class ReceiverCastTest {
         ClassOrInterfaceType.forClass(RawSupertypes.HidingSubSub.class);
     TypedClassOperation getter = getter(RawSupertypes.Base.class, "value");
     TypedClassOperation setter = setter(RawSupertypes.Base.class, "value");
-    String cast = "((compileerr.RawSupertypes.Base) hidingSub";
+    String cast = "((compileerr.RawSupertypes.RawSub) hidingSub";
     checkCast(cast + "0).value", getter.asInheritedFromRawType(hiding), hiding);
     checkCast(cast + "Sub0).value", getter.asInheritedFromRawType(hidingSub), hidingSub);
     check(
         cast + "Sub0).value = charSequence1", setter.asInheritedFromRawType(hidingSub), hidingSub);
     // The type of the variable is a subtype of the receiver type of the operation.
     checkCast(cast + "Sub0).value", getter.asInheritedFromRawType(hiding), hidingSub);
+
+    // The class that declares the field is not accessible. Without a cast, the code would compile,
+    // but it would access a different field.
+    ClassOrInterfaceType hidingInaccessible =
+        ClassOrInterfaceType.forClass(RawSupertypes.HidingInaccessibleRawSub.class);
+    Class<?> inaccessibleBase = Class.forName("compileerr.RawSupertypes$InaccessibleBase");
+    check(
+        "((compileerr.RawSupertypes.InaccessibleRawSub) hidingInaccessibleRawSub0).item",
+        getter(inaccessibleBase, "item").asInheritedFromRawType(hidingInaccessible),
+        hidingInaccessible);
 
     ClassOrInterfaceType rawSub = ClassOrInterfaceType.forClass(RawSupertypes.RawSub.class);
     check("rawSub0.value", getter.asInheritedFromRawType(rawSub), rawSub);

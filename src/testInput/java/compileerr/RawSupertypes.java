@@ -99,6 +99,27 @@ public class RawSupertypes {
   }
 
   /**
+   * A class that a test cannot name.
+   *
+   * @param <T> the type of the item
+   */
+  static class InaccessibleBase<T> {
+    public T item;
+  }
+
+  /** Inherits a field from a raw class that a test cannot name. */
+  public static class InaccessibleRawSub extends InaccessibleBase {
+    public InaccessibleRawSub() {}
+  }
+
+  /** Hides a field of a raw class that a test cannot name. */
+  public static class HidingInaccessibleRawSub extends InaccessibleRawSub {
+    public int item = 1;
+
+    public HidingInaccessibleRawSub() {}
+  }
+
+  /**
    * A generic class that inherits every member from a raw class.
    *
    * @param <X> the type of the item

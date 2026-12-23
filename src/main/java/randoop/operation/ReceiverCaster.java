@@ -102,21 +102,17 @@ public final class ReceiverCaster {
     String testPackage = GenInputsAbstract.junit_package_name;
     AccessibilityPredicate accessibility =
         new PackageAccessibilityPredicate(testPackage == null ? "" : testPackage);
-    if (member instanceof Field && !denotesField(formalType.getRuntimeClass(), (Field) member)) {
-      // The class of formalType inherits the field from a raw type, but hides it.
-      Class<?> declaringClass = member.getDeclaringClass();
-      return accessibility.isAccessible(declaringClass)
-          ? ClassOrInterfaceType.forClass(declaringClass).getRawtype()
-          : null;
-    }
-    if (accessibility.isAccessible(formalType.getRuntimeClass())) {
+    // True if formalType inherits the field from a raw type, but hides it.
+    boolean formalTypeHides =
+        member instanceof Field && !denotesField(formalType.getRuntimeClass(), (Field) member);
+    if (!formalTypeHides && accessibility.isAccessible(formalType.getRuntimeClass())) {
       return formalType;
     }
-    // The class that declares the member is not accessible.  For example, an accessible abstract
-    // class inherits the member from a package-private interface.
+    // Generated code cannot use formalType.  For example, an accessible abstract class inherits the
+    // member from a package-private interface.
     for (ClassOrInterfaceType supertype : variableType.getSupertypesStrict()) {
       if (accessibility.isAccessible(supertype.getRuntimeClass())
-          && supertype.isSubtypeOfOrEqualTo(formalType)
+          && (formalTypeHides || supertype.isSubtypeOfOrEqualTo(formalType))
           && denotes(supertype, member, outputType)) {
         return supertype;
       }
