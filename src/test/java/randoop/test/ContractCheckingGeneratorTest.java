@@ -330,7 +330,7 @@ public class ContractCheckingGeneratorTest {
     String code = EqualsReflexive.getInstance().toCodeString(v);
     assertTrue(code, code.contains(equals));
     code = EqualsToNullRetFalse.getInstance().toCodeString(v);
-    assertTrue(code, code.contains(receiver + ".equals(null)"));
+    assertTrue(code, code.contains(receiver + ".equals((java.lang.Object) null))"));
     code = CompareToEquals.getInstance().toCodeString(v, v);
     assertTrue(code, code.contains(equals));
     assertTrue(code, code.contains(compareTo));

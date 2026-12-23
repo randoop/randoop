@@ -936,6 +936,9 @@ public class CallFormTest {
     assertEquals(
         expected, operation.withInputTypes(operation.getInputTypes()).getMethodTypeArguments());
     assertEquals(expected, operation.applyCaptureConversion().getMethodTypeArguments());
+    assertEquals(
+        expected,
+        operation.getOperationForType(operation.getDeclaringType()).getMethodTypeArguments());
     // One type parameter is not instantiated.
     assertEquals(Collections.emptyList(), method("unused", STRING_BOX).getMethodTypeArguments());
   }

@@ -109,7 +109,8 @@ public class TypedClassOperationWithCast extends TypedClassOperation {
         type,
         this.getInputTypes(),
         this.getOutputType(),
-        this.getExecutableSpecification());
+        this.getExecutableSpecification(),
+        getPartialMethodTypeArguments());
   }
 
   @Override
