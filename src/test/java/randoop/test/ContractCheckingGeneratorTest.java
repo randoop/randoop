@@ -17,6 +17,8 @@ import randoop.contract.CompareToReflexive;
 import randoop.contract.CompareToReturnsNormally;
 import randoop.contract.CompareToSubs;
 import randoop.contract.CompareToTransitive;
+import randoop.contract.EqualsReflexive;
+import randoop.contract.EqualsToNullRetFalse;
 import randoop.contract.ObjectContract;
 import randoop.contract.SizeToArrayLength;
 import randoop.operation.TypedOperation;
@@ -44,6 +46,59 @@ public class ContractCheckingGeneratorTest {
     @Override
     public int compareTo(CompareToThrows other) {
       throw new IllegalStateException();
+    }
+  }
+
+  /**
+   * A class for which the compiler rejects each call to equals and compareTo as ambiguous, unless
+   * the call has a cast.
+   */
+  public static class Overloaded implements Comparable<Object>, java.io.Serializable, Cloneable {
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * Returns true.
+     *
+     * @param other a value, which is ignored
+     * @return true
+     */
+    public boolean equals(java.io.Serializable other) {
+      return true;
+    }
+
+    /**
+     * Returns true.
+     *
+     * @param other a value, which is ignored
+     * @return true
+     */
+    public boolean equals(Cloneable other) {
+      return true;
+    }
+
+    @Override
+    public int compareTo(Object other) {
+      return 0;
+    }
+
+    /**
+     * Returns 0.
+     *
+     * @param other a value, which is ignored
+     * @return 0
+     */
+    public int compareTo(java.io.Serializable other) {
+      return 0;
+    }
+
+    /**
+     * Returns 0.
+     *
+     * @param other a value, which is ignored
+     * @return 0
+     */
+    public int compareTo(Cloneable other) {
+      return 0;
     }
   }
 
@@ -256,6 +311,29 @@ public class ContractCheckingGeneratorTest {
       code.add(check.toCodeStringPostStatement());
     }
     return String.join(System.lineSeparator(), code);
+  }
+
+  /** Tests the code of contracts for a class that has overloads of equals and compareTo. */
+  @Test
+  public void testOverloadedEqualsAndCompareTo()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Sequence sequence =
+        new Sequence()
+            .extend(
+                TypedOperation.forConstructor(Overloaded.class.getConstructor()),
+                new ArrayList<>());
+    Variable v = sequence.getVariable(0);
+    String name = v.getName();
+    String receiver = "((java.lang.Object) " + name + ")";
+    String equals = receiver + ".equals(" + name + ")";
+    String compareTo = "((java.lang.Comparable) " + name + ").compareTo(" + name + ")";
+    String code = EqualsReflexive.getInstance().toCodeString(v);
+    assertTrue(code, code.contains(equals));
+    code = EqualsToNullRetFalse.getInstance().toCodeString(v);
+    assertTrue(code, code.contains(receiver + ".equals((java.lang.Object) null))"));
+    code = CompareToEquals.getInstance().toCodeString(v, v);
+    assertTrue(code, code.contains(equals));
+    assertTrue(code, code.contains(compareTo));
   }
 
   /**

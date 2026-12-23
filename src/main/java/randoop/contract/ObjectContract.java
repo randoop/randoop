@@ -97,14 +97,16 @@ public abstract class ObjectContract {
   /**
    * Returns Java source code that evaluates this contract on {@code vars}. This implementation
    * returns the code that {@link #toCodeString()} returns, with the name of {@code vars[N]} in
-   * place of each "xN". A subclass overrides this method if its code depends on the declared types
-   * of the variables; then the result can differ from that code, for example by a cast.
+   * place of each "xN", and with a cast of each receiver of {@code equals} that needs one. A
+   * subclass overrides this method if other parts of its code depend on the declared types of the
+   * variables.
    *
    * @param vars an array of variables, one for each input of this contract
    * @return Java source code that evaluates this contract on {@code vars}
    */
   public String toCodeString(Variable... vars) {
-    return ObjectContractUtils.localizeContractCode(toCodeString(), vars);
+    return ObjectContractUtils.localizeContractCode(
+        ObjectContractUtils.castEqualsReceivers(toCodeString(), vars), vars);
   }
 
   // TODO: how is this different than toString, in terms of contract and in

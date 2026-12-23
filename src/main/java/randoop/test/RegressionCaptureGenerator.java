@@ -8,6 +8,7 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -218,6 +219,10 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
 
                 if (!isAssertableMethod(
                     m, omitMethodsPredicate, isAccessible, runtimeValue.getClass())) {
+                  continue;
+                }
+
+                if (!m.isExpressible(Collections.singletonList(var0))) {
                   continue;
                 }
 

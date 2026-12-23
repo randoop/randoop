@@ -622,6 +622,11 @@ public class ForwardGenerator extends AbstractGenerator {
     // Figure out input variables.
     List<Variable> inputVars = CollectionsPlume.mapList(concatSeq::getVariable, inputs.indices);
 
+    if (!operation.isExpressible(inputVars)) {
+      operationHistory.add(operation, OperationOutcome.SEQUENCE_DISCARDED);
+      return null;
+    }
+
     Sequence newSequence = concatSeq.extend(operation, inputVars);
 
     // With .1 probability, do a "repeat" heuristic.
