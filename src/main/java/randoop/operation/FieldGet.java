@@ -88,7 +88,7 @@ public class FieldGet extends CallableOperation {
       Type outputType,
       List<Variable> inputVars,
       StringBuilder b) {
-    b.append(field.toCode(declaringType, inputVars));
+    b.append(field.toCode(declaringType, inputTypes, outputType, inputVars));
   }
 
   /** Returns string descriptor for field that can be parsed by PublicFieldParser. */

@@ -111,7 +111,7 @@ public class FieldSet extends CallableOperation {
       List<Variable> inputVars,
       StringBuilder b) {
 
-    b.append(field.toCode(declaringType, inputVars));
+    b.append(field.toCode(declaringType, inputTypes, outputType, inputVars));
     b.append(" = ");
 
     // variable/value to be assigned is either only or second entry in list
