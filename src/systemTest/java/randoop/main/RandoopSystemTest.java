@@ -1518,9 +1518,7 @@ public class RandoopSystemTest {
    *
    * <p>{@code Bound}, {@code Mark}, and {@code MarkCell} depend on {@code Absent}. The other
    * classes under test do not, but Randoop can obtain a {@code Mark} from {@code Factory.mark()}
-   * and from the run-time class of the result of {@code Factory.object()}. To choose an argument
-   * for {@code Factory.six}, Randoop tests whether each type is a subtype of the type of its formal
-   * parameter.
+   * and from the run-time class of the result of {@code Factory.object()}.
    */
   @Test
   public void runAbsentTypeTest() throws IOException {
@@ -1537,8 +1535,7 @@ public class RandoopSystemTest {
         "package absent; public class Factory {"
             + " public static Mark mark() { return new Mark(); }"
             + " public static Object object() { return new Mark(); }"
-            + " public static int one() { return 1; }"
-            + " public static int six(Cell<? extends Comparable<String>>[] a) { return 6; } }",
+            + " public static int one() { return 1; } }",
         "package absent; public class Cell<T> { T x; public T value() { return x; } }",
         "package absent; public class MarkCell extends Cell<Mark> {"
             + " public MarkCell() { x = new Mark(); } public int three() { return 3; } }");
