@@ -1507,6 +1507,10 @@ public class RandoopSystemTest {
     options.addTestClass("compileerr.OverloadedGeneric$Interface");
     options.addTestClass("compileerr.OverloadedGeneric$Super");
     options.addTestClass("compileerr.OverloadedGeneric$Sub");
+    options.addTestClass("compileerr.OverloadedGeneric$KeyedFactory");
+    options.addTestClass("compileerr.OverloadedGeneric$StringKeyedFactory");
+    options.addTestClass("compileerr.OverloadedGeneric$Element");
+    options.addTestClass("compileerr.OverloadedGeneric$SubElement");
     options.unsetFlag("check-compilable");
     options.setOption("generated_limit", "3000");
     options.setOption("output_limit", "1500");
@@ -1518,7 +1522,12 @@ public class RandoopSystemTest {
             // Source code cannot call this constructor.
             "compileerr.OverloadedGeneric.AmbiguousConstructor.AmbiguousConstructor(java.util.List)"
                 + " exclude",
-            // This is a bridge method.
+            // An abstract method has no code to cover.
+            "compileerr.OverloadedGeneric.KeyedFactory.create(java.lang.Object, java.lang.Object)"
+                + " exclude",
+            // Each of these is a bridge method.
+            "compileerr.OverloadedGeneric.StringKeyedFactory.create(java.lang.Object,"
+                + " java.lang.Object) ignore",
             "compileerr.OverloadedGeneric.Zero.compareTo(java.lang.Object) ignore");
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
