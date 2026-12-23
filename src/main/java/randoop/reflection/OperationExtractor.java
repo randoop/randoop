@@ -444,35 +444,41 @@ public class OperationExtractor extends DefaultClassVisitor {
   }
 
   /**
-   * Updates the operation types in the case that {@code operation.getDeclaringType()} is generic,
-   * but {@code classType} is not. Constructs a {@link Substitution} that unifies the generic
-   * declaring type with {@code classType} or a superType.
+   * Returns {@code operation} with its types updated to match {@link #classType}, if {@code
+   * operation.getDeclaringType()} is generic. Otherwise, returns {@code operation}.
+   *
+   * <ul>
+   *   <li>If {@link #classType} inherits the member from a raw type, then returns the operation
+   *       with erased types; see {@link TypedClassOperation#asInheritedFromRawType}.
+   *   <li>Otherwise, if {@link #classType} is not generic, constructs a {@link Substitution} that
+   *       unifies the generic declaring type with {@link #classType} or a supertype, and returns
+   *       the result of applying the substitution to {@code operation}.
+   *   <li>Otherwise, returns {@code operation}.
+   * </ul>
    *
    * @param operation the operation to instantiate
-   * @return operation instantiated to match {@code classType} if the declaring type is generic and
-   *     {@code classType} is not; the unmodified operation otherwise
-   * @throws RandoopBug if there is no substitution that unifies the declaring type with {@code
-   *     classType} or a supertype
+   * @return {@code operation}, with its types updated to match {@link #classType}
    */
   private TypedClassOperation instantiateTypes(TypedClassOperation operation) {
-    if (!classType.isGeneric() && operation.getDeclaringType().isGeneric()) {
-      Substitution substitution =
-          classType.getInstantiatingSubstitution(operation.getDeclaringType());
-      if (substitution == null) { // No unifying substitution found
-        throw new RandoopBug(
-            String.format(
-                "Type %s for operation %s is not a subtype of an instantiation of declaring class"
-                    + " of method %s",
-                classType, operation, operation.getDeclaringType()));
+    ClassOrInterfaceType declaringType = operation.getDeclaringType();
+    if (!declaringType.isGeneric()) {
+      return operation;
+    }
+    Substitution substitution = classType.getInstantiatingSubstitution(declaringType);
+    if (substitution != null) {
+      if (classType.isGeneric()) {
+        return operation;
       }
-      operation = operation.substitute(substitution);
-      if (operation == null) {
-        // No more details available because formal parameter {@code operation} was overwritten.
-        throw new RandoopBug("Instantiation of operation failed");
+      TypedClassOperation instantiated = operation.substitute(substitution);
+      // The substitution does not map every type parameter if classType extends a member class of a
+      // raw type, as in `class Sub extends Outer.Inner` where Outer is generic.
+      if (!instantiated.getDeclaringType().isGeneric()) {
+        return instantiated;
       }
     }
-
-    return operation;
+    // No supertype of classType supplies type arguments for declaringType, so classType inherits
+    // the member from a raw type.
+    return operation.asInheritedFromRawType(classType);
   }
 
   /**

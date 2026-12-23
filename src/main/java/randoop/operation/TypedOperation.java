@@ -555,12 +555,18 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
       if (methodDeclaringType.isGeneric()) {
         GenericClassType genDeclaringType = (GenericClassType) methodDeclaringType;
         InstantiatedType superType = enumType.getMatchingSupertype(genDeclaringType);
-        assert superType != null
-            : "@AssumeAssertion(nullness): should exist a super type of enum instantiating "
-                + genDeclaringType;
-        Substitution substitution = superType.getTypeSubstitution();
-        inputTypes = inputTypes.substitute(substitution);
-        outputType = outputType.substitute(substitution);
+        if (superType == null) {
+          // The enum inherits the method from a raw type.
+          TypedClassOperation rawOperation =
+              new TypedClassOperation(op, methodDeclaringType, inputTypes, outputType)
+                  .asInheritedFromRawType(enumType);
+          inputTypes = rawOperation.getInputTypes();
+          outputType = rawOperation.getOutputType();
+        } else {
+          Substitution substitution = superType.getTypeSubstitution();
+          inputTypes = inputTypes.substitute(substitution);
+          outputType = outputType.substitute(substitution);
+        }
       }
 
       // check if param types match

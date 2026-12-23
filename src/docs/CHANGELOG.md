@@ -15,6 +15,10 @@ given).  Previously, `--progressdisplay=false` disabled that check.
 Randoop now checks the contract `!x.equals(null)`.  Previously, Randoop never
 reported a violation of that contract.
 
+Randoop now tests a class that extends or implements a raw type, such as `class
+C implements Iterator`.  Previously, Randoop dropped such a class if it inherited
+a method from the raw type.
+
 New command-line arguments:
 
 * `--call-non-sut-methods` calls methods outside the system under test to

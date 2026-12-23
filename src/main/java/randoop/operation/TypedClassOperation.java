@@ -1,5 +1,6 @@
 package randoop.operation;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -15,6 +16,7 @@ import randoop.main.RandoopBug;
 import randoop.reflection.RawSignature;
 import randoop.sequence.Variable;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.NonParameterizedType;
 import randoop.types.ReferenceType;
 import randoop.types.Substitution;
 import randoop.types.Type;
@@ -310,5 +312,54 @@ public class TypedClassOperation extends TypedOperation {
           // TODO: Is this the right ExecutableSpecification?
           this.getExecutableSpecification());
     }
+  }
+
+  /**
+   * Returns this operation as a member that {@code receiverType} inherits from the raw type of this
+   * operation's declaring type. For example, if {@code RawList} implements raw {@code List}, then
+   * for the operation {@code List<E>.add(E)} and the receiver type {@code RawList}, the result is
+   * {@code List.add(Object)}, whose receiver is a {@code RawList}.
+   *
+   * <p>The declaring type of the result is raw. If this operation uses an instance member, then the
+   * types in its signature are erased (JLS section 4.8), and its receiver type is {@code
+   * receiverType}. The receiver type is not the raw declaring type, because that type is a
+   * supertype of types such as {@code List<String>}, on which a call with the erased signature
+   * might not compile. The types in the signature of a static member are not erased.
+   *
+   * @param receiverType a type that inherits this operation's member from a raw type
+   * @return this operation as a member of a raw type that {@code receiverType} inherits
+   */
+  public TypedClassOperation asInheritedFromRawType(ClassOrInterfaceType receiverType) {
+    // The call to getRawtype erases the enclosing type.
+    ClassOrInterfaceType rawDeclaringType =
+        NonParameterizedType.forClass(declaringType.getRuntimeClass()).getRawtype();
+    if (isStatic()) {
+      return getOperationForType(rawDeclaringType);
+    }
+
+    List<Type> erasedInputTypes = new ArrayList<>(getInputTypes().size());
+    erasedInputTypes.add(receiverType);
+    Class<?> erasedOutputType;
+    CallableOperation op = getOperation();
+    if (op instanceof MethodCall) {
+      Method method = ((MethodCall) op).getMethod();
+      for (Class<?> parameterType : method.getParameterTypes()) {
+        erasedInputTypes.add(Type.forType(parameterType));
+      }
+      erasedOutputType = method.getReturnType();
+    } else if (op instanceof FieldGet) {
+      erasedOutputType = ((FieldGet) op).getField().getRawField().getType();
+    } else if (op instanceof FieldSet) {
+      erasedInputTypes.add(Type.forType(((FieldSet) op).getField().getRawField().getType()));
+      erasedOutputType = void.class;
+    } else {
+      throw new RandoopBug("Not an inheritable member: " + this);
+    }
+    return new TypedClassOperation(
+        op,
+        rawDeclaringType,
+        new TypeTuple(erasedInputTypes),
+        Type.forType(erasedOutputType),
+        getExecutableSpecification());
   }
 }

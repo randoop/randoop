@@ -1177,6 +1177,39 @@ public class RandoopSystemTest {
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
 
+  /**
+   * Tests that Randoop generates only compilable tests for classes that extend or implement a raw
+   * type, and that Randoop calls the methods that those classes declare.
+   */
+  @Test
+  public void runRawSupertypesTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("raw-supertypes");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.RawSupertypes$RawIterator");
+    options.addTestClass("compileerr.RawSupertypes$RawMap");
+    options.addTestClass("compileerr.RawSupertypes$RawSub");
+    options.addTestClass("compileerr.RawSupertypes$RawSubSub");
+    options.addTestClass("compileerr.RawSupertypes$GenericRawSub");
+    options.addTestClass("compileerr.RawSupertypes$StringSub");
+    options.addTestClass("compileerr.RawSupertypes$RawEnum");
+    options.setErrorBasename("RawSupertypesError");
+    options.setRegressionBasename("RawSupertypesRegression");
+    options.setOption("attempted_limit", "3000");
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            6,
+            // Randoop does not call the methods that the compiler creates for an enum.
+            "compileerr.RawSupertypes$RawEnum.$values() ignore",
+            "compileerr.RawSupertypes$RawEnum.valueOf(java.lang.String) ignore",
+            "compileerr.RawSupertypes$RawEnum.values() ignore");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
   @Test
   public void runCoveredClassFilterTest() {
     SystemTestEnvironment testEnvironment =
