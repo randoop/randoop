@@ -30,13 +30,13 @@ import randoop.test.InvalidChecks;
 import randoop.test.InvalidValueCheck;
 import randoop.test.TestCheckGenerator;
 import randoop.test.TestChecks;
-import randoop.types.AbsentTypes;
 import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
 import randoop.types.JavaTypes;
 import randoop.types.ParameterizedType;
 import randoop.types.ReferenceType;
 import randoop.types.Type;
+import randoop.types.UnreadableTypes;
 import randoop.util.IdentityMultiMap;
 import randoop.util.Log;
 import randoop.util.ProgressDisplay;
@@ -540,13 +540,13 @@ public class ExecutableSequence {
       runTimeType = Type.forClass(lastValues.get(0).getObjectValue().getClass());
     }
 
-    // Test this first, because runTimeType.toString() might fail if a type is absent.
-    String absentType = AbsentTypes.findAbsentType(runTimeType);
-    if (absentType != null) {
+    // Test this first, because runTimeType.toString() fails if reflection cannot read the bounds of
+    // the type parameters.
+    String readError = UnreadableTypes.findReadError(runTimeType);
+    if (readError != null) {
       Log.logPrintf(
-          "Skipping cast to run-time type %s because it depends on %s,"
-              + " which is not on the classpath.%n",
-          runTimeType.getRuntimeClass().getName(), absentType);
+          "Skipping cast to run-time type %s because Randoop cannot read its declaration: %s%n",
+          runTimeType.getRuntimeClass().getName(), readError);
       return null;
     }
 

@@ -59,10 +59,10 @@ import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.sequence.Sequence;
 import randoop.test.ContractSet;
-import randoop.types.AbsentTypes;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
+import randoop.types.UnreadableTypes;
 import randoop.util.Log;
 import randoop.util.MultiMap;
 import randoop.util.Util;
@@ -852,13 +852,14 @@ public final class OperationModel {
     Iterator<ClassOrInterfaceType> itor = classTypes.iterator();
     while (itor.hasNext()) {
       ClassOrInterfaceType classType = itor.next();
-      // Test this first, because classType.toString() might fail if a type is absent.
-      String absentType = AbsentTypes.findAbsentType(classType);
-      if (absentType != null) {
+      // Test this first, because classType.toString() fails if reflection cannot read the bounds of
+      // the type parameters.
+      String readError = UnreadableTypes.findReadError(classType);
+      if (readError != null) {
         System.out.printf(
-            "Removing %s from the classes under test because it depends on %s,"
-                + " which is not on the classpath.%n",
-            classType.getRuntimeClass().getName(), absentType);
+            "Removing %s from the classes under test because Randoop cannot read its declaration:"
+                + "%n%s%n",
+            classType.getRuntimeClass().getName(), readError);
         itor.remove();
         continue;
       }
@@ -922,11 +923,11 @@ public final class OperationModel {
           try {
             TypedClassOperation operation =
                 signatureToOperation(sig, accessibility, reflectionPredicate);
-            String absentType = OperationExtractor.findAbsentType(operation);
-            if (absentType != null) {
+            String readError = OperationExtractor.findReadError(operation);
+            if (readError != null) {
               System.out.printf(
-                  "Ignoring %s that depends on %s, which is not on the classpath.%n",
-                  sig, absentType);
+                  "Ignoring %s because Randoop cannot read a type in its signature:%n%s%n",
+                  sig, readError);
               continue;
             }
             if (omitMethodsPredicate.shouldOmit(operation)) {

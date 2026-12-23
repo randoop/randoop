@@ -23,7 +23,9 @@ import javax.tools.ToolProvider;
 import org.apache.commons.io.FileUtils;
 import org.junit.BeforeClass;
 import org.junit.FixMethodOrder;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.junit.runners.MethodSorters;
 import org.plumelib.util.StringsPlume;
 
@@ -65,6 +67,9 @@ public class RandoopSystemTest {
       "There are no methods for Randoop to test.  See diagnostics above.  Exiting.";
 
   private static SystemTestEnvironmentManager systemTestEnvironmentManager;
+
+  /** A directory for classes that a test compiles. */
+  @Rule public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
   /** Sets up the environment for test execution. */
   @BeforeClass
@@ -1511,20 +1516,18 @@ public class RandoopSystemTest {
    * Tests that Randoop drops only a class or an operation that depends on a type that is not on the
    * classpath, and generates tests for the others.
    *
-   * <p>{@code Bound} and {@code Mark} depend on {@code Absent}. {@code Factory}, {@code Cell}, and
-   * {@code MarkCell} do not, but Randoop can obtain a {@code Mark} from {@code Factory.mark()},
-   * from the run-time class of the result of {@code Factory.object()}, and from {@code
-   * Cell.value()} on a {@code MarkCell}.
+   * <p>{@code Bound} and {@code Mark} depend on {@code Absent}. The other classes under test do
+   * not, but Randoop can obtain a {@code Mark} from {@code Factory.mark()}, from the run-time class
+   * of the result of {@code Factory.object()}, and from {@code Cell.value()} on a {@code MarkCell}.
    */
   @Test
   public void runAbsentTypeTest() throws IOException {
-    // The classpath, which contains this directory, is needed to create the test environment, so
-    // this directory is not in the test environment's directory.
-    Path dir = Files.createTempDirectory("absent-type");
+    Path dir = temporaryFolder.getRoot().toPath();
     writeAndCompile(
         dir,
         "package absent; public class Absent {}",
-        "package absent; public class Bound<T extends Absent> { public int two() { return 2; } }",
+        "package absent; public class Bound<T extends Absent> { public int two() { return 2; }"
+            + " public static class Nested { public int four() { return 4; } } }",
         "package absent; interface Tag<T> {}",
         "package absent; public class Mark implements Comparable<Mark>, Tag<Absent> {"
             + " public int compareTo(Mark m) { return 0; } }",
@@ -1543,7 +1546,8 @@ public class RandoopSystemTest {
             systemTestEnvironmentManager.classpath + java.io.File.pathSeparator + dir,
             null);
     RandoopOptions options = createRandoopOptions(testEnvironment);
-    for (String className : Arrays.asList("Bound", "Mark", "Factory", "Cell", "MarkCell")) {
+    for (String className :
+        Arrays.asList("Bound", "Bound$Nested", "Mark", "Factory", "Cell", "MarkCell")) {
       options.addTestClass("absent." + className);
     }
     options.setRegressionBasename("AbsentTypeRegression");
@@ -1558,8 +1562,7 @@ public class RandoopSystemTest {
           runStatus.processStatus.outputLines.contains(
               "Removing absent."
                   + className
-                  + " from the classes under test because it depends on absent.Absent, which is not"
-                  + " on the classpath."));
+                  + " from the classes under test because Randoop cannot read its declaration:"));
     }
     runRegressionTests(
         testEnvironment, options, ExpectedTests.SOME, runStatus, options.getPackageName());
@@ -1572,10 +1575,11 @@ public class RandoopSystemTest {
       }
     }
     for (String used :
-        Arrays.asList("absent.Factory.one()", "absent.Factory.object()", ".three()")) {
+        Arrays.asList("absent.Factory.one()", "absent.Factory.object()", ".three()", ".four()")) {
       assertTrue("No generated test uses " + used, tests.indexOf(used) != -1);
     }
-    for (String unused : Arrays.asList("absent.Bound", "absent.Mark ", "absent.Factory.mark()")) {
+    for (String unused :
+        Arrays.asList("absent.Bound<", "absent.Bound ", "absent.Mark ", ".mark()")) {
       assertEquals("A generated test uses " + unused, -1, tests.indexOf(unused));
     }
   }

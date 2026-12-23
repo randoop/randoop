@@ -2,6 +2,7 @@ package randoop.types;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -26,10 +27,10 @@ import randoop.reflection.OperationExtractor;
 import randoop.reflection.TypeInstantiator;
 
 /**
- * Tests that Randoop recognizes a type whose declaration mentions a class that is not on the
- * classpath. The tests compile the class {@code Absent} and then delete its class file.
+ * Tests that Randoop recognizes a type whose declaration reflection cannot read. The tests compile
+ * the classes {@code Absent} and {@code AbsentOuter} and then delete their class files.
  */
-public class AbsentTypesTest {
+public class UnreadableTypesTest {
 
   /** The directory that contains the classes that {@link #loader} loads. */
   @Rule public final TemporaryFolder temporaryFolder = new TemporaryFolder();
@@ -37,7 +38,7 @@ public class AbsentTypesTest {
   /** Loads the classes that {@link #setUp} compiles. */
   private URLClassLoader loader;
 
-  /** Compiles the classes, and deletes the class file of {@code Absent}. */
+  /** Compiles the classes, and deletes the class files of the absent classes. */
   @Before
   public void setUp() throws Exception {
     Path dir = temporaryFolder.getRoot().toPath();
@@ -47,6 +48,8 @@ public class AbsentTypesTest {
         Arrays.asList(
             "import java.util.List;",
             "class Absent {}",
+            "class AbsentOuter { static class Nested {} }",
+            "class ChildOfNested extends AbsentOuter.Nested {}",
             "interface Tag<T> {}",
             "class InterfaceArgument implements Comparable<InterfaceArgument>, Tag<Absent> {",
             "  public int compareTo(InterfaceArgument other) { return 0; }",
@@ -54,14 +57,17 @@ public class AbsentTypesTest {
             "}",
             "abstract class SuperclassArgument extends java.util.AbstractList<Absent> {}",
             "class Child extends InterfaceArgument {}",
-            "class Bound<T extends Absent> {}",
+            "class GenericArgument<T> implements Tag<Absent> {}",
+            "class Bound<T extends Absent> { class Inner {} static class Nested {} enum E { A } }",
             "class Outer<T> { class Inner {} }",
             "class Cell<T> { T get() { return null; } static <U> U id(U u) { return u; } }",
             "class InterfaceArgumentCell extends Cell<InterfaceArgument> {}",
             "class StringCell extends Cell<String> {}",
             "public class Fields {",
             "  public InterfaceArgument interfaceArgument;",
-            "  public InterfaceArgument.Inner inner;",
+            "  public ChildOfNested absentOuter;",
+            "  public GenericArgument<String> genericArgument;",
+            "  public Bound<?>.Inner innerOfBound;",
             "  public SuperclassArgument superclassArgument;",
             "  public Child child;",
             "  public Bound<?> bound;",
@@ -70,17 +76,21 @@ public class AbsentTypesTest {
             "  public List<InterfaceArgument> typeArgument;",
             "  public List<? extends InterfaceArgument> wildcardBound;",
             "  public Outer<InterfaceArgument>.Inner enclosingArgument;",
+            "  public InterfaceArgument.Inner inner;",
+            "  public Bound.Nested nested;",
+            "  public Bound.E nestedEnum;",
             "  public int primitive;",
             "  public int[] primitiveArray;",
             "  public List<? super String> present;",
             "  public Outer<String>.Inner presentInner;",
             "  public static class Nested implements Tag<Absent> {}",
-            "  public static Nested mentionsAbsent() { return null; }",
-            "  public static String doesNotMentionAbsent() { return null; }",
+            "  public static Nested readsAbsent() { return null; }",
+            "  public static String doesNotReadAbsent() { return null; }",
             "}"));
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertEquals(0, compiler.run(null, null, null, "-d", dir.toString(), source.toString()));
     Files.delete(dir.resolve("Absent.class"));
+    Files.delete(dir.resolve("AbsentOuter.class"));
     loader = new URLClassLoader(new URL[] {dir.toUri().toURL()});
   }
 
@@ -100,51 +110,84 @@ public class AbsentTypesTest {
     return Type.forType(loader.loadClass("Fields").getField(name).getGenericType());
   }
 
-  /** Tests types whose declarations mention {@code Absent}. */
+  /** Tests types whose declarations reflection cannot read. */
   @Test
-  public void testMentionsAbsentType() throws Exception {
+  public void testUnreadable() throws Exception {
     for (String name :
         Arrays.asList(
             "interfaceArgument",
-            "inner",
             "superclassArgument",
+            "genericArgument",
             "child",
             "bound",
-            "rawBound",
+            "innerOfBound",
             "array",
             "typeArgument",
             "wildcardBound",
             "enclosingArgument")) {
-      assertEquals(name, "Absent", AbsentTypes.findAbsentType(fieldType(name)));
+      assertEquals(
+          name,
+          "java.lang.TypeNotPresentException: Type Absent not present",
+          UnreadableTypes.findReadError(fieldType(name)));
     }
+    assertEquals(
+        "java.lang.NoClassDefFoundError: AbsentOuter",
+        UnreadableTypes.findReadError(fieldType("absentOuter")));
+    // The generic form of a class, whose type arguments are type variables.
+    assertNotNull(
+        UnreadableTypes.findReadError(
+            ClassOrInterfaceType.forClass(loader.loadClass("GenericArgument"))));
   }
 
-  /** Tests types whose declarations do not mention {@code Absent}. */
+  /**
+   * Tests types whose declarations reflection can read. A class is readable even if reflection
+   * cannot read the supertypes of the class in which it is nested, or, for a static nested class,
+   * the type parameters of that class. The raw type of a class is readable even if reflection
+   * cannot read the type parameters of the class.
+   */
   @Test
-  public void testDoesNotMentionAbsentType() throws Exception {
-    for (String name : Arrays.asList("primitive", "primitiveArray", "present", "presentInner")) {
-      assertNull(name, AbsentTypes.findAbsentType(fieldType(name)));
+  public void testReadable() throws Exception {
+    for (String name :
+        Arrays.asList(
+            "inner",
+            "nested",
+            "nestedEnum",
+            "rawBound",
+            "primitive",
+            "primitiveArray",
+            "present",
+            "presentInner")) {
+      assertNull(name, UnreadableTypes.findReadError(fieldType(name)));
     }
-    assertNull(AbsentTypes.findAbsentType(JavaTypes.VOID_TYPE));
-    assertNull(AbsentTypes.findAbsentType(JavaTypes.NULL_TYPE));
-    // A generic class, whose type arguments are type variables.
-    assertNull(AbsentTypes.findAbsentType(JavaTypes.COMPARABLE_TYPE));
-    assertNull(AbsentTypes.findAbsentType(ClassOrInterfaceType.forClass(Enum.class)));
+    assertNull(UnreadableTypes.findReadError(JavaTypes.VOID_TYPE));
+    assertNull(UnreadableTypes.findReadError(JavaTypes.NULL_TYPE));
+    assertNull(UnreadableTypes.findReadError(JavaTypes.COMPARABLE_TYPE));
+    assertNull(UnreadableTypes.findReadError(ClassOrInterfaceType.forClass(Enum.class)));
   }
 
-  /** Tests that {@link OperationExtractor} omits only an operation that mentions such a type. */
+  /**
+   * Tests that the name of a static nested class does not depend on the type parameters of the
+   * class that encloses it.
+   */
+  @Test
+  public void testNameOfStaticNestedClass() throws Exception {
+    assertEquals("Bound$Nested", fieldType("nested").toString());
+    assertEquals("Bound$E", fieldType("nestedEnum").toString());
+  }
+
+  /** Tests that {@link OperationExtractor} omits only an operation that has an unreadable type. */
   @Test
   public void testOperationExtractor() throws Exception {
     List<String> names =
         CollectionsPlume.mapList(
             TypedOperation::getName, OperationExtractor.operations(loader.loadClass("Fields")));
-    assertTrue(names.toString(), names.contains("Fields.doesNotMentionAbsent"));
-    assertFalse(names.toString(), names.contains("Fields.mentionsAbsent"));
+    assertTrue(names.toString(), names.contains("Fields.doesNotReadAbsent"));
+    assertFalse(names.toString(), names.contains("Fields.readsAbsent"));
   }
 
   /**
    * Tests that {@link TypeInstantiator} does not instantiate an operation by a type whose
-   * declaration mentions {@code Absent}. The type argument can come from a supertype of an input
+   * declaration reflection cannot read. The type argument can come from a supertype of an input
    * type.
    */
   @Test

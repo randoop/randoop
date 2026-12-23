@@ -21,12 +21,12 @@ import randoop.operation.MethodCall;
 import randoop.operation.Operation;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
-import randoop.types.AbsentTypes;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.NonParameterizedType;
 import randoop.types.Substitution;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
+import randoop.types.UnreadableTypes;
 import randoop.util.Log;
 
 /**
@@ -499,39 +499,39 @@ public class OperationExtractor extends DefaultClassVisitor {
   }
 
   /**
-   * Adds {@code operation} to {@link #operations}, unless Randoop cannot use one of its types
-   * because the type depends on a type that is not on the classpath.
+   * Adds {@code operation} to {@link #operations}, unless reflection cannot read one of its types,
+   * as when the declaration of a class mentions a type that is not on the classpath.
    *
    * @param operation the operation to add
    */
-  private void addIfTypesPresent(TypedClassOperation operation) {
-    String absentType = findAbsentType(operation);
-    if (absentType == null) {
+  private void addIfReadable(TypedClassOperation operation) {
+    String readError = findReadError(operation);
+    if (readError == null) {
       operations.add(operation);
     } else {
       Log.logPrintf(
-          "Will not use operation that depends on %s, which is not on the classpath: %s%n",
-          absentType, operation.getOperation());
+          "Will not use operation %s because Randoop cannot read a type in its signature: %s%n",
+          operation.getOperation(), readError);
     }
   }
 
   /**
-   * Returns the name of a type that is not on the classpath and that makes an input type or the
-   * output type of {@code operation} unusable.
+   * Returns a description of the failure if reflection cannot read an input type or the output type
+   * of {@code operation}.
    *
    * @param operation an operation
-   * @return the name of an absent type that makes {@code operation} unusable, or null if there is
-   *     none
-   * @see AbsentTypes#findAbsentType
+   * @return a description of why reflection cannot read a type of {@code operation}, or null if
+   *     reflection can read them all
+   * @see UnreadableTypes#findReadError
    */
-  static @Nullable String findAbsentType(TypedOperation operation) {
+  static @Nullable String findReadError(TypedOperation operation) {
     for (Type inputType : operation.getInputTypes()) {
-      String absentType = AbsentTypes.findAbsentType(inputType);
-      if (absentType != null) {
-        return absentType;
+      String readError = UnreadableTypes.findReadError(inputType);
+      if (readError != null) {
+        return readError;
       }
     }
-    return AbsentTypes.findAbsentType(operation.getOutputType());
+    return UnreadableTypes.findReadError(operation.getOutputType());
   }
 
   /**
@@ -573,7 +573,7 @@ public class OperationExtractor extends DefaultClassVisitor {
         Log.logPrintln(
             "OperationExtractor.visit: add operation " + StringsPlume.toStringAndClass(operation));
       }
-      addIfTypesPresent(operation);
+      addIfReadable(operation);
     } else {
       if (debug) {
         Log.logPrintf(
@@ -646,7 +646,7 @@ public class OperationExtractor extends DefaultClassVisitor {
     if (debug) {
       Log.logPrintln("OperationExtractor.visit: add operation " + operation);
     }
-    addIfTypesPresent(operation);
+    addIfReadable(operation);
   }
 
   /**
@@ -687,13 +687,13 @@ public class OperationExtractor extends DefaultClassVisitor {
         instantiateTypes(TypedOperation.createGetterForField(field, declaringType));
     assertSubtypeOfDeclaringType(getter);
     if (getter != null) {
-      addIfTypesPresent(getter);
+      addIfReadable(getter);
     }
     if (!Modifier.isFinal(mods)) {
       TypedClassOperation operation =
           instantiateTypes(TypedOperation.createSetterForField(field, declaringType));
       if (operation != null) {
-        addIfTypesPresent(operation);
+        addIfReadable(operation);
       }
     }
   }
@@ -710,7 +710,7 @@ public class OperationExtractor extends DefaultClassVisitor {
     EnumConstant op = new EnumConstant(e);
     TypedClassOperation operation =
         new TypedClassOperation(op, enumType, new TypeTuple(), enumType);
-    addIfTypesPresent(operation);
+    addIfReadable(operation);
   }
 
   /**
