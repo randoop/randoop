@@ -22,15 +22,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the source of the TreeModelEvent; typically this",
-        "guard": {
-          "condition": "source==target",
-          "description": "the source of the TreeModelEvent; typically this"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -55,15 +47,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the source of the TreeModelEvent; typically this",
-        "guard": {
-          "condition": "source==target",
-          "description": "the source of the TreeModelEvent; typically this"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -88,15 +72,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the source of the TreeModelEvent; typically this",
-        "guard": {
-          "condition": "source==target",
-          "description": "the source of the TreeModelEvent; typically this"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -121,14 +97,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the source of the TreeModelEvent; typically this",
-        "guard": {
-          "condition": "source==target",
-          "description": "the source of the TreeModelEvent; typically this"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

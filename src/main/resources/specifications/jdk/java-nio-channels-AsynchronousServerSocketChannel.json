@@ -16,7 +16,7 @@
     },
     "throws": [
       {
-        "exception": "ShutdownChannelGroupException",
+        "exception": "java.nio.channels.ShutdownChannelGroupException",
         "description": "throws ShutdownChannelGroupException If the channel group is shutdown",
         "guard": {
           "condition": "group.isShutdown()",
@@ -43,19 +43,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "This channel"
-        },
-        "description": "return This channel",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -76,19 +64,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "This channel"
-        },
-        "description": "return This channel",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -110,14 +86,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The object to attach to the I/O operation; can be null",
-        "guard": {
-          "condition": "attachment==null",
-          "description": "The object to attach to the I/O operation; can be null"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

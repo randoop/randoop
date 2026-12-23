@@ -20,16 +20,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types",
-        "guard": {
-          "condition": "(dataType==1) == false",
-          "description": "if dataType is not one of the supported data types"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -58,16 +49,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types",
-        "guard": {
-          "condition": "(dataType==1) == false",
-          "description": "if dataType is not one of the supported data types"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -88,16 +70,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types",
-        "guard": {
-          "condition": "(target.getDataType()==1) == false",
-          "description": "if dataType is not one of the supported data types"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -116,16 +89,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types",
-        "guard": {
-          "condition": "(target.getDataType()==1) == false",
-          "description": "if dataType is not one of the supported data types"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -140,16 +104,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported types.",
-        "guard": {
-          "condition": "(target.getDataType()==1) == false",
-          "description": "if dataType is not one of the supported types."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

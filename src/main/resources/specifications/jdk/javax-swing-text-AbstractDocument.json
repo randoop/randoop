@@ -51,15 +51,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "length of text to delete, may be 0 indicating don't delete anything",
-        "guard": {
-          "condition": "length==0",
-          "description": "length of text to delete, may be 0 indicating don't delete anything"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -151,19 +143,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(offs)",
-          "description": "the position"
-        },
-        "description": "return the position",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -178,19 +158,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getRootElements())",
-          "description": "the root element"
-        },
-        "description": "return the root element",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -215,19 +183,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "the new element"
-        },
-        "description": "return the new element",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -248,19 +204,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(parent)",
-          "description": "the element"
-        },
-        "description": "return the element",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

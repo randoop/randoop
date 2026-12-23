@@ -17,19 +17,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result>=0",
-          "description": "the next tab stop >= 0"
-        },
-        "description": "return the next tab stop >= 0",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": [
       {
         "description": "the position within the text stream that the tab occurred at >= 0.",
