@@ -177,14 +177,26 @@ public final class ReceiverCaster {
    * @return each field that {@code name} denotes in {@code c}
    */
   private static Set<Field> findFields(Class<?> c, String name) {
-    for (Field field : c.getDeclaredFields()) {
-      if (field.getName().equals(name) && !field.isSynthetic()) {
-        return Collections.singleton(field);
-      }
-    }
     Set<Field> result = new HashSet<>();
-    for (Class<?> supertype : getDirectSupertypes(c)) {
-      result.addAll(findFields(supertype, name));
+    Set<Class<?>> visited = new HashSet<>();
+    Queue<Class<?>> worklist = new ArrayDeque<>();
+    worklist.add(c);
+    while (!worklist.isEmpty()) {
+      Class<?> current = worklist.remove();
+      if (!visited.add(current)) {
+        continue;
+      }
+      Field declared = null;
+      for (Field field : current.getDeclaredFields()) {
+        if (field.getName().equals(name) && !field.isSynthetic()) {
+          declared = field;
+        }
+      }
+      if (declared == null) {
+        worklist.addAll(getDirectSupertypes(current));
+      } else {
+        result.add(declared);
+      }
     }
     return result;
   }
