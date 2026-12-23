@@ -3,6 +3,7 @@ package randoop.contract;
 import java.lang.reflect.Array;
 import java.util.Arrays;
 import java.util.StringJoiner;
+import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.junit.Assert;
 import org.plumelib.util.StringsPlume;
@@ -53,13 +54,14 @@ public final class ObserverEqArray extends ObjectContract {
    * type Enum or another class that is not built-in, an accessibility check is performed. If value
    * is an array of classes, an accessibility check is performed on each element.
    *
-   * @param value an object
+   * @param value an array
    * @param isAccessible the accessibility predicate
    * @return true iff the array elements are primitives, boxed primitives, Strings, accessible
    *     Classes, accessible Enums or if the array consists of only null values
    */
   public static boolean isLiteralType(Object value, AccessibilityPredicate isAccessible) {
-    Class<?> cls = value.getClass().getComponentType();
+    @SuppressWarnings("nullness:assignment") // `value` is an array
+    @NonNull Class<?> cls = value.getClass().getComponentType();
     if (cls == String.class) {
       return true;
     }
