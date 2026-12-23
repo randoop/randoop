@@ -117,6 +117,8 @@ public class FailingAssertionCommentWriter implements CodeWriter {
    *
    * <p>Replaces failing assertions by comments.
    *
+   * <p>Throws a {@link RandoopBug} if {@code classSource} does not compile.
+   *
    * <p>Assumes output from JUnit4 {@code org.junit.runner.JUnitCore} runner used in {@link
    * TestEnvironment}.
    */
@@ -138,6 +140,10 @@ public class FailingAssertionCommentWriter implements CodeWriter {
         try {
           compileTestClass(packageName, classname, classSource, workingDirectory);
         } catch (FileCompiler.FileCompilerException e) {
+          if (iteration == 0) {
+            // The class has not been edited, so Randoop generated a class that does not compile.
+            compilationError(workingDirectory, classSource, e.getDiagnostics().getDiagnostics(), e);
+          }
           classSource =
               commentCatchStatements(
                   packageName,
@@ -192,8 +198,9 @@ public class FailingAssertionCommentWriter implements CodeWriter {
   }
 
   /**
-   * Comments out lines with unnecessary catch or try statements. Fails if any other compilation
-   * errors exist. Ignores compilation warnings.
+   * Comments out lines with unnecessary catch or try statements. Such a statement results from
+   * replacing a call by a comment. Fails if any other compilation errors exist. Ignores compilation
+   * warnings.
    *
    * @param packageName the package name of the test class
    * @param javaCode the source code for the test class; each assertion must be on its own line

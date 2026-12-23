@@ -70,6 +70,11 @@ With `--usethreads`, a bug in Randoop that is revealed while executing a test
 is reported (as it is without `--usethreads`).  Previously, Randoop treated it
 as a timeout, discarded the test, and continued generating tests.
 
+Randoop generates far fewer tests that do not compile.  By default, Randoop
+discards each such test, so Randoop now outputs tests for more code.  Randoop no
+longer calls a static method, nor uses a static field or an enum constant, of a
+class that the generated tests cannot name.
+
 ## Version 4.3.4 (June 6, 2025)
 
 Randoop compiles and runs under Java 8-24.
