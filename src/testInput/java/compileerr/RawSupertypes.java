@@ -86,6 +86,18 @@ public class RawSupertypes {
     public RawSubSub() {}
   }
 
+  /** Hides a field that it would otherwise inherit from a raw class. */
+  public static class HidingSub extends RawSub {
+    public int value = 1;
+
+    public HidingSub() {}
+  }
+
+  /** Inherits a field that hides a field of a raw class. */
+  public static class HidingSubSub extends HidingSub {
+    public HidingSubSub() {}
+  }
+
   /**
    * A generic class that inherits every member from a raw class.
    *

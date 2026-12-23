@@ -56,7 +56,10 @@ public final class ReceiverCaster {
   public static String toCode(Member member, Type formalType, Type outputType, Variable receiver) {
     String name = receiver.getName();
     Type variableType = receiver.getType();
-    if (variableType.equals(formalType)
+    // If the class of the receiver does not declare a field, then it might hide the field.
+    boolean mightHide =
+        member instanceof Field && !variableType.runtimeClassIs(member.getDeclaringClass());
+    if ((variableType.equals(formalType) && !mightHide)
         || !(variableType instanceof ClassOrInterfaceType)
         || !(formalType instanceof ClassOrInterfaceType)) {
       return name;
@@ -99,6 +102,13 @@ public final class ReceiverCaster {
     String testPackage = GenInputsAbstract.junit_package_name;
     AccessibilityPredicate accessibility =
         new PackageAccessibilityPredicate(testPackage == null ? "" : testPackage);
+    if (member instanceof Field && !denotesField(formalType.getRuntimeClass(), (Field) member)) {
+      // The class of formalType inherits the field from a raw type, but hides it.
+      Class<?> declaringClass = member.getDeclaringClass();
+      return accessibility.isAccessible(declaringClass)
+          ? ClassOrInterfaceType.forClass(declaringClass).getRawtype()
+          : null;
+    }
     if (accessibility.isAccessible(formalType.getRuntimeClass())) {
       return formalType;
     }
@@ -134,7 +144,7 @@ public final class ReceiverCaster {
       return denotesMethod(receiverType, (Method) member, outputType);
     }
     Field field = (Field) member;
-    return findFields(receiverClass, field.getName()).equals(Collections.singleton(field))
+    return denotesField(receiverClass, field)
         && (isErasureAssignable(field.getType(), outputType)
             || !isRawSupertype(field.getDeclaringClass(), receiverType));
   }
@@ -163,6 +173,19 @@ public final class ReceiverCaster {
       }
     }
     return true;
+  }
+
+  /**
+   * Returns true if {@code x.name} denotes {@code field}, where the type of {@code x} is {@code c}
+   * and {@code name} is the name of {@code field}. Returns false if {@code c} hides the field, or
+   * if {@code x.name} is ambiguous.
+   *
+   * @param c a class
+   * @param field a field of {@code c} or of a supertype of it
+   * @return true if {@code x.name} denotes {@code field}
+   */
+  private static boolean denotesField(Class<?> c, Field field) {
+    return findFields(c, field.getName()).equals(Collections.singleton(field));
   }
 
   /**

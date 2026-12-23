@@ -1229,6 +1229,8 @@ public class RandoopSystemTest {
     options.addTestClass("compileerr.RawSupertypes$RawMap");
     options.addTestClass("compileerr.RawSupertypes$RawSub");
     options.addTestClass("compileerr.RawSupertypes$RawSubSub");
+    options.addTestClass("compileerr.RawSupertypes$HidingSub");
+    options.addTestClass("compileerr.RawSupertypes$HidingSubSub");
     options.addTestClass("compileerr.RawSupertypes$GenericRawSub");
     options.addTestClass("compileerr.RawSupertypes$StringSub");
     options.addTestClass("compileerr.RawSupertypes$RawEnum");
