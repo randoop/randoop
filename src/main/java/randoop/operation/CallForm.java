@@ -466,7 +466,10 @@ final class CallForm {
     if (packageName != null && !packageName.isEmpty()) {
       source.append("package ").append(packageName).append("; ");
     }
-    source.append("class ").append(className).append(" { void test() throws Throwable { ");
+    source
+        .append("class ")
+        .append(className)
+        .append(" { void test() throws java.lang.Throwable { ");
     source.append(inputs.toCodeString());
     if (!operation.getOutputType().isVoid()) {
       source.append(operation.getOutputType().getFqName()).append(" result = ");
