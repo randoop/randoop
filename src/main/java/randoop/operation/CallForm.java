@@ -454,8 +454,14 @@ final class CallForm {
     Sequence inputs = new Sequence();
     List<Variable> inputVars = new ArrayList<>();
     for (int i = 0; i < inputTypes.size(); i++) {
-      Type type = i == 0 && hasReceiver ? receiverType : inputTypes.get(i);
-      inputs = inputs.extend(TypedOperation.createNullOrZeroInitializationForType(type));
+      // The code for a sequence does not declare a variable whose value is a literal, such as "".
+      // Since a call always uses a variable for its receiver, initialize the receiver to null.
+      TypedOperation initialization =
+          i == 0 && hasReceiver
+              ? TypedOperation.createNonreceiverInitialization(
+                  new NonreceiverTerm(receiverType, null))
+              : TypedOperation.createNullOrZeroInitializationForType(inputTypes.get(i));
+      inputs = inputs.extend(initialization);
     }
     for (int i = 0; i < inputTypes.size(); i++) {
       inputVars.add(inputs.getVariable(i));
