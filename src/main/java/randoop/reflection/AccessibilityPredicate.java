@@ -70,7 +70,7 @@ public abstract class AccessibilityPredicate {
    * @param type the type to check
    * @return true if this considers every class that {@code type} mentions to be accessible
    */
-  public final boolean isAccessible(Type type) {
+  public boolean isAccessible(Type type) {
     if (type.isArray()) {
       return isAccessible(((ArrayType) type).getComponentType());
     }
@@ -139,6 +139,20 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Field f) {
+      return true;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>This implementation does not read the declaration of any class that {@code type} mentions,
+     * because reflection throws an exception if the declaration mentions a type that is absent at
+     * run time.
+     *
+     * @return true
+     */
+    @Override
+    public boolean isAccessible(Type type) {
       return true;
     }
 
