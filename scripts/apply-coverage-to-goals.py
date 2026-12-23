@@ -75,6 +75,7 @@ file, copy the goals to a file, run this script on it, and copy them back.
 import argparse
 import re
 import sys
+from collections.abc import Collection
 from pathlib import Path
 
 from coverage_goals import DEFAULT_JDKS, GoalLine, GoalsFile, action_for, minimal_goals
@@ -114,21 +115,26 @@ def read_coverage(path: Path) -> dict[str, bool]:
     return result
 
 
-def read_ci_log(path: Path, goals_file: Path) -> dict[int, dict[str, str]]:
+def read_ci_log(
+    path: Path, goals_file: Path, covered_jdks: Collection[int]
+) -> dict[int, dict[str, str]]:
     """Return the actions that a CI log gives for the methods that do not match their goals.
 
     Exits with an error message if the log contains no failure message about
-    `goals_file`, or if it gives two actions for one method on one JDK version.
+    `goals_file`, or if it gives two actions for one method on one JDK version that is
+    not in `covered_jdks`.
 
     Args:
         path: the log of a CI job in which a system test failed because the methods that
             the test covers do not match the goals in `goals_file`
         goals_file: a file of coverage goals, of which only the base name is used
+        covered_jdks: the JDK versions that have a coverage file, for which this function
+            ignores the actions in the log
 
     Returns:
         a map from each JDK version that a failure message about `goals_file` mentions to
         a map from each method that the message lists to its action, "include" or
-        "exclude"
+        "exclude"; the latter map is empty for a JDK version in `covered_jdks`
     """
     log = path.read_text(encoding="utf-8", errors="replace")
     log = TIMESTAMP_RE.sub("", COLOR_CODE_RE.sub("", log))
@@ -140,6 +146,8 @@ def read_ci_log(path: Path, goals_file: Path) -> dict[int, dict[str, str]]:
             goal_line = GoalLine.parse(line)
             goal = goal_line.goal
             actions = result.setdefault(goal.jdk, {})
+            if goal.jdk in covered_jdks:
+                continue
             if actions.setdefault(goal_line.method, goal.action) != goal.action:
                 sys.exit(f"{path}: two actions for {goal_line.method} on JDK {goal.jdk}")
     if not result:
@@ -261,7 +269,7 @@ def main() -> None:
     # Like `ci_actions`, but with a separate map for each log.
     ci_logs: dict[int, dict[Path, dict[str, str]]] = {}
     for log in args.ci_log:
-        for ci_jdk, actions in read_ci_log(log, args.goals_file).items():
+        for ci_jdk, actions in read_ci_log(log, args.goals_file, coverage).items():
             if ci_jdk not in jdks:
                 sys.exit(f"{log}: JDK {ci_jdk} is not in --jdks {args.jdks}")
             if ci_jdk in coverage:
