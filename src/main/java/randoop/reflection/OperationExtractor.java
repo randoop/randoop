@@ -4,11 +4,13 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Queue;
 import java.util.Set;
 import java.util.TreeSet;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -812,19 +814,25 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @return each accessible field that {@code name} might denote in {@code c}
    */
   private Set<Field> findFields(Class<?> c, String name) {
-    Field declared = findDeclaredField(c, name);
-    if (declared != null) {
-      return accessibilityPredicate.isAccessible(declared)
-          ? Collections.singleton(declared)
-          : Collections.emptySet();
-    }
     Set<Field> result = new HashSet<>();
-    Class<?> superclass = c.getSuperclass();
-    if (superclass != null) {
-      result.addAll(findFields(superclass, name));
-    }
-    for (Class<?> superinterface : c.getInterfaces()) {
-      result.addAll(findFields(superinterface, name));
+    Set<Class<?>> visited = new HashSet<>();
+    Queue<Class<?>> worklist = new ArrayDeque<>();
+    worklist.add(c);
+    while (!worklist.isEmpty()) {
+      Class<?> current = worklist.remove();
+      if (!visited.add(current)) {
+        continue;
+      }
+      Field declared = findDeclaredField(current, name);
+      if (declared == null) {
+        Class<?> superclass = current.getSuperclass();
+        if (superclass != null) {
+          worklist.add(superclass);
+        }
+        Collections.addAll(worklist, current.getInterfaces());
+      } else if (accessibilityPredicate.isAccessible(declared)) {
+        result.add(declared);
+      }
     }
     return result;
   }
