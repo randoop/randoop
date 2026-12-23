@@ -14,6 +14,9 @@ public class InaccessibleTypes {
   /** A type that no other class can name. */
   private static class Priv {}
 
+  /** An accessible subclass of an inaccessible class. */
+  public static class PrivSub extends Priv {}
+
   /** A field whose type is inaccessible. */
   public Priv privField = new Priv();
 
@@ -49,6 +52,18 @@ public class InaccessibleTypes {
     private static final long serialVersionUID = 0;
 
     public PrivMap() {}
+  }
+
+  /** An accessible class whose field has a type whose erasure is inaccessible. */
+  public static class PrivBound<T extends Priv> {
+    public T bounded;
+  }
+
+  /** An accessible class that inherits a field whose instantiated type is accessible. */
+  public static class PrivBoundSub extends PrivBound<PrivSub> {
+    public PrivBoundSub() {
+      bounded = new PrivSub();
+    }
   }
 
   /** An accessible class that inherits accessible members from an inaccessible class. */

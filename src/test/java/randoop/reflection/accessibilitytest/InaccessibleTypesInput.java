@@ -12,6 +12,9 @@ public class InaccessibleTypesInput {
   /** A type that only this package can name. */
   static class Hidden {}
 
+  /** An accessible subclass of {@link Hidden}. */
+  public static class Visible extends Hidden {}
+
   /** A type that only this class can name. */
   private static class Private {}
 
@@ -125,6 +128,29 @@ public class InaccessibleTypesInput {
   @SuppressWarnings("rawtypes") // test input
   public static class GenericRawSub<U> extends RawBase {
     public GenericRawSub() {}
+  }
+
+  /** An accessible generic class whose fields have a type whose erasure is inaccessible. */
+  public static class HiddenBound<T extends Hidden> {
+    public T bounded;
+    public T[] boundedArray;
+  }
+
+  /** An accessible class that inherits fields whose instantiated types are accessible. */
+  public static class VisibleSub extends HiddenBound<Visible> {
+    public VisibleSub() {}
+  }
+
+  /** A generic class whose fields have a type whose erasure is inaccessible. */
+  static class InaccessibleHiddenBound<T extends Hidden> {
+    public T bounded;
+    public T[] boundedArray;
+  }
+
+  /** An accessible class that inherits fields whose erased types are inaccessible. */
+  @SuppressWarnings("rawtypes") // test input
+  public static class RawHiddenBoundSub extends InaccessibleHiddenBound {
+    public RawHiddenBoundSub() {}
   }
 
   /** An accessible class whose superclass has inaccessible type arguments. */
