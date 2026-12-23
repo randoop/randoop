@@ -1203,9 +1203,9 @@ public class RandoopSystemTest {
             options,
             6,
             // Randoop does not call the methods that the compiler creates for an enum.
-            "compileerr.RawSupertypes$RawEnum.$values() ignore",
-            "compileerr.RawSupertypes$RawEnum.valueOf(java.lang.String) ignore",
-            "compileerr.RawSupertypes$RawEnum.values() ignore");
+            "compileerr.RawSupertypes.RawEnum.$values() ignore",
+            "compileerr.RawSupertypes.RawEnum.valueOf(java.lang.String) ignore",
+            "compileerr.RawSupertypes.RawEnum.values() ignore");
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
