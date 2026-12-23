@@ -5,14 +5,18 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.junit.After;
@@ -23,7 +27,10 @@ import org.junit.rules.TemporaryFolder;
 import org.plumelib.util.CollectionsPlume;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
+import randoop.reflection.DeclarationExtractor;
+import randoop.reflection.DefaultReflectionPredicate;
 import randoop.reflection.OperationExtractor;
+import randoop.reflection.ReflectionManager;
 import randoop.reflection.TypeInstantiator;
 
 /**
@@ -173,6 +180,24 @@ public class UnreadableTypesTest {
   public void testNameOfStaticNestedClass() throws Exception {
     assertEquals("Bound$Nested", fieldType("nested").toString());
     assertEquals("Bound$E", fieldType("nestedEnum").toString());
+  }
+
+  /**
+   * Tests that {@link DeclarationExtractor} omits an unreadable class. The set is sorted, as it is
+   * in Randoop, because comparing an unreadable type to itself fails.
+   */
+  @Test
+  public void testDeclarationExtractor() throws Exception {
+    Set<ClassOrInterfaceType> classTypes = new TreeSet<>();
+    ReflectionManager manager = new ReflectionManager(IS_PUBLIC);
+    for (String className : Arrays.asList("Bound", "InterfaceArgument", "Fields")) {
+      manager.apply(
+          new DeclarationExtractor(classTypes, new DefaultReflectionPredicate()),
+          loader.loadClass(className));
+    }
+    assertEquals(
+        Collections.singleton(ClassOrInterfaceType.forClass(loader.loadClass("Fields"))),
+        classTypes);
   }
 
   /** Tests that {@link OperationExtractor} omits only an operation that has an unreadable type. */

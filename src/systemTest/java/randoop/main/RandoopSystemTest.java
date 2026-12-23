@@ -1564,9 +1564,9 @@ public class RandoopSystemTest {
       assertTrue(
           className,
           runStatus.processStatus.outputLines.contains(
-              "Removing absent."
+              "Will not test absent."
                   + className
-                  + " from the classes under test because Randoop cannot read its declaration"
+                  + " because Randoop cannot read its declaration"
                   + " or that of a type on which it depends:"));
     }
     runRegressionTests(

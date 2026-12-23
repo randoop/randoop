@@ -4,10 +4,11 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import randoop.condition.RandoopSpecificationError;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.UnreadableTypes;
 
 /**
- * A {@link ClassVisitor} that simply collects {@link ClassOrInterfaceType} objects for visited
- * {@link Class} objects.
+ * A {@link ClassVisitor} that collects the {@link ClassOrInterfaceType} object for each visited
+ * {@link Class} object whose declaration reflection can read.
  */
 public class DeclarationExtractor extends DefaultClassVisitor {
   /** The set to which this visitor adds the types of visited classes. */
@@ -36,7 +37,7 @@ public class DeclarationExtractor extends DefaultClassVisitor {
     if (!reflectionPredicate.test(c)) {
       return;
     }
-    classDeclarationTypes.add(ClassOrInterfaceType.forClass(c));
+    // This calls `visitBefore(c)`, which adds the type of `c`.
     reflectionManager.apply(this, c);
   }
 
@@ -45,7 +46,27 @@ public class DeclarationExtractor extends DefaultClassVisitor {
     if (!reflectionPredicate.test(c)) {
       return;
     }
-    classDeclarationTypes.add(ClassOrInterfaceType.forClass(c));
+    addIfReadable(c);
+  }
+
+  /**
+   * Adds the type of {@code c} to {@link #classDeclarationTypes}. If reflection cannot read the
+   * declaration of {@code c} or that of a type on which it depends, prints a message instead.
+   *
+   * @param c a class
+   */
+  private void addIfReadable(Class<?> c) {
+    ClassOrInterfaceType type = ClassOrInterfaceType.forClass(c);
+    // Test this before adding the type, because comparing two types can read their type parameters.
+    String readError = UnreadableTypes.findReadError(type);
+    if (readError == null) {
+      classDeclarationTypes.add(type);
+    } else {
+      System.out.printf(
+          "Will not test %s because Randoop cannot read its declaration"
+              + " or that of a type on which it depends:%n%s%n",
+          c.getName(), readError);
+    }
   }
 
   /**

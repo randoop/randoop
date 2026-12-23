@@ -62,7 +62,6 @@ import randoop.test.ContractSet;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
-import randoop.types.UnreadableTypes;
 import randoop.util.Log;
 import randoop.util.MultiMap;
 import randoop.util.Util;
@@ -852,17 +851,6 @@ public final class OperationModel {
     Iterator<ClassOrInterfaceType> itor = classTypes.iterator();
     while (itor.hasNext()) {
       ClassOrInterfaceType classType = itor.next();
-      // Test this first, because classType.toString() fails if reflection cannot read the bounds of
-      // the type parameters.
-      String readError = UnreadableTypes.findReadError(classType);
-      if (readError != null) {
-        System.out.printf(
-            "Removing %s from the classes under test because Randoop cannot read its declaration"
-                + " or that of a type on which it depends:%n%s%n",
-            classType.getRuntimeClass().getName(), readError);
-        itor.remove();
-        continue;
-      }
       Log.logPrintf("addOperationsFromClasses: classType=%s%n", classType);
       try {
         OperationExtractor extractor =
