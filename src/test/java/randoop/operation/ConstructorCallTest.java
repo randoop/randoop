@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import compileerr.GenericOuterSubclass;
 import compileerr.OuterGeneric;
 import compileerr.OuterSubclass;
 import java.lang.reflect.Constructor;
@@ -125,6 +126,29 @@ public class ConstructorCallTest {
     Type subclass = ClassOrInterfaceType.forClass(RawOuterSubclass.class);
     assertCode(".new Inner()", instantiated(OuterGeneric.Inner.class), subclass);
     assertCode(".new GInner(\"\")", instantiated(OuterGeneric.GInner.class), subclass);
+  }
+
+  /**
+   * Every supertype of a raw type is erased, even the supertype {@code OuterGeneric<String>} of a
+   * non-generic supertype. Therefore, the Java language forbids type arguments if the outer
+   * instance has raw type {@code GenericOuterSubclass}. It permits them for an inner class of a
+   * non-generic class, because no erasure applies to that class.
+   */
+  @Test
+  public void innerClassCodeForRawSubclassOfNonGenericClass() {
+    Type rawSubclass = GenericClassType.forClass(GenericOuterSubclass.class).getRawtype();
+    assertCode(".new GInner(\"\")", instantiated(OuterGeneric.GInner.class), rawSubclass);
+    assertCode(
+        ".new SubclassInner<java.lang.String>(\"\")",
+        instantiated(OuterSubclass.SubclassInner.class),
+        rawSubclass);
+  }
+
+  /** An outer instance can have the raw type of an inner class that declares no type parameters. */
+  @Test
+  public void innerClassCodeForRawInnerOuter() {
+    Type rawInner = ClassOrInterfaceType.forClass(OuterGeneric.Inner.class).getRawtype();
+    assertCode(".new Deep(\"\")", instantiated(OuterGeneric.Inner.Deep.class), rawInner);
   }
 
   /** The outer instance needs a cast only if its static type hides the inner class. */

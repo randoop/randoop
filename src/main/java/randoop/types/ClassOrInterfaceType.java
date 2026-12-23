@@ -1261,17 +1261,23 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * if {@code class Sub extends Outer} for a generic class {@code Outer}, then {@code Sub} has the
    * raw supertype {@code Outer}.
    *
+   * <p>Every supertype of a raw type is erased (JLS section 4.8), even a supertype of a non-generic
+   * supertype. For example, if {@code class Sub<X> extends Mid} and {@code class Mid extends
+   * Outer<String>}, then raw {@code Sub} has the raw supertype {@code Outer}. The result of {@link
+   * #getSupertypesInclusive()} is erased only up to the first non-generic supertype.
+   *
    * @param c a class or interface
    * @return true if this type or one of its supertypes is the raw type of {@code c}; false if there
-   *     is no such type, or if a class that a supertype's declaration names is absent at run time
+   *     is no such type, if {@code c} is neither generic nor an inner class of a generic class, or
+   *     if a class that a supertype's declaration names is absent at run time
    */
   public boolean hasRawSupertype(Class<?> c) {
-    if (!c.isAssignableFrom(this.getRuntimeClass())) {
+    if (!c.isAssignableFrom(this.getRuntimeClass()) || !forClass(c).isGeneric()) {
       return false;
     }
     try {
       for (ClassOrInterfaceType supertype : getSupertypesInclusive()) {
-        if (supertype.runtimeClassIs(c) && supertype.isRawtype()) {
+        if (supertype.isRawtype() && c.isAssignableFrom(supertype.getRuntimeClass())) {
           return true;
         }
       }

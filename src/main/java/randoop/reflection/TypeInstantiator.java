@@ -181,6 +181,23 @@ public class TypeInstantiator {
     if (debug) {
       Log.logPrintf("instantiate(%s), isgeneric=%s%n", operation, declaringType.isGeneric());
     }
+
+    ClassOrInterfaceType enclosingType =
+        operation.isConstructorCall() ? declaringType.getEnclosingType() : null;
+    if (enclosingType != null && enclosingType.isGeneric()) {
+      // The outer instance of an inner class is an input to the constructor, so prefer an
+      // instantiation of the outer class that the pool can supply.  If there is none, the code
+      // below chooses the type arguments of the outer class, because the outer instance might have
+      // a raw type, or demand-driven input creation might create the outer instance.
+      Substitution outerSubstitution =
+          selectSubstitution(enclosingType, matchingInputTypes(enclosingType), fixed);
+      if (outerSubstitution != null) {
+        fixed = outerSubstitution;
+        operation = operation.substitute(outerSubstitution);
+        declaringType = operation.getDeclaringType();
+      }
+    }
+
     if (declaringType.isGeneric()) {
       Substitution substitution;
 
