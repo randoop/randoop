@@ -210,4 +210,42 @@ public class OverloadedGeneric {
       return new Box<>();
     }
   }
+
+  // An overrider whose erased parameter types differ from those of the overridden method, and whose
+  // return type is not assignable to that of the overridden method.
+
+  public interface KeyedFactory<K> {
+    <R> R create(K key, R value);
+  }
+
+  public static class StringKeyedFactory implements KeyedFactory<String> {
+    @Override
+    public Object create(String key, Object value) {
+      return value;
+    }
+  }
+
+  // Overloads that a parameter whose type is a type parameter of the class makes ambiguous. For a
+  // receiver of raw type, the compiler chooses `element(Number)` if the argument is a number.
+
+  public static class Element<E> {
+    public Box<E> element(E value) {
+      return new Box<>();
+    }
+
+    public String element(Number value) {
+      return "Number";
+    }
+  }
+
+  public static class SubElement<E> extends Element<E> {
+    public int element(String value) {
+      return 1;
+    }
+  }
+
+  @SuppressWarnings("rawtypes")
+  public static Element rawElement() {
+    return new Element<Integer>();
+  }
 }

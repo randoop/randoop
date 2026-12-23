@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import compileerr.ProtectedGeneric;
+import compileerr.hidden.StringProtectedGeneric;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -353,12 +355,22 @@ public class CallFormTest {
     public <T> void overriddenByErasure(E x, T y) {}
 
     public <T extends E> void bounded(T x) {}
+
+    public <T> T resultOverriddenByErasure(E x, T y) {
+      return y;
+    }
   }
 
   /** Overrides each method with one that has different erased parameter types. */
   public static class OverridesByErasure extends GenericMethods<String> {
     @Override
     public void overriddenByErasure(String x, Object y) {}
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Object resultOverriddenByErasure(String x, Object y) {
+      return y;
+    }
   }
 
   /** Overrides a method whose type parameter has a bound that is a type parameter of the class. */
@@ -469,6 +481,9 @@ public class CallFormTest {
 
   @SuppressWarnings("rawtypes")
   Overloads rawOverloads;
+
+  @SuppressWarnings("rawtypes")
+  Bag rawBag;
 
   @SuppressWarnings("rawtypes")
   List rawList;
@@ -796,6 +811,47 @@ public class CallFormTest {
   }
 
   /**
+   * Tests an overrider whose erased parameter types are different, and whose return type is not
+   * assignable to the return type of the overridden method.
+   */
+  @Test
+  public void resultOverriddenByErasure() throws Exception {
+    Method method =
+        GenericMethods.class.getMethod("resultOverriddenByErasure", Object.class, Object.class);
+    TypedClassOperation operation =
+        TypedOperation.forMethod(method)
+            .substitute(
+                new Substitution(
+                    TypeVariable.forType(GenericMethods.class.getTypeParameters()[0]), STRING))
+            .substitute(methodSubstitution(method, INTEGER));
+    checkUncompiledCode(
+        "(Integer) (Object) r.resultOverriddenByErasure(x, (Object) y)",
+        operation,
+        ReferenceType.forClass(OverridesByErasure.class),
+        STRING,
+        INTEGER);
+  }
+
+  /** Tests a protected method whose overrider is not accessible in the package of the test. */
+  @Test
+  public void inaccessibleOverrider() throws Exception {
+    String originalPackageName = GenInputsAbstract.junit_package_name;
+    GenInputsAbstract.junit_package_name = "compileerr";
+    try {
+      checkUncompiledCode(
+          "((compileerr.ProtectedGeneric<String>) r).lookup(x)",
+          TypedOperation.forMethod(ProtectedGeneric.class.getDeclaredMethod("lookup", Object.class))
+              .substitute(
+                  new Substitution(
+                      TypeVariable.forType(ProtectedGeneric.class.getTypeParameters()[0]), STRING)),
+          ReferenceType.forClass(StringProtectedGeneric.class),
+          STRING);
+    } finally {
+      GenInputsAbstract.junit_package_name = originalPackageName;
+    }
+  }
+
+  /**
    * Defines its own copy of this test class and its member classes, with unparsable class files.
    */
   private static class UnparsableLoader extends ClassLoader {
@@ -933,6 +989,15 @@ public class CallFormTest {
         method("instance", STRING_BOX),
         type("rawOverloads"),
         STRING_BOX);
+    // Erasure makes add(Integer) more specific than add(E). If the code cast the receiver to
+    // Bag<Integer>, then the call would be ambiguous.
+    checkCode(
+        "Box<Integer> v = (Box<Integer>) (Object) ((Bag) r).add((Object) x);",
+        TypedOperation.forMethod(Bag.class.getMethod("add", Object.class))
+            .substitute(
+                new Substitution(TypeVariable.forType(Bag.class.getTypeParameters()[0]), INTEGER)),
+        type("rawBag"),
+        INTEGER);
   }
 
   /** Tests calls that source code cannot express. */
@@ -1121,6 +1186,29 @@ public class CallFormTest {
       }
     }
     throw new Error("No method " + name + " in " + declaringClass);
+  }
+
+  /**
+   * Checks the source code for a call, but does not compile it.
+   *
+   * @param expected the source code, without the package names of the JDK, where the variable for
+   *     the receiver is {@code r}, and the ones for the arguments are {@code x} and {@code y}
+   * @param operation the operation that makes the call
+   * @param variableTypes the types of the variables that are the inputs to {@code operation}
+   */
+  private static void checkUncompiledCode(
+      String expected, TypedClassOperation operation, Type... variableTypes) {
+    List<Variable> inputs = createVariables(variableTypes);
+    assertTrue(operation.isExpressible(inputs));
+    StringBuilder code = new StringBuilder();
+    operation.appendCode(inputs, code);
+    String actual = code.toString().replace("java.lang.", "");
+    for (int i = 0; i < inputs.size(); i++) {
+      actual =
+          actual.replaceAll(
+              "\\b" + inputs.get(i).getName() + "\\b", String.valueOf("rxy".charAt(i)));
+    }
+    assertEquals(expected, actual);
   }
 
   /**
