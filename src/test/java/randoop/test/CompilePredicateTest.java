@@ -160,7 +160,7 @@ public class CompilePredicateTest {
     RecordingGenTests genTests = new RecordingGenTests();
     CompilableTestPredicate pred = new CompilableTestPredicate(jUnitCreator, genTests);
 
-    assertFalse(pred.testSource("CompRegression0", parseCU.getResult().get(), ""));
+    assertFalse(pred.testSource("CompRegression0", parseCU.getResult().get()));
 
     assertEquals(1, genTests.errors.size());
     CompilationError error = genTests.errors.get(0);
@@ -209,8 +209,7 @@ public class CompilePredicateTest {
     RecordingGenTests genTests = new RecordingGenTests();
     CompilableTestPredicate pred = new CompilableTestPredicate(jUnitCreator, genTests);
 
-    assertTrue(
-        pred.testSource("CompilablePredicateTestClass", parseCU.getResult().get(), "foo.bar"));
+    assertTrue(pred.testSource("CompilablePredicateTestClass", parseCU.getResult().get()));
     assertEquals(0, genTests.errors.size());
   }
 }

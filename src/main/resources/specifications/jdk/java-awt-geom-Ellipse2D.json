@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the hashcode for this Ellipse2D."
-        },
-        "description": "return the hashcode for this Ellipse2D.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -42,30 +30,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if obj is an instance of Ellipse2D and has the same values; false otherwise."
-        },
-        "description": "return true if obj is an instance of Ellipse2D and has the same values; false otherwise.",
-        "guard": {
-          "condition": "objinstanceofEllipse2D",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if obj is an instance of Ellipse2D and has the same values; false otherwise."
-        },
-        "description": "return true if obj is an instance of Ellipse2D and has the same values; false otherwise.",
-        "guard": {
-          "condition": "objinstanceofEllipse2D",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

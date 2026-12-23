@@ -6,6 +6,7 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.IsEqual.equalTo;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -29,6 +30,8 @@ import java.io.PrintStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import javax.tools.Diagnostic;
@@ -125,8 +128,7 @@ public class SequenceCompilerTest {
   @Test
   public void compilationErrorTest() {
     SequenceCompiler compiler = getSequenceCompiler();
-    CompilationError error =
-        compiler.getCompilationError(null, "SimplyBad", createUncompilableClass());
+    CompilationError error = compiler.getCompilationError("SimplyBad", createUncompilableClass());
     assertTrue(error.code, error.code.startsWith("compiler.err."));
     assertTrue(error.message, error.message.contains("String"));
     assertEquals("int i = \"one\";", error.sourceLine.trim());
@@ -139,8 +141,7 @@ public class SequenceCompilerTest {
     compilerOptions.add("-processor");
     compilerOptions.add("NoSuchProcessor");
     SequenceCompiler compiler = new SequenceCompiler(compilerOptions);
-    CompilationError error =
-        compiler.getCompilationError(null, "SimplyBad", createUncompilableClass());
+    CompilationError error = compiler.getCompilationError("SimplyBad", createUncompilableClass());
     assertTrue(error.message, error.message.contains("NoSuchProcessor"));
     assertNull(error.sourceLine);
   }
@@ -148,7 +149,20 @@ public class SequenceCompilerTest {
   /** A class that compiles has no compilation error. */
   @Test
   public void noCompilationErrorTest() {
-    assertNull(getSequenceCompiler().getCompilationError(null, "Good", "public class Good {}"));
+    assertNull(getSequenceCompiler().getCompilationError("Good", "public class Good {}"));
+  }
+
+  /** Neither compiling a class nor loading it creates a file in the current directory. */
+  @Test
+  public void noClassFileTest() throws Exception {
+    try (SequenceCompiler compiler = getSequenceCompiler()) {
+      String source = "public class NoClassFile { class Inner {} Inner i = new Inner(); }";
+      Class<?> compiledClass = compiler.compileAndLoad(null, "NoClassFile", source);
+      // The class loader can load every class that the compiler created.
+      compiledClass.getConstructor().newInstance();
+    }
+    assertFalse(Files.exists(Paths.get("NoClassFile.class")));
+    assertFalse(Files.exists(Paths.get("NoClassFile$Inner.class")));
   }
 
   private String createUncompilableClass() {

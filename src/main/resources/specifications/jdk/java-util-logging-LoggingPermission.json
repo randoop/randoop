@@ -35,14 +35,6 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "Must be either null or the empty string.",
-        "guard": {
-          "condition": "actions==null",
-          "description": "Must be either null or the empty string."
-        }
-      }
-    ]
+    "pre": []
   }
 ]

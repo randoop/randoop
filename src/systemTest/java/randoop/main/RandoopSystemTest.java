@@ -2026,6 +2026,22 @@ public class RandoopSystemTest {
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
 
+  /**
+   * Tests that Randoop uses its built-in JDK specifications by default: a call to an inherited JDK
+   * method that violates the method's specification leads to an error-revealing test.
+   */
+  @Test
+  public void runInheritedJDKSpecificationTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("inherited-jdk-specification");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("misc.WrongSizeQueue");
+    options.setOption("generated_limit", "1000");
+    options.setOption("output_limit", "200");
+
+    generateAndTest(testEnvironment, options, 2, ExpectedTests.SOME, ExpectedTests.SOME);
+  }
+
   /** Test GRT Fuzzing component {@link randoop.generation.GrtFuzzing} */
   @Test
   public void runGrtFuzzingSeedCollectionTest() {

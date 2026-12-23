@@ -27,6 +27,7 @@ import randoop.compile.SequenceCompiler;
 import randoop.condition.RandoopSpecificationError;
 import randoop.sequence.Sequence;
 import randoop.sequence.Variable;
+import randoop.types.ClassOrInterfaceType;
 import randoop.types.InstantiatedType;
 import randoop.types.JavaTypes;
 import randoop.types.ReferenceArgument;

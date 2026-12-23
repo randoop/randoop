@@ -191,7 +191,6 @@ public class ExpectedExceptionCheckGen {
     sequence.appendCode(source, statementIndex);
     source.append(" } catch (").append(catchClass.getCanonicalName()).append(" e) { } } }");
     return catchable.computeIfAbsent(
-        source.toString(),
-        code -> compiler.getCompilationError(packageName, className, code) == null);
+        source.toString(), code -> compiler.getCompilationError(className, code) == null);
   }
 }

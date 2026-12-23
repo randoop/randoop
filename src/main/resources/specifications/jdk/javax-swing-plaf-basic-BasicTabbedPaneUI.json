@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if direction is not one of NORTH, SOUTH, EAST or WEST",
-        "guard": {
-          "condition": "(direction==1) == false",
-          "description": "if direction is not one of NORTH, SOUTH, EAST or WEST"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -111,19 +102,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result<0",
-          "description": "baseline or a value < 0 indicating there is no reasonable baseline"
-        },
-        "description": "return baseline or a value < 0 indicating there is no reasonable baseline",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -144,19 +123,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the resulting rectangle"
-        },
-        "description": "return the resulting rectangle",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

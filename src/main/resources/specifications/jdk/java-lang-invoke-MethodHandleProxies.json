@@ -13,7 +13,7 @@
         "intfc",
         "target"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -45,19 +45,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the reference is not null and points to an object produced by asInterfaceInstance"
-        },
-        "description": "return true if the reference is not null and points to an object produced by asInterfaceInstance",
-        "guard": {
-          "condition": "(x==null)==false",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

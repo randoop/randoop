@@ -186,16 +186,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.UnsupportedOperationException",
-        "description": "throws UnsupportedOperationException if lockedMonitors is true but the Java virtual machine does not support monitoring of object monitor usage; or if lockedSynchronizers is true but the Java virtual machine does not support monitoring of ownable synchronizer usage.",
-        "guard": {
-          "condition": "lockedMonitors==true",
-          "description": "if lockedMonitors is true but the Java virtual machine does not support monitoring of object monitor usage; or if lockedSynchronizers is true but the Java virtual machine does not support monitoring of ownable synchronizer usage."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -216,16 +207,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.UnsupportedOperationException",
-        "description": "throws UnsupportedOperationException if lockedMonitors is true but the Java virtual machine does not support monitoring of object monitor usage; or if lockedSynchronizers is true but the Java virtual machine does not support monitoring of ownable synchronizer usage.",
-        "guard": {
-          "condition": "lockedMonitors==true",
-          "description": "if lockedMonitors is true but the Java virtual machine does not support monitoring of object monitor usage; or if lockedSynchronizers is true but the Java virtual machine does not support monitoring of ownable synchronizer usage."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

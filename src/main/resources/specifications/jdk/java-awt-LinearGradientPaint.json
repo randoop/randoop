@@ -32,14 +32,6 @@
           "condition": "fractions==null || fractions==null",
           "description": "if fractions array is null, or colors array is null,"
         }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if start and end points are the same points, or fractions.length != colors.length, or colors is less than 2 in size, or a fractions value is less than 0.0 or greater than 1.0, or the fractions are not provided in strictly increasing order",
-        "guard": {
-          "condition": "startX<2 || startY<2 || endX<2 || endY<2 && startX<2 || startY<2 || endX<2 || endY<2",
-          "description": "if start and end points are the same points, or fractions.length != colors.length, or colors is less than 2 in size, or a fractions value is less than 0.0 or greater than 1.0, or the fractions are not provided in strictly increasing order"
-        }
       }
     ],
     "post": [],
@@ -79,14 +71,6 @@
         "guard": {
           "condition": "fractions==null || fractions==null",
           "description": "if fractions array is null, or colors array is null, or cycleMethod is null"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if start and end points are the same points, or fractions.length != colors.length, or colors is less than 2 in size, or a fractions value is less than 0.0 or greater than 1.0, or the fractions are not provided in strictly increasing order",
-        "guard": {
-          "condition": "startX<2 || startY<2 || endX<2 || endY<2 && startX<2 || startY<2 || endX<2 || endY<2",
-          "description": "if start and end points are the same points, or fractions.length != colors.length, or colors is less than 2 in size, or a fractions value is less than 0.0 or greater than 1.0, or the fractions are not provided in strictly increasing order"
         }
       }
     ],

@@ -29,15 +29,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "The object to attach to the I/O operation; can be null",
-        "guard": {
-          "condition": "attachment==null",
-          "description": "The object to attach to the I/O operation; can be null"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -88,14 +80,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The object to attach to the I/O operation; can be null",
-        "guard": {
-          "condition": "attachment==null",
-          "description": "The object to attach to the I/O operation; can be null"
-        }
-      }
-    ]
+    "pre": []
   }
 ]
