@@ -13,6 +13,7 @@ import javax.tools.JavaFileManager;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
+import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.nullness.qual.RequiresNonNull;
 import randoop.main.RandoopBug;
@@ -118,20 +119,26 @@ public abstract class AccessibilityPredicate {
     if (c.getName().indexOf('.') == -1) {
       return packageName.isEmpty();
     }
-    return GET_MODULE == null ? isVisibleToJava8Compiler(c) : isExported(c);
+    // Both methods are null under Java 8, and neither is null under other versions.
+    return (GET_MODULE == null || IS_EXPORTED == null)
+        ? isVisibleToJava8Compiler(c)
+        : isExported(c);
   }
 
   /**
    * Returns true if the module of a class exports the package of the class to every module.
    *
-   * @param c a class
+   * @param c a class that is not in the unnamed package
    * @return true if the module of {@code c} exports the package of {@code c} to every module
    */
   @RequiresNonNull({"GET_MODULE", "IS_EXPORTED"})
   private static boolean isExported(Class<?> c) {
     try {
-      Object module = GET_MODULE.invoke(c);
-      return Boolean.TRUE.equals(IS_EXPORTED.invoke(module, c.getPackage().getName()));
+      @SuppressWarnings("nullness:assignment") // Class.getModule() never returns null
+      @NonNull Object module = GET_MODULE.invoke(c);
+      String className = c.getName();
+      String packageName = className.substring(0, className.lastIndexOf('.'));
+      return Boolean.TRUE.equals(IS_EXPORTED.invoke(module, packageName));
     } catch (ReflectiveOperationException e) {
       throw new RandoopBug("Cannot determine whether a module exports " + c, e);
     }
@@ -433,11 +440,12 @@ public abstract class AccessibilityPredicate {
      * Test accessibility as indicated by the modifier bit string and/or package.
      *
      * @param mods the modifier bit string
-     * @param otherPackage the package to test for relative accessibility
+     * @param otherPackage the package to test for relative accessibility; null for the unnamed
+     *     package
      * @return true if public set in modifiers or if otherPackage is the same as packageName and
      *     private is not set in modifiers, false otherwise
      */
-    private boolean isAccessible(int mods, Package otherPackage) {
+    private boolean isAccessible(int mods, @Nullable Package otherPackage) {
       String otherPackageName = (otherPackage == null) ? "" : otherPackage.getName();
       return Modifier.isPublic(mods)
           || (packageName.equals(otherPackageName) && !Modifier.isPrivate(mods));
