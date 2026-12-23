@@ -108,12 +108,16 @@ if [ ! -f "${GOALS_FILE}" ]; then
   exit 2
 fi
 
-# apply-coverage-to-goals.py rejects a log that has no failure message about
-# GOALS_FILE, so reject it here, before any measurement, which takes a long time.
-# The failure message contains, for example, "/JDKTest.covgoals):".
+# apply-coverage-to-goals.py rejects a log that has no failure message that lists
+# a goal for GOALS_FILE, so reject it here, before any measurement, which takes a
+# long time.  The failure message contains, for example, "/JDKTest.covgoals):",
+# and the next line is, for example, "  java7.util7.TreeMap.clear() include27".
+# The second grep does not use -q, because with -q it could exit early, making the
+# first grep fail with SIGPIPE.
 for log in "${CI_LOGS[@]}"; do
-  if ! grep -q -F -e "$(basename "${GOALS_FILE}")):" -- "${log}"; then
-    echo "$0: found no failure message about $(basename "${GOALS_FILE}") in the CI log ${log}" >&2
+  if ! grep -a -A 1 -F -e "$(basename "${GOALS_FILE}")):" -- "${log}" \
+    | grep -a -E -e ' (include|exclude)[0-9]+' > /dev/null; then
+    echo "$0: found no failure message that lists goals for $(basename "${GOALS_FILE}") in the CI log ${log}" >&2
     exit 2
   fi
 done

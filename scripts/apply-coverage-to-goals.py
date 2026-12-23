@@ -86,21 +86,26 @@ COLOR_CODE_RE = re.compile(r"\x1b\[[0-9;]*m")
 # Matches the time with which Azure Pipelines and GitHub Actions begin each line of a
 # log, such as "2026-12-22T20:42:02.0852945Z ".
 TIMESTAMP_RE = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?", re.MULTILINE)
+# A regular expression for the complete header, including its newline, of a list of methods
+# in a failure message of CoverageChecker.checkCoverage().  Group "file" is the goals file,
+# such as "src/systemTest/resources/test-covgoals/JDKTest.covgoals".
+MISMATCH_HEADER = (
+    r"(?:Expected methods not covered|Excluded methods that are covered)"
+    r" \(given lines adjust goals in\s+(?P<file>\S+)\):[ \t]*\r?\n"
+)
 # Matches the part of a failure message of CoverageChecker.checkCoverage() that lists the
-# methods whose coverage does not match the goals.  Group "file" is the goals file, such
-# as "src/systemTest/resources/test-covgoals/JDKTest.covgoals", and group "goals" is the
-# following lines, each of which is a method and a goal, such as
+# methods whose coverage does not match the goals.  Group "file" is as in MISMATCH_HEADER,
+# and group "goals" is the following lines, each of which is a method and a goal, such as
 # "  java7.util7.TreeMap.clear() include27".  Group "goals" is empty if other output or
 # the end of the log interrupts the message before the first such line.
 MISMATCH_RE = re.compile(
-    r"(?:Expected methods not covered|Excluded methods that are covered)"
-    r" \(given lines adjust goals in\s+(?P<file>\S+)\):[ \t]*\r?\n"
-    r"(?P<goals>(?:[ \t]+\S.* (?:include|exclude)\d+[ \t]*\r?(?:\n|\Z))*)"
+    MISMATCH_HEADER + r"(?P<goals>(?:[ \t]+\S.* (?:include|exclude)\d+[ \t]*\r?(?:\n|\Z))*)"
 )
 # Matches the start of the text that follows an uninterrupted match of MISMATCH_RE:  a
-# blank line, a line of a stack trace, or the start of the other list in the same failure
-# message.
-MISMATCH_END_RE = re.compile(r"[ \t]*(?:\r?\n|at |Excluded methods that are covered )")
+# blank line, a line of a stack trace, or the complete header of the other list in the same
+# failure message.  An incomplete header does not match, because MISMATCH_RE does not match
+# the list that it begins, so the log omits that list's methods.
+MISMATCH_END_RE = re.compile(r"[ \t]*(?:\r?\n|at |" + MISMATCH_HEADER + ")")
 
 
 def read_coverage(path: Path) -> dict[str, bool]:
