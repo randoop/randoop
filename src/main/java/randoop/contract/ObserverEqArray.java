@@ -50,17 +50,22 @@ public final class ObserverEqArray extends ObjectContract {
 
   /**
    * Returns true if the value can be represented as a literal in Java source code. If value is of
-   * type Enum or another class that is not built-in, an accessibility check is performed.
+   * type Enum or another class that is not built-in, an accessibility check is performed. If value
+   * is an array of classes, an accessibility check is performed on each element.
    *
    * @param value an object
    * @param isAccessible the accessibility predicate
-   * @return true iff the array elements are primitives, boxed primitives, Strings, Classes,
-   *     accessible Enums or if the array consists of only null values
+   * @return true iff the array elements are primitives, boxed primitives, Strings, accessible
+   *     Classes, accessible Enums or if the array consists of only null values
    */
   public static boolean isLiteralType(Object value, AccessibilityPredicate isAccessible) {
     Class<?> cls = value.getClass().getComponentType();
-    if (cls == String.class || cls == Class.class) {
+    if (cls == String.class) {
       return true;
+    }
+    if (cls == Class.class) {
+      return Arrays.stream((Class<?>[]) value)
+          .allMatch(element -> element == null || isClassLiteral(element, isAccessible));
     }
     if (PrimitiveTypes.isBoxedPrimitive(cls) || cls.isPrimitive()) {
       return true;
@@ -69,6 +74,23 @@ public final class ObserverEqArray extends ObjectContract {
       return false;
     }
     return cls.isEnum() || Arrays.stream((Object[]) value).allMatch(element -> element == null);
+  }
+
+  /**
+   * Returns true if a class literal such as {@code String[].class} can represent {@code c} in Java
+   * source code.
+   *
+   * @param c a class, which can be an array class or a primitive type
+   * @param isAccessible the accessibility predicate
+   * @return true if a class literal can represent {@code c}
+   */
+  private static boolean isClassLiteral(Class<?> c, AccessibilityPredicate isAccessible) {
+    Class<?> elementClass = c;
+    while (elementClass.isArray()) {
+      elementClass = elementClass.getComponentType();
+    }
+    return elementClass.isPrimitive()
+        || (elementClass.getCanonicalName() != null && isAccessible.isAccessible(elementClass));
   }
 
   @Override
