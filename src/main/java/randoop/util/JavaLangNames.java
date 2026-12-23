@@ -22,7 +22,7 @@ public final class JavaLangNames {
    * @return the simple or fully-qualified name of {@code c}
    */
   public static String nameInTest(Class<?> c) {
-    return isShadowed(c.getSimpleName()) ? c.getCanonicalName() : c.getSimpleName();
+    return isShadowed(c.getSimpleName()) ? c.getName() : c.getSimpleName();
   }
 
   /**

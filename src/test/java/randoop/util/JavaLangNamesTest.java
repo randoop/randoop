@@ -35,7 +35,11 @@ public class JavaLangNamesTest {
     GenInputsAbstract.junit_package_name = originalPackageName;
   }
 
-  /** Has the same simple name as a class in the unnamed package. */
+  /**
+   * Has the same simple name as a class in the unnamed package. It stands in for a class in package
+   * {@code java.lang}, because no class in the unnamed package has the same simple name as a class
+   * in package {@code java.lang}.
+   */
   private static class ClassInDefaultPackage {}
 
   @Test
@@ -51,7 +55,7 @@ public class JavaLangNamesTest {
     assertEquals("ClassInDefaultPackage", JavaLangNames.nameInTest(ClassInDefaultPackage.class));
     GenInputsAbstract.junit_package_name = null;
     assertEquals(
-        ClassInDefaultPackage.class.getCanonicalName(),
+        ClassInDefaultPackage.class.getName(),
         JavaLangNames.nameInTest(ClassInDefaultPackage.class));
     assertEquals("System", JavaLangNames.nameInTest(System.class));
   }

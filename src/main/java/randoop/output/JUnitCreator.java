@@ -591,7 +591,8 @@ public final class JUnitCreator {
                     "exit",
                     args)));
     exitCall.setStatements(exitStatement);
-    bodyStatements.add(new IfStmt(new NameExpr(failureVariableName), exitCall, null));
+    bodyStatements.add(
+        new IfStmt().setCondition(new NameExpr(failureVariableName)).setThenStmt(exitCall));
 
     BlockStmt body = new BlockStmt();
     body.setStatements(bodyStatements);
