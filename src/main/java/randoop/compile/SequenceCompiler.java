@@ -94,7 +94,8 @@ import randoop.util.Log;
   }
 
   /**
-   * Returns true if the given class is compilable.
+   * Returns true if the given class is compilable. Deletes the class file that the compiler writes
+   * for the class.
    *
    * @param packageName the package name for the class, null if default package
    * @param classname the simple name of the class
@@ -103,8 +104,7 @@ import randoop.util.Log;
    */
   public boolean isCompilable(
       final @Nullable String packageName, final String classname, final String javaSource) {
-    DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-    boolean result = compile(classname, javaSource, diagnostics);
+    boolean result = isCompilable(classname, javaSource);
 
     // Compilation can create multiple .class files; this only deletes the main one.
     Path dir = Paths.get((packageName == null) ? "." : packageName.replace(".", "/"));
@@ -116,7 +116,20 @@ import randoop.util.Log;
       System.out.printf(
           "Unable to delete %s: %s%n", dir.resolve(classname + ".class").toAbsolutePath(), e);
     }
+    return result;
+  }
 
+  /**
+   * Returns true if the given class is compilable. Does not delete any class file, so a client
+   * should call this method only if the compiler options prevent the compiler from writing one.
+   *
+   * @param classname the simple name of the class
+   * @param javaSource the source text of the class
+   * @return true if class source was successfully compiled, false otherwise
+   */
+  public boolean isCompilable(final String classname, final String javaSource) {
+    DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+    boolean result = compile(classname, javaSource, diagnostics);
     if (!result
         && debugCompilationFailure != null
         && javaSource.contains(debugCompilationFailure)) {
@@ -150,7 +163,7 @@ import randoop.util.Log;
 
   /**
    * A helper method for the {@link #compile(String, String)} and {@link #isCompilable(String,
-   * String, String)} methods: compiles the given class using the given diagnostics collector.
+   * String)} methods: compiles the given class using the given diagnostics collector.
    *
    * @param classname the simple name of the class
    * @param javaSource the source text of the class

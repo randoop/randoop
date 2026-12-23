@@ -6,6 +6,9 @@ import static org.junit.Assert.assertTrue;
 import compileerr.InheritedThrows;
 import compileerr.UndeclaredException;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -24,6 +27,7 @@ import randoop.sequence.Variable;
 import randoop.types.JavaTypes;
 import randoop.types.ReferenceType;
 import randoop.types.Substitution;
+import randoop.types.Type;
 import randoop.util.MultiMap;
 
 /** Tests the {@code catch} clauses that {@link ExpectedExceptionCheckGen} chooses. */
@@ -91,11 +95,22 @@ public class ExpectedExceptionCheckGenTest {
    */
   private static void checkCatch(String methodName, String catchClass, String assertedName)
       throws NoSuchMethodException, RandoopSpecificationError {
+    checkCatch(callUndeclaredException(methodName), null, catchClass, assertedName);
+  }
+
+  /**
+   * Returns a sequence that calls a method of {@link UndeclaredException}.
+   *
+   * @param methodName the name of a method that has no formal parameters
+   * @return a sequence that calls the method
+   */
+  private static Sequence callUndeclaredException(String methodName)
+      throws NoSuchMethodException, RandoopSpecificationError {
     Sequence sequence = create(UndeclaredException.class);
     List<Variable> receiver = Collections.singletonList(sequence.getVariable(0));
     TypedClassOperation method =
         TypedOperation.forMethod(UndeclaredException.class.getMethod(methodName));
-    checkCatch(sequence.extend(method, receiver), null, catchClass, assertedName);
+    return sequence.extend(method, receiver);
   }
 
   @Test
@@ -137,6 +152,92 @@ public class ExpectedExceptionCheckGenTest {
     checkCatch("declaredByThrowable", "java.lang.Exception", NO_ASSERTION);
     checkCatch("declaredPrivateThrowable", "java.lang.Throwable", NO_ASSERTION);
     checkCatch("unchecked", "java.lang.IllegalStateException", NO_ASSERTION);
+  }
+
+  /** Tests a generated test whose package contains a class named {@code Throwable}. */
+  @Test
+  public void testShadowedThrowable() throws NoSuchMethodException, RandoopSpecificationError {
+    checkCatch(
+        callUndeclaredException("declaredInaccessible"),
+        "compileerr.shadow",
+        IOException.class.getName(),
+        NO_ASSERTION);
+  }
+
+  /** Has methods that throw a checked exception and have formal parameters. */
+  public static class ThrowsIO {
+    /** Has a formal parameter of a primitive type and one of a reference type. */
+    public static void primitiveAndString(int i, String s) throws IOException {
+      throw new IOException();
+    }
+
+    /** Has a formal parameter whose type is a supertype of a boxed type. */
+    public static void comparable(Comparable<Integer> c) throws IOException {
+      throw new IOException();
+    }
+  }
+
+  /**
+   * Tests that the code that Randoop compiles does not depend on the values of the inputs or on the
+   * position of the statement, so that Randoop compiles it only once.
+   */
+  @Test
+  public void testCatchClauseSource() throws NoSuchMethodException, RandoopSpecificationError {
+    TypedOperation method =
+        TypedOperation.forMethod(
+            ThrowsIO.class.getMethod("primitiveAndString", int.class, String.class));
+    Sequence sequence1 =
+        Sequence.createSequenceForPrimitive(1)
+            .extend(TypedOperation.createPrimitiveInitialization(JavaTypes.STRING_TYPE, "a"));
+    sequence1 = sequence1.extend(method, sequence1.getVariable(0), sequence1.getVariable(1));
+    Sequence sequence2 =
+        create(UndeclaredException.class)
+            .extend(TypedOperation.createPrimitiveInitialization(JavaTypes.STRING_TYPE, "b"))
+            .extend(TypedOperation.createPrimitiveInitialization(JavaTypes.INT_TYPE, 2));
+    sequence2 = sequence2.extend(method, sequence2.getVariable(2), sequence2.getVariable(1));
+    assertEquals(
+        ExpectedExceptionCheckGen.catchClauseSource(IOException.class, sequence1, 2),
+        ExpectedExceptionCheckGen.catchClauseSource(IOException.class, sequence2, 3));
+    checkCatch(sequence1, null, "java.io.IOException", NO_ASSERTION);
+  }
+
+  /** Tests a statement that has an input of a boxed type. */
+  @Test
+  public void testBoxedInput() throws NoSuchMethodException, RandoopSpecificationError {
+    Sequence sequence =
+        new Sequence()
+            .extend(TypedOperation.createPrimitiveInitialization(Type.forClass(Integer.class), 1));
+    checkCatch(
+        sequence.extend(
+            TypedOperation.forMethod(ThrowsIO.class.getMethod("comparable", Comparable.class)),
+            sequence.getVariable(0)),
+        null,
+        "java.io.IOException",
+        NO_ASSERTION);
+  }
+
+  /** Tests that choosing a {@code catch} clause does not delete an existing class file. */
+  @Test
+  public void testPreservesClassFile()
+      throws IOException, NoSuchMethodException, RandoopSpecificationError {
+    String packageName = "preservesclassfile";
+    Path dir = Paths.get(packageName);
+    Path classFile = dir.resolve("RandoopCatchClause.class");
+    Files.createDirectories(dir);
+    Files.write(classFile, new byte[0]);
+    try {
+      checkCatch(
+          callUndeclaredException("declared"),
+          packageName,
+          CHECKED.replace('$', '.'),
+          NO_ASSERTION);
+      checkCatch(
+          callUndeclaredException("undeclared"), packageName, "java.lang.Exception", CHECKED);
+      assertTrue(Files.exists(classFile));
+    } finally {
+      Files.deleteIfExists(classFile);
+      Files.deleteIfExists(dir);
+    }
   }
 
   /**
