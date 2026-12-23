@@ -1527,7 +1527,8 @@ public class RandoopSystemTest {
         dir,
         "package absent; public class Absent {}",
         "package absent; public class Bound<T extends Absent> { public int two() { return 2; }"
-            + " public static class Nested { public int four() { return 4; } } }",
+            + " public static class Nested { public int four() { return 4; } }"
+            + " public static int five() { return 5; } }",
         "package absent; interface Tag<T> {}",
         "package absent; public class Mark implements Comparable<Mark>, Tag<Absent> {"
             + " public int compareTo(Mark m) { return 0; } }",
@@ -1550,6 +1551,9 @@ public class RandoopSystemTest {
         Arrays.asList("Bound", "Bound$Nested", "Mark", "Factory", "Cell", "MarkCell")) {
       options.addTestClass("absent." + className);
     }
+    Path methodList = temporaryFolder.newFile("methodlist.txt").toPath();
+    Files.write(methodList, Arrays.asList("absent.Bound.five()", "absent.Factory.mark()"));
+    options.setOption("methodlist", methodList.toString());
     options.setRegressionBasename("AbsentTypeRegression");
     options.setOption("cast-to-run-time-type", "true");
     options.setOption("attempted_limit", "300");
@@ -1562,7 +1566,8 @@ public class RandoopSystemTest {
           runStatus.processStatus.outputLines.contains(
               "Removing absent."
                   + className
-                  + " from the classes under test because Randoop cannot read its declaration:"));
+                  + " from the classes under test because Randoop cannot read its declaration"
+                  + " or that of a type on which it depends:"));
     }
     runRegressionTests(
         testEnvironment, options, ExpectedTests.SOME, runStatus, options.getPackageName());

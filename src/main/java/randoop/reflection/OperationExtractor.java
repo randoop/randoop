@@ -510,14 +510,15 @@ public class OperationExtractor extends DefaultClassVisitor {
       operations.add(operation);
     } else {
       Log.logPrintf(
-          "Will not use operation %s because Randoop cannot read a type in its signature: %s%n",
+          "Will not use operation %s because Randoop cannot read a type that it uses: %s%n",
           operation.getOperation(), readError);
     }
   }
 
   /**
    * Returns a description of the failure if reflection cannot read an input type or the output type
-   * of {@code operation}.
+   * of {@code operation}, or its declaring type if that type is generic. The declaring type matters
+   * for a static method, because printing a generic declaring type reads its type parameters.
    *
    * @param operation an operation
    * @return a description of why reflection cannot read a type of {@code operation}, or null if
@@ -525,6 +526,15 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @see UnreadableTypes#findReadError
    */
   static @Nullable String findReadError(TypedOperation operation) {
+    if (operation instanceof TypedClassOperation) {
+      ClassOrInterfaceType declaringType = ((TypedClassOperation) operation).getDeclaringType();
+      if (declaringType.isGeneric()) {
+        String readError = UnreadableTypes.findReadError(declaringType);
+        if (readError != null) {
+          return readError;
+        }
+      }
+    }
     for (Type inputType : operation.getInputTypes()) {
       String readError = UnreadableTypes.findReadError(inputType);
       if (readError != null) {

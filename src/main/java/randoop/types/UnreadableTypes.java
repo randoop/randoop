@@ -9,8 +9,9 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * <p>For example, suppose that {@code Absent} is not on the classpath. The JVM can load {@code
  * class C implements Tag<Absent>} and {@code class D<T extends Absent>}. However, reflection throws
  * {@link TypeNotPresentException} when it reads the generic interfaces of {@code C} or the bound of
- * {@code T}. Randoop reads the supertypes of a type whenever it tests assignability, so using such
- * a type would make Randoop abort.
+ * {@code T}. Randoop reads the supertypes of a type whenever it tests assignability, and it reads
+ * the bounds of the type parameters of a generic class even to print the type. Therefore, using
+ * {@code C} or {@code D} would make Randoop abort.
  */
 public final class UnreadableTypes {
 
@@ -22,9 +23,10 @@ public final class UnreadableTypes {
   /**
    * Returns a description of the failure if reflection cannot read the type parameters or the
    * supertypes of a type that {@code type} mentions. The types that a type mentions are the type
-   * itself, an array element type, a type argument, and a wildcard bound. All of them matter: to
-   * test whether {@code C[]} is assignable to {@code Comparable<String>[]}, or {@code List<C>} to
-   * {@code List<? extends Comparable<String>>}, Randoop reads the supertypes of {@code C}.
+   * itself, an array element type, a type argument (including one of an enclosing type), and a
+   * wildcard bound. All of them matter: to test whether {@code C[]} is assignable to {@code
+   * Comparable<String>[]}, or {@code List<C>} to {@code List<? extends Comparable<String>>},
+   * Randoop reads the supertypes of {@code C}.
    *
    * <p>This method does not examine the bound of a type variable that {@code type} mentions,
    * because Randoop uses only a type that instantiates the type variable.
@@ -72,18 +74,9 @@ public final class UnreadableTypes {
    */
   private static void readDeclaration(ClassOrInterfaceType type) {
     type.getTypeParameters();
-    if (type instanceof GenericClassType) {
-      // The methods of GenericClassType that have no formal parameter return erased supertypes.
-      GenericClassType genericType = (GenericClassType) type;
-      for (ClassOrInterfaceType superinterface : genericType.getInterfaces(Substitution.EMPTY)) {
-        superinterface.getSupertypesInclusive();
-      }
-      ClassOrInterfaceType superclass = genericType.getSuperclass(Substitution.EMPTY);
-      if (superclass != null) {
-        superclass.getSupertypesInclusive();
-      }
-    } else {
-      type.getSupertypesInclusive();
-    }
+    // The supertypes of a GenericClassType are erased, but those of an InstantiatedType are not.
+    ClassOrInterfaceType unerased =
+        type instanceof GenericClassType ? ((GenericClassType) type).toInstantiatedType() : type;
+    unerased.getSupertypesInclusive();
   }
 }

@@ -857,8 +857,8 @@ public final class OperationModel {
       String readError = UnreadableTypes.findReadError(classType);
       if (readError != null) {
         System.out.printf(
-            "Removing %s from the classes under test because Randoop cannot read its declaration:"
-                + "%n%s%n",
+            "Removing %s from the classes under test because Randoop cannot read its declaration"
+                + " or that of a type on which it depends:%n%s%n",
             classType.getRuntimeClass().getName(), readError);
         itor.remove();
         continue;
@@ -926,7 +926,7 @@ public final class OperationModel {
             String readError = OperationExtractor.findReadError(operation);
             if (readError != null) {
               System.out.printf(
-                  "Ignoring %s because Randoop cannot read a type in its signature:%n%s%n",
+                  "Ignoring %s because Randoop cannot read a type that it uses:%n%s%n",
                   sig, readError);
               continue;
             }

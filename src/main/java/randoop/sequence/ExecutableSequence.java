@@ -545,7 +545,8 @@ public class ExecutableSequence {
     String readError = UnreadableTypes.findReadError(runTimeType);
     if (readError != null) {
       Log.logPrintf(
-          "Skipping cast to run-time type %s because Randoop cannot read its declaration: %s%n",
+          "Skipping cast to run-time type %s because Randoop cannot read its declaration"
+              + " or that of a type on which it depends: %s%n",
           runTimeType.getRuntimeClass().getName(), readError);
       return null;
     }
