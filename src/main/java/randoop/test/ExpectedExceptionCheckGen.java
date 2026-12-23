@@ -4,20 +4,24 @@ import static randoop.main.GenInputsAbstract.BehaviorType.EXPECTED;
 
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Executable;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
 import randoop.ExceptionalExecution;
 import randoop.compile.SequenceCompiler;
 import randoop.main.ExceptionBehaviorClassifier;
 import randoop.main.GenInputsAbstract;
+import randoop.operation.NonreceiverTerm;
 import randoop.operation.TypedOperation;
 import randoop.reflection.AccessibilityPredicate;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
 import randoop.sequence.Variable;
+import randoop.types.Type;
 
 /**
  * A check generator that when given an exception, generates either an {@code
@@ -34,6 +38,9 @@ public class ExpectedExceptionCheckGen {
    * only on the source code.
    */
   private static final Map<String, Boolean> catchable = new HashMap<>();
+
+  /** The simple name of the class that {@link #catchClauseSource} creates. */
+  private static final String CATCH_CLAUSE_CLASS = "RandoopCatchClause";
 
   /** Determines whether a {@code catch} clause compiles. */
   @SuppressWarnings("resourceleak:required.method.not.called") // used until Randoop exits
@@ -77,7 +84,8 @@ public class ExpectedExceptionCheckGen {
       ExceptionalExecution exec, ExecutableSequence eseq, int statementIndex) {
     Throwable e = exec.getException();
     boolean enforce = ExceptionBehaviorClassifier.classify(exec, eseq) == EXPECTED;
-    return createExceptionCheck(e, eseq.sequence, statementIndex, accessibility, enforce);
+    return createExceptionCheck(
+        e, eseq.sequence, statementIndex, accessibility, Collections.emptyList(), enforce);
   }
 
   /**
@@ -88,12 +96,17 @@ public class ExpectedExceptionCheckGen {
    *
    * <p>If the {@code catch} clause names {@code Exception} or {@code Throwable} and the statement
    * does not declare the exception, then an {@link ExpectedExceptionCheck} also tests the
-   * exception's class.
+   * exception's class. It also does so if some class in {@code requiredClasses} is not a superclass
+   * of the class that the {@code catch} clause names, because the {@code catch} clause then catches
+   * exceptions that do not satisfy the specification that requires that class.
    *
    * @param exception the exception that the statement throws
    * @param sequence the sequence that contains the statement
    * @param statementIndex the position of the statement in {@code sequence}
    * @param accessibility a predicate that is true of each class that the generated test can name
+   * @param requiredClasses for each specification that requires the statement to throw an
+   *     exception, the exception class that the specification names, which is {@code exception}'s
+   *     class or a superclass of it
    * @param enforce if true, return an {@link ExpectedExceptionCheck}; if false, return an {@link
    *     EmptyExceptionCheck}
    * @return a check for {@code exception}
@@ -103,6 +116,7 @@ public class ExpectedExceptionCheckGen {
       Sequence sequence,
       int statementIndex,
       AccessibilityPredicate accessibility,
+      List<Class<?>> requiredClasses,
       boolean enforce) {
     Class<?> catchClass = nearestAccessibleSuperclass(exception.getClass(), accessibility);
     boolean checkClass;
@@ -116,6 +130,9 @@ public class ExpectedExceptionCheckGen {
       if (checkClass) {
         catchClass = exception instanceof Exception ? Exception.class : Throwable.class;
       }
+    }
+    for (Class<?> requiredClass : requiredClasses) {
+      checkClass |= !requiredClass.isAssignableFrom(catchClass);
     }
     String catchClassName = catchClass.getCanonicalName();
     assert catchClassName != null
@@ -175,22 +192,65 @@ public class ExpectedExceptionCheckGen {
    * @return true if a {@code catch} clause for {@code catchClass} compiles
    */
   private static boolean isCatchable(Class<?> catchClass, Sequence sequence, int statementIndex) {
+    return catchable.computeIfAbsent(
+        catchClauseSource(catchClass, sequence, statementIndex),
+        source -> compiler.getCompilationError(CATCH_CLAUSE_CLASS, source) == null);
+  }
+
+  /**
+   * Returns the source code of a class that contains a {@code try} statement. The {@code try} block
+   * contains only one statement of a sequence. The result depends on the operation of the statement
+   * and on the types of its inputs, but not on the values of its inputs or on its position in the
+   * sequence. Therefore, few distinct results exist, and {@link #catchable} is effective.
+   *
+   * @param catchClass a checked exception class that has a canonical name
+   * @param sequence the sequence that contains the statement
+   * @param statementIndex the position of the statement in {@code sequence}
+   * @return the source code of a class that contains a {@code catch} clause for {@code catchClass}
+   */
+  /*package*/ static String catchClauseSource(
+      Class<?> catchClass, Sequence sequence, int statementIndex) {
+    // A sequence that creates each input and then executes the statement.
+    Sequence canonical = new Sequence();
     // Each input is a formal parameter, so its value does not matter.
     StringJoiner parameters = new StringJoiner(", ", "(", ")");
-    for (Variable input : new LinkedHashSet<>(sequence.getInputs(statementIndex))) {
-      parameters.add(input.getType().getFqName() + " " + input.getName());
+    for (Variable input : sequence.getInputs(statementIndex)) {
+      Type type = input.getType();
+      canonical = canonical.extend(createInitialization(type));
+      parameters.add(type.getFqName() + " " + canonical.getLastVariable().getName());
     }
+    int numInputs = canonical.size();
+    List<Variable> inputs = new ArrayList<>(numInputs);
+    for (int i = 0; i < numInputs; i++) {
+      inputs.add(canonical.getVariable(i));
+    }
+    canonical = canonical.extend(sequence.getStatement(statementIndex), inputs);
+
     String packageName = GenInputsAbstract.junit_package_name;
-    String className = "RandoopCatchClause";
     StringBuilder source = new StringBuilder();
     if (packageName != null) {
       source.append("package ").append(packageName).append("; ");
     }
-    source.append("class ").append(className).append(" { void test").append(parameters);
-    source.append(" throws Throwable { try { ");
-    sequence.appendCode(source, statementIndex);
+    source.append("class ").append(CATCH_CLAUSE_CLASS).append(" { void test").append(parameters);
+    // The package might contain a class named `Throwable`.
+    source.append(" throws java.lang.Throwable { try { ");
+    canonical.appendCode(source, numInputs);
     source.append(" } catch (").append(catchClass.getCanonicalName()).append(" e) { } } }");
-    return catchable.computeIfAbsent(
-        source.toString(), code -> compiler.getCompilationError(className, code) == null);
+    return source.toString();
+  }
+
+  /**
+   * Returns an operation that initializes a variable of exactly the given type. By contrast, {@link
+   * TypedOperation#createNullOrZeroInitializationForType} creates a variable of a primitive type
+   * when its argument is a boxed type.
+   *
+   * @param type a type other than {@code void}
+   * @return an operation that initializes a variable of type {@code type}
+   */
+  @SuppressWarnings("nullness:argument") // a non-primitive NonreceiverTerm can be null
+  private static TypedOperation createInitialization(Type type) {
+    return type.isPrimitive()
+        ? TypedOperation.createNullOrZeroInitializationForType(type)
+        : TypedOperation.createNonreceiverInitialization(new NonreceiverTerm(type, null));
   }
 }

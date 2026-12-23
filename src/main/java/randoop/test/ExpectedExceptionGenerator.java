@@ -1,5 +1,6 @@
 package randoop.test;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.ExceptionalExecution;
@@ -57,12 +58,14 @@ public class ExpectedExceptionGenerator extends TestCheckGenerator {
       ExceptionalExecution exec = (ExceptionalExecution) result;
       Throwable throwable = exec.getException();
       ClassOrInterfaceType throwableType = ClassOrInterfaceType.forClass(throwable.getClass());
+      List<Class<?>> requiredClasses = new ArrayList<>(exceptionSets.size());
       for (List<ThrowsClause> exceptionSet : exceptionSets) {
         ClassOrInterfaceType matchingType = findMatchingExpectedType(throwableType, exceptionSet);
         if (matchingType == null) {
           // XXX this doesn't carry information about exception that occurred
           return getMissingExceptionTestChecks(finalIndex);
         }
+        requiredClasses.add(matchingType.getRuntimeClass());
       }
       return new RegressionChecks(
           ExpectedExceptionCheckGen.createExceptionCheck(
@@ -70,6 +73,7 @@ public class ExpectedExceptionGenerator extends TestCheckGenerator {
               eseq.sequence,
               finalIndex,
               AccessibilityPredicate.forGeneratedTests(),
+              requiredClasses,
               true));
     } else { // if execution was normal, then expected exception is missing
       return getMissingExceptionTestChecks(finalIndex);

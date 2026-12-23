@@ -1,5 +1,6 @@
 package randoop.condition;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -22,16 +23,23 @@ public class ExpectedExceptionGeneratorTest {
     throw new PackagePrivateException();
   }
 
-  /** Tests that the {@code catch} clause names an exception that the generated test can access. */
+  /**
+   * Tests that the {@code catch} clause names an exception that the generated test can access. The
+   * {@code catch} block does not need to test the class of the exception.
+   */
   @Test
   public void testAccessibleException() throws NoSuchMethodException, RandoopSpecificationError {
-    checkCatch("randoop.condition", PackagePrivateException.class.getName());
+    checkCatch("randoop.condition", PackagePrivateException.class.getName(), false);
   }
 
-  /** Tests that the {@code catch} clause does not name an inaccessible exception. */
+  /**
+   * Tests that the {@code catch} clause does not name an inaccessible exception. The {@code catch}
+   * block tests the class of the exception, because the {@code catch} clause also catches
+   * exceptions that do not satisfy the specification.
+   */
   @Test
   public void testInaccessibleException() throws NoSuchMethodException, RandoopSpecificationError {
-    checkCatch("other", "java.lang.RuntimeException");
+    checkCatch("other", "java.lang.RuntimeException", true);
   }
 
   /**
@@ -39,8 +47,9 @@ public class ExpectedExceptionGeneratorTest {
    *
    * @param packageName the package of the generated test
    * @param catchClass the expected class in the {@code catch} clause
+   * @param checksClass true if the {@code catch} block should test the class of the exception
    */
-  private static void checkCatch(String packageName, String catchClass)
+  private static void checkCatch(String packageName, String catchClass, boolean checksClass)
       throws NoSuchMethodException, RandoopSpecificationError {
     ThrowsClause clause =
         new ThrowsClause(ClassOrInterfaceType.forClass(PackagePrivateException.class), "always");
@@ -63,6 +72,11 @@ public class ExpectedExceptionGeneratorTest {
     }
     String code = eseq.toCodeString();
     assertTrue(code, code.contains("} catch (" + catchClass + " e) {"));
+    assertEquals(
+        code,
+        checksClass,
+        code.contains(
+            "e.getClass().getName().equals(\"" + PackagePrivateException.class.getName() + "\")"));
   }
 }
 
