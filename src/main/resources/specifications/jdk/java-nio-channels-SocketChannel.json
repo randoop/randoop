@@ -16,7 +16,7 @@
     },
     "throws": [
       {
-        "exception": "AlreadyBoundException",
+        "exception": "java.nio.channels.AlreadyBoundException",
         "description": "throws AlreadyBoundException If the socket is already bound",
         "guard": {
           "condition": "target.socket().isBound()",
@@ -40,7 +40,7 @@
     },
     "throws": [
       {
-        "exception": "NotYetConnectedException",
+        "exception": "java.nio.channels.NotYetConnectedException",
         "description": "throws NotYetConnectedException If this channel is not yet connected",
         "guard": {
           "condition": "(target.isConnected()) == false",
@@ -48,19 +48,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "The channel"
-        },
-        "description": "return The channel",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -76,7 +64,7 @@
     },
     "throws": [
       {
-        "exception": "NotYetConnectedException",
+        "exception": "java.nio.channels.NotYetConnectedException",
         "description": "throws NotYetConnectedException If this channel is not yet connected",
         "guard": {
           "condition": "(target.isConnected()) == false",
@@ -84,19 +72,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "The channel"
-        },
-        "description": "return The channel",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -116,7 +92,7 @@
     },
     "throws": [
       {
-        "exception": "AlreadyConnectedException",
+        "exception": "java.nio.channels.AlreadyConnectedException",
         "description": "throws AlreadyConnectedException If this channel is already connected",
         "guard": {
           "condition": "target.isConnected()",
@@ -138,16 +114,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "NoConnectionPendingException",
-        "description": "throws NoConnectionPendingException If this channel is not connected and a connection operation has not been initiated",
-        "guard": {
-          "condition": "(target.isConnected()) == false",
-          "description": "If this channel is not connected and a connection operation has not been initiated"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -168,7 +135,7 @@
     },
     "throws": [
       {
-        "exception": "NotYetConnectedException",
+        "exception": "java.nio.channels.NotYetConnectedException",
         "description": "throws NotYetConnectedException If this channel is not yet connected",
         "guard": {
           "condition": "(target.isConnected()) == false",
@@ -200,7 +167,7 @@
     },
     "throws": [
       {
-        "exception": "NotYetConnectedException",
+        "exception": "java.nio.channels.NotYetConnectedException",
         "description": "throws NotYetConnectedException If this channel is not yet connected",
         "guard": {
           "condition": "(target.isConnected()) == false",
@@ -228,7 +195,7 @@
     },
     "throws": [
       {
-        "exception": "NotYetConnectedException",
+        "exception": "java.nio.channels.NotYetConnectedException",
         "description": "throws NotYetConnectedException If this channel is not yet connected",
         "guard": {
           "condition": "(target.isConnected()) == false",
@@ -256,7 +223,7 @@
     },
     "throws": [
       {
-        "exception": "NotYetConnectedException",
+        "exception": "java.nio.channels.NotYetConnectedException",
         "description": "throws NotYetConnectedException If this channel is not yet connected",
         "guard": {
           "condition": "(target.isConnected()) == false",
@@ -288,7 +255,7 @@
     },
     "throws": [
       {
-        "exception": "NotYetConnectedException",
+        "exception": "java.nio.channels.NotYetConnectedException",
         "description": "throws NotYetConnectedException If this channel is not yet connected",
         "guard": {
           "condition": "(target.isConnected()) == false",
@@ -316,7 +283,7 @@
     },
     "throws": [
       {
-        "exception": "NotYetConnectedException",
+        "exception": "java.nio.channels.NotYetConnectedException",
         "description": "throws NotYetConnectedException If this channel is not yet connected",
         "guard": {
           "condition": "(target.isConnected()) == false",

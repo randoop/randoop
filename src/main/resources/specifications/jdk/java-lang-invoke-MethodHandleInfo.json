@@ -60,19 +60,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(name)",
-          "description": "a string of the form \"RK C.N:MT\""
-        },
-        "description": "return a string of the form \"RK C.N:MT\"",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

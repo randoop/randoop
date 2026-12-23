@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if dtc equals null.",
-        "guard": {
-          "condition": "dtc.equals(null)",
-          "description": "if dtc equals null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

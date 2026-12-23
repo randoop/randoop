@@ -67,19 +67,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "a LayoutManager for the editor, next button, and previous button."
-        },
-        "description": "return a LayoutManager for the editor, next button, and previous button.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -94,19 +82,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A PropertyChangeListener for the JSpinner itself"
-        },
-        "description": "return A PropertyChangeListener for the JSpinner itself",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

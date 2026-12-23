@@ -551,7 +551,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    *
    * <p>The created operation has the declaring class of {@code method} as the declaring type. An
    * exception is a static method for which the declaring class is not public, in which case {@link
-   * #classType} is used as the declaring class.
+   * #classType} is used as the declaring class. Creates no operation for a static method if that
+   * class is local or anonymous, because source code cannot name the class.
    *
    * @param method a {@link Method} object to be represented as an {@link Operation}
    * @throws RandoopSpecificationError if a specification for the method is malformed
@@ -597,6 +598,12 @@ public class OperationExtractor extends DefaultClassVisitor {
           Log.logPrintln("OperationExtractor.visit: operation changed to " + operation);
         }
       }
+      // A call to a static method names the declaring class, but source code cannot name a local or
+      // anonymous class.
+      if (operation.getDeclaringType().getCanonicalName() == null) {
+        Log.logPrintf("Will not use static method of class without canonical name: %s%n", method);
+        return;
+      }
     }
 
     if (operationSpecifications != null) {
@@ -613,7 +620,8 @@ public class OperationExtractor extends DefaultClassVisitor {
 
   /**
    * Adds the {@link Operation} objects corresponding to getters and setters appropriate to the kind
-   * of field.
+   * of field. Creates no operation for a static field if the class through which it is accessed is
+   * local or anonymous, because source code cannot name the class.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -643,6 +651,12 @@ public class OperationExtractor extends DefaultClassVisitor {
       if (!(declaringType.isGeneric() && classType.isInstantiationOf(declaringType))) {
         declaringType = classType;
       }
+    }
+    // An access to a static field names the declaring class, but source code cannot name a local or
+    // anonymous class.
+    if (Modifier.isStatic(mods) && declaringType.getCanonicalName() == null) {
+      Log.logPrintf("Will not use static field of class without canonical name: %s%n", field);
+      return;
     }
 
     TypedClassOperation getter =

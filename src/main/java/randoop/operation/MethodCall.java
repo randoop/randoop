@@ -127,7 +127,7 @@ public final class MethodCall extends CallableOperation {
     if (isStatic()) {
       // In the generated Java code, the "receiver" (before the method name) for a static method
       // call is the class name.
-      sb.append(declaringType.getCanonicalName().replace('$', '.'));
+      sb.append(declaringType.getCanonicalName());
     } else {
       // In the generated Java code, the receiver is an expression.
       Variable receiverVar = inputVars.get(0);

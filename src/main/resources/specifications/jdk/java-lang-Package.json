@@ -11,30 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the package is sealed, false otherwise"
-        },
-        "description": "return true if the package is sealed, false otherwise",
-        "guard": {
-          "condition": "target.isSealed(java.net.URL)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the package is sealed, false otherwise"
-        },
-        "description": "return true if the package is sealed, false otherwise",
-        "guard": {
-          "condition": "target.isSealed(java.net.URL)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -53,19 +30,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this package is sealed with respect to url"
-        },
-        "description": "return true if this package is sealed with respect to url",
-        "guard": {
-          "condition": "target.isSealed()",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
