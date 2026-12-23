@@ -1,7 +1,8 @@
 package compileerr;
 
 /**
- * Input for {@code OperationExtractorTest.missingFieldTypeTest} and {@code
+ * Input for {@code OperationExtractorTest.missingFieldTypeTest}, {@code
+ * OperationExtractorTest.missingFieldTypeHidingTest}, and {@code
  * OperationExtractorTest.missingTypeArgumentTest}, which make {@link Missing} unavailable at run
  * time.
  */
@@ -41,4 +42,18 @@ public class MissingFieldTypes {
   }
 
   public static class GenericChild extends Hiding {}
+
+  /** A class that a test cannot name. */
+  static class Base {
+    public static final int H = 5;
+  }
+
+  /** Declares a field that hides {@code H}. Reflection cannot list the fields of this class. */
+  static class UnlistableHiding extends Base {
+    private static int H;
+    private Missing missing;
+  }
+
+  /** The name {@code H} does not denote an accessible field. */
+  public static class UnlistableChild extends UnlistableHiding {}
 }

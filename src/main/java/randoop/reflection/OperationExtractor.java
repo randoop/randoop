@@ -776,7 +776,8 @@ public class OperationExtractor extends DefaultClassVisitor {
 
   /**
    * Returns true if a test can name {@code type}, and the simple name of {@code field} denotes
-   * {@code field} in {@code type}.
+   * {@code field} in {@code type}. Returns false if reflection cannot determine what the name
+   * denotes, because the type of some field is absent at run time.
    *
    * @param type {@link #classType} or one of its supertypes
    * @param field a field
@@ -784,8 +785,13 @@ public class OperationExtractor extends DefaultClassVisitor {
    */
   private boolean denotes(ClassOrInterfaceType type, Field field) {
     Class<?> c = type.getRuntimeClass();
-    return accessibilityPredicate.isAccessible(c)
-        && findFields(c, field.getName()).equals(Collections.singleton(field));
+    try {
+      return accessibilityPredicate.isAccessible(c)
+          && findFields(c, field.getName()).equals(Collections.singleton(field));
+    } catch (LinkageError | TypeNotPresentException e) {
+      Log.logPrintf("Cannot determine what %s denotes in %s: %s%n", field.getName(), c, e);
+      return false;
+    }
   }
 
   /**
@@ -798,6 +804,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param c a class
    * @param name the name of a field
    * @return each accessible field that {@code name} might denote in {@code c}
+   * @throws LinkageError if {@link #findDeclaredField} throws it
+   * @throws TypeNotPresentException if {@link #findDeclaredField} throws it
    */
   private Set<Field> findFields(Class<?> c, String name) {
     Set<Field> result = new HashSet<>();
@@ -826,11 +834,15 @@ public class OperationExtractor extends DefaultClassVisitor {
   /**
    * Returns the field named {@code name} that {@code c} declares, or null if there is none. If
    * reflection cannot list the fields of {@code c}, because the type of some field is absent at run
-   * time, then this method considers only the public fields of {@code c}.
+   * time, then this method finds only a public field, and otherwise throws an exception, because
+   * {@code c} might declare a non-public field named {@code name}.
    *
    * @param c {@link #classType} or one of its supertypes
    * @param name the name of a field
    * @return the field named {@code name} that {@code c} declares, or null
+   * @throws LinkageError if a type is absent, so whether {@code c} declares the field is unknown
+   * @throws TypeNotPresentException if a type is absent, so whether {@code c} declares the field is
+   *     unknown
    */
   private static @Nullable Field findDeclaredField(Class<?> c, String name) {
     try {
@@ -841,16 +853,18 @@ public class OperationExtractor extends DefaultClassVisitor {
       }
       return null;
     } catch (LinkageError | TypeNotPresentException e) {
-      Log.logPrintf("Cannot list the fields of %s: %s%n", c, e);
       try {
         // getField reads only public fields, and it searches c before the supertypes of c.  It does
         // not fail for an absent type, because ReflectionManager has already called getFields on
         // classType, which reads the public fields of every supertype.
         Field field = c.getField(name);
-        return field.getDeclaringClass().equals(c) ? field : null;
+        if (field.getDeclaringClass().equals(c)) {
+          return field;
+        }
       } catch (NoSuchFieldException e2) {
-        return null;
+        // Fall through: a non-public field might exist.
       }
+      throw e;
     }
   }
 
