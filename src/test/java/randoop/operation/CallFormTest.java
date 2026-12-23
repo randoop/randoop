@@ -378,6 +378,16 @@ public class CallFormTest {
     void inHiddenInterface(T x);
   }
 
+  /** Declares overloads in a class that generated code cannot name. */
+  static class HiddenElement<E> {
+    public final void hiddenElement(E x) {}
+
+    public final void hiddenElement(List<String> x) {}
+  }
+
+  /** Inherits the overloads of {@link HiddenElement}. */
+  public static class ShownElement<E> extends HiddenElement<E> {}
+
   /** Declares a method that is not generic, in an inaccessible interface. */
   interface HiddenStringInterface {
     void inHiddenInterface(String x);
@@ -937,6 +947,39 @@ public class CallFormTest {
                     TypeVariable.forType(HiddenOverloads.class.getTypeParameters()[0]), STRING)),
         ReferenceType.forClass(ShownOverloads.class),
         type("stringList"));
+  }
+
+  /** Tests a receiver that must be cast to a raw type, if the called method's class is hidden. */
+  @Test
+  public void rawReceiverOfHiddenClass() throws Exception {
+    // As ReflectionManager does, use the accessible subclass as the declaring type.
+    ClassOrInterfaceType shown = ClassOrInterfaceType.forClass(ShownElement.class);
+    ReferenceType stringList = type("stringList");
+    TypedClassOperation operation =
+        TypedOperation.forMethod(HiddenElement.class.getMethod("hiddenElement", Object.class))
+            .substitute(
+                new Substitution(
+                    TypeVariable.forType(HiddenElement.class.getTypeParameters()[0]), stringList))
+            .getOperationForType(
+                shown.substitute(
+                    new Substitution(
+                        TypeVariable.forType(ShownElement.class.getTypeParameters()[0]),
+                        stringList)));
+    checkCode(
+        "((ShownElement) r).hiddenElement((Object) x);",
+        operation,
+        operation.getDeclaringType(),
+        stringList);
+  }
+
+  /** Tests an operation that is not instantiated. */
+  @Test
+  public void uninstantiated() throws Exception {
+    TypedClassOperation operation =
+        TypedOperation.forMethod(Element.class.getMethod("element", Object.class));
+    assertTrue(
+        isExpressible(
+            operation, operation.getInputTypes().get(0), operation.getInputTypes().get(1)));
   }
 
   @Test

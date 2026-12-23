@@ -21,11 +21,14 @@ import randoop.contract.EqualsReflexive;
 import randoop.contract.EqualsToNullRetFalse;
 import randoop.contract.ObjectContract;
 import randoop.contract.SizeToArrayLength;
+import randoop.operation.NonreceiverTerm;
 import randoop.operation.TypedOperation;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.ReferenceValue;
 import randoop.sequence.Sequence;
 import randoop.sequence.Variable;
+import randoop.types.Type;
+import randoop.types.TypeVariable;
 
 /** Tests for {@link ContractCheckingGenerator}. */
 public class ContractCheckingGeneratorTest {
@@ -99,6 +102,19 @@ public class ContractCheckingGeneratorTest {
      */
     public int compareTo(Cloneable other) {
       return 0;
+    }
+  }
+
+  /** A class whose overload of equals does not accept an argument of the class. */
+  public static class EqualsInt {
+    /**
+     * Returns true.
+     *
+     * @param other a value, which is ignored
+     * @return true
+     */
+    public boolean equals(int other) {
+      return true;
     }
   }
 
@@ -330,10 +346,34 @@ public class ContractCheckingGeneratorTest {
     String code = EqualsReflexive.getInstance().toCodeString(v);
     assertTrue(code, code.contains(equals));
     code = EqualsToNullRetFalse.getInstance().toCodeString(v);
-    assertTrue(code, code.contains(receiver + ".equals((java.lang.Object) null))"));
+    assertTrue(code, code.contains("!" + name + ".equals((java.lang.Object) null))"));
     code = CompareToEquals.getInstance().toCodeString(v, v);
     assertTrue(code, code.contains(equals));
     assertTrue(code, code.contains(compareTo));
+  }
+
+  /** Tests the code of a contract for a class whose overload of equals is not applicable. */
+  @Test
+  public void testInapplicableEquals() throws NoSuchMethodException, RandoopSpecificationError {
+    Variable v =
+        new Sequence()
+            .extend(
+                TypedOperation.forConstructor(EqualsInt.class.getConstructor()), new ArrayList<>())
+            .getVariable(0);
+    String code = EqualsReflexive.getInstance().toCodeString(v);
+    assertTrue(code, code.contains(" " + v.getName() + ".equals(" + v.getName() + "))"));
+  }
+
+  /** Tests the code of a contract for a variable whose type is a type variable. */
+  @Test
+  public void testTypeVariable() {
+    Type type = TypeVariable.forType(ArrayList.class.getTypeParameters()[0]);
+    Variable v =
+        new Sequence()
+            .extend(TypedOperation.createNonreceiverInitialization(new NonreceiverTerm(type, null)))
+            .getVariable(0);
+    String code = EqualsReflexive.getInstance().toCodeString(v);
+    assertTrue(code, code.contains(" " + v.getName() + ".equals(" + v.getName() + "))"));
   }
 
   /**

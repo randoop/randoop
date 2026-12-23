@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
+import org.apache.commons.lang3.ClassUtils;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.regex.qual.Regex;
 import randoop.ExecutionOutcome;
@@ -15,6 +16,7 @@ import randoop.sequence.Variable;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.InstantiatedType;
 import randoop.types.JavaTypes;
+import randoop.types.ParameterType;
 import randoop.types.ReferenceArgument;
 import randoop.types.ReferenceType;
 import randoop.types.Type;
@@ -61,8 +63,9 @@ public final class ObjectContractUtils {
 
   /**
    * Returns {@code code}, with a cast to {@code Object} of each receiver of {@code equals} whose
-   * class overloads {@code equals}. Without the cast, the compiler might choose the overload or
-   * reject the call as ambiguous.
+   * class has an overload of {@code equals} that accepts some variable among {@code vars}. Without
+   * the cast, the compiler might choose the overload or reject the call as ambiguous. This method
+   * does not change a call whose argument is not a dummy variable.
    *
    * @param code contract code with dummy variables, such as {@code "x0.equals(x1)"}
    * @param vars the variables that the dummy variables stand for
@@ -70,8 +73,9 @@ public final class ObjectContractUtils {
    */
   /*package*/ static String castEqualsReceivers(String code, Variable... vars) {
     for (int i = 0; i < vars.length; i++) {
-      if (isOverloaded(vars[i].getType().getRuntimeClass(), "equals", Object.class)) {
-        code = code.replace("x" + i + ".equals(", "((java.lang.Object) x" + i + ").equals(");
+      if (isOverloaded(vars[i].getType(), "equals", Object.class, vars)) {
+        code =
+            code.replaceAll("\\bx" + i + "(?=\\.equals\\(x\\d)", "((java.lang.Object) x" + i + ")");
       }
     }
     return code;
@@ -79,17 +83,24 @@ public final class ObjectContractUtils {
 
   /**
    * Returns true if the compiler might not choose the method {@code methodName(parameterClass)} of
-   * {@code c}, because {@code c} has another public one-parameter method of that name.
+   * {@code receiverType}, because {@code receiverType} has another public one-parameter method of
+   * that name, and the other method accepts some variable among {@code arguments}.
    *
-   * @param c a class
+   * @param receiverType the declared type of a receiver
    * @param methodName the name of a method that has one parameter
    * @param parameterClass the erased type of the method's parameter
-   * @return true if {@code c} overloads the method
+   * @param arguments the variables that a call might pass to the method
+   * @return true if an overload of the method accepts some variable among {@code arguments}
    */
-  private static boolean isOverloaded(Class<?> c, String methodName, Class<?> parameterClass) {
+  private static boolean isOverloaded(
+      Type receiverType, String methodName, Class<?> parameterClass, Variable... arguments) {
+    if (!receiverType.isClassOrInterfaceType()) {
+      // An array has no overloads. A type variable has no run-time class to examine.
+      return false;
+    }
     Method[] methods;
     try {
-      methods = c.getMethods();
+      methods = receiverType.getRuntimeClass().getMethods();
     } catch (LinkageError e) {
       // A class that a method mentions is absent, so the overloads are unknown.
       return true;
@@ -99,7 +110,15 @@ public final class ObjectContractUtils {
       if (method.getName().equals(methodName)
           && method.getParameterCount() == 1
           && !method.getParameterTypes()[0].isAssignableFrom(parameterClass)) {
-        return true;
+        for (Variable argument : arguments) {
+          Type argumentType = argument.getType();
+          // The compiler considers boxing only if no overload is applicable without it.
+          if (argumentType instanceof ParameterType
+              || ClassUtils.isAssignable(
+                  argumentType.getRuntimeClass(), method.getParameterTypes()[0], false)) {
+            return true;
+          }
+        }
       }
     }
     return false;
@@ -129,8 +148,8 @@ public final class ObjectContractUtils {
    *       or {@code Enum<E>}, which are not assignable to C or E. If {@code x0} has type {@code C},
    *       which implements {@code Comparable<C>}, and {@code x1} has type {@code Comparable<C>},
    *       then neither {@code x0.compareTo(x1)} nor {@code x1.compareTo(x1)} compiles.
-   *   <li>The class of the receiver overloads compareTo, so the compiler might choose the overload
-   *       or reject the call as ambiguous.
+   *   <li>The class of the receiver has an overload of compareTo that accepts some variable, so the
+   *       compiler might choose the overload or reject the call as ambiguous.
    * </ul>
    *
    * <p>{@link randoop.test.ContractCheckingGenerator#typesMatch} matches a compareTo contract only
@@ -181,8 +200,7 @@ public final class ObjectContractUtils {
         return true;
       }
     }
-    return isOverloaded(
-        receiver.getType().getRuntimeClass(), "compareTo", comparedType.getRuntimeClass());
+    return isOverloaded(receiver.getType(), "compareTo", comparedType.getRuntimeClass(), arguments);
   }
 
   /**
