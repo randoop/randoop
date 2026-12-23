@@ -485,22 +485,24 @@ public class ForwardGenerator extends AbstractGenerator {
         continue;
       }
 
-      // If it is a call to a side-effect-free method, clear the active flag of
-      // its receiver and arguments. (This method doesn't side effect the receiver or
-      // any argument, so Randoop should use some other shorter sequence
-      // that produces the value.)
+      Class<?> objectClass = runtimeValue.getClass();
+
+      // If it is a call to a side-effect-free method that returns an immutable value,
+      // clear the active flag of its receiver and arguments. (This method doesn't side
+      // effect the receiver or any argument, so Randoop should use some other shorter
+      // sequence that produces the value.) If the result is mutable, then it might be a
+      // view of an input, as for `Map.keySet()`. Randoop should continue to use the
+      // inputs, because a later statement can change an input by changing the result.
       Sequence stmts = seq.sequence;
       Statement stmt = stmts.statements.get(i);
       boolean isSideEffectFree = stmt.isMethodCall() && isSideEffectFree(stmt.getOperation());
       Log.logPrintf("isSideEffectFree => %s for %s%n", isSideEffectFree, stmt);
-      if (isSideEffectFree) {
+      if (isSideEffectFree && NonreceiverTerm.isNonreceiverType(objectClass)) {
         List<Integer> inputVars = stmts.getInputsAsAbsoluteIndices(i);
         for (Integer inputIndex : inputVars) {
           seq.sequence.clearActiveFlag(inputIndex);
         }
       }
-
-      Class<?> objectClass = runtimeValue.getClass();
 
       // If it is an array that is too long, clear its active flag.
       if (objectClass.isArray() && !Value.arrayLengthOk(runtimeValue)) {
