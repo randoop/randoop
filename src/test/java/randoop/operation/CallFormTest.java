@@ -902,6 +902,16 @@ public class CallFormTest {
     assertTrue(isExpressible(operation, ReferenceType.forClass(receiverClass), STRING, INTEGER));
   }
 
+  /**
+   * Tests a receiver whose type is {@code String} or a boxed type. A value of such a type can be a
+   * literal, but the receiver of a call is always a variable.
+   */
+  @Test
+  public void literalReceiverType() throws Exception {
+    checkOverridden("r.compareTo(x);", Comparable.class, STRING, null, STRING, STRING);
+    checkOverridden("r.compareTo(x);", Comparable.class, INTEGER, null, INTEGER, INTEGER);
+  }
+
   /** Tests a generic method whose overrider has a type parameter with a different bound. */
   @Test
   public void overriddenWithDifferentBound() throws Exception {

@@ -606,6 +606,26 @@ public class AccessibilityTest {
   }
 
   /**
+   * A test can use a field whose type is a type variable, or an array of a type variable, if the
+   * instantiated type is accessible, even if the erased type is not.
+   */
+  @Test
+  public void fieldWhoseErasedTypeIsInaccessible() throws RandoopSpecificationError {
+    Set<String> expected = new TreeSet<>();
+    expected.add("<init>() -> VisibleSub");
+    expected.add("<get>(bounded)(HiddenBound<Visible>) -> Visible");
+    expected.add("<set>(bounded)(HiddenBound<Visible>, Visible) -> void");
+    expected.add("<get>(boundedArray)(HiddenBound<Visible>) -> Visible[]");
+    expected.add("<set>(boundedArray)(HiddenBound<Visible>, Visible[]) -> void");
+    assertEquals(expected, signatures(InaccessibleTypesInput.VisibleSub.class, IS_PUBLIC));
+
+    // The types of these fields are erased, because the superclass is raw.
+    assertEquals(
+        Collections.singleton("<init>() -> RawHiddenBoundSub"),
+        signatures(InaccessibleTypesInput.RawHiddenBoundSub.class, IS_PUBLIC));
+  }
+
+  /**
    * An omit pattern applies to a method inherited from an inaccessible class whether the pattern
    * names the class that declares the method or the accessible class that inherits the method.
    */
