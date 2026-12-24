@@ -19,19 +19,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result>0",
-          "description": "The \"unit\" increment for scrolling in the specified direction. This value should always be positive."
-        },
-        "description": "return The \"unit\" increment for scrolling in the specified direction. This value should always be positive.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -54,19 +42,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result>0",
-          "description": "The \"block\" increment for scrolling in the specified direction. This value should always be positive."
-        },
-        "description": "return The \"block\" increment for scrolling in the specified direction. This value should always be positive.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

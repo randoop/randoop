@@ -16,15 +16,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the new text; if this parameter is null then the text is set to the empty string \"\"",
-        "guard": {
-          "condition": "target.getText()==null",
-          "description": "the new text; if this parameter is null then the text is set to the empty string \"\""
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -38,19 +30,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the value of this TextComponent"
-        },
-        "description": "return the value of this TextComponent",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -70,15 +50,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "a flag indicating whether this text component is user editable.",
-        "guard": {
-          "condition": "target.isEditable()",
-          "description": "a flag indicating whether this text component is user editable."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -97,15 +69,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The color to become this text component's color. If this parameter is null then this text component will inherit the background color of its parent.",
-        "guard": {
-          "condition": "c==null",
-          "description": "The color to become this text component's color. If this parameter is null then this text component will inherit the background color of its parent."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -147,19 +111,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the parameter string of this text component"
-        },
-        "description": "return the parameter string of this text component",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

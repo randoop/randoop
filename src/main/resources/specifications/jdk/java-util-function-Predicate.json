@@ -71,19 +71,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "a predicate that tests if two arguments are equal according to Objects.equals(Object, Object)"
-        },
-        "description": "return a predicate that tests if two arguments are equal according to Objects.equals(Object, Object)",
-        "guard": {
-          "condition": "targetRef.equals(targetRef)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

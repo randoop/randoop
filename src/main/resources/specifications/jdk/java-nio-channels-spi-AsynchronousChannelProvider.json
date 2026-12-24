@@ -26,19 +26,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(nThreads)",
-          "description": "A new asynchronous channel group"
-        },
-        "description": "return A new asynchronous channel group",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -59,19 +47,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(initialSize)",
-          "description": "A new asynchronous channel group"
-        },
-        "description": "return A new asynchronous channel group",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

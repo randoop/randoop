@@ -43,28 +43,8 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "This writer"
-        },
-        "description": "return This writer",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
-    "pre": [
-      {
-        "description": "The character sequence to append. If csq is null, then the four characters \"null\" are appended to this writer.",
-        "guard": {
-          "condition": "csq==null",
-          "description": "The character sequence to append. If csq is null, then the four characters \"null\" are appended to this writer."
-        }
-      }
-    ]
+    "post": [],
+    "pre": []
   },
   {
     "operation": {
@@ -95,28 +75,8 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "This writer"
-        },
-        "description": "return This writer",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
-    "pre": [
-      {
-        "description": "The character sequence from which a subsequence will be appended. If csq is null, then characters will be appended as if csq contained the four characters \"null\".",
-        "guard": {
-          "condition": "csq==null",
-          "description": "The character sequence from which a subsequence will be appended. If csq is null, then characters will be appended as if csq contained the four characters \"null\"."
-        }
-      }
-    ]
+    "post": [],
+    "pre": []
   },
   {
     "operation": {
@@ -134,19 +94,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "This writer"
-        },
-        "description": "return This writer",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

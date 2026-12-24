@@ -1,5 +1,6 @@
 package randoop.generation;
 
+import java.lang.reflect.AccessibleObject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -10,9 +11,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.function.ToLongFunction;
+import org.checkerframework.checker.initialization.qual.UnknownInitialization;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
+import org.plumelib.util.MapsP;
 import org.plumelib.util.SIList;
 import org.plumelib.util.StringsPlume;
 import org.plumelib.util.SystemPlume;
@@ -105,8 +108,12 @@ public class ForwardGenerator extends AbstractGenerator {
    */
   ToLongFunction<Boolean> usedMemory = SystemPlume::usedMemory;
 
-  /** The side-effect-free methods. */
-  private final Set<TypedOperation> sideEffectFreeMethods;
+  /**
+   * The methods and constructors that are side-effect-free. This contains reflective objects rather
+   * than operations because operations that call the same method can differ in their declaring
+   * types and type arguments.
+   */
+  private final Set<AccessibleObject> sideEffectFreeMethods;
 
   /**
    * Set and used only if {@link GenInputsAbstract#debug_checks}==true. This contains the same
@@ -177,7 +184,13 @@ public class ForwardGenerator extends AbstractGenerator {
       Set<ClassOrInterfaceType> classesUnderTest) {
     super(operations, limits, componentManager, stopper);
 
-    this.sideEffectFreeMethods = sideEffectFreeMethods;
+    this.sideEffectFreeMethods = new HashSet<>(MapsP.mapCapacity(sideEffectFreeMethods.size()));
+    for (TypedOperation op : sideEffectFreeMethods) {
+      AccessibleObject reflectionObject = op.getOperation().getReflectionObject();
+      if (reflectionObject != null) {
+        this.sideEffectFreeMethods.add(reflectionObject);
+      }
+    }
 
     switch (GenInputsAbstract.method_selection) {
       case UNIFORM:
@@ -218,12 +231,22 @@ public class ForwardGenerator extends AbstractGenerator {
         "allcheckers:unneeded.suppression" // that bug does not occur on full compiles
       })
       Set<TypedOperation> sideEffectingMethods =
-          new HashSet<>(
-              CollectionsPlume.filter(
-                  allOperations, op -> !this.sideEffectFreeMethods.contains(op)));
+          new HashSet<>(CollectionsPlume.filter(allOperations, op -> !isSideEffectFree(op)));
       GrtObjectFuzzer.getInstance()
           .initialize(sideEffectingMethods, this.componentManager, this.inputSequenceSelector);
     }
+  }
+
+  /**
+   * Returns true if {@code op} invokes a side-effect-free method or constructor.
+   *
+   * @param op an operation
+   * @return true if {@code op} invokes a side-effect-free method or constructor
+   */
+  private boolean isSideEffectFree(
+      @UnknownInitialization(ForwardGenerator.class) ForwardGenerator this, TypedOperation op) {
+    AccessibleObject reflectionObject = op.getOperation().getReflectionObject();
+    return reflectionObject != null && sideEffectFreeMethods.contains(reflectionObject);
   }
 
   /**
@@ -462,23 +485,24 @@ public class ForwardGenerator extends AbstractGenerator {
         continue;
       }
 
-      // If it is a call to a side-effect-free method, clear the active flag of
-      // its receiver and arguments. (This method doesn't side effect the receiver or
-      // any argument, so Randoop should use some other shorter sequence
-      // that produces the value.)
+      Class<?> objectClass = runtimeValue.getClass();
+
+      // If it is a call to a side-effect-free method that returns an immutable value,
+      // clear the active flag of its receiver and arguments. (This method doesn't side
+      // effect the receiver or any argument, so Randoop should use some other shorter
+      // sequence that produces the value.) If the result is mutable, then it might be a
+      // view of an input, as for `Map.keySet()`. Randoop should continue to use the
+      // inputs, because a later statement can change an input by changing the result.
       Sequence stmts = seq.sequence;
       Statement stmt = stmts.statements.get(i);
-      boolean isSideEffectFree =
-          stmt.isMethodCall() && sideEffectFreeMethods.contains(stmt.getOperation());
+      boolean isSideEffectFree = stmt.isMethodCall() && isSideEffectFree(stmt.getOperation());
       Log.logPrintf("isSideEffectFree => %s for %s%n", isSideEffectFree, stmt);
-      if (isSideEffectFree) {
+      if (isSideEffectFree && NonreceiverTerm.isNonreceiverType(objectClass)) {
         List<Integer> inputVars = stmts.getInputsAsAbsoluteIndices(i);
         for (Integer inputIndex : inputVars) {
           seq.sequence.clearActiveFlag(inputIndex);
         }
       }
-
-      Class<?> objectClass = runtimeValue.getClass();
 
       // If it is an array that is too long, clear its active flag.
       if (objectClass.isArray() && !Value.arrayLengthOk(runtimeValue)) {

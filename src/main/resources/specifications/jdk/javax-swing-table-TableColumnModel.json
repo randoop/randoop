@@ -24,19 +24,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result=={identifier}",
-          "description": "the index of the first table column whose identifier is equal to identifier"
-        },
-        "description": "return the index of the first table column whose identifier is equal to identifier",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

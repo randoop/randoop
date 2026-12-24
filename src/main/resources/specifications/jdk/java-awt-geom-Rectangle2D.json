@@ -15,30 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the specified Line2D intersects the interior of this Rectangle2D; false otherwise."
-        },
-        "description": "return true if the specified Line2D intersects the interior of this Rectangle2D; false otherwise.",
-        "guard": {
-          "condition": "l.intersects(java.awt.geom.Rectangle2D)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the specified Line2D intersects the interior of this Rectangle2D; false otherwise."
-        },
-        "description": "return true if the specified Line2D intersects the interior of this Rectangle2D; false otherwise.",
-        "guard": {
-          "condition": "l.intersects(java.awt.geom.Rectangle2D)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -59,19 +36,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the logical OR of all appropriate out codes."
-        },
-        "description": "return the logical OR of all appropriate out codes.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -90,19 +55,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the logical OR of all appropriate out codes."
-        },
-        "description": "return the logical OR of all appropriate out codes.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -117,19 +70,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the hashcode for this Rectangle2D."
-        },
-        "description": "return the hashcode for this Rectangle2D.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -148,30 +89,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if obj is an instance of Rectangle2D and has the same values; false otherwise."
-        },
-        "description": "return true if obj is an instance of Rectangle2D and has the same values; false otherwise.",
-        "guard": {
-          "condition": "objinstanceofRectangle2D",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if obj is an instance of Rectangle2D and has the same values; false otherwise."
-        },
-        "description": "return true if obj is an instance of Rectangle2D and has the same values; false otherwise.",
-        "guard": {
-          "condition": "objinstanceofRectangle2D",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

@@ -101,19 +101,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the (potentially null or invalid) directory of this FileDialog"
-        },
-        "description": "return the (potentially null or invalid) directory of this FileDialog",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

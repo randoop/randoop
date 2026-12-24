@@ -54,22 +54,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the start of the desired zone. This should be >= getStartOffset() and < getEndOffset(). This value should also be < p1.",
-        "guard": {
-          "condition": "(p0>=p1) || (target<p0)",
-          "description": "the start of the desired zone. This should be >= getStartOffset() and < getEndOffset(). This value should also be < p1."
-        }
-      },
-      {
-        "description": "the end of the desired zone. This should be > getStartOffset() and <= getEndOffset(). This value should also be > p0.",
-        "guard": {
-          "condition": "(p0>p1) || (target>p0)",
-          "description": "the end of the desired zone. This should be > getStartOffset() and <= getEndOffset(). This value should also be > p0."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
