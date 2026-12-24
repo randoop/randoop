@@ -4,9 +4,12 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
@@ -30,7 +33,7 @@ import randoop.util.Randomness;
 public class GenericSideEffectFreeMethodTest {
 
   /**
-   * A generic class with a side-effect-free method.
+   * A generic class with side-effect-free methods.
    *
    * @param <T> an unused type parameter, which makes the class generic
    */
@@ -45,6 +48,16 @@ public class GenericSideEffectFreeMethodTest {
      */
     public int size() {
       return 0;
+    }
+
+    /**
+     * Returns a mutable object, without side effects. The object could be a view of this, as the
+     * result of {@code Map.keySet()} is.
+     *
+     * @return a mutable object
+     */
+    public Object view() {
+      return new ArrayList<String>();
     }
   }
 
@@ -72,23 +85,85 @@ public class GenericSideEffectFreeMethodTest {
    * @throws NoSuchMethodException if {@link Box} lacks a method; never happens
    */
   @Test
-  public void genericSideEffectFreeMethod()
+  public void primitiveResult() throws RandoopSpecificationError, NoSuchMethodException {
+    boolean calledSize = false;
+    for (Sequence sequence : generateSequences("size")) {
+      if (operationName(sequence, sequence.size() - 1).equals("size")) {
+        calledSize = true;
+        assertFalse(sequence.toCodeString(), sequence.hasActiveFlags());
+      }
+    }
+    assertTrue(calledSize);
+  }
+
+  /**
+   * {@link ForwardGenerator} continues to use the receiver of a side-effect-free method that
+   * returns a mutable object, because a change to that object can change the receiver.
+   *
+   * @throws RandoopSpecificationError if a specification is invalid; never happens
+   * @throws NoSuchMethodException if {@link Box} lacks a method; never happens
+   */
+  @Test
+  public void mutableResult() throws RandoopSpecificationError, NoSuchMethodException {
+    boolean usedReceiverAfterView = false;
+    for (Sequence sequence : generateSequences("size", "view")) {
+      // The indices of the statements whose values are receivers of an earlier call to view().
+      Set<Integer> viewed = new HashSet<>();
+      for (int i = 0; i < sequence.size(); i++) {
+        List<Integer> inputs = sequence.getInputsAsAbsoluteIndices(i);
+        if (operationName(sequence, i).equals("view")) {
+          viewed.addAll(inputs);
+        } else if (!Collections.disjoint(viewed, inputs)) {
+          usedReceiverAfterView = true;
+        }
+      }
+    }
+    assertTrue(usedReceiverAfterView);
+  }
+
+  /**
+   * Returns the name of the operation of a statement.
+   *
+   * @param sequence a sequence
+   * @param index the index of a statement in {@code sequence}
+   * @return the name of the operation of the statement at {@code index}
+   */
+  private static String operationName(Sequence sequence, int index) {
+    return sequence.getStatement(index).getOperation().getOperation().getName();
+  }
+
+  /**
+   * Returns the sequences that a {@link ForwardGenerator} creates from the constructor and some
+   * side-effect-free methods of {@link Box}.
+   *
+   * @param methodNames the names of methods of {@link Box} that have no parameters and no side
+   *     effects
+   * @return the sequences that the generator creates
+   * @throws RandoopSpecificationError if a specification is invalid; never happens
+   * @throws NoSuchMethodException if {@link Box} lacks one of the methods
+   */
+  private static Set<Sequence> generateSequences(String... methodNames)
       throws RandoopSpecificationError, NoSuchMethodException {
     Randomness.setSeed(0);
     GenInputsAbstract.require_classname_in_test = null;
 
-    // The operations of Box are the constructor and the side-effect-free method.
+    List<String> methodNameList = Arrays.asList(methodNames);
     List<TypedOperation> operations =
         OperationExtractor.operations(Box.class, new DefaultReflectionPredicate(), IS_PUBLIC)
             .stream()
-            .filter(op -> op.isConstructorCall() || op.getOperation().getName().equals("size"))
+            .filter(
+                op ->
+                    op.isConstructorCall() || methodNameList.contains(op.getOperation().getName()))
             .collect(Collectors.toList());
-    // As in GenTests, the side-effect-free operation is not instantiated.
-    TypedOperation sideEffectFreeMethod = TypedOperation.forMethod(Box.class.getMethod("size"));
+    // As in GenTests, the side-effect-free operations are not instantiated.
+    Set<TypedOperation> sideEffectFreeMethods = new HashSet<>();
+    for (String methodName : methodNames) {
+      sideEffectFreeMethods.add(TypedOperation.forMethod(Box.class.getMethod(methodName)));
+    }
     ForwardGenerator gen =
         new ForwardGenerator(
             operations,
-            Collections.singleton(sideEffectFreeMethod),
+            sideEffectFreeMethods,
             new GenInputsAbstract.Limits(0, 100, 100, 100),
             new ComponentManager(SeedSequences.defaultSeeds(), IS_PUBLIC),
             /* stopper= */ null,
@@ -100,16 +175,6 @@ public class GenericSideEffectFreeMethodTest {
             IS_PUBLIC, new ContractSet(), new MultiMap<>(), OmitMethodsPredicate.NO_OMISSION));
     gen.setExecutionVisitor(new DummyVisitor());
     gen.createAndClassifySequences();
-
-    boolean calledSize = false;
-    for (Sequence sequence : gen.getAllSequences()) {
-      String lastOperation =
-          sequence.getStatement(sequence.size() - 1).getOperation().getOperation().getName();
-      if (lastOperation.equals("size")) {
-        calledSize = true;
-        assertFalse(sequence.toCodeString(), sequence.hasActiveFlags());
-      }
-    }
-    assertTrue(calledSize);
+    return gen.getAllSequences();
   }
 }
