@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the image type of this BufferedImage."
-        },
-        "description": "return the image type of this BufferedImage.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -55,15 +43,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "if not null, the rgb pixels are written here",
-        "guard": {
-          "condition": "(rgbArray==null) == false",
-          "description": "if not null, the rgb pixels are written here"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -81,19 +61,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getWidth())",
-          "description": "the width of this BufferedImage"
-        },
-        "description": "return the width of this BufferedImage",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -112,19 +80,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getHeight())",
-          "description": "the height of this BufferedImage"
-        },
-        "description": "return the height of this BufferedImage",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -197,19 +153,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getType())",
-          "description": "the tile width in pixels."
-        },
-        "description": "return the tile width in pixels.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -224,19 +168,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getType())",
-          "description": "the tile height in pixels."
-        },
-        "description": "return the tile height in pixels.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -311,19 +243,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the transparency of this BufferedImage."
-        },
-        "description": "return the transparency of this BufferedImage.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

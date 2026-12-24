@@ -16,16 +16,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if tab placement or tab layout policy are not one of the above supported values",
-        "guard": {
-          "condition": "(tabPlacement==1) == false || (tabLayoutPolicy==1) == false",
-          "description": "if tab placement or tab layout policy are not one of the above supported values"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -44,16 +35,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if tab placement value isn't one of the above valid values",
-        "guard": {
-          "condition": "(tabPlacement==1) == false",
-          "description": "if tab placement value isn't one of the above valid values"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -82,15 +64,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the position to insert this new tab (> 0 and <= getTabCount())",
-        "guard": {
-          "condition": "index>0 && index<=target.getX()",
-          "description": "the position to insert this new tab (> 0 and <= getTabCount())"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -108,19 +82,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(component)",
-          "description": "the component"
-        },
-        "description": "return the component",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -141,19 +103,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(component)",
-          "description": "the component"
-        },
-        "description": "return the component",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -174,19 +124,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(component)",
-          "description": "the component"
-        },
-        "description": "return the component",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -205,19 +143,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the title at index"
-        },
-        "description": "return the title at index",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -236,19 +162,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the icon at index"
-        },
-        "description": "return the icon at index",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -267,19 +181,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the icon at index"
-        },
-        "description": "return the icon at index",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -298,19 +200,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the Color of the tab background at index"
-        },
-        "description": "return the Color of the tab background at index",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -329,19 +219,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the Color of the tab foreground at index"
-        },
-        "description": "return the Color of the tab foreground at index",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -360,19 +238,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the Component at index"
-        },
-        "description": "return the Component at index",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -392,16 +258,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException will be thrown if mnemonicIndex is >= length of the tab title , or < -1",
-        "guard": {
-          "condition": "mnemonicIndex>=target.getX() || mnemonicIndex<-1",
-          "description": "will be thrown if mnemonicIndex is >= length of the tab title , or < -1"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -417,19 +274,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "a string representation of this JTabbedPane."
-        },
-        "description": "return a string representation of this JTabbedPane.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -448,19 +293,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the tab component at index"
-        },
-        "description": "return the tab component at index",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

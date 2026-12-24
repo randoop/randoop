@@ -75,15 +75,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "the combined committed and composed text, committed text first; must be null when the event type is CARET_POSITION_CHANGED; may be null for INPUT_METHOD_TEXT_CHANGED if there's no committed or composed text",
-        "guard": {
-          "condition": "text==null",
-          "description": "the combined committed and composed text, committed text first; must be null when the event type is CARET_POSITION_CHANGED; may be null for INPUT_METHOD_TEXT_CHANGED if there's no committed or composed text"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

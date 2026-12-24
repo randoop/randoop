@@ -79,19 +79,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the transparency of this ColorModel."
-        },
-        "description": "return the transparency of this ColorModel.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -110,30 +98,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the specified Object is an instance of ColorModel and equals this ColorModel; false otherwise."
-        },
-        "description": "return true if the specified Object is an instance of ColorModel and equals this ColorModel; false otherwise.",
-        "guard": {
-          "condition": "objinstanceofColorModel&&obj.equals(obj)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the specified Object is an instance of ColorModel and equals this ColorModel; false otherwise."
-        },
-        "description": "return true if the specified Object is an instance of ColorModel and equals this ColorModel; false otherwise.",
-        "guard": {
-          "condition": "objinstanceofColorModel&&obj.equals(obj)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

@@ -19,19 +19,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(b)",
-          "description": "the actual number of uncompressed bytes"
-        },
-        "description": "return the actual number of uncompressed bytes",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -50,19 +38,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(b)",
-          "description": "the actual number of uncompressed bytes"
-        },
-        "description": "return the actual number of uncompressed bytes",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

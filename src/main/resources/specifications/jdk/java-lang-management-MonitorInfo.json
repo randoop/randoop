@@ -20,16 +20,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if stackDepth ≥ 0 but stackFrame is null, or stackDepth < 0 but stackFrame is not null.",
-        "guard": {
-          "condition": "stackDepth>=0 && (stackFrame==null) == false || stackDepth<0 || stackFrame==null",
-          "description": "if stackDepth ≥ 0 but stackFrame is null, or stackDepth < 0 but stackFrame is not null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

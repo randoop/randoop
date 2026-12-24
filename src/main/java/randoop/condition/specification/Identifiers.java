@@ -33,16 +33,19 @@ import org.plumelib.util.StringsPlume;
 public class Identifiers {
 
   // NOTE: changing field names or @SerializedName annotations could affect integration with other
-  // tools
+  // tools.
+
+  // The fields that Gson sets are not `final`, because Java 26 and later issue a warning when
+  // reflection sets a final field.
 
   /** The receiver name. */
-  private final String receiverName;
+  private String receiverName;
 
   /** The formal parameter names (not including the receiver). */
-  private final List<String> parameters;
+  private List<String> parameters;
 
   /** The return value identifier. */
-  private final String returnName;
+  private String returnName;
 
   /**
    * Create an {@link Identifiers} object with the given names.

@@ -201,30 +201,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if o is an instance of NumericShaper and shapes in the same way; false otherwise."
-        },
-        "description": "return true if o is an instance of NumericShaper and shapes in the same way; false otherwise.",
-        "guard": {
-          "condition": "oinstanceofNumericShaper",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if o is an instance of NumericShaper and shapes in the same way; false otherwise."
-        },
-        "description": "return true if o is an instance of NumericShaper and shapes in the same way; false otherwise.",
-        "guard": {
-          "condition": "oinstanceofNumericShaper",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

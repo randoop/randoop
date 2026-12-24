@@ -15,19 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(c)",
-          "description": "the number of accessible children in the object."
-        },
-        "description": "return the number of accessible children in the object.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -46,19 +34,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(c)",
-          "description": "the JRootPane for Component c or null."
-        },
-        "description": "return the JRootPane for Component c or null.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -79,19 +55,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(c)",
-          "description": "null if the Component is null; otherwise, returns the passed-in rectangle (if non-null) or a new rectangle specifying position and size information"
-        },
-        "description": "return null if the Component is null; otherwise, returns the passed-in rectangle (if non-null) or a new rectangle specifying position and size information",
-        "guard": {
-          "condition": "c==null",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

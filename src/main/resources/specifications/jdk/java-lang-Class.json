@@ -186,29 +186,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if the object is not null and is not assignable to the type T.",
-        "guard": {
-          "condition": "(obj==null) == false",
-          "description": "if the object is not null and is not assignable to the type T."
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(obj)",
-          "description": "the object after casting, or null if obj is null"
-        },
-        "description": "return the object after casting, or null if obj is null",
-        "guard": {
-          "condition": "obj==null",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {

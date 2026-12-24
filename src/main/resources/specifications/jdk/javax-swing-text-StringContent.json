@@ -164,19 +164,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(v)",
-          "description": "the set of instances"
-        },
-        "description": "return the set of instances",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": [
       {
         "description": "the starting offset >= 0",
