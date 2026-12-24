@@ -15,19 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "new Dimension(Short.MAX_VALUE, Short.MAX_VALUE)"
-        },
-        "description": "return new Dimension(Short.MAX_VALUE, Short.MAX_VALUE)",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

@@ -22,16 +22,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if orientation is not one of VERTICAL, HORIZONTAL",
-        "guard": {
-          "condition": "(orientation==1) == false",
-          "description": "if orientation is not one of VERTICAL, HORIZONTAL"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -47,19 +38,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "\"ScrollBarUI\""
-        },
-        "description": "return \"ScrollBarUI\"",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -77,16 +56,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if orientation is not one of VERTICAL, HORIZONTAL",
-        "guard": {
-          "condition": "(orientation==1) == false",
-          "description": "if orientation is not one of VERTICAL, HORIZONTAL"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -106,19 +76,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the value of the unitIncrement property"
-        },
-        "description": "return the value of the unitIncrement property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -137,19 +95,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the value of the blockIncrement property"
-        },
-        "description": "return the value of the blockIncrement property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -164,19 +110,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the value of the model's extent property"
-        },
-        "description": "return the value of the model's extent property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -191,19 +125,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the value of the model's minimum property"
-        },
-        "description": "return the value of the model's minimum property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -218,19 +140,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the value of the model's maximum property"
-        },
-        "description": "return the value of the model's maximum property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -245,19 +155,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "a string representation of this JScrollBar."
-        },
-        "description": "return a string representation of this JScrollBar.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

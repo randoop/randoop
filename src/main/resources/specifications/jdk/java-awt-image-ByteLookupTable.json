@@ -35,7 +35,7 @@
       "name": "java.awt.image.ByteLookupTable",
       "parameterTypes": [
         "int",
-        "[[B"
+        "[B"
       ]
     },
     "identifiers": {
@@ -64,8 +64,8 @@
       "classname": "java.awt.image.ByteLookupTable",
       "name": "lookupPixel",
       "parameterTypes": [
-        "[B",
-        "[B"
+        "[I",
+        "[I"
       ]
     },
     "identifiers": {
@@ -77,19 +77,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(src)",
-          "description": "the array dst, an int array of samples."
-        },
-        "description": "return the array dst, an int array of samples.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -110,19 +98,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(src)",
-          "description": "the array dst, an int array of samples."
-        },
-        "description": "return the array dst, an int array of samples.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

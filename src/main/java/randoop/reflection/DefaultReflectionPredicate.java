@@ -369,8 +369,7 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
     // Special case 1:
     // Skip compareTo method in enums -- you can call it only with the
     // same type as receiver, but the signature does not tell you that.
-    if (!mClass.isAnonymousClass()
-        && mClass.getCanonicalName().equals("java.lang.Enum")
+    if (mClass.equals(Enum.class)
         && mName == "compareTo" // interned
         && m.getParameterTypes().length == 1
         && m.getParameterTypes()[0].equals(Enum.class)) {

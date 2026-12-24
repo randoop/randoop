@@ -48,6 +48,12 @@ public class ExecutableBooleanExpression {
   private final String contractSource;
 
   /**
+   * The value of this expression if its evaluation throws an exception. If null, the command-line
+   * options determine what happens; see {@link #check}.
+   */
+  private final @Nullable Boolean valueIfException;
+
+  /**
    * Creates a {@link ExecutableBooleanExpression} that calls the method to evaluate the expression.
    *
    * @param expressionMethod the reflection {@code Method} for the expression
@@ -57,9 +63,28 @@ public class ExecutableBooleanExpression {
    */
   /*package*/ ExecutableBooleanExpression(
       Method expressionMethod, String comment, String contractSource) {
+    this(expressionMethod, comment, contractSource, null);
+  }
+
+  /**
+   * Creates a {@link ExecutableBooleanExpression} that calls the method to evaluate the expression.
+   *
+   * @param expressionMethod the reflection {@code Method} for the expression
+   * @param comment a comment describing this expression
+   * @param contractSource the source code for this expression (see {@link #getContractSource()} for
+   *     format details)
+   * @param valueIfException the value of the expression if its evaluation throws an exception, or
+   *     null if the command-line options determine what happens
+   */
+  private ExecutableBooleanExpression(
+      Method expressionMethod,
+      String comment,
+      String contractSource,
+      @Nullable Boolean valueIfException) {
     this.expressionMethod = expressionMethod;
     this.comment = comment;
     this.contractSource = contractSource;
+    this.valueIfException = valueIfException;
   }
 
   /**
@@ -77,6 +102,8 @@ public class ExecutableBooleanExpression {
    *     format of {@link #getContractSource()}. The same as {@code expressionSource}, except that
    *     it uses dummy variable names x0, x1, instead of formal parameter names.
    * @param comment the comment describing the expression
+   * @param valueIfException the value of the expression if its evaluation throws an exception, or
+   *     null if the command-line options determine what happens
    * @param compiler the compiler to used to compile the expression method
    * @throws RandoopSpecificationError if the expression does not compile
    */
@@ -86,10 +113,14 @@ public class ExecutableBooleanExpression {
       String expressionSource,
       String contractSource,
       String comment,
+      @Nullable Boolean valueIfException,
       SequenceCompiler compiler)
       throws RandoopSpecificationError {
     this(
-        createMethod(signature, declarations, expressionSource, compiler), comment, contractSource);
+        createMethod(signature, declarations, expressionSource, compiler),
+        comment,
+        contractSource,
+        valueIfException);
   }
 
   /**
@@ -153,6 +184,9 @@ public class ExecutableBooleanExpression {
       throw new RandoopSpecificationError("Failure executing expression method", e);
     } catch (InvocationTargetException e) {
       // Evaluation of the expression threw an exception.
+      if (valueIfException != null) {
+        return valueIfException;
+      }
       String messageDetails =
           String.format(
               "  contractSource = %s%n  comment = %s%n  cause = %s",

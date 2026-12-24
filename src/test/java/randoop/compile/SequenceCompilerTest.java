@@ -6,6 +6,7 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.IsEqual.equalTo;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Modifier;
@@ -27,6 +28,8 @@ import java.io.PrintStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import javax.tools.Diagnostic;
@@ -117,6 +120,19 @@ public class SequenceCompilerTest {
         }
       }
     }
+  }
+
+  /** Neither compiling a class nor loading it creates a file in the current directory. */
+  @Test
+  public void noClassFileTest() throws Exception {
+    try (SequenceCompiler compiler = getSequenceCompiler()) {
+      String source = "public class NoClassFile { class Inner {} Inner i = new Inner(); }";
+      Class<?> compiledClass = compiler.compileAndLoad(null, "NoClassFile", source);
+      // The class loader can load every class that the compiler created.
+      compiledClass.getConstructor().newInstance();
+    }
+    assertFalse(Files.exists(Paths.get("NoClassFile.class")));
+    assertFalse(Files.exists(Paths.get("NoClassFile$Inner.class")));
   }
 
   private String createUncompilableClass() {
