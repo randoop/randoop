@@ -104,10 +104,15 @@ public final class PrimValue extends ObjectContract {
     // ValueExpression represents the value of a variable.
     // We special-case printing for this type of expression,
     // to improve readability.
-    if (value.equals(Double.NaN)) {
-      return "org.junit.Assert.assertTrue(Double.isNaN(x0));";
-    } else if (value.equals(Float.NaN)) {
-      return "org.junit.Assert.assertTrue(Float.isNaN(x0));";
+    if (value.equals(Double.NaN) || value.equals(Float.NaN)) {
+      if (equalityMode == EqualityMode.EQUALSEQUALS) {
+        // `==` is false for NaN, so call `isNaN`.
+        String boxedName = value.getClass().getSimpleName();
+        return "org.junit.Assert.assertTrue(" + boxedName + ".isNaN(x0));";
+      }
+      // The declared type of x0 might not be convertible to `isNaN`'s parameter type, but
+      // `equals` is true for two boxed NaN values.
+      return "org.junit.Assert.assertEquals(x0, (Object) " + Value.toCodeString(value) + ");";
     }
 
     if (equalityMode == EqualityMode.EQUALSMETHOD) {

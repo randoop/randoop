@@ -632,7 +632,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    * <p>The created operation has the declaring class of {@code method} as the declaring type,
    * unless a test cannot name that type; see {@link #useAccessibleDeclaringType}. Creates no
    * operation if some other type in the signature of the method is inaccessible, or if {@link
-   * #omitPredicate} omits the method.
+   * #omitPredicate} omits the method. Also creates no operation for a static method if the
+   * declaring type is local or anonymous, because source code cannot name it.
    *
    * @param method a {@link Method} object to be represented as an {@link Operation}
    * @throws RandoopSpecificationError if a specification for the method is malformed
@@ -673,6 +674,12 @@ public class OperationExtractor extends DefaultClassVisitor {
     if (debug) {
       Log.logPrintln("OperationExtractor.visit: operation is now " + operation);
     }
+    // A call to a static method names the declaring class, but source code cannot name a local or
+    // anonymous class.
+    if (operation.isStatic() && operation.getDeclaringType().getCanonicalName() == null) {
+      Log.logPrintf("Will not use static method of class without canonical name: %s%n", method);
+      return;
+    }
 
     if (operationSpecifications != null) {
       ExecutableSpecification execSpec = operationSpecifications.getExecutableSpecification(method);
@@ -688,7 +695,8 @@ public class OperationExtractor extends DefaultClassVisitor {
 
   /**
    * Adds the {@link Operation} objects corresponding to getters and setters appropriate to the kind
-   * of field.
+   * of field. Creates no operation for a static field if the class through which it is accessed is
+   * local or anonymous, because source code cannot name the class.
    *
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
    * unless a test cannot name that type, in which case the declaring type is {@link #classType}.
@@ -719,7 +727,6 @@ public class OperationExtractor extends DefaultClassVisitor {
       // is presented. So, assuming that there is an ambiguity and bailing on type.
       return;
     }
-
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
     Type fieldType = Type.forType(field.getGenericType());
     if (declaringType.isGeneric()
@@ -732,6 +739,12 @@ public class OperationExtractor extends DefaultClassVisitor {
         // The type of an instance field of a raw type is erased (JLS section 4.8).
         fieldType = Type.forType(field.getType());
       }
+    }
+    // An access to a static field names the declaring class, but source code cannot name a local or
+    // anonymous class.
+    if (Modifier.isStatic(mods) && declaringType.getCanonicalName() == null) {
+      Log.logPrintf("Will not use static field of class without canonical name: %s%n", field);
+      return;
     }
     addFieldOperation(TypedOperation.createGetterForField(field, declaringType, fieldType));
     if (!Modifier.isFinal(mods)) {
