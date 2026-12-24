@@ -17,19 +17,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(parent)",
-          "description": "the style"
-        },
-        "description": "return the style",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -114,19 +102,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(p)",
-          "description": "the style"
-        },
-        "description": "return the style",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": [
       {
         "description": "the position >= 0",

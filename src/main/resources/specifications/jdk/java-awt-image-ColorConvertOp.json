@@ -108,16 +108,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dest is null and this op was constructed using the constructor which takes only a RenderingHints argument, since the operation is ill defined.",
-        "guard": {
-          "condition": "dest==null",
-          "description": "if dest is null and this op was constructed using the constructor which takes only a RenderingHints argument, since the operation is ill defined."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -138,16 +129,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if destCM is null and this ColorConvertOp was created without any ICC_Profile or ColorSpace defined for the destination",
-        "guard": {
-          "condition": "destCM==null",
-          "description": "if destCM is null and this ColorConvertOp was created without any ICC_Profile or ColorSpace defined for the destination"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

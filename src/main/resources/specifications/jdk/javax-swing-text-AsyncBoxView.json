@@ -27,13 +27,6 @@
           "condition": "offset>=0",
           "description": "the starting offset into the child views >= 0"
         }
-      },
-      {
-        "description": "the number of existing views to replace >= 0",
-        "guard": {
-          "condition": "views.length>=0",
-          "description": "the number of existing views to replace >= 0"
-        }
       }
     ]
   },
@@ -147,19 +140,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the view"
-        },
-        "description": "return the view",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -180,19 +161,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "the allocation to the child"
-        },
-        "description": "return the allocation to the child",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

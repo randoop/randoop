@@ -138,14 +138,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "if true only remove if value is equal",
-        "guard": {
-          "condition": "value.equals(key,value)",
-          "description": "if true only remove if value is equal"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

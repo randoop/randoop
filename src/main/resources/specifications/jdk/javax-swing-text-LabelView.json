@@ -16,14 +16,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "true if the view is underlined, otherwise false",
-        "guard": {
-          "condition": "target==false",
-          "description": "true if the view is underlined, otherwise false"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

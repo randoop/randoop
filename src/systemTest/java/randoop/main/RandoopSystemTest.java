@@ -1177,6 +1177,42 @@ public class RandoopSystemTest {
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
 
+  /** This test uses an input class whose name contains {@code $}, as does a method's name. */
+  @Test
+  public void runDollarNameTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("dollar-name");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.$Dollar$Name");
+    options.setErrorBasename("DollarError");
+    options.setRegressionBasename("DollarRegression");
+    options.setOption("attempted_limit", "1000");
+    // Fail, rather than discard the test, if a generated test does not compile.
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 2);
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /** This test uses an input class whose methods return NaN with various static types. */
+  @Test
+  public void runNaNTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("nan");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.NaNs");
+    options.setErrorBasename("NaNError");
+    options.setRegressionBasename("NaNRegression");
+    options.setOption("attempted_limit", "1000");
+    // Fail, rather than discard the test, if a generated test does not compile.
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 6);
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
   @Test
   public void runCoveredClassFilterTest() {
     SystemTestEnvironment testEnvironment =
@@ -1443,6 +1479,22 @@ public class RandoopSystemTest {
             );
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
+   * Tests that Randoop uses its built-in JDK specifications by default: a call to an inherited JDK
+   * method that violates the method's specification leads to an error-revealing test.
+   */
+  @Test
+  public void runInheritedJDKSpecificationTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("inherited-jdk-specification");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("misc.WrongSizeQueue");
+    options.setOption("generated_limit", "1000");
+    options.setOption("output_limit", "200");
+
+    generateAndTest(testEnvironment, options, 2, ExpectedTests.SOME, ExpectedTests.SOME);
   }
 
   /** Test GRT Fuzzing component {@link randoop.generation.GrtFuzzing} */

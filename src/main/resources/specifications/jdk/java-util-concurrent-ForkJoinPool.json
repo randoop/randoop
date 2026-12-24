@@ -89,19 +89,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(w)",
-          "description": "task status on exit"
-        },
-        "description": "return task status on exit",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -124,19 +112,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(w)",
-          "description": "task status on exit"
-        },
-        "description": "return task status on exit",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -248,19 +224,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(task)",
-          "description": "the task"
-        },
-        "description": "return the task",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -306,7 +270,7 @@
         "result"
       ],
       "receiverName": "target",
-      "returnName": "result"
+      "returnName": "returnValue"
     },
     "throws": [
       {

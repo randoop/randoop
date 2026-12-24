@@ -66,29 +66,9 @@
           "condition": "t==null",
           "description": "if the Component associated with the trigger event is null."
         }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if the source actions for the DragGestureRecognizer associated with the trigger event are equal to DnDConstants.ACTION_NONE.",
-        "guard": {
-          "condition": "target==t.ACTION_NONE",
-          "description": "if the source actions for the DragGestureRecognizer associated with the trigger event are equal to DnDConstants.ACTION_NONE."
-        }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(t)",
-          "description": "the DragSourceContext"
-        },
-        "description": "return the DragSourceContext",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

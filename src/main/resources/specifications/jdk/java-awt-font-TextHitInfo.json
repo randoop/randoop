@@ -15,30 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the specified Object equals this TextHitInfo; false otherwise."
-        },
-        "description": "return true if the specified Object equals this TextHitInfo; false otherwise.",
-        "guard": {
-          "condition": "obj.equals(obj)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the specified Object equals this TextHitInfo; false otherwise."
-        },
-        "description": "return true if the specified Object equals this TextHitInfo; false otherwise.",
-        "guard": {
-          "condition": "obj.equals(obj)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

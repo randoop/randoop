@@ -1,4 +1,31 @@
-To regenerate the contents of this directory, see:
+Randoop reads every .json file in this directory, unless the user passes
+--use-jdk-specifications=false.
+
+Toradocu generated most of these files from the JDK's Javadoc.  See:
 https://gitlab.cs.washington.edu/randoop/toradocu-jdk-condition-generation
 
-This also contains some additional specifications for non-JDK methods.
+Do not merely replace these files by Toradocu's output, because many of the
+specifications that Toradocu generates are wrong.  The files differ from
+Toradocu's output as follows:
+
+* The files contain no postconditions.  An example of a wrong one is
+  "result==null" for Throwable.getMessage().
+* The files omit each precondition that contradicts its description, such as
+  "attachment==null" for "can be null".
+* The files omit each throws clause whose guard is not sufficient for the
+  exception.  Examples are "tabPlacement==1" for "tab placement is one of the
+  above values", and "o==null" for "if the specified element is null and this
+  list does not permit null elements".
+* The files omit a throws clause if the JDK can legally behave differently.  For
+  example, LinkedList.addAll(int, Collection) throws IndexOutOfBoundsException,
+  not NullPointerException, if both of its arguments are illegal.  Another
+  example is that some subclasses of Reader permit a negative argument to
+  skip().
+* No two specifications are for the same method.  Toradocu's output gives the
+  same parameter types to overloads that differ only in an array's element type,
+  such as Arrays.sort(int[], int, int) and Arrays.sort(long[], int, int).
+* No parameter has the same name as the receiver or the return value.
+
+This directory also contains some specifications for non-JDK methods.
+
+Randoop ignores a specification for a method that the running JDK lacks.

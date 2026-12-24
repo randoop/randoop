@@ -310,16 +310,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if any of the arguments are null",
-        "guard": {
-          "condition": "key==null || oldValue==null || newValue==null || target.get(java.lang.Object)==null",
-          "description": "if any of the arguments are null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

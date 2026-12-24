@@ -14,11 +14,11 @@ pmd = "7.26.0"
 
 checker = { group = "org.checkerframework", name = "checker", version.ref = "checker" }
 
-error-prone-core = "com.google.errorprone:error_prone_core:2.53.0"
+error-prone-core = "com.google.errorprone:error_prone_core:2.54.0"
 
 require-javadoc = "org.plumelib:require-javadoc:1.0.9"
 
-javaparser-core = "com.github.javaparser:javaparser-core:3.28.2"
+javaparser-core = "com.github.javaparser:javaparser-core:3.29.0"
 
 gson = "com.google.code.gson:gson:2.15.0"
 
@@ -54,7 +54,7 @@ javax-mail = "com.sun.mail:javax.mail:1.6.2"
 
 jcommander = "com.beust:jcommander:1.82"
 
-joda-time = "joda-time:joda-time:2.15.1"
+joda-time = "joda-time:joda-time:2.15.2"
 
 [plugins]
 
