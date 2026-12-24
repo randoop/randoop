@@ -14,13 +14,16 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 public abstract class SpecificationClause {
 
   // NOTE: changing field names or @SerializedName annotations could affect integration with other
-  // tools
+  // tools.
+
+  // The fields that Gson sets are not `final`, because Java 26 and later issue a warning when
+  // reflection sets a final field.
 
   /** The description of this {@link SpecificationClause}. */
-  private final String description;
+  private String description;
 
   /** The {@link Guard} for this specification. */
-  private final Guard guard;
+  private Guard guard;
 
   /** Gson serialization requires a no-argument constructor. */
   @SuppressWarnings("nullness:assignment") // dummy constructor for Gson serialization

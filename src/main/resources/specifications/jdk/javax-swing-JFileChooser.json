@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.awt.HeadlessException",
-        "description": "throws HeadlessException if b is true and GraphicsEnvironment.isHeadless() returns true",
-        "guard": {
-          "condition": "b==true && b==true",
-          "description": "if b is true and GraphicsEnvironment.isHeadless() returns true"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -39,19 +30,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the value of the dragEnabled property"
-        },
-        "description": "return the value of the dragEnabled property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -66,19 +45,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the current directory"
-        },
-        "description": "return the current directory",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -98,15 +65,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the parent component of the dialog, can be null; see showDialog for details",
-        "guard": {
-          "condition": "parent==null",
-          "description": "the parent component of the dialog, can be null; see showDialog for details"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -125,15 +84,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the parent component of the dialog, can be null; see showDialog for details",
-        "guard": {
-          "condition": "parent==null",
-          "description": "the parent component of the dialog, can be null; see showDialog for details"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -154,15 +105,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the parent component of the dialog; can be null",
-        "guard": {
-          "condition": "parent==null",
-          "description": "the parent component of the dialog; can be null"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -181,15 +124,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the parent component of the dialog; can be null",
-        "guard": {
-          "condition": "parent==null",
-          "description": "the parent component of the dialog; can be null"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -203,19 +138,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the value of the controlButtonsAreShown property"
-        },
-        "description": "return the value of the controlButtonsAreShown property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -230,19 +153,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "an integer value for the mnemonic key"
-        },
-        "description": "return an integer value for the mnemonic key",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -257,19 +168,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the status of the file hiding property"
-        },
-        "description": "return the status of the file hiding property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -288,19 +187,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(f)",
-          "description": "the Icon for this file, or type of file"
-        },
-        "description": "return the Icon for this file, or type of file",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -315,19 +202,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "a string representation of this JFileChooser"
-        },
-        "description": "return a string representation of this JFileChooser",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

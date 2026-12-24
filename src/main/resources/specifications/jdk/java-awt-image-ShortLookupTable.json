@@ -4,8 +4,8 @@
       "classname": "java.awt.image.ShortLookupTable",
       "name": "lookupPixel",
       "parameterTypes": [
-        "[S",
-        "[S"
+        "[I",
+        "[I"
       ]
     },
     "identifiers": {
@@ -17,19 +17,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(src)",
-          "description": "the array dst, an int array of samples."
-        },
-        "description": "return the array dst, an int array of samples.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -50,19 +38,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(src)",
-          "description": "the array dst, an int array of samples."
-        },
-        "description": "return the array dst, an int array of samples.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

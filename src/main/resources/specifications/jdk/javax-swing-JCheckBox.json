@@ -18,15 +18,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "a boolean value indicating the initial selection state. If true the check box is selected",
-        "guard": {
-          "condition": "target.isSelected()",
-          "description": "a boolean value indicating the initial selection state. If true the check box is selected"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -47,15 +39,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "a boolean value indicating the initial selection state. If true the check box is selected",
-        "guard": {
-          "condition": "target.isSelected()",
-          "description": "a boolean value indicating the initial selection state. If true the check box is selected"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -78,15 +62,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "a boolean value indicating the initial selection state. If true the check box is selected",
-        "guard": {
-          "condition": "target.isSelected()",
-          "description": "a boolean value indicating the initial selection state. If true the check box is selected"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -100,19 +76,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the value of the borderPaintedFlat property"
-        },
-        "description": "return the value of the borderPaintedFlat property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -127,19 +91,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "a string representation of this JCheckBox."
-        },
-        "description": "return a string representation of this JCheckBox.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

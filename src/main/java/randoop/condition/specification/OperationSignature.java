@@ -39,19 +39,22 @@ import org.plumelib.util.CollectionsPlume;
 public final class OperationSignature {
 
   // NOTE: changing field names or @SerializedName annotations could affect integration with other
-  // tools
+  // tools.
+
+  // The fields that Gson sets are not `final`, because Java 26 and later issue a warning when
+  // reflection sets a final field.
 
   /** The fully-qualified binary name of the declaring class of this operation. */
-  private final @ClassGetName String classname;
+  private @ClassGetName String classname;
 
   /**
    * The name of this operation. For a method, is its simple name. For a constructor, is the
    * fully-qualified name of the class.
    */
-  private final String name;
+  private String name;
 
   /** The list of fully-qualified raw type names for the parameters of this operation. */
-  private final List<@ClassGetName String> parameterTypes;
+  private List<@ClassGetName String> parameterTypes;
 
   /** Gson serialization requires a default constructor. */
   @SuppressWarnings({"unused", "signature"}) // dummy constructor for Gson serialization

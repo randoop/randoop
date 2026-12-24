@@ -18,16 +18,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException If the set contains an invalid combination of options",
-        "guard": {
-          "condition": "options.contains(java.lang.Object)",
-          "description": "If the set contains an invalid combination of options"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -166,24 +157,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "NonReadableChannelException",
-        "description": "throws NonReadableChannelException If shared is true this channel was not opened for reading",
-        "guard": {
-          "condition": "shared==true",
-          "description": "If shared is true this channel was not opened for reading"
-        }
-      },
-      {
-        "exception": "NonWritableChannelException",
-        "description": "throws NonWritableChannelException If shared is false but this channel was not opened for writing",
-        "guard": {
-          "condition": "shared==false",
-          "description": "If shared is false but this channel was not opened for writing"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

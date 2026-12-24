@@ -67,19 +67,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this set contains no elements"
-        },
-        "description": "return true if this set contains no elements",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -97,29 +85,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this set uses natural ordering, or its comparator does not permit null elements",
-        "guard": {
-          "condition": "e==null",
-          "description": "if the specified element is null and this set uses natural ordering, or its comparator does not permit null elements"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this set did not already contain the specified element"
-        },
-        "description": "return true if this set did not already contain the specified element",
-        "guard": {
-          "condition": "(target.contains(java.lang.Object))==false",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {
@@ -137,16 +104,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified collection is null or if any element is null and this set uses natural ordering, or its comparator does not permit null elements",
-        "guard": {
-          "condition": "c==null || c==null",
-          "description": "if the specified collection is null or if any element is null and this set uses natural ordering, or its comparator does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -171,16 +129,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromElement or toElement is null and this set uses natural ordering, or its comparator does not permit null elements",
-        "guard": {
-          "condition": "fromElement==null || toElement==null",
-          "description": "if fromElement or toElement is null and this set uses natural ordering, or its comparator does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -201,16 +150,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if toElement is null and this set uses natural ordering, or its comparator does not permit null elements",
-        "guard": {
-          "condition": "toElement==null",
-          "description": "if toElement is null and this set uses natural ordering, or its comparator does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -231,16 +171,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromElement is null and this set uses natural ordering, or its comparator does not permit null elements",
-        "guard": {
-          "condition": "fromElement==null",
-          "description": "if fromElement is null and this set uses natural ordering, or its comparator does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -261,16 +192,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromElement or toElement is null and this set uses natural ordering, or its comparator does not permit null elements",
-        "guard": {
-          "condition": "fromElement==null || toElement==null",
-          "description": "if fromElement or toElement is null and this set uses natural ordering, or its comparator does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -289,16 +211,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if toElement is null and this set uses natural ordering, or its comparator does not permit null elements",
-        "guard": {
-          "condition": "toElement==null",
-          "description": "if toElement is null and this set uses natural ordering, or its comparator does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -317,16 +230,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromElement is null and this set uses natural ordering, or its comparator does not permit null elements",
-        "guard": {
-          "condition": "fromElement==null",
-          "description": "if fromElement is null and this set uses natural ordering, or its comparator does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
