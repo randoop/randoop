@@ -67,19 +67,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.newEncoder())",
-          "description": "A new decoder for this charset"
-        },
-        "description": "return A new decoder for this charset",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -94,19 +82,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.newDecoder())",
-          "description": "A new encoder for this charset"
-        },
-        "description": "return A new encoder for this charset",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

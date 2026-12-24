@@ -135,19 +135,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(flav)",
-          "description": "the encoded String, or null if flav is null or has a null MIME type"
-        },
-        "description": "return the encoded String, or null if flav is null or has a null MIME type",
-        "guard": {
-          "condition": "flav==null",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

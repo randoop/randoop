@@ -22,15 +22,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "true if this lock is shared, false if it is exclusive",
-        "guard": {
-          "condition": "target==false",
-          "description": "true if this lock is shared, false if it is exclusive"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -55,14 +47,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "true if this lock is shared, false if it is exclusive",
-        "guard": {
-          "condition": "target==false",
-          "description": "true if this lock is shared, false if it is exclusive"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

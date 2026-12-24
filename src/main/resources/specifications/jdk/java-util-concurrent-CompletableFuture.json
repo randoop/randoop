@@ -15,19 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get())",
-          "description": "the new CompletableFuture"
-        },
-        "description": "return the new CompletableFuture",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -48,19 +36,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get())",
-          "description": "the new CompletableFuture"
-        },
-        "description": "return the new CompletableFuture",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -79,19 +55,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get())",
-          "description": "the new CompletableFuture"
-        },
-        "description": "return the new CompletableFuture",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -112,19 +76,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get())",
-          "description": "the new CompletableFuture"
-        },
-        "description": "return the new CompletableFuture",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -138,16 +90,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.util.concurrent.ExecutionException",
-        "description": "throws ExecutionException if this future completed exceptionally",
-        "guard": {
-          "condition": "target.completeExceptionally(java.lang.Throwable)",
-          "description": "if this future completed exceptionally"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -168,16 +111,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.util.concurrent.ExecutionException",
-        "description": "throws ExecutionException if this future completed exceptionally",
-        "guard": {
-          "condition": "target.completeExceptionally(java.lang.Throwable)",
-          "description": "if this future completed exceptionally"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -197,19 +131,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get())",
-          "description": "the new CompletableFuture"
-        },
-        "description": "return the new CompletableFuture",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -227,16 +149,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the array or any of its elements are null",
-        "guard": {
-          "condition": "cfs==null || target.get()==null",
-          "description": "if the array or any of its elements are null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -255,16 +168,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the array or any of its elements are null",
-        "guard": {
-          "condition": "cfs==null || target.get()==null",
-          "description": "if the array or any of its elements are null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -284,19 +188,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this task is now cancelled"
-        },
-        "description": "return true if this task is now cancelled",
-        "guard": {
-          "condition": "target.isCancelled()",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -311,19 +203,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this CompletableFuture completed exceptionally"
-        },
-        "description": "return true if this CompletableFuture completed exceptionally",
-        "guard": {
-          "condition": "target.completeExceptionally(java.lang.Throwable)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -366,19 +246,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get())",
-          "description": "the number of dependent CompletableFutures"
-        },
-        "description": "return the number of dependent CompletableFutures",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

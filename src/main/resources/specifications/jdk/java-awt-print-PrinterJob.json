@@ -16,15 +16,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the pages to be printed. It can not be null.",
-        "guard": {
-          "condition": "(target.wait()==null) == false",
-          "description": "the pages to be printed. It can not be null."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -115,14 +107,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "a set of printing attributes, for example obtained from calling printDialog. If attributes is null a default PageFormat is returned.",
-        "guard": {
-          "condition": "attributes==null",
-          "description": "a set of printing attributes, for example obtained from calling printDialog. If attributes is null a default PageFormat is returned."
-        }
-      }
-    ]
+    "pre": []
   }
 ]
