@@ -465,6 +465,47 @@ public class RandoopSystemTest {
   }
 
   /**
+   * Tests that Randoop generates only compilable tests for classes whose members mention
+   * inaccessible types, and that Randoop still calls each member that an accessible class inherits
+   * from an inaccessible class.
+   */
+  @Test
+  public void runInaccessibleTypesTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("inaccessible-types");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.InaccessibleTypes");
+    options.addTestClass("compileerr.InaccessibleTypes$RawSub");
+    options.addTestClass("compileerr.InaccessibleClass");
+    options.addTestClass("compileerr.InaccessibleEnum");
+    options.addTestClass("compileerr.InaccessibleGeneric");
+    options.addTestClass("compileerr.InaccessibleUtilities");
+    options.setErrorBasename("InaccessibleTypesError");
+    options.setRegressionBasename("InaccessibleTypesRegression");
+    options.setOption("attempted_limit", "3000");
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            7,
+            // Source code cannot name the type of these methods.
+            "compileerr.InaccessibleTypes.countPrivs(java.util.List) exclude",
+            "compileerr.InaccessibleTypes.getPrivs() exclude",
+            // The only method that yields an accessible Map type is HashMap.newHashMap,
+            // which JDK 19 introduced.
+            "compileerr.InaccessibleTypes.sizeOf(java.util.Map) exclude18-",
+            // Source code cannot name the class of these methods.
+            "compileerr.InaccessibleEnum.$values() ignore",
+            "compileerr.InaccessibleEnum.value() exclude",
+            "compileerr.InaccessibleEnum.valueOf(java.lang.String) exclude",
+            "compileerr.InaccessibleEnum.values() exclude",
+            "compileerr.InaccessibleUtilities.utility() exclude");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
    * Test formerly known as randoop-no-output. Runs with {@code --progressdisplay=false} and so
    * should have no output.
    */
@@ -1177,6 +1218,42 @@ public class RandoopSystemTest {
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
 
+  /** This test uses an input class whose name contains {@code $}, as does a method's name. */
+  @Test
+  public void runDollarNameTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("dollar-name");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.$Dollar$Name");
+    options.setErrorBasename("DollarError");
+    options.setRegressionBasename("DollarRegression");
+    options.setOption("attempted_limit", "1000");
+    // Fail, rather than discard the test, if a generated test does not compile.
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 2);
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /** This test uses an input class whose methods return NaN with various static types. */
+  @Test
+  public void runNaNTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("nan");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.NaNs");
+    options.setErrorBasename("NaNError");
+    options.setRegressionBasename("NaNRegression");
+    options.setOption("attempted_limit", "1000");
+    // Fail, rather than discard the test, if a generated test does not compile.
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 6);
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
   @Test
   public void runCoveredClassFilterTest() {
     SystemTestEnvironment testEnvironment =
@@ -1441,6 +1518,81 @@ public class RandoopSystemTest {
             "java7.util7.ArrayList.writeObject(java.io.ObjectOutputStream) exclude"
             // end of list (line break to permit easier sorting)
             );
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
+   * This test calls overloaded generic methods and constructors. It turns off {@code
+   * --check-compilable}, so it fails if any generated call does not compile, such as a call for
+   * which javac chooses a different overload than Randoop did.
+   */
+  @Test
+  public void runOverloadedGenericTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("overloaded-generic");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.OverloadedGeneric");
+    options.addTestClass("compileerr.OverloadedGeneric$Box");
+    options.addTestClass("compileerr.OverloadedGeneric$SubBox");
+    options.addTestClass("compileerr.OverloadedGeneric$Zero");
+    options.addTestClass("compileerr.OverloadedGeneric$IntBox");
+    options.addTestClass("compileerr.OverloadedGeneric$Constructors");
+    options.addTestClass("compileerr.OverloadedGeneric$AmbiguousConstructor");
+    options.addTestClass("compileerr.OverloadedGeneric$QuietAndLoud");
+    options.addTestClass("compileerr.OverloadedGeneric$Interface");
+    options.addTestClass("compileerr.OverloadedGeneric$Super");
+    options.addTestClass("compileerr.OverloadedGeneric$Sub");
+    options.addTestClass("compileerr.OverloadedGeneric$KeyedFactory");
+    options.addTestClass("compileerr.OverloadedGeneric$StringKeyedFactory");
+    options.addTestClass("compileerr.OverloadedGeneric$Element");
+    options.addTestClass("compileerr.OverloadedGeneric$SubElement");
+    options.unsetFlag("check-compilable");
+    options.setOption("generated_limit", "3000");
+    options.setOption("output_limit", "1500");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            35,
+            // Source code cannot call this constructor.
+            "compileerr.OverloadedGeneric.AmbiguousConstructor.AmbiguousConstructor(java.util.List)"
+                + " exclude",
+            // An abstract method has no code to cover.
+            "compileerr.OverloadedGeneric.KeyedFactory.create(java.lang.Object, java.lang.Object)"
+                + " exclude",
+            // Each of these is a bridge method.
+            "compileerr.OverloadedGeneric.StringKeyedFactory.create(java.lang.Object,"
+                + " java.lang.Object) ignore",
+            "compileerr.OverloadedGeneric.Zero.compareTo(java.lang.Object) ignore");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
+   * This test calls an overloaded constructor that source code cannot call, when GRT Fuzzing uses
+   * the constructor as a mutator. It turns off {@code --check-compilable}, so it fails if any
+   * generated call does not compile.
+   */
+  @Test
+  public void runGrtFuzzingOverloadedGenericTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("fuzzing-overloaded-generic");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.OverloadedGeneric$AmbiguousConstructor");
+    options.addTestClass("compileerr.OverloadedGeneric$ListFactory");
+    options.unsetFlag("check-compilable");
+    options.setOption("generated_limit", "500");
+    options.setOption("output_limit", "250");
+    options.setOption("grt-fuzzing", "true");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            3,
+            // Source code cannot call this constructor.
+            "compileerr.OverloadedGeneric.AmbiguousConstructor.AmbiguousConstructor(java.util.List)"
+                + " exclude");
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }

@@ -12,6 +12,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -29,7 +31,6 @@ import org.jacoco.core.analysis.IClassCoverage;
 import org.jacoco.core.analysis.IMethodCoverage;
 import org.jacoco.report.JavaNames;
 import org.plumelib.util.ClassDeterministic;
-import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.StringsPlume;
 
 /** Checks coverage for a test, managing information needed to perform the coverage checks. */
@@ -410,18 +411,18 @@ class CoverageChecker {
       // Deterministic order is needed because of println within the loop.
       for (Method m : ClassDeterministic.getDeclaredMethods(c)) {
         String methodname = methodName(m);
+        boolean isCovered = coveredMethods.contains(jacocoMethodName(m));
         boolean isIgnored = isIgnoredMethod(methodname);
         if (!isIgnored) {
-          methodCoverage.add(
-              (coveredMethods.contains(methodname) ? "covered " : "uncovered ") + methodname);
+          methodCoverage.add((isCovered ? "covered " : "uncovered ") + methodname);
         }
         if (!isIgnored && !ignoredMethodsGoal.contains(methodname)) {
           if (excludedMethodsGoal.contains(methodname)) {
-            if (coveredMethods.contains(methodname)) {
+            if (isCovered) {
               shouldBeMissingMethods.add(methodname);
             }
           } else {
-            if (!coveredMethods.contains(methodname)) {
+            if (!isCovered) {
               missingMethods.add(methodname);
             }
           }
@@ -512,16 +513,45 @@ class CoverageChecker {
   }
 
   /**
-   * Constructs a method signature for a {@code java.lang.reflect.Method} object in a format that
-   * matches the name construction in {@link MethodCoverageMap#getMethodName(JavaNames,
-   * IClassCoverage, String, IMethodCoverage)}.
+   * Constructs a method signature for a {@code java.lang.reflect.Method} object, in the format that
+   * is used in coverage goals.
    *
    * @param m the {@code java.lang.reflect.Method} object
    * @return the method signature for the method object
    */
-  private String methodName(Method m) {
-    List<String> params = CollectionsPlume.mapList(Class::getCanonicalName, m.getParameterTypes());
-    return m.getDeclaringClass().getCanonicalName()
+  private static String methodName(Method m) {
+    return methodName(m, Class::getCanonicalName);
+  }
+
+  /**
+   * Constructs a method signature for a {@code java.lang.reflect.Method} object in a format that
+   * matches the name construction in {@link MethodCoverageMap#getMethodName(JavaNames,
+   * IClassCoverage, IMethodCoverage)}.
+   *
+   * <p>JaCoCo writes each "$" in a type name as ".", even a "$" that is part of an identifier. It
+   * does not change a "$" in the method's own name.
+   *
+   * @param m the {@code java.lang.reflect.Method} object
+   * @return the method signature that JaCoCo uses for the method object
+   */
+  private static String jacocoMethodName(Method m) {
+    // Unlike getCanonicalName(), getTypeName() is non-null for a local or anonymous class.
+    return methodName(m, c -> c.getTypeName().replace('$', '.'));
+  }
+
+  /**
+   * Constructs a method signature for a {@code java.lang.reflect.Method} object.
+   *
+   * @param m the {@code java.lang.reflect.Method} object
+   * @param typeName converts the declaring class and each parameter type to a string
+   * @return the method signature for the method object
+   */
+  private static String methodName(Method m, Function<Class<?>, String> typeName) {
+    List<String> params = new ArrayList<>();
+    for (Class<?> paramType : m.getParameterTypes()) {
+      params.add(typeName.apply(paramType));
+    }
+    return typeName.apply(m.getDeclaringClass())
         + "."
         + m.getName()
         + "("
