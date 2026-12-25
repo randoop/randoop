@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Queue;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.main.GenInputsAbstract;
 import randoop.reflection.AccessibilityPredicate;
@@ -25,6 +26,7 @@ import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
 import randoop.types.Substitution;
 import randoop.types.Type;
+import randoop.types.TypeArgument;
 
 /**
  * Creates the source code for the receiver of a method call or a field access.
@@ -64,7 +66,7 @@ public final class ReceiverCaster {
         || !(formalType instanceof ClassOrInterfaceType)) {
       return name;
     }
-    ClassOrInterfaceType castType;
+    String castType;
     try {
       castType =
           getCastType(
@@ -77,21 +79,22 @@ public final class ReceiverCaster {
       // determine whether a cast is needed.
       return name;
     }
-    return castType == null ? name : "((" + castType.getFqName() + ") " + name + ")";
+    return castType == null ? name : "((" + castType + ") " + name + ")";
   }
 
   /**
-   * Returns the type to which generated code must cast a receiver, or null if it needs no cast.
-   * Also returns null if a cast is needed, but generated code cannot name any suitable type.
+   * Returns source code for the type to which generated code must cast a receiver, or null if it
+   * needs no cast. Also returns null if a cast is needed, but generated code cannot name the class
+   * of any suitable type.
    *
    * @param member a non-static method or field
    * @param formalType the type of the receiver in the operation that accesses {@code member}
    * @param outputType the output type of the operation
    * @param variableType the type of the receiver variable, which is assignable to {@code
    *     formalType}
-   * @return the type to which to cast the receiver, or null
+   * @return source code for the type to which to cast the receiver, or null
    */
-  private static @Nullable ClassOrInterfaceType getCastType(
+  private static @Nullable String getCastType(
       Member member,
       ClassOrInterfaceType formalType,
       Type outputType,
@@ -106,7 +109,7 @@ public final class ReceiverCaster {
     boolean formalTypeHides =
         member instanceof Field && !denotesField(formalType.getRuntimeClass(), (Field) member);
     if (!formalTypeHides && accessibility.isAccessible(formalType.getRuntimeClass())) {
-      return formalType;
+      return toAccessibleName(formalType, accessibility);
     }
     // Generated code cannot use formalType.  For example, an accessible abstract class inherits the
     // member from a package-private interface.
@@ -114,10 +117,42 @@ public final class ReceiverCaster {
       if (accessibility.isAccessible(supertype.getRuntimeClass())
           && (formalTypeHides || supertype.isSubtypeOfOrEqualTo(formalType))
           && denotes(supertype, member, outputType)) {
-        return supertype;
+        return toAccessibleName(supertype, accessibility);
       }
     }
     return null;
+  }
+
+  /**
+   * Returns source code for {@code type}, but with a wildcard in place of each type argument that a
+   * test cannot name. For example, returns {@code "Map<?,java.lang.String>"} for {@code Map<Hidden,
+   * String>}, if {@code Hidden} is inaccessible.
+   *
+   * <p>A cast to the result gives the same type as a cast to {@code type} to each member that an
+   * operation uses, because the types in an operation do not mention an inaccessible class. By
+   * contrast, a cast to a raw type would erase the type of every member.
+   *
+   * @param type a type whose class is accessible
+   * @param accessibility determines which classes a test can name
+   * @return source code for {@code type} or for a supertype of it that has the same class
+   */
+  private static String toAccessibleName(
+      ClassOrInterfaceType type, AccessibilityPredicate accessibility) {
+    if (accessibility.isAccessible(type)) {
+      return type.getFqName();
+    }
+    ClassOrInterfaceType enclosingType = type.getEnclosingType();
+    String className =
+        enclosingType == null
+            ? type.getCanonicalName()
+            : toAccessibleName(enclosingType, accessibility) + "." + type.getSimpleName();
+    List<TypeArgument> arguments = type.getTypeArguments();
+    if (arguments.isEmpty()) {
+      return className;
+    }
+    return arguments.stream()
+        .map(argument -> accessibility.isAccessible(argument) ? argument.getFqName() : "?")
+        .collect(Collectors.joining(",", className + "<", ">"));
   }
 
   /**

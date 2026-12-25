@@ -11,6 +11,7 @@ import compileerr.NonPublicMembers;
 import compileerr.hidden.NonPublicMembersSubclass;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -239,6 +240,42 @@ public class ReceiverCastTest {
     check(hiddenField + " = \"\"", operations.get(setterName), subclass);
   }
 
+  /** If a test cannot name a type argument of the cast type, the cast uses a wildcard instead. */
+  @Test
+  public void testInaccessibleTypeArgument() throws Exception {
+    Class<?> subclass = InaccessibleSupertype.HidingGenericFieldsSubclass.class;
+    Type subclassType = Type.forClass(subclass);
+    Map<String, TypedOperation> operations = fieldOperations(subclass);
+    String receiver =
+        "((compileerr.InaccessibleSupertype.GenericFields<?,java.lang.String>)"
+            + " hidingGenericFieldsSubclass0)";
+    // Without a cast, the code would compile, but it would access a different field.
+    check(
+        receiver + ".intField",
+        operations.get("HidingGenericFieldsSubclass.<get>(intField)"),
+        subclassType);
+    check(
+        receiver + ".intField = 1",
+        operations.get("HidingGenericFieldsSubclass.<set>(intField)"),
+        subclassType);
+    // A cast to the raw type would give the field the type Object rather than String.
+    checkCast(
+        receiver + ".genericField",
+        operations.get("HidingGenericFieldsSubclass.<get>(genericField)"),
+        subclassType);
+  }
+
+  /** The type argument that a test cannot name might belong to the enclosing type. */
+  @Test
+  public void testInaccessibleTypeArgumentOfEnclosingType() throws Exception {
+    Class<?> subclass = InaccessibleSupertype.HidingInnerFieldSubclass.class;
+    checkCast(
+        "((compileerr.InaccessibleSupertype.GenericFields<?,java.lang.String>.Inner)"
+            + " hidingInnerFieldSubclass0).innerField",
+        fieldOperations(subclass).get("HidingInnerFieldSubclass.<get>(innerField)"),
+        Type.forClass(subclass));
+  }
+
   /** A non-public member might be accessible only in the class that declares it. */
   @Test
   public void testNonPublicMember() throws Exception {
@@ -450,8 +487,9 @@ public class ReceiverCastTest {
    */
   private static TypedClassOperation getter(Class<?> declaringClass, String name)
       throws NoSuchFieldException {
+    Field field = declaringClass.getDeclaredField(name);
     return TypedOperation.createGetterForField(
-        declaringClass.getDeclaredField(name), ClassOrInterfaceType.forClass(declaringClass));
+        field, ClassOrInterfaceType.forClass(declaringClass), Type.forType(field.getGenericType()));
   }
 
   /**
@@ -463,8 +501,9 @@ public class ReceiverCastTest {
    */
   private static TypedClassOperation setter(Class<?> declaringClass, String name)
       throws NoSuchFieldException {
+    Field field = declaringClass.getDeclaredField(name);
     return TypedOperation.createSetterForField(
-        declaringClass.getDeclaredField(name), ClassOrInterfaceType.forClass(declaringClass));
+        field, ClassOrInterfaceType.forClass(declaringClass), Type.forType(field.getGenericType()));
   }
 
   /**
