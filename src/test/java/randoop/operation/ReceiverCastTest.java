@@ -2,6 +2,7 @@ package randoop.operation;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
 
 import compileerr.GenericOuter;
 import compileerr.HiddenMembers;
@@ -17,9 +18,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -199,6 +205,77 @@ public class ReceiverCastTest {
         Type.forClass(InaccessibleSupertype.RawFactory.class));
   }
 
+  /**
+   * If a field is hidden and its declaring class is inaccessible, Randoop uses the field only if a
+   * test can access it via some accessible superclass.
+   */
+  @Test
+  public void testHiddenFieldOfInaccessibleClass() throws Exception {
+    assertEquals(
+        new TreeSet<>(
+            Arrays.asList(
+                "HidingFields.<get>(instanceField)",
+                "HidingFields.<set>(instanceField)",
+                "HidingFields.<get>(staticField)",
+                "HidingFields.<set>(staticField)",
+                "HidingFieldsSubclass.<get>(notHidden)",
+                "HidingFieldsSubclass.<set>(notHidden)")),
+        fieldOperations(InaccessibleSupertype.HidingFieldsSubclass.class).keySet());
+
+    Map<String, TypedOperation> operations =
+        fieldOperations(InaccessibleSupertype.HidingInheritedFieldSubclass.class);
+    Set<String> names = operations.keySet();
+    assertTrue(names.toString(), names.contains("HidingInheritedField.<get>(instanceField)"));
+    // A cast to InheritingFields makes the hidden field accessible.
+    String getterName = "HidingInheritedFieldSubclass.<get>(instanceField)";
+    String setterName = "HidingInheritedFieldSubclass.<set>(instanceField)";
+    assertTrue(names.toString(), names.contains(getterName));
+    assertTrue(names.toString(), names.contains(setterName));
+    Type subclass = Type.forClass(InaccessibleSupertype.HidingInheritedFieldSubclass.class);
+    String hiddenField =
+        "((compileerr.InaccessibleSupertype.InheritingFields) hidingInheritedFieldSubclass0)"
+            + ".instanceField";
+    checkCast(hiddenField, operations.get(getterName), subclass);
+    // Without a cast, the code would compile, but it would set a different field.
+    check(hiddenField + " = \"\"", operations.get(setterName), subclass);
+  }
+
+  /** If a test cannot name a type argument of the cast type, the cast uses a wildcard instead. */
+  @Test
+  public void testInaccessibleTypeArgument() throws Exception {
+    Class<?> subclass = InaccessibleSupertype.HidingGenericFieldsSubclass.class;
+    Type subclassType = Type.forClass(subclass);
+    Map<String, TypedOperation> operations = fieldOperations(subclass);
+    String receiver =
+        "((compileerr.InaccessibleSupertype.GenericFields<?,java.lang.String>)"
+            + " hidingGenericFieldsSubclass0)";
+    // Without a cast, the code would compile, but it would access a different field.
+    check(
+        receiver + ".intField",
+        operations.get("HidingGenericFieldsSubclass.<get>(intField)"),
+        subclassType);
+    check(
+        receiver + ".intField = 1",
+        operations.get("HidingGenericFieldsSubclass.<set>(intField)"),
+        subclassType);
+    // A cast to the raw type would give the field the type Object rather than String.
+    checkCast(
+        receiver + ".genericField",
+        operations.get("HidingGenericFieldsSubclass.<get>(genericField)"),
+        subclassType);
+  }
+
+  /** The type argument that a test cannot name might belong to the enclosing type. */
+  @Test
+  public void testInaccessibleTypeArgumentOfEnclosingType() throws Exception {
+    Class<?> subclass = InaccessibleSupertype.HidingInnerFieldSubclass.class;
+    checkCast(
+        "((compileerr.InaccessibleSupertype.GenericFields<?,java.lang.String>.Inner)"
+            + " hidingInnerFieldSubclass0).innerField",
+        fieldOperations(subclass).get("HidingInnerFieldSubclass.<get>(innerField)"),
+        Type.forClass(subclass));
+  }
+
   /** A non-public member might be accessible only in the class that declares it. */
   @Test
   public void testNonPublicMember() throws Exception {
@@ -369,6 +446,23 @@ public class ReceiverCastTest {
               .call();
       return success ? "" : diagnostics.getDiagnostics() + source;
     }
+  }
+
+  /**
+   * Returns the operations of {@code c} that read or write a field.
+   *
+   * @param c a member class of {@link InaccessibleSupertype}
+   * @return a map from the name of each field operation, without the name of {@link
+   *     InaccessibleSupertype}, to the operation
+   */
+  private static Map<String, TypedOperation> fieldOperations(Class<?> c) throws Exception {
+    Map<String, TypedOperation> result = new TreeMap<>();
+    for (TypedOperation op : OperationExtractor.operations(c)) {
+      if (op.getOperation() instanceof FieldGet || op.getOperation() instanceof FieldSet) {
+        result.put(op.getName().replace(InaccessibleSupertype.class.getName() + "$", ""), op);
+      }
+    }
+    return result;
   }
 
   /**

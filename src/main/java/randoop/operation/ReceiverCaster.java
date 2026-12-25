@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Queue;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.main.GenInputsAbstract;
 import randoop.reflection.AccessibilityPredicate;
@@ -25,6 +26,7 @@ import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
 import randoop.types.Substitution;
 import randoop.types.Type;
+import randoop.types.TypeArgument;
 
 /**
  * Creates the source code for the receiver of a method call or a field access.
@@ -56,12 +58,15 @@ public final class ReceiverCaster {
   public static String toCode(Member member, Type formalType, Type outputType, Variable receiver) {
     String name = receiver.getName();
     Type variableType = receiver.getType();
-    if (variableType.equals(formalType)
+    // If the class of the receiver does not declare a field, then it might hide the field.
+    boolean mightHide =
+        member instanceof Field && !variableType.runtimeClassIs(member.getDeclaringClass());
+    if ((variableType.equals(formalType) && !mightHide)
         || !(variableType instanceof ClassOrInterfaceType)
         || !(formalType instanceof ClassOrInterfaceType)) {
       return name;
     }
-    ClassOrInterfaceType castType;
+    String castType;
     try {
       castType =
           getCastType(
@@ -74,21 +79,22 @@ public final class ReceiverCaster {
       // determine whether a cast is needed.
       return name;
     }
-    return castType == null ? name : "((" + castType.getFqName() + ") " + name + ")";
+    return castType == null ? name : "((" + castType + ") " + name + ")";
   }
 
   /**
-   * Returns the type to which generated code must cast a receiver, or null if it needs no cast.
-   * Also returns null if a cast is needed, but generated code cannot name any suitable type.
+   * Returns source code for the type to which generated code must cast a receiver, or null if it
+   * needs no cast. Also returns null if a cast is needed, but generated code cannot name the class
+   * of any suitable type.
    *
    * @param member a non-static method or field
    * @param formalType the type of the receiver in the operation that accesses {@code member}
    * @param outputType the output type of the operation
    * @param variableType the type of the receiver variable, which is assignable to {@code
    *     formalType}
-   * @return the type to which to cast the receiver, or null
+   * @return source code for the type to which to cast the receiver, or null
    */
-  private static @Nullable ClassOrInterfaceType getCastType(
+  private static @Nullable String getCastType(
       Member member,
       ClassOrInterfaceType formalType,
       Type outputType,
@@ -99,19 +105,58 @@ public final class ReceiverCaster {
     String testPackage = GenInputsAbstract.junit_package_name;
     AccessibilityPredicate accessibility =
         new PackageAccessibilityPredicate(testPackage == null ? "" : testPackage);
-    if (accessibility.isAccessible(formalType.getRuntimeClass())) {
-      return formalType;
+    // True if formalType is not the class that declares the field, and formalType hides the field.
+    boolean formalTypeHides =
+        member instanceof Field && !denotesField(formalType.getRuntimeClass(), (Field) member);
+    if (!formalTypeHides && accessibility.isAccessible(formalType.getRuntimeClass())) {
+      return toAccessibleName(formalType, accessibility);
     }
-    // The class that declares the member is not accessible.  For example, an accessible abstract
-    // class inherits the member from a package-private interface.
+    // Generated code cannot use formalType.  For example, an accessible abstract class inherits the
+    // member from a package-private interface.
     for (ClassOrInterfaceType supertype : variableType.getSupertypesStrict()) {
       if (accessibility.isAccessible(supertype.getRuntimeClass())
-          && supertype.isSubtypeOfOrEqualTo(formalType)
+          && (formalTypeHides || supertype.isSubtypeOfOrEqualTo(formalType))
           && denotes(supertype, member, outputType)) {
-        return supertype;
+        return toAccessibleName(supertype, accessibility);
       }
     }
     return null;
+  }
+
+  /**
+   * Returns source code for {@code type}, but with a wildcard in place of each type argument that a
+   * test cannot name. For example, returns {@code "Map<?,java.lang.String>"} for {@code Map<Hidden,
+   * String>}, if {@code Hidden} is inaccessible.
+   *
+   * <p>A cast to the result gives the same type as a cast to {@code type} to each member that an
+   * operation uses, because the types in an operation do not mention an inaccessible class. By
+   * contrast, a cast to a raw type would erase the type of every member.
+   *
+   * @param type a type whose class is accessible
+   * @param accessibility determines which classes a test can name
+   * @return source code for {@code type} or for a supertype of it that has the same class, or null
+   *     if source code cannot name the class, such as a local class
+   */
+  private static @Nullable String toAccessibleName(
+      ClassOrInterfaceType type, AccessibilityPredicate accessibility) {
+    if (type.getCanonicalName() == null) {
+      return null;
+    }
+    if (accessibility.isAccessible(type)) {
+      return type.getFqName();
+    }
+    ClassOrInterfaceType enclosingType = type.getEnclosingType();
+    String className =
+        enclosingType == null
+            ? type.getCanonicalName()
+            : toAccessibleName(enclosingType, accessibility) + "." + type.getSimpleName();
+    List<TypeArgument> arguments = type.getTypeArguments();
+    if (arguments.isEmpty()) {
+      return className;
+    }
+    return arguments.stream()
+        .map(argument -> accessibility.isAccessible(argument) ? argument.getFqName() : "?")
+        .collect(Collectors.joining(",", className + "<", ">"));
   }
 
   /**
@@ -134,7 +179,7 @@ public final class ReceiverCaster {
       return denotesMethod(receiverType, (Method) member, outputType);
     }
     Field field = (Field) member;
-    return findFields(receiverClass, field.getName()).equals(Collections.singleton(field))
+    return denotesField(receiverClass, field)
         && (isErasureAssignable(field.getType(), outputType)
             || !isRawSupertype(field.getDeclaringClass(), receiverType));
   }
@@ -163,6 +208,19 @@ public final class ReceiverCaster {
       }
     }
     return true;
+  }
+
+  /**
+   * Returns true if {@code x.name} denotes {@code field}, where the type of {@code x} is {@code c}
+   * and {@code name} is the name of {@code field}. Returns false if {@code c} hides the field, or
+   * if {@code x.name} is ambiguous.
+   *
+   * @param c a class
+   * @param field a field of {@code c} or of a supertype of it
+   * @return true if {@code x.name} denotes {@code field}
+   */
+  private static boolean denotesField(Class<?> c, Field field) {
+    return findFields(c, field.getName()).equals(Collections.singleton(field));
   }
 
   /**
@@ -199,6 +257,44 @@ public final class ReceiverCaster {
       }
     }
     return result;
+  }
+
+  /**
+   * Returns true if a test can access {@code field} as a member of {@code c}. Returns false if the
+   * declaring class of the field is inaccessible and every accessible class through which the test
+   * could access the field hides it. Then {@code x.name} would denote a different field, and no
+   * cast of {@code x} would help.
+   *
+   * @param field a field of {@code c} or of a supertype of it
+   * @param c an accessible class
+   * @param accessibility determines which classes a test can name
+   * @return true if source code in a test can denote {@code field}
+   */
+  public static boolean canDenoteField(
+      Field field, Class<?> c, AccessibilityPredicate accessibility) {
+    if (accessibility.isAccessible(field.getDeclaringClass())) {
+      return true;
+    }
+    // If a test cannot name the declaring class of a static field, then it accesses the field
+    // through `c`.  By contrast, it can cast the receiver of an instance field to a supertype.
+    Set<Class<?>> qualifiers =
+        Modifier.isStatic(field.getModifiers())
+            ? Collections.singleton(c)
+            : getSupertypesInclusive(c);
+    try {
+      for (Class<?> qualifier : qualifiers) {
+        if (accessibility.isAccessible(qualifier)
+            && isInherited(field, qualifier)
+            && denotesField(qualifier, field)) {
+          return true;
+        }
+      }
+    } catch (LinkageError e) {
+      // The type of some field is absent at run time, so reflection cannot determine which field
+      // the source code would denote.
+      return false;
+    }
+    return false;
   }
 
   /**
