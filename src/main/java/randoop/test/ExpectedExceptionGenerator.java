@@ -9,6 +9,7 @@ import randoop.condition.RandoopSpecificationError;
 import randoop.condition.ThrowsClause;
 import randoop.sequence.ExecutableSequence;
 import randoop.types.ClassOrInterfaceType;
+import randoop.util.CallTimeoutException;
 
 /**
  * A {@link TestCheckGenerator} that generates checks for exceptions that are expected at the final
@@ -41,7 +42,9 @@ public class ExpectedExceptionGenerator extends TestCheckGenerator {
   /**
    * {@inheritDoc}
    *
-   * <p>Adds checks for an expected exception at the final statement of the sequence.
+   * <p>Adds checks for an expected exception at the final statement of the sequence. If the final
+   * statement timed out, returns an {@link InvalidChecks} instead, because whether the call would
+   * throw an expected exception is unknown.
    */
   @Override
   public TestChecks<?> generateTestChecks(ExecutableSequence eseq)
@@ -55,6 +58,11 @@ public class ExpectedExceptionGenerator extends TestCheckGenerator {
     } else if (result instanceof ExceptionalExecution) { // exception occurred
       ExceptionalExecution exec = (ExceptionalExecution) result;
       Throwable throwable = exec.getException();
+      if (throwable instanceof CallTimeoutException) {
+        // This generator replaces the one that checks validity, so test for a timeout here.
+        return new InvalidChecks(
+            new InvalidExceptionCheck(throwable, finalIndex, throwable.getClass().getName()));
+      }
       ClassOrInterfaceType throwableType = ClassOrInterfaceType.forClass(throwable.getClass());
       for (List<ThrowsClause> exceptionSet : exceptionSets) {
         ClassOrInterfaceType matchingType = findMatchingExpectedType(throwableType, exceptionSet);
