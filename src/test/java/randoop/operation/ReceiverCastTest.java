@@ -2,6 +2,7 @@ package randoop.operation;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
 
 import compileerr.GenericOuter;
 import compileerr.HiddenMembers;
@@ -18,9 +19,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -234,6 +238,31 @@ public class ReceiverCastTest {
         Type.forClass(InaccessibleSupertype.RawFactory.class));
   }
 
+  /**
+   * If a field is hidden and its declaring class is inaccessible, Randoop uses the field only if a
+   * test can access it via some accessible superclass.
+   */
+  @Test
+  public void testHiddenFieldOfInaccessibleClass() throws Exception {
+    assertEquals(
+        new TreeSet<>(
+            Arrays.asList(
+                "HidingFields.<get>(instanceField)",
+                "HidingFields.<set>(instanceField)",
+                "HidingFields.<get>(staticField)",
+                "HidingFields.<set>(staticField)",
+                "HidingFieldsSubclass.<get>(notHidden)",
+                "HidingFieldsSubclass.<set>(notHidden)")),
+        fieldOperationNames(InaccessibleSupertype.HidingFieldsSubclass.class));
+
+    Set<String> names =
+        fieldOperationNames(InaccessibleSupertype.HidingInheritedFieldSubclass.class);
+    assertTrue(names.toString(), names.contains("HidingInheritedField.<get>(instanceField)"));
+    // A cast to InheritingFields makes this field accessible.
+    assertTrue(
+        names.toString(), names.contains("HidingInheritedFieldSubclass.<get>(instanceField)"));
+  }
+
   /** A non-public member might be accessible only in the class that declares it. */
   @Test
   public void testNonPublicMember() throws Exception {
@@ -404,6 +433,22 @@ public class ReceiverCastTest {
               .call();
       return success ? "" : diagnostics.getDiagnostics() + source;
     }
+  }
+
+  /**
+   * Returns the names of the operations of {@code c} that read or write a field.
+   *
+   * @param c a member class of {@link InaccessibleSupertype}
+   * @return the names of the field operations, without the name of {@link InaccessibleSupertype}
+   */
+  private static Set<String> fieldOperationNames(Class<?> c) throws Exception {
+    Set<String> result = new TreeSet<>();
+    for (TypedOperation op : OperationExtractor.operations(c)) {
+      if (op.getOperation() instanceof FieldGet || op.getOperation() instanceof FieldSet) {
+        result.add(op.getName().replace(InaccessibleSupertype.class.getName() + "$", ""));
+      }
+    }
+    return result;
   }
 
   /**

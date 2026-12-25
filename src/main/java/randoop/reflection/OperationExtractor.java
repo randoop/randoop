@@ -18,6 +18,7 @@ import randoop.operation.ConstructorCall;
 import randoop.operation.EnumConstant;
 import randoop.operation.MethodCall;
 import randoop.operation.Operation;
+import randoop.operation.ReceiverCaster;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.types.ClassOrInterfaceType;
@@ -707,7 +708,9 @@ public class OperationExtractor extends DefaultClassVisitor {
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
    * unless a test cannot name that type, in which case the declaring type is {@link #classType}.
    * Creates no operation if the type of the field is inaccessible, or if the field is static and
-   * final and its declaring class is inaccessible.
+   * final and its declaring class is inaccessible. Also creates no operation if a test cannot
+   * denote the field because an accessible class hides it; see {@link
+   * ReceiverCaster#canDenoteField}.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -719,6 +722,11 @@ public class OperationExtractor extends DefaultClassVisitor {
             + " should be assignable from "
             + field.getDeclaringClass().getName();
     if (!reflectionPredicate.test(field)) {
+      return;
+    }
+    if (!ReceiverCaster.canDenoteField(
+        field, classType.getRuntimeClass(), accessibilityPredicate)) {
+      Log.logPrintf("Will not use hidden field of non-accessible class: %s%n", field);
       return;
     }
 
