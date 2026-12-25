@@ -171,6 +171,10 @@ public final class GrtObjectFuzzer extends GrtFuzzer {
       throw new RandoopBug("Target variable was not found in the concatenated sequence.");
     }
 
+    if (!mutationOp.isExpressible(inputsForMutation)) {
+      return new VarAndSeq(variable, sequence);
+    }
+
     Sequence mutationSeq = concatenated.extend(mutationOp, inputsForMutation);
     return new VarAndSeq(updatedVariable, mutationSeq);
   }
