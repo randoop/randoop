@@ -256,7 +256,6 @@ public class ExpectedExceptionCheckGen {
    * @param type a type other than {@code void}
    * @return an operation that initializes a variable of type {@code type}
    */
-  @SuppressWarnings("nullness:argument") // a non-primitive NonreceiverTerm can be null
   private static TypedOperation createInitialization(Type type) {
     return type.isPrimitive()
         ? TypedOperation.createNullOrZeroInitializationForType(type)
