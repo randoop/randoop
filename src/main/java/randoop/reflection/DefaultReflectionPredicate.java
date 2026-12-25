@@ -1,13 +1,26 @@
 package randoop.reflection;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.GenericSignatureFormatError;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.CheckRep;
+import randoop.types.ArrayType;
+import randoop.types.ClassOrInterfaceType;
+import randoop.types.ParameterBound;
+import randoop.types.ParameterType;
+import randoop.types.ReferenceBound;
+import randoop.types.ReferenceType;
+import randoop.types.Substitution;
+import randoop.types.Type;
 import randoop.util.Log;
 
 /**
@@ -137,13 +150,14 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * providing a facade to an API where implementation details are only accessible within the
    * package.)
    *
-   * <p>The only case in which a bridge method should be kept is when it is a visibility bridge.
+   * <p>The only case in which a bridge method should be kept is when it is a visibility bridge; see
+   * {@link #getExposedMethod}.
    *
    * @param m the bridge method to test
    * @return true if the bridge method should be discarded, false otherwise
    */
   private boolean discardBridge(Method m) {
-    if (!isVisibilityBridge(m)) {
+    if (getExposedMethod(m) == null) {
       Log.logPrintf("Will not use bridge method: %s%n", m);
       return true;
     } else if (m.getDeclaringClass().isAnonymousClass()
@@ -155,54 +169,178 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   }
 
   /**
-   * Returns true if a bridge method is a <i>visibility</i> bridge, which allows access to a
-   * definition of the method in a non-accessible superclass.
+   * Returns the superclass method that a <i>visibility</i> bridge exposes, or null if the given
+   * method is not a visibility bridge.
    *
-   * <p>The method is a visibility bridge if this class is public and some superclass defines the
-   * method as non-public.
+   * <p>A visibility bridge is a bridge method in a public class, whose only purpose is to make
+   * accessible a public method that the class inherits from a non-public class. For example, given
    *
-   * @param m the bridge method to test
-   * @return true iff {@code m} is a visibility bridge
-   * @throws Error if a {@link SecurityException} is thrown when accessing superclass methods
+   * <pre>{@code
+   * class Base<K> {
+   *   public void put(K k) { ... }
+   *   public void remove(K k) { ... }
+   * }
+   * public class Sub extends Base<String> {
+   *   public void put(String s) { ... }
+   * }
+   * }</pre>
+   *
+   * the compiler creates 2 bridge methods in {@code Sub}. The method {@code remove(Object)} is a
+   * visibility bridge that exposes {@code Base.remove(K)}. The method {@code put(Object)} is not a
+   * visibility bridge, because it delegates to {@code Sub.put(String)}, which overrides {@code
+   * Base.put(K)}; source code can call only {@code put(String)}.
+   *
+   * <p>The compiler creates no visibility bridge for a default method of a non-public interface.
+   *
+   * @param m a method
+   * @return the method that {@code m} exposes, or null if {@code m} is not a visibility bridge
    */
-  private boolean isVisibilityBridge(Method m) throws Error {
-    Class<?> c = m.getDeclaringClass();
-    if (!isPublic(c)) {
-      return false;
+  public static @Nullable Method getExposedMethod(Method m) {
+    Class<?> declaringClass = m.getDeclaringClass();
+    if (!m.isBridge() || !isPublic(declaringClass)) {
+      return null;
     }
-    c = c.getSuperclass();
-    while (c != null) {
-      if (!isPublic(c) && definesNonBridgeMethod(c, m)) {
-        // System.out.printf("class %s defines non-bridge method %s%n", c, m);
+    for (Class<?> c = declaringClass.getSuperclass(); c != null; c = c.getSuperclass()) {
+      if (isPublic(c)) {
+        // Skip c, because m does not expose a method of a public class. Do not examine the methods
+        // of c, because Class.getDeclaredMethods throws an exception if any of them mentions a
+        // class that is missing at run time. Do not stop at c, because m can expose a method from
+        // above c: not every compiler creates each visibility bridge in c. If a method of c
+        // overrides that method, then m is a bridge only because a method of declaringClass also
+        // overrides it, and isOverriddenIn returns true.
+        continue;
+      }
+      Method inherited = getDeclaredMethodWithErasure(c, m);
+      if (inherited != null) {
+        // If the inherited method is itself a bridge method, then it delegates to a method that
+        // overrides the method that m would expose.
+        return inherited.isBridge() || isOverriddenIn(inherited, declaringClass) ? null : inherited;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns the method that {@code c} declares and that has the same name, erased parameter types,
+   * and erased return type as {@code goalMethod}. Ignores inheritance of methods.
+   *
+   * @param c the class whose methods to search
+   * @param goalMethod the method to search for
+   * @return the matching method that {@code c} declares, or null if there is none
+   */
+  private static @Nullable Method getDeclaredMethodWithErasure(Class<?> c, Method goalMethod) {
+    // Class.getDeclaredMethod ignores the return type, but a class can declare several methods that
+    // differ only in the return type, all but one of which are bridge methods.
+    for (Method candidate : c.getDeclaredMethods()) {
+      if (candidate.getName().equals(goalMethod.getName())
+          && candidate.getReturnType().equals(goalMethod.getReturnType())
+          && Arrays.equals(candidate.getParameterTypes(), goalMethod.getParameterTypes())) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns true if a non-bridge method that {@code subclass} declares overrides {@code method}.
+   * For example, {@code put(String)} in a subclass of {@code Base<String>} overrides {@code put(K)}
+   * in {@code Base<K>}. By contrast, {@code put(String)} overloads {@code put(Object)}, and it
+   * overloads {@code put(K)} if the subclass extends the raw type {@code Base}.
+   *
+   * @param method a public instance method
+   * @param subclass a subclass of the class that declares {@code method}
+   * @return true if {@code subclass} overrides {@code method}
+   */
+  private static boolean isOverriddenIn(Method method, Class<?> subclass) {
+    for (Method candidate : subclass.getDeclaredMethods()) {
+      if (candidate.isBridge()
+          || !candidate.getName().equals(method.getName())
+          || candidate.getParameterCount() != method.getParameterCount()) {
+        continue;
+      }
+      if (Arrays.equals(candidate.getParameterTypes(), method.getParameterTypes())) {
+        // The return types differ.
         return true;
       }
-      c = c.getSuperclass();
+      List<Type> memberTypes = getMemberTypes(method, subclass);
+      if (memberTypes != null && hasErasedParameterTypes(candidate, memberTypes)) {
+        return true;
+      }
     }
-    // System.out.printf("Never found superclass with definition of %s%n", m);
     return false;
   }
 
   /**
-   * Returns true if the class defines the given method, not as a bridge method. Returns false if
-   * the class does not define the given method, or if the class defines the method as a bridge
-   * method. Ignores inheritance of methods.
+   * Returns true if the erased parameter types of {@code method} are the erasures of the leading
+   * elements of {@code types}.
    *
-   * @param c the possibly-containing class
-   * @param goalMethod the method to search for
-   * @return true if the class defines the method
+   * @param method a method
+   * @param types types, at least as many as the parameters of {@code method}
+   * @return true if the parameter types of {@code method} have the same erasures as the leading
+   *     elements of {@code types}
    */
-  private boolean definesNonBridgeMethod(Class<?> c, Method goalMethod) {
-    Method defined;
-    try {
-      defined = c.getDeclaredMethod(goalMethod.getName(), goalMethod.getParameterTypes());
-    } catch (NoSuchMethodException e) {
-      return false;
-    } catch (SecurityException e) {
-      String msg =
-          "Cannot access method " + goalMethod.getName() + " in class " + c.getCanonicalName();
-      throw new Error(msg, e);
+  private static boolean hasErasedParameterTypes(Method method, List<Type> types) {
+    Class<?>[] parameterTypes = method.getParameterTypes();
+    for (int i = 0; i < parameterTypes.length; i++) {
+      if (!erasure(types.get(i)).equals(parameterTypes[i])) {
+        return false;
+      }
     }
-    return !defined.isBridge();
+    return true;
+  }
+
+  /**
+   * Returns the erasure of {@code type}. The erasure of a type variable is that of its leftmost
+   * bound.
+   *
+   * @param type a type
+   * @return the erasure of {@code type}
+   */
+  private static Class<?> erasure(Type type) {
+    if (type instanceof ArrayType) {
+      Class<?> componentErasure = erasure(((ArrayType) type).getComponentType());
+      return Array.newInstance(componentErasure, 0).getClass();
+    }
+    if (type instanceof ParameterType) {
+      ParameterBound leftmostBound = ((ParameterType) type).getUpperTypeBound().getMembers().get(0);
+      ReferenceType boundType = ReferenceBound.asReferenceType(leftmostBound);
+      return boundType == null ? Object.class : erasure(boundType);
+    }
+    return type.getRuntimeClass();
+  }
+
+  /**
+   * Returns the parameter types of {@code method}, followed by its return type, as a member of
+   * {@code subclass}. For example, if {@code Sub<E>} extends {@code Base<List<E>>}, then as a
+   * member of {@code Sub}, the method {@code int remove(K)} of {@code Base<K>} has the types {@code
+   * [List<E>, int]}.
+   *
+   * @param method an instance method
+   * @param subclass a subclass of the class that declares {@code method}
+   * @return the types of {@code method} as a member of {@code subclass}; or null if they are the
+   *     erased types because {@code subclass} extends a raw type, or if a generic signature is
+   *     malformed or names a class that is missing at run time
+   */
+  public static @Nullable List<Type> getMemberTypes(Method method, Class<?> subclass) {
+    try {
+      Substitution substitution =
+          ClassOrInterfaceType.forClass(subclass)
+              .getInstantiatingSubstitution(
+                  ClassOrInterfaceType.forClass(method.getDeclaringClass()));
+      if (substitution == null) {
+        return null;
+      }
+      List<Type> result = new ArrayList<>(method.getParameterCount() + 1);
+      for (java.lang.reflect.Type parameterType : method.getGenericParameterTypes()) {
+        result.add(Type.forType(parameterType).substitute(substitution));
+      }
+      result.add(Type.forType(method.getGenericReturnType()).substitute(substitution));
+      return result;
+    } catch (TypeNotPresentException
+        | MalformedParameterizedTypeException
+        | GenericSignatureFormatError e) {
+      return null;
+    }
   }
 
   /**
@@ -211,7 +349,7 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * @param c the class
    * @return true if {@code c} is a public class
    */
-  private boolean isPublic(Class<?> c) {
+  private static boolean isPublic(Class<?> c) {
     return Modifier.isPublic(c.getModifiers() & Modifier.classModifiers());
   }
 
@@ -231,8 +369,7 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
     // Special case 1:
     // Skip compareTo method in enums -- you can call it only with the
     // same type as receiver, but the signature does not tell you that.
-    if (!mClass.isAnonymousClass()
-        && mClass.getCanonicalName().equals("java.lang.Enum")
+    if (mClass.equals(Enum.class)
         && mName == "compareTo" // interned
         && m.getParameterTypes().length == 1
         && m.getParameterTypes()[0].equals(Enum.class)) {

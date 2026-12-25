@@ -97,6 +97,28 @@ public abstract class CallableOperation implements Operation {
       StringBuilder b);
 
   /**
+   * Produces a Java source code representation of this statement and appends it to the given
+   * StringBuilder. This implementation ignores {@code form}. An operation that calls a method or
+   * constructor overrides this method.
+   *
+   * @param declaringType the declaring type for this operation
+   * @param inputTypes the input types for this operation
+   * @param outputType the output type for this operation
+   * @param inputVars the list of variables that are inputs to operation
+   * @param form the type arguments and casts to write in a call
+   * @param b the {@link StringBuilder} to which code is added
+   */
+  /*package*/ void appendCode(
+      Type declaringType,
+      TypeTuple inputTypes,
+      Type outputType,
+      List<Variable> inputVars,
+      CallForm form,
+      StringBuilder b) {
+    appendCode(declaringType, inputTypes, outputType, inputVars, b);
+  }
+
+  /**
    * Returns the variable as a string to be used as an argument to an operation. Determines if the
    * value of the variable can be given in short form. In the short output format, statements that
    * assign to a primitive or string literal, like "int x = 3" are not added to a sequence; instead,
