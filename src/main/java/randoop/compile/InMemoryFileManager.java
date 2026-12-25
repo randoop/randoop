@@ -8,6 +8,7 @@ import javax.tools.JavaFileManager;
 import javax.tools.JavaFileObject;
 import org.checkerframework.checker.mustcall.qual.Owning;
 import org.checkerframework.checker.signature.qual.BinaryName;
+import randoop.main.RandoopBug;
 
 /**
  * A file manager that stores each class file that the compiler creates in memory, not in the file
@@ -40,6 +41,19 @@ class InMemoryFileManager extends ForwardingJavaFileManager<JavaFileManager> {
   /** Discards the class files that the compiler has created. */
   /*package*/ void clear() {
     classFiles.clear();
+  }
+
+  /**
+   * Returns the contents of the class file that the compiler has created since the last call to
+   * {@link #clear}. The compiler must have created exactly one class file.
+   *
+   * @return the contents of the only class file
+   */
+  /*package*/ byte[] getByteCode() {
+    if (classFiles.size() != 1) {
+      throw new RandoopBug("Expected 1 class file, got " + classFiles.keySet());
+    }
+    return classFiles.values().iterator().next().getByteCode();
   }
 
   /**
