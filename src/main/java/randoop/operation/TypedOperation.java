@@ -5,6 +5,7 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.AnnotatedType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
@@ -513,8 +514,8 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     List<Type> methodParamTypes =
         CollectionsPlume.mapList(Type::forType, method.getGenericParameterTypes());
     Type outputType = Type.forType(method.getGenericReturnType());
-    // True if the method returns a type variable, so a call contains an implicit cast.
-    boolean returnsVariable = outputType.isVariable();
+    // True if a call contains an implicit cast of the result.
+    boolean needsCast = isVariableOrArrayOfVariable(method.getGenericReturnType());
 
     Method exposedMethod = DefaultReflectionPredicate.getExposedMethod(method);
     List<Type> exposedTypes =
@@ -537,8 +538,7 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
       }
       // Otherwise, a test cannot name the exact type, but it can use the result as a value of the
       // bridge's return type, which is a supertype of the exact type.
-      returnsVariable =
-          exposedMethod.getGenericReturnType() instanceof java.lang.reflect.TypeVariable;
+      needsCast = isVariableOrArrayOfVariable(exposedMethod.getGenericReturnType());
     }
 
     if (declaringClass.isAnonymousClass()) {
@@ -561,11 +561,28 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     paramTypes.addAll(methodParamTypes);
     TypeTuple inputTypes = new TypeTuple(paramTypes);
     TypedClassOperation result =
-        returnsVariable
+        needsCast
             ? new TypedClassOperationWithCast(op, declaringType, inputTypes, outputType)
             : new TypedClassOperation(op, declaringType, inputTypes, outputType);
     setSpecificationFromAnnotations(result);
     return result;
+  }
+
+  /**
+   * Returns true if {@code type} is a type variable or an array whose element type is a type
+   * variable, such as {@code T} or {@code T[][]}. The erasure of such a type can differ from the
+   * erasure of its instantiation, so a call to a method with such a return type contains an implicit
+   * cast, which a reflective call does not perform.
+   *
+   * @param type a type
+   * @return true if {@code type} is a type variable or an array of a type variable
+   */
+  private static boolean isVariableOrArrayOfVariable(java.lang.reflect.Type type) {
+    java.lang.reflect.Type elementType = type;
+    while (elementType instanceof GenericArrayType) {
+      elementType = ((GenericArrayType) elementType).getGenericComponentType();
+    }
+    return elementType instanceof java.lang.reflect.TypeVariable;
   }
 
   /**

@@ -169,6 +169,27 @@ public class BridgeMethods {
   /** Each method that it inherits has a type that mentions a package-private class. */
   public static class HiddenChild extends HiddenBase<Hidden> {}
 
+  @SuppressWarnings("unchecked")
+  static class ArrayBase<T> {
+    /** Returns an array that is not a {@code T[]} unless {@code T} is {@code Object}. */
+    public T[] objects() {
+      return (T[]) new Object[0];
+    }
+
+    /** Returns an array that is not a {@code T[][]} unless {@code T} is {@code Object}. */
+    public T[][] nested() {
+      return (T[][]) new Object[0][];
+    }
+
+    /** Returns an array that is a {@code T[]} if {@code T} is {@code String}. */
+    public T[] strings() {
+      return (T[]) new String[0];
+    }
+  }
+
+  /** Assigning the result of {@code objects()} or {@code nested()} to its type throws. */
+  public static class ArrayChild extends ArrayBase<String> {}
+
   interface WithDefault<D> {
     default D identity(D d) {
       return d;
