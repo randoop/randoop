@@ -77,7 +77,8 @@ public final class CompareToEquals extends ObjectContract {
   @Override
   public String toCodeString(Variable... vars) {
     String[] receivers = ObjectContractUtils.compareToReceivers(vars);
-    return ObjectContractUtils.localizeContractCode(codeWithReceiver(receivers[0]), vars);
+    return ObjectContractUtils.localizeContractCode(
+        ObjectContractUtils.castEqualsReceivers(codeWithReceiver(receivers[0]), vars), vars);
   }
 
   /**

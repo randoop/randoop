@@ -756,6 +756,7 @@ class EagerReferenceBound extends ReferenceBound {
    * @return true if the unknowns in {@code lowerType} can be chosen to make it a subtype of {@code
    *     type}
    */
+  @SuppressWarnings("PMD.ForLoopCanBeForeach") // the loop body adds to the list
   private static boolean unknownsCanBeChosen(
       ReferenceType lowerType, ReferenceType type, Substitution subst) {
     // Each occurrence of an unknown, chosen separately, must be within `type`.
@@ -789,6 +790,7 @@ class EagerReferenceBound extends ReferenceBound {
     // bound is checked with the type that the comparison uses for that unknown:  for unknowns
     // X extends Y and Y, List<P<X, X, Y>> is not a subtype of
     // List<? super P<Integer, Integer, String>>, because X must be Integer and Y must be String.
+    // This cannot be a foreach loop, because the body adds elements to `repeated`.
     for (int i = 0; i < repeated.size(); i++) {
       for (TypeVariable variable : repeated.get(i).getUpperTypeBound().getTypeParameters()) {
         if (!repeated.contains(variable)

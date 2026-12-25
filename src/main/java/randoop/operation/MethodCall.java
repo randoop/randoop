@@ -120,6 +120,18 @@ public final class MethodCall extends CallableOperation {
       Type outputType,
       List<Variable> inputVars,
       StringBuilder sb) {
+    appendCode(declaringType, inputTypes, outputType, inputVars, CallForm.PLAIN, sb);
+  }
+
+  @Override
+  /*package*/ void appendCode(
+      Type declaringType,
+      TypeTuple inputTypes,
+      Type outputType,
+      List<Variable> inputVars,
+      CallForm form,
+      StringBuilder sb) {
+    sb.append(form.resultCast);
 
     // The name of the method.
     String methodName = getMethod().getName();
@@ -139,11 +151,13 @@ public final class MethodCall extends CallableOperation {
             .append(receiverVar)
             .append(')');
       } else {
-        sb.append(receiverVar);
+        String receiverCast = form.getInputCast(0);
+        sb.append(receiverCast.isEmpty() ? receiverVar : "(" + receiverCast + receiverVar + ")");
       }
     }
 
     sb.append('.');
+    sb.append(form.typeArguments);
     sb.append(methodName);
 
     StringJoiner arguments = new StringJoiner(", ", "(", ")");
@@ -158,7 +172,7 @@ public final class MethodCall extends CallableOperation {
         cast = "(" + inputTypes.get(i).getFqName() + ") ";
       }
       String param = getArgumentString(inputVars.get(i));
-      arguments.add(cast + param);
+      arguments.add(form.getInputCast(i) + cast + param);
     }
     sb.append(arguments.toString());
   }
