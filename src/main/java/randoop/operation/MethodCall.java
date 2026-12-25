@@ -142,17 +142,20 @@ public final class MethodCall extends CallableOperation {
       sb.append(declaringType.getCanonicalName());
     } else {
       // In the generated Java code, the receiver is an expression.
-      String receiverVar = isStatic() ? null : inputVars.get(0).getName();
+      Variable receiverVar = inputVars.get(0);
       Type receiverFormalType = inputTypes.get(0);
       if (receiverFormalType.isPrimitive()) {
         sb.append("((")
             .append(receiverFormalType.getFqName())
             .append(')')
-            .append(receiverVar)
+            .append(receiverVar.getName())
             .append(')');
       } else {
         String receiverCast = form.getInputCast(0);
-        sb.append(receiverCast.isEmpty() ? receiverVar : "(" + receiverCast + receiverVar + ")");
+        sb.append(
+            receiverCast.isEmpty()
+                ? ReceiverCaster.toCode(method, receiverFormalType, outputType, receiverVar)
+                : "(" + receiverCast + receiverVar.getName() + ")");
       }
     }
 
