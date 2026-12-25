@@ -37,6 +37,13 @@ import randoop.types.UnreadableTypes;
  */
 public class UnreadableTypesTest {
 
+  /** The readable classes that {@link ReflectionManager} should visit within {@code Fields}. */
+  private static final List<String> READABLE_NESTED =
+      Arrays.asList(
+          "Fields$ReadableNested",
+          "Fields$Nested$ReadableInUnreadable",
+          "Fields$NestedBound$ReadableInBound");
+
   /** The directory that contains the classes that {@link #loader} loads. */
   @Rule public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
@@ -98,7 +105,16 @@ public class UnreadableTypesTest {
             "  public Expansive<String> expansive;",
             "  public static class Nested implements Tag<Absent> {",
             "    public Absent absent() { return null; }",
+            "    public static class ReadableInUnreadable {}",
             "  }",
+            "  public static class NestedBound<T extends Absent> {",
+            "    public class Inner {}",
+            "    public static class ReadableInBound {}",
+            "  }",
+            "  public static class NestedLinkageError implements Tag<Absent> {",
+            "    public static class ChildOfAbsent extends Absent {}",
+            "  }",
+            "  public enum NestedEnum implements Tag<Absent> { A; public static class InEnum {} }",
             "  public static class ReadableNested {}",
             "  public static Nested readsAbsent() { return null; }",
             "  public static String doesNotReadAbsent() { return null; }",
@@ -199,8 +215,9 @@ public class UnreadableTypesTest {
 
   /**
    * Tests that {@link DeclarationExtractor} omits an unreadable class, and that it visits the other
-   * nested classes of a class that has an unreadable nested class. The set is sorted, as it is in
-   * Randoop, because comparing an unreadable type to itself fails.
+   * nested classes of a class that has an unreadable nested class, and the readable classes that
+   * are nested in the unreadable nested class. The set is sorted, as it is in Randoop, because
+   * comparing an unreadable type to itself fails.
    */
   @Test
   public void testDeclarationExtractor() throws Exception {
@@ -213,22 +230,25 @@ public class UnreadableTypesTest {
     }
     Set<ClassOrInterfaceType> expected = new TreeSet<>();
     expected.add(ClassOrInterfaceType.forClass(loader.loadClass("Fields")));
-    expected.add(ClassOrInterfaceType.forClass(loader.loadClass("Fields$ReadableNested")));
+    for (String className : READABLE_NESTED) {
+      expected.add(ClassOrInterfaceType.forClass(loader.loadClass(className)));
+    }
     assertEquals(expected, classTypes);
   }
 
   /**
    * Tests that {@link TypeExtractor} visits the other nested classes of a class that has an
-   * unreadable nested class.
+   * unreadable nested class, and the readable classes that are nested in the unreadable nested
+   * class.
    */
   @Test
   public void testTypeExtractor() throws Exception {
     Set<Type> inputTypes = new LinkedHashSet<>();
     new ReflectionManager(IS_PUBLIC)
         .apply(new TypeExtractor(inputTypes, IS_PUBLIC), loader.loadClass("Fields"));
-    assertTrue(
-        inputTypes.toString(),
-        inputTypes.contains(Type.forClass(loader.loadClass("Fields$ReadableNested"))));
+    for (String className : READABLE_NESTED) {
+      assertTrue(className, inputTypes.contains(Type.forClass(loader.loadClass(className))));
+    }
   }
 
   /** Tests that {@link OperationExtractor} omits only an operation that has an unreadable type. */

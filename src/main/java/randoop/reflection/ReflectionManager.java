@@ -180,11 +180,7 @@ public class ReflectionManager {
       }
 
       // member types
-      for (Class<?> ic : ClassDeterministic.getDeclaredClasses(c)) {
-        if (predicate.isAccessible(ic)) {
-          applyTo(visitor, ic);
-        }
-      }
+      applyToMemberClasses(visitor, ClassDeterministic.getDeclaredClasses(c));
 
       // Fields
       // The set of fields declared in class c is needed to ensure we don't
@@ -206,6 +202,47 @@ public class ReflectionManager {
     }
 
     visitAfter(visitor, c);
+  }
+
+  /**
+   * Applies the given visitor to only the member classes that {@link #apply(ClassVisitor, Class)}
+   * would visit. A visitor calls this method instead of {@code apply} if reflection cannot read the
+   * declaration of {@code c}, because a member class of {@code c} might be readable nonetheless.
+   *
+   * @param visitor the {@link ClassVisitor} to apply to the member classes
+   * @param c a class whose declaration reflection cannot read
+   * @throws RandoopSpecificationError if a specification for a member is malformed
+   */
+  void applyToMemberClassesOfUnreadable(ClassVisitor visitor, Class<?> c)
+      throws RandoopSpecificationError {
+    if (c.isEnum()) {
+      // `apply` does not visit the member classes of an enum.
+      return;
+    }
+    Class<?>[] memberClasses;
+    try {
+      memberClasses = ClassDeterministic.getDeclaredClasses(c);
+    } catch (LinkageError e) {
+      Log.logPrintf("Will not use member classes of %s: %s%n", c.getName(), e);
+      return;
+    }
+    applyToMemberClasses(visitor, memberClasses);
+  }
+
+  /**
+   * Applies the given visitor to each accessible class in {@code memberClasses}.
+   *
+   * @param visitor the {@link ClassVisitor} to apply to the member classes
+   * @param memberClasses the member classes of some class
+   * @throws RandoopSpecificationError if a specification for a member is malformed
+   */
+  private void applyToMemberClasses(ClassVisitor visitor, Class<?>[] memberClasses)
+      throws RandoopSpecificationError {
+    for (Class<?> memberClass : memberClasses) {
+      if (predicate.isAccessible(memberClass)) {
+        applyTo(visitor, memberClass);
+      }
+    }
   }
 
   /**

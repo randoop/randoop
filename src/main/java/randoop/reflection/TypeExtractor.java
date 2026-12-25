@@ -44,6 +44,8 @@ class TypeExtractor extends DefaultClassVisitor {
     if (UnreadableTypes.findReadError(type) == null) {
       addIfConcrete(type);
       reflectionManager.apply(this, c);
+    } else {
+      reflectionManager.applyToMemberClassesOfUnreadable(this, c);
     }
   }
 
