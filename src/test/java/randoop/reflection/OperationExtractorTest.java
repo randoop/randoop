@@ -21,6 +21,7 @@ import randoop.operation.CallableOperation;
 import randoop.operation.FieldGet;
 import randoop.operation.FieldSet;
 import randoop.operation.TypedOperation;
+import randoop.reflection.accessibilitytest.InaccessibleTypesInput;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
 import randoop.types.JavaTypes;
@@ -313,8 +314,32 @@ public class OperationExtractorTest {
   }
 
   /**
+   * A static field is not extracted if its declaring class has a name but is inaccessible, and the
+   * class that inherits it is accessible but is local or anonymous.
+   */
+  @Test
+  public void staticFieldInheritedByUnnameableClassTest() throws RandoopSpecificationError {
+    // InaccessibleTypesInput.Sub inherits staticField from a package-private class in its package.
+    class Local extends InaccessibleTypesInput.Sub {}
+    Object anonymous = new InaccessibleTypesInput.Sub() {};
+
+    // Local and anonymous classes are not public, but this package can access them.
+    AccessibilityPredicate accessibility =
+        new AccessibilityPredicate.PackageAccessibilityPredicate(
+            this.getClass().getPackage().getName());
+    assertTrue(accessibility.isAccessible(Local.class));
+    assertTrue(accessibility.isAccessible(anonymous.getClass()));
+
+    // Each non-final field has a getter and a setter.
+    assertEquals(
+        2, numFieldOperations(InaccessibleTypesInput.Sub.class, "staticField", accessibility));
+    assertEquals(0, numFieldOperations(Local.class, "staticField", accessibility));
+    assertEquals(0, numFieldOperations(anonymous.getClass(), "staticField", accessibility));
+  }
+
+  /**
    * Returns the number of operations extracted from the given class that get or set the given
-   * field.
+   * field, when only public classes and members are accessible.
    *
    * @param c a class
    * @param fieldName the simple name of a field
@@ -323,8 +348,25 @@ public class OperationExtractorTest {
    */
   private static int numFieldOperations(Class<?> c, String fieldName)
       throws RandoopSpecificationError {
+    return numFieldOperations(c, fieldName, AccessibilityPredicate.IS_PUBLIC);
+  }
+
+  /**
+   * Returns the number of operations extracted from the given class that get or set the given
+   * field.
+   *
+   * @param c a class
+   * @param fieldName the simple name of a field
+   * @param accessibility the predicate for test accessibility
+   * @return the number of getters and setters for the field
+   * @throws RandoopSpecificationError if a specification is malformed
+   */
+  private static int numFieldOperations(
+      Class<?> c, String fieldName, AccessibilityPredicate accessibility)
+      throws RandoopSpecificationError {
     int result = 0;
-    for (TypedOperation operation : OperationExtractor.operations(c)) {
+    for (TypedOperation operation :
+        OperationExtractor.operations(c, new DefaultReflectionPredicate(), accessibility)) {
       CallableOperation op = operation.getOperation();
       if ((op instanceof FieldGet || op instanceof FieldSet) && op.getName().contains(fieldName)) {
         result++;
