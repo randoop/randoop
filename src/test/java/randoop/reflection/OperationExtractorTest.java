@@ -268,6 +268,13 @@ public class OperationExtractorTest {
             "GenericMiddle.<get>(s)",
             "GenericMiddle.<set>(s)"),
         fieldOperations(AmbiguousFields.RawSub.class, AccessibilityPredicate.IS_PUBLIC));
+    // The synthetic field `this$0` of `InnerMiddle` does not hide `this$0` of `DollarField`.
+    assertTrue(
+        Arrays.stream(AmbiguousFields.BelowInner.class.getSuperclass().getDeclaredFields())
+            .anyMatch(f -> f.isSynthetic() && f.getName().equals("this$0")));
+    assertEquals(
+        fieldOperations("BelowInner.<get>(this$0)", "BelowInner.<set>(this$0)"),
+        fieldOperations(AmbiguousFields.BelowInner.class, AccessibilityPredicate.IS_PUBLIC));
     // A test in the package of `Hidden` can name `Hidden`.
     assertTrue(
         fieldOperations(
@@ -321,6 +328,20 @@ public class OperationExtractorTest {
         fieldOperations("GenericChild.<get>(C)"),
         fieldOperations(
             loadWithoutMissing(MissingFieldTypes.GenericChild.class.getName()),
+            AccessibilityPredicate.IS_PUBLIC));
+  }
+
+  /**
+   * {@link OperationExtractor} creates operations for the other fields of a class if the type of
+   * some field has an absent type argument.
+   */
+  @Test
+  public void missingFieldTypeArgumentTest()
+      throws ClassNotFoundException, RandoopSpecificationError {
+    assertEquals(
+        fieldOperations("MissingArgumentChild.<get>(I)"),
+        fieldOperations(
+            loadWithoutMissing(MissingFieldTypes.MissingArgumentChild.class.getName()),
             AccessibilityPredicate.IS_PUBLIC));
   }
 
