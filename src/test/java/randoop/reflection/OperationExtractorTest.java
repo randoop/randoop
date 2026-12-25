@@ -233,12 +233,15 @@ public class OperationExtractorTest {
             "HiddenByIntermediate.<set>(u)"),
         fieldOperations(
             AmbiguousFields.HiddenByIntermediate.class, AccessibilityPredicate.IS_PUBLIC));
-    // A test can name a static field through `Middle`.
+    // A test can name a static field through `Middle`, and it can name the instance field `f` by
+    // casting the receiver to `Middle`.
     assertEquals(
         fieldOperations(
             "BelowMiddle.<get>(UNIQUE)",
+            "BelowMiddle.<get>(f)",
             "BelowMiddle.<get>(g)",
             "BelowMiddle.<get>(u)",
+            "BelowMiddle.<set>(f)",
             "BelowMiddle.<set>(g)",
             "BelowMiddle.<set>(u)",
             "Constants.<get>(f)",

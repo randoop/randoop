@@ -1,5 +1,6 @@
 package randoop.test;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.ExceptionalExecution;
@@ -7,8 +8,10 @@ import randoop.ExecutionOutcome;
 import randoop.NotExecuted;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.ThrowsClause;
+import randoop.reflection.AccessibilityPredicate;
 import randoop.sequence.ExecutableSequence;
 import randoop.types.ClassOrInterfaceType;
+import randoop.util.CallTimeoutException;
 
 /**
  * A {@link TestCheckGenerator} that generates checks for exceptions that are expected at the final
@@ -41,7 +44,9 @@ public class ExpectedExceptionGenerator extends TestCheckGenerator {
   /**
    * {@inheritDoc}
    *
-   * <p>Adds checks for an expected exception at the final statement of the sequence.
+   * <p>Adds checks for an expected exception at the final statement of the sequence. If the final
+   * statement timed out, returns an {@link InvalidChecks} instead, because whether the call would
+   * throw an expected exception is unknown.
    */
   @Override
   public TestChecks<?> generateTestChecks(ExecutableSequence eseq)
@@ -55,16 +60,29 @@ public class ExpectedExceptionGenerator extends TestCheckGenerator {
     } else if (result instanceof ExceptionalExecution) { // exception occurred
       ExceptionalExecution exec = (ExceptionalExecution) result;
       Throwable throwable = exec.getException();
+      if (throwable instanceof CallTimeoutException) {
+        // This generator replaces the one that checks validity, so test for a timeout here.
+        return new InvalidChecks(
+            new InvalidExceptionCheck(throwable, finalIndex, throwable.getClass().getName()));
+      }
       ClassOrInterfaceType throwableType = ClassOrInterfaceType.forClass(throwable.getClass());
+      List<Class<?>> requiredClasses = new ArrayList<>(exceptionSets.size());
       for (List<ThrowsClause> exceptionSet : exceptionSets) {
         ClassOrInterfaceType matchingType = findMatchingExpectedType(throwableType, exceptionSet);
         if (matchingType == null) {
           // XXX this doesn't carry information about exception that occurred
           return getMissingExceptionTestChecks(finalIndex);
         }
+        requiredClasses.add(matchingType.getRuntimeClass());
       }
       return new RegressionChecks(
-          new ExpectedExceptionCheck(throwable, finalIndex, throwableType.getBinaryName()));
+          ExpectedExceptionCheckGen.createExceptionCheck(
+              throwable,
+              eseq.sequence,
+              finalIndex,
+              AccessibilityPredicate.forGeneratedTests(),
+              requiredClasses,
+              true));
     } else { // if execution was normal, then expected exception is missing
       return getMissingExceptionTestChecks(finalIndex);
     }

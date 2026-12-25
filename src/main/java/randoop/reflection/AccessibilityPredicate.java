@@ -16,6 +16,7 @@ import javax.tools.ToolProvider;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.nullness.qual.RequiresNonNull;
+import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
 import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
@@ -90,6 +91,23 @@ public abstract class AccessibilityPredicate {
    */
   public static AccessibilityPredicate isPublicFrom(String packageName) {
     return new PublicAccessibilityPredicate(packageName);
+  }
+
+  /**
+   * Returns a predicate that is true of each element that the generated tests can access. It
+   * depends on {@link GenInputsAbstract#junit_package_name} and {@link
+   * GenInputsAbstract#only_test_public_members}.
+   *
+   * @return the predicate for elements that the generated tests can access
+   */
+  public static AccessibilityPredicate forGeneratedTests() {
+    String packageName = GenInputsAbstract.junit_package_name;
+    if (packageName == null) {
+      return IS_PUBLIC;
+    }
+    return GenInputsAbstract.only_test_public_members
+        ? isPublicFrom(packageName)
+        : new PackageAccessibilityPredicate(packageName);
   }
 
   /** Creates an AccessibilityPredicate. */
@@ -236,12 +254,12 @@ public abstract class AccessibilityPredicate {
 
   /**
    * Returns true if this AccessibilityPredicate considers accessible every class that a type
-   * argument mentions.
+   * argument mentions, so that a generated test can name the type argument.
    *
    * @param argument the type argument to check
    * @return true if this considers every class that {@code argument} mentions to be accessible
    */
-  private boolean isAccessible(TypeArgument argument) {
+  public boolean isAccessible(TypeArgument argument) {
     if (argument instanceof WildcardArgument) {
       ReferenceType boundType =
           ReferenceBound.asReferenceType(((WildcardArgument) argument).getTypeBound());

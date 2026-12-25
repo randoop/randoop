@@ -58,6 +58,7 @@ import randoop.Globals;
 import randoop.main.GenTests;
 import randoop.main.RandoopBug;
 import randoop.sequence.ExecutableSequence;
+import randoop.util.JavaLangNames;
 
 /** Creates Java source as {@code String} for a suite of JUnit4 tests. */
 @SuppressWarnings("deprecation") // TODO: fix. "new ClassOrInterfaceType()" does not handle generics
@@ -320,7 +321,12 @@ public final class JUnitCreator {
     // This is a backward compatibility feature in case the user is using JUnit 4.11 or below
     // when running the generated tests.
     MethodDeclaration assertBooleanArrayEqualsMethod =
-        javaParser.parseMethodDeclaration(BOOLEAN_ARRAY_EQUALS_METHOD).getResult().get();
+        javaParser
+            .parseMethodDeclaration(
+                BOOLEAN_ARRAY_EQUALS_METHOD.replace(
+                    "AssertionError", JavaLangNames.nameInTest(AssertionError.class)))
+            .getResult()
+            .get();
     bodyDeclarations.add(assertBooleanArrayEqualsMethod);
 
     for (ExecutableSequence eseq : sequences) {
@@ -352,12 +358,14 @@ public final class JUnitCreator {
     method.setAnnotations(annotations);
 
     @SuppressWarnings("deprecation") // new ClassOrInterfaceDeclaration dose not handle generics
-    NodeList<ReferenceType> throwsList = new NodeList<>(new ClassOrInterfaceType("Throwable"));
+    NodeList<ReferenceType> throwsList =
+        new NodeList<>(new ClassOrInterfaceType(JavaLangNames.nameInTest(Throwable.class)));
     method.setThrownExceptions(throwsList);
 
     BlockStmt body = new BlockStmt();
     NodeList<Statement> statements = new NodeList<>();
-    FieldAccessExpr field = new FieldAccessExpr(new NameExpr("System"), "out");
+    FieldAccessExpr field =
+        new FieldAccessExpr(new NameExpr(JavaLangNames.nameInTest(System.class)), "out");
     MethodCallExpr call = new MethodCallExpr(field, "format");
 
     NodeList<Expression> arguments = new NodeList<>();
@@ -469,7 +477,8 @@ public final class JUnitCreator {
     MethodDeclaration mainMethod = new MethodDeclaration(PUBLIC_STATIC, new VoidType(), "main");
     NodeList<Parameter> parameters = new NodeList<>();
     @SuppressWarnings("deprecation") // new ClassOrInterfaceType does not handle generics
-    Parameter parameter = new Parameter(new ClassOrInterfaceType("String"), "args");
+    Parameter parameter =
+        new Parameter(new ClassOrInterfaceType(JavaLangNames.nameInTest(String.class)), "args");
     parameter.setVarArgs(true);
     parameters.add(parameter);
     mainMethod.setParameters(parameters);
@@ -539,7 +548,9 @@ public final class JUnitCreator {
         tryBlock.setStatements(tryStatements);
         tryStmt.setTryBlock(tryBlock);
         CatchClause catchClause = new CatchClause();
-        catchClause.setParameter(new Parameter(new ClassOrInterfaceType("Throwable"), "e"));
+        catchClause.setParameter(
+            new Parameter(
+                new ClassOrInterfaceType(JavaLangNames.nameInTest(Throwable.class)), "e"));
         BlockStmt catchBlock = new BlockStmt();
         NodeList<Statement> catchStatements = new NodeList<>();
         catchStatements.add(
@@ -575,9 +586,13 @@ public final class JUnitCreator {
     NodeList<Statement> exitStatement =
         new NodeList<>(
             new ExpressionStmt(
-                new MethodCallExpr(new NameExpr("Runtime.getRuntime()"), "exit", args)));
+                new MethodCallExpr(
+                    new NameExpr(JavaLangNames.nameInTest(Runtime.class) + ".getRuntime()"),
+                    "exit",
+                    args)));
     exitCall.setStatements(exitStatement);
-    bodyStatements.add(new IfStmt(new NameExpr(failureVariableName), exitCall, null));
+    bodyStatements.add(
+        new IfStmt().setCondition(new NameExpr(failureVariableName)).setThenStmt(exitCall));
 
     BlockStmt body = new BlockStmt();
     body.setStatements(bodyStatements);

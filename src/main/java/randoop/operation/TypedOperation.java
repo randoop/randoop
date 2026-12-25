@@ -557,8 +557,8 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   /**
    * Returns true if {@code type} is a type variable or an array whose element type is a type
    * variable, such as {@code T} or {@code T[][]}. The erasure of such a type can differ from the
-   * erasure of its instantiation, so a call to a method with such a return type contains an implicit
-   * cast, which a reflective call does not perform.
+   * erasure of its instantiation, so a call to a method with such a return type contains an
+   * implicit cast, which a reflective call does not perform.
    *
    * @param type a type
    * @return true if {@code type} is a type variable or an array of a type variable

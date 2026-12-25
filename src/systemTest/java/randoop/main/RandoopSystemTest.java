@@ -523,10 +523,8 @@ public class RandoopSystemTest {
     options.addTestClass("compileerr.AmbiguousFields$BelowMiddle");
     options.addTestClass("compileerr.AmbiguousFields$PrivateAndInterface");
     options.addTestClass("compileerr.AmbiguousFields$GenericSub");
-    // The test classes omit Middle. Randoop would create operations for its instance fields. A use
-    // of an ambiguous field through a variable of a subclass type needs a cast of the receiver,
-    // which Randoop does not write. The test classes also omit GenericMiddle, so that only the
-    // operations for GenericSub can put GenericMiddle.s in the generated tests.
+    // The test classes omit GenericMiddle, so that only the operations for GenericSub can put
+    // GenericMiddle.s in the generated tests.
     options.setErrorBasename("AmbiguousFieldsError");
     options.setRegressionBasename("AmbiguousFieldsRegression");
     options.setOption("attempted_limit", "1000");
@@ -870,6 +868,156 @@ public class RandoopSystemTest {
     ExpectedTests expectedRegressionTests = ExpectedTests.SOME;
     ExpectedTests expectedErrorTests = ExpectedTests.NONE;
     generateAndTest(testEnvironment, options, 2, expectedRegressionTests, expectedErrorTests);
+  }
+
+  /**
+   * Tests that Randoop generates code that compiles when a method throws an undeclared exception.
+   */
+  @Test
+  public void runUndeclaredExceptionTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("undeclared-exception");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.UndeclaredException");
+    options.addTestClass("compileerr.UndeclaredException$Acceptor");
+    options.addTestClass("compileerr.UndeclaredException$Action");
+    options.addTestClass("compileerr.UndeclaredException$UndeclaringAcceptor");
+    options.addTestClass("compileerr.UndeclaredException$UndeclaringAction");
+    options.setRegressionBasename("UndeclaredExceptionRegression");
+    options.setErrorBasename("UndeclaredExceptionError");
+    options.setOption("generated_limit", "500");
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            18,
+            "compileerr.UndeclaredException.Acceptor.accept(java.lang.Object) ignore",
+            "compileerr.UndeclaredException.Action.run() ignore",
+            "compileerr.UndeclaredException.UndeclaringAcceptor.accept(java.lang.Object) ignore");
+    // If a catch clause does not compile, Randoop throws a RandoopBug.
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
+  }
+
+  /**
+   * Tests that Randoop generates code that compiles when the exceptions that a method declares
+   * depend on inheritance. The generated tests can use package-private classes.
+   */
+  @Test
+  public void runInheritedThrowsTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("inherited-throws");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.setPackageName("compileerr");
+    options.addTestClass("compileerr.InheritedThrows");
+    options.addTestClass("compileerr.InheritedThrows$Acceptor");
+    options.addTestClass("compileerr.InheritedThrows$AccessibleSubclass");
+    options.addTestClass("compileerr.InheritedThrows$DeclaringAcceptor");
+    options.addTestClass("compileerr.InheritedThrows$GenericBase");
+    options.addTestClass("compileerr.InheritedThrows$InheritsDisjoint");
+    options.addTestClass("compileerr.InheritedThrows$InheritsImplementation");
+    options.addTestClass("compileerr.InheritedThrows$InheritsTwice");
+    options.addTestClass("compileerr.InheritedThrows$OverloadedAcceptor");
+    options.addTestClass("compileerr.InheritedThrows$PackagePrivateDeclares");
+    options.addTestClass("compileerr.InheritedThrows$PackagePrivateOverrides");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsChecked");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsCheckedForString");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsEOF");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsFileNotFound");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsIO");
+    options.addTestClass("compileerr.InheritedThrows$ThrowsTypeParameter");
+    options.setRegressionBasename("InheritedThrowsRegression");
+    options.setErrorBasename("InheritedThrowsError");
+    options.setOption("generated_limit", "500");
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            13,
+            "compileerr.InheritedThrows.Acceptor.accept(java.lang.Object) ignore",
+            "compileerr.InheritedThrows.AccessibleSubclass.visibilityBridge() ignore",
+            "compileerr.InheritedThrows.DeclaringAcceptor.accept(java.lang.Object) ignore",
+            "compileerr.InheritedThrows.InheritsImplementation.implementedByBase(java.lang.String)"
+                + " ignore",
+            "compileerr.InheritedThrows.OverloadedAcceptor.accept(java.lang.Object) ignore",
+            "compileerr.InheritedThrows.ThrowsChecked.inheritedTwice() ignore",
+            "compileerr.InheritedThrows.ThrowsCheckedForString.implementedByBase(java.lang.String)"
+                + " ignore",
+            "compileerr.InheritedThrows.ThrowsEOF.disjoint() ignore",
+            "compileerr.InheritedThrows.ThrowsFileNotFound.disjoint() ignore",
+            "compileerr.InheritedThrows.ThrowsIO.inheritedTwice() ignore");
+    // If a catch clause does not compile, Randoop throws a RandoopBug.
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
+  }
+
+  /**
+   * Tests that Randoop generates code that compiles when the package of the test contains classes
+   * with the same simple names as classes in {@code java.lang}.
+   */
+  @Test
+  public void runShadowedJavaLangTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("shadowed-java-lang");
+    RandoopOptions options = createShadowedJavaLangOptions(testEnvironment);
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options, 8, "compileerr.shadow.Shadowed.compareTo(java.lang.Object) ignore");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.SOME, coverageChecker, null);
+  }
+
+  /** Like {@link #runShadowedJavaLangTest}, but generates a driver instead of a JUnit suite. */
+  @Test
+  public void runShadowedJavaLangDriverTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("shadowed-java-lang-driver");
+    RandoopOptions options = createShadowedJavaLangOptions(testEnvironment);
+    options.unsetFlag("junit-reflection-allowed");
+
+    generateAndCompile(testEnvironment, options, false);
+  }
+
+  /**
+   * Returns options for a test whose package contains classes with the same simple names as classes
+   * in {@code java.lang}.
+   *
+   * @param testEnvironment the working environment
+   * @return the options
+   */
+  private static RandoopOptions createShadowedJavaLangOptions(
+      SystemTestEnvironment testEnvironment) {
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.setPackageName("compileerr.shadow");
+    options.addTestClass("compileerr.shadow.Shadowed");
+    options.setRegressionBasename("ShadowedRegression");
+    options.setErrorBasename("ShadowedError");
+    options.setOption("generated_limit", "500");
+    options.setFlag("cast-to-run-time-type");
+    options.unsetFlag("check-compilable");
+    return options;
+  }
+
+  /** Tests that Randoop generates code that compiles when a string contains a lone surrogate. */
+  @Test
+  public void runLoneSurrogateTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("lone-surrogate");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.LoneSurrogate");
+    options.setRegressionBasename("LoneSurrogateRegression");
+    options.setErrorBasename("LoneSurrogateError");
+    options.setOption("generated_limit", "500");
+    options.setOption("literals-file", "CLASSES");
+    options.setOption("literals-level", "CLASS");
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 10);
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
   }
 
   /** Test what happens when have empty input class names. */
@@ -1790,6 +1938,75 @@ public class RandoopSystemTest {
             options, 3
             // , "collections.SeedIntegerCollection.handleSeedNotFound() include"
             );
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
+   * Test that Randoop casts the receiver of a call or a field access if the static type of the
+   * receiver would make the expression denote a different member, or give the member a different
+   * type.
+   */
+  @Test
+  public void runHiddenMembersTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("hidden-members");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    // Do not discard a test that does not compile.
+    options.unsetFlag("check-compilable");
+    options.addTestClass("compileerr.HiddenMembers");
+    options.addTestClass("compileerr.HiddenMembers$Box");
+    options.addTestClass("compileerr.HiddenMembers$Base");
+    options.addTestClass("compileerr.HiddenMembers$Intermediate");
+    options.addTestClass("compileerr.HiddenMembers$Derived");
+    options.addTestClass("compileerr.HiddenMembers$ConverterFactory");
+    options.addTestClass("compileerr.HiddenMembers$RawConverterFactory");
+    options.addTestClass("compileerr.HiddenMembers$StringConverter");
+    options.addTestClass("compileerr.HiddenMembers$Node");
+    options.addTestClass("compileerr.HiddenMembers$GenericNode");
+    options.addTestClass("compileerr.HiddenMembers$RawNodeSubclass");
+    options.addTestClass("compileerr.HiddenMembers$StringNode");
+    options.addTestClass("compileerr.HiddenMembers$StringNodeSubclass");
+    // Do not use addTestClass, which would require the test to cover each method of Collection.
+    options.setOption("testclass", "java.util.Collection");
+    options.setOption("generated_limit", "3000");
+    options.setOption("output_limit", "1000");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            12,
+            // Randoop calls this method, but nearly always on a Derived, which overrides it.
+            "compileerr.HiddenMembers.Base.covariant() ignore",
+            // Randoop calls each of these methods, but nearly always on an instance of a subclass
+            // of Node, which overrides it.
+            "compileerr.HiddenMembers.Node.accept(compileerr.HiddenMembers.Converter) ignore",
+            "compileerr.HiddenMembers.Node.same(java.lang.Class) ignore",
+            // An abstract method has no code to cover.
+            "compileerr.HiddenMembers.ConverterFactory.choose(java.lang.Object) exclude",
+            "compileerr.HiddenMembers.ConverterFactory.getConverter(java.lang.Class) exclude");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
+   * Test that Randoop casts the receiver if a non-public member is accessible in the class that
+   * declares it, but not in the class of the receiver, which is in a different package.
+   */
+  @Test
+  public void runHiddenNonPublicMembersTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("hidden-non-public-members");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    // Do not discard a test that does not compile.
+    options.unsetFlag("check-compilable");
+    options.setPackageName("compileerr");
+    options.addTestClass("compileerr.NonPublicMembers");
+    options.addTestClass("compileerr.hidden.NonPublicMembersSubclass");
+    options.setOption("generated_limit", "1000");
+    options.setOption("output_limit", "500");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 6);
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }

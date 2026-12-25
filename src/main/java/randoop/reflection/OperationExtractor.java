@@ -24,6 +24,7 @@ import randoop.operation.ConstructorCall;
 import randoop.operation.EnumConstant;
 import randoop.operation.MethodCall;
 import randoop.operation.Operation;
+import randoop.operation.ReceiverCaster;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.types.ClassOrInterfaceType;
@@ -345,7 +346,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @return an extractor that has visited {@code classType}
    * @throws RandoopSpecificationError if an expression in a specification does not compile
    */
-  static OperationExtractor extract(
+  /*package*/ static OperationExtractor extract(
       ReflectionManager mgr,
       ClassOrInterfaceType classType,
       ReflectionPredicate reflectionPredicate,
@@ -708,7 +709,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    * unless a test cannot name that class, in which case the declaring type is {@link #classType}
    * (or, for a static field, possibly a supertype of {@link #classType}; see {@link
    * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible or
-   * mentions a type that is absent at run time, or if source code in a test cannot name the field.
+   * mentions a type that is absent at run time, or if source code in a test cannot name the field,
+   * even by casting the receiver; see {@link ReceiverCaster#canDenoteField}.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -757,11 +759,11 @@ public class OperationExtractor extends DefaultClassVisitor {
   }
 
   /**
-   * Returns a type through which source code in a test can name {@code field}: an accessible type
-   * {@code T} such that {@code T.name}, or {@code x.name} where the type of {@code x} is {@code T},
-   * denotes {@code field}. For a non-static field, the result is {@link #classType} or null,
-   * because this method does not search the supertypes for a non-static field. For a static field,
-   * the result is {@link #classType} if possible, and otherwise a supertype of it.
+   * Returns a type through which source code in a test can name {@code field}. For a static field,
+   * the result is an accessible type {@code T} such that {@code T.name} denotes {@code field}:
+   * {@link #classType} if possible, and otherwise a supertype of it. For a non-static field, the
+   * result is {@link #classType} if {@code x.name} denotes {@code field}, where the type of {@code
+   * x} is {@link #classType}, possibly after {@link ReceiverCaster} casts {@code x} to a supertype.
    *
    * <p>For example, if {@code class Sub extends Base implements Constants}, and both {@code Base}
    * and {@code Constants} have a field named {@code f}, then {@code Sub.f} is ambiguous.
@@ -774,7 +776,11 @@ public class OperationExtractor extends DefaultClassVisitor {
       return classType;
     }
     if (!Modifier.isStatic(field.getModifiers())) {
-      return null;
+      // The generated code can cast the receiver to a supertype that does not hide the field.
+      return ReceiverCaster.canDenoteField(
+              field, classType.getRuntimeClass(), accessibilityPredicate)
+          ? classType
+          : null;
     }
     try {
       for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
