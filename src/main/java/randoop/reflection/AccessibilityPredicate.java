@@ -198,6 +198,9 @@ public abstract class AccessibilityPredicate {
    * {@link #IS_ANY}, no predicate considers a class accessible if a generated test cannot name the
    * class because of its module or package.
    *
+   * <p>An array class is accessible if and only if its element class is accessible. (Reflection
+   * reports that an array class has no declaring class and no package.)
+   *
    * @param c the class object to check
    * @return true if this considers the class to be accessible
    */
@@ -356,6 +359,9 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
       Class<?> declaringClass = c.getDeclaringClass();
       return (declaringClass == null
               ? isNameableFrom(c, packageName)
@@ -437,11 +443,15 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
       Class<?> declaringClass = c.getDeclaringClass();
+      int mods = c.getModifiers() & Modifier.classModifiers();
       return (declaringClass == null
               ? isNameableFrom(c, packageName)
               : isAccessible(declaringClass))
-          && isAccessible(c.getModifiers() & Modifier.classModifiers(), c.getPackage());
+          && isAccessible(mods, c.getPackage());
     }
 
     /**
@@ -472,7 +482,7 @@ public abstract class AccessibilityPredicate {
      * Test accessibility as indicated by the modifier bit string and/or package.
      *
      * @param mods the modifier bit string
-     * @param otherPackage the package to test for relative accessibility; null for the unnamed
+     * @param otherPackage the package to test for relative accessibility, or null for the unnamed
      *     package
      * @return true if public set in modifiers or if otherPackage is the same as packageName and
      *     private is not set in modifiers, false otherwise
@@ -507,6 +517,9 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
       Class<?> declaringClass = c.getDeclaringClass();
       return (declaringClass == null ? isNameableFrom(c, "") : isAccessible(declaringClass))
           && isAccessible(c.getModifiers() & Modifier.classModifiers());

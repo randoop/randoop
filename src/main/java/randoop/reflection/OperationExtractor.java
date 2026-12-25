@@ -706,11 +706,14 @@ public class OperationExtractor extends DefaultClassVisitor {
    * local or anonymous, because source code cannot name the class.
    *
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
-   * unless a test cannot name that class, in which case the declaring type is {@link #classType}
-   * (or, for a static field, possibly a supertype of {@link #classType}; see {@link
-   * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible or
-   * mentions a type that is absent at run time, or if source code in a test cannot name the field,
-   * even by casting the receiver; see {@link ReceiverCaster#canDenoteField}.
+   * unless a test cannot name that class or {@link #classType} inherits the field from a raw type.
+   * In those cases, the declaring type is {@link #classType} (or, for a static field, possibly a
+   * supertype of {@link #classType}, if the name of the field does not denote it in {@link
+   * #classType}; see {@link #findFieldQualifier}).
+   *
+   * <p>Creates no operation if the type of the field is inaccessible or mentions a type that is
+   * absent at run time, or if source code in a test cannot name the field, even by casting the
+   * receiver; see {@link ReceiverCaster#canDenoteField}.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -735,18 +738,28 @@ public class OperationExtractor extends DefaultClassVisitor {
       Log.logPrintf("Will not use field whose type cannot be read: %s: %s%n", field, e);
       return;
     }
-    if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
+    boolean isStatic = Modifier.isStatic(mods);
+    boolean isDeclaringClassAccessible =
+        accessibilityPredicate.isAccessible(field.getDeclaringClass());
+    if (!isDeclaringClassAccessible) {
       ClassOrInterfaceType qualifier = findFieldQualifier(field);
       if (qualifier == null) {
         Log.logPrintf("Will not use field that a test cannot name: %s%n", field);
         return;
       }
-      if (Modifier.isStatic(mods)) {
+      if (isStatic) {
         declaringType = qualifier;
-      } else if (declaringType.isGeneric()
-          && classType.getInstantiatingSubstitution(declaringType) == null) {
-        // classType inherits the field from a raw type, so there is no type argument with which to
-        // instantiate the declaring type.
+      }
+    }
+    if ((isDeclaringClassAccessible || !isStatic)
+        && declaringType.isGeneric()
+        && classType.getInstantiatingSubstitution(declaringType) == null) {
+      // classType inherits the field from a raw type, so there is no type argument with which to
+      // instantiate the declaring type.
+      if (isStatic) {
+        // The name of the field might be ambiguous in classType, but not in the declaring class.
+        declaringType = denotes(classType, field) ? classType : declaringType.getRawtype();
+      } else {
         declaringType = classType;
         // The type of an instance field of a raw type is erased (JLS section 4.8).
         fieldType = Type.forType(field.getType());

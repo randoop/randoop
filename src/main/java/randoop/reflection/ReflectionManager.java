@@ -432,13 +432,6 @@ public class ReflectionManager {
       return true;
     }
     // If type is none of the types above, then it is a Class<?>.
-    Class<?> rawType = (Class<?>) type;
-    // An array class has no declaring class, so the predicate must test the element class.
-    for (Class<?> componentType = rawType.getComponentType();
-        componentType != null;
-        componentType = componentType.getComponentType()) {
-      rawType = componentType;
-    }
-    return predicate.isAccessible(rawType);
+    return predicate.isAccessible((Class<?>) type);
   }
 }
