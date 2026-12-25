@@ -202,6 +202,44 @@ public final class ReceiverCaster {
   }
 
   /**
+   * Returns true if a test can access {@code field} as a member of {@code c}. Returns false if the
+   * declaring class of the field is inaccessible and every accessible class through which the test
+   * could access the field hides it. Then {@code x.name} would denote a different field, and no
+   * cast of {@code x} would help.
+   *
+   * @param field a field of {@code c} or of a supertype of it
+   * @param c an accessible class
+   * @param accessibility determines which classes a test can name
+   * @return true if source code in a test can denote {@code field}
+   */
+  public static boolean canDenoteField(
+      Field field, Class<?> c, AccessibilityPredicate accessibility) {
+    if (accessibility.isAccessible(field.getDeclaringClass())) {
+      return true;
+    }
+    // If a test cannot name the declaring class of a static field, then it accesses the field
+    // through `c`.  By contrast, it can cast the receiver of an instance field to a supertype.
+    Set<Class<?>> qualifiers =
+        Modifier.isStatic(field.getModifiers())
+            ? Collections.singleton(c)
+            : getSupertypesInclusive(c);
+    try {
+      for (Class<?> qualifier : qualifiers) {
+        if (accessibility.isAccessible(qualifier)
+            && isInherited(field, qualifier)
+            && findFields(qualifier, field.getName()).equals(Collections.singleton(field))) {
+          return true;
+        }
+      }
+    } catch (LinkageError e) {
+      // The type of some field is absent at run time, so reflection cannot determine which field
+      // the source code would denote.
+      return false;
+    }
+    return false;
+  }
+
+  /**
    * Returns true if a call to {@code method} on a receiver of type {@code receiverType} compiles,
    * and its result can be assigned to a variable of type {@code outputType}. Assumes that {@code
    * receiverType} inherits {@code method} if it does not override it.
