@@ -3034,6 +3034,21 @@ public class TypeInstantiatorTest {
        */
       public GenericInner(U u) {}
     }
+
+    /**
+     * A member class whose type parameter has a bound that mentions the type parameter of the
+     * enclosing class.
+     *
+     * @param <U> the type parameter
+     */
+    public class BoundedInner<U extends Number & Comparable<T>> {
+      /**
+       * Creates a BoundedInner.
+       *
+       * @param u ignored
+       */
+      public BoundedInner(U u) {}
+    }
   }
 
   /** A class with a generic factory of member classes. */
@@ -3138,6 +3153,41 @@ public class TypeInstantiatorTest {
         TypedOperation.forConstructor(PublicMemberOuter.Inner.class.getDeclaredConstructors()[0]);
     for (int i = 0; i < ATTEMPTS; i++) {
       assertNotNull("no instantiation of " + constructor, instantiator.instantiate(constructor));
+    }
+  }
+
+  /**
+   * Tests that the constructor of an inner class is instantiated even if the bounds of the inner
+   * class rule out some or all of the outer types that the input types can supply. No input type is
+   * both a {@code Number} and a {@code Comparable<String>}, so {@code PublicMemberOuter<String>}
+   * cannot be the outer type.
+   */
+  @Test
+  public void testInnerClassConstructorRejectsExistingOuterType() {
+    GenericClassType genericOuter = GenericClassType.forClass(PublicMemberOuter.class);
+    ClassOrInterfaceType outerOfInteger = genericOuter.instantiate(INTEGER_TYPE);
+    Set<Type> inputTypes = new LinkedHashSet<>();
+    addTypes(JavaTypes.STRING_TYPE, inputTypes);
+    addTypes(INTEGER_TYPE, inputTypes);
+    addTypes(genericOuter.instantiate(JavaTypes.STRING_TYPE), inputTypes);
+    addTypes(genericOuter.getRawtype(), inputTypes);
+    TypedClassOperation constructor =
+        TypedOperation.forConstructor(
+            PublicMemberOuter.BoundedInner.class.getDeclaredConstructors()[0]);
+
+    // In the first iteration, only the raw type can supply the outer instance.  In the second
+    // iteration, PublicMemberOuter<Integer> can too.
+    for (boolean addOuterOfInteger : new boolean[] {false, true}) {
+      if (addOuterOfInteger) {
+        addTypes(outerOfInteger, inputTypes);
+      }
+      TypeInstantiator instantiator = new TypeInstantiator(inputTypes);
+      for (int i = 0; i < ATTEMPTS; i++) {
+        TypedClassOperation operation = instantiator.instantiate(constructor);
+        assertNotNull("no instantiation of " + constructor, operation);
+        assertEquals(outerOfInteger, operation.getInputTypes().get(0));
+        assertEquals(INTEGER_TYPE, operation.getInputTypes().get(1));
+      }
     }
   }
 
