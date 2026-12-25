@@ -96,6 +96,17 @@ public final class ConstructorCall extends CallableOperation {
       Type outputType,
       List<Variable> inputVars,
       StringBuilder sb) {
+    appendCode(declaringType, inputTypes, outputType, inputVars, CallForm.PLAIN, sb);
+  }
+
+  @Override
+  /*package*/ void appendCode(
+      Type declaringType,
+      TypeTuple inputTypes,
+      Type outputType,
+      List<Variable> inputVars,
+      CallForm form,
+      StringBuilder sb) {
     assert declaringType instanceof ClassOrInterfaceType : "constructor must be member of class";
 
     ClassOrInterfaceType declaringClassType = (ClassOrInterfaceType) declaringType;
@@ -108,10 +119,15 @@ public final class ConstructorCall extends CallableOperation {
     // (as the first argument) corresponding to the owning object. When printing
     // it out as source code, we need to treat it as a special case: instead
     // of printing "new Foo(x,y,z)" we have to print "x.new Foo(y,z)".
-    sb.append(isMemberClass ? inputVars.get(0) + "." : "")
+    String className =
+        isMemberClass
+            ? declaringClassType.getSimpleName()
+            : form.isRaw ? declaringClassType.getCanonicalName() : declaringClassType.getFqName();
+    sb.append(form.resultCast)
+        .append(isMemberClass ? inputVars.get(0) + "." : "")
         .append("new ")
-        .append(
-            isMemberClass ? declaringClassType.getSimpleName() : declaringClassType.getFqName());
+        .append(form.typeArguments)
+        .append(className);
 
     StringJoiner arguments = new StringJoiner(", ", "(", ")");
     for (int i = (isMemberClass ? 1 : 0); i < inputVars.size(); i++) {
@@ -124,7 +140,7 @@ public final class ConstructorCall extends CallableOperation {
         cast = "(" + inputTypes.get(i).getFqName() + ")";
       }
       String param = getArgumentString(inputVars.get(i));
-      arguments.add(cast + param);
+      arguments.add(form.getInputCast(i) + cast + param);
     }
     sb.append(arguments.toString());
   }

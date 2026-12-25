@@ -1569,6 +1569,81 @@ public class RandoopSystemTest {
   }
 
   /**
+   * This test calls overloaded generic methods and constructors. It turns off {@code
+   * --check-compilable}, so it fails if any generated call does not compile, such as a call for
+   * which javac chooses a different overload than Randoop did.
+   */
+  @Test
+  public void runOverloadedGenericTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("overloaded-generic");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.OverloadedGeneric");
+    options.addTestClass("compileerr.OverloadedGeneric$Box");
+    options.addTestClass("compileerr.OverloadedGeneric$SubBox");
+    options.addTestClass("compileerr.OverloadedGeneric$Zero");
+    options.addTestClass("compileerr.OverloadedGeneric$IntBox");
+    options.addTestClass("compileerr.OverloadedGeneric$Constructors");
+    options.addTestClass("compileerr.OverloadedGeneric$AmbiguousConstructor");
+    options.addTestClass("compileerr.OverloadedGeneric$QuietAndLoud");
+    options.addTestClass("compileerr.OverloadedGeneric$Interface");
+    options.addTestClass("compileerr.OverloadedGeneric$Super");
+    options.addTestClass("compileerr.OverloadedGeneric$Sub");
+    options.addTestClass("compileerr.OverloadedGeneric$KeyedFactory");
+    options.addTestClass("compileerr.OverloadedGeneric$StringKeyedFactory");
+    options.addTestClass("compileerr.OverloadedGeneric$Element");
+    options.addTestClass("compileerr.OverloadedGeneric$SubElement");
+    options.unsetFlag("check-compilable");
+    options.setOption("generated_limit", "3000");
+    options.setOption("output_limit", "1500");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            35,
+            // Source code cannot call this constructor.
+            "compileerr.OverloadedGeneric.AmbiguousConstructor.AmbiguousConstructor(java.util.List)"
+                + " exclude",
+            // An abstract method has no code to cover.
+            "compileerr.OverloadedGeneric.KeyedFactory.create(java.lang.Object, java.lang.Object)"
+                + " exclude",
+            // Each of these is a bridge method.
+            "compileerr.OverloadedGeneric.StringKeyedFactory.create(java.lang.Object,"
+                + " java.lang.Object) ignore",
+            "compileerr.OverloadedGeneric.Zero.compareTo(java.lang.Object) ignore");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
+   * This test calls an overloaded constructor that source code cannot call, when GRT Fuzzing uses
+   * the constructor as a mutator. It turns off {@code --check-compilable}, so it fails if any
+   * generated call does not compile.
+   */
+  @Test
+  public void runGrtFuzzingOverloadedGenericTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("fuzzing-overloaded-generic");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.OverloadedGeneric$AmbiguousConstructor");
+    options.addTestClass("compileerr.OverloadedGeneric$ListFactory");
+    options.unsetFlag("check-compilable");
+    options.setOption("generated_limit", "500");
+    options.setOption("output_limit", "250");
+    options.setOption("grt-fuzzing", "true");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            3,
+            // Source code cannot call this constructor.
+            "compileerr.OverloadedGeneric.AmbiguousConstructor.AmbiguousConstructor(java.util.List)"
+                + " exclude");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
    * Tests that Randoop uses its built-in JDK specifications by default: a call to an inherited JDK
    * method that violates the method's specification leads to an error-revealing test.
    */
