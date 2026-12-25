@@ -700,10 +700,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    * local or anonymous, because source code cannot name the class.
    *
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
-   * unless a test cannot name that type or {@link #classType} inherits the field from a raw type.
-   * In those cases, the declaring type is {@link #classType}.
-   *
-   * <p>Creates no operation if the type of the field is inaccessible, or if the field is static and
+   * unless a test cannot name that type, in which case the declaring type is {@link #classType}.
+   * Creates no operation if the type of the field is inaccessible, or if the field is static and
    * final and its declaring class is inaccessible. Also creates no operation if a test cannot
    * denote the field because an accessible class hides it; see {@link
    * ReceiverCaster#canDenoteField}.
@@ -740,6 +738,7 @@ public class OperationExtractor extends DefaultClassVisitor {
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
     Type fieldType = Type.forType(field.getGenericType());
     if (declaringType.isGeneric()
+        && !accessibilityPredicate.isAccessible(field.getDeclaringClass())
         && classType.getInstantiatingSubstitution(declaringType) == null) {
       // classType inherits the field from a raw type, so there is no type argument with which to
       // instantiate the declaring type.
@@ -748,6 +747,12 @@ public class OperationExtractor extends DefaultClassVisitor {
         // The type of an instance field of a raw type is erased (JLS section 4.8).
         fieldType = Type.forType(field.getType());
       }
+    }
+    // An access to a static field names the declaring class, but source code cannot name a local or
+    // anonymous class.
+    if (Modifier.isStatic(mods) && declaringType.getCanonicalName() == null) {
+      Log.logPrintf("Will not use static field of class without canonical name: %s%n", field);
+      return;
     }
     addFieldOperation(TypedOperation.createGetterForField(field, declaringType, fieldType));
     if (!Modifier.isFinal(mods)) {
@@ -764,14 +769,7 @@ public class OperationExtractor extends DefaultClassVisitor {
   private void addFieldOperation(TypedClassOperation operation) {
     operation = instantiateTypes(operation);
     assertSubtypeOfDeclaringType(operation);
-    operation = useAccessibleDeclaringType(operation);
-    // An access to a static field names the declaring class, but source code cannot name a local or
-    // anonymous class.
-    if (operation.isStatic() && operation.getDeclaringType().getCanonicalName() == null) {
-      Log.logPrintf("Will not use static field of class without canonical name: %s%n", operation);
-      return;
-    }
-    addIfAccessible(operation);
+    addIfAccessible(useAccessibleDeclaringType(operation));
   }
 
   /**
