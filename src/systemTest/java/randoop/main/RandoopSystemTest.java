@@ -509,6 +509,52 @@ public class RandoopSystemTest {
   }
 
   /**
+   * Tests that Randoop generates only compilable tests for classes that inherit a field whose
+   * simple name is ambiguous or denotes a different field.
+   */
+  @Test
+  public void runAmbiguousFieldsTest() throws IOException {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("ambiguous-fields");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.AmbiguousFields$Ambiguous");
+    options.addTestClass("compileerr.AmbiguousFields$TwoInterfaces");
+    options.addTestClass("compileerr.AmbiguousFields$HiddenByIntermediate");
+    options.addTestClass("compileerr.AmbiguousFields$BelowMiddle");
+    options.addTestClass("compileerr.AmbiguousFields$PrivateAndInterface");
+    options.addTestClass("compileerr.AmbiguousFields$GenericSub");
+    // The test classes omit Middle. Randoop would create operations for its instance fields. A use
+    // of an ambiguous field through a variable of a subclass type needs a cast of the receiver,
+    // which Randoop does not write. The test classes also omit GenericMiddle, so that only the
+    // operations for GenericSub can put GenericMiddle.s in the generated tests.
+    options.setErrorBasename("AmbiguousFieldsError");
+    options.setRegressionBasename("AmbiguousFieldsRegression");
+    options.setOption("attempted_limit", "1000");
+    options.unsetFlag("check-compilable");
+
+    generateAndTest(
+        testEnvironment,
+        options,
+        ExpectedTests.SOME,
+        ExpectedTests.NONE,
+        new CoverageChecker(options, 0));
+
+    String packageString = options.getPackageName();
+    String packagePathString = packageString == null ? "" : packageString.replace('.', '/');
+    Path srcDir = testEnvironment.sourceDir.resolve(packagePathString);
+    StringBuilder testsBuilder = new StringBuilder();
+    try (DirectoryStream<Path> testFiles =
+        Files.newDirectoryStream(srcDir, options.getRegressionBasename() + "*.java")) {
+      for (Path path : testFiles) {
+        testsBuilder.append(FileUtils.readFileToString(path.toFile(), (String) null));
+      }
+    }
+    assertTrue(
+        "Randoop should use a static field through a generic superclass",
+        testsBuilder.toString().contains("compileerr.AmbiguousFields.GenericMiddle.s"));
+  }
+
+  /**
    * Test formerly known as randoop-no-output. Runs with {@code --progressdisplay=false} and so
    * should have no output.
    */
