@@ -268,8 +268,9 @@ public abstract class AccessibilityPredicate {
       if (c.isArray()) {
         return isAccessible(c.getComponentType());
       }
+      Class<?> declaringClass = c.getDeclaringClass();
       int mods = c.getModifiers() & Modifier.classModifiers();
-      return (c.getDeclaringClass() == null || isAccessible(c.getDeclaringClass()))
+      return (declaringClass == null || isAccessible(declaringClass))
           && isAccessible(mods, c.getPackage());
     }
 
