@@ -1681,6 +1681,75 @@ public class RandoopSystemTest {
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
 
+  /**
+   * Test that Randoop casts the receiver of a call or a field access if the static type of the
+   * receiver would make the expression denote a different member, or give the member a different
+   * type.
+   */
+  @Test
+  public void runHiddenMembersTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("hidden-members");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    // Do not discard a test that does not compile.
+    options.unsetFlag("check-compilable");
+    options.addTestClass("compileerr.HiddenMembers");
+    options.addTestClass("compileerr.HiddenMembers$Box");
+    options.addTestClass("compileerr.HiddenMembers$Base");
+    options.addTestClass("compileerr.HiddenMembers$Intermediate");
+    options.addTestClass("compileerr.HiddenMembers$Derived");
+    options.addTestClass("compileerr.HiddenMembers$ConverterFactory");
+    options.addTestClass("compileerr.HiddenMembers$RawConverterFactory");
+    options.addTestClass("compileerr.HiddenMembers$StringConverter");
+    options.addTestClass("compileerr.HiddenMembers$Node");
+    options.addTestClass("compileerr.HiddenMembers$GenericNode");
+    options.addTestClass("compileerr.HiddenMembers$RawNodeSubclass");
+    options.addTestClass("compileerr.HiddenMembers$StringNode");
+    options.addTestClass("compileerr.HiddenMembers$StringNodeSubclass");
+    // Do not use addTestClass, which would require the test to cover each method of Collection.
+    options.setOption("testclass", "java.util.Collection");
+    options.setOption("generated_limit", "3000");
+    options.setOption("output_limit", "1000");
+
+    CoverageChecker coverageChecker =
+        new CoverageChecker(
+            options,
+            12,
+            // Randoop calls this method, but nearly always on a Derived, which overrides it.
+            "compileerr.HiddenMembers.Base.covariant() ignore",
+            // Randoop calls each of these methods, but nearly always on an instance of a subclass
+            // of Node, which overrides it.
+            "compileerr.HiddenMembers.Node.accept(compileerr.HiddenMembers.Converter) ignore",
+            "compileerr.HiddenMembers.Node.same(java.lang.Class) ignore",
+            // An abstract method has no code to cover.
+            "compileerr.HiddenMembers.ConverterFactory.choose(java.lang.Object) exclude",
+            "compileerr.HiddenMembers.ConverterFactory.getConverter(java.lang.Class) exclude");
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
+   * Test that Randoop casts the receiver if a non-public member is accessible in the class that
+   * declares it, but not in the class of the receiver, which is in a different package.
+   */
+  @Test
+  public void runHiddenNonPublicMembersTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("hidden-non-public-members");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    // Do not discard a test that does not compile.
+    options.unsetFlag("check-compilable");
+    options.setPackageName("compileerr");
+    options.addTestClass("compileerr.NonPublicMembers");
+    options.addTestClass("compileerr.hidden.NonPublicMembersSubclass");
+    options.setOption("generated_limit", "1000");
+    options.setOption("output_limit", "500");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 6);
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
   @Test
   public void runElephantBrainTest() {
     SystemTestEnvironment testEnvironment =
