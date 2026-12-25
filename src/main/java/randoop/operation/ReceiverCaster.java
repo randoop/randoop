@@ -102,7 +102,7 @@ public final class ReceiverCaster {
     String testPackage = GenInputsAbstract.junit_package_name;
     AccessibilityPredicate accessibility =
         new PackageAccessibilityPredicate(testPackage == null ? "" : testPackage);
-    // True if formalType inherits the field from a raw type, but hides it.
+    // True if formalType is not the class that declares the field, and formalType hides the field.
     boolean formalTypeHides =
         member instanceof Field && !denotesField(formalType.getRuntimeClass(), (Field) member);
     if (!formalTypeHides && accessibility.isAccessible(formalType.getRuntimeClass())) {
