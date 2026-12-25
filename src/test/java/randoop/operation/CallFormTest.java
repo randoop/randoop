@@ -521,11 +521,20 @@ public class CallFormTest {
   /** Tests a call to a generic constructor of an inner class. */
   @Test
   public void innerClassConstructor() throws Exception {
+    Constructor<?> constructor =
+        Overloads.Inner.class.getConstructor(Overloads.class, Object.class);
+    TypedClassOperation operation = constructor(constructor, STRING_BOX);
     checkCode(
         "Overloads<Integer>.Inner v = r.new <Box<String>>Inner(x);",
-        constructor(
-            Overloads.Inner.class.getConstructor(Overloads.class, Object.class), STRING_BOX),
+        operation,
         type("overloads"),
+        STRING_BOX);
+    // Java ignores the type arguments if the outer instance has a raw type.
+    checkCode(
+        "Overloads<Integer>.Inner v ="
+            + " (Overloads<Integer>.Inner) (Object) r.new Inner((Object) x);",
+        operation,
+        type("rawOverloads"),
         STRING_BOX);
   }
 
@@ -1317,7 +1326,7 @@ public class CallFormTest {
   }
 
   /**
-   * Returns an instantiation of a constructor of {@link Overloads}.
+   * Returns an instantiation of a constructor of {@link Overloads} or {@link Overloads.Inner}.
    *
    * @param constructor a constructor
    * @param typeArguments the type arguments for the type parameters of {@code constructor}

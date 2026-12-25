@@ -156,7 +156,8 @@ public final class ConstructorCall extends CallableOperation {
    * @param innerType the type of the object to create
    * @param outerType the enclosing type of {@code innerType}
    * @param outer the variable that holds the outer instance
-   * @param form the form of the constructor call; this method ignores its casts
+   * @param form the form of the constructor call; this method uses its type arguments and whether
+   *     it names the raw class, but ignores its casts
    * @param sb the StringBuilder to which this method appends the code
    */
   private static void appendQualifiedNew(
@@ -169,11 +170,18 @@ public final class ConstructorCall extends CallableOperation {
     // instance.  A cast is needed if the name does not denote the inner class there.
     boolean needsCast =
         !inheritsMemberClass(outer.getType().getRuntimeClass(), innerType.getRuntimeClass());
-    if (form.isRaw) {
-      // The Java language permits a raw inner class only if the outer instance has a raw type.
-      sb.append("((").append(outerType.getCanonicalName()).append(") ").append(outer).append(")");
-    } else if (needsCast) {
-      sb.append("((").append(outerType.getFqName()).append(") ").append(outer).append(")");
+    boolean isRawOuter =
+        !needsCast
+            && ((ClassOrInterfaceType) outer.getType())
+                .hasRawSupertype(outerType.getRuntimeClass());
+    if (form.isRaw && outerType.isParameterized() && !isRawOuter) {
+      // If the outer class is generic, the Java language permits a raw inner class only if the
+      // outer instance has a raw type.
+      needsCast = true;
+    }
+    if (needsCast) {
+      String castType = form.isRaw ? outerType.getCanonicalName() : outerType.getFqName();
+      sb.append("((").append(castType).append(") ").append(outer).append(")");
     } else {
       sb.append(outer);
     }
@@ -183,12 +191,7 @@ public final class ConstructorCall extends CallableOperation {
     // of a generic inner class.  If the outer instance has a raw type, or its type is a subclass of
     // the raw outer class as in `class Sub extends Outer`, the Java language forbids them.
     List<TypeArgument> typeArguments = innerType.getTypeArguments();
-    boolean isRawOuter =
-        form.isRaw
-            || (!needsCast
-                && ((ClassOrInterfaceType) outer.getType())
-                    .hasRawSupertype(outerType.getRuntimeClass()));
-    if (!typeArguments.isEmpty() && !isRawOuter) {
+    if (!typeArguments.isEmpty() && !isRawOuter && !form.isRaw) {
       StringJoiner joiner = new StringJoiner(",", "<", ">");
       for (TypeArgument typeArgument : typeArguments) {
         joiner.add(typeArgument.getFqName());
