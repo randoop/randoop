@@ -41,7 +41,7 @@ public class DeclarationExtractor extends DefaultClassVisitor {
     if (addType(c)) {
       reflectionManager.apply(this, c);
     } else {
-      reflectionManager.applyToMemberClassesOfUnreadable(this, c);
+      reflectionManager.applyToUnreadable(this, c);
     }
   }
 

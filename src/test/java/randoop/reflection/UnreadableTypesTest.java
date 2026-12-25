@@ -13,9 +13,14 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.BitSet;
+import java.util.Calendar;
 import java.util.Collections;
+import java.util.Currency;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -30,6 +35,8 @@ import org.plumelib.util.CollectionsPlume;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
+import randoop.sequence.Sequence;
+import randoop.sequence.SequenceCollection;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.JavaTypes;
 import randoop.types.Type;
@@ -80,7 +87,11 @@ public class UnreadableTypesTest {
             "class GenericArgument<T> implements Tag<Absent> {}",
             "class Bound<T extends Absent> { class Inner {} static class Nested {} enum E { A } }",
             "class Outer<T> { class Inner {} }",
-            "class Cell<T> { T get() { return null; } static <U> U id(U u) { return u; } }",
+            "class Cell<T> {",
+            "  T get() { return null; }",
+            "  static <U> U id(U u) { return u; }",
+            "  static <C extends Cell<?>> C sameCell(C c) { return c; }",
+            "}",
             "class InterfaceArgumentCell extends Cell<InterfaceArgument> {}",
             "class ChildOfInterfaceArgumentCell extends InterfaceArgumentCell {}",
             "class StringCell extends Cell<String> {}",
@@ -147,7 +158,17 @@ public class UnreadableTypesTest {
             "  public static class NestedLinkageError implements Tag<Absent> {",
             "    public static class ChildOfAbsent extends Absent {}",
             "  }",
-            "  public enum NestedEnum implements Tag<Absent> { A; public static class InEnum {} }",
+            "  public enum NestedEnum implements Tag<Absent> {",
+            "    A;",
+            "    public static int inEnum(java.util.Locale l) { return 12; }",
+            "    public static class InEnum {}",
+            "  }",
+            "  public static class NestedUtil implements Tag<Absent> {",
+            "    public static java.util.Currency staticField;",
+            "    public java.util.Random instanceField;",
+            "    public static int staticMethod(java.util.BitSet b) { return 13; }",
+            "    public int instanceMethod(java.util.Calendar c) { return 14; }",
+            "  }",
             "  public static class ReadableNested {}",
             "  public static Nested readsAbsent() { return null; }",
             "  public static String doesNotReadAbsent() { return null; }",
@@ -283,7 +304,8 @@ public class UnreadableTypesTest {
             "Fields$NestedBound",
             "Fields$NestedBound$Inner",
             "Fields$NestedEnum",
-            "Fields$NestedLinkageError")) {
+            "Fields$NestedLinkageError",
+            "Fields$NestedUtil")) {
       expected.add(ClassOrInterfaceType.forType(loader.loadClass(className)));
     }
     for (String className : READABLE_NESTED) {
@@ -295,7 +317,8 @@ public class UnreadableTypesTest {
   /**
    * Tests that {@link TypeExtractor} visits the other nested classes of a class that has an
    * unreadable nested class, and the readable classes that are nested in the unreadable nested
-   * class.
+   * class. Of the other members of an unreadable nested class, it visits only those that {@link
+   * OperationExtractor} uses, which are static.
    */
   @Test
   public void testTypeExtractor() throws Exception {
@@ -304,6 +327,12 @@ public class UnreadableTypesTest {
         .apply(new TypeExtractor(inputTypes, IS_PUBLIC), loader.loadClass("Fields"));
     for (String className : READABLE_NESTED) {
       assertTrue(className, inputTypes.contains(Type.forClass(loader.loadClass(className))));
+    }
+    for (Class<?> c : Arrays.asList(BitSet.class, Currency.class, Locale.class)) {
+      assertTrue(c.getName(), inputTypes.contains(Type.forClass(c)));
+    }
+    for (Class<?> c : Arrays.asList(Calendar.class, Random.class)) {
+      assertFalse(c.getName(), inputTypes.contains(Type.forClass(c)));
     }
   }
 
@@ -402,6 +431,32 @@ public class UnreadableTypesTest {
         new TypeInstantiator(new LinkedHashSet<>(Arrays.asList(interfaceArgument)));
     assertNull(instantiator.instantiate(id));
     assertNull(instantiator.instantiate(id, interfaceArgument));
+  }
+
+  /**
+   * Tests that the type instantiator of a {@link SequenceCollection} always chooses a readable type
+   * argument if there is one. The collection contains a value of type {@code
+   * InterfaceArgumentCell}, which is a readable type that has an unreadable supertype {@code
+   * Cell<InterfaceArgument>}.
+   */
+  @Test
+  public void testTypeInstantiatorOfSequenceCollection() throws Exception {
+    Class<?> cell = loader.loadClass("Cell");
+    Class<?> readable = loader.loadClass("InterfaceArgumentCell");
+    SequenceCollection collection = new SequenceCollection();
+    collection.add(
+        new Sequence()
+            .extend(
+                TypedOperation.forConstructor(readable.getDeclaredConstructor()),
+                Collections.emptyList()));
+    TypedClassOperation sameCell =
+        TypedOperation.forMethod(cell.getDeclaredMethod("sameCell", cell));
+    // The type instantiator chooses at random, so try many times.
+    for (int i = 0; i < 100; i++) {
+      TypedClassOperation instantiated = collection.getTypeInstantiator().instantiate(sameCell);
+      assertNotNull("attempt " + i, instantiated);
+      assertEquals(Type.forClass(readable), instantiated.getOutputType());
+    }
   }
 
   /**

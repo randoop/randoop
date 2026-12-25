@@ -45,7 +45,7 @@ class TypeExtractor extends DefaultClassVisitor {
       addIfConcrete(type);
       reflectionManager.apply(this, c);
     } else {
-      reflectionManager.applyToMemberClassesOfUnreadable(this, c);
+      reflectionManager.applyToUnreadable(this, c);
     }
   }
 

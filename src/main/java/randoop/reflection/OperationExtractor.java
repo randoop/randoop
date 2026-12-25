@@ -517,18 +517,14 @@ public class OperationExtractor extends DefaultClassVisitor {
 
   /**
    * Returns true if the extractor can use {@code member}. That is so if reflection can read the
-   * class of {@link #classType}. Otherwise, only a static member that no generic class declares is
-   * usable. A use of an instance member needs a receiver, but Randoop does not create a value whose
-   * type is unreadable. A use of a member of a generic class needs the type arguments of a
-   * supertype of {@link #classType}, or the type parameters of {@link #classType}.
+   * class of {@link #classType}, or if {@code member} satisfies {@link
+   * ReflectionManager#isUsableMemberOfUnreadable}.
    *
    * @param member a member of {@link #classType}
    * @return true if the extractor can use {@code member}
    */
   private boolean isUsable(Member member) {
-    if (isClassReadable
-        || (Modifier.isStatic(member.getModifiers())
-            && !ClassOrInterfaceType.forClass(member.getDeclaringClass()).isGeneric())) {
+    if (isClassReadable || ReflectionManager.isUsableMemberOfUnreadable(member)) {
       return true;
     }
     Log.logPrintf(
