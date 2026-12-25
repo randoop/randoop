@@ -109,6 +109,18 @@ import randoop.util.Log;
   }
 
   /**
+   * Compiles the given class, and returns its class file.
+   *
+   * @param classname the simple name of the class
+   * @param javaSource the source text of the class, which declares no other class
+   * @return the contents of the class file, or null if the source text does not compile
+   */
+  public byte @Nullable [] compileToByteCode(String classname, String javaSource) {
+    boolean success = compile(classname, javaSource, new DiagnosticCollector<>());
+    return success ? fileManager.getByteCode() : null;
+  }
+
+  /**
    * Compiles the given class. If this method returns normally, compilation was successful.
    *
    * @param classname the simple name of the class
