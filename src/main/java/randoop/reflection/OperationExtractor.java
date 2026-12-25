@@ -699,8 +699,10 @@ public class OperationExtractor extends DefaultClassVisitor {
    * local or anonymous, because source code cannot name the class.
    *
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
-   * unless a test cannot name that type, in which case the declaring type is {@link #classType}.
-   * Creates no operation if the type of the field is inaccessible, or if the field is static and
+   * unless a test cannot name that type or {@link #classType} inherits the field from a raw type.
+   * In those cases, the declaring type is {@link #classType}.
+   *
+   * <p>Creates no operation if the type of the field is inaccessible, or if the field is static and
    * final and its declaring class is inaccessible.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
@@ -730,7 +732,6 @@ public class OperationExtractor extends DefaultClassVisitor {
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
     Type fieldType = Type.forType(field.getGenericType());
     if (declaringType.isGeneric()
-        && !accessibilityPredicate.isAccessible(field.getDeclaringClass())
         && classType.getInstantiatingSubstitution(declaringType) == null) {
       // classType inherits the field from a raw type, so there is no type argument with which to
       // instantiate the declaring type.
