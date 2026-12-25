@@ -134,10 +134,14 @@ public final class ReceiverCaster {
    *
    * @param type a type whose class is accessible
    * @param accessibility determines which classes a test can name
-   * @return source code for {@code type} or for a supertype of it that has the same class
+   * @return source code for {@code type} or for a supertype of it that has the same class, or null
+   *     if source code cannot name the class, such as a local class
    */
-  private static String toAccessibleName(
+  private static @Nullable String toAccessibleName(
       ClassOrInterfaceType type, AccessibilityPredicate accessibility) {
+    if (type.getCanonicalName() == null) {
+      return null;
+    }
     if (accessibility.isAccessible(type)) {
       return type.getFqName();
     }
