@@ -6,7 +6,7 @@
 # are covered".
 #
 # Usage:
-#   scripts/update-coverage-goals.sh [--test TESTMETHOD] [--parallel N] [--allow-uncommitted] [JDK ...]
+#   scripts/update-coverage-goals.sh [--test TESTMETHOD] [--parallel N] [--allow-uncommitted] [--ci-log LOG] ... [JDK ...]
 #
 #   --test TESTMETHOD  a test method in RandoopSystemTest that checks coverage
 #                      against a file of goals, such as runJDKTest, whose goals
@@ -17,6 +17,13 @@
 #                      once make Randoop time out, which changes its coverage.
 #   --allow-uncommitted  measure HEAD even if a file that affects the build has
 #                      uncommitted changes
+#   --ci-log LOG       the log of a CI job in which the test failed because its
+#                      coverage does not match its goals.  Use it for a JDK version
+#                      that is not installed on this machine, such as 27:  this
+#                      script updates the goals of that version from the job's
+#                      failure message.  The job must have tested the current goals.
+#                      You can give this option more than once.  To use only CI logs,
+#                      without measuring anything, run apply-coverage-to-goals.py.
 #   JDK ...            the JDK versions to measure, as integers; default: every
 #                      version that apply-coverage-to-goals.py checks
 #                      (DEFAULT_JDKS in coverage_goals.py)
@@ -40,19 +47,22 @@ ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
 TEST_METHOD=runJDKTest
 PARALLEL=3
 ALLOW_UNCOMMITTED=false
+CI_LOGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --allow-uncommitted)
       ALLOW_UNCOMMITTED=true
       shift
       ;;
-    --test | --parallel)
+    --test | --parallel | --ci-log)
       if [ $# -lt 2 ]; then
         echo "$0: $1 requires an argument" >&2
         exit 2
       fi
       if [ "$1" = --test ]; then
         TEST_METHOD="$2"
+      elif [ "$1" = --ci-log ]; then
+        CI_LOGS+=("$2")
       else
         PARALLEL="$2"
       fi
@@ -97,6 +107,20 @@ if [ ! -f "${GOALS_FILE}" ]; then
   echo "$0: ${TEST_METHOD} has no goals file ${GOALS_FILE}" >&2
   exit 2
 fi
+
+# apply-coverage-to-goals.py rejects a log that has no failure message that lists
+# a goal for GOALS_FILE, so reject it here, before any measurement, which takes a
+# long time.  The failure message contains, for example, "/JDKTest.covgoals):",
+# and the next line is, for example, "  java7.util7.TreeMap.clear() include27".
+# The second grep does not use -q, because with -q it could exit early, making the
+# first grep fail with SIGPIPE.
+for log in "${CI_LOGS[@]}"; do
+  if ! grep -a -A 1 -F -e "$(basename "${GOALS_FILE}")):" -- "${log}" \
+    | grep -a -E -e ' (include|exclude)[0-9]+' > /dev/null; then
+    echo "$0: found no failure message that lists goals for $(basename "${GOALS_FILE}") in the CI log ${log}" >&2
+    exit 2
+  fi
+done
 
 # The measurement runs on HEAD, so it ignores each uncommitted change.  This
 # script edits the goals files, so a change to one of them is expected.
@@ -244,4 +268,4 @@ if [ ${#ARGS[@]} -eq 0 ]; then
   exit 1
 fi
 
-"${SCRIPT_DIR}/apply-coverage-to-goals.py" "${GOALS_FILE}" "${ARGS[@]}"
+"${SCRIPT_DIR}/apply-coverage-to-goals.py" "${CI_LOGS[@]/#/--ci-log=}" "${GOALS_FILE}" "${ARGS[@]}"

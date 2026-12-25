@@ -9,7 +9,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -18,6 +17,9 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
+import randoop.operation.CallableOperation;
+import randoop.operation.FieldGet;
+import randoop.operation.FieldSet;
 import randoop.operation.TypedOperation;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
@@ -138,10 +140,11 @@ public class OperationExtractorTest {
   @Test
   public void partialInstantiationTest() throws RandoopSpecificationError {
     final Set<TypedOperation> operations = new LinkedHashSet<>();
-    ReflectionManager mgr =
-        new ReflectionManager(
-            new AccessibilityPredicate.PackageAccessibilityPredicate(
-                this.getClass().getPackage().getName()));
+    // The superclass of PartialBindingInput has a package-private type argument.
+    AccessibilityPredicate accessibility =
+        new AccessibilityPredicate.PackageAccessibilityPredicate(
+            this.getClass().getPackage().getName());
+    ReflectionManager mgr = new ReflectionManager(accessibility);
 
     String classname = "randoop.reflection.PartialBindingInput";
     Class<?> c;
@@ -156,7 +159,7 @@ public class OperationExtractorTest {
     assertFalse(classType.isParameterized());
     assertTrue(classType.getTypeParameters().isEmpty());
     final OperationExtractor extractor =
-        new OperationExtractor(classType, new DefaultReflectionPredicate(), IS_PUBLIC);
+        new OperationExtractor(classType, new DefaultReflectionPredicate(), accessibility);
     mgr.apply(extractor, classType.getRuntimeClass());
     operations.addAll(extractor.getOperations());
     assertEquals(4, operations.size());
@@ -259,5 +262,85 @@ public class OperationExtractorTest {
         methodOutputTypes(MemberSubclassOuter.StringInnerSubclass.class);
     assertEquals(integerType, outputTypes.get("getT"));
     assertEquals(JavaTypes.STRING_TYPE, outputTypes.get("getI"));
+  }
+
+  /** A non-public class with public static members, which subclasses inherit. */
+  static class NonPublicBase {
+    /** A static field. */
+    public static int staticField = 0;
+
+    /**
+     * Returns the argument.
+     *
+     * @param x an integer
+     * @return {@code x}
+     */
+    public static int id(int x) {
+      return x;
+    }
+  }
+
+  /** A public class that inherits static members from a non-public class. */
+  public static class PublicSubclass extends NonPublicBase {}
+
+  /**
+   * A static method is extracted only if source code can name the class through which the method is
+   * called. Source code cannot name a local or anonymous class.
+   */
+  @Test
+  public void staticMethodOfUnnameableClassTest() throws RandoopSpecificationError {
+    class Local extends NonPublicBase {}
+    Object anonymous = new NonPublicBase() {};
+
+    assertTrue(methodOutputTypes(PublicSubclass.class).containsKey("id"));
+    assertFalse(methodOutputTypes(Local.class).containsKey("id"));
+    assertFalse(methodOutputTypes(anonymous.getClass()).containsKey("id"));
+  }
+
+  /**
+   * A static field is extracted only if source code can name the class through which the field is
+   * accessed. Source code cannot name a local or anonymous class.
+   */
+  @Test
+  public void staticFieldOfUnnameableClassTest() throws RandoopSpecificationError {
+    class Local extends NonPublicBase {}
+    Object anonymous = new NonPublicBase() {};
+
+    // Each non-final field has a getter and a setter.
+    assertEquals(2, numFieldOperations(PublicSubclass.class, "staticField"));
+    assertEquals(0, numFieldOperations(Local.class, "staticField"));
+    assertEquals(0, numFieldOperations(anonymous.getClass(), "staticField"));
+  }
+
+  /**
+   * Returns the number of operations extracted from the given class that get or set the given
+   * field.
+   *
+   * @param c a class
+   * @param fieldName the simple name of a field
+   * @return the number of getters and setters for the field
+   * @throws RandoopSpecificationError if a specification is malformed
+   */
+  private static int numFieldOperations(Class<?> c, String fieldName)
+      throws RandoopSpecificationError {
+    int result = 0;
+    for (TypedOperation operation : OperationExtractor.operations(c)) {
+      CallableOperation op = operation.getOperation();
+      if ((op instanceof FieldGet || op instanceof FieldSet) && op.getName().contains(fieldName)) {
+        result++;
+      }
+    }
+    return result;
+  }
+
+  /** The reflection predicate accepts a method of a local class, which has no canonical name. */
+  @Test
+  public void localClassMethodPredicateTest() throws NoSuchMethodException {
+    class Local {
+      @SuppressWarnings("unused") // used via reflection
+      public void m() {}
+    }
+
+    assertTrue(new DefaultReflectionPredicate().test(Local.class.getDeclaredMethod("m")));
   }
 }
