@@ -81,31 +81,37 @@ public class ExpectedExceptionCheck extends ExceptionCheck {
    */
   @Override
   protected void appendTryBehavior(StringBuilder b) {
-    String assertionMessage;
-    {
-      String message;
-      if (exception.getClass().isAnonymousClass()) {
-        message = "Expected anonymous exception";
-      } else {
-        String exceptionMessage;
-        if (omitMessageClasses.contains(exception.getClass())) {
-          exceptionMessage = "";
-        } else {
-          try {
-            exceptionMessage = "; message: " + toAscii(exception.getMessage());
-          } catch (Throwable t) {
-            exceptionMessage = " whose getMessage() throws an exception";
-          }
-        }
-        message = "Expected exception of type " + getExceptionName() + exceptionMessage;
-      }
-      assertionMessage = StringsPlume.escapeJava(message);
-    }
     b.append(Globals.lineSep)
         .append("  org.junit.Assert.fail(\"")
-        .append(assertionMessage)
+        .append(failureMessage())
         .append("\");")
         .append(Globals.lineSep);
+  }
+
+  /**
+   * Returns the message of the {@code AssertionError} that the generated test throws if the
+   * statement does not throw an exception.
+   *
+   * @return the message, escaped for use in a Java string literal
+   */
+  private String failureMessage() {
+    String message;
+    if (exception.getClass().isAnonymousClass()) {
+      message = "Expected anonymous exception";
+    } else {
+      String exceptionMessage;
+      if (omitMessageClasses.contains(exception.getClass())) {
+        exceptionMessage = "";
+      } else {
+        try {
+          exceptionMessage = "; message: " + toAscii(exception.getMessage());
+        } catch (Throwable t) {
+          exceptionMessage = " whose getMessage() throws an exception";
+        }
+      }
+      message = "Expected exception of type " + getExceptionName() + exceptionMessage;
+    }
+    return StringsPlume.escapeJava(message);
   }
 
   /**
@@ -136,8 +142,16 @@ public class ExpectedExceptionCheck extends ExceptionCheck {
       // AssertionError that indicates that the statement did not throw an exception.
       b.append("  if (!e.getClass().getName().equals(\"")
           .append(StringsPlume.escapeJava(exception.getClass().getName()))
-          .append("\")) {")
-          .append(Globals.lineSep);
+          .append("\")");
+      if (exception.getClass() == AssertionError.class) {
+        // The class does not distinguish the expected exception from the AssertionError that
+        // indicates that the statement did not throw an exception, but the message does.
+        b.append(Globals.lineSep)
+            .append("      || \"")
+            .append(failureMessage())
+            .append("\".equals(e.getMessage())");
+      }
+      b.append(") {").append(Globals.lineSep);
       b.append("    throw e;").append(Globals.lineSep);
       b.append("  }").append(Globals.lineSep);
     } else if (exception.getClass().isAnonymousClass()) {

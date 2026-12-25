@@ -81,7 +81,11 @@ public class ExpectedExceptionCheckGenTest {
     String code = eseq.toCodeString();
     assertTrue(code, code.contains("} catch (" + catchClass + " e) {"));
     assertEquals(code, !assertedName.isEmpty(), code.contains("e.getClass().getName()"));
-    assertTrue(code, code.contains(assertedName));
+    if (!assertedName.isEmpty()) {
+      // The `catch` block rethrows every exception of a different class.
+      String test = "if (!e.getClass().getName().equals(\"" + assertedName + "\"))";
+      assertTrue(code, code.replaceAll("\\s+", " ").contains(test + " { throw e; }"));
+    }
   }
 
   /**
