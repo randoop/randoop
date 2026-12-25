@@ -18,4 +18,31 @@ public class InaccessibleSupertype {
       return x;
     }
   }
+
+  /** A class that a test cannot name, but whose fields a test can access via a subclass. */
+  static class InaccessibleFields<T> {
+    public T instanceField;
+    public static int staticField;
+    public T notHidden;
+  }
+
+  /** Hides fields of an inaccessible class. */
+  public static class HidingFields extends InaccessibleFields<String> {
+    public Object instanceField;
+    public static int staticField;
+  }
+
+  /** No accessible superclass provides the hidden fields of the inaccessible class. */
+  public static class HidingFieldsSubclass extends HidingFields {}
+
+  /** Inherits fields from an inaccessible class. */
+  public static class InheritingFields extends InaccessibleFields<String> {}
+
+  /** Hides a field that its accessible superclass inherits. */
+  public static class HidingInheritedField extends InheritingFields {
+    public Object instanceField;
+  }
+
+  /** An accessible superclass provides the hidden field of the inaccessible class. */
+  public static class HidingInheritedFieldSubclass extends HidingInheritedField {}
 }
