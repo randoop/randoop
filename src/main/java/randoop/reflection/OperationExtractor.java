@@ -706,8 +706,11 @@ public class OperationExtractor extends DefaultClassVisitor {
    * local or anonymous, because source code cannot name the class.
    *
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
-   * unless a test cannot name that type, in which case the declaring type is {@link #classType}.
-   * Creates no operation if the type of the field is inaccessible, or if the field is static and
+   * unless a test cannot name that type, in which case the declaring type is {@link #classType}. If
+   * {@link #classType} inherits the field from a raw type that a test can name, then the declaring
+   * type is that raw type; see {@link #instantiateTypes}.
+   *
+   * <p>Creates no operation if the type of the field is inaccessible, or if the field is static and
    * final and its declaring class is inaccessible. Also creates no operation if a test cannot
    * denote the field because an accessible class hides it; see {@link
    * ReceiverCaster#canDenoteField}.
