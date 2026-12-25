@@ -8,6 +8,7 @@ import randoop.main.RandoopBug;
 import randoop.operation.CallableOperation;
 import randoop.operation.TypedOperation;
 import randoop.sequence.Value;
+import randoop.sequence.Variable;
 import randoop.types.JavaTypes;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
@@ -87,12 +88,9 @@ public final class ObserverEqValue extends ObjectContract {
     return false;
   }
 
+  /** Returns code whose call to the observer has no type arguments and no casts. */
   @Override
   public String toCodeString() {
-    StringBuilder b = new StringBuilder();
-
-    // It might be nicer to call TypedOperation.getOperation().appendCode(...) to obtain the printed
-    // representation, but this works for this simple case.
     String call;
     {
       CallableOperation operation = observer.getOperation();
@@ -105,7 +103,24 @@ public final class ObserverEqValue extends ObjectContract {
         call = String.format("x0.%s()", methodname);
       }
     }
+    return codeWithCall(call);
+  }
 
+  @Override
+  public String toCodeString(Variable... vars) {
+    StringBuilder call = new StringBuilder();
+    observer.appendCode(Arrays.asList(vars), call);
+    return codeWithCall(call.toString());
+  }
+
+  /**
+   * Returns the code of this contract, given the code that calls the observer.
+   *
+   * @param call the code that calls the observer
+   * @return the code of this contract
+   */
+  private String codeWithCall(String call) {
+    StringBuilder b = new StringBuilder();
     if (value == null) {
       b.append(String.format("org.junit.Assert.assertNull(\"%s == null\", %s);", call, call));
     } else if (observer.getOutputType().runtimeClassIs(boolean.class)) {

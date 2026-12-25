@@ -638,8 +638,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    * <p>The created operation has the declaring class of {@code method} as the declaring type,
    * unless a test cannot name that type; see {@link #useAccessibleDeclaringType}. Creates no
    * operation if some other type in the signature of the method is inaccessible, or if {@link
-   * #omitPredicate} omits the method. Creates no operation for a static method if the class through
-   * which it is called is local or anonymous, because source code cannot name the class.
+   * #omitPredicate} omits the method. Also creates no operation for a static method if the class
+   * through which it is called is local or anonymous, because source code cannot name the class.
    *
    * @param method a {@link Method} object to be represented as an {@link Operation}
    * @throws RandoopSpecificationError if a specification for the method is malformed

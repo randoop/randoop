@@ -59,7 +59,10 @@ class CaptureTypeVariable extends TypeVariable {
    * @param wildcard the wildcard argument
    */
   /*package*/
-  @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
+  @SuppressWarnings({
+    "PMD.AssignmentToNonFinalStatic", // the constructor increments the ID counter
+    "PMD.ConstructorCallsOverridableMethod"
+  })
   CaptureTypeVariable(WildcardArgument wildcard) {
     super();
     this.varID = count++;
