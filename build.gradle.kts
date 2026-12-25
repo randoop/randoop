@@ -388,9 +388,9 @@ val installPrekGitHooks =
           environment.keys.removeAll(setOf("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"))
           // The hook types must match `default_install_hook_types` in prek.toml.  `--scope repo`
           // installs into the shared hooks directory.  Without it, `prek install` in a worktree
-          // installs hooks for that worktree only, which requires Git 2.54 or later.  The second
-          // `prek install`, without `--scope`, is for a version of prek that does not support
-          // `--scope`.
+          // installs hooks for that worktree only, which requires Git 2.54 or later.  The script
+          // passes `--scope` only to a version of prek that supports it, because another version
+          // rejects it with an error message.
           commandLine(
             "sh",
             "-c",
@@ -398,7 +398,11 @@ val installPrekGitHooks =
             command -v prek > /dev/null || exit 0
             hooks=${'$'}(git rev-parse --git-path hooks) || exit 0
             [ -f "${'$'}hooks/pre-commit" ] && [ -f "${'$'}hooks/pre-merge-commit" ] && exit 0
-            prek install --scope repo || prek install
+            if prek install --help | grep -q -e --scope; then
+              prek install --scope repo
+            else
+              prek install
+            fi
             """
               .trimIndent(),
           )

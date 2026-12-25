@@ -104,12 +104,12 @@ public abstract class AccessibilityPredicate {
 
   /**
    * Returns true if this AccessibilityPredicate considers accessible every class that a type
-   * argument mentions.
+   * argument mentions, so that a generated test can name the type argument.
    *
    * @param argument the type argument to check
    * @return true if this considers every class that {@code argument} mentions to be accessible
    */
-  private boolean isAccessible(TypeArgument argument) {
+  public boolean isAccessible(TypeArgument argument) {
     if (argument instanceof WildcardArgument) {
       ReferenceType boundType =
           ReferenceBound.asReferenceType(((WildcardArgument) argument).getTypeBound());
