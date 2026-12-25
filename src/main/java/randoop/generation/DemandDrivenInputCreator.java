@@ -471,7 +471,8 @@ public class DemandDrivenInputCreator {
    * collections. For each input type, randomly selects a compatible sequence from those available.
    *
    * @param typedOperation the producer for which to generate inputs and create a sequence
-   * @return a sequence for the given operation, or {@code null} if some input cannot be found
+   * @return a sequence for the given operation, or {@code null} if some input cannot be found or
+   *     source code cannot express the call
    */
   private @Nullable Sequence getInputsAndGenSeq(TypedOperation typedOperation) {
     TypeTuple inputTypes = typedOperation.getInputTypes();
@@ -503,7 +504,8 @@ public class DemandDrivenInputCreator {
     }
 
     // Create a sequence that calls `typedOperation` on the given inputs.
-    return Sequence.createSequence(typedOperation, inputSequences, inputIndices);
+    Sequence result = Sequence.createSequence(typedOperation, inputSequences, inputIndices);
+    return typedOperation.isExpressible(result.getInputs(result.size() - 1)) ? result : null;
   }
 
   /**
