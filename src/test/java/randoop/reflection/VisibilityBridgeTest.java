@@ -23,6 +23,9 @@ import java.util.StringJoiner;
 import org.apache.commons.io.IOUtils;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.junit.Test;
+import randoop.ExceptionalExecution;
+import randoop.ExecutionOutcome;
+import randoop.NormalExecution;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedOperation;
 import randoop.reflection.accessibilitytest.PackageSubclass;
@@ -209,6 +212,33 @@ public class VisibilityBridgeTest {
         "list() -> java.util.List",
         "make() -> java.lang.Object",
         "size(java.util.List) -> int");
+  }
+
+  /**
+   * Tests that executing a bridge to a method that returns an array of a type variable performs the
+   * cast that a call in source code performs.
+   */
+  @Test
+  public void testGenericArrayReturnType() throws RandoopSpecificationError {
+    assertMethods(
+        BridgeMethods.ArrayChild.class,
+        "nested() -> java.lang.String[][]",
+        "objects() -> java.lang.String[]",
+        "strings() -> java.lang.String[]");
+    for (TypedOperation op : getConcreteOperations(BridgeMethods.ArrayChild.class)) {
+      String name = op.getOperation().getName();
+      if (!op.isMethodCall() || name.equals("getClass")) {
+        continue;
+      }
+      ExecutionOutcome outcome = op.execute(new Object[] {new BridgeMethods.ArrayChild()});
+      if (name.equals("strings")) {
+        assertTrue(outcome.toString(), outcome instanceof NormalExecution);
+      } else {
+        assertTrue(outcome.toString(), outcome instanceof ExceptionalExecution);
+        Throwable exception = ((ExceptionalExecution) outcome).getException();
+        assertTrue(exception.toString(), exception instanceof ClassCastException);
+      }
+    }
   }
 
   /**
