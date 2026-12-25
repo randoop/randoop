@@ -4,6 +4,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
@@ -49,9 +50,11 @@ import randoop.util.Log;
  * </ul>
  *
  * <p>A visitor can have its own predicate, but it needs to check accessibility only for the type of
- * a field. This class does not check that type, because it depends on the class that inherits the
- * field: the type is instantiated if the superclass is parameterized, and erased if the superclass
- * is raw (JLS section 4.8).
+ * a field and for the types in the signature of an inherited instance method. Those types depend on
+ * the class that inherits the member: they are instantiated if the superclass is parameterized, and
+ * erased if the superclass is raw (JLS section 4.8). This class does not check the type of a field.
+ * It visits an inherited instance method if, for each type in its signature, either the declared
+ * type or its erasure is accessible.
  */
 public class ReflectionManager {
 
@@ -151,7 +154,7 @@ public class ReflectionManager {
       for (Method m : deterministicMethods) {
         Log.logPrintf("ReflectionManager.apply considering method %s%n", m);
         methods.add(m);
-        if (isAccessible(m)) {
+        if (isAccessible(m, c)) {
           Log.logPrintf("ReflectionManager applying %s to method %s%n", visitor, m);
           applyTo(visitor, m);
         } else {
@@ -163,7 +166,7 @@ public class ReflectionManager {
       for (Method m : ClassDeterministic.getDeclaredMethods(c)) {
         // if not duplicate and satisfies predicate
         if (!methods.contains(m)) {
-          if (isAccessible(m)) {
+          if (isAccessible(m, c)) {
             applyTo(visitor, m);
           } else {
             Log.logPrintln("ReflectionManager.apply: declared method " + m + " is not accessible");
@@ -240,7 +243,7 @@ public class ReflectionManager {
     }
     // get methods that are explicitly declared in the enum
     for (Method m : ClassDeterministic.getDeclaredMethods(c)) {
-      if (isAccessible(m)) {
+      if (isAccessible(m, c)) {
         if (!m.getName().equals("values") && !m.getName().equals("valueOf")) {
           applyTo(visitor, m);
         }
@@ -248,7 +251,7 @@ public class ReflectionManager {
     }
     // Get any inherited methods also declared in anonymous class of some constant.
     for (Method m : ClassDeterministic.getMethods(c)) {
-      if (isAccessible(m)) {
+      if (isAccessible(m, c)) {
         Set<Method> methodSet = overrideMethods.get(m.getName());
         if (methodSet != null) {
           for (Method method : methodSet) {
@@ -342,24 +345,34 @@ public class ReflectionManager {
   }
 
   /**
-   * Returns true if a method, its parameter types, and its return type are all accessible.
+   * Returns true if a method, its parameter types, and its return type are all accessible. If
+   * {@code c} inherits {@code m} and {@code m} is an instance method, then a type also counts as
+   * accessible if its erasure is, because {@code c} might inherit {@code m} from a raw type.
    *
    * @param m the method to check for accessibility
+   * @param c the class being visited, which declares or inherits {@code m}
    * @return true if the method, each parameter type, and the return type are all accessible; and
    *     false otherwise
    */
-  private boolean isAccessible(Method m) {
+  private boolean isAccessible(Method m, Class<?> c) {
     if (!predicate.isAccessible(m)) {
       Log.logPrintf("Will not use non-accessible method: %s%n", m.toGenericString());
       return false;
     }
-    if (!isAccessible(m.getGenericReturnType())) {
+    // The signature of a static method is not erased in a raw type.
+    boolean mightBeErased =
+        !Modifier.isStatic(m.getModifiers()) && !m.getDeclaringClass().equals(c);
+    if (!isAccessible(m.getGenericReturnType())
+        && !(mightBeErased && isAccessible(m.getReturnType()))) {
       Log.logPrintf(
           "Will not use method with non-accessible return type: %s%n", m.toGenericString());
       return false;
     }
-    for (Type p : m.getGenericParameterTypes()) {
-      if (!isAccessible(p)) {
+    Type[] parameterTypes = m.getGenericParameterTypes();
+    Class<?>[] erasedParameterTypes = m.getParameterTypes();
+    for (int i = 0; i < parameterTypes.length; i++) {
+      Type p = parameterTypes[i];
+      if (!isAccessible(p) && !(mightBeErased && isAccessible(erasedParameterTypes[i]))) {
         Log.logPrintf(
             "Will not use method with non-accessible parameter %s: %s%n", p, m.toGenericString());
         return false;

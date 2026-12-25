@@ -150,6 +150,59 @@ public class RawSupertypeTest {
   }
 
   /**
+   * A generic class whose methods have signatures that mention an inaccessible type.
+   *
+   * @param <T> a type parameter
+   */
+  public static class HiddenArgument<T> {
+    /** Creates a HiddenArgument. */
+    protected HiddenArgument() {}
+
+    /**
+     * Does nothing.
+     *
+     * @param items a list
+     */
+    public void addAll(List<Hidden> items) {}
+
+    /**
+     * Returns null.
+     *
+     * @return null
+     */
+    public List<Hidden> getAll() {
+      return null;
+    }
+
+    /**
+     * Does nothing. Its erased signature is inaccessible.
+     *
+     * @param item a value
+     */
+    public void add(Hidden item) {}
+
+    /**
+     * Does nothing. Its signature is not erased in a raw type.
+     *
+     * @param items a list
+     */
+    public static void addAllStatic(List<Hidden> items) {}
+  }
+
+  /** Extends a raw class. The erased types of some inherited methods are accessible. */
+  @SuppressWarnings("rawtypes")
+  public static class RawHiddenArgumentSub extends HiddenArgument {
+    /** Creates a RawHiddenArgumentSub. */
+    public RawHiddenArgumentSub() {}
+  }
+
+  /** Extends a parameterized type, so the types of inherited methods are not erased. */
+  public static class StringHiddenArgumentSub extends HiddenArgument<String> {
+    /** Creates a StringHiddenArgumentSub. */
+    public StringHiddenArgumentSub() {}
+  }
+
+  /**
    * A generic class that a test cannot name.
    *
    * @param <T> the type of the value
@@ -371,6 +424,22 @@ public class RawSupertypeTest {
         RawHiddenBoundSub.class,
         "RawHiddenBoundSub.<init> : () -> RawHiddenBoundSub",
         "HiddenBound.size : (RawHiddenBoundSub) -> int");
+  }
+
+  /**
+   * Randoop uses a method inherited from a raw type if erasure removes each inaccessible type from
+   * its signature.
+   */
+  @Test
+  public void inaccessibleTypeArgument() throws RandoopSpecificationError {
+    assertOperations(
+        RawHiddenArgumentSub.class,
+        "RawHiddenArgumentSub.<init> : () -> RawHiddenArgumentSub",
+        "HiddenArgument.addAll : (RawHiddenArgumentSub, java.util.List) -> void",
+        "HiddenArgument.getAll : (RawHiddenArgumentSub) -> java.util.List");
+    assertOperations(
+        StringHiddenArgumentSub.class,
+        "StringHiddenArgumentSub.<init> : () -> StringHiddenArgumentSub");
   }
 
   /** A test can use a member of an inaccessible raw class as a member of an accessible subclass. */
