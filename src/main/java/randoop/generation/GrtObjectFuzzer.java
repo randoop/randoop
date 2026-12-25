@@ -19,6 +19,7 @@ import randoop.sequence.Sequence;
 import randoop.sequence.VarAndSeq;
 import randoop.sequence.Variable;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.ReferenceType;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
 import randoop.util.Randomness;
@@ -117,8 +118,12 @@ public final class GrtObjectFuzzer extends GrtFuzzer {
       return new VarAndSeq(variable, sequence);
     }
 
+    // Choose the parameter before instantiating the operation, so that the instantiation can make
+    // that parameter accept `typeToFuzz`.
+    int fuzzParam = selectFuzzParameter(mutationOp.getInputTypes(), typeToFuzz);
     if (mutationOp.isGeneric()) {
-      mutationOp = instantiate((TypedClassOperation) mutationOp);
+      mutationOp =
+          instantiate((TypedClassOperation) mutationOp, fuzzParam, (ReferenceType) typeToFuzz);
       if (mutationOp == null) {
         return new VarAndSeq(variable, sequence);
       }
@@ -126,11 +131,6 @@ public final class GrtObjectFuzzer extends GrtFuzzer {
 
     TypeTuple paramTypes = mutationOp.getInputTypes();
     int paramCount = paramTypes.size();
-    int fuzzParam = selectFuzzParameter(paramTypes, typeToFuzz);
-    if (fuzzParam == -1) {
-      // The type arguments that `instantiate` chose make the operation inapplicable to this type.
-      return new VarAndSeq(variable, sequence);
-    }
 
     // Each sequence provides one argument to `mutationOp`.  One of them (the one for `fuzzParam`)
     // is the original sequence.
@@ -264,19 +264,25 @@ public final class GrtObjectFuzzer extends GrtFuzzer {
   }
 
   /**
-   * Returns an instantiation of {@code operation}, so that a test can name the types of the
-   * operation.
+   * Returns an instantiation of {@code operation} whose parameter at index {@code fuzzParam}
+   * accepts {@code typeToFuzz}. A test can name the types of the result.
    *
    * <p>A parameter of a generic operation can accept an argument before the operation is
    * instantiated. For example, {@code Box<Object>} is a subtype of {@code Box<? super T>}.
    *
    * @param operation a generic operation
-   * @return an instantiation of {@code operation}, or null if there is none
+   * @param fuzzParam the index of a parameter of {@code operation}
+   * @param typeToFuzz the type of the target variable to pass to the operation
+   * @return an instantiation of {@code operation} whose parameter at index {@code fuzzParam}
+   *     accepts {@code typeToFuzz}, or null if none was found
    */
   @RequiresNonNull("componentManager")
-  private @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
+  private @Nullable TypedClassOperation instantiate(
+      TypedClassOperation operation, int fuzzParam, ReferenceType typeToFuzz) {
     try {
-      return componentManager.getTypeInstantiator().instantiate(operation);
+      return componentManager
+          .getTypeInstantiator()
+          .instantiateForArgument(operation, fuzzParam, typeToFuzz);
     } catch (Throwable e) {
       TypeInstantiator.handleInstantiationException(operation, e);
       return null;
@@ -287,10 +293,10 @@ public final class GrtObjectFuzzer extends GrtFuzzer {
    * Chooses the index of a parameter for which {@code typeToFuzz} is a subtype of the parameter
    * type. If multiple exist, one is chosen at random.
    *
-   * @param paramTypes the formal parameter types of an operation
+   * @param paramTypes the formal parameter types of an operation, at least one of which is a
+   *     supertype of {@code typeToFuzz}
    * @param typeToFuzz the type of the target variable to pass to the operation
-   * @return the index of a parameter whose type is a supertype of {@code typeToFuzz}, or -1 if
-   *     there is none
+   * @return the index of a parameter whose type is a supertype of {@code typeToFuzz}
    */
   private int selectFuzzParameter(TypeTuple paramTypes, Type typeToFuzz) {
     List<Integer> candidateParamPositions = new ArrayList<>(2);
@@ -299,9 +305,7 @@ public final class GrtObjectFuzzer extends GrtFuzzer {
         candidateParamPositions.add(i);
       }
     }
-    return candidateParamPositions.isEmpty()
-        ? -1
-        : Randomness.randomMember(candidateParamPositions);
+    return Randomness.randomMember(candidateParamPositions);
   }
 
   /**
