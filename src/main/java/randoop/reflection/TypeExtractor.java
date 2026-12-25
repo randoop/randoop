@@ -101,7 +101,7 @@ class TypeExtractor extends DefaultClassVisitor {
    */
   private void addIfConcrete(Type type) {
     if (!type.isVoid() && !type.isGeneric() && !(type.isParameterized() && type.hasWildcard())) {
-      if (!predicate.isAccessible(type.getRuntimeClass())) {
+      if (!predicate.isAccessible(type)) {
         return;
       }
       if (type.isPrimitive()) {

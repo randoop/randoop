@@ -100,6 +100,17 @@ public final class ConstructorCall extends CallableOperation {
       Type outputType,
       List<Variable> inputVars,
       StringBuilder sb) {
+    appendCode(declaringType, inputTypes, outputType, inputVars, CallForm.PLAIN, sb);
+  }
+
+  @Override
+  /*package*/ void appendCode(
+      Type declaringType,
+      TypeTuple inputTypes,
+      Type outputType,
+      List<Variable> inputVars,
+      CallForm form,
+      StringBuilder sb) {
     assert declaringType instanceof ClassOrInterfaceType : "constructor must be member of class";
 
     ClassOrInterfaceType declaringClassType = (ClassOrInterfaceType) declaringType;
@@ -112,10 +123,14 @@ public final class ConstructorCall extends CallableOperation {
     // (as the first argument) corresponding to the owning object. When printing
     // it out as source code, we need to treat it as a special case: instead
     // of printing "new Foo(x,y,z)" we have to print "x.new Foo(y,z)".
+    sb.append(form.resultCast);
     if (isMemberClass) {
-      appendQualifiedNew(declaringClassType, inputTypes.get(0), inputVars.get(0), sb);
+      appendQualifiedNew(declaringClassType, inputTypes.get(0), inputVars.get(0), form, sb);
     } else {
-      sb.append("new ").append(declaringClassType.getFqName());
+      sb.append("new ")
+          .append(form.typeArguments)
+          .append(
+              form.isRaw ? declaringClassType.getCanonicalName() : declaringClassType.getFqName());
     }
 
     StringJoiner arguments = new StringJoiner(", ", "(", ")");
@@ -129,7 +144,7 @@ public final class ConstructorCall extends CallableOperation {
         cast = "(" + inputTypes.get(i).getFqName() + ")";
       }
       String param = getArgumentString(inputVars.get(i));
-      arguments.add(cast + param);
+      arguments.add(form.getInputCast(i) + cast + param);
     }
     sb.append(arguments.toString());
   }
@@ -141,30 +156,40 @@ public final class ConstructorCall extends CallableOperation {
    * @param innerType the type of the object to create
    * @param outerType the enclosing type of {@code innerType}
    * @param outer the variable that holds the outer instance
+   * @param form the type arguments and casts to write in the call
    * @param sb the StringBuilder to which this method appends the code
    */
   private static void appendQualifiedNew(
-      ClassOrInterfaceType innerType, Type outerType, Variable outer, StringBuilder sb) {
+      ClassOrInterfaceType innerType,
+      Type outerType,
+      Variable outer,
+      CallForm form,
+      StringBuilder sb) {
     // The Java language looks up the simple name of the inner class in the static type of the outer
     // instance.  A cast is needed if the name does not denote the inner class there.
     boolean needsCast =
         !inheritsMemberClass(outer.getType().getRuntimeClass(), innerType.getRuntimeClass());
+    boolean isRawOuter =
+        !needsCast
+            && ((ClassOrInterfaceType) outer.getType())
+                .hasRawSupertype(outerType.getRuntimeClass());
+    if (form.isRaw && outerType.isParameterized() && !isRawOuter) {
+      // The Java language forbids a raw inner class if the outer type is parameterized.
+      needsCast = true;
+    }
     if (needsCast) {
-      sb.append("((").append(outerType.getFqName()).append(") ").append(outer).append(")");
+      String castType = form.isRaw ? outerType.getCanonicalName() : outerType.getFqName();
+      sb.append("((").append(castType).append(") ").append(outer).append(")");
     } else {
       sb.append(outer);
     }
-    sb.append(".new ").append(innerType.getSimpleName());
+    sb.append(".new ").append(form.typeArguments).append(innerType.getSimpleName());
 
     // If the outer instance has a parameterized type, the Java language requires the type arguments
     // of a generic inner class.  If the outer instance has a raw type, or its type is a subclass of
     // the raw outer class as in `class Sub extends Outer`, the Java language forbids them.
     List<TypeArgument> typeArguments = innerType.getTypeArguments();
-    boolean isRawOuter =
-        !needsCast
-            && ((ClassOrInterfaceType) outer.getType())
-                .hasRawSupertype(outerType.getRuntimeClass());
-    if (!typeArguments.isEmpty() && !isRawOuter) {
+    if (!typeArguments.isEmpty() && !isRawOuter && !form.isRaw) {
       StringJoiner joiner = new StringJoiner(",", "<", ">");
       for (TypeArgument typeArgument : typeArguments) {
         joiner.add(typeArgument.getFqName());

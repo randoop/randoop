@@ -20,6 +20,7 @@ import randoop.SubTypeSet;
 import randoop.generation.DemandDrivenInputCreator;
 import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
+import randoop.reflection.AccessibilityPredicate;
 import randoop.reflection.RandoopInstantiationError;
 import randoop.reflection.TypeInstantiator;
 import randoop.types.ClassOrInterfaceType;
@@ -54,7 +55,9 @@ public final class SequenceCollection {
 
   /**
    * A set of all the types that can be created with the sequences in this, and all their
-   * supertypes. Thus, this may be larger than {@link #typeSet}.
+   * supertypes, except each type that {@link #accessibility} considers inaccessible. {@link
+   * #typeInstantiator} chooses type arguments from this set, and a generated test must be able to
+   * name each type argument.
    */
   private final Set<Type> typesAndSupertypes = new TreeSet<>();
 
@@ -70,6 +73,9 @@ public final class SequenceCollection {
    * types.
    */
   private int typesModificationCount = 0;
+
+  /** Determines which types {@link #typesAndSupertypes} contains. */
+  private final AccessibilityPredicate accessibility;
 
   /** Instantiates generic operations using the types in {@link #typesAndSupertypes}. */
   private final TypeInstantiator typeInstantiator = new TypeInstantiator(typesAndSupertypes);
@@ -159,24 +165,35 @@ public final class SequenceCollection {
     checkRep();
   }
 
-  /** Create a new, empty collection. */
+  /** Create a new, empty collection that considers every type to be accessible. */
   public SequenceCollection() {
     this(new ArrayList<>(0));
+  }
+
+  /**
+   * Create a new collection that considers every type to be accessible, and add the given initial
+   * sequences.
+   *
+   * @param initialSequences the initial collection of sequences
+   */
+  public SequenceCollection(Collection<Sequence> initialSequences) {
+    this(initialSequences, AccessibilityPredicate.IS_ANY);
   }
 
   /**
    * Create a new collection and add the given initial sequences.
    *
    * @param initialSequences the initial collection of sequences
+   * @param accessibility determines which types {@link #getTypeInstantiator} can use as type
+   *     arguments
    */
-  @SuppressWarnings({
-    "this-escape", // checkRep does not leak this
-    "nullness:method.invocation" // sufficiently initialized for addAll()
-  })
-  public SequenceCollection(Collection<Sequence> initialSequences) {
+  @SuppressWarnings("this-escape") // checkRep does not leak this
+  public SequenceCollection(
+      Collection<Sequence> initialSequences, AccessibilityPredicate accessibility) {
     if (initialSequences == null) {
       throw new IllegalArgumentException("initialSequences is null.");
     }
+    this.accessibility = accessibility;
     this.sequenceMap = new LinkedHashMap<>();
     this.typeSet = new SubTypeSet(false);
     this.sequenceCount = 0;
@@ -260,13 +277,15 @@ public final class SequenceCollection {
               + " should be assignable from "
               + argument.getType().getBinaryName();
       if (sequence.isActive(argument.getDeclIndex())) {
-        boolean typesChanged;
+        boolean typesChanged = false;
         if (formalType.isClassOrInterfaceType()) {
-          // This adds all the supertypes, not just immediate ones.
-          typesChanged =
-              typesAndSupertypes.addAll(
-                  ((ClassOrInterfaceType) formalType).getSupertypesInclusive());
-        } else {
+          // This adds all the accessible supertypes, not just immediate ones.
+          for (Type supertype : ((ClassOrInterfaceType) formalType).getSupertypesInclusive()) {
+            if (accessibility.isAccessible(supertype) && typesAndSupertypes.add(supertype)) {
+              typesChanged = true;
+            }
+          }
+        } else if (accessibility.isAccessible(formalType)) {
           typesChanged = typesAndSupertypes.add(formalType);
         }
         if (typesChanged) {

@@ -268,14 +268,6 @@
           "condition": "size<1",
           "description": "if size is less than 1"
         }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if transferType is not one of DataBuffer.TYPE_BYTE or DataBuffer.TYPE_USHORT",
-        "guard": {
-          "condition": "(transferType==1) == false",
-          "description": "if transferType is not one of DataBuffer.TYPE_BYTE or DataBuffer.TYPE_USHORT"
-        }
       }
     ],
     "post": [],
@@ -322,14 +314,6 @@
           "condition": "size<1",
           "description": "if size is less than 1"
         }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if transferType is not one of DataBuffer.TYPE_BYTE or DataBuffer.TYPE_USHORT",
-        "guard": {
-          "condition": "(transferType==1) == false",
-          "description": "if transferType is not one of DataBuffer.TYPE_BYTE or DataBuffer.TYPE_USHORT"
-        }
       }
     ],
     "post": [],
@@ -347,19 +331,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the transparency of this IndexColorModel"
-        },
-        "description": "return the transparency of this IndexColorModel",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -381,16 +353,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.UnsupportedOperationException",
-        "description": "throws UnsupportedOperationException if transferType is not one of the supported transfer types",
-        "guard": {
-          "condition": "(target.getTransferType()==1) == false",
-          "description": "if transferType is not one of the supported transfer types"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -413,16 +376,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.UnsupportedOperationException",
-        "description": "throws UnsupportedOperationException if transferType is not one of the supported transfer types",
-        "guard": {
-          "condition": "(target.getTransferType()==1) == false",
-          "description": "if transferType is not one of the supported transfer types"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

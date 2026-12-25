@@ -42,19 +42,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the display policy for the scrollbars"
-        },
-        "description": "return the display policy for the scrollbars",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -69,19 +57,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the size of the view port in pixels"
-        },
-        "description": "return the size of the view port in pixels",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -96,19 +72,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the height of a horizontal scrollbar in pixels"
-        },
-        "description": "return the height of a horizontal scrollbar in pixels",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -123,19 +87,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the width of a vertical scrollbar in pixels"
-        },
-        "description": "return the width of a vertical scrollbar in pixels",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -155,16 +107,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the scrollpane does not contain a child",
-        "guard": {
-          "condition": "(target.contains(x,y)) == false",
-          "description": "if the scrollpane does not contain a child"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -207,29 +150,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the scrollpane does not contain a child",
-        "guard": {
-          "condition": "(target.contains(java.awt.Point)) == false",
-          "description": "if the scrollpane does not contain a child"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the coordinate position for the current scroll position"
-        },
-        "description": "return the coordinate position for the current scroll position",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {
@@ -244,19 +166,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the parameter string of this scroll pane"
-        },
-        "description": "return the parameter string of this scroll pane",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

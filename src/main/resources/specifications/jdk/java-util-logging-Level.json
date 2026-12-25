@@ -59,15 +59,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "name of a resource bundle to use in localizing the given name. If the resourceBundleName is null or an empty string, it is ignored.",
-        "guard": {
-          "condition": "resourceBundleName==null",
-          "description": "name of a resource bundle to use in localizing the given name. If the resourceBundleName is null or an empty string, it is ignored."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

@@ -322,6 +322,16 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   }
 
   /**
+   * Returns true if source code can call this operation on the given variables.
+   *
+   * @param inputVars the variables that are inputs to this operation
+   * @return true if source code can express the call
+   */
+  public boolean isExpressible(List<Variable> inputVars) {
+    return true;
+  }
+
+  /**
    * Returns true if some input or output type of this operation has a wildcard type argument.
    *
    * @return true if at least one input or output type has a wildcard type argument, false otherwise
@@ -606,11 +616,11 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
    *
    * @param field the field
    * @param declaringType the declaring type for the field
+   * @param fieldType the type of the field, as a member of {@code declaringType}
    * @return an operation to access the given field of the declaring type
    */
   public static TypedClassOperation createGetterForField(
-      Field field, ClassOrInterfaceType declaringType) {
-    Type fieldType = Type.forType(field.getGenericType());
+      Field field, ClassOrInterfaceType declaringType, Type fieldType) {
     AccessibleField accessibleField = new AccessibleField(field, declaringType);
     List<Type> inputTypes = new ArrayList<>(1);
     if (!accessibleField.isStatic()) {
@@ -625,11 +635,11 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
    *
    * @param field the field
    * @param declaringType the declaring type of the field
+   * @param fieldType the type of the field, as a member of {@code declaringType}
    * @return an operation to set the value of the given field of the declaring type
    */
   public static TypedClassOperation createSetterForField(
-      Field field, ClassOrInterfaceType declaringType) {
-    Type fieldType = Type.forType(field.getGenericType());
+      Field field, ClassOrInterfaceType declaringType, Type fieldType) {
     AccessibleField accessibleField = new AccessibleField(field, declaringType);
     List<Type> inputTypes = new ArrayList<>(2);
     if (!accessibleField.isStatic()) {
