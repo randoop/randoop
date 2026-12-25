@@ -824,6 +824,47 @@ public class AccessibilityTest {
     }
   }
 
+  /** An array class is accessible exactly when its element class is accessible. */
+  @Test
+  public void accessibleArrayClasses() throws ClassNotFoundException {
+    AccessibilityPredicate unnamedPackage =
+        new AccessibilityPredicate.PackageAccessibilityPredicate("");
+    AccessibilityPredicate[] predicates = {
+      IS_PUBLIC, AccessibilityPredicate.IS_NOT_PRIVATE, SAME_PACKAGE, unnamedPackage
+    };
+    String input = InaccessibleTypesInput.class.getName();
+    for (Class<?> c :
+        new Class<?>[] {
+          int.class,
+          String.class,
+          Map.Entry.class,
+          Class.forName(input + "$Hidden"),
+          Class.forName(input + "$Private"),
+          PrivateOuter.Member.class,
+          PackagePrivateOuter.Member.class
+        }) {
+      for (AccessibilityPredicate predicate : predicates) {
+        boolean expected = predicate.isAccessible(c);
+        for (Object array : new Object[] {Array.newInstance(c, 0), Array.newInstance(c, 0, 0)}) {
+          Class<?> arrayClass = array.getClass();
+          assertEquals(predicate + " " + arrayClass, expected, predicate.isAccessible(arrayClass));
+        }
+      }
+    }
+    assertFalse(IS_PUBLIC.isAccessible(PackagePrivateOuter.Member[][].class));
+    assertFalse(AccessibilityPredicate.IS_NOT_PRIVATE.isAccessible(PrivateOuter.Member[][].class));
+  }
+
+  /** A private class with a public member class. */
+  private static class PrivateOuter {
+    public static class Member {}
+  }
+
+  /** A package-private class with a public member class. */
+  static class PackagePrivateOuter {
+    public static class Member {}
+  }
+
   /**
    * Returns the return type of a method of {@link InaccessibleTypesInput}.
    *

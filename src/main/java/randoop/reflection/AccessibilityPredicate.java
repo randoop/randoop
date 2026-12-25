@@ -198,6 +198,9 @@ public abstract class AccessibilityPredicate {
    * {@link #IS_ANY}, no predicate considers a class accessible if a generated test cannot name the
    * class because of its module or package.
    *
+   * <p>An array class is accessible if and only if its element class is accessible. (Reflection
+   * reports that an array class has no declaring class and no package.)
+   *
    * @param c the class object to check
    * @return true if this considers the class to be accessible
    */
@@ -356,6 +359,9 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
       Class<?> declaringClass = c.getDeclaringClass();
       return (declaringClass == null
               ? isNameableFrom(c, packageName)
@@ -437,6 +443,9 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
       Class<?> declaringClass = c.getDeclaringClass();
       return (declaringClass == null
               ? isNameableFrom(c, packageName)
@@ -507,6 +516,9 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
       Class<?> declaringClass = c.getDeclaringClass();
       return (declaringClass == null ? isNameableFrom(c, "") : isAccessible(declaringClass))
           && isAccessible(c.getModifiers() & Modifier.classModifiers());

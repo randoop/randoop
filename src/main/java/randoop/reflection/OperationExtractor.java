@@ -705,10 +705,13 @@ public class OperationExtractor extends DefaultClassVisitor {
    * local or anonymous, because source code cannot name the class.
    *
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
-   * unless a test cannot name that class, in which case the declaring type is {@link #classType}
-   * (or, for a static field, possibly a supertype of {@link #classType}; see {@link
-   * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible or
-   * mentions a type that is absent at run time, or if source code in a test cannot name the field.
+   * unless a test cannot name that class or {@link #classType} inherits the field from a raw type.
+   * In those cases, the declaring type is {@link #classType} (or, for a static field, possibly a
+   * supertype of {@link #classType}; see {@link #findFieldQualifier}).
+   *
+   * <p>Creates no operation if the type of the field is inaccessible or mentions a type that is
+   * absent at run time. In the two cases above, also creates no operation if {@link
+   * #findFieldQualifier} finds no type through which a test can name the field.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -733,7 +736,8 @@ public class OperationExtractor extends DefaultClassVisitor {
       Log.logPrintf("Will not use field whose type cannot be read: %s: %s%n", field, e);
       return;
     }
-    if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
+    if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())
+        || isInheritedFromRawType(declaringType)) {
       ClassOrInterfaceType qualifier = findFieldQualifier(field);
       if (qualifier == null) {
         Log.logPrintf("Will not use field that a test cannot name: %s%n", field);
@@ -741,8 +745,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       }
       if (Modifier.isStatic(mods)) {
         declaringType = qualifier;
-      } else if (declaringType.isGeneric()
-          && classType.getInstantiatingSubstitution(declaringType) == null) {
+      } else if (isInheritedFromRawType(declaringType)) {
         // classType inherits the field from a raw type, so there is no type argument with which to
         // instantiate the declaring type.
         declaringType = classType;
@@ -754,6 +757,19 @@ public class OperationExtractor extends DefaultClassVisitor {
     if (!Modifier.isFinal(mods)) {
       addFieldOperation(TypedOperation.createSetterForField(field, declaringType, fieldType));
     }
+  }
+
+  /**
+   * Returns true if {@link #classType} inherits the members of {@code declaringType} from a raw
+   * type, so there are no type arguments with which to instantiate {@code declaringType}.
+   *
+   * @param declaringType the declaring type of a member of {@link #classType}
+   * @return true if {@code declaringType} is generic and {@link #classType} inherits its members
+   *     from a raw type
+   */
+  private boolean isInheritedFromRawType(ClassOrInterfaceType declaringType) {
+    return declaringType.isGeneric()
+        && classType.getInstantiatingSubstitution(declaringType) == null;
   }
 
   /**
