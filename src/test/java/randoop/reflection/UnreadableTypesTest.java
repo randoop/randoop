@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static randoop.reflection.AccessibilityPredicate.IS_ANY;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import java.net.URL;
@@ -12,10 +13,12 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.junit.After;
@@ -24,6 +27,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.plumelib.util.CollectionsPlume;
+import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.types.ClassOrInterfaceType;
@@ -43,6 +47,10 @@ public class UnreadableTypesTest {
           "Fields$ReadableNested",
           "Fields$Nested$ReadableInUnreadable",
           "Fields$NestedBound$ReadableInBound");
+
+  /** Omits the method {@code omitted()} of {@code Util} and of {@code GenericUtil}. */
+  private static final OmitMethodsPredicate OMIT_UTIL =
+      new OmitMethodsPredicate(Arrays.asList(Pattern.compile("Util\\.omitted\\(\\)")));
 
   /** The directory that contains the classes that {@link #loader} loads. */
   @Rule public final TemporaryFolder temporaryFolder = new TemporaryFolder();
@@ -76,6 +84,28 @@ public class UnreadableTypesTest {
             "class InterfaceArgumentCell extends Cell<InterfaceArgument> {}",
             "class ChildOfInterfaceArgumentCell extends InterfaceArgumentCell {}",
             "class StringCell extends Cell<String> {}",
+            "class Base {",
+            "  public static int inheritedStatic() { return 1; }",
+            "  public int omitted() { return 2; }",
+            "  public int inherited() { return 3; }",
+            "}",
+            "interface Constants { int INHERITED_CONSTANT = 4; }",
+            "class GenericBase<T> { public static int genericStatic() { return 5; } }",
+            "class Middle extends GenericBase<String> {}",
+            "class Util extends Base implements Constants, Tag<Absent> {",
+            "  public static final int CONSTANT = 6;",
+            "  public int field;",
+            "  public Util() {}",
+            "  public static int declaredStatic() { return 7; }",
+            "  public static Util create() { return null; }",
+            "  public int omitted() { return 8; }",
+            "}",
+            "class GenericUtil<T extends Absent> extends Base {",
+            "  public static int declaredStatic() { return 9; }",
+            "  public int omitted() { return 10; }",
+            "}",
+            "class MiddleUtil extends Middle implements Tag<Absent> {}",
+            "enum EnumUtil implements Tag<Absent> { A; public static int inEnum() { return 11; } }",
             "class Expansive<T> extends Cell<Expansive<Expansive<T>>> {}",
             "public class Fields {",
             "  public InterfaceArgument interfaceArgument;",
@@ -102,6 +132,9 @@ public class UnreadableTypesTest {
             "  public List<? super String> present;",
             "  public Outer<String>.Inner presentInner;",
             "  public StringCell presentSupertypeArgument;",
+            "  public Cell<? extends Comparable<String>> extendsComparable;",
+            "  public Cell<? super Comparable<String>> superComparable;",
+            "  public Cell<?> unboundedCell;",
             "  public Expansive<String> expansive;",
             "  public static class Nested implements Tag<Absent> {",
             "    public Absent absent() { return null; }",
@@ -151,9 +184,6 @@ public class UnreadableTypesTest {
             "superclassArgument",
             "genericArgument",
             "child",
-            "supertypeArgument",
-            "childSupertypeArgument",
-            "nestedSupertypeArgument",
             "expansiveArgument",
             "bound",
             "innerOfBound",
@@ -179,7 +209,8 @@ public class UnreadableTypesTest {
    * Tests types whose declarations reflection can read. A class is readable even if reflection
    * cannot read the supertypes of the class in which it is nested, or, for a static nested class,
    * the type parameters of that class. The raw type of a class is readable even if reflection
-   * cannot read the type parameters of the class.
+   * cannot read the type parameters of the class. A class is readable even if a type argument of a
+   * supertype is unreadable.
    */
   @Test
   public void testReadable() throws Exception {
@@ -194,6 +225,9 @@ public class UnreadableTypesTest {
             "present",
             "presentInner",
             "presentSupertypeArgument",
+            "supertypeArgument",
+            "childSupertypeArgument",
+            "nestedSupertypeArgument",
             "expansive")) {
       assertNull(name, UnreadableTypes.findReadError(fieldType(name)));
     }
@@ -201,6 +235,21 @@ public class UnreadableTypesTest {
     assertNull(UnreadableTypes.findReadError(JavaTypes.NULL_TYPE));
     assertNull(UnreadableTypes.findReadError(JavaTypes.COMPARABLE_TYPE));
     assertNull(UnreadableTypes.findReadError(ClassOrInterfaceType.forClass(Enum.class)));
+  }
+
+  /**
+   * Tests that Randoop can test the assignability of a type whose supertype has an unreadable type
+   * argument. Comparing that type argument with the bound of a wildcard reads the supertypes of the
+   * type argument, which fails.
+   */
+  @Test
+  public void testAssignability() throws Exception {
+    for (String name : Arrays.asList("supertypeArgument", "childSupertypeArgument")) {
+      Type type = fieldType(name);
+      assertFalse(name, fieldType("extendsComparable").isAssignableFrom(type));
+      assertFalse(name, fieldType("superComparable").isAssignableFrom(type));
+      assertTrue(name, fieldType("unboundedCell").isAssignableFrom(type));
+    }
   }
 
   /**
@@ -214,22 +263,29 @@ public class UnreadableTypesTest {
   }
 
   /**
-   * Tests that {@link DeclarationExtractor} omits an unreadable class, and that it visits the other
-   * nested classes of a class that has an unreadable nested class, and the readable classes that
-   * are nested in the unreadable nested class. The set is sorted, as it is in Randoop, because
-   * comparing an unreadable type to itself fails.
+   * Tests that {@link DeclarationExtractor} collects the raw type of an unreadable class, and that
+   * it visits the other nested classes of a class that has an unreadable nested class, and the
+   * readable classes that are nested in the unreadable nested class. The set is sorted, as it is in
+   * Randoop, because comparing an unreadable generic type to itself fails.
    */
   @Test
   public void testDeclarationExtractor() throws Exception {
     Set<ClassOrInterfaceType> classTypes = new TreeSet<>();
     ReflectionManager manager = new ReflectionManager(IS_PUBLIC);
-    for (String className : Arrays.asList("Bound", "InterfaceArgument", "Fields")) {
-      manager.apply(
-          new DeclarationExtractor(classTypes, new DefaultReflectionPredicate()),
-          loader.loadClass(className));
-    }
+    manager.apply(
+        new DeclarationExtractor(classTypes, new DefaultReflectionPredicate()),
+        loader.loadClass("Fields"));
     Set<ClassOrInterfaceType> expected = new TreeSet<>();
     expected.add(ClassOrInterfaceType.forClass(loader.loadClass("Fields")));
+    for (String className :
+        Arrays.asList(
+            "Fields$Nested",
+            "Fields$NestedBound",
+            "Fields$NestedBound$Inner",
+            "Fields$NestedEnum",
+            "Fields$NestedLinkageError")) {
+      expected.add(ClassOrInterfaceType.forType(loader.loadClass(className)));
+    }
     for (String className : READABLE_NESTED) {
       expected.add(ClassOrInterfaceType.forClass(loader.loadClass(className)));
     }
@@ -259,6 +315,73 @@ public class UnreadableTypesTest {
             TypedOperation::getName, OperationExtractor.operations(loader.loadClass("Fields")));
     assertTrue(names.toString(), names.contains("Fields.doesNotReadAbsent"));
     assertFalse(names.toString(), names.contains("Fields.readsAbsent"));
+  }
+
+  /**
+   * Tests that, for an unreadable class, {@link OperationExtractor} uses only the static members
+   * that no generic class declares and whose types are readable.
+   */
+  @Test
+  public void testOperationExtractorUnreadableClass() throws Exception {
+    assertEquals(
+        Arrays.asList(
+            "Base.inheritedStatic",
+            "Constants.<get>(INHERITED_CONSTANT)",
+            "Util.<get>(CONSTANT)",
+            "Util.declaredStatic"),
+        operationNames(extract("Util")));
+    // GenericUtil inherits this method from Base, which is not generic.
+    assertEquals(Arrays.asList("Base.inheritedStatic"), operationNames(extract("GenericUtil")));
+    assertEquals(Arrays.asList(), operationNames(extract("MiddleUtil")));
+    assertEquals(Arrays.asList("EnumUtil.inEnum"), operationNames(extract("EnumUtil")));
+  }
+
+  /**
+   * Tests that Randoop omits a method that an omitted method of an unreadable class overrides, but
+   * not the other methods of the superclass.
+   */
+  @Test
+  public void testOmittedMethodOfUnreadableClass() throws Exception {
+    Class<?> base = loader.loadClass("Base");
+    TypedClassOperation overridden = TypedOperation.forMethod(base.getMethod("omitted"));
+    TypedClassOperation notOverridden = TypedOperation.forMethod(base.getMethod("inherited"));
+    for (String className : Arrays.asList("Util", "GenericUtil")) {
+      OmitMethodsPredicate predicate =
+          OMIT_UTIL.omittingOverriddenMethods(extract(className).getOmittedOperations());
+      assertTrue(className, predicate.shouldOmit(overridden));
+      assertFalse(className, predicate.shouldOmit(notOverridden));
+    }
+  }
+
+  /**
+   * Returns an extractor that has visited an unreadable class and that omits the methods that match
+   * {@link #OMIT_UTIL}.
+   *
+   * @param className the name of an unreadable class
+   * @return an extractor that has visited the class
+   */
+  private OperationExtractor extract(String className)
+      throws ClassNotFoundException, RandoopSpecificationError {
+    return OperationExtractor.extract(
+        new ReflectionManager(IS_ANY),
+        ClassOrInterfaceType.forType(loader.loadClass(className)),
+        new DefaultReflectionPredicate(),
+        OMIT_UTIL,
+        IS_ANY,
+        null);
+  }
+
+  /**
+   * Returns the sorted names of the operations that {@code extractor} extracted.
+   *
+   * @param extractor an extractor that has visited a class
+   * @return the names of the operations
+   */
+  private static List<String> operationNames(OperationExtractor extractor) {
+    List<String> result =
+        CollectionsPlume.mapList(TypedOperation::getName, extractor.getOperations());
+    Collections.sort(result);
+    return result;
   }
 
   /**

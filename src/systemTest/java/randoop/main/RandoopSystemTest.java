@@ -1681,12 +1681,19 @@ public class RandoopSystemTest {
   }
 
   /**
-   * Tests that Randoop drops only a class or an operation that depends on a type that is not on the
-   * classpath, and generates tests for the others.
+   * Tests that Randoop drops only an operation that depends on a type that is not on the classpath,
+   * and generates tests for the others.
    *
-   * <p>{@code Bound}, {@code Mark}, and {@code MarkCell} depend on {@code Absent}. The other
-   * classes under test do not, but Randoop can obtain a {@code Mark} from {@code Factory.mark()}
-   * and from the run-time class of the result of {@code Factory.object()}.
+   * <p>The declarations of {@code Bound}, {@code Mark}, {@code Util}, {@code Impl}, and {@code
+   * GenericImpl} mention {@code Absent}. The other classes under test do not, but Randoop can
+   * obtain a {@code Mark} from {@code Factory.mark()} and from the run-time class of the result of
+   * {@code Factory.object()}. To choose an argument for {@code Factory.six}, Randoop tests whether
+   * {@code Mark} is a subtype of {@code Comparable<String>}, because {@code MarkCell} is a subtype
+   * of {@code Cell<Mark>}.
+   *
+   * <p>A call to {@code Base.danger()} or {@code Base.hazard()} must not appear in a test, because
+   * the call would dispatch to an omitted method. {@code Impl} is a class under test, but {@code
+   * GenericImpl} appears only in the method list.
    */
   @Test
   public void runAbsentTypeTest() throws IOException {
@@ -1703,10 +1710,21 @@ public class RandoopSystemTest {
         "package absent; public class Factory {"
             + " public static Mark mark() { return new Mark(); }"
             + " public static Object object() { return new Mark(); }"
-            + " public static int one() { return 1; } }",
+            + " public static int one() { return 1; }"
+            + " public static int six(Cell<? extends Comparable<String>> c) { return 6; } }",
         "package absent; public class Cell<T> { T x; public T value() { return x; } }",
         "package absent; public class MarkCell extends Cell<Mark> {"
-            + " public MarkCell() { x = new Mark(); } public int three() { return 3; } }");
+            + " public MarkCell() { x = new Mark(); } public int three() { return 3; } }",
+        "package absent; public class Util implements Tag<Absent> { private Util() {}"
+            + " public static int seven() { return 7; } }",
+        "package absent; public class Base { public int danger() { return 8; }"
+            + " public int hazard() { return 9; } public int safe() { return 10; }"
+            + " public static Base impl() { return new Impl(); }"
+            + " public static Base genericImpl() { return new GenericImpl<Absent>(); } }",
+        "package absent; public class Impl extends Base implements Tag<Absent> {"
+            + " public int danger() { return 666; } }",
+        "package absent; public class GenericImpl<T extends Absent> extends Base {"
+            + " public int hazard() { return 667; } }");
     Files.delete(dir.resolve("absent/Absent.class"));
 
     SystemTestEnvironment testEnvironment =
@@ -1716,23 +1734,40 @@ public class RandoopSystemTest {
             null);
     RandoopOptions options = createRandoopOptions(testEnvironment);
     for (String className :
-        Arrays.asList("Bound", "Bound$Nested", "Mark", "Factory", "Cell", "MarkCell")) {
+        Arrays.asList(
+            "Bound",
+            "Bound$Nested",
+            "Mark",
+            "Factory",
+            "Cell",
+            "MarkCell",
+            "Util",
+            "Base",
+            "Impl")) {
       options.addTestClass("absent." + className);
     }
     Path methodList = temporaryFolder.newFile("methodlist.txt").toPath();
-    Files.write(methodList, Arrays.asList("absent.Bound.five()", "absent.Factory.mark()"));
+    Files.write(
+        methodList,
+        Arrays.asList(
+            "absent.Bound.five()", "absent.Factory.mark()", "absent.GenericImpl.hazard()"));
     options.setOption("methodlist", methodList.toString());
+    options.setOption("omit-methods", "Impl\\.(danger|hazard)\\(\\)");
     options.setRegressionBasename("AbsentTypeRegression");
     options.setOption("cast-to-run-time-type", "true");
     options.setOption("attempted_limit", "300");
 
     // Do not use generateAndTest, because a CoverageChecker cannot load the classes in `dir`.
     RandoopRunStatus runStatus = generateAndCompile(testEnvironment, options, false);
-    for (String className : Arrays.asList("Bound", "Mark", "MarkCell")) {
+    assertTrue(
+        runStatus.processStatus.outputLines.contains(
+            "Will not test absent.Bound because Randoop cannot read its declaration"
+                + " or that of a type on which it depends:"));
+    for (String className : Arrays.asList("Mark", "Util", "Impl")) {
       assertTrue(
           className,
           runStatus.processStatus.outputLines.contains(
-              "Will not test absent."
+              "Will test only static members of absent."
                   + className
                   + " because Randoop cannot read its declaration"
                   + " or that of a type on which it depends:"));
@@ -1748,11 +1783,23 @@ public class RandoopSystemTest {
       }
     }
     for (String used :
-        Arrays.asList("absent.Factory.one()", "absent.Factory.object()", ".four()")) {
+        Arrays.asList(
+            "absent.Factory.one()",
+            "absent.Factory.object()",
+            ".three()",
+            ".four()",
+            "absent.Util.seven()",
+            ".safe()")) {
       assertTrue("No generated test uses " + used, tests.indexOf(used) != -1);
     }
     for (String unused :
-        Arrays.asList("absent.Bound<", "absent.Bound ", "absent.Mark ", ".mark()")) {
+        Arrays.asList(
+            "absent.Bound<",
+            "absent.Bound ",
+            "absent.Mark ",
+            ".mark()",
+            ".danger()",
+            ".hazard()")) {
       assertEquals("A generated test uses " + unused, -1, tests.indexOf(unused));
     }
   }

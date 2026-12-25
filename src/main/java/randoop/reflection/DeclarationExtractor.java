@@ -8,7 +8,8 @@ import randoop.types.UnreadableTypes;
 
 /**
  * A {@link ClassVisitor} that collects the {@link ClassOrInterfaceType} object for each visited
- * {@link Class} object whose declaration reflection can read.
+ * {@link Class} object. For a class whose declaration reflection cannot read, collects the raw
+ * type, which does not depend on the declaration.
  */
 public class DeclarationExtractor extends DefaultClassVisitor {
   /** The set to which this visitor adds the types of visited classes. */
@@ -37,7 +38,7 @@ public class DeclarationExtractor extends DefaultClassVisitor {
     if (!reflectionPredicate.test(c)) {
       return;
     }
-    if (addIfReadable(c)) {
+    if (addType(c)) {
       reflectionManager.apply(this, c);
     } else {
       reflectionManager.applyToMemberClassesOfUnreadable(this, c);
@@ -49,17 +50,19 @@ public class DeclarationExtractor extends DefaultClassVisitor {
     if (!reflectionPredicate.test(c)) {
       return;
     }
-    addIfReadable(c);
+    addType(c);
   }
 
   /**
    * Adds the type of {@code c} to {@link #classDeclarationTypes}. If reflection cannot read the
-   * declaration of {@code c} or that of a type on which it depends, prints a message instead.
+   * declaration of {@code c} or that of a type on which it depends, adds the raw type and prints a
+   * message. {@link OperationExtractor} uses few or no members of such a class, but it determines
+   * which methods of the class are omitted.
    *
    * @param c a class
    * @return true if reflection can read the declarations
    */
-  private boolean addIfReadable(Class<?> c) {
+  private boolean addType(Class<?> c) {
     ClassOrInterfaceType type = ClassOrInterfaceType.forClass(c);
     // Test this before adding the type, because comparing two types can read their type parameters.
     String readError = UnreadableTypes.findReadError(type);
@@ -67,10 +70,11 @@ public class DeclarationExtractor extends DefaultClassVisitor {
       classDeclarationTypes.add(type);
       return true;
     }
+    classDeclarationTypes.add(ClassOrInterfaceType.forType(c));
     System.out.printf(
-        "Will not test %s because Randoop cannot read its declaration"
+        "Will %s %s because Randoop cannot read its declaration"
             + " or that of a type on which it depends:%n%s%n",
-        c.getName(), readError);
+        type.isGeneric() ? "not test" : "test only static members of", c.getName(), readError);
     return false;
   }
 

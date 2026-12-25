@@ -2,6 +2,7 @@ package randoop.reflection;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -47,6 +48,13 @@ public class OperationExtractor extends DefaultClassVisitor {
 
   /** The type of the declaring class for the collected operations. */
   private ClassOrInterfaceType classType;
+
+  /**
+   * True if reflection can read the declaration of the class of {@link #classType} and those of the
+   * types on which it depends. If false, the extractor uses only some static members; see {@link
+   * #isUsable}.
+   */
+  private final boolean isClassReadable;
 
   /** The operations collected by the extractor. This is the product of applying the visitor. */
   private final Collection<TypedOperation> operations = new TreeSet<>();
@@ -402,6 +410,10 @@ public class OperationExtractor extends DefaultClassVisitor {
       SpecificationCollection operationSpecifications) {
     super();
     this.classType = classType;
+    // Test the class rather than classType, which is a raw type if the class is not readable.
+    this.isClassReadable =
+        UnreadableTypes.findReadError(ClassOrInterfaceType.forClass(classType.getRuntimeClass()))
+            == null;
     this.reflectionPredicate = reflectionPredicate;
     this.omitPredicate = omitPredicate;
     this.accessibilityPredicate = accessibilityPredicate;
@@ -479,13 +491,18 @@ public class OperationExtractor extends DefaultClassVisitor {
 
   /**
    * Checks that field {@code classType} of this object is a subtype of (or equal to) {@code
-   * operation.getDeclaringType()}; throws an exception if not.
+   * operation.getDeclaringType()}; throws an exception if not. Does nothing if reflection cannot
+   * read the supertypes of {@code classType}.
    *
    * @param operation the operation for which types are to be checked
    * @throws RandoopBug if field {@code classType} of this is neither a subtype of nor equal to
    *     {@code operation.getDeclaringType()}
    */
   private void assertSubtypeOfDeclaringType(TypedClassOperation operation) {
+    if (!isClassReadable) {
+      // The test would read the supertypes of classType.
+      return;
+    }
     ClassOrInterfaceType declaringType = operation.getDeclaringType();
     if (!classType.isSubtypeOfOrEqualTo(declaringType)) {
       throw new RandoopBug(
@@ -495,6 +512,47 @@ public class OperationExtractor extends DefaultClassVisitor {
               operation,
               StringsPlume.toStringAndClass(classType),
               StringsPlume.toStringAndClass(declaringType)));
+    }
+  }
+
+  /**
+   * Returns true if the extractor can use {@code member}. That is so if reflection can read the
+   * class of {@link #classType}. Otherwise, only a static member that no generic class declares is
+   * usable. A use of an instance member needs a receiver, but Randoop does not create a value whose
+   * type is unreadable. A use of a member of a generic class needs the type arguments of a
+   * supertype of {@link #classType}, or the type parameters of {@link #classType}.
+   *
+   * @param member a member of {@link #classType}
+   * @return true if the extractor can use {@code member}
+   */
+  private boolean isUsable(Member member) {
+    if (isClassReadable
+        || (Modifier.isStatic(member.getModifiers())
+            && !ClassOrInterfaceType.forClass(member.getDeclaringClass()).isGeneric())) {
+      return true;
+    }
+    Log.logPrintf(
+        "Will not use %s because Randoop cannot read the declaration of %s%n",
+        member.getName(), classType.getRuntimeClass().getName());
+    return false;
+  }
+
+  /**
+   * Adds an operation for {@code method} to {@link #omittedOperations} if {@link #omitPredicate}
+   * omits it. The operation has erased types, so this method does not read the declaration of any
+   * class.
+   *
+   * @param method a method of {@link #classType} that is not usable
+   */
+  private void recordIfOmitted(Method method) {
+    TypedClassOperation operation = TypedOperation.forErasure(method);
+    TypedClassOperation operationForType = operation.getOperationForType(classType);
+    // As in visit(Method), an omit pattern can name classType if a test cannot name the declaring
+    // class.
+    if (omitPredicate.shouldOmit(operation)
+        || (!accessibilityPredicate.isAccessible(method.getDeclaringClass())
+            && omitPredicate.shouldOmit(operationForType))) {
+      omittedOperations.add(operationForType);
     }
   }
 
@@ -633,7 +691,7 @@ public class OperationExtractor extends DefaultClassVisitor {
             + " and declaring class "
             + constructor.getDeclaringClass().getName()
             + " should be same";
-    if (!reflectionPredicate.test(constructor)) {
+    if (!reflectionPredicate.test(constructor) || !isUsable(constructor)) {
       return;
     }
     TypedClassOperation operation = instantiateTypes(TypedOperation.forConstructor(constructor));
@@ -684,6 +742,10 @@ public class OperationExtractor extends DefaultClassVisitor {
       Log.logPrintln("OperationExtractor.visit: method=" + method);
     }
     if (!reflectionPredicate.test(method)) {
+      return;
+    }
+    if (!isUsable(method)) {
+      recordIfOmitted(method);
       return;
     }
     TypedClassOperation operation = instantiateTypes(TypedOperation.forMethod(method));
@@ -752,7 +814,7 @@ public class OperationExtractor extends DefaultClassVisitor {
             + classType
             + " should be assignable from "
             + field.getDeclaringClass().getName();
-    if (!reflectionPredicate.test(field)) {
+    if (!reflectionPredicate.test(field) || !isUsable(field)) {
       return;
     }
 

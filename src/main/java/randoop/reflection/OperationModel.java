@@ -11,6 +11,7 @@ import java.io.PrintWriter;
 import java.io.Writer;
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -900,8 +901,15 @@ public final class OperationModel {
         String sig = line.trim();
         if (!sig.isEmpty()) {
           try {
-            TypedClassOperation operation =
-                signatureToOperation(sig, accessibility, reflectionPredicate);
+            Executable executable = signatureToExecutable(sig, accessibility, reflectionPredicate);
+            // Test this first, because an omitted method matters even if Randoop cannot read a type
+            // that it uses:  omitOverriddenMethods also omits the methods that it overrides.
+            TypedClassOperation erasedOperation = TypedOperation.forErasure(executable);
+            if (omitMethodsPredicate.shouldOmit(erasedOperation)) {
+              omittedOperations.add(erasedOperation);
+              continue;
+            }
+            TypedClassOperation operation = executableToOperation(executable, sig, accessibility);
             String readError = OperationExtractor.findReadError(operation);
             if (readError != null) {
               System.out.printf(
@@ -909,16 +917,13 @@ public final class OperationModel {
                   sig, readError);
               continue;
             }
-            if (omitMethodsPredicate.shouldOmit(operation)) {
-              omittedOperations.add(operation);
-            } else {
-              result.add(operation);
-            }
+            result.add(operation);
           } catch (FailedPredicateException e) {
             System.out.printf("Ignoring %s that failed predicate: %s%n", sig, e.getMessage());
           } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
-            // To test whether the types in the signature are accessible, signatureToOperation reads
-            // the type parameters of a generic class, which reflection might be unable to read.
+            // To test whether the types in the signature are accessible, executableToOperation
+            // reads the type parameters of a generic class, which reflection might be unable to
+            // read.
             System.out.printf(
                 "Ignoring %s because Randoop cannot read a type that it uses:%n%s%n", sig, e);
           }
@@ -950,18 +955,58 @@ public final class OperationModel {
       AccessibilityPredicate accessibility,
       ReflectionPredicate reflectionPredicate)
       throws SignatureParseException, FailedPredicateException, RandoopSpecificationError {
-    AccessibleObject accessibleObject;
-    accessibleObject = SignatureParser.parse(signature, accessibility, reflectionPredicate);
+    return executableToOperation(
+        signatureToExecutable(signature, accessibility, reflectionPredicate),
+        signature,
+        accessibility);
+  }
+
+  /**
+   * Returns the method or constructor that {@code signature} represents.
+   *
+   * @param signature the signature of a method or constructor, in Randoop's format
+   * @param accessibility the accessibility predicate
+   * @param reflectionPredicate the reflection predicate
+   * @return the method or constructor that {@code signature} represents
+   * @throws FailedPredicateException if the accessibility or reflection predicate returns false on
+   *     the class or the method or constructor
+   * @throws SignatureParseException if the signature cannot be parsed
+   */
+  private static Executable signatureToExecutable(
+      String signature,
+      AccessibilityPredicate accessibility,
+      ReflectionPredicate reflectionPredicate)
+      throws SignatureParseException, FailedPredicateException {
+    AccessibleObject accessibleObject =
+        SignatureParser.parse(signature, accessibility, reflectionPredicate);
     if (accessibleObject == null) {
       throw new FailedPredicateException(
           String.format(
               "accessibleObject is null for %s, typically due to predicates: %s, %s",
               signature, accessibility, reflectionPredicate));
     }
+    return (Executable) accessibleObject;
+  }
+
+  /**
+   * Returns the operation that calls {@code executable}.
+   *
+   * @param executable a method or constructor
+   * @param signature the signature of {@code executable}, in Randoop's format; used for diagnostics
+   * @param accessibility the accessibility predicate
+   * @return the operation that calls {@code executable}
+   * @throws FailedPredicateException if the accessibility predicate returns false on a type in the
+   *     signature of {@code executable}
+   * @throws RandoopSpecificationError if a specification derived from the method's annotations does
+   *     not compile
+   */
+  private static TypedClassOperation executableToOperation(
+      Executable executable, String signature, AccessibilityPredicate accessibility)
+      throws FailedPredicateException, RandoopSpecificationError {
     TypedClassOperation operation =
-        accessibleObject instanceof Constructor
-            ? TypedOperation.forConstructor((Constructor<?>) accessibleObject)
-            : TypedOperation.forMethod((Method) accessibleObject);
+        executable instanceof Constructor
+            ? TypedOperation.forConstructor((Constructor<?>) executable)
+            : TypedOperation.forMethod((Method) executable);
     if (!OperationExtractor.typesAreAccessible(operation, accessibility)) {
       throw new FailedPredicateException(
           "Ignoring signature " + signature + " that mentions a non-accessible type");
