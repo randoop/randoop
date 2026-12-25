@@ -246,7 +246,7 @@ public final class ReceiverCaster {
       for (Class<?> qualifier : qualifiers) {
         if (accessibility.isAccessible(qualifier)
             && isInherited(field, qualifier)
-            && findFields(qualifier, field.getName()).equals(Collections.singleton(field))) {
+            && denotesField(qualifier, field)) {
           return true;
         }
       }
