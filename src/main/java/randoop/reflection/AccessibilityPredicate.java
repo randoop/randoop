@@ -5,6 +5,7 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.JavaTypes;
@@ -302,11 +303,12 @@ public abstract class AccessibilityPredicate {
      * Test accessibility as indicated by the modifier bit string and/or package.
      *
      * @param mods the modifier bit string
-     * @param otherPackage the package to test for relative accessibility
+     * @param otherPackage the package to test for relative accessibility, or null for the unnamed
+     *     package
      * @return true if public set in modifiers or if otherPackage is the same as packageName and
      *     private is not set in modifiers, false otherwise
      */
-    private boolean isAccessible(int mods, Package otherPackage) {
+    private boolean isAccessible(int mods, @Nullable Package otherPackage) {
       String otherPackageName = (otherPackage == null) ? "" : otherPackage.getName();
       return Modifier.isPublic(mods)
           || (packageName.equals(otherPackageName) && !Modifier.isPrivate(mods));
