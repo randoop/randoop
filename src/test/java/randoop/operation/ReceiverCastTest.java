@@ -21,7 +21,9 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
@@ -217,14 +219,24 @@ public class ReceiverCastTest {
                 "HidingFields.<set>(staticField)",
                 "HidingFieldsSubclass.<get>(notHidden)",
                 "HidingFieldsSubclass.<set>(notHidden)")),
-        fieldOperationNames(InaccessibleSupertype.HidingFieldsSubclass.class));
+        fieldOperations(InaccessibleSupertype.HidingFieldsSubclass.class).keySet());
 
-    Set<String> names =
-        fieldOperationNames(InaccessibleSupertype.HidingInheritedFieldSubclass.class);
+    Map<String, TypedOperation> operations =
+        fieldOperations(InaccessibleSupertype.HidingInheritedFieldSubclass.class);
+    Set<String> names = operations.keySet();
     assertTrue(names.toString(), names.contains("HidingInheritedField.<get>(instanceField)"));
-    // A cast to InheritingFields makes this field accessible.
-    assertTrue(
-        names.toString(), names.contains("HidingInheritedFieldSubclass.<get>(instanceField)"));
+    // A cast to InheritingFields makes the hidden field accessible.
+    String getterName = "HidingInheritedFieldSubclass.<get>(instanceField)";
+    String setterName = "HidingInheritedFieldSubclass.<set>(instanceField)";
+    assertTrue(names.toString(), names.contains(getterName));
+    assertTrue(names.toString(), names.contains(setterName));
+    Type subclass = Type.forClass(InaccessibleSupertype.HidingInheritedFieldSubclass.class);
+    String hiddenField =
+        "((compileerr.InaccessibleSupertype.InheritingFields) hidingInheritedFieldSubclass0)"
+            + ".instanceField";
+    checkCast(hiddenField, operations.get(getterName), subclass);
+    // Without a cast, the code would compile, but it would set a different field.
+    check(hiddenField + " = \"\"", operations.get(setterName), subclass);
   }
 
   /** A non-public member might be accessible only in the class that declares it. */
@@ -400,16 +412,17 @@ public class ReceiverCastTest {
   }
 
   /**
-   * Returns the names of the operations of {@code c} that read or write a field.
+   * Returns the operations of {@code c} that read or write a field.
    *
    * @param c a member class of {@link InaccessibleSupertype}
-   * @return the names of the field operations, without the name of {@link InaccessibleSupertype}
+   * @return a map from the name of each field operation, without the name of {@link
+   *     InaccessibleSupertype}, to the operation
    */
-  private static Set<String> fieldOperationNames(Class<?> c) throws Exception {
-    Set<String> result = new TreeSet<>();
+  private static Map<String, TypedOperation> fieldOperations(Class<?> c) throws Exception {
+    Map<String, TypedOperation> result = new TreeMap<>();
     for (TypedOperation op : OperationExtractor.operations(c)) {
       if (op.getOperation() instanceof FieldGet || op.getOperation() instanceof FieldSet) {
-        result.add(op.getName().replace(InaccessibleSupertype.class.getName() + "$", ""));
+        result.put(op.getName().replace(InaccessibleSupertype.class.getName() + "$", ""), op);
       }
     }
     return result;
