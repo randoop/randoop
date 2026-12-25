@@ -94,7 +94,7 @@ public class ComponentManager {
     Set<Sequence> seedSequences = new LinkedHashSet<>(MapsP.mapCapacity(generalSeeds));
     seedSequences.addAll(generalSeeds);
     this.gralSeeds = Collections.unmodifiableSet(seedSequences);
-    gralComponents = new SequenceCollection(seedSequences);
+    gralComponents = new SequenceCollection(seedSequences, accessibility);
     numSeedSequencesAdded = gralComponents.numSequencesAdded();
     if (GenInputsAbstract.call_non_sut_methods) {
       DemandDrivenInputCreator ddic = new DemandDrivenInputCreator(gralComponents, accessibility);

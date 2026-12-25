@@ -11,8 +11,8 @@ import java.io.PrintWriter;
 import java.io.Writer;
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -239,6 +239,7 @@ public final class OperationModel {
    * @throws RandoopClassNameError if {@code errorHandler} throws on a bad class name
    * @throws RandoopSpecificationError if a specification for one of the classes is malformed
    */
+  @SuppressWarnings("PMD.ExcessiveParameterList")
   public static OperationModel createModel(
       AccessibilityPredicate accessibility,
       ReflectionPredicate reflectionPredicate,
@@ -762,20 +763,10 @@ public final class OperationModel {
       if (c != null) {
         // Don't exclude abstract classes and interfaces.  They cannot be instantiated, but they can
         // be a return type, so Randoop can obtain variables of those declared types.
-        boolean classIsAccessible = accessibility.isAccessible(c);
-        boolean hasAccessibleStaticMethod = false;
-        if (!classIsAccessible) {
-          for (Method m : c.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) && accessibility.isAccessible(m)) {
-              hasAccessibleStaticMethod = true;
-              break;
-            }
-          }
+        if (!accessibility.isAccessible(c)) {
           System.out.printf(
-              "Cannot instantiate non-accessible %s specified via --testclass or --classlist%s.%n",
-              c, hasAccessibleStaticMethod ? "; will use its static methods" : "");
-        }
-        if (classIsAccessible || hasAccessibleStaticMethod) {
+              "Ignoring non-accessible %s specified via --testclass or --classlist.%n", c);
+        } else {
           try {
             mgr.apply(c);
             succeeded++;
@@ -925,6 +916,11 @@ public final class OperationModel {
             }
           } catch (FailedPredicateException e) {
             System.out.printf("Ignoring %s that failed predicate: %s%n", sig, e.getMessage());
+          } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+            // To test whether the types in the signature are accessible, signatureToOperation reads
+            // the type parameters of a generic class, which reflection might be unable to read.
+            System.out.printf(
+                "Ignoring %s because Randoop cannot read a type that it uses:%n%s%n", sig, e);
           }
         }
       }
@@ -943,7 +939,8 @@ public final class OperationModel {
    * @param reflectionPredicate the reflection predicate
    * @return the method or constructor that the signature represents
    * @throws FailedPredicateException if the accessibility or reflection predicate returns false on
-   *     the class or the method or constructor
+   *     the class or the method or constructor, or if the accessibility predicate returns false on
+   *     a type in its signature
    * @throws SignatureParseException if the signature cannot be parsed
    * @throws RandoopSpecificationError if a specification derived from the method's annotations does
    *     not compile
@@ -961,11 +958,15 @@ public final class OperationModel {
               "accessibleObject is null for %s, typically due to predicates: %s, %s",
               signature, accessibility, reflectionPredicate));
     }
-    if (accessibleObject instanceof Constructor) {
-      return TypedOperation.forConstructor((Constructor<?>) accessibleObject);
-    } else {
-      return TypedOperation.forMethod((Method) accessibleObject);
+    TypedClassOperation operation =
+        accessibleObject instanceof Constructor
+            ? TypedOperation.forConstructor((Constructor<?>) accessibleObject)
+            : TypedOperation.forMethod((Method) accessibleObject);
+    if (!OperationExtractor.typesAreAccessible(operation, accessibility)) {
+      throw new FailedPredicateException(
+          "Ignoring signature " + signature + " that mentions a non-accessible type");
     }
+    return operation;
   }
 
   /**
