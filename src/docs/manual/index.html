@@ -578,6 +578,12 @@ Option:
 </ul>
 
 <p>
+If you supply <a href="#option:usethreads"><code>--usethreads</code></a>, then
+Randoop always classifies as invalid a test that exceeds the timeout
+(see <a href="#option:call-timeout-millis"><code>--call-timeout-millis</code></a>).
+</p>
+
+<p>
 By default, a thrown exception is <em>not</em> considered to indicate an
 error in the code under test.  (Equivalently, none of the above
 command-line arguments defaults to <code>ERROR</code>.) This is because a
