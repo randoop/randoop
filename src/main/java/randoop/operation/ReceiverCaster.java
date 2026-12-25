@@ -56,7 +56,10 @@ public final class ReceiverCaster {
   public static String toCode(Member member, Type formalType, Type outputType, Variable receiver) {
     String name = receiver.getName();
     Type variableType = receiver.getType();
-    if (variableType.equals(formalType)
+    // If the class of the receiver does not declare a field, then it might hide the field.
+    boolean mightHide =
+        member instanceof Field && !variableType.runtimeClassIs(member.getDeclaringClass());
+    if ((variableType.equals(formalType) && !mightHide)
         || !(variableType instanceof ClassOrInterfaceType)
         || !(formalType instanceof ClassOrInterfaceType)) {
       return name;
@@ -99,14 +102,17 @@ public final class ReceiverCaster {
     String testPackage = GenInputsAbstract.junit_package_name;
     AccessibilityPredicate accessibility =
         new PackageAccessibilityPredicate(testPackage == null ? "" : testPackage);
-    if (accessibility.isAccessible(formalType.getRuntimeClass())) {
+    // True if formalType is not the class that declares the field, and formalType hides the field.
+    boolean formalTypeHides =
+        member instanceof Field && !denotesField(formalType.getRuntimeClass(), (Field) member);
+    if (!formalTypeHides && accessibility.isAccessible(formalType.getRuntimeClass())) {
       return formalType;
     }
-    // The class that declares the member is not accessible.  For example, an accessible abstract
-    // class inherits the member from a package-private interface.
+    // Generated code cannot use formalType.  For example, an accessible abstract class inherits the
+    // member from a package-private interface.
     for (ClassOrInterfaceType supertype : variableType.getSupertypesStrict()) {
       if (accessibility.isAccessible(supertype.getRuntimeClass())
-          && supertype.isSubtypeOfOrEqualTo(formalType)
+          && (formalTypeHides || supertype.isSubtypeOfOrEqualTo(formalType))
           && denotes(supertype, member, outputType)) {
         return supertype;
       }
@@ -134,7 +140,7 @@ public final class ReceiverCaster {
       return denotesMethod(receiverType, (Method) member, outputType);
     }
     Field field = (Field) member;
-    return findFields(receiverClass, field.getName()).equals(Collections.singleton(field))
+    return denotesField(receiverClass, field)
         && (isErasureAssignable(field.getType(), outputType)
             || !isRawSupertype(field.getDeclaringClass(), receiverType));
   }
@@ -163,6 +169,19 @@ public final class ReceiverCaster {
       }
     }
     return true;
+  }
+
+  /**
+   * Returns true if {@code x.name} denotes {@code field}, where the type of {@code x} is {@code c}
+   * and {@code name} is the name of {@code field}. Returns false if {@code c} hides the field, or
+   * if {@code x.name} is ambiguous.
+   *
+   * @param c a class
+   * @param field a field of {@code c} or of a supertype of it
+   * @return true if {@code x.name} denotes {@code field}
+   */
+  private static boolean denotesField(Class<?> c, Field field) {
+    return findFields(c, field.getName()).equals(Collections.singleton(field));
   }
 
   /**
@@ -227,7 +246,7 @@ public final class ReceiverCaster {
       for (Class<?> qualifier : qualifiers) {
         if (accessibility.isAccessible(qualifier)
             && isInherited(field, qualifier)
-            && findFields(qualifier, field.getName()).equals(Collections.singleton(field))) {
+            && denotesField(qualifier, field)) {
           return true;
         }
       }
