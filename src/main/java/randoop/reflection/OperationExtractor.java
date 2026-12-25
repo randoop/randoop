@@ -707,8 +707,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
    * unless a test cannot name that class, in which case the declaring type is {@link #classType}
    * (or, for a static field, possibly a supertype of {@link #classType}; see {@link
-   * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible, or if
-   * source code in a test cannot name the field.
+   * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible or
+   * mentions a type that is absent at run time, or if source code in a test cannot name the field.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -725,7 +725,14 @@ public class OperationExtractor extends DefaultClassVisitor {
 
     int mods = field.getModifiers() & Modifier.fieldModifiers();
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
-    Type fieldType = Type.forType(field.getGenericType());
+    Type fieldType;
+    try {
+      fieldType = Type.forType(field.getGenericType());
+    } catch (LinkageError | TypeNotPresentException e) {
+      // A type argument in the type of the field is absent at run time.
+      Log.logPrintf("Will not use field whose type cannot be read: %s: %s%n", field, e);
+      return;
+    }
     if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
       ClassOrInterfaceType qualifier = findFieldQualifier(field);
       if (qualifier == null) {
@@ -851,6 +858,9 @@ public class OperationExtractor extends DefaultClassVisitor {
    * time, then this method finds only a public field, and otherwise throws an exception, because
    * {@code c} might declare a non-public field named {@code name}.
    *
+   * <p>Ignores a synthetic field, such as {@code this$0} in an inner class. Source code cannot name
+   * it, and it does not hide a field of a supertype.
+   *
    * @param c {@link #classType} or one of its supertypes
    * @param name the name of a field
    * @return the field named {@code name} that {@code c} declares, or null
@@ -861,7 +871,7 @@ public class OperationExtractor extends DefaultClassVisitor {
   private static @Nullable Field findDeclaredField(Class<?> c, String name) {
     try {
       for (Field field : c.getDeclaredFields()) {
-        if (field.getName().equals(name)) {
+        if (field.getName().equals(name) && !field.isSynthetic()) {
           return field;
         }
       }
@@ -872,7 +882,7 @@ public class OperationExtractor extends DefaultClassVisitor {
         // not fail for an absent type, because ReflectionManager has already called getFields on
         // classType, which reads the public fields of every supertype.
         Field field = c.getField(name);
-        if (field.getDeclaringClass().equals(c)) {
+        if (field.getDeclaringClass().equals(c) && !field.isSynthetic()) {
           return field;
         }
       } catch (NoSuchFieldException e2) {

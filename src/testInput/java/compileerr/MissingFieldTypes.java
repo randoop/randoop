@@ -1,10 +1,13 @@
 package compileerr;
 
+import java.util.List;
+
 /**
  * Input for {@code OperationExtractorTest.missingFieldTypeTest}, {@code
- * OperationExtractorTest.missingFieldTypeHidingTest}, and {@code
- * OperationExtractorTest.missingTypeArgumentTest}, which make {@link Missing} unavailable at run
- * time.
+ * OperationExtractorTest.missingFieldTypeHidingTest}, {@code
+ * OperationExtractorTest.missingTypeArgumentTest}, and {@code
+ * OperationExtractorTest.missingFieldTypeArgumentTest}, which make {@link Missing} unavailable at
+ * run time.
  */
 @SuppressWarnings({"UnusedVariable", "PMD.ConstantsInInterface"}) // test input
 public class MissingFieldTypes {
@@ -56,4 +59,13 @@ public class MissingFieldTypes {
 
   /** The name {@code H} does not denote an accessible field. */
   public static class UnlistableChild extends UnlistableHiding {}
+
+  /** A class that a test cannot name, and some of whose fields have a missing type argument. */
+  static class MissingArgument {
+    public static final List<Missing> CONSTANT = null;
+    public List<Missing> list;
+    public static final int I = 6;
+  }
+
+  public static class MissingArgumentChild extends MissingArgument {}
 }

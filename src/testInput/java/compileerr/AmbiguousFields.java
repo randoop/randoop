@@ -72,4 +72,24 @@ public class AmbiguousFields {
   /** Like {@link GenericSub}, but its superclass is a raw type. */
   @SuppressWarnings("rawtypes") // test input
   public static class RawSub extends GenericMiddle implements Constants {}
+
+  /** A class whose field has the name that the compiler gives to a synthetic field. */
+  static class DollarField {
+    public int this$0 = 8;
+  }
+
+  /** The compiler creates a synthetic field {@code this$0} in this class. */
+  class InnerMiddle extends DollarField {
+    /** Uses the outer instance, because otherwise some compilers omit the synthetic field. */
+    AmbiguousFields outer() {
+      return AmbiguousFields.this;
+    }
+  }
+
+  /** The name {@code this$0} denotes the field of {@link DollarField}. */
+  public static class BelowInner extends InnerMiddle {
+    public BelowInner(AmbiguousFields outer) {
+      outer.super();
+    }
+  }
 }
