@@ -1277,9 +1277,9 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       return false;
     }
     // This does not call getSupertypesInclusive(), which reads the declarations of all supertypes.
-    // Reading a declaration throws TypeNotPresentException if it names a class that is absent at run
-    // time.  So, test each type before reading its declaration, and read only the declarations that
-    // can lead to c.
+    // Reading a declaration throws TypeNotPresentException if it names a class that is absent at
+    // run time.  So, test each type before reading its declaration, and read only the declarations
+    // that can lead to c.
     Set<ClassOrInterfaceType> visited = new LinkedHashSet<>();
     Queue<ClassOrInterfaceType> worklist = new ArrayDeque<>();
     worklist.add(this);
