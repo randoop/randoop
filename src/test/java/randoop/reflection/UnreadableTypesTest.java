@@ -5,7 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static randoop.reflection.AccessibilityPredicate.IS_ANY;
+import static randoop.reflection.AccessibilityPredicate.IS_NOT_PRIVATE;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import java.net.URL;
@@ -384,7 +384,8 @@ public class UnreadableTypesTest {
 
   /**
    * Returns an extractor that has visited an unreadable class and that omits the methods that match
-   * {@link #OMIT_UTIL}.
+   * {@link #OMIT_UTIL}. The extractor ignores private members, such as the field {@code
+   * $jacocoData} that JaCoCo adds to a class when these tests run under Java 8.
    *
    * @param className the name of an unreadable class
    * @return an extractor that has visited the class
@@ -392,11 +393,11 @@ public class UnreadableTypesTest {
   private OperationExtractor extract(String className)
       throws ClassNotFoundException, RandoopSpecificationError {
     return OperationExtractor.extract(
-        new ReflectionManager(IS_ANY),
+        new ReflectionManager(IS_NOT_PRIVATE),
         ClassOrInterfaceType.forType(loader.loadClass(className)),
         new DefaultReflectionPredicate(),
         OMIT_UTIL,
-        IS_ANY,
+        IS_NOT_PRIVATE,
         null);
   }
 
