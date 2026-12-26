@@ -29,8 +29,15 @@ import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
 import randoop.sequence.SequenceCollection;
 import randoop.test.DummyCheckGenerator;
+import randoop.types.ArrayType;
+import randoop.types.ClassOrInterfaceType;
+import randoop.types.ParameterBound;
+import randoop.types.ReferenceArgument;
+import randoop.types.ReferenceBound;
 import randoop.types.Type;
+import randoop.types.TypeArgument;
 import randoop.types.TypeTuple;
+import randoop.types.WildcardArgument;
 import randoop.util.DemandDrivenLog;
 import randoop.util.Log;
 import randoop.util.Randomness;
@@ -161,6 +168,20 @@ public class DemandDrivenInputCreator {
    * during a run.
    */
   private final Map<Type, List<TypedOperation>> candidateProducersCache = new HashMap<>();
+
+  /**
+   * A limit on the growth of types in a chain of types, each of which is a parameter type of a
+   * producer of the previous one. Producer discovery does not seek producers of a type if the chain
+   * that led to the type contains this many types that have the same runtime class as the type and
+   * a smaller nesting depth, as {@code Box<String>} has a smaller nesting depth than {@code
+   * Box<List<String>>}. Without a limit, producer discovery would not terminate for a constructor
+   * such as {@code Box(Box<List<T>>)}, each of whose instantiations has a new parameter type.
+   *
+   * <p>The limit does not apply to types that do not grow, such as {@code Box<A>}, {@code Box<B>},
+   * and {@code Box<C>}. There are only finitely many types of each nesting depth, so a chain of
+   * them ends without a limit.
+   */
+  private static final int MAX_SMALLER_CHAINED_TYPES = 3;
 
   /**
    * A predicate that determines what constructors/methods are accessible (e.g., {@code public}) to
@@ -308,7 +329,8 @@ public class DemandDrivenInputCreator {
 
   /**
    * Returns constructors and methods within the target type that return objects of the target type.
-   * May also return producers for their parameter types, recursively.
+   * May also return producers for their parameter types, recursively, up to the limit {@link
+   * #MAX_SMALLER_CHAINED_TYPES}.
    *
    * @param targetType the return type of the operations to find. This type is a SUT-parameter-only
    *     type.
@@ -324,6 +346,9 @@ public class DemandDrivenInputCreator {
     // The worklist is used as a stack, not a queue.
     Deque<Type> worklist = new ArrayDeque<>();
     Set<Type> processed = new HashSet<>();
+    // Maps each type in the worklist, other than `targetType`, to the type whose producer first
+    // needed it.  Following the map from any type leads to `targetType`, which is not a key.
+    Map<Type, Type> consumers = new HashMap<>();
     worklist.add(targetType);
 
     while (!worklist.isEmpty()) {
@@ -351,6 +376,16 @@ public class DemandDrivenInputCreator {
 
         // Add each of its parameter types for further processing.
         for (Type paramType : producer.getInputTypes()) {
+          if (!paramType.equals(targetType) && !consumers.containsKey(paramType)) {
+            if (smallerChainedTypes(paramType, currentType, consumers)
+                >= MAX_SMALLER_CHAINED_TYPES) {
+              // Do not seek producers of `paramType`.  The operation is nonetheless usable if a
+              // sequence collection contains a value of type `paramType`.
+              DemandDrivenLog.logPrintf("Not seeking producers of type %s%n", paramType);
+              continue;
+            }
+            consumers.put(paramType, currentType);
+          }
           worklist.addFirst(paramType);
         }
       }
@@ -366,6 +401,60 @@ public class DemandDrivenInputCreator {
     // operation to notify users about dependencies on non-SUT classes.
     visitedTypes.addAll(processed);
 
+    return result;
+  }
+
+  /**
+   * Returns the number of types that have the same runtime class as {@code paramType} and a smaller
+   * nesting depth, in the chain that consists of {@code consumer} and the types that led to it.
+   *
+   * @param paramType a parameter type of a producer of {@code consumer}
+   * @param consumer the type at which the chain starts
+   * @param consumers maps a type to the next type in the chain; the last type is not a key
+   * @return the number of types in the chain that have the same runtime class as {@code paramType}
+   *     and a smaller nesting depth
+   */
+  private static int smallerChainedTypes(Type paramType, Type consumer, Map<Type, Type> consumers) {
+    Class<?> paramClass = paramType.getRuntimeClass();
+    int paramDepth = nestingDepth(paramType);
+    int result = 0;
+    for (Type t = consumer; t != null; t = consumers.get(t)) {
+      if (t.runtimeClassIs(paramClass) && nestingDepth(t) < paramDepth) {
+        result++;
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns the nesting depth of {@code type}: the maximum number of type argument lists and array
+   * dimensions that enclose any part of the type. For example, the nesting depth is 0 for {@code
+   * String}, 1 for {@code List<String>} and {@code String[]}, and 2 for {@code List<String[]>} and
+   * {@code List<? extends List<String>>}.
+   *
+   * @param type a type
+   * @return the nesting depth of {@code type}
+   */
+  private static int nestingDepth(Type type) {
+    if (type instanceof ArrayType) {
+      return 1 + nestingDepth(((ArrayType) type).getComponentType());
+    }
+    if (!(type instanceof ClassOrInterfaceType)) {
+      return 0;
+    }
+    int result = 0;
+    for (TypeArgument argument : ((ClassOrInterfaceType) type).getTypeArgumentsWithEnclosing()) {
+      int argumentDepth = 0;
+      if (argument instanceof ReferenceArgument) {
+        argumentDepth = nestingDepth(((ReferenceArgument) argument).getReferenceType());
+      } else if (argument instanceof WildcardArgument) {
+        ParameterBound bound = ((WildcardArgument) argument).getTypeBound();
+        if (bound instanceof ReferenceBound) {
+          argumentDepth = nestingDepth(((ReferenceBound) bound).getBoundType());
+        }
+      }
+      result = Math.max(result, 1 + argumentDepth);
+    }
     return result;
   }
 

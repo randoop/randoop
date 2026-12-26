@@ -1251,6 +1251,60 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
   }
 
   /**
+   * Returns true if this type or one of its supertypes is the raw type of {@code c}. For example,
+   * if {@code class Sub extends Outer} for a generic class {@code Outer}, then {@code Sub} has the
+   * raw supertype {@code Outer}.
+   *
+   * <p>Every supertype of a raw type is erased (JLS section 4.8), even a supertype of a non-generic
+   * supertype. For example, if {@code class Sub<X> extends Mid} and {@code class Mid extends
+   * Outer<String>}, then raw {@code Sub} has the raw supertype {@code Outer}. The result of {@link
+   * #getSupertypesInclusive()} is erased only up to the first non-generic supertype.
+   *
+   * @param c a class or interface
+   * @return true if this type or one of its supertypes is the raw type of {@code c}; false if there
+   *     is no such type, if {@code c} is neither generic nor an inner class of a generic class, or
+   *     if none was found because a class that a supertype's declaration names is absent at run
+   *     time
+   */
+  public boolean hasRawSupertype(Class<?> c) {
+    if (!c.isAssignableFrom(this.getRuntimeClass()) || !forClass(c).isGeneric()) {
+      return false;
+    }
+    // This does not call getSupertypesInclusive(), which reads the declarations of all supertypes.
+    // Reading a declaration throws TypeNotPresentException if it names a class that is absent at
+    // run time.  So, test each type before reading its declaration, and read only the declarations
+    // that can lead to c.
+    Set<ClassOrInterfaceType> visited = new LinkedHashSet<>();
+    Queue<ClassOrInterfaceType> worklist = new ArrayDeque<>();
+    worklist.add(this);
+    while (!worklist.isEmpty()) {
+      ClassOrInterfaceType t = worklist.remove();
+      if (!c.isAssignableFrom(t.getRuntimeClass()) || !visited.add(t)) {
+        continue;
+      }
+      if (t.isRawtype()) {
+        return true;
+      }
+      try {
+        ClassOrInterfaceType superclass = t.getSuperclass();
+        if (superclass != null) {
+          worklist.add(superclass);
+        }
+      } catch (TypeNotPresentException e) {
+        // Another supertype might lead to a raw type.
+      }
+      if (c.isInterface()) {
+        try {
+          worklist.addAll(t.getInterfaces());
+        } catch (TypeNotPresentException e) {
+          // Another supertype might lead to a raw type.
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
    * Returns true if this class is abstract.
    *
    * @return true if this class is abstract, false otherwise

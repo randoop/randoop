@@ -5337,6 +5337,48 @@ public class ClassOrInterfaceTypeTest {
     assertFalse(bound.isUpperBound(child, Substitution.EMPTY));
   }
 
+  /** A class that implements an interface whose type argument is {@link MissingArg}. */
+  abstract static class MissingInterfaceArgBridge implements Consumer<MissingArg> {}
+
+  /**
+   * A generic class with a superclass that implements an interface whose type argument is {@link
+   * MissingArg}.
+   *
+   * @param <T> the type parameter
+   */
+  abstract static class MissingArgBridgeChild<T> extends MissingInterfaceArgBridge {}
+
+  /**
+   * A class with a raw superclass, which implements an interface whose type argument is {@link
+   * MissingArg}.
+   */
+  @SuppressWarnings("rawtypes")
+  abstract static class MissingInterfaceArgRawChild extends PlainParent
+      implements Consumer<MissingArg> {}
+
+  /**
+   * A search for a raw supertype finds it even if the declaration of another supertype names a
+   * missing class.
+   */
+  @Test
+  public void rawSupertypeWithMissingInterfaceArgumentTest() throws ClassNotFoundException {
+    MissingArgLoader loader = new MissingArgLoader();
+    ClassOrInterfaceType child = missingArgLoaderType(loader, "MissingArgBridgeChild");
+    ClassOrInterfaceType rawChild = child.getRawtype();
+    assertThrows(TypeNotPresentException.class, () -> rawChild.getSupertypesInclusive());
+    assertTrue(rawChild.hasRawSupertype(child.getRuntimeClass()));
+
+    ClassOrInterfaceType rawParentChild =
+        missingArgLoaderType(loader, "MissingInterfaceArgRawChild");
+    assertThrows(TypeNotPresentException.class, () -> rawParentChild.getSupertypesInclusive());
+    Class<?> parent = missingArgLoaderType(loader, "PlainParent").getRuntimeClass();
+    assertTrue(rawParentChild.hasRawSupertype(parent));
+
+    // The declaration of the only supertype that leads to Consumer cannot be read.
+    ClassOrInterfaceType bridge = missingArgLoaderType(loader, "MissingInterfaceArgBridge");
+    assertFalse(bridge.hasRawSupertype(Consumer.class));
+  }
+
   /**
    * A generic class whose first type parameter has the bound {@link MissingArg}.
    *

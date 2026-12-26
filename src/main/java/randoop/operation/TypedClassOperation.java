@@ -213,7 +213,10 @@ public class TypedClassOperation extends TypedOperation {
    * @return the form of the call; null if no form works
    */
   private @Nullable CallForm chooseCallForm(List<Variable> inputVars) {
-    return CallForm.choose(this, hasReceiver() ? inputVars.get(0).getType() : declaringType);
+    // The code for an inner class constructor depends on the type of the outer instance variable.
+    boolean hasOuterInstance = isConstructorCall() && declaringType.getEnclosingType() != null;
+    return CallForm.choose(
+        this, hasReceiver() || hasOuterInstance ? inputVars.get(0).getType() : declaringType);
   }
 
   /**

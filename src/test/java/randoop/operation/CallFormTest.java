@@ -451,7 +451,20 @@ public class CallFormTest {
     }
   }
 
+  /** An outer class that is generic. */
+  public static class OuterBag<E> {
+    /** Declares overloads that differ only in the use of the type parameter of the class. */
+    public class InnerBag<F> {
+      /** Creates an InnerBag. */
+      public InnerBag(F x) {}
+
+      /** Creates an InnerBag. */
+      public InnerBag(Integer x) {}
+    }
+  }
+
   // The fields are used only for their types.
+  OuterBag<String> stringOuterBag;
   Bag<Integer> integerBag;
   Map<String, Integer> stringIntegerMap;
   Box<String> stringBox;
@@ -510,23 +523,40 @@ public class CallFormTest {
   public void innerClassConstructor() throws Exception {
     Constructor<?> constructor =
         Overloads.Inner.class.getConstructor(Overloads.class, Object.class);
-    ClassOrInterfaceType declaringType =
-        ClassOrInterfaceType.forClass(Overloads.Inner.class).substitute(classSubstitution());
-    // TypedOperation.forConstructor does not support a generic constructor of an inner class.
-    TypedClassOperation operation =
-        new TypedClassOperation(
-                new ConstructorCall(constructor),
-                declaringType,
-                new TypeTuple(
-                    Arrays.asList(
-                        type("overloads"), Type.forType(constructor.getTypeParameters()[0]))),
-                declaringType)
-            .substitute(methodSubstitution(constructor, STRING_BOX));
+    TypedClassOperation operation = constructor(constructor, STRING_BOX);
     checkCode(
         "Overloads<Integer>.Inner v = r.new <Box<String>>Inner(x);",
         operation,
         type("overloads"),
         STRING_BOX);
+    // Java ignores the type arguments if the outer instance has a raw type.
+    checkCode(
+        "Overloads<Integer>.Inner v ="
+            + " (Overloads<Integer>.Inner) (Object) r.new Inner((Object) x);",
+        operation,
+        type("rawOverloads"),
+        STRING_BOX);
+  }
+
+  /**
+   * Tests a call to a constructor of a generic inner class, when only a call that names the raw
+   * class works. Then the outer instance must have a raw type too.
+   */
+  @Test
+  public void rawInnerClassConstructor() throws Exception {
+    checkCode(
+        "OuterBag<String>.InnerBag<Integer> v = (OuterBag<String>.InnerBag<Integer>) (Object)"
+            + " ((OuterBag) r).new InnerBag((Object) x);",
+        TypedOperation.forConstructor(
+                OuterBag.InnerBag.class.getConstructor(OuterBag.class, Object.class))
+            .substitute(
+                new Substitution(
+                    TypeVariable.forType(OuterBag.class.getTypeParameters()[0]), STRING))
+            .substitute(
+                new Substitution(
+                    TypeVariable.forType(OuterBag.InnerBag.class.getTypeParameters()[0]), INTEGER)),
+        type("stringOuterBag"),
+        INTEGER);
   }
 
   /** Tests that a call has no type arguments if the compiler chooses the right overload. */
@@ -1296,7 +1326,7 @@ public class CallFormTest {
   }
 
   /**
-   * Returns an instantiation of a constructor of {@link Overloads}.
+   * Returns an instantiation of a constructor of {@link Overloads} or {@link Overloads.Inner}.
    *
    * @param constructor a constructor
    * @param typeArguments the type arguments for the type parameters of {@code constructor}

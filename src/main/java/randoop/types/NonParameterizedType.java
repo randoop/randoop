@@ -273,11 +273,22 @@ public class NonParameterizedType extends ClassOrInterfaceType {
    * <p>Specifically checks for <a
    * href="https://docs.oracle.com/javase/specs/jls/se17/html/jls-5.html#jls-5.1.7">boxing
    * conversion (section 5.1.7)</a>
+   *
+   * <p>Also returns true if this type is a member of a parameterized type and an unchecked
+   * conversion applies. For example, {@code Outer<String>.Inner} is assignable from raw {@code
+   * Outer.Inner}, and from {@code Sub} if {@code class Sub extends Outer.Inner}.
    */
   @Override
   public boolean isAssignableFrom(Type sourceType) {
     // check identity and reference widening
     if (super.isAssignableFrom(sourceType)) {
+      return true;
+    }
+
+    // unchecked conversion
+    if (this.isParameterized()
+        && sourceType instanceof ClassOrInterfaceType
+        && ((ClassOrInterfaceType) sourceType).hasRawSupertype(this.getRuntimeClass())) {
       return true;
     }
 
