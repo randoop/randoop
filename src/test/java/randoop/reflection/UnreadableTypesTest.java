@@ -366,6 +366,47 @@ public class UnreadableTypesTest {
   }
 
   /**
+   * Tests that {@link OperationExtractor} does not abort if a supertype has the wrong number of
+   * type arguments, because {@code Generic} was recompiled with another type parameter. A test
+   * cannot name the field {@code HIDDEN} through {@code Visible}, so the extractor reads the
+   * supertypes of {@code Visible}.
+   */
+  @Test
+  public void testWrongNumberOfTypeArguments() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "Visible",
+        "package mismatch;",
+        "class Generic<T> {}",
+        "class Declaring extends Generic<String> { public static final int HIDDEN = 1; }",
+        "class Hiding extends Declaring { private static int HIDDEN; }",
+        "public class Visible extends Hiding { public static int usable() { return 2; } }");
+    compile(dir, "Generic", "package mismatch;", "class Generic<T, U> {}");
+    try (URLClassLoader mismatchLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      List<String> names =
+          CollectionsPlume.mapList(
+              TypedOperation::getName,
+              OperationExtractor.operations(mismatchLoader.loadClass("mismatch.Visible")));
+      assertEquals(Arrays.asList("mismatch.Visible.usable"), names);
+    }
+  }
+
+  /**
+   * Compiles a source file, and writes its class files under the directory that contains it.
+   *
+   * @param dir the directory in which to write the source file and the class files
+   * @param className the simple name of a class, which determines the name of the source file
+   * @param lines the lines of the source file
+   */
+  private static void compile(Path dir, String className, String... lines) throws Exception {
+    Path source = dir.resolve(className + ".java");
+    Files.write(source, Arrays.asList(lines));
+    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    assertEquals(0, compiler.run(null, null, null, "-d", dir.toString(), source.toString()));
+  }
+
+  /**
    * Tests that Randoop omits a method that an omitted method of an unreadable class overrides, but
    * not the other methods of the superclass.
    */
