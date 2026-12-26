@@ -36,6 +36,7 @@ import randoop.types.JavaTypes;
 import randoop.types.ParameterizedType;
 import randoop.types.ReferenceType;
 import randoop.types.Type;
+import randoop.types.UnreadableTypes;
 import randoop.util.IdentityMultiMap;
 import randoop.util.Log;
 import randoop.util.ProgressDisplay;
@@ -539,11 +540,24 @@ public class ExecutableSequence {
       runTimeType = Type.forClass(lastValues.get(0).getObjectValue().getClass());
     }
 
-    // Skip uncompilable un-instantiated generics.
+    // Skip uncompilable un-instantiated generics.  Test this before calling findReadError(), which
+    // can be expensive.  Print the class rather than the type, because runTimeType.toString() fails
+    // if reflection cannot read the bounds of the type parameters.
     if (runTimeType instanceof ParameterizedType && !(runTimeType instanceof InstantiatedType)) {
       Log.logPrintf(
           "Skipping cast to run-time type %s because it is not an instantiated type.%n",
-          runTimeType);
+          runTimeType.getRuntimeClass().getName());
+      return null;
+    }
+
+    // Test this before calling runTimeType.toString() or runTimeType.isSubtypeOfOrEqualTo(), which
+    // can fail if reflection cannot read a declaration.
+    String readError = UnreadableTypes.findReadError(runTimeType);
+    if (readError != null) {
+      Log.logPrintf(
+          "Skipping cast to run-time type %s because Randoop cannot read its declaration"
+              + " or that of a type on which it depends: %s%n",
+          runTimeType.getRuntimeClass().getName(), readError);
       return null;
     }
 
