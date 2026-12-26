@@ -3723,7 +3723,7 @@ public class TypeInstantiator {
      * @param maxChecks the maximum number of partial substitutions that the search checks
      * @param accept a test that a complete substitution must pass to be the result
      */
-    BoundsSearch(
+    /*package*/ BoundsSearch(
         Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
         List<List<TypeVariable>> checkAfter,
         int maxChecks,
@@ -3748,7 +3748,7 @@ public class TypeInstantiator {
      * @return an extending substitution that satisfies the bounds and passes {@link #accept}, or
      *     null if none was found
      */
-    @Nullable Substitution search(int index, Substitution substitution) {
+    /*package*/ @Nullable Substitution search(int index, Substitution substitution) {
       if (index == parameters.size()) {
         return accept.test(substitution) ? substitution : null;
       }

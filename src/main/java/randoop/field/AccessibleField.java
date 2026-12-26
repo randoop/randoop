@@ -5,11 +5,13 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.main.RandoopBug;
+import randoop.operation.ReceiverCaster;
 import randoop.reflection.ReflectionPredicate;
 import randoop.sequence.SequenceExecutionException;
 import randoop.sequence.Variable;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.Type;
+import randoop.types.TypeTuple;
 
 /**
  * AccessibleField represents an accessible field of a class object, which can be an instance field,
@@ -56,18 +58,25 @@ public class AccessibleField {
   }
 
   /**
-   * Translates field into a string representing fully-qualified name.
+   * Returns source code that denotes this field, such as {@code pkg.MyClass.f}, {@code x.f}, or
+   * {@code ((pkg.MyClass) x).f}.
    *
    * @param declaringType the declaring type for this field
-   * @param inputVars list of input variables
-   * @return string representing code representation of field
+   * @param inputTypes the input types of the operation that accesses this field; if this field is
+   *     not static, the first one is the type of the receiver
+   * @param outputType the output type of the operation that accesses this field; it is void if the
+   *     operation sets this field
+   * @param inputVars the input variables of the operation; if this field is not static, the first
+   *     one is the receiver
+   * @return source code that denotes this field
    */
-  public String toCode(Type declaringType, List<Variable> inputVars) {
+  public String toCode(
+      Type declaringType, TypeTuple inputTypes, Type outputType, List<Variable> inputVars) {
     StringBuilder sb = new StringBuilder();
     if (isStatic) {
       sb.append(declaringType.getCanonicalName());
     } else {
-      sb.append(inputVars.get(0).getName());
+      sb.append(ReceiverCaster.toCode(field, inputTypes.get(0), outputType, inputVars.get(0)));
     }
     return sb.append('.').append(getName()).toString();
   }
