@@ -596,7 +596,9 @@ public class ExecutableSequence {
     }
     try {
       return Class.forName(className, false, ClassLoader.getSystemClassLoader()) == elementClass;
-    } catch (ClassNotFoundException e) {
+    } catch (ClassNotFoundException | LinkageError e) {
+      // A LinkageError occurs if the classpath contains a copy of the class that cannot be loaded,
+      // for example because its superclass is not on the classpath.
       return false;
     }
   }
