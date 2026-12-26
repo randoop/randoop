@@ -126,8 +126,9 @@ final class CallForm {
    * operation} calls.
    *
    * @param operation an operation
-   * @param receiverType the type of the receiver expression of an instance method call; otherwise,
-   *     the declaring type of {@code operation}
+   * @param receiverType the type of the receiver expression of an instance method call, or of the
+   *     outer instance expression of an inner class constructor call; otherwise, the declaring type
+   *     of {@code operation}
    * @return the form of the call; null if no form works
    */
   static @Nullable CallForm choose(TypedClassOperation operation, Type receiverType) {
@@ -444,20 +445,23 @@ final class CallForm {
    * @param form a form of the call
    * @param callee the method or constructor that {@code operation} calls
    * @param operation an operation
-   * @param receiverType the type of the receiver expression, if any
+   * @param receiverType the type of the receiver or outer instance expression, if any
    * @return true if the call compiles to a call of {@code callee}
    */
   private static boolean callsOperation(
       CallForm form, Executable callee, TypedClassOperation operation, Type receiverType) {
     TypeTuple inputTypes = operation.getInputTypes();
     boolean hasReceiver = operation.isMethodCall() && !operation.isStatic();
+    boolean hasOuterInstance =
+        operation.isConstructorCall() && operation.getDeclaringType().getEnclosingType() != null;
     Sequence inputs = new Sequence();
     List<Variable> inputVars = new ArrayList<>();
     for (int i = 0; i < inputTypes.size(); i++) {
       // The code for a sequence does not declare a variable whose value is a literal, such as "".
-      // Since a call always uses a variable for its receiver, initialize the receiver to null.
+      // Since a call always uses a variable for its receiver or outer instance, initialize that
+      // variable to null.
       TypedOperation initialization =
-          i == 0 && hasReceiver
+          i == 0 && (hasReceiver || hasOuterInstance)
               ? TypedOperation.createNonreceiverInitialization(
                   new NonreceiverTerm(receiverType, null))
               : TypedOperation.createNullOrZeroInitializationForType(inputTypes.get(i));

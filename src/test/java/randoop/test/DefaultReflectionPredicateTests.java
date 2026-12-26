@@ -1,5 +1,7 @@
 package randoop.test;
 
+import compileerr.OuterGeneric;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.math.RoundingMode;
 import java.text.BreakIterator;
@@ -55,6 +57,13 @@ public class DefaultReflectionPredicateTests extends TestCase {
   public void testSyntheticMethods() throws Exception {
     Method wait = Long.class.getMethod("compareTo", new Class<?>[] {Object.class});
     assertFalse(filter.test(wait));
+  }
+
+  /** Source code cannot name the field that holds the outer instance of an inner class. */
+  public void testSyntheticFields() throws Exception {
+    Field outerInstance = OuterGeneric.Inner.class.getDeclaredField("this$0");
+    assertTrue(outerInstance.isSynthetic());
+    assertFalse(filter.test(outerInstance));
   }
 
   public void testComparetoInEnums() throws Exception {

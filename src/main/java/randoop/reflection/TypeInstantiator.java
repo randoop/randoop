@@ -194,11 +194,62 @@ public class TypeInstantiator {
     assert operation.isGeneric() || operation.hasWildcardTypes()
         : "operation " + operation + " must be generic or have wildcards";
 
+    ClassOrInterfaceType enclosingType =
+        operation.isConstructorCall() ? operation.getDeclaringType().getEnclosingType() : null;
+    if (enclosingType != null && enclosingType.isGeneric()) {
+      // The outer instance of an inner class is an input to the constructor, so prefer an
+      // instantiation of the outer class that the pool can supply.  Try them in random order,
+      // because the bounds of the other type parameters might rule out some of them.  For example,
+      // for `Outer<T>.Inner<U extends Comparable<T>>`, the pool might contain an Outer<Thread> but
+      // no Comparable<Thread>.
+      Map<ReferenceType, Substitution> outerMatches = matchingInputTypes(enclosingType);
+      while (true) {
+        Substitution outerSubstitution = selectSubstitution(enclosingType, outerMatches, fixed);
+        if (outerSubstitution == null) {
+          break;
+        }
+        TypedClassOperation result =
+            instantiateWithinOuter(operation.substitute(outerSubstitution), outerSubstitution);
+        if (result != null) {
+          return result;
+        }
+        // Discard every input type that yields the outer type that failed.
+        ClassOrInterfaceType failedOuterType = enclosingType.substitute(outerSubstitution);
+        boolean removed =
+            outerMatches
+                .values()
+                .removeIf(s -> enclosingType.substitute(s).equals(failedOuterType));
+        if (!removed) {
+          // Do not select the same outer type forever.
+          break;
+        }
+      }
+      // No outer type that the pool can supply works.  The code below chooses the type arguments of
+      // the outer class, because the outer instance might have a raw type, or demand-driven input
+      // creation might create the outer instance.
+    }
+
+    return instantiateWithinOuter(operation, fixed);
+  }
+
+  /**
+   * Returns an instantiation of {@code operation}, as {@link #instantiateWithin} does, but without
+   * preferring an outer type that the pool can supply if {@code operation} is the constructor of an
+   * inner class.
+   *
+   * @param operation the operation to instantiate; it need not be generic
+   * @param fixed a substitution that was already applied to {@code operation}, whose type variables
+   *     can have bounds that mention type variables of {@code operation}
+   * @return an instantiated version of the operation, or null
+   */
+  private @Nullable TypedClassOperation instantiateWithinOuter(
+      TypedClassOperation operation, Substitution fixed) {
     // if declaring type of operation is generic, select instantiation
     ClassOrInterfaceType declaringType = operation.getDeclaringType();
     if (debug) {
       Log.logPrintf("instantiate(%s), isgeneric=%s%n", operation, declaringType.isGeneric());
     }
+
     if (declaringType.isGeneric()) {
       Substitution substitution;
 

@@ -23,6 +23,7 @@ import randoop.ExecutionOutcome;
 import randoop.NormalExecution;
 import randoop.condition.RandoopSpecificationError;
 import randoop.main.ClassNameErrorHandler;
+import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopClassNameError;
 import randoop.main.ThrowClassNameError;
 import randoop.main.WarnOnBadClassName;
@@ -30,7 +31,9 @@ import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.supertypetest.InheritedEnum;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.GenericClassType;
 import randoop.types.JavaTypes;
+import randoop.types.Type;
 
 /** Tests of {@link randoop.reflection.OperationModel}. */
 public class OperationModelTest {
@@ -331,6 +334,30 @@ public class OperationModelTest {
           operation.getDeclaringType().getSimpleName(),
           anyOf(is(equalTo("ConstantFieldParent")), is(equalTo("ConstantFieldChild"))));
       assertTrue(operation.isConstantField());
+    }
+  }
+
+  /**
+   * Demand-driven input creation ignores {@code --omit-methods}, so it should not create a type
+   * that an operation under test returns. The constructor of {@code PublicMemberOuter} returns
+   * {@code PublicMemberOuter<T>}, so the raw type {@code PublicMemberOuter}, which is the type of
+   * the outer instance of {@code PublicMemberOuter.Inner}, is not a SUT-parameter-only type.
+   */
+  @Test
+  public void rawTypeOfReturnedTypeIsNotParameterOnly() {
+    Type rawOuter =
+        GenericClassType.forClass(TypeInstantiatorTest.PublicMemberOuter.class).getRawtype();
+    boolean savedCallNonSutMethods = GenInputsAbstract.call_non_sut_methods;
+    GenInputsAbstract.call_non_sut_methods = true;
+    try {
+      Set<@ClassGetName String> classnames = new LinkedHashSet<>();
+      classnames.add("randoop.reflection.TypeInstantiatorTest$PublicMemberOuter$Inner");
+      assertTrue(getOperationModel(classnames).getSutParameterOnlyTypes().contains(rawOuter));
+
+      classnames.add("randoop.reflection.TypeInstantiatorTest$PublicMemberOuter");
+      assertFalse(getOperationModel(classnames).getSutParameterOnlyTypes().contains(rawOuter));
+    } finally {
+      GenInputsAbstract.call_non_sut_methods = savedCallNonSutMethods;
     }
   }
 

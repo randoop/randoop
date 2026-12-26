@@ -104,8 +104,8 @@ public final class SequenceCollection {
 
   /**
    * SUT-parameter types that are not SUT-returned types. {@link
-   * randoop.generation.DemandDrivenInputCreator} will create sequences for these types when no
-   * existing instances are available.
+   * randoop.generation.DemandDrivenInputCreator} will create sequences for these types, and for
+   * each instantiation of a raw type in this set, when no existing instances are available.
    */
   private final Set<Type> sutParameterOnlyTypes = new HashSet<>();
 
@@ -432,7 +432,10 @@ public final class SequenceCollection {
 
       // We know that demand-driven input creation is enabled.
       // If the type is a SUT-parameter-only type, attempt to find a sequence for it.
-      if (sutParameterOnlyTypes.contains(type)) {
+      // A raw SUT-parameter-only type, such as that of the outer instance of an inner class of a
+      // generic class, stands for each of its instantiations.
+      if (sutParameterOnlyTypes.contains(type)
+          || sutParameterOnlyTypes.contains(type.getRawtype())) {
         Log.logPrintf("DemandDrivenInputCreator will try to find a sequence for type %s.%n", type);
         SIList<Sequence> sequencesForType;
         try {

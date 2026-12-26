@@ -1057,15 +1057,17 @@ public final class OperationModel {
 
   /**
    * Sets field {@link OperationModel#sutParameterOnlyTypes} to SUT-parameter types that are not
-   * SUT-return types.
+   * SUT-return types. A raw type is a SUT-return type if a SUT operation returns any instantiation
+   * of it.
    */
   private void setSutParameterOnlyTypes() {
-    // `outputTypes` is all return types of all SUT operations.
+    // `outputTypes` is all return types of all SUT operations, and their raw types.
     Set<Type> outputTypes = new LinkedHashSet<>();
     for (TypedOperation operation : operations) {
       Type outputType = operation.getOutputType();
       if (outputType != null) {
         outputTypes.add(outputType);
+        outputTypes.add(outputType.getRawtype());
       }
     }
 

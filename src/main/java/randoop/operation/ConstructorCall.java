@@ -3,7 +3,10 @@ package randoop.operation;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.StringJoiner;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.ExceptionalExecution;
@@ -12,6 +15,7 @@ import randoop.reflection.ReflectionPredicate;
 import randoop.sequence.Variable;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.Type;
+import randoop.types.TypeArgument;
 import randoop.types.TypeTuple;
 import randoop.util.ConstructorReflectionCode;
 import randoop.util.ReflectionExecutor;
@@ -119,15 +123,15 @@ public final class ConstructorCall extends CallableOperation {
     // (as the first argument) corresponding to the owning object. When printing
     // it out as source code, we need to treat it as a special case: instead
     // of printing "new Foo(x,y,z)" we have to print "x.new Foo(y,z)".
-    String className =
-        isMemberClass
-            ? declaringClassType.getSimpleName()
-            : form.isRaw ? declaringClassType.getCanonicalName() : declaringClassType.getFqName();
-    sb.append(form.resultCast)
-        .append(isMemberClass ? inputVars.get(0) + "." : "")
-        .append("new ")
-        .append(form.typeArguments)
-        .append(className);
+    sb.append(form.resultCast);
+    if (isMemberClass) {
+      appendQualifiedNew(declaringClassType, inputTypes.get(0), inputVars.get(0), form, sb);
+    } else {
+      sb.append("new ")
+          .append(form.typeArguments)
+          .append(
+              form.isRaw ? declaringClassType.getCanonicalName() : declaringClassType.getFqName());
+    }
 
     StringJoiner arguments = new StringJoiner(", ", "(", ")");
     for (int i = (isMemberClass ? 1 : 0); i < inputVars.size(); i++) {
@@ -143,6 +147,121 @@ public final class ConstructorCall extends CallableOperation {
       arguments.add(form.getInputCast(i) + cast + param);
     }
     sb.append(arguments.toString());
+  }
+
+  /**
+   * Appends the part of an inner class instance creation that precedes the arguments, such as
+   * {@code outer0.new Inner<java.lang.String>}.
+   *
+   * @param innerType the type of the object to create
+   * @param outerType the enclosing type of {@code innerType}
+   * @param outer the variable that holds the outer instance
+   * @param form the form of the constructor call; this method uses its type arguments and whether
+   *     it names the raw class, but ignores its casts
+   * @param sb the StringBuilder to which this method appends the code
+   */
+  private static void appendQualifiedNew(
+      ClassOrInterfaceType innerType,
+      Type outerType,
+      Variable outer,
+      CallForm form,
+      StringBuilder sb) {
+    // The Java language looks up the simple name of the inner class in the static type of the outer
+    // instance.  A cast is needed if the name does not denote the inner class there.
+    boolean needsCast =
+        !inheritsMemberClass(outer.getType().getRuntimeClass(), innerType.getRuntimeClass());
+    boolean isRawOuter =
+        !needsCast
+            && ((ClassOrInterfaceType) outer.getType())
+                .hasRawSupertype(outerType.getRuntimeClass());
+    if (form.isRaw && outerType.isParameterized() && !isRawOuter) {
+      // If the outer class is generic, the Java language permits a raw inner class only if the
+      // outer instance has a raw type.
+      needsCast = true;
+    }
+    if (needsCast) {
+      String castType = form.isRaw ? outerType.getCanonicalName() : outerType.getFqName();
+      sb.append("((").append(castType).append(") ").append(outer).append(")");
+    } else {
+      sb.append(outer);
+    }
+    sb.append(".new ").append(form.typeArguments).append(innerType.getSimpleName());
+
+    // If the outer instance has a parameterized type, the Java language requires the type arguments
+    // of a generic inner class.  If the outer instance has a raw type, or its type is a subclass of
+    // the raw outer class as in `class Sub extends Outer`, the Java language forbids them.
+    List<TypeArgument> typeArguments = innerType.getTypeArguments();
+    if (!typeArguments.isEmpty() && !isRawOuter && !form.isRaw) {
+      StringJoiner joiner = new StringJoiner(",", "<", ">");
+      for (TypeArgument typeArgument : typeArguments) {
+        joiner.add(typeArgument.getFqName());
+      }
+      sb.append(joiner);
+    }
+  }
+
+  /**
+   * Returns true if the simple name of {@code memberClass} denotes {@code memberClass} in {@code
+   * c}. This is false if {@code c}, or a class between {@code c} and the declaring class of {@code
+   * memberClass}, hides {@code memberClass} or does not inherit it because it is package-private.
+   * It is also false if an interface makes the name ambiguous.
+   *
+   * @param c the declaring class of {@code memberClass}, or a subclass of that class
+   * @param memberClass an inner class
+   * @return true if the simple name of {@code memberClass} denotes {@code memberClass} in {@code c}
+   */
+  private static boolean inheritsMemberClass(Class<?> c, Class<?> memberClass) {
+    String name = memberClass.getSimpleName();
+    int accessModifiers = Modifier.PUBLIC | Modifier.PROTECTED | Modifier.PRIVATE;
+    boolean isPackagePrivate = (memberClass.getModifiers() & accessModifiers) == 0;
+    // An inner class is not a member of an interface, so its declaring class is a superclass of c.
+    for (Class<?> k = c;
+        k != null && !k.equals(memberClass.getDeclaringClass());
+        k = k.getSuperclass()) {
+      if (hasMemberClass(k, name, new HashSet<>())
+          || (isPackagePrivate && !Objects.equals(k.getPackage(), memberClass.getPackage()))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns true if {@code c} declares a member class or interface named {@code name}, or inherits
+   * one from a superinterface. Ignores the superclasses of {@code c}.
+   *
+   * <p>Also returns true if reflection does not provide the member classes of {@code c} or of a
+   * superinterface, or their simple names. That result is safe: it leads to a cast that is legal
+   * even if it is not needed.
+   *
+   * @param c a class or interface
+   * @param name the simple name of a class
+   * @param visited the types that this search has already examined; this method adds to it
+   * @return true if {@code c} or one of its unvisited superinterfaces declares, or might declare, a
+   *     member class or interface named {@code name}
+   */
+  private static boolean hasMemberClass(Class<?> c, String name, Set<Class<?>> visited) {
+    if (!visited.add(c)) {
+      return false;
+    }
+    try {
+      for (Class<?> memberClass : c.getDeclaredClasses()) {
+        if (memberClass.getSimpleName().equals(name)) {
+          return true;
+        }
+      }
+    } catch (LinkageError | InternalError e) {
+      // A LinkageError means that a member class depends on a class that is absent at run time.
+      // On Java 8, getSimpleName() throws InternalError if the binary name of a member class does
+      // not follow javac's conventions, as for some classes that the Scala compiler creates.
+      return true;
+    }
+    for (Class<?> superinterface : c.getInterfaces()) {
+      if (hasMemberClass(superinterface, name, visited)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
