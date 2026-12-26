@@ -38,6 +38,15 @@ public class FieldGet extends CallableOperation {
   }
 
   /**
+   * Returns the field that this operation accesses.
+   *
+   * @return the field that this operation accesses
+   */
+  public AccessibleField getField() {
+    return field;
+  }
+
+  /**
    * Performs computation of getting value of field or capturing thrown exceptions. Exceptions
    * should only be NullPointerException, which happens when input is null but field is an instance
    * field. {@link AccessibleField#getValue(Object)} suppresses exceptions that occur because field

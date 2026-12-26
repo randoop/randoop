@@ -15,6 +15,10 @@ given).  Previously, `--progressdisplay=false` disabled that check.
 Randoop now checks the contract `!x.equals(null)`.  Previously, Randoop never
 reported a violation of that contract.
 
+Randoop now tests a class that extends or implements a raw type, such as `class
+C implements Iterator`.  Previously, Randoop dropped such a class if it inherited
+a method from the raw type.
+
 Randoop now uses its built-in specifications of JDK classes, as the manual says
 that it does by default.  Previously, Randoop never read those specifications.
 To disable them, use `--use-jdk-specifications=false`.

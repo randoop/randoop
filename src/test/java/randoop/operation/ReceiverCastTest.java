@@ -8,6 +8,7 @@ import compileerr.GenericOuter;
 import compileerr.HiddenMembers;
 import compileerr.InaccessibleSupertype;
 import compileerr.NonPublicMembers;
+import compileerr.RawSupertypes;
 import compileerr.hidden.NonPublicMembersSubclass;
 import java.io.File;
 import java.io.IOException;
@@ -109,6 +110,40 @@ public class ReceiverCastTest {
         "derived0.hiddenByIntermediateClass",
         getter(HiddenMembers.Intermediate.class, "hiddenByIntermediateClass"),
         derived);
+  }
+
+  /**
+   * An operation for a field that a class inherits from a raw type has that class, not the raw
+   * type, as its receiver type. The receiver needs a cast if the class or one of its superclasses
+   * hides the field.
+   */
+  @Test
+  public void testHiddenFieldOfRawType() throws Exception {
+    ClassOrInterfaceType hiding = ClassOrInterfaceType.forClass(RawSupertypes.HidingSub.class);
+    ClassOrInterfaceType hidingSub =
+        ClassOrInterfaceType.forClass(RawSupertypes.HidingSubSub.class);
+    TypedClassOperation getter = getter(RawSupertypes.Base.class, "value");
+    TypedClassOperation setter = setter(RawSupertypes.Base.class, "value");
+    String cast = "((compileerr.RawSupertypes.RawSub) hidingSub";
+    checkCast(cast + "0).value", getter.asInheritedFromRawType(hiding), hiding);
+    checkCast(cast + "Sub0).value", getter.asInheritedFromRawType(hidingSub), hidingSub);
+    check(
+        cast + "Sub0).value = charSequence1", setter.asInheritedFromRawType(hidingSub), hidingSub);
+    // The type of the variable is a subtype of the receiver type of the operation.
+    checkCast(cast + "Sub0).value", getter.asInheritedFromRawType(hiding), hidingSub);
+
+    // The class that declares the field is not accessible. Without a cast, the code would compile,
+    // but it would access a different field.
+    ClassOrInterfaceType hidingInaccessible =
+        ClassOrInterfaceType.forClass(RawSupertypes.HidingInaccessibleRawSub.class);
+    Class<?> inaccessibleBase = Class.forName("compileerr.RawSupertypes$InaccessibleBase");
+    check(
+        "((compileerr.RawSupertypes.InaccessibleRawSub) hidingInaccessibleRawSub0).item",
+        getter(inaccessibleBase, "item").asInheritedFromRawType(hidingInaccessible),
+        hidingInaccessible);
+
+    ClassOrInterfaceType rawSub = ClassOrInterfaceType.forClass(RawSupertypes.RawSub.class);
+    check("rawSub0.value", getter.asInheritedFromRawType(rawSub), rawSub);
   }
 
   /** A receiver of raw type needs a cast only if erasure changes the type of the member. */
