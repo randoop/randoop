@@ -4,6 +4,7 @@ import java.util.Arrays;
 import randoop.sequence.Variable;
 import randoop.types.JavaTypes;
 import randoop.types.TypeTuple;
+import randoop.util.JavaLangNames;
 
 /**
  * The contract: Checks the substitutability property of compareTo for equals.
@@ -100,12 +101,17 @@ public final class CompareToSubs extends ObjectContract {
    *     receivers of compareTo
    */
   private String codeWithReceivers(String receiver0, String receiver1) {
+    String math = JavaLangNames.nameInTest(Math.class);
     StringBuilder b = new StringBuilder(256);
     b.append("org.junit.Assert.assertTrue(\"Contract failed: ");
     b.append(toCommentString());
     b.append("\", !(").append(receiver0).append(".compareTo(x1) == 0)");
-    b.append(" || (Math.signum(").append(receiver0).append(".compareTo(x2)) ==");
-    b.append(" Math.signum(").append(receiver1).append(".compareTo(x2))));");
+    b.append(" || (")
+        .append(math)
+        .append(".signum(")
+        .append(receiver0)
+        .append(".compareTo(x2)) ==");
+    b.append(" ").append(math).append(".signum(").append(receiver1).append(".compareTo(x2))));");
     return b.toString();
   }
 }

@@ -356,7 +356,7 @@ public class ForwardGenerator extends AbstractGenerator {
 
     // Dynamic type casting permits calling methods that do not exist on the declared type.
     if (GenInputsAbstract.cast_to_run_time_type && eSeq.isNormalExecution()) {
-      boolean eSeqCasted = eSeq.castToRunTimeType();
+      boolean eSeqCasted = eSeq.castToRunTimeType(componentManager.getAccessibility());
 
       // Re-execute the sequence after applying dynamic type casting.
       if (eSeqCasted) {

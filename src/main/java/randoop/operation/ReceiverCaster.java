@@ -265,7 +265,7 @@ public final class ReceiverCaster {
    * could access the field hides it. Then {@code x.name} would denote a different field, and no
    * cast of {@code x} would help.
    *
-   * @param field a field of {@code c} or of a supertype of it
+   * @param field a non-static field of {@code c} or of a supertype of it
    * @param c an accessible class
    * @param accessibility determines which classes a test can name
    * @return true if source code in a test can denote {@code field}
@@ -275,14 +275,9 @@ public final class ReceiverCaster {
     if (accessibility.isAccessible(field.getDeclaringClass())) {
       return true;
     }
-    // If a test cannot name the declaring class of a static field, then it accesses the field
-    // through `c`.  By contrast, it can cast the receiver of an instance field to a supertype.
-    Set<Class<?>> qualifiers =
-        Modifier.isStatic(field.getModifiers())
-            ? Collections.singleton(c)
-            : getSupertypesInclusive(c);
     try {
-      for (Class<?> qualifier : qualifiers) {
+      // A test can cast the receiver to a supertype.
+      for (Class<?> qualifier : getSupertypesInclusive(c)) {
         if (accessibility.isAccessible(qualifier)
             && isInherited(field, qualifier)
             && denotesField(qualifier, field)) {

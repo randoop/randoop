@@ -2,6 +2,7 @@ package randoop.sequence;
 
 import java.lang.reflect.Array;
 import java.util.Map;
+import java.util.StringJoiner;
 import java.util.WeakHashMap;
 import java.util.regex.Pattern;
 import org.plumelib.util.StringsPlume;
@@ -13,10 +14,15 @@ import randoop.main.RandoopBug;
 import randoop.types.JavaTypes;
 import randoop.types.NonParameterizedType;
 import randoop.types.Type;
+import randoop.util.JavaLangNames;
 import randoop.util.Log;
 
 /** Utility methods to work with values in test sequences. */
 public final class Value {
+
+  /** Matches the (empty) position between a high surrogate and a backslash. */
+  private static final Pattern HIGH_SURROGATE_BACKSLASH =
+      Pattern.compile("(?<=[\\x{D800}-\\x{DBFF}])(?=\\\\)");
 
   /** Do not instantiate. */
   private Value() {
@@ -46,7 +52,15 @@ public final class Value {
       if (!stringLengthOk(escaped)) {
         throw new StringTooLongException(escaped);
       }
-      return "\"" + escaped + "\""; // + "/*length=" + escaped.length() + "*/"
+      // Javac 17 and later misread an escaped backslash that follows a high surrogate: they treat
+      // its second character as the start of a Unicode escape if the letter "u" follows it.  So,
+      // make the backslash start a new string literal.
+      String[] pieces = HIGH_SURROGATE_BACKSLASH.split(value.toString());
+      StringJoiner literals = new StringJoiner("\" + \"", "\"", "\"");
+      for (String piece : pieces) {
+        literals.add(StringsPlume.escapeJava(piece));
+      }
+      return pieces.length == 1 ? literals.toString() : "(" + literals + ")";
     }
 
     if (valueType.getRuntimeClass().equals(Class.class)) {
@@ -86,21 +100,21 @@ public final class Value {
     if (valueType.equals(JavaTypes.DOUBLE_TYPE)) {
       Double d = (Double) value;
       if (d.isNaN()) {
-        return "Double.NaN";
+        return JavaLangNames.nameInTest(Double.class) + ".NaN";
       } else if (d.equals(Double.POSITIVE_INFINITY)) {
-        return "Double.POSITIVE_INFINITY";
+        return JavaLangNames.nameInTest(Double.class) + ".POSITIVE_INFINITY";
       } else if (d.equals(Double.NEGATIVE_INFINITY)) {
-        return "Double.NEGATIVE_INFINITY";
+        return JavaLangNames.nameInTest(Double.class) + ".NEGATIVE_INFINITY";
       }
       rep = d.toString() + "d";
     } else if (valueType.equals(JavaTypes.FLOAT_TYPE)) {
       Float f = (Float) value;
       if (f.isNaN()) {
-        return "Float.NaN";
+        return JavaLangNames.nameInTest(Float.class) + ".NaN";
       } else if (f.equals(Float.POSITIVE_INFINITY)) {
-        return "Float.POSITIVE_INFINITY";
+        return JavaLangNames.nameInTest(Float.class) + ".POSITIVE_INFINITY";
       } else if (f == Float.NEGATIVE_INFINITY) {
-        return "Float.NEGATIVE_INFINITY";
+        return JavaLangNames.nameInTest(Float.class) + ".NEGATIVE_INFINITY";
       }
       rep = f.toString() + "f";
     } else if (valueType.equals(JavaTypes.LONG_TYPE)) {

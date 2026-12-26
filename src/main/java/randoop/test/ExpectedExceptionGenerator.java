@@ -1,5 +1,6 @@
 package randoop.test;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.ExceptionalExecution;
@@ -7,6 +8,7 @@ import randoop.ExecutionOutcome;
 import randoop.NotExecuted;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.ThrowsClause;
+import randoop.reflection.AccessibilityPredicate;
 import randoop.sequence.ExecutableSequence;
 import randoop.types.ClassOrInterfaceType;
 import randoop.util.CallTimeoutException;
@@ -64,15 +66,23 @@ public class ExpectedExceptionGenerator extends TestCheckGenerator {
             new InvalidExceptionCheck(throwable, finalIndex, throwable.getClass().getName()));
       }
       ClassOrInterfaceType throwableType = ClassOrInterfaceType.forClass(throwable.getClass());
+      List<Class<?>> requiredClasses = new ArrayList<>(exceptionSets.size());
       for (List<ThrowsClause> exceptionSet : exceptionSets) {
         ClassOrInterfaceType matchingType = findMatchingExpectedType(throwableType, exceptionSet);
         if (matchingType == null) {
           // XXX this doesn't carry information about exception that occurred
           return getMissingExceptionTestChecks(finalIndex);
         }
+        requiredClasses.add(matchingType.getRuntimeClass());
       }
       return new RegressionChecks(
-          new ExpectedExceptionCheck(throwable, finalIndex, throwableType.getBinaryName()));
+          ExpectedExceptionCheckGen.createExceptionCheck(
+              throwable,
+              eseq.sequence,
+              finalIndex,
+              AccessibilityPredicate.forGeneratedTests(),
+              requiredClasses,
+              true));
     } else { // if execution was normal, then expected exception is missing
       return getMissingExceptionTestChecks(finalIndex);
     }
