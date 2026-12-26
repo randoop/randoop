@@ -26,6 +26,7 @@ import randoop.reflection.TypeInstantiator;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.JavaTypes;
 import randoop.types.Type;
+import randoop.types.UnreadableTypes;
 import randoop.util.Log;
 
 /**
@@ -55,9 +56,10 @@ public final class SequenceCollection {
 
   /**
    * A set of all the types that can be created with the sequences in this, and all their
-   * supertypes, except each type that {@link #accessibility} considers inaccessible. {@link
-   * #typeInstantiator} chooses type arguments from this set, and a generated test must be able to
-   * name each type argument.
+   * supertypes, except each type that {@link #accessibility} considers inaccessible and each type
+   * whose declaration reflection cannot read. {@link #typeInstantiator} chooses type arguments from
+   * this set. A generated test must be able to name each type argument, and {@link
+   * TypeInstantiator} rejects an instantiation that uses an unreadable type.
    */
   private final Set<Type> typesAndSupertypes = new TreeSet<>();
 
@@ -281,12 +283,12 @@ public final class SequenceCollection {
         if (formalType.isClassOrInterfaceType()) {
           // This adds all the accessible supertypes, not just immediate ones.
           for (Type supertype : ((ClassOrInterfaceType) formalType).getSupertypesInclusive()) {
-            if (accessibility.isAccessible(supertype) && typesAndSupertypes.add(supertype)) {
+            if (addTypeArgumentCandidate(supertype)) {
               typesChanged = true;
             }
           }
-        } else if (accessibility.isAccessible(formalType)) {
-          typesChanged = typesAndSupertypes.add(formalType);
+        } else {
+          typesChanged = addTypeArgumentCandidate(formalType);
         }
         if (typesChanged) {
           typesModificationCount++;
@@ -302,6 +304,22 @@ public final class SequenceCollection {
     }
     checkRep();
     return changed;
+  }
+
+  /**
+   * Adds {@code type} to {@link #typesAndSupertypes} if {@code type} is accessible and reflection
+   * can read its declaration.
+   *
+   * @param type a type
+   * @return true if {@link #typesAndSupertypes} changed
+   */
+  private boolean addTypeArgumentCandidate(Type type) {
+    // For efficiency, first test whether the set already contains the type, which is the common
+    // case.
+    return !typesAndSupertypes.contains(type)
+        && accessibility.isAccessible(type)
+        && UnreadableTypes.findReadError(type) == null
+        && typesAndSupertypes.add(type);
   }
 
   /**

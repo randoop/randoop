@@ -428,13 +428,7 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
 
   @Override
   public String getBinaryName() {
-    if (this.isNestedClass()) {
-      if (this.isStatic()) {
-        // HACK
-        return enclosingType.getBinaryName().replaceAll("<[^<]*>$", "")
-            + "$"
-            + this.getSimpleName();
-      }
+    if (this.isMemberClass()) {
       return enclosingType.getBinaryName() + "$" + this.getSimpleName();
     }
     return getRuntimeClass().getName();
