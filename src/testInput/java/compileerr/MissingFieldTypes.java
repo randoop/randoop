@@ -2,6 +2,7 @@ package compileerr;
 
 /**
  * Input for {@code OperationExtractorTest.missingFieldTypeTest}, {@code
+ * OperationExtractorTest.missingFieldTypeCastTest}, {@code
  * OperationExtractorTest.missingFieldTypeHidingTest}, and {@code
  * OperationExtractorTest.missingTypeArgumentTest}, which make {@link Missing} unavailable at run
  * time.
@@ -27,6 +28,9 @@ public class MissingFieldTypes {
 
   /** The name {@code f} is ambiguous. */
   public static class Ambiguous extends Hidden implements Constants {}
+
+  /** The name {@code f} is ambiguous, but it is not ambiguous in the superclass. */
+  public static class SubVisible extends Visible implements Constants {}
 
   static class Generic<T> {}
 

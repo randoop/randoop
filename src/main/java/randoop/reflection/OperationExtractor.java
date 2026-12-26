@@ -2,16 +2,14 @@ package randoop.reflection;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Queue;
 import java.util.Set;
 import java.util.TreeSet;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -807,7 +805,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    * (or, for a static field, possibly a supertype of {@link #classType}; see {@link
    * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible, or if
    * source code in a test cannot name the field, even by casting the receiver; see {@link
-   * ReceiverCaster#canDenoteField}.
+   * ReceiverCaster#canDenoteField}. Also creates no operation if the declaring class is
+   * inaccessible and reflection cannot make the field accessible.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -829,6 +828,16 @@ public class OperationExtractor extends DefaultClassVisitor {
       ClassOrInterfaceType qualifier = findFieldQualifier(field);
       if (qualifier == null) {
         Log.logPrintf("Will not use field that a test cannot name: %s%n", field);
+        return;
+      }
+      try {
+        // Randoop reads and writes the field reflectively, which requires this call because the
+        // declaring class is inaccessible.
+        field.setAccessible(true);
+      } catch (RuntimeException e) {
+        // Under Java 9 and later, this is an InaccessibleObjectException if the module of the
+        // declaring class does not open its package, as for java.util.zip.ZipConstants.
+        Log.logPrintf("Will not use field that reflection cannot access: %s: %s%n", field, e);
         return;
       }
       if (Modifier.isStatic(mods)) {
@@ -884,8 +893,9 @@ public class OperationExtractor extends DefaultClassVisitor {
           return supertype;
         }
       }
-    } catch (LinkageError | TypeNotPresentException e) {
-      // A type argument of a supertype is absent at run time.
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      // A type argument of a supertype is absent at run time, or a supertype has the wrong number
+      // of type arguments.
       Log.logPrintf("Cannot determine the supertypes of %s: %s%n", classType, e);
     }
     return null;
@@ -903,88 +913,16 @@ public class OperationExtractor extends DefaultClassVisitor {
   private boolean denotes(ClassOrInterfaceType type, Field field) {
     Class<?> c = type.getRuntimeClass();
     try {
-      return accessibilityPredicate.isAccessible(c)
-          && findFields(c, field.getName()).equals(Collections.singleton(field));
+      if (!accessibilityPredicate.isAccessible(c)) {
+        return false;
+      }
+      Set<Field> fields = ReceiverCaster.findFields(c, field.getName());
+      // An inaccessible field does not make the name ambiguous.
+      fields.removeIf(f -> !accessibilityPredicate.isAccessible(f));
+      return fields.equals(Collections.singleton(field));
     } catch (LinkageError | TypeNotPresentException e) {
       Log.logPrintf("Cannot determine what %s denotes in %s: %s%n", field.getName(), c, e);
       return false;
-    }
-  }
-
-  /**
-   * Returns each field that a test can access and that the simple name {@code name} might denote in
-   * {@code c}. If the result contains more than one field, then {@code name} is ambiguous.
-   *
-   * <p>A field that {@code c} declares hides each field of the same name in a supertype, even if a
-   * test cannot access it. In that case, the result is empty.
-   *
-   * @param c a class
-   * @param name the name of a field
-   * @return each accessible field that {@code name} might denote in {@code c}
-   * @throws LinkageError if {@link #findDeclaredField} throws it
-   * @throws TypeNotPresentException if {@link #findDeclaredField} throws it
-   */
-  private Set<Field> findFields(Class<?> c, String name) {
-    Set<Field> result = new HashSet<>();
-    Set<Class<?>> visited = new HashSet<>();
-    Queue<Class<?>> worklist = new ArrayDeque<>();
-    worklist.add(c);
-    while (!worklist.isEmpty()) {
-      Class<?> current = worklist.remove();
-      if (!visited.add(current)) {
-        continue;
-      }
-      Field declared = findDeclaredField(current, name);
-      if (declared == null) {
-        Class<?> superclass = current.getSuperclass();
-        if (superclass != null) {
-          worklist.add(superclass);
-        }
-        Collections.addAll(worklist, current.getInterfaces());
-      } else if (accessibilityPredicate.isAccessible(declared)) {
-        result.add(declared);
-      }
-    }
-    return result;
-  }
-
-  /**
-   * Returns the field named {@code name} that {@code c} declares, or null if there is none. If
-   * reflection cannot list the fields of {@code c}, because the type of some field is absent at run
-   * time, then this method finds only a public field, and otherwise throws an exception, because
-   * {@code c} might declare a non-public field named {@code name}.
-   *
-   * <p>Ignores a synthetic field, such as {@code this$0} in an inner class. Source code cannot name
-   * it, and it does not hide a field of a supertype.
-   *
-   * @param c {@link #classType} or one of its supertypes
-   * @param name the name of a field
-   * @return the field named {@code name} that {@code c} declares, or null
-   * @throws LinkageError if a type is absent, so whether {@code c} declares the field is unknown
-   * @throws TypeNotPresentException if a type is absent, so whether {@code c} declares the field is
-   *     unknown
-   */
-  private static @Nullable Field findDeclaredField(Class<?> c, String name) {
-    try {
-      for (Field field : c.getDeclaredFields()) {
-        if (field.getName().equals(name) && !field.isSynthetic()) {
-          return field;
-        }
-      }
-      return null;
-    } catch (LinkageError | TypeNotPresentException e) {
-      try {
-        // getField reads only public fields, and it searches c before the supertypes of c.  It does
-        // not fail for an absent type, because ReflectionManager has already called getFields on
-        // classType, which reads the public fields of every supertype.
-        Field field = c.getField(name);
-        if (field.getDeclaringClass().equals(c) && !field.isSynthetic()) {
-          return field;
-        }
-      } catch (NoSuchFieldException e2) {
-        // Fall through: a non-public field might exist.
-      }
-      throw e;
     }
   }
 
