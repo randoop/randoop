@@ -97,8 +97,8 @@ public abstract class AccessibilityPredicate {
 
   /**
    * Returns true if source code in the package {@code packageName} of the unnamed module can name a
-   * class that is not a member class, ignoring the access modifiers of the class. Each generated
-   * test is in the unnamed module. Returns false in these cases:
+   * class that is neither a member class nor an array class, ignoring the access modifiers of the
+   * class. Each generated test is in the unnamed module. Returns false in these cases:
    *
    * <ul>
    *   <li>The module of the class does not export the package of the class to every module. For
@@ -107,13 +107,13 @@ public abstract class AccessibilityPredicate {
    *   <li>The class is in the unnamed package, but {@code packageName} is a named package.
    * </ul>
    *
-   * @param c a class that is not a member class
+   * @param c a class that is neither a member class nor an array class
    * @param packageName the name of the package that contains the source code; the empty string for
    *     the unnamed package
    * @return true if source code in {@code packageName} can name {@code c}
    */
   private static boolean isNameableFrom(Class<?> c, String packageName) {
-    if (c.isPrimitive() || c.isArray()) {
+    if (c.isPrimitive()) {
       return true;
     }
     if (c.getName().indexOf('.') == -1) {
@@ -180,6 +180,9 @@ public abstract class AccessibilityPredicate {
    * {@link #IS_ANY}, no predicate considers a class accessible if a generated test cannot name the
    * class because of its module or package.
    *
+   * <p>An array class is accessible if and only if its element class is accessible. (Reflection
+   * reports that an array class has no declaring class and no package.)
+   *
    * @param c the class object to check
    * @return true if this considers the class to be accessible
    */
@@ -236,12 +239,12 @@ public abstract class AccessibilityPredicate {
 
   /**
    * Returns true if this AccessibilityPredicate considers accessible every class that a type
-   * argument mentions.
+   * argument mentions, so that a generated test can name the type argument.
    *
    * @param argument the type argument to check
    * @return true if this considers every class that {@code argument} mentions to be accessible
    */
-  private boolean isAccessible(TypeArgument argument) {
+  public boolean isAccessible(TypeArgument argument) {
     if (argument instanceof WildcardArgument) {
       ReferenceType boundType =
           ReferenceBound.asReferenceType(((WildcardArgument) argument).getTypeBound());
@@ -338,6 +341,9 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
       Class<?> declaringClass = c.getDeclaringClass();
       return (declaringClass == null
               ? isNameableFrom(c, packageName)
@@ -419,6 +425,9 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
       Class<?> declaringClass = c.getDeclaringClass();
       return (declaringClass == null
               ? isNameableFrom(c, packageName)
@@ -454,7 +463,7 @@ public abstract class AccessibilityPredicate {
      * Test accessibility as indicated by the modifier bit string and/or package.
      *
      * @param mods the modifier bit string
-     * @param otherPackage the package to test for relative accessibility; null for the unnamed
+     * @param otherPackage the package to test for relative accessibility, or null for the unnamed
      *     package
      * @return true if public set in modifiers or if otherPackage is the same as packageName and
      *     private is not set in modifiers, false otherwise
@@ -489,6 +498,9 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
       Class<?> declaringClass = c.getDeclaringClass();
       return (declaringClass == null ? isNameableFrom(c, "") : isAccessible(declaringClass))
           && isAccessible(c.getModifiers() & Modifier.classModifiers());
