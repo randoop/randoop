@@ -5,6 +5,7 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.JavaTypes;
@@ -32,6 +33,9 @@ public abstract class AccessibilityPredicate {
 
   /**
    * Returns true if this AccessibilityPredicate considers a {@link Class} accessible.
+   *
+   * <p>An array class is accessible if and only if its element class is accessible. (Reflection
+   * reports that an array class has no declaring class and no package.)
    *
    * @param c the class object to check
    * @return true if this considers the class to be accessible
@@ -89,12 +93,12 @@ public abstract class AccessibilityPredicate {
 
   /**
    * Returns true if this AccessibilityPredicate considers accessible every class that a type
-   * argument mentions.
+   * argument mentions, so that a generated test can name the type argument.
    *
    * @param argument the type argument to check
    * @return true if this considers every class that {@code argument} mentions to be accessible
    */
-  private boolean isAccessible(TypeArgument argument) {
+  public boolean isAccessible(TypeArgument argument) {
     if (argument instanceof WildcardArgument) {
       ReferenceType boundType =
           ReferenceBound.asReferenceType(((WildcardArgument) argument).getTypeBound());
@@ -180,6 +184,9 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
       Class<?> declaringClass = c.getDeclaringClass();
       return (declaringClass == null || isAccessible(declaringClass))
           && isAccessible(c.getModifiers() & Modifier.classModifiers());
@@ -259,8 +266,12 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
+      Class<?> declaringClass = c.getDeclaringClass();
       int mods = c.getModifiers() & Modifier.classModifiers();
-      return (c.getDeclaringClass() == null || isAccessible(c.getDeclaringClass()))
+      return (declaringClass == null || isAccessible(declaringClass))
           && isAccessible(mods, c.getPackage());
     }
 
@@ -292,11 +303,12 @@ public abstract class AccessibilityPredicate {
      * Test accessibility as indicated by the modifier bit string and/or package.
      *
      * @param mods the modifier bit string
-     * @param otherPackage the package to test for relative accessibility
+     * @param otherPackage the package to test for relative accessibility, or null for the unnamed
+     *     package
      * @return true if public set in modifiers or if otherPackage is the same as packageName and
      *     private is not set in modifiers, false otherwise
      */
-    private boolean isAccessible(int mods, Package otherPackage) {
+    private boolean isAccessible(int mods, @Nullable Package otherPackage) {
       String otherPackageName = (otherPackage == null) ? "" : otherPackage.getName();
       return Modifier.isPublic(mods)
           || (packageName.equals(otherPackageName) && !Modifier.isPrivate(mods));
@@ -326,6 +338,9 @@ public abstract class AccessibilityPredicate {
      */
     @Override
     public boolean isAccessible(Class<?> c) {
+      if (c.isArray()) {
+        return isAccessible(c.getComponentType());
+      }
       Class<?> declaringClass = c.getDeclaringClass();
       return (declaringClass == null || isAccessible(declaringClass))
           && isAccessible(c.getModifiers() & Modifier.classModifiers());
