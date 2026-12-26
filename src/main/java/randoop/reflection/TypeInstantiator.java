@@ -537,13 +537,19 @@ public class TypeInstantiator {
    */
   public @Nullable TypedClassOperation instantiateForArgument(
       TypedClassOperation operation, int parameterIndex, ReferenceType argumentType) {
-    TypeTuple parameterTypes = operation.getInputTypes();
+    if (argumentType.hasWildcard()) {
+      TypedClassOperation result =
+          instantiateForWildcardArgument(operation, parameterIndex, argumentType);
+      if (result != null) {
+        return result;
+      }
+    }
     // Capture conversion replaces each wildcard by a type variable, which the argument type then
     // determines.  Otherwise, instantiation would choose an arbitrary input type for the parameter
     // type, such as Box<String> for Box<?>.  Do not convert the other parameter types, because
     // instantiation also matches them, before capture conversion, against input types that have
     // wildcards.
-    Type parameterType = parameterTypes.get(parameterIndex).applyCaptureConversion();
+    Type parameterType = operation.getInputTypes().get(parameterIndex).applyCaptureConversion();
     Substitution substitution =
         parameterType.isGeneric()
             ? argumentType.getInstantiatingSubstitution((ReferenceType) parameterType)
@@ -555,19 +561,90 @@ public class TypeInstantiator {
       // can still accept the argument, as when the argument type is a raw type.
       result = instantiate(operation);
     } else {
-      List<Type> convertedTypes = new ArrayList<>(parameterTypes.size());
-      for (int i = 0; i < parameterTypes.size(); i++) {
-        convertedTypes.add(i == parameterIndex ? parameterType : parameterTypes.get(i));
-      }
       result =
           instantiateAfterSubstituting(
-              operation.withInputTypes(new TypeTuple(convertedTypes)), substitution);
+              withInputType(operation, parameterIndex, parameterType), substitution);
     }
     if (result == null
         || !result.getInputTypes().get(parameterIndex).isAssignableFrom(argumentType)) {
       return null;
     }
     return result;
+  }
+
+  /**
+   * Returns an instantiation of {@code operation} whose parameter at index {@code parameterIndex}
+   * accepts an argument whose type has a wildcard. A substitution maps a type variable to a capture
+   * variable rather than to a wildcard, and a test cannot name a capture variable. So this method
+   * instead uses a parameter type that has a wildcard. For example, if {@code operation} is {@code
+   * Box<E>.clear()}, {@code parameterIndex} is 0 (the receiver), and {@code argumentType} is {@code
+   * Box<?>}, this method returns {@code Box<?>.clear()}.
+   *
+   * <p>This method returns null if the parameter type mentions a type variable, unless the
+   * parameter is a receiver and the rest of the signature does not mention the type parameters of
+   * its class. For example, it returns null for {@code E Box<E>.get()} and {@code Box<?>}, because
+   * a test cannot name the return type.
+   *
+   * @param operation a generic operation
+   * @param parameterIndex an index into the input types of {@code operation}; the receiver, if any,
+   *     has index 0
+   * @param argumentType the type of an argument, which has a wildcard
+   * @return an instantiated version of {@code operation} whose parameter at index {@code
+   *     parameterIndex} accepts {@code argumentType}, or null if none was found
+   */
+  private @Nullable TypedClassOperation instantiateForWildcardArgument(
+      TypedClassOperation operation, int parameterIndex, ReferenceType argumentType) {
+    Type parameterType = operation.getInputTypes().get(parameterIndex);
+    // Hide the parameter type, because instantiation would replace its wildcards.
+    TypedClassOperation rest = withInputType(operation, parameterIndex, JavaTypes.OBJECT_TYPE);
+    if (parameterType.isGeneric()) {
+      boolean isReceiver =
+          parameterIndex == 0 && !operation.isStatic() && !operation.isConstructorCall();
+      if (!isReceiver
+          || !(parameterType instanceof GenericClassType)
+          || !(argumentType instanceof ClassOrInterfaceType)) {
+        return null;
+      }
+      GenericClassType receiverClass = (GenericClassType) parameterType;
+      InstantiatedType receiverType =
+          ((ClassOrInterfaceType) argumentType).getMatchingSupertype(receiverClass);
+      if (receiverType == null
+          || receiverType.isGeneric()
+          || !Collections.disjoint(rest.getTypeParameters(), receiverClass.getTypeParameters())) {
+        return null;
+      }
+      parameterType = receiverType;
+      rest = rest.getOperationForType(receiverType);
+    }
+    if (!parameterType.isAssignableFrom(argumentType)) {
+      return null;
+    }
+    if (rest.isGeneric() || rest.hasWildcardTypes()) {
+      rest = instantiate(rest);
+      if (rest == null) {
+        return null;
+      }
+    }
+    return withInputType(rest, parameterIndex, parameterType);
+  }
+
+  /**
+   * Returns a copy of {@code operation} in which the input type at index {@code index} is {@code
+   * inputType}.
+   *
+   * @param operation an operation
+   * @param index an index into the input types of {@code operation}
+   * @param inputType the new input type
+   * @return a copy of {@code operation} with one input type replaced
+   */
+  private static TypedClassOperation withInputType(
+      TypedClassOperation operation, int index, Type inputType) {
+    List<Type> inputTypes = new ArrayList<>(operation.getInputTypes().size());
+    for (Type type : operation.getInputTypes()) {
+      inputTypes.add(type);
+    }
+    inputTypes.set(index, inputType);
+    return operation.withInputTypes(new TypeTuple(inputTypes));
   }
 
   /**

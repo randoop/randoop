@@ -57,6 +57,35 @@ public class GrtObjectFuzzerTest {
   }
 
   /**
+   * A generic class that inherits its only method.
+   *
+   * @param <E> the type parameter, which is not used
+   */
+  public static class SubBox<E> extends Box<E> {
+    /** Creates a SubBox. */
+    public SubBox() {}
+  }
+
+  /**
+   * A class with an instance method whose return type mentions the class's type parameter.
+   *
+   * @param <E> the type of the contents
+   */
+  public static class Slot<E> {
+    /** Creates a Slot. */
+    public Slot() {}
+
+    /**
+     * Returns null.
+     *
+     * @return null
+     */
+    public E take() {
+      return null;
+    }
+  }
+
+  /**
    * The parameter type of a static method, in which only a wildcard's bound mentions the method's
    * type parameter.
    *
@@ -125,12 +154,57 @@ public class GrtObjectFuzzerTest {
     return null;
   }
 
+  /**
+   * Returns a box of an unknown type.
+   *
+   * @return a box
+   */
+  public static Box<?> wildcardBox() {
+    return new Box<String>();
+  }
+
+  /**
+   * Returns a box of an unknown numeric type.
+   *
+   * @return a box
+   */
+  public static Box<? extends Number> numberBox() {
+    return new Box<Integer>();
+  }
+
+  /**
+   * Returns a SubBox of an unknown type.
+   *
+   * @return a SubBox
+   */
+  public static SubBox<?> wildcardSubBox() {
+    return new SubBox<String>();
+  }
+
+  /**
+   * Returns a cell of an unknown type.
+   *
+   * @return a cell
+   */
+  public static Cell<?> wildcardCell() {
+    return new Cell<String>();
+  }
+
+  /**
+   * Returns a slot of an unknown type.
+   *
+   * @return a slot
+   */
+  public static Slot<?> wildcardSlot() {
+    return new Slot<String>();
+  }
+
   /** Initializes the fuzzer, which is a singleton that permits only one initialization. */
   @BeforeClass
   public static void initializeFuzzer() throws Exception {
     List<Sequence> pool = new ArrayList<>();
     for (Class<?> c :
-        Arrays.asList(Box.class, Sink.class, Cell.class, Target.class, Source.class)) {
+        Arrays.asList(Box.class, Slot.class, Sink.class, Cell.class, Target.class, Source.class)) {
       for (ReferenceType typeArgument :
           Arrays.asList(
               JavaTypes.STRING_TYPE,
@@ -143,6 +217,7 @@ public class GrtObjectFuzzerTest {
 
     Set<TypedOperation> mutators = new LinkedHashSet<>();
     mutators.add(TypedOperation.forMethod(Box.class.getMethod("clear")));
+    mutators.add(TypedOperation.forMethod(Slot.class.getMethod("take")));
     mutators.add(TypedOperation.forMethod(Source.class.getMethod("drainTo", Target.class)));
     mutators.add(
         TypedOperation.forMethod(GrtObjectFuzzerTest.class.getMethod("drain", Sink.class)));
@@ -190,6 +265,47 @@ public class GrtObjectFuzzerTest {
     checkFuzz(constructorCall(Cell.class, JavaTypes.OBJECT_TYPE), "contents");
   }
 
+  /** Tests a receiver whose type argument is a wildcard. */
+  @Test
+  public void testWildcardReceiver() throws Exception {
+    checkFuzz(methodCall("wildcardBox"), "clear");
+  }
+
+  /** Tests a receiver whose type argument is a wildcard with a bound. */
+  @Test
+  public void testBoundedWildcardReceiver() throws Exception {
+    checkFuzz(methodCall("numberBox"), "clear");
+  }
+
+  /** Tests a receiver whose type argument is a wildcard, for an inherited method. */
+  @Test
+  public void testInheritedWildcardReceiver() throws Exception {
+    checkFuzz(methodCall("wildcardSubBox"), "clear");
+  }
+
+  /**
+   * Tests an argument whose type argument is a wildcard, for a method whose type parameter the
+   * argument does not determine.
+   */
+  @Test
+  public void testWildcardArgument() throws Exception {
+    checkFuzz(methodCall("wildcardCell"), "contents");
+  }
+
+  /**
+   * Tests that the fuzzer does not call a method whose return type mentions a type parameter that
+   * the receiver type instantiates by a wildcard. A test cannot name that return type.
+   */
+  @Test
+  public void testWildcardReceiverDeterminesReturnType() throws Exception {
+    Sequence sequence = methodCall("wildcardSlot");
+    for (int i = 0; i < ATTEMPTS; i++) {
+      assertEquals(
+          sequence,
+          GrtObjectFuzzer.getInstance().fuzz(sequence, sequence.getLastVariable()).getSequence());
+    }
+  }
+
   /**
    * Checks that fuzzing the value of {@code sequence} always appends a well-typed, instantiated
    * call to the given method, one of whose arguments is that value.
@@ -235,6 +351,19 @@ public class GrtObjectFuzzerTest {
     return new Sequence()
         .extend(
             TypedOperation.forConstructor(c.getConstructor()).substitute(substitution),
+            new ArrayList<Variable>());
+  }
+
+  /**
+   * Returns a sequence that calls a static method of this class.
+   *
+   * @param methodName the name of a method that has no formal parameters
+   * @return a sequence that calls the method
+   */
+  private static Sequence methodCall(String methodName) throws Exception {
+    return new Sequence()
+        .extend(
+            TypedOperation.forMethod(GrtObjectFuzzerTest.class.getMethod(methodName)),
             new ArrayList<Variable>());
   }
 
