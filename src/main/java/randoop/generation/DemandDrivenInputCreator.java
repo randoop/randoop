@@ -163,6 +163,14 @@ public class DemandDrivenInputCreator {
   private final Map<Type, List<TypedOperation>> candidateProducersCache = new HashMap<>();
 
   /**
+   * The maximum number of types with the same runtime class, such as {@code Box<String>} and {@code
+   * Box<List<String>>}, in a chain of types each of which is a parameter type of a producer of the
+   * previous one. Without a limit, producer discovery would not terminate for a constructor such as
+   * {@code Box(Box<List<T>>)}, each of whose instantiations has a new parameter type.
+   */
+  private static final int MAX_CHAINED_TYPES_PER_CLASS = 3;
+
+  /**
    * A predicate that determines what constructors/methods are accessible (e.g., {@code public}) to
    * be used during demand-driven input creation.
    */
@@ -308,7 +316,8 @@ public class DemandDrivenInputCreator {
 
   /**
    * Returns constructors and methods within the target type that return objects of the target type.
-   * May also return producers for their parameter types, recursively.
+   * May also return producers for their parameter types, recursively, up to the limit {@link
+   * #MAX_CHAINED_TYPES_PER_CLASS}.
    *
    * @param targetType the return type of the operations to find. This type is a SUT-parameter-only
    *     type.
@@ -324,6 +333,9 @@ public class DemandDrivenInputCreator {
     // The worklist is used as a stack, not a queue.
     Deque<Type> worklist = new ArrayDeque<>();
     Set<Type> processed = new HashSet<>();
+    // Maps each type in the worklist, other than `targetType`, to the type whose producer first
+    // needed it.  Following the map from any type leads to `targetType`, which is not a key.
+    Map<Type, Type> consumers = new HashMap<>();
     worklist.add(targetType);
 
     while (!worklist.isEmpty()) {
@@ -351,6 +363,16 @@ public class DemandDrivenInputCreator {
 
         // Add each of its parameter types for further processing.
         for (Type paramType : producer.getInputTypes()) {
+          if (!paramType.equals(targetType) && !consumers.containsKey(paramType)) {
+            if (chainedTypesOfSameClass(paramType, currentType, consumers)
+                >= MAX_CHAINED_TYPES_PER_CLASS) {
+              // Do not seek producers of `paramType`.  The operation is nonetheless usable if a
+              // sequence collection contains a value of type `paramType`.
+              DemandDrivenLog.logPrintf("Not seeking producers of type %s%n", paramType);
+              continue;
+            }
+            consumers.put(paramType, currentType);
+          }
           worklist.addFirst(paramType);
         }
       }
@@ -366,6 +388,27 @@ public class DemandDrivenInputCreator {
     // operation to notify users about dependencies on non-SUT classes.
     visitedTypes.addAll(processed);
 
+    return result;
+  }
+
+  /**
+   * Returns the number of types that have the same runtime class as {@code paramType}, in the chain
+   * that consists of {@code consumer} and the types that led to it.
+   *
+   * @param paramType a parameter type of a producer of {@code consumer}
+   * @param consumer the type at which the chain starts
+   * @param consumers maps a type to the next type in the chain; the last type is not a key
+   * @return the number of types in the chain whose runtime class is that of {@code paramType}
+   */
+  private static int chainedTypesOfSameClass(
+      Type paramType, Type consumer, Map<Type, Type> consumers) {
+    Class<?> paramClass = paramType.getRuntimeClass();
+    int result = 0;
+    for (Type t = consumer; t != null; t = consumers.get(t)) {
+      if (t.runtimeClassIs(paramClass)) {
+        result++;
+      }
+    }
     return result;
   }
 
