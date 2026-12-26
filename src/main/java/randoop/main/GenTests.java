@@ -332,7 +332,7 @@ public class GenTests extends GenInputsAbstract {
     if (GenInputsAbstract.junit_package_name == null) {
       accessibility = IS_PUBLIC;
     } else if (GenInputsAbstract.only_test_public_members) {
-      accessibility = IS_PUBLIC;
+      accessibility = AccessibilityPredicate.isPublicFrom(GenInputsAbstract.junit_package_name);
       if (GenInputsAbstract.junit_package_name != null) {
         System.out.println(
             "Not using package "
