@@ -16,7 +16,6 @@ import javax.tools.ToolProvider;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.nullness.qual.RequiresNonNull;
-import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
 import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
@@ -93,30 +92,13 @@ public abstract class AccessibilityPredicate {
     return new PublicAccessibilityPredicate(packageName);
   }
 
-  /**
-   * Returns a predicate that is true of each element that the generated tests can access. It
-   * depends on {@link GenInputsAbstract#junit_package_name} and {@link
-   * GenInputsAbstract#only_test_public_members}.
-   *
-   * @return the predicate for elements that the generated tests can access
-   */
-  public static AccessibilityPredicate forGeneratedTests() {
-    String packageName = GenInputsAbstract.junit_package_name;
-    if (packageName == null) {
-      return IS_PUBLIC;
-    }
-    return GenInputsAbstract.only_test_public_members
-        ? isPublicFrom(packageName)
-        : new PackageAccessibilityPredicate(packageName);
-  }
-
   /** Creates an AccessibilityPredicate. */
   public AccessibilityPredicate() {}
 
   /**
    * Returns true if source code in the package {@code packageName} of the unnamed module can name a
-   * class that is not a member class, ignoring the access modifiers of the class. Each generated
-   * test is in the unnamed module. Returns false in these cases:
+   * class that is neither a member class nor an array class, ignoring the access modifiers of the
+   * class. Each generated test is in the unnamed module. Returns false in these cases:
    *
    * <ul>
    *   <li>The module of the class does not export the package of the class to every module. For
@@ -125,13 +107,13 @@ public abstract class AccessibilityPredicate {
    *   <li>The class is in the unnamed package, but {@code packageName} is a named package.
    * </ul>
    *
-   * @param c a class that is not a member class
+   * @param c a class that is neither a member class nor an array class
    * @param packageName the name of the package that contains the source code; the empty string for
    *     the unnamed package
    * @return true if source code in {@code packageName} can name {@code c}
    */
   private static boolean isNameableFrom(Class<?> c, String packageName) {
-    if (c.isPrimitive() || c.isArray()) {
+    if (c.isPrimitive()) {
       return true;
     }
     if (c.getName().indexOf('.') == -1) {
@@ -447,11 +429,10 @@ public abstract class AccessibilityPredicate {
         return isAccessible(c.getComponentType());
       }
       Class<?> declaringClass = c.getDeclaringClass();
-      int mods = c.getModifiers() & Modifier.classModifiers();
       return (declaringClass == null
               ? isNameableFrom(c, packageName)
               : isAccessible(declaringClass))
-          && isAccessible(mods, c.getPackage());
+          && isAccessible(c.getModifiers() & Modifier.classModifiers(), c.getPackage());
     }
 
     /**

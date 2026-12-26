@@ -687,6 +687,7 @@ public class AccessibilityTest {
         new AccessibilityPredicate[] {IS_PUBLIC, SAME_PACKAGE}) {
       assertFalse(accessibility.isAccessible(unexported));
       assertFalse(accessibility.isAccessible(Type.forClass(unexported)));
+      assertFalse(accessibility.isAccessible(Array.newInstance(unexported, 0).getClass()));
       assertTrue(accessibility.isAccessible(ArrayList.class));
       assertTrue(accessibility.isAccessible(Map.Entry.class));
       assertTrue(accessibility.isAccessible(int.class));
