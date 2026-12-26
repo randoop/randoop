@@ -156,7 +156,8 @@ public final class ConstructorCall extends CallableOperation {
    * @param innerType the type of the object to create
    * @param outerType the enclosing type of {@code innerType}
    * @param outer the variable that holds the outer instance
-   * @param form the type arguments and casts to write in the call
+   * @param form the form of the constructor call; this method uses its type arguments and whether
+   *     it names the raw class, but ignores its casts
    * @param sb the StringBuilder to which this method appends the code
    */
   private static void appendQualifiedNew(
@@ -174,7 +175,8 @@ public final class ConstructorCall extends CallableOperation {
             && ((ClassOrInterfaceType) outer.getType())
                 .hasRawSupertype(outerType.getRuntimeClass());
     if (form.isRaw && outerType.isParameterized() && !isRawOuter) {
-      // The Java language forbids a raw inner class if the outer type is parameterized.
+      // If the outer class is generic, the Java language permits a raw inner class only if the
+      // outer instance has a raw type.
       needsCast = true;
     }
     if (needsCast) {

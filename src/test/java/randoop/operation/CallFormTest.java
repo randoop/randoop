@@ -451,7 +451,20 @@ public class CallFormTest {
     }
   }
 
+  /** An outer class that is generic. */
+  public static class OuterBag<E> {
+    /** Declares overloads that differ only in the use of the type parameter of the class. */
+    public class InnerBag<F> {
+      /** Creates an InnerBag. */
+      public InnerBag(F x) {}
+
+      /** Creates an InnerBag. */
+      public InnerBag(Integer x) {}
+    }
+  }
+
   // The fields are used only for their types.
+  OuterBag<String> stringOuterBag;
   Bag<Integer> integerBag;
   Map<String, Integer> stringIntegerMap;
   Box<String> stringBox;
@@ -523,6 +536,27 @@ public class CallFormTest {
         operation,
         type("rawOverloads"),
         STRING_BOX);
+  }
+
+  /**
+   * Tests a call to a constructor of a generic inner class, when only a call that names the raw
+   * class works. Then the outer instance must have a raw type too.
+   */
+  @Test
+  public void rawInnerClassConstructor() throws Exception {
+    checkCode(
+        "OuterBag<String>.InnerBag<Integer> v = (OuterBag<String>.InnerBag<Integer>) (Object)"
+            + " ((OuterBag) r).new InnerBag((Object) x);",
+        TypedOperation.forConstructor(
+                OuterBag.InnerBag.class.getConstructor(OuterBag.class, Object.class))
+            .substitute(
+                new Substitution(
+                    TypeVariable.forType(OuterBag.class.getTypeParameters()[0]), STRING))
+            .substitute(
+                new Substitution(
+                    TypeVariable.forType(OuterBag.InnerBag.class.getTypeParameters()[0]), INTEGER)),
+        type("stringOuterBag"),
+        INTEGER);
   }
 
   /** Tests that a call has no type arguments if the compiler chooses the right overload. */
