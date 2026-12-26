@@ -6,6 +6,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import randoop.main.GenInputsAbstract;
 import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.JavaTypes;
@@ -27,6 +28,20 @@ public abstract class AccessibilityPredicate {
 
   /** A predicate that always returns true. */
   public static AccessibilityPredicate IS_ANY = new AnyAccessibilityPredicate();
+
+  /**
+   * Returns a predicate that is true of each element that the generated tests can access. It
+   * depends on {@link GenInputsAbstract#junit_package_name} and {@link
+   * GenInputsAbstract#only_test_public_members}.
+   *
+   * @return the predicate for elements that the generated tests can access
+   */
+  public static AccessibilityPredicate forGeneratedTests() {
+    return GenInputsAbstract.junit_package_name == null
+            || GenInputsAbstract.only_test_public_members
+        ? IS_PUBLIC
+        : new PackageAccessibilityPredicate(GenInputsAbstract.junit_package_name);
+  }
 
   /** Creates an AccessibilityPredicate. */
   public AccessibilityPredicate() {}

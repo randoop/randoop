@@ -185,8 +185,7 @@ public abstract class ObjectContract {
 
           // This is wrong:  it attaches an expected exception to the method call that
           // created the object, not to the contract check that comes afterward.
-          // return new ExpectedExceptionCheck(
-          //     e, eseq.size(), ExpectedExceptionCheckGen.getCatchClassName(e.getClass()));
+          // return new ExpectedExceptionCheck(e, eseq.size(), e.getClass().getName());
 
           // Possible solutions:
           //  * Create a new type of ObjectCheck with an expected exception.
