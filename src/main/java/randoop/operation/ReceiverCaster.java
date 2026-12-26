@@ -232,9 +232,11 @@ public final class ReceiverCaster {
    *
    * @param c a class
    * @param name the name of a field
-   * @return each field that {@code name} denotes in {@code c}
+   * @return each field that {@code name} might denote in {@code c}, as a new, modifiable set
+   * @throws LinkageError if a type is absent at run time, so whether {@code c} or a supertype of it
+   *     declares the field is unknown
    */
-  private static Set<Field> findFields(Class<?> c, String name) {
+  public static Set<Field> findFields(Class<?> c, String name) {
     Set<Field> result = new HashSet<>();
     Set<Class<?>> visited = new HashSet<>();
     Queue<Class<?>> worklist = new ArrayDeque<>();
@@ -244,12 +246,7 @@ public final class ReceiverCaster {
       if (!visited.add(current)) {
         continue;
       }
-      Field declared = null;
-      for (Field field : current.getDeclaredFields()) {
-        if (field.getName().equals(name) && !field.isSynthetic()) {
-          declared = field;
-        }
-      }
+      Field declared = findDeclaredField(current, name);
       if (declared == null) {
         worklist.addAll(getDirectSupertypes(current));
       } else {
@@ -257,6 +254,44 @@ public final class ReceiverCaster {
       }
     }
     return result;
+  }
+
+  /**
+   * Returns the field named {@code name} that {@code c} declares, or null if there is none. If
+   * reflection cannot list the fields of {@code c}, because the type of some field is absent at run
+   * time, then this method finds only a public field, and otherwise throws an exception, because
+   * {@code c} might declare a non-public field named {@code name}.
+   *
+   * <p>Ignores a synthetic field, such as {@code this$0} in an inner class. Source code cannot name
+   * it, and it does not hide a field of a supertype.
+   *
+   * @param c a class
+   * @param name the name of a field
+   * @return the field named {@code name} that {@code c} declares, or null
+   * @throws LinkageError if a type is absent at run time, so whether {@code c} declares the field
+   *     is unknown
+   */
+  private static @Nullable Field findDeclaredField(Class<?> c, String name) {
+    try {
+      for (Field field : c.getDeclaredFields()) {
+        if (field.getName().equals(name) && !field.isSynthetic()) {
+          return field;
+        }
+      }
+      return null;
+    } catch (LinkageError e) {
+      try {
+        // getField reads only public fields, so it succeeds if only the type of a non-public field
+        // is absent. It searches c before the supertypes of c.
+        Field field = c.getField(name);
+        if (field.getDeclaringClass().equals(c) && !field.isSynthetic()) {
+          return field;
+        }
+      } catch (NoSuchFieldException e2) {
+        // Fall through: a non-public field might exist.
+      }
+      throw e;
+    }
   }
 
   /**

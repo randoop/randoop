@@ -2,12 +2,15 @@ package randoop.reflection;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
@@ -798,11 +801,12 @@ public class OperationExtractor extends DefaultClassVisitor {
    * local or anonymous, because source code cannot name the class.
    *
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
-   * unless a test cannot name that type, in which case the declaring type is {@link #classType}.
-   * Creates no operation if the type of the field is inaccessible, or if the field is static and
-   * final and its declaring class is inaccessible. Also creates no operation if a test cannot
-   * denote the field because an accessible class hides it; see {@link
-   * ReceiverCaster#canDenoteField}.
+   * unless a test cannot name that class, in which case the declaring type is {@link #classType}
+   * (or, for a static field, possibly a supertype of {@link #classType}; see {@link
+   * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible, or if
+   * source code in a test cannot name the field, even by casting the receiver; see {@link
+   * ReceiverCaster#canDenoteField}. Also creates no operation if the declaring class is
+   * inaccessible and reflection cannot make the field accessible.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -816,32 +820,33 @@ public class OperationExtractor extends DefaultClassVisitor {
     if (!reflectionPredicate.test(field) || !isUsable(field)) {
       return;
     }
-    if (!ReceiverCaster.canDenoteField(
-        field, classType.getRuntimeClass(), accessibilityPredicate)) {
-      Log.logPrintf("Will not use hidden field of non-accessible class: %s%n", field);
-      return;
-    }
 
     int mods = field.getModifiers() & Modifier.fieldModifiers();
-    if (Modifier.isStatic(mods)
-        && Modifier.isFinal(mods)
-        && !accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
-      // XXX This is a stop-gap to handle potentially ambiguous inherited constants.
-      // A static final field of a non-public class may be accessible via a subclass, but only
-      // if the field is not ambiguously inherited in the subclass. Without knowing for sure
-      // whether there are two inherited fields with the same name, we cannot decide which case
-      // is presented. So, assuming that there is an ambiguity and bailing on type.
-      return;
-    }
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
     Type fieldType = Type.forType(field.getGenericType());
-    if (declaringType.isGeneric()
-        && !accessibilityPredicate.isAccessible(field.getDeclaringClass())
-        && classType.getInstantiatingSubstitution(declaringType) == null) {
-      // classType inherits the field from a raw type, so there is no type argument with which to
-      // instantiate the declaring type.
-      declaringType = classType;
-      if (!Modifier.isStatic(mods)) {
+    if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
+      ClassOrInterfaceType qualifier = findFieldQualifier(field);
+      if (qualifier == null) {
+        Log.logPrintf("Will not use field that a test cannot name: %s%n", field);
+        return;
+      }
+      try {
+        // Randoop reads and writes the field reflectively, which requires this call because the
+        // declaring class is inaccessible.
+        field.setAccessible(true);
+      } catch (RuntimeException e) {
+        // Under Java 9 and later, this is an InaccessibleObjectException if the module of the
+        // declaring class does not open its package, as for java.util.zip.ZipConstants.
+        Log.logPrintf("Will not use field that reflection cannot access: %s: %s%n", field, e);
+        return;
+      }
+      if (Modifier.isStatic(mods)) {
+        declaringType = qualifier;
+      } else if (declaringType.isGeneric()
+          && classType.getInstantiatingSubstitution(declaringType) == null) {
+        // classType inherits the field from a raw type, so there is no type argument with which to
+        // instantiate the declaring type.
+        declaringType = classType;
         // The type of an instance field of a raw type is erased (JLS section 4.8).
         fieldType = Type.forType(field.getType());
       }
@@ -855,6 +860,69 @@ public class OperationExtractor extends DefaultClassVisitor {
     addFieldOperation(TypedOperation.createGetterForField(field, declaringType, fieldType));
     if (!Modifier.isFinal(mods)) {
       addFieldOperation(TypedOperation.createSetterForField(field, declaringType, fieldType));
+    }
+  }
+
+  /**
+   * Returns a type through which source code in a test can name {@code field}. For a static field,
+   * the result is an accessible type {@code T} such that {@code T.name} denotes {@code field}:
+   * {@link #classType} if possible, and otherwise a supertype of it. For a non-static field, the
+   * result is {@link #classType} if {@code x.name} denotes {@code field}, where the type of {@code
+   * x} is {@link #classType}, possibly after {@link ReceiverCaster} casts {@code x} to a supertype.
+   *
+   * <p>For example, if {@code class Sub extends Base implements Constants}, and both {@code Base}
+   * and {@code Constants} have a field named {@code f}, then {@code Sub.f} is ambiguous.
+   *
+   * @param field a field that {@link #classType} inherits or declares
+   * @return a type through which a test can name {@code field}, or null if there is none
+   */
+  private @Nullable ClassOrInterfaceType findFieldQualifier(Field field) {
+    if (denotes(classType, field)) {
+      return classType;
+    }
+    if (!Modifier.isStatic(field.getModifiers())) {
+      // The generated code can cast the receiver to a supertype that does not hide the field.
+      return ReceiverCaster.canDenoteField(
+              field, classType.getRuntimeClass(), accessibilityPredicate)
+          ? classType
+          : null;
+    }
+    try {
+      for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
+        if (denotes(supertype, field)) {
+          return supertype;
+        }
+      }
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      // A type argument of a supertype is absent at run time, or a supertype has the wrong number
+      // of type arguments.
+      Log.logPrintf("Cannot determine the supertypes of %s: %s%n", classType, e);
+    }
+    return null;
+  }
+
+  /**
+   * Returns true if a test can name {@code type}, and the simple name of {@code field} denotes
+   * {@code field} in {@code type}. Returns false if reflection cannot determine what the name
+   * denotes, because the type of some field is absent at run time.
+   *
+   * @param type {@link #classType} or one of its supertypes
+   * @param field a field
+   * @return true if source code in a test can name {@code field} through {@code type}
+   */
+  private boolean denotes(ClassOrInterfaceType type, Field field) {
+    Class<?> c = type.getRuntimeClass();
+    try {
+      if (!accessibilityPredicate.isAccessible(c)) {
+        return false;
+      }
+      Set<Field> fields = ReceiverCaster.findFields(c, field.getName());
+      // An inaccessible field does not make the name ambiguous.
+      fields.removeIf(f -> !accessibilityPredicate.isAccessible(f));
+      return fields.equals(Collections.singleton(field));
+    } catch (LinkageError | TypeNotPresentException e) {
+      Log.logPrintf("Cannot determine what %s denotes in %s: %s%n", field.getName(), c, e);
+      return false;
     }
   }
 
