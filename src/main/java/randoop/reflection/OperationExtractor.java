@@ -708,9 +708,9 @@ public class OperationExtractor extends DefaultClassVisitor {
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
    * unless a test cannot name that class, in which case the declaring type is {@link #classType}
    * (or, for a static field, possibly a supertype of {@link #classType}; see {@link
-   * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible or
-   * mentions a type that is absent at run time, or if source code in a test cannot name the field,
-   * even by casting the receiver; see {@link ReceiverCaster#canDenoteField}.
+   * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible, or if
+   * source code in a test cannot name the field, even by casting the receiver; see {@link
+   * ReceiverCaster#canDenoteField}.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -727,14 +727,7 @@ public class OperationExtractor extends DefaultClassVisitor {
 
     int mods = field.getModifiers() & Modifier.fieldModifiers();
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
-    Type fieldType;
-    try {
-      fieldType = Type.forType(field.getGenericType());
-    } catch (LinkageError | TypeNotPresentException e) {
-      // A type argument in the type of the field is absent at run time.
-      Log.logPrintf("Will not use field whose type cannot be read: %s: %s%n", field, e);
-      return;
-    }
+    Type fieldType = Type.forType(field.getGenericType());
     if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
       ClassOrInterfaceType qualifier = findFieldQualifier(field);
       if (qualifier == null) {
