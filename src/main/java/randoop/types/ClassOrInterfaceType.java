@@ -1269,20 +1269,43 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
    * @param c a class or interface
    * @return true if this type or one of its supertypes is the raw type of {@code c}; false if there
    *     is no such type, if {@code c} is neither generic nor an inner class of a generic class, or
-   *     if a class that a supertype's declaration names is absent at run time
+   *     if none was found because a class that a supertype's declaration names is absent at run
+   *     time
    */
   public boolean hasRawSupertype(Class<?> c) {
     if (!c.isAssignableFrom(this.getRuntimeClass()) || !forClass(c).isGeneric()) {
       return false;
     }
-    try {
-      for (ClassOrInterfaceType supertype : getSupertypesInclusive()) {
-        if (supertype.isRawtype() && c.isAssignableFrom(supertype.getRuntimeClass())) {
-          return true;
+    // This does not call getSupertypesInclusive(), which reads the declarations of all supertypes.
+    // Reading a declaration throws TypeNotPresentException if it names a class that is absent at
+    // run time.  So, test each type before reading its declaration, and read only the declarations
+    // that can lead to c.
+    Set<ClassOrInterfaceType> visited = new LinkedHashSet<>();
+    Queue<ClassOrInterfaceType> worklist = new ArrayDeque<>();
+    worklist.add(this);
+    while (!worklist.isEmpty()) {
+      ClassOrInterfaceType t = worklist.remove();
+      if (!c.isAssignableFrom(t.getRuntimeClass()) || !visited.add(t)) {
+        continue;
+      }
+      if (t.isRawtype()) {
+        return true;
+      }
+      try {
+        ClassOrInterfaceType superclass = t.getSuperclass();
+        if (superclass != null) {
+          worklist.add(superclass);
+        }
+      } catch (TypeNotPresentException e) {
+        // Another supertype might lead to a raw type.
+      }
+      if (c.isInterface()) {
+        try {
+          worklist.addAll(t.getInterfaces());
+        } catch (TypeNotPresentException e) {
+          // Another supertype might lead to a raw type.
         }
       }
-    } catch (TypeNotPresentException e) {
-      return false;
     }
     return false;
   }
