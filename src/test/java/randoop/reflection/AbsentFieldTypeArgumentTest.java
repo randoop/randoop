@@ -81,6 +81,8 @@ public class AbsentFieldTypeArgumentTest {
    * @throws ClassNotFoundException if the class cannot be loaded
    */
   private static Class<?> loadWithoutAbsent(String className) throws ClassNotFoundException {
+    // A member class and its enclosing class must have the same class loader.
+    String prefix = AbsentFieldTypeArgumentTest.class.getName();
     String absent = Absent.class.getName();
     ClassLoader loader =
         new ClassLoader(AbsentFieldTypeArgumentTest.class.getClassLoader()) {
@@ -89,7 +91,7 @@ public class AbsentFieldTypeArgumentTest {
             if (name.equals(absent)) {
               throw new ClassNotFoundException(name);
             }
-            if (!name.equals(className)) {
+            if (!name.startsWith(prefix)) {
               return super.loadClass(name, resolve);
             }
             Class<?> loaded = findLoadedClass(name);
