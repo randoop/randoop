@@ -2,12 +2,14 @@ package randoop.reflection;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.TreeSet;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.StringsPlume;
 import randoop.condition.ExecutableSpecification;
@@ -26,6 +28,7 @@ import randoop.types.NonParameterizedType;
 import randoop.types.Substitution;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
+import randoop.types.UnreadableTypes;
 import randoop.util.Log;
 
 /**
@@ -46,6 +49,13 @@ public class OperationExtractor extends DefaultClassVisitor {
 
   /** The type of the declaring class for the collected operations. */
   private ClassOrInterfaceType classType;
+
+  /**
+   * True if reflection can read the declaration of the class of {@link #classType} and those of the
+   * types on which it depends. If false, the extractor uses only some static members; see {@link
+   * #isUsable}.
+   */
+  private final boolean isClassReadable;
 
   /** The operations collected by the extractor. This is the product of applying the visitor. */
   private final Collection<TypedOperation> operations = new TreeSet<>();
@@ -401,6 +411,10 @@ public class OperationExtractor extends DefaultClassVisitor {
       SpecificationCollection operationSpecifications) {
     super();
     this.classType = classType;
+    // Test the class rather than classType, which is a raw type if the class is not readable.
+    this.isClassReadable =
+        UnreadableTypes.findReadError(ClassOrInterfaceType.forClass(classType.getRuntimeClass()))
+            == null;
     this.reflectionPredicate = reflectionPredicate;
     this.omitPredicate = omitPredicate;
     this.accessibilityPredicate = accessibilityPredicate;
@@ -484,13 +498,18 @@ public class OperationExtractor extends DefaultClassVisitor {
 
   /**
    * Checks that field {@code classType} of this object is a subtype of (or equal to) {@code
-   * operation.getDeclaringType()}; throws an exception if not.
+   * operation.getDeclaringType()}; throws an exception if not. Does nothing if reflection cannot
+   * read the supertypes of {@code classType}.
    *
    * @param operation the operation for which types are to be checked
    * @throws RandoopBug if field {@code classType} of this is neither a subtype of nor equal to
    *     {@code operation.getDeclaringType()}
    */
   private void assertSubtypeOfDeclaringType(TypedClassOperation operation) {
+    if (!isClassReadable) {
+      // The test would read the supertypes of classType.
+      return;
+    }
     ClassOrInterfaceType declaringType = operation.getDeclaringType();
     if (!classType.isSubtypeOfOrEqualTo(declaringType)) {
       throw new RandoopBug(
@@ -501,6 +520,95 @@ public class OperationExtractor extends DefaultClassVisitor {
               StringsPlume.toStringAndClass(classType),
               StringsPlume.toStringAndClass(declaringType)));
     }
+  }
+
+  /**
+   * Returns true if the extractor can use {@code member}. That is so if reflection can read the
+   * class of {@link #classType}, or if {@code member} satisfies {@link
+   * ReflectionManager#isUsableMemberOfUnreadable}.
+   *
+   * @param member a member of {@link #classType}
+   * @return true if the extractor can use {@code member}
+   */
+  private boolean isUsable(Member member) {
+    if (isClassReadable || ReflectionManager.isUsableMemberOfUnreadable(member)) {
+      return true;
+    }
+    Log.logPrintf(
+        "Will not use %s because Randoop cannot read the declaration of %s%n",
+        member.getName(), classType.getRuntimeClass().getName());
+    return false;
+  }
+
+  /**
+   * Adds an operation for {@code method} to {@link #omittedOperations} if {@link #omitPredicate}
+   * omits it. The operation has erased types, so this method does not read the declaration of any
+   * class.
+   *
+   * @param method a method of {@link #classType} that is not usable
+   */
+  private void recordIfOmitted(Method method) {
+    TypedClassOperation operation = TypedOperation.forErasure(method);
+    TypedClassOperation operationForType = operation.getOperationForType(classType);
+    // As in visit(Method), an omit pattern can name classType if a test cannot name the declaring
+    // class.
+    if (omitPredicate.shouldOmit(operation)
+        || (!accessibilityPredicate.isAccessible(method.getDeclaringClass())
+            && omitPredicate.shouldOmit(operationForType))) {
+      omittedOperations.add(operationForType);
+    }
+  }
+
+  /**
+   * Adds {@code operation} to {@link #operations} if reflection can read each of its types and if
+   * each of its input and output types is accessible. Reflection cannot read a type if, for
+   * example, the declaration of a class mentions a type that is not on the classpath. Instantiating
+   * the types of an inherited member can introduce an inaccessible type.
+   *
+   * @param operation the operation to add
+   */
+  private void addIfUsable(TypedClassOperation operation) {
+    // Test this first, because testing whether a type is accessible, or printing the type, can read
+    // its type parameters.
+    String readError = findReadError(operation);
+    if (readError != null) {
+      Log.logPrintf(
+          "Will not use operation %s because Randoop cannot read a type that it uses: %s%n",
+          operation.getOperation(), readError);
+    } else if (!typesAreAccessible(operation, accessibilityPredicate)) {
+      Log.logPrintf("Will not use operation with non-accessible type: %s%n", operation);
+    } else {
+      operations.add(operation);
+    }
+  }
+
+  /**
+   * Returns a description of the failure if reflection cannot read an input type or the output type
+   * of {@code operation}, or its declaring type if that type is generic. The declaring type matters
+   * for a static method, because printing a generic declaring type reads its type parameters.
+   *
+   * @param operation an operation
+   * @return a description of why reflection cannot read a type of {@code operation}, or null if
+   *     reflection can read them all
+   * @see UnreadableTypes#findReadError
+   */
+  static @Nullable String findReadError(TypedOperation operation) {
+    if (operation instanceof TypedClassOperation) {
+      ClassOrInterfaceType declaringType = ((TypedClassOperation) operation).getDeclaringType();
+      if (declaringType.isGeneric()) {
+        String readError = UnreadableTypes.findReadError(declaringType);
+        if (readError != null) {
+          return readError;
+        }
+      }
+    }
+    for (Type inputType : operation.getInputTypes()) {
+      String readError = UnreadableTypes.findReadError(inputType);
+      if (readError != null) {
+        return readError;
+      }
+    }
+    return UnreadableTypes.findReadError(operation.getOutputType());
   }
 
   /**
@@ -553,20 +661,6 @@ public class OperationExtractor extends DefaultClassVisitor {
   }
 
   /**
-   * Adds {@code operation} to {@link #operations} if each of its input and output types is
-   * accessible. Instantiating the types of an inherited member can introduce an inaccessible type.
-   *
-   * @param operation the operation to add
-   */
-  private void addIfAccessible(TypedClassOperation operation) {
-    if (typesAreAccessible(operation, accessibilityPredicate)) {
-      operations.add(operation);
-    } else {
-      Log.logPrintf("Will not use operation with non-accessible type: %s%n", operation);
-    }
-  }
-
-  /**
    * Returns true if each input type and the output type of {@code operation} are accessible.
    *
    * @param operation an operation
@@ -600,7 +694,7 @@ public class OperationExtractor extends DefaultClassVisitor {
             + " and declaring class "
             + constructor.getDeclaringClass().getName()
             + " should be same";
-    if (!reflectionPredicate.test(constructor)) {
+    if (!reflectionPredicate.test(constructor) || !isUsable(constructor)) {
       return;
     }
     TypedClassOperation operation = instantiateTypes(TypedOperation.forConstructor(constructor));
@@ -622,7 +716,7 @@ public class OperationExtractor extends DefaultClassVisitor {
         Log.logPrintln(
             "OperationExtractor.visit: add operation " + StringsPlume.toStringAndClass(operation));
       }
-      addIfAccessible(operation);
+      addIfUsable(operation);
     } else {
       if (debug) {
         Log.logPrintf(
@@ -651,6 +745,10 @@ public class OperationExtractor extends DefaultClassVisitor {
       Log.logPrintln("OperationExtractor.visit: method=" + method);
     }
     if (!reflectionPredicate.test(method)) {
+      return;
+    }
+    if (!isUsable(method)) {
+      recordIfOmitted(method);
       return;
     }
     TypedClassOperation operation = instantiateTypes(TypedOperation.forMethod(method));
@@ -697,7 +795,7 @@ public class OperationExtractor extends DefaultClassVisitor {
     if (debug) {
       Log.logPrintln("OperationExtractor.visit: add operation " + operation);
     }
-    addIfAccessible(operation);
+    addIfUsable(operation);
   }
 
   /**
@@ -724,7 +822,7 @@ public class OperationExtractor extends DefaultClassVisitor {
             + classType
             + " should be assignable from "
             + field.getDeclaringClass().getName();
-    if (!reflectionPredicate.test(field)) {
+    if (!reflectionPredicate.test(field) || !isUsable(field)) {
       return;
     }
     if (!ReceiverCaster.canDenoteField(
@@ -776,7 +874,7 @@ public class OperationExtractor extends DefaultClassVisitor {
   private void addFieldOperation(TypedClassOperation operation) {
     operation = instantiateTypes(operation);
     assertSubtypeOfDeclaringType(operation);
-    addIfAccessible(useAccessibleDeclaringType(operation));
+    addIfUsable(useAccessibleDeclaringType(operation));
   }
 
   /**
@@ -791,7 +889,7 @@ public class OperationExtractor extends DefaultClassVisitor {
     EnumConstant op = new EnumConstant(e);
     TypedClassOperation operation =
         new TypedClassOperation(op, enumType, new TypeTuple(), enumType);
-    addIfAccessible(operation);
+    addIfUsable(operation);
   }
 
   /**
