@@ -16,11 +16,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.zip.ZipEntry;
 import org.apache.commons.io.IOUtils;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
@@ -28,6 +30,7 @@ import randoop.operation.CallableOperation;
 import randoop.operation.FieldGet;
 import randoop.operation.FieldSet;
 import randoop.operation.TypedOperation;
+import randoop.sequence.Sequence;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
 import randoop.types.JavaTypes;
@@ -288,6 +291,20 @@ public class OperationExtractorTest {
   }
 
   /**
+   * {@link OperationExtractor} does not abort if a class inherits a constant that reflection cannot
+   * make accessible. {@code ZipEntry} inherits constants from the package-private interface {@code
+   * java.util.zip.ZipConstants}, and under Java 17 and later, its module does not open its package.
+   */
+  @Test
+  public void constantOfUnopenedPackageTest() throws RandoopSpecificationError {
+    Set<String> names = new TreeSet<>();
+    for (TypedOperation operation : OperationExtractor.operations(ZipEntry.class)) {
+      names.add(operation.getName());
+    }
+    assertTrue(names.toString(), names.contains("java.util.zip.ZipEntry.getName"));
+  }
+
+  /**
    * {@link OperationExtractor} creates operations for the fields of a class even if reflection
    * cannot list the fields of its superclass, because the type of a private field is absent.
    */
@@ -304,6 +321,33 @@ public class OperationExtractorTest {
         fieldOperations(
             loadWithoutMissing(MissingFieldTypes.Ambiguous.class.getName()),
             AccessibilityPredicate.IS_PUBLIC));
+  }
+
+  /**
+   * An access to an ambiguous field casts the receiver, even if reflection cannot list the fields
+   * of the class that declares the field, because the type of a private field is absent.
+   */
+  @Test
+  public void missingFieldTypeCastTest() throws ClassNotFoundException, RandoopSpecificationError {
+    Class<?> subVisible = loadWithoutMissing(MissingFieldTypes.SubVisible.class.getName());
+    TypedOperation constructor = null;
+    for (TypedOperation operation : OperationExtractor.operations(subVisible)) {
+      if (operation.isConstructorCall()) {
+        constructor = operation;
+      }
+    }
+    assertNotNull(constructor);
+    TypedOperation getter = null;
+    for (TypedOperation operation : OperationExtractor.operations(subVisible.getSuperclass())) {
+      if (operation.getName().endsWith(".<get>(f)")) {
+        getter = operation;
+      }
+    }
+    assertNotNull(getter);
+    Sequence receiver = new Sequence().extend(constructor, Collections.emptyList());
+    String code =
+        receiver.extend(getter, Collections.singletonList(receiver.getVariable(0))).toCodeString();
+    assertTrue(code, code.contains("((compileerr.MissingFieldTypes.Visible) subVisible0).f;"));
   }
 
   /**
