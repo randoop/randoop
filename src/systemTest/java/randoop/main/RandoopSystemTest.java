@@ -12,13 +12,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 import org.apache.commons.io.FileUtils;
 import org.junit.BeforeClass;
 import org.junit.FixMethodOrder;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.junit.runners.MethodSorters;
 import org.plumelib.util.StringsPlume;
 
@@ -60,6 +67,9 @@ public class RandoopSystemTest {
       "There are no methods for Randoop to test.  See diagnostics above.  Exiting.";
 
   private static SystemTestEnvironmentManager systemTestEnvironmentManager;
+
+  /** A directory for classes that a test compiles. */
+  @Rule public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
   /** Sets up the environment for test execution. */
   @BeforeClass
@@ -1783,6 +1793,130 @@ public class RandoopSystemTest {
     generateAndTest(testEnvironment, options, 4, ExpectedTests.SOME, ExpectedTests.NONE);
   }
 
+  /**
+   * Tests that Randoop drops only an operation that depends on a type that is not on the classpath,
+   * and generates tests for the others.
+   *
+   * <p>The declarations of {@code Bound}, {@code Mark}, {@code Util}, {@code Impl}, and {@code
+   * GenericImpl} mention {@code Absent}. The other classes under test do not, but Randoop can
+   * obtain a {@code Mark} from {@code Factory.mark()} and from the run-time class of the result of
+   * {@code Factory.object()}. To choose an argument for {@code Factory.six}, Randoop tests whether
+   * {@code Mark} is a subtype of {@code Comparable<String>}, because {@code MarkCell} is a subtype
+   * of {@code Cell<Mark>}.
+   *
+   * <p>A call to {@code Base.danger()} or {@code Base.hazard()} must not appear in a test, because
+   * the call would dispatch to an omitted method. {@code Impl} is a class under test, but {@code
+   * GenericImpl} appears only in the method list.
+   */
+  @Test
+  public void runAbsentTypeTest() throws IOException {
+    Path dir = temporaryFolder.getRoot().toPath();
+    writeAndCompile(
+        dir,
+        "package absent; public class Absent {}",
+        "package absent; public class Bound<T extends Absent> { public int two() { return 2; }"
+            + " public static class Nested { public int four() { return 4; } }"
+            + " public static int five() { return 5; } }",
+        "package absent; interface Tag<T> {}",
+        "package absent; public class Mark implements Comparable<Mark>, Tag<Absent> {"
+            + " public int compareTo(Mark m) { return 0; } }",
+        "package absent; public class Factory {"
+            + " public static Mark mark() { return new Mark(); }"
+            + " public static Object object() { return new Mark(); }"
+            + " public static int one() { return 1; }"
+            + " public static int six(Cell<? extends Comparable<String>> c) { return 6; } }",
+        "package absent; public class Cell<T> { T x; public T value() { return x; } }",
+        "package absent; public class MarkCell extends Cell<Mark> {"
+            + " public MarkCell() { x = new Mark(); } public int three() { return 3; } }",
+        "package absent; public class Util implements Tag<Absent> { private Util() {}"
+            + " public static int seven() { return 7; } }",
+        "package absent; public class Base { public int danger() { return 8; }"
+            + " public int hazard() { return 9; } public int safe() { return 10; }"
+            + " public static Base impl() { return new Impl(); }"
+            + " public static Base genericImpl() { return new GenericImpl<Absent>(); } }",
+        "package absent; public class Impl extends Base implements Tag<Absent> {"
+            + " public int danger() { return 666; } }",
+        "package absent; public class GenericImpl<T extends Absent> extends Base {"
+            + " public int hazard() { return 667; } }");
+    Files.delete(dir.resolve("absent/Absent.class"));
+
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment(
+            "absent-type",
+            systemTestEnvironmentManager.classpath + java.io.File.pathSeparator + dir,
+            null);
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    for (String className :
+        Arrays.asList(
+            "Bound",
+            "Bound$Nested",
+            "Mark",
+            "Factory",
+            "Cell",
+            "MarkCell",
+            "Util",
+            "Base",
+            "Impl")) {
+      options.addTestClass("absent." + className);
+    }
+    Path methodList = temporaryFolder.newFile("methodlist.txt").toPath();
+    Files.write(
+        methodList,
+        Arrays.asList(
+            "absent.Bound.five()", "absent.Factory.mark()", "absent.GenericImpl.hazard()"));
+    options.setOption("methodlist", methodList.toString());
+    options.setOption("omit-methods", "Impl\\.(danger|hazard)\\(\\)");
+    options.setRegressionBasename("AbsentTypeRegression");
+    options.setOption("cast-to-run-time-type", "true");
+    options.setOption("attempted_limit", "300");
+
+    // Do not use generateAndTest, because a CoverageChecker cannot load the classes in `dir`.
+    RandoopRunStatus runStatus = generateAndCompile(testEnvironment, options, false);
+    assertTrue(
+        runStatus.processStatus.outputLines.contains(
+            "Will not test absent.Bound because Randoop cannot read its declaration"
+                + " or that of a type on which it depends:"));
+    for (String className : Arrays.asList("Mark", "Util", "Impl")) {
+      assertTrue(
+          className,
+          runStatus.processStatus.outputLines.contains(
+              "Will test only static members of absent."
+                  + className
+                  + " because Randoop cannot read its declaration"
+                  + " or that of a type on which it depends:"));
+    }
+    runRegressionTests(
+        testEnvironment, options, ExpectedTests.SOME, runStatus, options.getPackageName());
+
+    StringBuilder tests = new StringBuilder();
+    try (DirectoryStream<Path> testFiles =
+        Files.newDirectoryStream(testEnvironment.sourceDir, "AbsentTypeRegression*.java")) {
+      for (Path path : testFiles) {
+        tests.append(FileUtils.readFileToString(path.toFile(), (String) null));
+      }
+    }
+    for (String used :
+        Arrays.asList(
+            "absent.Factory.one()",
+            "absent.Factory.object()",
+            ".three()",
+            ".four()",
+            "absent.Util.seven()",
+            ".safe()")) {
+      assertTrue("No generated test uses " + used, tests.indexOf(used) != -1);
+    }
+    for (String unused :
+        Arrays.asList(
+            "absent.Bound<",
+            "absent.Bound ",
+            "absent.Mark ",
+            ".mark()",
+            ".danger()",
+            ".hazard()")) {
+      assertEquals("A generated test uses " + unused, -1, tests.indexOf(unused));
+    }
+  }
+
   @Test
   public void UnaryObserverPurityEnforcementTest() {
     SystemTestEnvironment testEnvironment =
@@ -1851,6 +1985,28 @@ public class RandoopSystemTest {
   }
 
   /* ------------------------------ utility methods ---------------------------------- */
+
+  /**
+   * Writes and compiles Java source files.
+   *
+   * @param dir the directory in which to write the source files and the class files
+   * @param sources the contents of the source files, each of which declares one top-level class or
+   *     interface
+   * @throws IOException if writing a file fails
+   */
+  private static void writeAndCompile(Path dir, String... sources) throws IOException {
+    List<String> arguments = new ArrayList<>(Arrays.asList("-d", dir.toString()));
+    Pattern declaredName = Pattern.compile("\\b(?:class|interface) (\\w+)");
+    for (String source : sources) {
+      Matcher matcher = declaredName.matcher(source);
+      assertTrue(matcher.find());
+      Path file = dir.resolve(matcher.group(1) + ".java");
+      Files.write(file, Collections.singletonList(source));
+      arguments.add(file.toString());
+    }
+    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    assertEquals(0, compiler.run(null, null, null, arguments.toArray(new String[0])));
+  }
 
   /**
    * Runs a standard system test:
