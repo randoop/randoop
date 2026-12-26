@@ -4,6 +4,7 @@ import java.util.Arrays;
 import randoop.sequence.Variable;
 import randoop.types.JavaTypes;
 import randoop.types.TypeTuple;
+import randoop.util.JavaLangNames;
 
 /**
  * The contract: Checks that an object is antisymmetric over compareTo.
@@ -92,11 +93,12 @@ public final class CompareToAntiSymmetric extends ObjectContract {
    *     receivers of compareTo
    */
   private String codeWithReceivers(String receiver0, String receiver1) {
+    String math = JavaLangNames.nameInTest(Math.class);
     StringBuilder b = new StringBuilder(256);
     b.append("org.junit.Assert.assertTrue(");
     b.append("\"Contract failed: ").append(toCommentString()).append("\", ");
-    b.append("Math.signum(").append(receiver0).append(".compareTo(x1))");
-    b.append(" == -Math.signum(").append(receiver1).append(".compareTo(x0))");
+    b.append(math).append(".signum(").append(receiver0).append(".compareTo(x1))");
+    b.append(" == -").append(math).append(".signum(").append(receiver1).append(".compareTo(x0))");
     b.append(");");
     return b.toString();
   }
