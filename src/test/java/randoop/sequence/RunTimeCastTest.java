@@ -2,6 +2,7 @@ package randoop.sequence;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
@@ -13,7 +14,11 @@ import java.lang.annotation.Target;
 import java.lang.reflect.Array;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
@@ -24,6 +29,7 @@ import javax.xml.stream.XMLInputFactory;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.junit.Test;
 import randoop.DummyVisitor;
+import randoop.compile.SequenceCompiler;
 import randoop.condition.RandoopSpecificationError;
 import randoop.main.GenInputsAbstract;
 import randoop.main.GenTests;
@@ -48,6 +54,9 @@ public class RunTimeCastTest {
   /** The predicate for a test that is in the package of this class. */
   private static final AccessibilityPredicate SAME_PACKAGE =
       new AccessibilityPredicate.PackageAccessibilityPredicate("randoop.sequence");
+
+  /** The simple name of a class that the system class loader finds but cannot load. */
+  private static final String UNLOADABLE = "UnloadableFromClasspath";
 
   /** The name of {@link Values}, as it appears in source code. */
   private static final String VALUES = "randoop.sequence.RunTimeCastTest.Values.";
@@ -193,6 +202,17 @@ public class RunTimeCastTest {
           .newInstance();
     }
 
+    /** Returns an instance of the class {@link #UNLOADABLE}, from a different class loader. */
+    public static Object unloadableFromClasspath()
+        throws IOException, ReflectiveOperationException {
+      try (SequenceCompiler compiler = new SequenceCompiler()) {
+        byte[] byteCode =
+            compiler.compileToByteCode(
+                UNLOADABLE, "package randoop.sequence; public class " + UNLOADABLE + " {}");
+        return new DefiningLoader().define(byteCode).getDeclaredConstructor().newInstance();
+      }
+    }
+
     public static Object generic() {
       return new ArrayList<String>();
     }
@@ -234,6 +254,25 @@ public class RunTimeCastTest {
       } catch (IOException e) {
         throw new ClassNotFoundException(name, e);
       }
+    }
+  }
+
+  /** A class loader that defines a class without first asking its parent for the class. */
+  private static class DefiningLoader extends ClassLoader {
+
+    /** Creates a DefiningLoader. */
+    DefiningLoader() {
+      super(RunTimeCastTest.class.getClassLoader());
+    }
+
+    /**
+     * Defines a class.
+     *
+     * @param byteCode the contents of a class file
+     * @return the class
+     */
+    Class<?> define(byte[] byteCode) {
+      return defineClass(null, byteCode, 0, byteCode.length);
     }
   }
 
@@ -289,6 +328,30 @@ public class RunTimeCastTest {
         }) {
       assertNull(methodName, castType(methodName, IS_PUBLIC));
       assertNull(methodName, castType(methodName, SAME_PACKAGE));
+    }
+  }
+
+  /** The classpath contains a copy of the run-time class, but the copy cannot be loaded. */
+  @Test
+  public void unloadableFromClasspath()
+      throws IOException,
+          RandoopSpecificationError,
+          ReflectiveOperationException,
+          URISyntaxException {
+    Path classpathDir =
+        Paths.get(
+            RunTimeCastTest.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    Path classFile = classpathDir.resolve("randoop/sequence/" + UNLOADABLE + ".class");
+    Files.write(classFile, new byte[] {0}); // a malformed class file
+    try {
+      assertThrows(
+          LinkageError.class,
+          () ->
+              Class.forName(
+                  "randoop.sequence." + UNLOADABLE, false, ClassLoader.getSystemClassLoader()));
+      assertNull(castType("unloadableFromClasspath", IS_PUBLIC));
+    } finally {
+      Files.delete(classFile);
     }
   }
 
