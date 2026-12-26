@@ -157,7 +157,9 @@ public class ScopeToLiteralStatistics {
   }
 
   /**
-   * Returns the scope for the given type.
+   * Returns the scope for the given type. At the CLASS level, all instantiations of a generic
+   * class, such as {@code Box<E>} and {@code Box<String>}, have the same scope, because they have
+   * the same bytecode and therefore the same literals.
    *
    * @param type a type
    * @return the scope for the given type
@@ -169,7 +171,7 @@ public class ScopeToLiteralStatistics {
   public @KeyFor("scopeToStatisticsMap") Object getScope(ClassOrInterfaceType type) {
     switch (GenInputsAbstract.literals_level) {
       case CLASS:
-        return type;
+        return type.getRawtype();
       case PACKAGE:
         Package pkg = type.getPackage();
         return pkg != null ? pkg : UNNAMED_PACKAGE;
