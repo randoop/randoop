@@ -37,6 +37,7 @@ import randoop.types.InstantiatedType;
 import randoop.types.JavaTypes;
 import randoop.types.ReferenceType;
 import randoop.types.Type;
+import randoop.types.UnreadableTypes;
 import randoop.util.IdentityMultiMap;
 import randoop.util.Log;
 import randoop.util.ProgressDisplay;
@@ -547,13 +548,32 @@ public class ExecutableSequence {
       runTimeType = Type.forClass(lastValues.get(0).getObjectValue().getClass());
     }
 
-    String obstacle = null;
+    // Skip un-instantiated generics.  Test this before calling findReadError(), which can be
+    // expensive.  Print the class rather than the type, because runTimeType.toString() fails if
+    // reflection cannot read the bounds of the type parameters.
     if (runTimeType.isGeneric()) {
       // The type arguments are not known, as for ArrayList<E>, ArrayList<E>[], or Outer<T>.Inner.
       // A cast to the raw type would compile, but a later use of the result might not:  a call to
       // get() on a raw ArrayList has type Object, not the type that Randoop expects.
-      obstacle = "it is not an instantiated type";
-    } else if (!accessibility.isAccessible(runTimeType)) {
+      Log.logPrintf(
+          "Skipping cast to run-time type %s because it is not an instantiated type.%n",
+          runTimeType.getRuntimeClass().getName());
+      return null;
+    }
+
+    // Test this before calling isAccessible(), isLegalCast(), or runTimeType.toString(), which can
+    // fail if reflection cannot read a declaration.
+    String readError = UnreadableTypes.findReadError(runTimeType);
+    if (readError != null) {
+      Log.logPrintf(
+          "Skipping cast to run-time type %s because Randoop cannot read its declaration"
+              + " or that of a type on which it depends: %s%n",
+          runTimeType.getRuntimeClass().getName(), readError);
+      return null;
+    }
+
+    String obstacle = null;
+    if (!accessibility.isAccessible(runTimeType)) {
       obstacle = "it is not accessible";
     } else if (!isNameable(runTimeType.getRuntimeClass())) {
       obstacle = "source code cannot name its class";

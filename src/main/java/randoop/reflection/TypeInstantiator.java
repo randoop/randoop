@@ -147,10 +147,28 @@ public class TypeInstantiator {
    * Instantiate the given operation by choosing type arguments for its type parameters.
    *
    * @param operation the generic operation to instantiate
-   * @return an instantiated version of the operation, or null
+   * @return an instantiated version of the operation, or null if none was found or if reflection
+   *     cannot read one of its types
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
-    return instantiateWithin(operation, Substitution.EMPTY);
+    return nullIfUnreadable(instantiateWithin(operation, Substitution.EMPTY));
+  }
+
+  /**
+   * Returns {@code operation}, or null if reflection cannot read one of its types. An operation
+   * whose types are readable can have an instantiation whose types are not. For example, if
+   * reflection cannot read the declaration of {@code C}, then {@code class Sub extends Box<C>}
+   * supplies the type argument {@code C} for {@code Box<T>}.
+   *
+   * @param operation an instantiated operation, or null
+   * @return {@code operation}, or null if reflection cannot read one of its types
+   * @see randoop.types.UnreadableTypes#findReadError
+   */
+  private static @Nullable TypedClassOperation nullIfUnreadable(
+      @Nullable TypedClassOperation operation) {
+    return operation == null || OperationExtractor.findReadError(operation) != null
+        ? null
+        : operation;
   }
 
   /**
@@ -343,9 +361,23 @@ public class TypeInstantiator {
    * @param operation a generic operation
    * @param goalType a type
    * @return an instantiated version of {@code operation} whose output type is assignable to {@code
-   *     goalType}, or null if none was found
+   *     goalType}, or null if none was found or if reflection cannot read one of its types
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation, Type goalType) {
+    return nullIfUnreadable(instantiateWithGoal(operation, goalType));
+  }
+
+  /**
+   * Like {@link #instantiate(TypedClassOperation, Type)}, but reflection might be unable to read a
+   * type of the result.
+   *
+   * @param operation a generic operation
+   * @param goalType a type
+   * @return an instantiated version of {@code operation} whose output type is assignable to {@code
+   *     goalType}, or null if none was found
+   */
+  private @Nullable TypedClassOperation instantiateWithGoal(
+      TypedClassOperation operation, Type goalType) {
     assert operation.isGeneric() || operation.hasWildcardTypes()
         : "operation " + operation + " must be generic or have wildcards";
 
