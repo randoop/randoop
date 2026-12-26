@@ -6,15 +6,23 @@ import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import org.junit.After;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.plumelib.util.SIList;
 import randoop.generation.literaltfidf.ScopeToLiteralStatistics;
 import randoop.main.GenInputsAbstract;
 import randoop.main.OptionsCache;
+import randoop.operation.TypedClassOperation;
+import randoop.operation.TypedOperation;
 import randoop.sequence.Sequence;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.GenericClassType;
+import randoop.types.JavaTypes;
+import randoop.types.Substitution;
+import randoop.types.TypeVariable;
 
 /** Tests of {@link ComponentManager}. */
 public class ComponentManagerTest {
@@ -119,5 +127,67 @@ public class ComponentManagerTest {
     componentMgr.setScopeToLiteralStatistics(literals);
     componentMgr.addPrimitiveValueIfNew(4242);
     return componentMgr.getAllGeneratedSequences().contains(literal);
+  }
+
+  /**
+   * A generic class.
+   *
+   * @param <E> the type parameter, which is not used
+   */
+  public static class Outer<E> {
+
+    /**
+     * Does nothing.
+     *
+     * @param size ignored
+     */
+    public void resize(int size) {}
+
+    /** A class whose only type argument belongs to its enclosing type. */
+    public class Inner {
+
+      /**
+       * Does nothing.
+       *
+       * @param size ignored
+       */
+      public void resize(int size) {}
+    }
+  }
+
+  /** The literals of a generic class are available to each instantiation of the class. */
+  @Test
+  public void literalOfGenericClass() throws Exception {
+    checkLiteralIsAvailable(Outer.class);
+  }
+
+  /** The literals of an inner class are available to each instantiation of its enclosing class. */
+  @Test
+  public void literalOfInnerClassOfGenericClass() throws Exception {
+    checkLiteralIsAvailable(Outer.Inner.class);
+  }
+
+  /**
+   * Checks that a literal of {@code c} is a candidate argument for {@code resize} in {@code c},
+   * after substituting {@code String} for the type parameter of {@link Outer}.
+   *
+   * @param c a class that declares a method {@code resize(int)}
+   */
+  private static void checkLiteralIsAvailable(Class<?> c) throws Exception {
+    GenInputsAbstract.literals_level = GenInputsAbstract.ClassLiteralsMode.CLASS;
+    Sequence literal = Sequence.createSequenceForPrimitive(4242);
+    ScopeToLiteralStatistics literals = new ScopeToLiteralStatistics();
+    literals.incrementNumUses(ClassOrInterfaceType.forClass(c), literal, 1);
+    ComponentManager componentMgr = new ComponentManager(IS_PUBLIC);
+    componentMgr.setScopeToLiteralStatistics(literals);
+
+    List<TypeVariable> typeParameters = GenericClassType.forClass(Outer.class).getTypeParameters();
+    TypedClassOperation resize =
+        TypedOperation.forMethod(c.getMethod("resize", int.class))
+            .substitute(new Substitution(typeParameters.get(0), JavaTypes.STRING_TYPE));
+    assertFalse(resize.toString(), resize.getDeclaringType().isGeneric());
+    SIList<Sequence> candidates = componentMgr.getSequencesForParam(resize, 1, false);
+    assertEquals(1, candidates.size());
+    assertEquals(literal, candidates.get(0));
   }
 }
