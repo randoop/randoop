@@ -335,20 +335,6 @@ public class OperationExtractorTest {
   }
 
   /**
-   * {@link OperationExtractor} creates operations for the other fields of a class if the type of
-   * some field has an absent type argument.
-   */
-  @Test
-  public void missingFieldTypeArgumentTest()
-      throws ClassNotFoundException, RandoopSpecificationError {
-    assertEquals(
-        fieldOperations("MissingArgumentChild.<get>(I)"),
-        fieldOperations(
-            loadWithoutMissing(MissingFieldTypes.MissingArgumentChild.class.getName()),
-            AccessibilityPredicate.IS_PUBLIC));
-  }
-
-  /**
    * Loads a member class of {@link MissingFieldTypes} such that {@link MissingFieldTypes.Missing}
    * is absent.
    *

@@ -75,6 +75,11 @@ discards each such test, so Randoop now outputs tests for more code.  Randoop no
 longer calls a static method, nor uses a static field or an enum constant, of a
 class that the generated tests cannot name.
 
+If the declaration of a class mentions a type that is not on the classpath,
+Randoop ignores each member that depends on that type, and generates tests for
+the other members and the other classes.
+Previously, Randoop sometimes aborted without generating any tests.
+
 ## Version 4.3.4 (June 6, 2025)
 
 Randoop compiles and runs under Java 8-24.
