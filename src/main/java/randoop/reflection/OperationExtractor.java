@@ -745,6 +745,20 @@ public class OperationExtractor extends DefaultClassVisitor {
       return;
     }
 
+    // An access to a static field names the class that `useAccessibleDeclaringType` chooses, but
+    // source code cannot name a local or anonymous class.  Test this before creating an operation,
+    // because creating it makes the field accessible, which can throw an exception.
+    if (Modifier.isStatic(mods)) {
+      Class<?> namedClass =
+          accessibilityPredicate.isAccessible(field.getDeclaringClass())
+              ? field.getDeclaringClass()
+              : classType.getRuntimeClass();
+      if (namedClass.getCanonicalName() == null) {
+        Log.logPrintf("Will not use static field of class without canonical name: %s%n", field);
+        return;
+      }
+    }
+
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
     Type fieldType = Type.forType(field.getGenericType());
     addFieldOperation(TypedOperation.createGetterForField(field, declaringType, fieldType));
@@ -762,14 +776,7 @@ public class OperationExtractor extends DefaultClassVisitor {
   private void addFieldOperation(TypedClassOperation operation) {
     operation = instantiateTypes(operation);
     assertSubtypeOfDeclaringType(operation);
-    operation = useAccessibleDeclaringType(operation);
-    // An access to a static field names the declaring class, but source code cannot name a local or
-    // anonymous class.
-    if (operation.isStatic() && operation.getDeclaringType().getCanonicalName() == null) {
-      Log.logPrintf("Will not use static field of class without canonical name: %s%n", operation);
-      return;
-    }
-    addIfAccessible(operation);
+    addIfAccessible(useAccessibleDeclaringType(operation));
   }
 
   /**
