@@ -128,6 +128,11 @@ public abstract class AccessibilityPredicate {
   /**
    * Returns true if the module of a class exports the package of the class to every module.
    *
+   * <p>This method ignores an export to only the unnamed module, such as one that the user requests
+   * with {@code --add-exports java.base/sun.nio.cs=ALL-UNNAMED}. Under Java 9-16, {@code
+   * --illegal-access=permit} makes the JVM, but not the compiler, export many JDK-internal packages
+   * to the unnamed module.
+   *
    * @param c a class that is not in the unnamed package
    * @return true if the module of {@code c} exports the package of {@code c} to every module
    */
