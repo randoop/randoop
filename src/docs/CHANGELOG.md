@@ -70,6 +70,11 @@ With `--usethreads`, a bug in Randoop that is revealed while executing a test
 is reported (as it is without `--usethreads`).  Previously, Randoop treated it
 as a timeout, discarded the test, and continued generating tests.
 
+If the declaration of a class mentions a type that is not on the classpath,
+Randoop ignores each member that depends on that type, and generates tests for
+the other members and the other classes.
+Previously, Randoop sometimes aborted without generating any tests.
+
 ## Version 4.3.4 (June 6, 2025)
 
 Randoop compiles and runs under Java 8-24.

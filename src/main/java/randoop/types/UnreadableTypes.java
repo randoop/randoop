@@ -1,0 +1,88 @@
+package randoop.types;
+
+import java.lang.reflect.MalformedParameterizedTypeException;
+import org.checkerframework.checker.nullness.qual.Nullable;
+
+/**
+ * Determines whether reflection can read the declarations on which a type depends.
+ *
+ * <p>For example, suppose that {@code Absent} is not on the classpath. The JVM can load {@code
+ * class C implements Tag<Absent>} and {@code class D<T extends Absent>}. However, reflection throws
+ * {@link TypeNotPresentException} when it reads the generic interfaces of {@code C} or the bound of
+ * {@code T}. Randoop reads the supertypes of a type whenever it tests assignability, and it reads
+ * the bounds of the type parameters of a generic class even to print the type. Therefore, using
+ * {@code C} or {@code D} would make Randoop abort.
+ */
+public final class UnreadableTypes {
+
+  /** Do not instantiate. */
+  private UnreadableTypes() {
+    throw new Error("Do not instantiate");
+  }
+
+  /**
+   * Returns a description of the failure if reflection cannot read the type parameters or the
+   * supertypes of a type that {@code type} mentions. The types that a type mentions are the type
+   * itself, an array element type, a type argument (including one of an enclosing type), and a
+   * wildcard bound. All of them matter: to test whether {@code C[]} is assignable to {@code
+   * Comparable<String>[]}, Randoop reads the supertypes of {@code C}.
+   *
+   * <p>This method does not examine a type that only a supertype of {@code type} mentions, such as
+   * {@code C} in {@code class D extends ArrayList<C>}. A test of whether {@code D} is assignable to
+   * {@code List<? extends Comparable<String>>} yields false if reflection cannot read the
+   * supertypes of {@code C}.
+   *
+   * <p>This method does not examine the bound of a type variable that {@code type} mentions,
+   * because Randoop uses only a type that instantiates the type variable.
+   *
+   * @param type a type
+   * @return a description of why reflection cannot read a type that {@code type} mentions, such as
+   *     "java.lang.TypeNotPresentException: Type Absent not present"; or null if reflection can
+   *     read them all
+   */
+  public static @Nullable String findReadError(Type type) {
+    try {
+      readDeclarations(type);
+      return null;
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      return e.toString();
+    }
+  }
+
+  /**
+   * Reads the type parameters and the supertypes of each type that {@code type} mentions. Throws an
+   * exception if reflection cannot read them.
+   *
+   * @param type a type
+   * @throws TypeNotPresentException if a declaration mentions a type that is not on the classpath
+   * @throws MalformedParameterizedTypeException if a declaration gives a generic class the wrong
+   *     number of type arguments
+   * @throws LinkageError if a class that is needed to read a declaration cannot be loaded
+   */
+  private static void readDeclarations(Type type) {
+    if (type.isArray()) {
+      readDeclarations(((ArrayType) type).getComponentType());
+      return;
+    }
+    if (!(type instanceof ClassOrInterfaceType)) {
+      return;
+    }
+    ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+    classType.getTypeParameters();
+    for (TypeArgument argument : classType.getTypeArgumentsWithEnclosing()) {
+      ReferenceType argumentType =
+          argument instanceof WildcardArgument
+              ? ReferenceBound.asReferenceType(((WildcardArgument) argument).getTypeBound())
+              : ((ReferenceArgument) argument).getReferenceType();
+      if (argumentType != null) {
+        readDeclarations(argumentType);
+      }
+    }
+    // The supertypes of a GenericClassType are erased, but those of an InstantiatedType are not.
+    ClassOrInterfaceType unerased =
+        classType instanceof GenericClassType
+            ? ((GenericClassType) classType).toInstantiatedType()
+            : classType;
+    unerased.getSupertypesInclusive();
+  }
+}

@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.AnnotatedType;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
@@ -493,6 +495,45 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   }
 
   /**
+   * Returns an operation for {@code executable} whose types are all erased. Unlike the results of
+   * {@link #forConstructor} and {@link #forMethod}, the result does not depend on any generic
+   * declaration, which reflection cannot read if, for example, the declaration mentions a type that
+   * is not on the classpath. The result is suitable for determining whether to omit {@code
+   * executable}, but not for generating a test.
+   *
+   * @param executable a constructor or method
+   * @return an operation for {@code executable} whose types are all erased
+   */
+  public static TypedClassOperation forErasure(Executable executable) {
+    ClassOrInterfaceType declaringType =
+        ClassOrInterfaceType.forType(executable.getDeclaringClass());
+    List<Type> inputTypes = new ArrayList<>(executable.getParameterCount() + 1);
+    CallableOperation op;
+    Type outputType;
+    if (executable instanceof Method) {
+      Method method = (Method) executable;
+      op = new MethodCall(method);
+      if (!op.isStatic()) {
+        inputTypes.add(declaringType);
+      }
+      outputType = Type.forType(method.getReturnType());
+    } else {
+      op = new ConstructorCall((Constructor<?>) executable);
+      outputType = declaringType;
+    }
+    for (Class<?> parameterType : executable.getParameterTypes()) {
+      inputTypes.add(Type.forType(parameterType));
+    }
+    return new TypedClassOperation(
+        op,
+        declaringType,
+        new TypeTuple(inputTypes),
+        outputType,
+        /* execSpec= */ null,
+        /* methodTypeArguments= */ Collections.emptyList());
+  }
+
+  /**
    * Constructs a {@link TypedOperation} for a method object.
    *
    * @param method the reflective method object
@@ -527,11 +568,28 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     TypeTuple inputTypes = new TypeTuple(paramTypes);
     Type outputType = Type.forType(method.getGenericReturnType());
     TypedClassOperation result =
-        outputType.isVariable()
+        isVariableOrArrayOfVariable(method.getGenericReturnType())
             ? new TypedClassOperationWithCast(op, declaringType, inputTypes, outputType)
             : new TypedClassOperation(op, declaringType, inputTypes, outputType);
     setSpecificationFromAnnotations(result);
     return result;
+  }
+
+  /**
+   * Returns true if {@code type} is a type variable or an array whose element type is a type
+   * variable, such as {@code T} or {@code T[][]}. The erasure of such a type can differ from the
+   * erasure of its instantiation, so a call to a method with such a return type contains an
+   * implicit cast, which a reflective call does not perform.
+   *
+   * @param type a type
+   * @return true if {@code type} is a type variable or an array of a type variable
+   */
+  private static boolean isVariableOrArrayOfVariable(java.lang.reflect.Type type) {
+    java.lang.reflect.Type elementType = type;
+    while (elementType instanceof GenericArrayType) {
+      elementType = ((GenericArrayType) elementType).getGenericComponentType();
+    }
+    return elementType instanceof java.lang.reflect.TypeVariable;
   }
 
   /**

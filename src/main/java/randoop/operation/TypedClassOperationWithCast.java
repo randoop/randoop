@@ -14,9 +14,9 @@ import randoop.types.Type;
 import randoop.types.TypeTuple;
 
 /**
- * Represents a method with a return type that is a type variable that must be instantiated, and for
- * which execution performs a cast to the instantiating type to emulate handling of casts that are
- * not done in reflection.
+ * Represents a method with a return type that is a type variable that must be instantiated, or an
+ * array of such a type variable, and for which execution performs a cast to the instantiated return
+ * type to emulate handling of casts that are not done in reflection.
  */
 public class TypedClassOperationWithCast extends TypedClassOperation {
   /**

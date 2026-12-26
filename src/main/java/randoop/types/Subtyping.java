@@ -1,5 +1,6 @@
 package randoop.types;
 
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1423,7 +1424,10 @@ final class Subtyping {
 
   /**
    * Returns true if the type argument {@code otherArgument} contains {@code argument} (JLS section
-   * 4.5.1).
+   * 4.5.1). Conservatively returns false if reflection cannot read a declaration on which the
+   * answer depends. For example, suppose that {@code Absent} is not on the classpath. For {@code
+   * class C implements Tag<Absent>}, reflection cannot read the supertypes of {@code C}, so {@code
+   * ? extends Comparable<String>} is not known to contain {@code C}.
    *
    * @param otherArgument the possibly containing type argument, which can contain unknowns
    * @param argument the possibly contained type argument
@@ -1431,6 +1435,24 @@ final class Subtyping {
    * @return true if {@code otherArgument} contains {@code argument}
    */
   static boolean contains(
+      TypeArgument otherArgument, TypeArgument argument, Substitution substitution) {
+    try {
+      return containsReadable(otherArgument, argument, substitution);
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      return false;
+    }
+  }
+
+  /**
+   * Like {@link #contains}, but throws an exception if reflection cannot read a declaration on
+   * which the answer depends.
+   *
+   * @param otherArgument the possibly containing type argument, which can contain unknowns
+   * @param argument the possibly contained type argument
+   * @param substitution the type substitution, which determines the unknowns
+   * @return true if {@code otherArgument} contains {@code argument}
+   */
+  private static boolean containsReadable(
       TypeArgument otherArgument, TypeArgument argument, Substitution substitution) {
     if (otherArgument instanceof ReferenceArgument) {
       // A type argument that is not a wildcard contains only the same type.
