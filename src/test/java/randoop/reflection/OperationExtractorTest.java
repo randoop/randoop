@@ -232,7 +232,8 @@ public class OperationExtractorTest {
             "HiddenByIntermediate.<set>(u)"),
         fieldOperations(
             AmbiguousFields.HiddenByIntermediate.class, AccessibilityPredicate.IS_PUBLIC));
-    // A test can name a static field through `Middle`, and can cast a receiver to `Middle`.
+    // A test can name a static field through `Middle`, and it can name the instance field `f` by
+    // casting the receiver to `Middle`.
     assertEquals(
         fieldOperations(
             "BelowMiddle.<get>(UNIQUE)",
@@ -330,20 +331,6 @@ public class OperationExtractorTest {
         fieldOperations("GenericChild.<get>(C)"),
         fieldOperations(
             loadWithoutMissing(MissingFieldTypes.GenericChild.class.getName()),
-            AccessibilityPredicate.IS_PUBLIC));
-  }
-
-  /**
-   * {@link OperationExtractor} creates operations for the other fields of a class if the type of
-   * some field has an absent type argument.
-   */
-  @Test
-  public void missingFieldTypeArgumentTest()
-      throws ClassNotFoundException, RandoopSpecificationError {
-    assertEquals(
-        fieldOperations("MissingArgumentChild.<get>(I)"),
-        fieldOperations(
-            loadWithoutMissing(MissingFieldTypes.MissingArgumentChild.class.getName()),
             AccessibilityPredicate.IS_PUBLIC));
   }
 

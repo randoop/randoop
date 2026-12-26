@@ -708,10 +708,9 @@ public class OperationExtractor extends DefaultClassVisitor {
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
    * unless a test cannot name that class, in which case the declaring type is {@link #classType}
    * (or, for a static field, possibly a supertype of {@link #classType}; see {@link
-   * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible or
-   * mentions a type that is absent at run time. If a test cannot name the declaring class, also
-   * creates no operation if {@link #findFieldQualifier} finds no type through which a test can name
-   * the field, for example because an accessible class hides the field.
+   * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible, or if
+   * source code in a test cannot name the field, even by casting the receiver; see {@link
+   * ReceiverCaster#canDenoteField}.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -728,14 +727,7 @@ public class OperationExtractor extends DefaultClassVisitor {
 
     int mods = field.getModifiers() & Modifier.fieldModifiers();
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
-    Type fieldType;
-    try {
-      fieldType = Type.forType(field.getGenericType());
-    } catch (LinkageError | TypeNotPresentException e) {
-      // A type argument in the type of the field is absent at run time.
-      Log.logPrintf("Will not use field whose type cannot be read: %s: %s%n", field, e);
-      return;
-    }
+    Type fieldType = Type.forType(field.getGenericType());
     if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
       ClassOrInterfaceType qualifier = findFieldQualifier(field);
       if (qualifier == null) {
@@ -744,7 +736,8 @@ public class OperationExtractor extends DefaultClassVisitor {
       }
       if (Modifier.isStatic(mods)) {
         declaringType = qualifier;
-      } else if (isInheritedFromRawType(declaringType)) {
+      } else if (declaringType.isGeneric()
+          && classType.getInstantiatingSubstitution(declaringType) == null) {
         // classType inherits the field from a raw type, so there is no type argument with which to
         // instantiate the declaring type.
         declaringType = classType;
@@ -765,25 +758,11 @@ public class OperationExtractor extends DefaultClassVisitor {
   }
 
   /**
-   * Returns true if {@link #classType} inherits the members of {@code declaringType} from a raw
-   * type, so there are no type arguments with which to instantiate {@code declaringType}.
-   *
-   * @param declaringType the declaring type of a member of {@link #classType}
-   * @return true if {@code declaringType} is generic and {@link #classType} inherits its members
-   *     from a raw type
-   */
-  private boolean isInheritedFromRawType(ClassOrInterfaceType declaringType) {
-    return declaringType.isGeneric()
-        && classType.getInstantiatingSubstitution(declaringType) == null;
-  }
-
-  /**
-   * Returns a type through which source code in a test can name {@code field}: an accessible type
-   * {@code T} such that {@code T.name}, or {@code x.name} where the type of {@code x} is {@code T},
-   * denotes {@code field}. For a non-static field, the result is {@link #classType} or null; it is
-   * {@link #classType} even if {@code x} needs a cast to a supertype, which {@link ReceiverCaster}
-   * writes. For a static field, the result is {@link #classType} if possible, and otherwise a
-   * supertype of it.
+   * Returns a type through which source code in a test can name {@code field}. For a static field,
+   * the result is an accessible type {@code T} such that {@code T.name} denotes {@code field}:
+   * {@link #classType} if possible, and otherwise a supertype of it. For a non-static field, the
+   * result is {@link #classType} if {@code x.name} denotes {@code field}, where the type of {@code
+   * x} is {@link #classType}, possibly after {@link ReceiverCaster} casts {@code x} to a supertype.
    *
    * <p>For example, if {@code class Sub extends Base implements Constants}, and both {@code Base}
    * and {@code Constants} have a field named {@code f}, then {@code Sub.f} is ambiguous.
@@ -796,6 +775,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       return classType;
     }
     if (!Modifier.isStatic(field.getModifiers())) {
+      // The generated code can cast the receiver to a supertype that does not hide the field.
       return ReceiverCaster.canDenoteField(
               field, classType.getRuntimeClass(), accessibilityPredicate)
           ? classType
