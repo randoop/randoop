@@ -13,6 +13,7 @@ import randoop.main.RandoopBug;
 import randoop.types.JavaTypes;
 import randoop.types.NonParameterizedType;
 import randoop.types.Type;
+import randoop.util.JavaLangNames;
 import randoop.util.Log;
 
 /** Utility methods to work with values in test sequences. */
@@ -86,21 +87,21 @@ public final class Value {
     if (valueType.equals(JavaTypes.DOUBLE_TYPE)) {
       Double d = (Double) value;
       if (d.isNaN()) {
-        return "Double.NaN";
+        return JavaLangNames.nameInTest(Double.class) + ".NaN";
       } else if (d.equals(Double.POSITIVE_INFINITY)) {
-        return "Double.POSITIVE_INFINITY";
+        return JavaLangNames.nameInTest(Double.class) + ".POSITIVE_INFINITY";
       } else if (d.equals(Double.NEGATIVE_INFINITY)) {
-        return "Double.NEGATIVE_INFINITY";
+        return JavaLangNames.nameInTest(Double.class) + ".NEGATIVE_INFINITY";
       }
       rep = d.toString() + "d";
     } else if (valueType.equals(JavaTypes.FLOAT_TYPE)) {
       Float f = (Float) value;
       if (f.isNaN()) {
-        return "Float.NaN";
+        return JavaLangNames.nameInTest(Float.class) + ".NaN";
       } else if (f.equals(Float.POSITIVE_INFINITY)) {
-        return "Float.POSITIVE_INFINITY";
+        return JavaLangNames.nameInTest(Float.class) + ".POSITIVE_INFINITY";
       } else if (f == Float.NEGATIVE_INFINITY) {
-        return "Float.NEGATIVE_INFINITY";
+        return JavaLangNames.nameInTest(Float.class) + ".NEGATIVE_INFINITY";
       }
       rep = f.toString() + "f";
     } else if (valueType.equals(JavaTypes.LONG_TYPE)) {
