@@ -4,12 +4,16 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.MalformedParameterizedTypeException;
+import java.lang.reflect.Member;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -20,6 +24,7 @@ import java.util.TreeSet;
 import org.plumelib.util.ClassDeterministic;
 import org.plumelib.util.MapsP;
 import randoop.condition.RandoopSpecificationError;
+import randoop.types.ClassOrInterfaceType;
 import randoop.util.Log;
 
 /**
@@ -181,11 +186,7 @@ public class ReflectionManager {
       }
 
       // member types
-      for (Class<?> ic : ClassDeterministic.getDeclaredClasses(c)) {
-        if (predicate.isAccessible(ic)) {
-          applyTo(visitor, ic);
-        }
-      }
+      applyToMemberClasses(visitor, ClassDeterministic.getDeclaredClasses(c));
 
       // Fields
       // The set of fields declared in class c is needed to ensure we don't
@@ -207,6 +208,87 @@ public class ReflectionManager {
     }
 
     visitAfter(visitor, c);
+  }
+
+  /**
+   * Applies the given visitor to some of the members that {@link #apply(ClassVisitor, Class)} would
+   * visit: the member classes, and the methods and fields that satisfy {@link
+   * #isUsableMemberOfUnreadable}. A visitor calls this method instead of {@code apply} if
+   * reflection cannot read the declaration of {@code c}, because Randoop can use those members
+   * nonetheless. If reflection cannot read the methods and fields, this method still visits the
+   * member classes.
+   *
+   * @param visitor the {@link ClassVisitor} to apply to the members
+   * @param c a class whose declaration reflection cannot read
+   * @throws RandoopSpecificationError if a specification for a member is malformed
+   */
+  void applyToUnreadable(ClassVisitor visitor, Class<?> c) throws RandoopSpecificationError {
+    try {
+      Set<Method> methods = new LinkedHashSet<>(Arrays.asList(ClassDeterministic.getMethods(c)));
+      Collections.addAll(methods, ClassDeterministic.getDeclaredMethods(c));
+      for (Method m : methods) {
+        // `apply` does not visit the implicitly declared methods of an enum.
+        boolean isImplicit =
+            c.isEnum() && (m.getName().equals("values") || m.getName().equals("valueOf"));
+        if (!isImplicit && isUsableMemberOfUnreadable(m) && isAccessible(m)) {
+          applyTo(visitor, m);
+        }
+      }
+      Set<Field> fields = new LinkedHashSet<>(Arrays.asList(ClassDeterministic.getFields(c)));
+      Collections.addAll(fields, ClassDeterministic.getDeclaredFields(c));
+      for (Field f : fields) {
+        if (isUsableMemberOfUnreadable(f) && predicate.isAccessible(f)) {
+          applyTo(visitor, f);
+        }
+      }
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Will not use methods and fields of %s: %s%n", c.getName(), e);
+    }
+
+    if (c.isEnum()) {
+      // `apply` does not visit the member classes of an enum.
+      return;
+    }
+    Class<?>[] memberClasses;
+    try {
+      memberClasses = ClassDeterministic.getDeclaredClasses(c);
+    } catch (LinkageError e) {
+      Log.logPrintf("Will not use member classes of %s: %s%n", c.getName(), e);
+      return;
+    }
+    applyToMemberClasses(visitor, memberClasses);
+  }
+
+  /**
+   * Returns true if Randoop can use {@code member} even though reflection cannot read the
+   * declaration of the class under test. That is so for a static member that no generic class
+   * declares. A use of an instance member needs a receiver, but Randoop does not create a value
+   * whose type is unreadable. A use of a member of a generic class needs the type arguments of a
+   * supertype of the class under test, or the type parameters of the class under test.
+   *
+   * @param member a method, constructor, or field of a class whose declaration reflection cannot
+   *     read
+   * @return true if Randoop can use {@code member}
+   */
+  static boolean isUsableMemberOfUnreadable(Member member) {
+    return Modifier.isStatic(member.getModifiers())
+        && !ClassOrInterfaceType.forClass(member.getDeclaringClass()).isGeneric();
+  }
+
+  /**
+   * Applies the given visitor to each accessible class in {@code memberClasses}.
+   *
+   * @param visitor the {@link ClassVisitor} to apply to the member classes
+   * @param memberClasses the member classes of some class
+   * @throws RandoopSpecificationError if a specification for a member is malformed
+   */
+  private void applyToMemberClasses(ClassVisitor visitor, Class<?>[] memberClasses)
+      throws RandoopSpecificationError {
+    for (Class<?> memberClass : memberClasses) {
+      if (predicate.isAccessible(memberClass)) {
+        applyTo(visitor, memberClass);
+      }
+    }
   }
 
   /**
@@ -443,13 +525,6 @@ public class ReflectionManager {
       return true;
     }
     // If type is none of the types above, then it is a Class<?>.
-    Class<?> rawType = (Class<?>) type;
-    // An array class has no declaring class, so the predicate must test the element class.
-    for (Class<?> componentType = rawType.getComponentType();
-        componentType != null;
-        componentType = componentType.getComponentType()) {
-      rawType = componentType;
-    }
-    return predicate.isAccessible(rawType);
+    return predicate.isAccessible((Class<?>) type);
   }
 }
