@@ -17,7 +17,6 @@ import java.io.InputStream;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -29,7 +28,6 @@ import randoop.operation.CallableOperation;
 import randoop.operation.FieldGet;
 import randoop.operation.FieldSet;
 import randoop.operation.TypedOperation;
-import randoop.reflection.accessibilitytest.InaccessibleTypesInput;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
 import randoop.types.JavaTypes;
@@ -537,93 +535,8 @@ public class OperationExtractorTest {
   }
 
   /**
-   * A static field is not extracted if its declaring class has a name but is inaccessible, and the
-   * class that inherits it is accessible but is local or anonymous.
-   */
-  @Test
-  public void staticFieldInheritedByUnnameableClassTest() throws RandoopSpecificationError {
-    // InaccessibleTypesInput.Sub inherits staticField from a package-private class in its package.
-    class Local extends InaccessibleTypesInput.Sub {}
-    Object anonymous = new InaccessibleTypesInput.Sub() {};
-
-    // Local and anonymous classes are not public, but this package can access them.
-    AccessibilityPredicate accessibility =
-        new AccessibilityPredicate.PackageAccessibilityPredicate(
-            this.getClass().getPackage().getName());
-    assertTrue(accessibility.isAccessible(Local.class));
-    assertTrue(accessibility.isAccessible(anonymous.getClass()));
-
-    // Each non-final field has a getter and a setter.
-    assertEquals(
-        2, numFieldOperations(InaccessibleTypesInput.Sub.class, "staticField", accessibility));
-    assertEquals(0, numFieldOperations(Local.class, "staticField", accessibility));
-    assertEquals(0, numFieldOperations(anonymous.getClass(), "staticField", accessibility));
-  }
-
-  /**
-   * A static field is not extracted if its declaring class is a generic local class, even if the
-   * inheriting class extends the raw type of the declaring class.
-   */
-  @Test
-  public void staticFieldInheritedFromRawLocalClassTest() throws RandoopSpecificationError {
-    class GenericLocal<T> {
-      public static final int CONSTANT = 1;
-    }
-    @SuppressWarnings("rawtypes")
-    class RawSub extends GenericLocal {}
-
-    // Local classes are not public, but this package can access them.
-    AccessibilityPredicate accessibility =
-        new AccessibilityPredicate.PackageAccessibilityPredicate(
-            this.getClass().getPackage().getName());
-    assertTrue(accessibility.isAccessible(GenericLocal.class));
-    assertTrue(accessibility.isAccessible(RawSub.class));
-
-    assertEquals(0, numFieldOperations(RawSub.class, "CONSTANT", accessibility));
-  }
-
-  /**
-   * A generic class with public fields.
-   *
-   * @param <T> the type of the instance field
-   */
-  public static class GenericWithFields<T> {
-    /** A constant. */
-    public static final int CONSTANT = 1;
-
-    /** A field whose type is a type variable. */
-    public T element;
-  }
-
-  /** A class that inherits fields from a raw type. */
-  @SuppressWarnings("rawtypes")
-  public static class RawSubclass extends GenericWithFields {}
-
-  /**
-   * A class provides each field that it inherits from an accessible raw type. The type of an
-   * instance field is erased (JLS section 4.8).
-   */
-  @Test
-  public void fieldInheritedFromAccessibleRawTypeTest() throws RandoopSpecificationError {
-    String sub = RawSubclass.class.getName();
-    Set<String> expected = new HashSet<>();
-    expected.add(sub + ".<get>(CONSTANT) : () -> int");
-    expected.add(sub + ".<get>(element) : (" + sub + ") -> java.lang.Object");
-    expected.add(sub + ".<set>(element) : (" + sub + ", java.lang.Object) -> void");
-
-    Set<String> actual = new HashSet<>();
-    for (TypedOperation operation : OperationExtractor.operations(RawSubclass.class)) {
-      CallableOperation op = operation.getOperation();
-      if (op instanceof FieldGet || op instanceof FieldSet) {
-        actual.add(operation.toString());
-      }
-    }
-    assertEquals(expected, actual);
-  }
-
-  /**
    * Returns the number of operations extracted from the given class that get or set the given
-   * field, when only public classes and members are accessible.
+   * field.
    *
    * @param c a class
    * @param fieldName the simple name of a field
@@ -632,25 +545,8 @@ public class OperationExtractorTest {
    */
   private static int numFieldOperations(Class<?> c, String fieldName)
       throws RandoopSpecificationError {
-    return numFieldOperations(c, fieldName, AccessibilityPredicate.IS_PUBLIC);
-  }
-
-  /**
-   * Returns the number of operations extracted from the given class that get or set the given
-   * field.
-   *
-   * @param c a class
-   * @param fieldName the simple name of a field
-   * @param accessibility the predicate for test accessibility
-   * @return the number of getters and setters for the field
-   * @throws RandoopSpecificationError if a specification is malformed
-   */
-  private static int numFieldOperations(
-      Class<?> c, String fieldName, AccessibilityPredicate accessibility)
-      throws RandoopSpecificationError {
     int result = 0;
-    for (TypedOperation operation :
-        OperationExtractor.operations(c, new DefaultReflectionPredicate(), accessibility)) {
+    for (TypedOperation operation : OperationExtractor.operations(c)) {
       CallableOperation op = operation.getOperation();
       if ((op instanceof FieldGet || op instanceof FieldSet) && op.getName().contains(fieldName)) {
         result++;

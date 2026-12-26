@@ -706,14 +706,12 @@ public class OperationExtractor extends DefaultClassVisitor {
    * local or anonymous, because source code cannot name the class.
    *
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
-   * unless a test cannot name that class or {@link #classType} inherits the field from a raw type.
-   * In those cases, the declaring type is {@link #classType} (or, for a static field, possibly a
-   * supertype of {@link #classType}; see {@link #findFieldQualifier}).
-   *
-   * <p>Creates no operation if the type of the field is inaccessible or mentions a type that is
-   * absent at run time. In the two cases above, also creates no operation if {@link
-   * #findFieldQualifier} finds no type through which a test can name the field, for example because
-   * an accessible class hides the field.
+   * unless a test cannot name that class, in which case the declaring type is {@link #classType}
+   * (or, for a static field, possibly a supertype of {@link #classType}; see {@link
+   * #findFieldQualifier}). Creates no operation if the type of the field is inaccessible or
+   * mentions a type that is absent at run time. If a test cannot name the declaring class, also
+   * creates no operation if {@link #findFieldQualifier} finds no type through which a test can name
+   * the field, for example because an accessible class hides the field.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -738,8 +736,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       Log.logPrintf("Will not use field whose type cannot be read: %s: %s%n", field, e);
       return;
     }
-    if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())
-        || isInheritedFromRawType(declaringType)) {
+    if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
       ClassOrInterfaceType qualifier = findFieldQualifier(field);
       if (qualifier == null) {
         Log.logPrintf("Will not use field that a test cannot name: %s%n", field);
@@ -754,6 +751,12 @@ public class OperationExtractor extends DefaultClassVisitor {
         // The type of an instance field of a raw type is erased (JLS section 4.8).
         fieldType = Type.forType(field.getType());
       }
+    }
+    // An access to a static field names the declaring class, but source code cannot name a local or
+    // anonymous class.
+    if (Modifier.isStatic(mods) && declaringType.getCanonicalName() == null) {
+      Log.logPrintf("Will not use static field of class without canonical name: %s%n", field);
+      return;
     }
     addFieldOperation(TypedOperation.createGetterForField(field, declaringType, fieldType));
     if (!Modifier.isFinal(mods)) {
@@ -917,14 +920,7 @@ public class OperationExtractor extends DefaultClassVisitor {
   private void addFieldOperation(TypedClassOperation operation) {
     operation = instantiateTypes(operation);
     assertSubtypeOfDeclaringType(operation);
-    operation = useAccessibleDeclaringType(operation);
-    // An access to a static field names the declaring class, but source code cannot name a local or
-    // anonymous class.
-    if (operation.isStatic() && operation.getDeclaringType().getCanonicalName() == null) {
-      Log.logPrintf("Will not use static field of class without canonical name: %s%n", operation);
-      return;
-    }
-    addIfAccessible(operation);
+    addIfAccessible(useAccessibleDeclaringType(operation));
   }
 
   /**
