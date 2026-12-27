@@ -179,12 +179,24 @@ public class DemandDrivenInputCreator {
    *
    * <p>The limit does not apply to types that do not grow, such as {@code Box<A>}, {@code Box<B>},
    * and {@code Box<C>}. There are only finitely many types of each nesting depth, so a chain of
-   * them ends without a limit.
+   * them ends without a limit. However, there can be very many of them, so {@link
+   * #MAX_PROCESSED_PER_CLASS} limits how many of them producer discovery processes.
    *
    * <p>The limit applies to each chain separately. If one chain reaches the limit, producer
    * discovery can seek producers of the type via another chain.
    */
   private static final int MAX_SMALLER_CHAINED_TYPES = 3;
+
+  /**
+   * The maximum number of times that one call to {@link #getProducers} processes a type that has a
+   * given runtime class. Without this limit, producer discovery could take factorial time for a
+   * constructor such as {@code P(P<B, A, C, D>, P<B, C, D, A>)} of class {@code P<A, B, C, D>},
+   * because all the permutations of the type arguments have the same nesting depth.
+   *
+   * <p>The limit is per class, so that seeking many instantiations of one class does not prevent
+   * producer discovery from seeking producers of other classes.
+   */
+  /*package*/ static final int MAX_PROCESSED_PER_CLASS = 50;
 
   /**
    * A predicate that determines what constructors/methods are accessible (e.g., {@code public}) to
@@ -332,8 +344,8 @@ public class DemandDrivenInputCreator {
 
   /**
    * Returns constructors and methods within the target type that return objects of the target type.
-   * May also return producers for their parameter types, recursively, up to the limit {@link
-   * #MAX_SMALLER_CHAINED_TYPES}.
+   * May also return producers for their parameter types, recursively, up to the limits {@link
+   * #MAX_SMALLER_CHAINED_TYPES} and {@link #MAX_PROCESSED_PER_CLASS}.
    *
    * @param targetType the return type of the operations to find. This type is a SUT-parameter-only
    *     type.
@@ -354,6 +366,8 @@ public class DemandDrivenInputCreator {
     // class in any chain via which the type was processed.  A class that is not a key is absent
     // from at least one of those chains.
     Map<Type, Map<Class<?>, Integer>> leastCounts = new HashMap<>();
+    // Maps a runtime class to the number of times that a type with that class was processed.
+    Map<Class<?>, Integer> numProcessed = new HashMap<>();
     worklist.add(new ChainedType(targetType, null));
 
     while (!worklist.isEmpty()) {
@@ -367,7 +381,23 @@ public class DemandDrivenInputCreator {
       List<TypedOperation> producers = processed.get(currentType);
       // `processed` and `leastCounts` have the same keys.
       Map<Class<?>, Integer> currentLeastCounts = leastCounts.get(currentType);
-      if (producers == null || currentLeastCounts == null) {
+      if (producers != null
+          && currentLeastCounts != null
+          && !reduceCounts(currentLeastCounts, current.consumerCounts())) {
+        // This chain is not less restrictive than those via which `currentType` was processed.
+        continue;
+      }
+
+      Class<?> currentClass = currentType.getRuntimeClass();
+      int numProcessedOfClass = numProcessed.getOrDefault(currentClass, 0);
+      if (numProcessedOfClass >= MAX_PROCESSED_PER_CLASS) {
+        DemandDrivenLog.logPrintf(
+            "Not seeking producers of type %s, because of the limit for its class%n", currentType);
+        continue;
+      }
+      numProcessed.put(currentClass, numProcessedOfClass + 1);
+
+      if (producers == null) {
         // Find all constructors and methods that return an instance of the current type and are
         // accessible to Randoop.
         producers = new ArrayList<>();
@@ -380,9 +410,6 @@ public class DemandDrivenInputCreator {
         processed.put(currentType, producers);
         leastCounts.put(currentType, current.consumerCounts());
         result.addAll(producers);
-      } else if (!reduceCounts(currentLeastCounts, current.consumerCounts())) {
-        // This chain is not less restrictive than those via which `currentType` was processed.
-        continue;
       }
 
       // Add each parameter type of each producer for further processing.  If `currentType` was

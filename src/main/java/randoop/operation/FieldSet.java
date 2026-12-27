@@ -44,6 +44,15 @@ public class FieldSet extends CallableOperation {
   }
 
   /**
+   * Returns the field that this operation accesses.
+   *
+   * @return the field that this operation accesses
+   */
+  public AccessibleField getField() {
+    return field;
+  }
+
+  /**
    * Sets the value of the field given the inputs. Should the action raise an exception, those are
    * captured and returned as an {@link ExecutionOutcome}. Exceptions should only be {@link
    * NullPointerException}, which happens when input is null but field is an instance field. {@link
