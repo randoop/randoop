@@ -388,12 +388,14 @@ public class DemandDrivenInputCreator {
         continue;
       }
 
-      if (numProcessed.merge(currentType.getRuntimeClass(), 1, Integer::sum)
-          > MAX_PROCESSED_PER_CLASS) {
+      Class<?> currentClass = currentType.getRuntimeClass();
+      int numProcessedOfClass = numProcessed.getOrDefault(currentClass, 0);
+      if (numProcessedOfClass >= MAX_PROCESSED_PER_CLASS) {
         DemandDrivenLog.logPrintf(
             "Not seeking producers of type %s, because of the limit for its class%n", currentType);
         continue;
       }
+      numProcessed.put(currentClass, numProcessedOfClass + 1);
 
       if (producers == null) {
         // Find all constructors and methods that return an instance of the current type and are
