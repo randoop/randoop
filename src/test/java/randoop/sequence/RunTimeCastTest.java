@@ -125,6 +125,18 @@ public class RunTimeCastTest {
       return (List) new IntegerList();
     }
 
+    public static List<String>[] rawListArray() {
+      return new RawList[0];
+    }
+
+    public static List<String>[][] rawListNestedArray() {
+      return new RawList[0][];
+    }
+
+    public static List<String>[] integerListArray() {
+      return (List[]) new IntegerList[0];
+    }
+
     public static Object packagePrivate() {
       return new PackagePrivate();
     }
@@ -288,6 +300,8 @@ public class RunTimeCastTest {
       assertEquals(VALUES + "GenericOuter.Nested", castType("nestedInGeneric", accessibility));
       assertEquals(VALUES + "StringList", castType("stringList", accessibility));
       assertEquals(VALUES + "RawList", castType("rawList", accessibility));
+      assertEquals(VALUES + "RawList[]", castType("rawListArray", accessibility));
+      assertEquals(VALUES + "RawList[][]", castType("rawListNestedArray", accessibility));
     }
   }
 
@@ -368,6 +382,7 @@ public class RunTimeCastTest {
   @Test
   public void illegalCast() throws ReflectiveOperationException, RandoopSpecificationError {
     assertNull(castType("integerList", IS_PUBLIC));
+    assertNull(castType("integerListArray", IS_PUBLIC));
   }
 
   /**
