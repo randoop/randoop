@@ -463,6 +463,31 @@ public class OperationExtractorTest {
   }
 
   /**
+   * {@link OperationExtractor} accesses a static field through a direct supertype of a class, even
+   * if reflection cannot read the declaration of that supertype, or of another one, because a type
+   * argument is absent.
+   */
+  @Test
+  public void missingSupertypeArgumentTest()
+      throws ClassNotFoundException, RandoopSpecificationError {
+    assertEquals(
+        fieldOperations("GenericConstants.<get>(L)", "PublicConstants.<get>(K)"),
+        fieldOperations(
+            loadWithoutMissing(MissingFieldTypes.UnreadableTag.class.getName()),
+            AccessibilityPredicate.IS_PUBLIC));
+    // `GenericConstants` is not raw, because reflection can read the interfaces.
+    assertEquals(
+        fieldOperations(
+            "GenericConstants<java.lang.String>.<get>(L)",
+            "GenericKL.<get>(K)",
+            "GenericKL.<get>(L)",
+            "PublicConstants.<get>(K)"),
+        fieldOperations(
+            loadWithoutMissing(MissingFieldTypes.UnreadableSuperclass.class.getName()),
+            AccessibilityPredicate.IS_PUBLIC));
+  }
+
+  /**
    * {@link OperationExtractor} creates no operation for an inherited field if a class between the
    * field's class and the class under test might hide the field. Reflection cannot list the fields
    * of the class in between, because the type of a private field is absent.
