@@ -35,6 +35,8 @@ import randoop.condition.specification.Property;
 import randoop.condition.specification.ThrowsCondition;
 import randoop.field.AccessibleField;
 import randoop.main.RandoopBug;
+import randoop.reflection.AccessibilityPredicate;
+import randoop.reflection.DefaultReflectionPredicate;
 import randoop.reflection.ReflectionPredicate;
 import randoop.sequence.Variable;
 import randoop.types.ArrayType;
@@ -296,8 +298,8 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
 
   /**
    * Returns the tuple of input types for this operation. For a non-static method call or an
-   * instance field access, the first input type is always the declaring class of the method or
-   * field.
+   * instance field access, the first input type is the type of the receiver: the declaring class of
+   * the method or field, or a subtype that inherits the method or field.
    *
    * @return tuple of concrete input types
    */
@@ -536,6 +538,11 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   /**
    * Constructs a {@link TypedOperation} for a method object.
    *
+   * <p>If the method is a visibility bridge, the types of the operation are those of the superclass
+   * method that the bridge exposes, as a member of the bridge's class. A bridge method has only
+   * erased types: if {@code Sub} extends {@code Base<String>}, then {@code Sub}'s bridge for {@code
+   * Base.remove(K)} is {@code remove(Object)}, but source code calls it as {@code remove(String)}.
+   *
    * @param method the reflective method object
    * @return the typed operation for the given method
    * @throws RandoopSpecificationError if a specification derived from the method's annotations does
@@ -543,10 +550,12 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
    */
   public static TypedClassOperation forMethod(Method method) throws RandoopSpecificationError {
 
+    Class<?> declaringClass = method.getDeclaringClass();
     List<Type> methodParamTypes =
         CollectionsPlume.mapList(Type::forType, method.getGenericParameterTypes());
 
-    Class<?> declaringClass = method.getDeclaringClass();
+    // Do this before reading the return type of the method, which might mention a type that is not
+    // on the classpath. The operation uses the return type of the enum's method instead.
     if (declaringClass.isAnonymousClass()) {
       Class<?> enclosingClass = declaringClass.getEnclosingClass();
       if (enclosingClass != null && enclosingClass.isEnum()) {
@@ -558,6 +567,44 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
       }
     }
 
+    Type outputType = Type.forType(method.getGenericReturnType());
+    // True if a call contains an implicit cast of the result.
+    boolean needsCast = isVariableOrArrayOfVariable(method.getGenericReturnType());
+
+    Method exposedMethod = DefaultReflectionPredicate.getExposedMethod(method);
+    List<Type> exposedTypes =
+        exposedMethod == null
+            ? null
+            : DefaultReflectionPredicate.getMemberTypes(exposedMethod, declaringClass);
+    // If exposedTypes is null, use the types of the method itself. For a visibility bridge, those
+    // are the erased types.
+    if (exposedMethod != null && exposedTypes != null) {
+      // The choice of IS_PUBLIC is deliberate and conservative. This method does not know which
+      // accessibility predicate Randoop uses. If the tests are in the package of a package-private
+      // class, then they could name the exact type, but a less precise type also compiles.
+      int numParams = exposedTypes.size() - 1;
+      List<Type> exposedParamTypes = exposedTypes.subList(0, numParams);
+      methodParamTypes =
+          CollectionsPlume.mapList(TypedOperation::eraseIfInaccessible, exposedParamTypes);
+      java.lang.reflect.Type exposedReturnType = exposedMethod.getGenericReturnType();
+      if (!methodParamTypes.equals(exposedParamTypes)
+          && isMethodVariableOrArrayOfMethodVariable(exposedReturnType)) {
+        // An argument whose type is erased requires an unchecked conversion, so the compiler erases
+        // the return type (JLS section 15.12.2.6). For example, given `<T> T m(List<Hidden>, T)`,
+        // the type of the call `x.m(rawList, "")` is Object rather than String. Use the bridge's
+        // return type, which is erased.
+        needsCast = false;
+      } else {
+        Type exposedOutputType = exposedTypes.get(numParams);
+        if (AccessibilityPredicate.IS_PUBLIC.isAccessible(exposedOutputType)) {
+          outputType = exposedOutputType;
+        }
+        // Otherwise, a test cannot name the exact type, but it can use the result as a value of the
+        // bridge's return type, which is a supertype of the exact type.
+        needsCast = isVariableOrArrayOfVariable(exposedReturnType);
+      }
+    }
+
     List<Type> paramTypes = new ArrayList<>(methodParamTypes.size() + 1);
     MethodCall op = new MethodCall(method);
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(method.getDeclaringClass());
@@ -566,9 +613,8 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     }
     paramTypes.addAll(methodParamTypes);
     TypeTuple inputTypes = new TypeTuple(paramTypes);
-    Type outputType = Type.forType(method.getGenericReturnType());
     TypedClassOperation result =
-        isVariableOrArrayOfVariable(method.getGenericReturnType())
+        needsCast
             ? new TypedClassOperationWithCast(op, declaringType, inputTypes, outputType)
             : new TypedClassOperation(op, declaringType, inputTypes, outputType);
     setSpecificationFromAnnotations(result);
@@ -578,18 +624,58 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   /**
    * Returns true if {@code type} is a type variable or an array whose element type is a type
    * variable, such as {@code T} or {@code T[][]}. The erasure of such a type can differ from the
-   * erasure of its instantiation, so a call to a method with such a return type contains an
-   * implicit cast, which a reflective call does not perform.
+   * erasure of its instantiation, so a call to a method with such a return type, or a read of a
+   * field with such a type, contains an implicit cast, which reflection does not perform.
    *
    * @param type a type
    * @return true if {@code type} is a type variable or an array of a type variable
    */
   private static boolean isVariableOrArrayOfVariable(java.lang.reflect.Type type) {
+    return getGenericElementType(type) instanceof java.lang.reflect.TypeVariable;
+  }
+
+  /**
+   * Returns true if {@code type} is a type variable that a method declares, or an array whose
+   * element type is such a type variable. Returns false for a type variable that a class declares.
+   *
+   * @param type a type
+   * @return true if {@code type} is a type variable of a method or an array of one
+   */
+  private static boolean isMethodVariableOrArrayOfMethodVariable(java.lang.reflect.Type type) {
+    java.lang.reflect.Type elementType = getGenericElementType(type);
+    return elementType instanceof java.lang.reflect.TypeVariable
+        && ((java.lang.reflect.TypeVariable<?>) elementType).getGenericDeclaration()
+            instanceof Method;
+  }
+
+  /**
+   * Returns the element type of {@code type} if it is a generic array type, such as {@code T} for
+   * {@code T[][]}. Otherwise, returns {@code type}.
+   *
+   * @param type a type
+   * @return the element type of a generic array type, or {@code type} itself
+   */
+  private static java.lang.reflect.Type getGenericElementType(java.lang.reflect.Type type) {
     java.lang.reflect.Type elementType = type;
     while (elementType instanceof GenericArrayType) {
       elementType = ((GenericArrayType) elementType).getGenericComponentType();
     }
-    return elementType instanceof java.lang.reflect.TypeVariable;
+    return elementType;
+  }
+
+  /**
+   * Returns {@code type}, or its erasure if {@code type} mentions a non-public class. For example,
+   * returns {@code List} for {@code List<Hidden>}: a test cannot name {@code List<Hidden>}, but it
+   * can pass a {@code List} where a method requires a {@code List<Hidden>}.
+   *
+   * @param type a type
+   * @return {@code type} if it mentions only public classes, or else its erasure
+   */
+  private static Type eraseIfInaccessible(Type type) {
+    // An inaccessible type is not a type variable, so it has a runtime class.
+    return AccessibilityPredicate.IS_PUBLIC.isAccessible(type)
+        ? type
+        : Type.forType(type.getRuntimeClass());
   }
 
   /**
@@ -637,12 +723,18 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
       if (methodDeclaringType.isGeneric()) {
         GenericClassType genDeclaringType = (GenericClassType) methodDeclaringType;
         InstantiatedType superType = enumType.getMatchingSupertype(genDeclaringType);
-        assert superType != null
-            : "@AssumeAssertion(nullness): should exist a super type of enum instantiating "
-                + genDeclaringType;
-        Substitution substitution = superType.getTypeSubstitution();
-        inputTypes = inputTypes.substitute(substitution);
-        outputType = outputType.substitute(substitution);
+        Substitution substitution = superType == null ? null : superType.getTypeSubstitution();
+        if (substitution == null) {
+          // The enum inherits the method from a raw type.
+          TypedClassOperation rawOperation =
+              new TypedClassOperation(op, methodDeclaringType, inputTypes, outputType)
+                  .asInheritedFromRawType(enumType);
+          inputTypes = rawOperation.getInputTypes();
+          outputType = rawOperation.getOutputType();
+        } else {
+          inputTypes = inputTypes.substitute(substitution);
+          outputType = outputType.substitute(substitution);
+        }
       }
 
       // check if param types match
@@ -684,8 +776,13 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     if (!accessibleField.isStatic()) {
       inputTypes.add(declaringType);
     }
-    return new TypedClassOperation(
-        new FieldGet(accessibleField), declaringType, new TypeTuple(inputTypes), fieldType);
+    FieldGet op = new FieldGet(accessibleField);
+    TypeTuple inputTypeTuple = new TypeTuple(inputTypes);
+    // If the declared type of the field is a type variable or an array of a type variable, then
+    // compiled code that reads the field contains an implicit cast.
+    return isVariableOrArrayOfVariable(field.getGenericType())
+        ? new TypedClassOperationWithCast(op, declaringType, inputTypeTuple, fieldType)
+        : new TypedClassOperation(op, declaringType, inputTypeTuple, fieldType);
   }
 
   /**
