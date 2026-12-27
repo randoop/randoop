@@ -343,13 +343,23 @@ public class ReflectionManager {
   }
 
   /**
-   * Apply a visitor to a field.
+   * Apply a visitor to a field. Does nothing if reflection cannot read the type of the field, for
+   * example because the type is {@code List<Absent>} and class {@code Absent} is not on the
+   * classpath.
    *
    * @param v the {@link ClassVisitor}
    * @param f the field to be visited
    */
   private void applyTo(ClassVisitor v, Field f) {
-    Log.logPrintf("Visiting field %s%n", f.toGenericString());
+    String description;
+    try {
+      // This reads the whole type, including each type argument and each wildcard bound.
+      description = f.toGenericString();
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Will not use field whose type cannot be read: %s: %s%n", f, e);
+      return;
+    }
+    Log.logPrintf("Visiting field %s%n", description);
     v.visit(f);
   }
 
