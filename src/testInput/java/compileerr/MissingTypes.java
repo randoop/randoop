@@ -50,4 +50,18 @@ public class MissingTypes {
       return "own";
     }
   }
+
+  /** The return type of an enum constant's method has a missing type argument. */
+  public enum MissingOverride {
+    CONSTANT {
+      @Override
+      public List<Missing> get() {
+        return null;
+      }
+    };
+
+    public List<?> get() {
+      return null;
+    }
+  }
 }
