@@ -60,6 +60,13 @@ public class AmbiguousFields {
   /** The name {@code K} is not ambiguous, because a private field is not inherited. */
   public static class PrivateAndInterface extends PrivateField implements HiddenInterface {}
 
+  static class ProtectedField {
+    protected static int K = 9;
+  }
+
+  /** The name {@code K} is ambiguous only in source code that is in this package. */
+  public static class ProtectedAndInterface extends ProtectedField implements HiddenInterface {}
+
   static class GenericHidden<T> {
     public static int s = 7;
   }
