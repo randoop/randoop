@@ -316,7 +316,7 @@ public class ComponentManager {
     }
     // For all levels, we call getLiteralStatistics(declaringType) which internally uses
     // getScope() to resolve the appropriate scope based on literals_level:
-    //  - CLASS: getScope() returns the declaringType itself
+    //  - CLASS: getScope() returns the raw type of declaringType
     //  - PACKAGE: getScope() returns the package of declaringType (all classes in the package
     //    share the same LiteralStatistics instance)
     //  - ALL: getScope() returns the shared ALL_SCOPE key (all types map to global statistics)
