@@ -127,9 +127,9 @@ public abstract class AccessibilityPredicate {
   /**
    * Returns true if the module of a class exports the package of the class to every module.
    *
-   * <p>This method uses the declaration of the module, as the compiler does. It does not call {@code
-   * Module.isExported(String)}, which also returns true for a package that the module opens but does
-   * not export. The compiler rejects a reference to a class in such a package.
+   * <p>This method uses the declaration of the module, as the compiler does. It does not call
+   * {@code Module.isExported(String)}, which also returns true for a package that the module opens
+   * but does not export. The compiler rejects a reference to a class in such a package.
    *
    * <p>This method ignores an export to only the unnamed module, such as one that the user requests
    * with {@code --add-exports java.base/sun.nio.cs=ALL-UNNAMED}. Under Java 9-16, {@code
