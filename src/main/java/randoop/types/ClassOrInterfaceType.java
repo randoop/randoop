@@ -1285,8 +1285,13 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       if (t.isRawtype()) {
         return true;
       }
+      // GenericClassType.getSuperclass() and GenericClassType.getInterfaces() return the generic
+      // forms of the supertypes, such as Base<E> for `class G<T> extends Base`.  Use the supertypes
+      // that the class declares, such as raw Base.
+      GenericClassType genericType = t instanceof GenericClassType ? (GenericClassType) t : null;
       try {
-        ClassOrInterfaceType superclass = t.getSuperclass();
+        ClassOrInterfaceType superclass =
+            genericType != null ? genericType.getSuperclass(Substitution.EMPTY) : t.getSuperclass();
         if (superclass != null) {
           worklist.add(superclass);
         }
@@ -1295,7 +1300,10 @@ public abstract class ClassOrInterfaceType extends ReferenceType {
       }
       if (c.isInterface()) {
         try {
-          worklist.addAll(t.getInterfaces());
+          worklist.addAll(
+              genericType != null
+                  ? genericType.getInterfaces(Substitution.EMPTY)
+                  : t.getInterfaces());
         } catch (TypeNotPresentException e) {
           // Another supertype might lead to a raw type.
         }
