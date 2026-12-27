@@ -169,6 +169,23 @@ public class BridgeMethods {
   /** Each method that it inherits has a type that mentions a package-private class. */
   public static class HiddenChild extends HiddenBase<Hidden> {}
 
+  static class UncheckedBase<K, E> {
+    public <T extends CharSequence> T same(List<K> list, T t) {
+      return t;
+    }
+
+    public <T extends CharSequence> T[] array(List<K> list, T t) {
+      return null;
+    }
+
+    public E element(List<K> list, E e) {
+      return e;
+    }
+  }
+
+  /** A test outside this package can call each method that it inherits only with a raw list. */
+  public static class UncheckedChild extends UncheckedBase<Hidden, String> {}
+
   @SuppressWarnings("unchecked")
   static class ArrayBase<T> {
     /** Returns an array that is not a {@code T[]} unless {@code T} is {@code Object}. */

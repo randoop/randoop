@@ -215,6 +215,19 @@ public class VisibilityBridgeTest {
   }
 
   /**
+   * Tests the return type of a visibility bridge that has an erased parameter type. A call passes a
+   * raw argument, so the compiler erases a return type that is a type variable of the method.
+   */
+  @Test
+  public void testUncheckedCall() throws RandoopSpecificationError {
+    assertMethods(
+        BridgeMethods.UncheckedChild.class,
+        "array(java.util.List, T extends java.lang.CharSequence) -> java.lang.CharSequence[]",
+        "element(java.util.List, java.lang.String) -> java.lang.String",
+        "same(java.util.List, T extends java.lang.CharSequence) -> java.lang.CharSequence");
+  }
+
+  /**
    * Tests that executing a bridge to a method that returns an array of a type variable performs the
    * cast that a call in source code performs.
    */
@@ -307,6 +320,19 @@ public class VisibilityBridgeTest {
     assertMethods(
         loadWithoutMissing(MissingTypes.MissingArgumentChild.class.getName()),
         "count(java.util.List) -> int");
+  }
+
+  /**
+   * Tests that Randoop uses the other methods of a class if it cannot determine whether a bridge
+   * method is a visibility bridge, because a method of the package-private superclass mentions a
+   * class that is missing at run time.
+   */
+  @Test
+  public void testMissingClassInHiddenSuperclass()
+      throws ClassNotFoundException, RandoopSpecificationError {
+    assertMethods(
+        loadWithoutMissing(MissingTypes.HiddenBaseChild.class.getName()),
+        "own() -> java.lang.String");
   }
 
   /**

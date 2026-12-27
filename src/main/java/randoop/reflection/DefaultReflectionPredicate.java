@@ -193,7 +193,9 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * <p>The compiler creates no visibility bridge for a default method of a non-public interface.
    *
    * @param m a method
-   * @return the method that {@code m} exposes, or null if {@code m} is not a visibility bridge
+   * @return the method that {@code m} exposes; or null if {@code m} is not a visibility bridge, or
+   *     if that is unknown because a method of a superclass mentions a class that is missing at run
+   *     time
    */
   public static @Nullable Method getExposedMethod(Method m) {
     Class<?> declaringClass = m.getDeclaringClass();
@@ -210,7 +212,15 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
         // overrides it, and isOverriddenIn returns true.
         continue;
       }
-      Method inherited = getDeclaredMethodWithErasure(c, m);
+      Method inherited;
+      try {
+        inherited = getDeclaredMethodWithErasure(c, m);
+      } catch (LinkageError | TypeNotPresentException e) {
+        // Some method of c mentions a class that is missing at run time, so whether m exposes a
+        // method of c is unknown. Discard only m, rather than all operations of declaringClass.
+        Log.logPrintf("Cannot determine whether %s is a visibility bridge: %s%n", m, e);
+        return null;
+      }
       if (inherited != null) {
         // If the inherited method is itself a bridge method, then it delegates to a method that
         // overrides the method that m would expose.

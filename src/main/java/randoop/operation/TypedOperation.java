@@ -569,16 +569,26 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
       // accessibility predicate Randoop uses. If the tests are in the package of a package-private
       // class, then they could name the exact type, but a less precise type also compiles.
       int numParams = exposedTypes.size() - 1;
+      List<Type> exposedParamTypes = exposedTypes.subList(0, numParams);
       methodParamTypes =
-          CollectionsPlume.mapList(
-              TypedOperation::eraseIfInaccessible, exposedTypes.subList(0, numParams));
-      Type exposedOutputType = exposedTypes.get(numParams);
-      if (AccessibilityPredicate.IS_PUBLIC.isAccessible(exposedOutputType)) {
-        outputType = exposedOutputType;
+          CollectionsPlume.mapList(TypedOperation::eraseIfInaccessible, exposedParamTypes);
+      java.lang.reflect.Type exposedReturnType = exposedMethod.getGenericReturnType();
+      if (!methodParamTypes.equals(exposedParamTypes)
+          && isMethodVariableOrArrayOfMethodVariable(exposedReturnType)) {
+        // An argument whose type is erased requires an unchecked conversion, so the compiler erases
+        // the return type (JLS section 15.12.2.6). For example, given `<T> T m(List<Hidden>, T)`,
+        // the type of the call `x.m(rawList, "")` is Object rather than String. Use the bridge's
+        // return type, which is erased.
+        needsCast = false;
+      } else {
+        Type exposedOutputType = exposedTypes.get(numParams);
+        if (AccessibilityPredicate.IS_PUBLIC.isAccessible(exposedOutputType)) {
+          outputType = exposedOutputType;
+        }
+        // Otherwise, a test cannot name the exact type, but it can use the result as a value of the
+        // bridge's return type, which is a supertype of the exact type.
+        needsCast = isVariableOrArrayOfVariable(exposedReturnType);
       }
-      // Otherwise, a test cannot name the exact type, but it can use the result as a value of the
-      // bridge's return type, which is a supertype of the exact type.
-      needsCast = isVariableOrArrayOfVariable(exposedMethod.getGenericReturnType());
     }
 
     if (declaringClass.isAnonymousClass()) {
@@ -618,11 +628,36 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
    * @return true if {@code type} is a type variable or an array of a type variable
    */
   private static boolean isVariableOrArrayOfVariable(java.lang.reflect.Type type) {
+    return getGenericElementType(type) instanceof java.lang.reflect.TypeVariable;
+  }
+
+  /**
+   * Returns true if {@code type} is a type variable that a method declares, or an array whose
+   * element type is such a type variable. Returns false for a type variable that a class declares.
+   *
+   * @param type a type
+   * @return true if {@code type} is a type variable of a method or an array of one
+   */
+  private static boolean isMethodVariableOrArrayOfMethodVariable(java.lang.reflect.Type type) {
+    java.lang.reflect.Type elementType = getGenericElementType(type);
+    return elementType instanceof java.lang.reflect.TypeVariable
+        && ((java.lang.reflect.TypeVariable<?>) elementType).getGenericDeclaration()
+            instanceof Method;
+  }
+
+  /**
+   * Returns the element type of {@code type} if it is a generic array type, such as {@code T} for
+   * {@code T[][]}. Otherwise, returns {@code type}.
+   *
+   * @param type a type
+   * @return the element type of a generic array type, or {@code type} itself
+   */
+  private static java.lang.reflect.Type getGenericElementType(java.lang.reflect.Type type) {
     java.lang.reflect.Type elementType = type;
     while (elementType instanceof GenericArrayType) {
       elementType = ((GenericArrayType) elementType).getGenericComponentType();
     }
-    return elementType instanceof java.lang.reflect.TypeVariable;
+    return elementType;
   }
 
   /**
