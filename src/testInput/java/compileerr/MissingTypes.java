@@ -34,4 +34,20 @@ public class MissingTypes {
 
   /** Has a bridge method that exposes {@code count(List<Missing>)}. */
   public static class MissingArgumentChild extends MissingArgumentBase {}
+
+  /** A package-private class, one of whose methods has a missing parameter type. */
+  static class HiddenBase {
+    public String inherited() {
+      return "inherited";
+    }
+
+    private void privateMethod(Missing m) {}
+  }
+
+  /** Has a bridge method that exposes {@code inherited()}. */
+  public static class HiddenBaseChild extends HiddenBase {
+    public String own() {
+      return "own";
+    }
+  }
 }
