@@ -309,6 +309,11 @@ public class OperationExtractorTest {
           fieldOperations(),
           fieldOperations(
               AmbiguousFields.ProtectedAndInterface.class, AccessibilityPredicate.IS_PUBLIC));
+      // A class in another package prevents inheritance of the package-private field `K`.
+      assertEquals(
+          fieldOperations("CrossAndInterface.<get>(K)"),
+          fieldOperations(
+              AmbiguousFields.CrossAndInterface.class, AccessibilityPredicate.IS_PUBLIC));
     } finally {
       GenInputsAbstract.junit_package_name = originalPackageName;
     }
@@ -348,30 +353,113 @@ public class OperationExtractorTest {
   }
 
   /**
-   * An access to an ambiguous field casts the receiver, even if reflection cannot list the fields
-   * of the class that declares the field, because the type of a private field is absent.
+   * An access to an ambiguous or hidden field casts the receiver, even if reflection cannot list
+   * the fields of the class that declares the field, or of a superclass of the receiver's class
+   * that hides the field, because the type of a private field is absent.
    */
   @Test
   public void missingFieldTypeCastTest() throws ClassNotFoundException, RandoopSpecificationError {
-    Class<?> subVisible = loadWithoutMissing(MissingFieldTypes.SubVisible.class.getName());
-    TypedOperation constructor = null;
-    for (TypedOperation operation : OperationExtractor.operations(subVisible)) {
-      if (operation.isConstructorCall()) {
-        constructor = operation;
+    checkCastToVisible(MissingFieldTypes.SubVisible.class, "subVisible0");
+    checkCastToVisible(MissingFieldTypes.PublicHiding.class, "publicHiding0");
+    checkCastToVisible(MissingFieldTypes.BelowUnlistable.class, "belowUnlistable0");
+  }
+
+  /**
+   * Checks that the getter and the setter for {@code f} of {@link MissingFieldTypes.Visible} cast a
+   * receiver of a given type to {@code Visible}.
+   *
+   * @param receiverClass a subclass of {@link MissingFieldTypes.Visible}
+   * @param receiverName the name of the variable that contains the receiver
+   */
+  private static void checkCastToVisible(Class<?> receiverClass, String receiverName)
+      throws ClassNotFoundException, RandoopSpecificationError {
+    Class<?> loaded = loadWithoutMissing(receiverClass.getName());
+    Class<?> visible = loaded;
+    while (!visible.getName().equals(MissingFieldTypes.Visible.class.getName())) {
+      visible = visible.getSuperclass();
+    }
+    Sequence sequence =
+        new Sequence()
+            .extend(findOperation(loaded, "<init>"), Collections.emptyList())
+            .extend(
+                TypedOperation.createPrimitiveInitialization(JavaTypes.INT_TYPE, 3),
+                Collections.emptyList());
+    sequence =
+        sequence.extend(
+            findOperation(visible, ".<get>(f)"),
+            Collections.singletonList(sequence.getVariable(0)));
+    sequence =
+        sequence.extend(
+            findOperation(visible, ".<set>(f)"),
+            Arrays.asList(sequence.getVariable(0), sequence.getVariable(1)));
+    String code = sequence.toCodeString();
+    String access = "((compileerr.MissingFieldTypes.Visible) " + receiverName + ").f";
+    assertTrue(code, code.contains(" = " + access + ";"));
+    assertTrue(code, code.contains(access + " = "));
+  }
+
+  /**
+   * Returns the operation of a class whose name ends with the given string.
+   *
+   * @param c a class
+   * @param nameSuffix the end of the name of an operation
+   * @return the operation
+   */
+  private static TypedOperation findOperation(Class<?> c, String nameSuffix)
+      throws RandoopSpecificationError {
+    for (TypedOperation operation : OperationExtractor.operations(c)) {
+      if (operation.getName().endsWith(nameSuffix)) {
+        return operation;
       }
     }
-    assertNotNull(constructor);
-    TypedOperation getter = null;
-    for (TypedOperation operation : OperationExtractor.operations(subVisible.getSuperclass())) {
-      if (operation.getName().endsWith(".<get>(f)")) {
-        getter = operation;
-      }
-    }
-    assertNotNull(getter);
-    Sequence receiver = new Sequence().extend(constructor, Collections.emptyList());
-    String code =
-        receiver.extend(getter, Collections.singletonList(receiver.getVariable(0))).toCodeString();
-    assertTrue(code, code.contains("((compileerr.MissingFieldTypes.Visible) subVisible0).f;"));
+    throw new AssertionError("No operation " + nameSuffix + " in " + c);
+  }
+
+  /**
+   * If a cast of the receiver to a superclass makes a field accessible, then {@link
+   * OperationExtractor} creates operations for the field, even if reflection cannot list the fields
+   * of a class between that superclass and the class under test.
+   */
+  @Test
+  public void missingFieldTypeBelowVisibleTest()
+      throws ClassNotFoundException, RandoopSpecificationError {
+    assertEquals(
+        fieldOperations(
+            "BelowUnlistable.<get>(f)",
+            "BelowUnlistable.<set>(f)",
+            "Visible.<get>(s)",
+            "Visible.<set>(s)"),
+        fieldOperations(
+            loadWithoutMissing(MissingFieldTypes.BelowUnlistable.class.getName()),
+            AccessibilityPredicate.IS_PUBLIC));
+  }
+
+  /**
+   * {@link OperationExtractor} omits only the field whose type has an absent type argument, not
+   * every member of the class that inherits the field.
+   */
+  @Test
+  public void missingFieldTypeArgumentTest()
+      throws ClassNotFoundException, RandoopSpecificationError {
+    assertEquals(
+        fieldOperations("ListChild.<get>(present)", "ListChild.<set>(present)"),
+        fieldOperations(
+            loadWithoutMissing(MissingFieldTypes.ListChild.class.getName()),
+            AccessibilityPredicate.IS_PUBLIC));
+  }
+
+  /**
+   * {@link OperationExtractor} accesses a static field through the superclass of a class, even if
+   * reflection cannot read the interfaces of the class because a type argument is absent.
+   */
+  @Test
+  public void missingInterfaceArgumentTest()
+      throws ClassNotFoundException, RandoopSpecificationError {
+    assertEquals(
+        fieldOperations("StaticConstants.<get>(s)", "Visible.<get>(s)", "Visible.<set>(s)"),
+        fieldOperations(
+            loadWithoutMissing(MissingFieldTypes.UnreadableInterface.class.getName()),
+            AccessibilityPredicate.IS_PUBLIC));
   }
 
   /**

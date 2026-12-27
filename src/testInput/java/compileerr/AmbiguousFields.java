@@ -1,5 +1,7 @@
 package compileerr;
 
+import compileerr.otherpackage.CrossPackage;
+
 /**
  * Input for {@code RandoopSystemTest.runAmbiguousFieldsTest} and {@code
  * OperationExtractorTest.ambiguousFieldTest}. The member classes inherit fields from classes that a
@@ -66,6 +68,19 @@ public class AmbiguousFields {
 
   /** The name {@code K} is ambiguous only in source code that is in this package. */
   public static class ProtectedAndInterface extends ProtectedField implements HiddenInterface {}
+
+  static class PackagePrivateField {
+    static int K = 10;
+  }
+
+  /** The superclass of {@link CrossPackage}, which is in another package. */
+  public static class PackagePrivateMiddle extends PackagePrivateField {}
+
+  /**
+   * The name {@code K} is not ambiguous, even in source code that is in this package. {@link
+   * CrossPackage} does not inherit {@code PackagePrivateField.K}, so neither does this class.
+   */
+  public static class CrossAndInterface extends CrossPackage implements HiddenInterface {}
 
   static class GenericHidden<T> {
     public static int s = 7;
