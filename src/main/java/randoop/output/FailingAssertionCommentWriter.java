@@ -64,6 +64,9 @@ public class FailingAssertionCommentWriter implements CodeWriter {
   private static final Pattern FAILURE_HEADER_PATTERN =
       Pattern.compile("\\d+\\)\\s+(" + ID_STRING + ")\\(" + DOT_DELIMITED_IDS + "\\)");
 
+  /** Matches the start of a {@code catch} clause in a generated test. */
+  private static final Pattern CATCH_CLAUSE = Pattern.compile("catch \\([^ ()]+ e\\)");
+
   /** Matches a type: a class name, optional generics, optional array brackets. */
   private static final String TYPE_REGEX =
       randoop.instrument.ReplacementFileReader.DOT_DELIMITED_IDS + "(?:<[^=;]*>)?" + "(?:\\[\\])*";
@@ -139,7 +142,7 @@ public class FailingAssertionCommentWriter implements CodeWriter {
           compileTestClass(packageName, classname, classSource, workingDirectory);
         } catch (FileCompiler.FileCompilerException e) {
           classSource =
-              commentCatchStatements(
+              generalizeCatchClauses(
                   packageName,
                   classSource,
                   e.getDiagnostics().getDiagnostics(),
@@ -192,19 +195,27 @@ public class FailingAssertionCommentWriter implements CodeWriter {
   }
 
   /**
-   * Comments out lines with unnecessary catch or try statements. Fails if any other compilation
-   * errors exist. Ignores compilation warnings.
+   * Makes each illegal {@code catch} clause catch {@code Exception}. A {@code catch} clause for a
+   * checked exception becomes illegal when this class comments out the call that throws the
+   * exception. The {@code catch} clause must remain, because the {@code catch} block might use the
+   * exception. Fails if any other compilation errors exist. Ignores compilation warnings.
+   *
+   * <p>The new {@code catch} clause does not name {@code Throwable}, because it would catch the
+   * {@code AssertionError} that indicates that the call did not throw an exception. This class
+   * would then not comment out the assertion.
    *
    * @param packageName the package name of the test class
-   * @param javaCode the source code for the test class; each assertion must be on its own line
+   * @param javaCode the source code for the test class; each {@code catch} clause must be on its
+   *     own line
    * @param diagnostics the errors and warnings from compiling the class
    * @param destinationDir the directory that contains the source code, used only for debugging
    * @param e the exception that was raised when compiling the source code, used only for debugging
-   * @return the class source edited so that failing assertions are replaced by comments
-   * @throws RandoopBug if there is an unhandled compilation error (i.e., not about an unnecessary
-   *     catch or try statement)
+   * @return the class source edited so that each illegal {@code catch} clause catches {@code
+   *     Exception}
+   * @throws RandoopBug if there is an unhandled compilation error (i.e., not about a {@code catch}
+   *     clause for an exception that is never thrown)
    */
-  private String commentCatchStatements(
+  private String generalizeCatchClauses(
       String packageName,
       String javaCode,
       List<Diagnostic<? extends JavaFileObject>> diagnostics,
@@ -223,14 +234,13 @@ public class FailingAssertionCommentWriter implements CodeWriter {
       String msg = diagnostic.getMessage(null);
       int lineNumber = (int) diagnostic.getLineNumber();
 
-      if (msg.contains("is never thrown in body of corresponding try statement")) {
+      if (msg.contains("is never thrown in body of corresponding try statement")
+          && CATCH_CLAUSE.matcher(javaCodeLines[lineNumber - 1]).find()) {
+        String line = javaCodeLines[lineNumber - 1];
         javaCodeLines[lineNumber - 1] =
-            "// flaky (is never thrown in body of corresponding try statement): "
-                + javaCodeLines[lineNumber - 1];
-      } else if (msg.contains("'try' without 'catch', 'finally' or resource declarations")) {
-        javaCodeLines[lineNumber - 1] =
-            "{ // flaky ('try' without 'catch', 'finally' or resource declarations): "
-                + javaCodeLines[lineNumber - 1];
+            CATCH_CLAUSE.matcher(line).replaceFirst("catch (java.lang.Exception e)")
+                + " // flaky (is never thrown in body of corresponding try statement): "
+                + line.trim();
       } else {
         System.out.println("unhandled diagnostic: " + msg);
         compilationError( // sourceFile,
