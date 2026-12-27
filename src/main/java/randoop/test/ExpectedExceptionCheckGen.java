@@ -89,19 +89,10 @@ public class ExpectedExceptionCheckGen {
   }
 
   /**
-   * Returns a check for an exception that a statement throws. The {@code catch} clause usually
-   * names the nearest accessible superclass of the exception's class. However, if the thrown
-   * exception is checked, then the {@code catch} clause names {@code Exception} (or {@code
-   * Throwable} if the thrown exception is not an {@code Exception}) in each of these cases:
-   *
-   * <ul>
-   *   <li>The compiler rejects a {@code catch} clause that names the nearest accessible superclass,
-   *       because the statement does not declare the exception.
-   *   <li>Some class in {@code requiredClasses} is not a superclass of the nearest accessible
-   *       superclass, so the {@code catch} block uses the caught exception. The compiler accepts a
-   *       {@code catch} clause for {@code Exception} or {@code Throwable} even if {@link
-   *       randoop.output.FailingAssertionCommentWriter} comments out the statement.
-   * </ul>
+   * Returns a check for an exception that a statement throws. The {@code catch} clause names the
+   * nearest accessible superclass of the exception's class, unless the compiler rejects that clause
+   * because the statement does not declare the exception. In that case, the {@code catch} clause
+   * names {@code Exception} (or {@code Throwable} if the exception is not an {@code Exception}).
    *
    * <p>An {@link ExpectedExceptionCheck} also tests the exception's class in each of these cases:
    *
@@ -134,22 +125,24 @@ public class ExpectedExceptionCheckGen {
       List<Class<?>> requiredClasses,
       boolean enforce) {
     Class<?> catchClass = nearestAccessibleSuperclass(exception.getClass(), accessibility);
-    boolean checkClass = false;
-    for (Class<?> requiredClass : requiredClasses) {
-      checkClass |= !requiredClass.isAssignableFrom(catchClass);
-    }
+    boolean checkClass;
     if (exception instanceof RuntimeException || exception instanceof Error) {
-      // The compiler accepts every `catch` clause for an unchecked exception.
+      checkClass = false;
     } else if (catchClass.isAssignableFrom(Exception.class)) {
       TypedOperation operation = sequence.getStatement(statementIndex).getOperation();
-      checkClass |= !isDeclared(exception.getClass(), operation);
-    } else if (checkClass || !isCatchable(catchClass, sequence, statementIndex)) {
-      checkClass = true;
-      catchClass = exception instanceof Exception ? Exception.class : Throwable.class;
+      checkClass = !isDeclared(exception.getClass(), operation);
+    } else {
+      checkClass = !isCatchable(catchClass, sequence, statementIndex);
+      if (checkClass) {
+        catchClass = exception instanceof Exception ? Exception.class : Throwable.class;
+      }
     }
     // If the statement does not throw an exception, then the `try` block throws an AssertionError,
     // which the `catch` block must rethrow.
     checkClass |= catchClass.isAssignableFrom(AssertionError.class);
+    for (Class<?> requiredClass : requiredClasses) {
+      checkClass |= !requiredClass.isAssignableFrom(catchClass);
+    }
     String catchClassName = catchClass.getCanonicalName();
     assert catchClassName != null
         : "@AssumeAssertion(nullness): nearestAccessibleSuperclass ensures it is non-null";
