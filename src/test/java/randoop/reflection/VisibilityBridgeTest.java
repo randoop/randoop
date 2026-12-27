@@ -3,6 +3,7 @@ package randoop.reflection;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import compileerr.BridgeMethods;
@@ -27,6 +28,7 @@ import randoop.ExceptionalExecution;
 import randoop.ExecutionOutcome;
 import randoop.NormalExecution;
 import randoop.condition.RandoopSpecificationError;
+import randoop.operation.MethodCall;
 import randoop.operation.TypedOperation;
 import randoop.reflection.accessibilitytest.PackageSubclass;
 import randoop.types.ClassOrInterfaceType;
@@ -333,6 +335,23 @@ public class VisibilityBridgeTest {
     assertMethods(
         loadWithoutMissing(MissingTypes.HiddenBaseChild.class.getName()),
         "own() -> java.lang.String");
+  }
+
+  /**
+   * Tests that the operation for a method of an enum constant's anonymous class calls the enum's
+   * method, even if the return type of the former has a type argument that is missing at run time.
+   */
+  @Test
+  public void testMissingTypeInEnumConstant()
+      throws ReflectiveOperationException, RandoopSpecificationError {
+    Class<?> enumClass = loadWithoutMissing(MissingTypes.MissingOverride.class.getName());
+    Method overrider = enumClass.getEnumConstants()[0].getClass().getDeclaredMethod("get");
+    assertThrows(TypeNotPresentException.class, overrider::getGenericReturnType);
+    TypedOperation operation = TypedOperation.forMethod(overrider);
+    assertEquals(enumClass.getMethod("get"), ((MethodCall) operation.getOperation()).getMethod());
+    assertEquals(
+        Type.forType(enumClass.getMethod("get").getGenericReturnType()).toString(),
+        operation.getOutputType().toString());
   }
 
   /**

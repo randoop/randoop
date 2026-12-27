@@ -918,6 +918,7 @@ public class RandoopSystemTest {
     options.addTestClass("compileerr.BridgeMethods$CovariantGrandchild");
     options.addTestClass("compileerr.BridgeMethods$CovariantChild");
     options.addTestClass("compileerr.BridgeMethods$OverloadingChild");
+    options.addTestClass("compileerr.BridgeMethods$GenericOverloadingChild");
     options.addTestClass("compileerr.BridgeMethods$HiddenChild");
     options.setErrorBasename("BridgeError");
     options.setRegressionBasename("BridgeRegression");
@@ -936,6 +937,7 @@ public class RandoopSystemTest {
                 "compileerr.BridgeMethods$GenericMethodBase",
                 "compileerr.BridgeMethods$CovariantMiddle",
                 "compileerr.BridgeMethods$OverloadedBase",
+                "compileerr.BridgeMethods$GenericOverloadedBase",
                 "compileerr.BridgeMethods$HiddenBase"));
     CoverageChecker coverageChecker = new CoverageChecker(superclasses, 10);
     coverageChecker.methods(

@@ -150,6 +150,26 @@ public class BridgeMethods {
     }
   }
 
+  static class GenericOverloadedBase {
+    public <T extends CharSequence> T pick(T value) {
+      return value;
+    }
+
+    public <T extends CharSequence> T sole(T value) {
+      return value;
+    }
+  }
+
+  /**
+   * {@code pick(String)} overloads {@code pick(T)}, and has an incompatible return type. Given a
+   * {@code String}, the compiler chooses {@code pick(String)} unless the call casts the argument.
+   */
+  public static class GenericOverloadingChild extends GenericOverloadedBase {
+    public int pick(String value) {
+      return 1;
+    }
+  }
+
   static class Hidden {}
 
   static class HiddenBase<K> {
