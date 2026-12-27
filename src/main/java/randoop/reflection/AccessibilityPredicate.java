@@ -160,9 +160,10 @@ public abstract class AccessibilityPredicate {
    */
   private static boolean isVisibleToJava8Compiler(Class<?> c) {
     ClassLoader loader = c.getClassLoader();
-    // The parent of the system class loader is the extension class loader.
+    // Identify the extension class loader by its class.  It is not necessarily the parent of the
+    // system class loader, because the user can set property `java.system.class.loader`.
     boolean isJdkClass =
-        loader == null || loader.equals(ClassLoader.getSystemClassLoader().getParent());
+        loader == null || loader.getClass().getName().equals("sun.misc.Launcher$ExtClassLoader");
     JavaFileManager fileManager = JAVA_8_FILE_MANAGER;
     if (!isJdkClass || fileManager == null) {
       return true;
