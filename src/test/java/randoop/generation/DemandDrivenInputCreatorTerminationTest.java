@@ -15,6 +15,7 @@ import randoop.sequence.Sequence;
 import randoop.sequence.SequenceCollection;
 import randoop.types.GenericClassType;
 import randoop.types.JavaTypes;
+import randoop.types.ReferenceType;
 import randoop.types.Type;
 
 /**
@@ -290,6 +291,33 @@ public class DemandDrivenInputCreatorTerminationTest {
     public Helper(DeepWithHelper<List<List<List<String>>>> deep) {}
   }
 
+  /**
+   * A generic class with a constructor whose parameter types permute the type arguments. Together,
+   * the two parameter types lead to every permutation.
+   *
+   * @param <A> a type parameter
+   * @param <B> a type parameter
+   * @param <C> a type parameter
+   * @param <D> a type parameter
+   * @param <E> a type parameter
+   * @param <F> a type parameter
+   * @param <G> a type parameter
+   * @param <H> a type parameter
+   */
+  public static class Permuting<A, B, C, D, E, F, G, H> {
+    /** Creates a Permuting. */
+    public Permuting() {}
+
+    /**
+     * Creates a Permuting.
+     *
+     * @param swapped a Permuting, which is ignored
+     * @param rotated a Permuting, which is ignored
+     */
+    public Permuting(
+        Permuting<B, A, C, D, E, F, G, H> swapped, Permuting<B, C, D, E, F, G, H, A> rotated) {}
+  }
+
   /** Enables demand-driven input creation. */
   @Before
   public void enableDemandDriven() {
@@ -322,6 +350,33 @@ public class DemandDrivenInputCreatorTerminationTest {
   public void expandingWildcardParameterType() {
     // One sequence calls the nullary constructor, and another calls the other constructor.
     assertTrue(createSequences(instantiateWithString(ExpandingWildcard.class)).size() >= 2);
+  }
+
+  /**
+   * Producer discovery processes a limited number of instantiations of a class, even if there are
+   * many instantiations that do not grow.
+   */
+  @Test(timeout = 60000)
+  public void permutedTypeArguments() {
+    Type permuting =
+        GenericClassType.forClass(Permuting.class)
+            .instantiate(
+                ReferenceType.forClass(Boolean.class),
+                ReferenceType.forClass(Byte.class),
+                ReferenceType.forClass(Character.class),
+                ReferenceType.forClass(Double.class),
+                ReferenceType.forClass(Float.class),
+                ReferenceType.forClass(Integer.class),
+                ReferenceType.forClass(Long.class),
+                ReferenceType.forClass(Short.class));
+    SequenceCollection sc = new SequenceCollection();
+    DemandDrivenInputCreator creator = new DemandDrivenInputCreator(sc, IS_PUBLIC);
+    sc.setDemandDrivenInputCreator(creator);
+    sc.addSutParameterOnlyTypes(Collections.singleton(permuting));
+    assertFalse(sc.getSequencesForType(permuting, false, false).isEmpty());
+    int numVisited = creator.getVisitedTypes().size();
+    assertTrue(
+        "visited " + numVisited, numVisited <= DemandDrivenInputCreator.MAX_PROCESSED_PER_CLASS);
   }
 
   /** A chain of types can contain many instantiations of a class, if they do not grow. */
