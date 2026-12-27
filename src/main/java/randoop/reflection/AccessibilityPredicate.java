@@ -6,7 +6,9 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileManager;
@@ -42,21 +44,21 @@ public abstract class AccessibilityPredicate {
   /** The method {@code Class.getModule()}, or null under Java 8, which has no modules. */
   private static final @Nullable Method GET_MODULE;
 
-  /** The method {@code Module.isExported(String)}, or null under Java 8, which has no modules. */
-  private static final @Nullable Method IS_EXPORTED;
-
   static {
     Method getModule = null;
-    Method isExported = null;
     try {
       getModule = Class.class.getMethod("getModule");
-      isExported = getModule.getReturnType().getMethod("isExported", String.class);
     } catch (NoSuchMethodException e) {
       // This is Java 8.
     }
     GET_MODULE = getModule;
-    IS_EXPORTED = isExported;
   }
+
+  /**
+   * Maps each named module to the packages that it exports to every module. Caches the result of
+   * {@link #exportedPackages}.
+   */
+  private static final Map<Object, Set<String>> exportedPackagesCache = new ConcurrentHashMap<>();
 
   /**
    * Under Java 8, finds the JDK classes that the compiler can find; null if there is no compiler.
@@ -119,14 +121,15 @@ public abstract class AccessibilityPredicate {
     if (c.getName().indexOf('.') == -1) {
       return packageName.isEmpty();
     }
-    // Both methods are null under Java 8, and neither is null under other versions.
-    return (GET_MODULE == null || IS_EXPORTED == null)
-        ? isVisibleToJava8Compiler(c)
-        : isExported(c);
+    return GET_MODULE == null ? isVisibleToJava8Compiler(c) : isExported(c);
   }
 
   /**
    * Returns true if the module of a class exports the package of the class to every module.
+   *
+   * <p>This method uses the declaration of the module, as the compiler does. It does not call {@code
+   * Module.isExported(String)}, which also returns true for a package that the module opens but does
+   * not export. The compiler rejects a reference to a class in such a package.
    *
    * <p>This method ignores an export to only the unnamed module, such as one that the user requests
    * with {@code --add-exports java.base/sun.nio.cs=ALL-UNNAMED}. Under Java 9-16, {@code
@@ -136,17 +139,82 @@ public abstract class AccessibilityPredicate {
    * @param c a class that is not in the unnamed package
    * @return true if the module of {@code c} exports the package of {@code c} to every module
    */
-  @RequiresNonNull({"GET_MODULE", "IS_EXPORTED"})
+  @RequiresNonNull("GET_MODULE")
   private static boolean isExported(Class<?> c) {
     try {
       @SuppressWarnings("nullness:assignment") // Class.getModule() never returns null
       @NonNull Object module = GET_MODULE.invoke(c);
+      Set<String> exportedPackages = exportedPackagesCache.get(module);
+      if (exportedPackages == null) {
+        Object descriptor = invokeGetter(module, "getDescriptor");
+        if (descriptor == null) {
+          // The unnamed module exports all its packages.
+          return true;
+        }
+        exportedPackages = exportedPackages(descriptor);
+        exportedPackagesCache.put(module, exportedPackages);
+      }
       String className = c.getName();
-      String packageName = className.substring(0, className.lastIndexOf('.'));
-      return Boolean.TRUE.equals(IS_EXPORTED.invoke(module, packageName));
+      return exportedPackages.contains(className.substring(0, className.lastIndexOf('.')));
     } catch (ReflectiveOperationException e) {
       throw new RandoopBug("Cannot determine whether a module exports " + c, e);
     }
+  }
+
+  /**
+   * Returns the names of the packages that a named module exports to every module.
+   *
+   * @param descriptor the {@code ModuleDescriptor} of a named module
+   * @return the names of the packages that the module exports to every module
+   * @throws ReflectiveOperationException if a method of {@code ModuleDescriptor} cannot be called
+   */
+  private static Set<String> exportedPackages(Object descriptor)
+      throws ReflectiveOperationException {
+    Set<String> result = new HashSet<>();
+    if (Boolean.TRUE.equals(invokeGetter(descriptor, "isAutomatic"))) {
+      // An automatic module exports all its packages, but its descriptor lists no exports.
+      for (Object packageName : invokeSetGetter(descriptor, "packages")) {
+        result.add((String) packageName);
+      }
+      return result;
+    }
+    for (Object export : invokeSetGetter(descriptor, "exports")) {
+      if (Boolean.FALSE.equals(invokeGetter(export, "isQualified"))) {
+        @SuppressWarnings("nullness:assignment") // Exports.source() never returns null
+        @NonNull String packageName = (String) invokeGetter(export, "source");
+        result.add(packageName);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Calls a public method that has no formal parameters. Randoop calls the methods of the module
+   * API reflectively, because Java 8 lacks them.
+   *
+   * @param receiver the receiver, whose class is public
+   * @param methodName the name of the method
+   * @return the result of the method
+   * @throws ReflectiveOperationException if the method cannot be called
+   */
+  private static @Nullable Object invokeGetter(Object receiver, String methodName)
+      throws ReflectiveOperationException {
+    return receiver.getClass().getMethod(methodName).invoke(receiver);
+  }
+
+  /**
+   * Calls a public method that has no formal parameters and that returns a non-null set of non-null
+   * elements.
+   *
+   * @param receiver the receiver, whose class is public
+   * @param methodName the name of the method
+   * @return the result of the method
+   * @throws ReflectiveOperationException if the method cannot be called
+   */
+  @SuppressWarnings({"unchecked", "nullness:return"}) // see method documentation
+  private static Set<Object> invokeSetGetter(Object receiver, String methodName)
+      throws ReflectiveOperationException {
+    return (Set<Object>) invokeGetter(receiver, methodName);
   }
 
   /**

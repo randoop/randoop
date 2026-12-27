@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeFalse;
 import static org.junit.Assume.assumeTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
@@ -18,16 +19,23 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 import org.apache.commons.io.IOUtils;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import randoop.ExecutionOutcome;
 import randoop.condition.RandoopSpecificationError;
 import randoop.field.AccessibleField;
@@ -52,6 +60,9 @@ import randoop.types.Type;
 import randoop.types.TypeTuple;
 
 public class AccessibilityTest {
+
+  /** Contains the files that a test creates. */
+  @Rule public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
   // TODO need to add test case for when o.getPackage()==null for objects passed to predicate
 
@@ -696,6 +707,70 @@ public class AccessibilityTest {
       assertTrue(accessibility.isAccessible(PublicClass.class));
     }
     assertTrue(AccessibilityPredicate.IS_ANY.isAccessible(unexported));
+  }
+
+  /**
+   * A class is accessible if its module exports its package to every module, but not if its module
+   * only opens the package or exports it only to specific modules.
+   */
+  @Test
+  public void openedClass() throws IOException, ReflectiveOperationException {
+    assumeFalse(System.getProperty("java.version").startsWith("1.8."));
+    Path sourceDir = temporaryFolder.newFolder("src").toPath();
+    Path classDir = temporaryFolder.newFolder("classes").toPath();
+    List<String> javacArgs = new ArrayList<>(Arrays.asList("-d", classDir.toString()));
+    Path moduleInfo = sourceDir.resolve("module-info.java");
+    String declaration =
+        "module m { opens opened; exports exported; exports both; opens both;"
+            + " exports qualified to java.logging; }";
+    Files.write(moduleInfo, declaration.getBytes(StandardCharsets.UTF_8));
+    javacArgs.add(moduleInfo.toString());
+    for (String packageName : new String[] {"opened", "exported", "both", "qualified"}) {
+      Path source = Files.createDirectory(sourceDir.resolve(packageName)).resolve("C.java");
+      String code = "package " + packageName + "; public class C {}";
+      Files.write(source, code.getBytes(StandardCharsets.UTF_8));
+      javacArgs.add(source.toString());
+    }
+    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    assertEquals(0, compiler.run(null, null, null, javacArgs.toArray(new String[0])));
+
+    ClassLoader loader = moduleLoader(classDir, "m");
+    for (AccessibilityPredicate accessibility :
+        new AccessibilityPredicate[] {IS_PUBLIC, SAME_PACKAGE}) {
+      assertFalse(accessibility.isAccessible(loader.loadClass("opened.C")));
+      assertFalse(accessibility.isAccessible(loader.loadClass("qualified.C")));
+      assertTrue(accessibility.isAccessible(loader.loadClass("exported.C")));
+      assertTrue(accessibility.isAccessible(loader.loadClass("both.C")));
+    }
+  }
+
+  /**
+   * Loads a module. Uses reflection because Java 8 lacks the module API.
+   *
+   * @param classDir the directory that contains the compiled module
+   * @param moduleName the name of the module
+   * @return the class loader of the module
+   * @throws ReflectiveOperationException if the module cannot be loaded
+   */
+  private static ClassLoader moduleLoader(Path classDir, String moduleName)
+      throws ReflectiveOperationException {
+    Class<?> finderClass = Class.forName("java.lang.module.ModuleFinder");
+    Class<?> configurationClass = Class.forName("java.lang.module.Configuration");
+    Class<?> layerClass = Class.forName("java.lang.ModuleLayer");
+    Method finderOf = finderClass.getMethod("of", Path[].class);
+    Object finder = finderOf.invoke(null, (Object) new Path[] {classDir});
+    Object emptyFinder = finderOf.invoke(null, (Object) new Path[0]);
+    Object bootLayer = layerClass.getMethod("boot").invoke(null);
+    Object bootConfiguration = layerClass.getMethod("configuration").invoke(bootLayer);
+    Object configuration =
+        configurationClass
+            .getMethod("resolve", finderClass, finderClass, Collection.class)
+            .invoke(bootConfiguration, finder, emptyFinder, Collections.singleton(moduleName));
+    Object layer =
+        layerClass
+            .getMethod("defineModulesWithOneLoader", configurationClass, ClassLoader.class)
+            .invoke(bootLayer, configuration, ClassLoader.getSystemClassLoader());
+    return (ClassLoader) layerClass.getMethod("findLoader", String.class).invoke(layer, moduleName);
   }
 
   /** Only code in the unnamed package can name a class in the unnamed package. */
