@@ -180,6 +180,9 @@ public class DemandDrivenInputCreator {
    * <p>The limit does not apply to types that do not grow, such as {@code Box<A>}, {@code Box<B>},
    * and {@code Box<C>}. There are only finitely many types of each nesting depth, so a chain of
    * them ends without a limit.
+   *
+   * <p>The limit applies to each chain separately. If one chain reaches the limit, producer
+   * discovery can seek producers of the type via another chain.
    */
   private static final int MAX_SMALLER_CHAINED_TYPES = 3;
 
@@ -344,49 +347,59 @@ public class DemandDrivenInputCreator {
   private List<TypedOperation> getProducers(Type targetType) {
     List<TypedOperation> result = new ArrayList<>();
     // The worklist is used as a stack, not a queue.
-    Deque<Type> worklist = new ArrayDeque<>();
-    Set<Type> processed = new HashSet<>();
-    // Maps each type in the worklist, other than `targetType`, to the type whose producer first
-    // needed it.  Following the map from any type leads to `targetType`, which is not a key.
-    Map<Type, Type> consumers = new HashMap<>();
-    worklist.add(targetType);
+    Deque<ChainedType> worklist = new ArrayDeque<>();
+    // Maps each processed type to its producers.
+    Map<Type, List<TypedOperation>> processed = new HashMap<>();
+    // Maps each processed type to a map from a class to the least number of instantiations of the
+    // class in any chain via which the type was processed.  A class that is not a key is absent
+    // from at least one of those chains.
+    Map<Type, Map<Class<?>, Integer>> leastCounts = new HashMap<>();
+    worklist.add(new ChainedType(targetType, null));
 
     while (!worklist.isEmpty()) {
-      Type currentType = worklist.remove();
+      ChainedType current = worklist.remove();
+      Type currentType = current.type;
 
       if (currentType.isNonreceiverType()) {
         continue;
       }
-      if (!processed.add(currentType)) {
-        // `currentType` was already a member of `processed`.
+
+      List<TypedOperation> producers = processed.get(currentType);
+      // `processed` and `leastCounts` have the same keys.
+      Map<Class<?>, Integer> currentLeastCounts = leastCounts.get(currentType);
+      if (producers == null || currentLeastCounts == null) {
+        // Find all constructors and methods that return an instance of the current type and are
+        // accessible to Randoop.
+        producers = new ArrayList<>();
+        for (TypedOperation op : getCandidateProducers(currentType)) {
+          TypedOperation producer = instantiateToProduce((TypedClassOperation) op, currentType);
+          if (producer != null) {
+            producers.add(producer);
+          }
+        }
+        processed.put(currentType, producers);
+        leastCounts.put(currentType, current.consumerCounts());
+        result.addAll(producers);
+      } else if (!reduceCounts(currentLeastCounts, current.consumerCounts())) {
+        // This chain is not less restrictive than those via which `currentType` was processed.
         continue;
       }
 
-      // Add to `result` all constructors and methods that return an instance of the current type
-      // and are accessible to Randoop.
-
-      for (TypedOperation op : getCandidateProducers(currentType)) {
-        TypedOperation producer = instantiateToProduce((TypedClassOperation) op, currentType);
-        if (producer == null) {
-          continue;
-        }
-
-        // Add this operation as a producer of the type.
-        result.add(producer);
-
-        // Add each of its parameter types for further processing.
+      // Add each parameter type of each producer for further processing.  If `currentType` was
+      // already processed, then this chain might permit a parameter type that the others did not.
+      for (TypedOperation producer : producers) {
         for (Type paramType : producer.getInputTypes()) {
-          if (!paramType.equals(targetType) && !consumers.containsKey(paramType)) {
-            if (smallerChainedTypes(paramType, currentType, consumers)
-                >= MAX_SMALLER_CHAINED_TYPES) {
-              // Do not seek producers of `paramType`.  The operation is nonetheless usable if a
-              // sequence collection contains a value of type `paramType`.
-              DemandDrivenLog.logPrintf("Not seeking producers of type %s%n", paramType);
-              continue;
+          ChainedType param = new ChainedType(paramType, current);
+          if (param.numSmallerConsumers() >= MAX_SMALLER_CHAINED_TYPES) {
+            // Do not seek producers of `paramType` via this chain.  The operation is nonetheless
+            // usable if a sequence collection contains a value of type `paramType`.
+            if (!processed.containsKey(paramType)) {
+              DemandDrivenLog.logPrintf(
+                  "Not seeking producers of type %s as an input to %s%n", paramType, producer);
             }
-            consumers.put(paramType, currentType);
+            continue;
           }
-          worklist.addFirst(paramType);
+          worklist.addFirst(param);
         }
       }
     }
@@ -399,31 +412,100 @@ public class DemandDrivenInputCreator {
     // be on the classpath when running Randoop), which violates Randoop's invariant that only SUT
     // operations are used in test generation. Here, we log the classes (types) declaring each such
     // operation to notify users about dependencies on non-SUT classes.
-    visitedTypes.addAll(processed);
+    visitedTypes.addAll(processed.keySet());
 
     return result;
   }
 
   /**
-   * Returns the number of types that have the same runtime class as {@code paramType} and a smaller
-   * nesting depth, in the chain that consists of {@code consumer} and the types that led to it.
+   * Reduces each value in {@code leastCounts} to the corresponding value in {@code counts}, if that
+   * is less. A class that is not a key in a map has the count 0.
    *
-   * @param paramType a parameter type of a producer of {@code consumer}
-   * @param consumer the type at which the chain starts
-   * @param consumers maps a type to the next type in the chain; the last type is not a key
-   * @return the number of types in the chain that have the same runtime class as {@code paramType}
-   *     and a smaller nesting depth
+   * <p>Producer discovery processes a type again only if this method returns true. That happens
+   * finitely many times for each type, because each time reduces a count. It does not happen for a
+   * type that is already in its own chain, because the counts do not decrease along a chain.
+   *
+   * @param leastCounts the least counts so far; is side-effected by this method
+   * @param counts the counts for a chain
+   * @return true if this method reduced any count
    */
-  private static int smallerChainedTypes(Type paramType, Type consumer, Map<Type, Type> consumers) {
-    Class<?> paramClass = paramType.getRuntimeClass();
-    int paramDepth = nestingDepth(paramType);
-    int result = 0;
-    for (Type t = consumer; t != null; t = consumers.get(t)) {
-      if (t.runtimeClassIs(paramClass) && nestingDepth(t) < paramDepth) {
-        result++;
+  private static boolean reduceCounts(
+      Map<Class<?>, Integer> leastCounts, Map<Class<?>, Integer> counts) {
+    boolean result = false;
+    for (Map.Entry<Class<?>, Integer> entry : leastCounts.entrySet()) {
+      int count = counts.getOrDefault(entry.getKey(), 0);
+      if (count < entry.getValue()) {
+        entry.setValue(count);
+        result = true;
       }
     }
     return result;
+  }
+
+  /**
+   * A type together with the chain of types that led producer discovery to it. A type can be in
+   * multiple chains, because producers of multiple types can need it.
+   */
+  private static class ChainedType {
+
+    /** The type. */
+    final Type type;
+
+    /**
+     * The type that has a producer that needs {@link #type}, or null if {@link #type} is the target
+     * type of producer discovery.
+     */
+    final @Nullable ChainedType consumer;
+
+    /** The nesting depth of {@link #type}. */
+    final int depth;
+
+    /**
+     * Creates a ChainedType.
+     *
+     * @param type a type
+     * @param consumer the type that has a producer that needs {@code type}, or null if {@code type}
+     *     is the target type of producer discovery
+     */
+    ChainedType(Type type, @Nullable ChainedType consumer) {
+      this.type = type;
+      this.consumer = consumer;
+      this.depth = nestingDepth(type);
+    }
+
+    /**
+     * Returns the number of types in the chain that led to this type that have the same runtime
+     * class as this type and a smaller nesting depth.
+     *
+     * @return the number of smaller types of the same class in the chain that led to this type
+     */
+    int numSmallerConsumers() {
+      Class<?> runtimeClass = type.getRuntimeClass();
+      int result = 0;
+      for (ChainedType t = consumer; t != null; t = t.consumer) {
+        if (t.depth < depth && t.type.runtimeClassIs(runtimeClass)) {
+          result++;
+        }
+      }
+      return result;
+    }
+
+    /**
+     * Returns the number of types of each runtime class in the chain that led to this type. Ignores
+     * types whose nesting depth is 0, most of which are not generic and thus cannot grow.
+     *
+     * @return a new map from a runtime class to the number of types in the chain that led to this
+     *     type that have that runtime class
+     */
+    Map<Class<?>, Integer> consumerCounts() {
+      Map<Class<?>, Integer> result = new HashMap<>();
+      for (ChainedType t = consumer; t != null; t = t.consumer) {
+        if (t.depth > 0) {
+          result.merge(t.type.getRuntimeClass(), 1, Integer::sum);
+        }
+      }
+      return result;
+    }
   }
 
   /**

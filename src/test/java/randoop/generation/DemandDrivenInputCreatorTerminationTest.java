@@ -210,6 +210,86 @@ public class DemandDrivenInputCreatorTerminationTest {
     public NestedBoxes(Box<Box<Box<Box<Leaf>>>> box) {}
   }
 
+  /**
+   * A generic class with a constructor whose parameter type is a larger instantiation of the class.
+   * The only instantiation that can be created without any input is a large one.
+   *
+   * @param <T> the type parameter
+   */
+  public static class Deep<T> {
+    /**
+     * Creates a Deep.
+     *
+     * @param other a Deep, which is ignored
+     */
+    public Deep(Deep<List<T>> other) {}
+
+    /**
+     * Creates a Deep of a large type.
+     *
+     * @return a new Deep
+     */
+    public static Deep<List<List<List<String>>>> create() {
+      return new Deep<>(null);
+    }
+  }
+
+  /** A class that needs a Deep both via DeepUser and via a chain of growing types. */
+  public static class DeepRoot {
+    /**
+     * Creates a DeepRoot.
+     *
+     * @param user a DeepUser, which is ignored
+     * @param deep a Deep, which is ignored
+     */
+    public DeepRoot(DeepUser user, Deep<String> deep) {}
+  }
+
+  /** A class that needs a Deep whose producer needs the result of {@link Deep#create}. */
+  public static class DeepUser {
+    /**
+     * Creates a DeepUser.
+     *
+     * @param deep a Deep, which is ignored
+     */
+    public DeepUser(Deep<List<List<String>>> deep) {}
+  }
+
+  /**
+   * A generic class with a constructor that needs both a larger instantiation of the class and a
+   * type that is the same for every instantiation.
+   *
+   * @param <T> the type parameter
+   */
+  public static class DeepWithHelper<T> {
+    /**
+     * Creates a DeepWithHelper.
+     *
+     * @param helper a Helper, which is ignored
+     * @param other a DeepWithHelper, which is ignored
+     */
+    public DeepWithHelper(Helper helper, DeepWithHelper<List<T>> other) {}
+
+    /**
+     * Creates a DeepWithHelper of a large type.
+     *
+     * @return a new DeepWithHelper
+     */
+    public static DeepWithHelper<List<List<List<String>>>> create() {
+      return new DeepWithHelper<>(null, null);
+    }
+  }
+
+  /** A non-generic class that needs the result of {@link DeepWithHelper#create}. */
+  public static class Helper {
+    /**
+     * Creates a Helper.
+     *
+     * @param deep a DeepWithHelper, which is ignored
+     */
+    public Helper(DeepWithHelper<List<List<List<String>>>> deep) {}
+  }
+
   /** Enables demand-driven input creation. */
   @Before
   public void enableDemandDriven() {
@@ -259,6 +339,28 @@ public class DemandDrivenInputCreatorTerminationTest {
     // needs a Shared.  The second request uses the Shared to create a SharedUser and a SharedRoot.
     sc.getSequencesForType(sharedRoot, false, false);
     assertFalse(sc.getSequencesForType(sharedRoot, false, false).isEmpty());
+  }
+
+  /**
+   * If producer discovery first reaches a type via a chain of growing types, then the limit on that
+   * chain does not apply when producer discovery reaches the type via another chain.
+   */
+  @Test(timeout = 60000)
+  public void sharedTypeInGrowingChain() {
+    Type deepRoot = Type.forClass(DeepRoot.class);
+    SequenceCollection sc = createSequenceCollection(deepRoot);
+    // As in `sharedType`, the second request uses values that the first request creates.
+    sc.getSequencesForType(deepRoot, false, false);
+    assertFalse(sc.getSequencesForType(deepRoot, false, false).isEmpty());
+  }
+
+  /**
+   * Like {@link #sharedTypeInGrowingChain}, but the type that two chains reach is not an
+   * instantiation of the class whose instantiations grow.
+   */
+  @Test(timeout = 60000)
+  public void sharedHelperInGrowingChain() {
+    assertFalse(createSequences(instantiateWithString(DeepWithHelper.class)).isEmpty());
   }
 
   /** A chain of types can contain many instantiations of a class, if they shrink. */
