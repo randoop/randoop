@@ -296,8 +296,8 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
 
   /**
    * Returns the tuple of input types for this operation. For a non-static method call or an
-   * instance field access, the first input type is always the declaring class of the method or
-   * field.
+   * instance field access, the first input type is the type of the receiver: the declaring class of
+   * the method or field, or a subtype that inherits the method or field.
    *
    * @return tuple of concrete input types
    */
@@ -564,8 +564,8 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   /**
    * Returns true if {@code type} is a type variable or an array whose element type is a type
    * variable, such as {@code T} or {@code T[][]}. The erasure of such a type can differ from the
-   * erasure of its instantiation, so a call to a method with such a return type contains an
-   * implicit cast, which a reflective call does not perform.
+   * erasure of its instantiation, so a call to a method with such a return type, or a read of a
+   * field with such a type, contains an implicit cast, which reflection does not perform.
    *
    * @param type a type
    * @return true if {@code type} is a type variable or an array of a type variable
@@ -623,12 +623,18 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
       if (methodDeclaringType.isGeneric()) {
         GenericClassType genDeclaringType = (GenericClassType) methodDeclaringType;
         InstantiatedType superType = enumType.getMatchingSupertype(genDeclaringType);
-        assert superType != null
-            : "@AssumeAssertion(nullness): should exist a super type of enum instantiating "
-                + genDeclaringType;
-        Substitution substitution = superType.getTypeSubstitution();
-        inputTypes = inputTypes.substitute(substitution);
-        outputType = outputType.substitute(substitution);
+        Substitution substitution = superType == null ? null : superType.getTypeSubstitution();
+        if (substitution == null) {
+          // The enum inherits the method from a raw type.
+          TypedClassOperation rawOperation =
+              new TypedClassOperation(op, methodDeclaringType, inputTypes, outputType)
+                  .asInheritedFromRawType(enumType);
+          inputTypes = rawOperation.getInputTypes();
+          outputType = rawOperation.getOutputType();
+        } else {
+          inputTypes = inputTypes.substitute(substitution);
+          outputType = outputType.substitute(substitution);
+        }
       }
 
       // check if param types match
@@ -670,8 +676,13 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     if (!accessibleField.isStatic()) {
       inputTypes.add(declaringType);
     }
-    return new TypedClassOperation(
-        new FieldGet(accessibleField), declaringType, new TypeTuple(inputTypes), fieldType);
+    FieldGet op = new FieldGet(accessibleField);
+    TypeTuple inputTypeTuple = new TypeTuple(inputTypes);
+    // If the declared type of the field is a type variable or an array of a type variable, then
+    // compiled code that reads the field contains an implicit cast.
+    return isVariableOrArrayOfVariable(field.getGenericType())
+        ? new TypedClassOperationWithCast(op, declaringType, inputTypeTuple, fieldType)
+        : new TypedClassOperation(op, declaringType, inputTypeTuple, fieldType);
   }
 
   /**
