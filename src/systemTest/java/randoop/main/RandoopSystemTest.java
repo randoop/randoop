@@ -670,20 +670,31 @@ public class RandoopSystemTest {
 
   /**
    * Tests that Randoop reports a discarded candidate test before it writes any test, so that a
-   * crash while writing tests does not hide the report.
+   * crash while writing tests does not hide the report. The code that runs before each test names
+   * the class of the first candidate test, so Randoop discards every other candidate test. The
+   * regression test class that Randoop writes has the same name, so it compiles.
    */
   @Test
   public void runUncompilableReportPrecedesWritingTest() {
     SystemTestEnvironment testEnvironment =
         systemTestEnvironmentManager.createTestEnvironment("uncompilable-report-order");
-    RandoopOptions options = uncompilableOptions(testEnvironment);
-    options.setOption("progressdisplay", "true");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("examples.Dummy");
+    options.setOption(
+        "junit-before-each", "resources/systemTest/compilableonlyinfirstcandidate.txt");
+    options.setPackageName(null);
+    options.setRegressionBasename("RandoopTemporarySeqTest");
+    options.setOption("attempted_limit", "20");
     List<String> outputLines = generate(testEnvironment, options).outputLines;
-    checkUncompilableReport(outputLines);
     String output = StringsPlume.join(lineSep, outputLines);
-    int writingIndex = output.indexOf("No error-revealing tests to output.");
+    int reportIndex = output.indexOf("Uncompilable sequences generated");
+    int writingIndex = output.indexOf("Writing regression JUnit tests...");
+    assertNotEquals(output, -1, reportIndex);
     assertNotEquals(output, -1, writingIndex);
-    assertTrue(output, output.indexOf("Uncompilable sequences generated") < writingIndex);
+    assertTrue(output, reportIndex < writingIndex);
+    assertTrue(output, output.contains("Wrote regression JUnit tests."));
+    assertTrue(
+        output, Files.exists(testEnvironment.sourceDir.resolve("RandoopTemporarySeqTest0.java")));
   }
 
   /** Tests that a system test fails if Randoop discards an uncompilable candidate test. */
