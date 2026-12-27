@@ -787,6 +787,25 @@ public class RandoopSystemTest {
     generateAndTest(testEnvironment, options, 2, expectedRegressionTests, expectedErrorTests);
   }
 
+  /** Tests that Randoop generates code that compiles when a string contains a lone surrogate. */
+  @Test
+  public void runLoneSurrogateTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("lone-surrogate");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.LoneSurrogate");
+    options.setRegressionBasename("LoneSurrogateRegression");
+    options.setErrorBasename("LoneSurrogateError");
+    options.setOption("generated_limit", "500");
+    options.setOption("literals-file", "CLASSES");
+    options.setOption("literals-level", "CLASS");
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 10);
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
+  }
+
   /**
    * Tests that Randoop generates code that compiles when the package of the test contains classes
    * with the same simple names as classes in {@code java.lang}.
@@ -2008,6 +2027,27 @@ public class RandoopSystemTest {
             "misc.impurity.PureAndImpure.half(double) ignore",
             "misc.impurity.PureAndImpure.getCounter() ignore");
 
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
+  }
+
+  /**
+   * Tests that the object fuzzer instantiates the type parameters of a generic method that it
+   * calls.
+   */
+  @Test
+  public void runGenericMutatorFuzzingTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("generic-mutator-fuzzing");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.GenericMutator");
+    options.addTestClass("compileerr.GenericMutator$Box");
+    options.setOption("grt-fuzzing", "true");
+    options.setOption("attempted_limit", "500");
+    // Do not discard an uncompilable test.
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 4);
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
