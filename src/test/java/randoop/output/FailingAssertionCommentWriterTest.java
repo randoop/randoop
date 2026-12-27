@@ -42,7 +42,7 @@ public class FailingAssertionCommentWriterTest {
 
   /**
    * If the writer replaces a call by a comment, then a {@code catch} clause can become illegal. The
-   * writer comments out the clause.
+   * writer makes the clause catch {@code Exception}.
    */
   @Test
   public void catchClauseThatBecomesIllegal() throws IOException {

@@ -352,7 +352,8 @@ public class ReflectionManager {
   private void applyTo(ClassVisitor v, Field f) {
     String fieldString;
     try {
-      // This reads the generic type of the field, as the visitors do.
+      // This reads the whole generic type of the field, as the visitors do, including each type
+      // argument and each wildcard bound.
       fieldString = f.toGenericString();
     } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
       Log.logPrintf("Will not use field whose type Randoop cannot read: %s: %s%n", f, e);

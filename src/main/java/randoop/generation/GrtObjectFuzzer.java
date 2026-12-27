@@ -9,13 +9,17 @@ import java.util.Set;
 import org.checkerframework.checker.nullness.qual.EnsuresNonNull;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.checkerframework.checker.nullness.qual.RequiresNonNull;
 import org.plumelib.util.SIList;
 import randoop.main.RandoopBug;
+import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
+import randoop.reflection.TypeInstantiator;
 import randoop.sequence.Sequence;
 import randoop.sequence.VarAndSeq;
 import randoop.sequence.Variable;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.ReferenceType;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
 import randoop.util.Randomness;
@@ -114,9 +118,19 @@ public final class GrtObjectFuzzer extends GrtFuzzer {
       return new VarAndSeq(variable, sequence);
     }
 
+    // Choose the parameter before instantiating the operation, so that the instantiation can make
+    // that parameter accept `typeToFuzz`.
+    int fuzzParam = selectFuzzParameter(mutationOp.getInputTypes(), typeToFuzz);
+    if (mutationOp.isGeneric()) {
+      mutationOp =
+          instantiate((TypedClassOperation) mutationOp, fuzzParam, (ReferenceType) typeToFuzz);
+      if (mutationOp == null) {
+        return new VarAndSeq(variable, sequence);
+      }
+    }
+
     TypeTuple paramTypes = mutationOp.getInputTypes();
     int paramCount = paramTypes.size();
-    int fuzzParam = selectFuzzParameter(paramTypes, typeToFuzz);
 
     // Each sequence provides one argument to `mutationOp`.  One of them (the one for `fuzzParam`)
     // is the original sequence.
@@ -254,10 +268,37 @@ public final class GrtObjectFuzzer extends GrtFuzzer {
   }
 
   /**
-   * Chooses the index of a parameter in {@code mutationOp} for which {@code typeToFuzz} is a
-   * subtype of the parameter type. If multiple exist, one is chosen at random.
+   * Returns an instantiation of {@code operation} whose parameter at index {@code fuzzParam}
+   * accepts {@code typeToFuzz}. A test can name the types of the result.
    *
-   * @param paramTypes the formal parameter types of {@code mutationOp}
+   * <p>A parameter of a generic operation can accept an argument before the operation is
+   * instantiated. For example, {@code Box<Object>} is a subtype of {@code Box<? super T>}.
+   *
+   * @param operation a generic operation
+   * @param fuzzParam the index of a parameter of {@code operation}
+   * @param typeToFuzz the type of the target variable to pass to the operation
+   * @return an instantiation of {@code operation} whose parameter at index {@code fuzzParam}
+   *     accepts {@code typeToFuzz}, or null if none was found
+   */
+  @RequiresNonNull("componentManager")
+  private @Nullable TypedClassOperation instantiate(
+      TypedClassOperation operation, int fuzzParam, ReferenceType typeToFuzz) {
+    try {
+      return componentManager
+          .getTypeInstantiator()
+          .instantiateForArgument(operation, fuzzParam, typeToFuzz);
+    } catch (Throwable e) {
+      TypeInstantiator.handleInstantiationException(operation, e);
+      return null;
+    }
+  }
+
+  /**
+   * Chooses the index of a parameter for which {@code typeToFuzz} is a subtype of the parameter
+   * type. If multiple exist, one is chosen at random.
+   *
+   * @param paramTypes the formal parameter types of an operation, at least one of which is a
+   *     supertype of {@code typeToFuzz}
    * @param typeToFuzz the type of the target variable to pass to the operation
    * @return the index of a parameter whose type is a supertype of {@code typeToFuzz}
    */
