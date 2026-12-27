@@ -1,5 +1,6 @@
 package randoop.output;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -24,7 +25,8 @@ public class FailingAssertionCommentWriterTest {
 
   /**
    * A {@code catch} clause that is illegal in the original test class indicates a bug in Randoop,
-   * so the writer reports it.
+   * so the writer reports it. The writer does not leave the uncompilable class in the output
+   * directory.
    */
   @Test
   public void illegalCatchClauseInOriginalClass() {
@@ -35,6 +37,7 @@ public class FailingAssertionCommentWriterTest {
     assertTrue(
         e.getMessage(),
         e.getMessage().contains("is never thrown in body of corresponding try statement"));
+    assertArrayEquals(new String[0], outputDir.getRoot().list());
   }
 
   /**

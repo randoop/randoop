@@ -117,7 +117,8 @@ public class FailingAssertionCommentWriter implements CodeWriter {
    *
    * <p>Replaces failing assertions by comments.
    *
-   * <p>Throws a {@link RandoopBug} if {@code classSource} does not compile.
+   * <p>Throws a {@link RandoopBug}, and writes no file to the output directory, if {@code
+   * classSource} does not compile.
    *
    * <p>Assumes output from JUnit4 {@code org.junit.runner.JUnitCore} runner used in {@link
    * TestEnvironment}.
@@ -585,14 +586,15 @@ public class FailingAssertionCommentWriter implements CodeWriter {
   }
 
   /**
-   * Compiles the Java files in the list of files and writes the resulting class files to the
-   * directory.
+   * Compiles a test class. Writes both the source file and the resulting class files to the given
+   * directory, rather than writing the source file to Randoop's output directory, because the class
+   * might not compile.
    *
    * @param packageName the package name for the test class
    * @param classname the name of the test class
    * @param classSource the text of the test class
-   * @param destinationDir the directory for class file output
-   * @return the name of the file
+   * @param destinationDir the directory for the source file and the class files
+   * @return the name of the source file
    * @throws FileCompiler.FileCompilerException if the file does not compile
    */
   private Path compileTestClass(
@@ -601,7 +603,9 @@ public class FailingAssertionCommentWriter implements CodeWriter {
     // which will compile from source, once it is able to write the class file to disk.
     Path sourceFile;
     try {
-      sourceFile = javaFileWriter.writeClassCode(packageName, classname, classSource);
+      sourceFile =
+          new JavaFileWriter(destinationDir.toString())
+              .writeClassCode(packageName, classname, classSource);
     } catch (RandoopOutputException e) {
       throw new RandoopBug("Output error during flaky-test filtering", e);
     }
