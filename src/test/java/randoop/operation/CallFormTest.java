@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import compileerr.BridgeMethods;
 import compileerr.ProtectedGeneric;
 import compileerr.hidden.StringProtectedGeneric;
 import java.io.ByteArrayInputStream;
@@ -728,6 +729,39 @@ public class CallFormTest {
         TypedOperation.forMethod(method).substitute(methodSubstitution(method, STRING_BOX)),
         ReferenceType.forClass(Sub.class),
         STRING_BOX);
+  }
+
+  /** Tests visibility bridges to generic methods, one of which the bridge's class overloads. */
+  @Test
+  public void visibilityBridge() throws Exception {
+    ReferenceType child = ReferenceType.forClass(BridgeMethods.GenericOverloadingChild.class);
+    checkCode(
+        "String v = (String) (Object) r.pick((CharSequence) x);",
+        bridge("pick", STRING),
+        child,
+        STRING);
+    // The overload does not accept a StringBuilder.
+    ReferenceType stringBuilder = ReferenceType.forClass(StringBuilder.class);
+    checkCode("StringBuilder v = r.pick(x);", bridge("pick", stringBuilder), child, stringBuilder);
+    // Not overloaded.
+    checkCode("String v = r.sole(x);", bridge("sole", STRING), child, STRING);
+  }
+
+  /**
+   * Returns an instantiation of a visibility bridge of {@link
+   * BridgeMethods.GenericOverloadingChild}.
+   *
+   * @param name the name of the bridge
+   * @param typeArgument the type argument for the method that the bridge exposes
+   * @return a call to the bridge
+   */
+  private static TypedClassOperation bridge(String name, ReferenceType typeArgument)
+      throws ReflectiveOperationException, RandoopSpecificationError {
+    Method bridge =
+        BridgeMethods.GenericOverloadingChild.class.getDeclaredMethod(name, CharSequence.class);
+    assertTrue(bridge.isBridge());
+    TypedClassOperation operation = TypedOperation.forMethod(bridge);
+    return operation.substitute(new Substitution(operation.getTypeParameters(), typeArgument));
   }
 
   /** Tests a method that a subclass overloads or overrides with other erased parameter types. */
