@@ -909,19 +909,24 @@ public class OperationExtractor extends DefaultClassVisitor {
   }
 
   /**
-   * Returns the direct superinterfaces and the direct superclass of {@code type}. Omits the
-   * superinterfaces if reflection cannot read them, and likewise the superclass. That happens if a
-   * type argument is absent at run time, or if a supertype has the wrong number of type arguments.
+   * Returns the direct superinterfaces and the direct superclass of {@code type}. If reflection
+   * cannot read the generic superinterfaces, then the result contains their raw types instead, and
+   * likewise for the superclass. That happens if a type argument is absent at run time, or if a
+   * supertype has the wrong number of type arguments. A raw type suffices to name a static field.
    *
    * @param type a type
-   * @return the direct supertypes of {@code type} that reflection can read
+   * @return the direct supertypes of {@code type}, except any whose raw type reflection cannot read
    */
   private static List<ClassOrInterfaceType> readableDirectSupertypes(ClassOrInterfaceType type) {
+    Class<?> c = type.getRuntimeClass();
     List<ClassOrInterfaceType> result = new ArrayList<>();
     try {
       result.addAll(type.getInterfaces());
     } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
-      Log.logPrintf("Cannot read the interfaces of %s: %s%n", type.getRuntimeClass(), e);
+      Log.logPrintf("Using raw types for the interfaces of %s: %s%n", c, e);
+      for (Class<?> superinterface : c.getInterfaces()) {
+        addRawType(superinterface, result);
+      }
     }
     try {
       ClassOrInterfaceType superclass = type.getSuperclass();
@@ -929,9 +934,30 @@ public class OperationExtractor extends DefaultClassVisitor {
         result.add(superclass);
       }
     } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
-      Log.logPrintf("Cannot read the superclass of %s: %s%n", type.getRuntimeClass(), e);
+      Log.logPrintf("Using a raw type for the superclass of %s: %s%n", c, e);
+      Class<?> superclass = c.getSuperclass();
+      if (superclass != null) {
+        addRawType(superclass, result);
+      }
     }
     return result;
+  }
+
+  /**
+   * Adds the raw type of {@code c} to {@code types}, or the type of {@code c} if it is not generic.
+   * Does nothing if reflection cannot read the type.
+   *
+   * @param c a class or interface
+   * @param types the list to add to
+   */
+  private static void addRawType(Class<?> c, List<ClassOrInterfaceType> types) {
+    try {
+      // Do not use ClassOrInterfaceType.forClass. For a generic class, it returns the generic form,
+      // and instantiating that requires reading the declaration that reflection cannot read.
+      types.add(NonParameterizedType.forClass(c).getRawtype());
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Cannot read %s: %s%n", c, e);
+    }
   }
 
   /**

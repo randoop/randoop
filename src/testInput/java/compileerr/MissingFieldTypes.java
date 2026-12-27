@@ -58,6 +58,42 @@ public class MissingFieldTypes {
   public static class UnreadableInterface extends Visible
       implements StaticConstants, Tag<Missing> {}
 
+  /** An interface that a test cannot name. */
+  interface HiddenConstants {
+    int K = 21;
+  }
+
+  public interface PublicConstants extends HiddenConstants {}
+
+  /** An interface that a test cannot name. */
+  interface MoreHiddenConstants {
+    int L = 22;
+  }
+
+  public interface GenericConstants<T> extends MoreHiddenConstants {}
+
+  /** A class that a test cannot name. */
+  static class HiddenKL {
+    public static final int K = 23;
+    public static final int L = 24;
+  }
+
+  /**
+   * The names {@code K} and {@code L} are ambiguous, but each is not ambiguous in an interface.
+   * Reflection cannot read the interfaces of this class.
+   */
+  public static class UnreadableTag extends HiddenKL
+      implements PublicConstants, GenericConstants<String>, Tag<Missing> {}
+
+  public static class GenericKL<T> extends HiddenKL {}
+
+  /**
+   * The names {@code K} and {@code L} are ambiguous, but they are not ambiguous in the superclass.
+   * Reflection cannot read the superclass of this class.
+   */
+  public static class UnreadableSuperclass extends GenericKL<Missing>
+      implements PublicConstants, GenericConstants<String> {}
+
   /** A class that a test cannot name, and one of whose fields has a missing type argument. */
   static class HiddenList {
     public List<Missing> list;
