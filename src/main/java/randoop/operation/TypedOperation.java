@@ -539,6 +539,20 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     Class<?> declaringClass = method.getDeclaringClass();
     List<Type> methodParamTypes =
         CollectionsPlume.mapList(Type::forType, method.getGenericParameterTypes());
+
+    // Do this before reading the return type of the method, which might mention a type that is not
+    // on the classpath. The operation uses the return type of the enum's method instead.
+    if (declaringClass.isAnonymousClass()) {
+      Class<?> enclosingClass = declaringClass.getEnclosingClass();
+      if (enclosingClass != null && enclosingClass.isEnum()) {
+        // is a method in anonymous class for enum constant
+        TypedClassOperation anonEnumOperation =
+            getAnonEnumOperation(method, methodParamTypes, enclosingClass);
+        setSpecificationFromAnnotations(anonEnumOperation);
+        return anonEnumOperation;
+      }
+    }
+
     Type outputType = Type.forType(method.getGenericReturnType());
     // True if a call contains an implicit cast of the result.
     boolean needsCast = isVariableOrArrayOfVariable(method.getGenericReturnType());
@@ -574,17 +588,6 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
         // Otherwise, a test cannot name the exact type, but it can use the result as a value of the
         // bridge's return type, which is a supertype of the exact type.
         needsCast = isVariableOrArrayOfVariable(exposedReturnType);
-      }
-    }
-
-    if (declaringClass.isAnonymousClass()) {
-      Class<?> enclosingClass = declaringClass.getEnclosingClass();
-      if (enclosingClass != null && enclosingClass.isEnum()) {
-        // is a method in anonymous class for enum constant
-        TypedClassOperation anonEnumOperation =
-            getAnonEnumOperation(method, methodParamTypes, enclosingClass);
-        setSpecificationFromAnnotations(anonEnumOperation);
-        return anonEnumOperation;
       }
     }
 
