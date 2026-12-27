@@ -26,6 +26,7 @@ import java.util.zip.ZipEntry;
 import org.apache.commons.io.IOUtils;
 import org.junit.Test;
 import randoop.condition.RandoopSpecificationError;
+import randoop.main.GenInputsAbstract;
 import randoop.operation.CallableOperation;
 import randoop.operation.FieldGet;
 import randoop.operation.FieldSet;
@@ -288,6 +289,29 @@ public class OperationExtractorTest {
                 new AccessibilityPredicate.PackageAccessibilityPredicate(
                     AmbiguousFields.class.getPackage().getName()))
             .contains("Hidden.<get>(s)"));
+  }
+
+  /**
+   * A non-public field makes a name ambiguous if the test is in the package of the field, even if
+   * Randoop tests only public members.
+   */
+  @Test
+  public void ambiguousNonPublicFieldTest() throws RandoopSpecificationError {
+    String originalPackageName = GenInputsAbstract.junit_package_name;
+    try {
+      GenInputsAbstract.junit_package_name = null;
+      assertEquals(
+          fieldOperations("ProtectedAndInterface.<get>(K)"),
+          fieldOperations(
+              AmbiguousFields.ProtectedAndInterface.class, AccessibilityPredicate.IS_PUBLIC));
+      GenInputsAbstract.junit_package_name = AmbiguousFields.class.getPackage().getName();
+      assertEquals(
+          fieldOperations(),
+          fieldOperations(
+              AmbiguousFields.ProtectedAndInterface.class, AccessibilityPredicate.IS_PUBLIC));
+    } finally {
+      GenInputsAbstract.junit_package_name = originalPackageName;
+    }
   }
 
   /**

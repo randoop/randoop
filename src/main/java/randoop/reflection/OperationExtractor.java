@@ -18,6 +18,7 @@ import org.plumelib.util.StringsPlume;
 import randoop.condition.ExecutableSpecification;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.SpecificationCollection;
+import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
 import randoop.operation.ConstructorCall;
 import randoop.operation.EnumConstant;
@@ -918,8 +919,15 @@ public class OperationExtractor extends DefaultClassVisitor {
         return false;
       }
       Set<Field> fields = ReceiverCaster.findFields(c, field.getName());
-      // An inaccessible field does not make the name ambiguous.
-      fields.removeIf(f -> !accessibilityPredicate.isAccessible(f));
+      // A field that source code in the test's package cannot access does not make the name
+      // ambiguous. accessibilityPredicate alone does not determine that: under
+      // --only-test-public-members, it rejects a non-public field that the source code can access.
+      String testPackage = GenInputsAbstract.junit_package_name;
+      AccessibilityPredicate sourceAccessibility =
+          new AccessibilityPredicate.PackageAccessibilityPredicate(
+              testPackage == null ? "" : testPackage);
+      fields.removeIf(
+          f -> !accessibilityPredicate.isAccessible(f) && !sourceAccessibility.isAccessible(f));
       return fields.equals(Collections.singleton(field));
     } catch (LinkageError | TypeNotPresentException e) {
       Log.logPrintf("Cannot determine what %s denotes in %s: %s%n", field.getName(), c, e);
