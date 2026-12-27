@@ -5380,6 +5380,35 @@ public class ClassOrInterfaceTypeTest {
   }
 
   /**
+   * A generic class whose supertypes are raw types.
+   *
+   * @param <T> the type parameter
+   */
+  @SuppressWarnings("rawtypes")
+  abstract static class GenericChildOfRaw<T> extends PlainParent implements Supplier {}
+
+  /**
+   * A generic class whose supertypes are parameterized types.
+   *
+   * @param <T> the type parameter
+   */
+  abstract static class GenericChildOfParameterized<T> extends PlainParent<String>
+      implements Supplier<T> {}
+
+  /** A search for a raw supertype of a generic class uses the supertypes that it declares. */
+  @Test
+  public void rawSupertypeOfGenericClassTest() {
+    ClassOrInterfaceType childOfRaw = ClassOrInterfaceType.forClass(GenericChildOfRaw.class);
+    assertTrue(childOfRaw.hasRawSupertype(PlainParent.class));
+    assertTrue(childOfRaw.hasRawSupertype(Supplier.class));
+
+    ClassOrInterfaceType childOfParameterized =
+        ClassOrInterfaceType.forClass(GenericChildOfParameterized.class);
+    assertFalse(childOfParameterized.hasRawSupertype(PlainParent.class));
+    assertFalse(childOfParameterized.hasRawSupertype(Supplier.class));
+  }
+
+  /**
    * A generic class whose first type parameter has the bound {@link MissingArg}.
    *
    * @param <X> the first type parameter
