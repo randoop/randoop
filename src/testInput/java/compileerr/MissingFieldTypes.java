@@ -1,11 +1,10 @@
 package compileerr;
 
+import java.util.List;
+
 /**
- * Input for {@code OperationExtractorTest.missingFieldTypeTest}, {@code
- * OperationExtractorTest.missingFieldTypeCastTest}, {@code
- * OperationExtractorTest.missingFieldTypeHidingTest}, and {@code
- * OperationExtractorTest.missingTypeArgumentTest}, which make {@link Missing} unavailable at run
- * time.
+ * Input for the tests in {@code OperationExtractorTest} whose names start with "missing", which
+ * make {@link Missing} unavailable at run time.
  */
 @SuppressWarnings({"UnusedVariable", "PMD.ConstantsInInterface"}) // test input
 public class MissingFieldTypes {
@@ -31,6 +30,41 @@ public class MissingFieldTypes {
 
   /** The name {@code f} is ambiguous, but it is not ambiguous in the superclass. */
   public static class SubVisible extends Visible implements Constants {}
+
+  /** Declares a field that hides {@code f} of {@link Hidden}. */
+  public static class PublicHiding extends Visible {
+    public int f = 11;
+  }
+
+  /** Declares a field that hides {@code f}. Reflection cannot list the fields of this class. */
+  static class UnlistableIntermediate extends Visible {
+    private int f;
+    private Missing missing;
+  }
+
+  /** The name {@code f} does not denote an accessible field, but it does in {@link Visible}. */
+  public static class BelowUnlistable extends UnlistableIntermediate {}
+
+  public interface StaticConstants {
+    int s = 20;
+  }
+
+  interface Tag<T> {}
+
+  /**
+   * The name {@code s} is ambiguous, but it is not ambiguous in the superclass. Reflection cannot
+   * read the interfaces of this class.
+   */
+  public static class UnreadableInterface extends Visible
+      implements StaticConstants, Tag<Missing> {}
+
+  /** A class that a test cannot name, and one of whose fields has a missing type argument. */
+  static class HiddenList {
+    public List<Missing> list;
+    public int present = 12;
+  }
+
+  public static class ListChild extends HiddenList {}
 
   static class Generic<T> {}
 

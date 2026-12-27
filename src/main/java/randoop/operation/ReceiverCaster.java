@@ -105,7 +105,8 @@ public final class ReceiverCaster {
     String testPackage = GenInputsAbstract.junit_package_name;
     AccessibilityPredicate accessibility =
         new PackageAccessibilityPredicate(testPackage == null ? "" : testPackage);
-    // True if formalType is not the class that declares the field, and formalType hides the field.
+    // True if formalType is not the class that declares the field, and formalType hides the field
+    // or might hide it.
     boolean formalTypeHides =
         member instanceof Field && !denotesField(formalType.getRuntimeClass(), (Field) member);
     if (!formalTypeHides && accessibility.isAccessible(formalType.getRuntimeClass())) {
@@ -194,7 +195,7 @@ public final class ReceiverCaster {
    * @param c a class
    * @return true if {@code c} inherits {@code member}
    */
-  private static boolean isInherited(Member member, Class<?> c) {
+  public static boolean isInherited(Member member, Class<?> c) {
     int modifiers = member.getModifiers();
     if (Modifier.isPublic(modifiers) || Modifier.isProtected(modifiers)) {
       return true;
@@ -213,14 +214,20 @@ public final class ReceiverCaster {
   /**
    * Returns true if {@code x.name} denotes {@code field}, where the type of {@code x} is {@code c}
    * and {@code name} is the name of {@code field}. Returns false if {@code c} hides the field, or
-   * if {@code x.name} is ambiguous.
+   * if {@code x.name} is ambiguous. Also returns false if reflection cannot determine what {@code
+   * x.name} denotes, because the type of some field is absent at run time. Then, a cast of {@code
+   * x} to a supertype might help.
    *
    * @param c a class
    * @param field a field of {@code c} or of a supertype of it
-   * @return true if {@code x.name} denotes {@code field}
+   * @return true if {@code x.name} is known to denote {@code field}
    */
   private static boolean denotesField(Class<?> c, Field field) {
-    return findFields(c, field.getName()).equals(Collections.singleton(field));
+    try {
+      return findFields(c, field.getName()).equals(Collections.singleton(field));
+    } catch (LinkageError e) {
+      return false;
+    }
   }
 
   /**
@@ -320,8 +327,7 @@ public final class ReceiverCaster {
         }
       }
     } catch (LinkageError e) {
-      // The type of some field is absent at run time, so reflection cannot determine which field
-      // the source code would denote.
+      // A class that is needed to determine accessibility is absent at run time.
       return false;
     }
     return false;
