@@ -61,8 +61,8 @@ public class ExpectedExceptionGeneratorTest {
   /**
    * Tests that the {@code catch} clause does not name the checked superclass of an inaccessible
    * exception. If the call is flaky, Randoop comments out the call. The compiler would then reject
-   * a {@code catch} clause that names {@code IOException}, and Randoop would comment out that
-   * clause but not the {@code catch} block, which uses the variable that the clause declares.
+   * a {@code catch} clause that names {@code IOException}, and Randoop would have to change that
+   * clause to catch {@code Exception}.
    */
   @Test
   public void testInaccessibleCheckedException()
