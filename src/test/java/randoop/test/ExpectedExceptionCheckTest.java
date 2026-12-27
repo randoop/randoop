@@ -100,28 +100,32 @@ public class ExpectedExceptionCheckTest {
    * Checks that a generated test fails if a statement completes normally.
    *
    * @param exception the unchecked exception that the generated test expects
+   * @param failureClass the expected class of the failure
    * @param failureMessage the expected message of the failure
    */
-  private static void checkNoException(Throwable exception, String failureMessage)
+  private static void checkNoException(
+      Throwable exception, Class<? extends Error> failureClass, String failureMessage)
       throws IOException, ReflectiveOperationException {
     Throwable thrown = replay(exception, ";");
     assertNotNull(thrown);
-    assertEquals(AssertionError.class, thrown.getClass());
+    assertEquals(failureClass, thrown.getClass());
     assertEquals(failureMessage, thrown.getMessage());
   }
 
   /**
    * Tests that a generated test fails if a statement completes normally, even if the {@code catch}
-   * clause catches the {@code AssertionError} that indicates that.
+   * clause catches {@code AssertionError}.
    */
   @Test
   public void testReplayNoException() throws IOException, ReflectiveOperationException {
     String prefix = "Expected exception of type ";
     String privateName = PrivateError.class.getCanonicalName();
-    checkNoException(new PrivateError(), prefix + privateName + "; message: null");
+    checkNoException(
+        new PrivateError(), AssertionError.class, prefix + privateName + "; message: null");
     prefix += "java.lang.AssertionError; message: ";
-    checkNoException(new AssertionError(), prefix + "null");
-    checkNoException(new AssertionError("a \"quoted\" word"), prefix + "a \"quoted\" word");
+    checkNoException(new AssertionError(), Error.class, prefix + "null");
+    checkNoException(
+        new AssertionError("a \"quoted\" word"), Error.class, prefix + "a \"quoted\" word");
   }
 
   /** Tests that a generated test passes if a statement throws the expected exception. */
@@ -133,6 +137,12 @@ public class ExpectedExceptionCheckTest {
             ExpectedExceptionCheckTest.class.getName() + ".throwsPrivateError();"));
     assertNull(replay(new AssertionError(), "if (true) throw new AssertionError();"));
     assertNull(replay(new AssertionError("a"), "if (true) throw new AssertionError(\"a\");"));
+    // The code under test can throw an exception that has the message of the generated failure.
+    String failureMessage = "Expected exception of type java.lang.AssertionError; message: null";
+    assertNull(
+        replay(
+            new AssertionError(),
+            "if (true) throw new AssertionError(\"" + failureMessage + "\");"));
   }
 
   /** Tests that a generated test fails if a statement throws an exception of another class. */
