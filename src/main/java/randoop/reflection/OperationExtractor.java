@@ -459,35 +459,41 @@ public class OperationExtractor extends DefaultClassVisitor {
   }
 
   /**
-   * Updates the operation types in the case that {@code operation.getDeclaringType()} is generic,
-   * but {@code classType} is not. Constructs a {@link Substitution} that unifies the generic
-   * declaring type with {@code classType} or a superType.
+   * Returns {@code operation} with its types updated to match {@link #classType}, if {@code
+   * operation.getDeclaringType()} is generic. Otherwise, returns {@code operation}.
+   *
+   * <ul>
+   *   <li>If {@link #classType} inherits the member from a raw type, then returns the operation
+   *       with erased types; see {@link TypedClassOperation#asInheritedFromRawType}.
+   *   <li>Otherwise, if {@link #classType} is not generic, constructs a {@link Substitution} that
+   *       unifies the generic declaring type with {@link #classType} or a supertype, and returns
+   *       the result of applying the substitution to {@code operation}.
+   *   <li>Otherwise, returns {@code operation}.
+   * </ul>
    *
    * @param operation the operation to instantiate
-   * @return operation instantiated to match {@code classType} if the declaring type is generic and
-   *     {@code classType} is not; the unmodified operation otherwise
-   * @throws RandoopBug if there is no substitution that unifies the declaring type with {@code
-   *     classType} or a supertype
+   * @return {@code operation}, with its types updated to match {@link #classType}
    */
   private TypedClassOperation instantiateTypes(TypedClassOperation operation) {
-    if (!classType.isGeneric() && operation.getDeclaringType().isGeneric()) {
-      Substitution substitution =
-          classType.getInstantiatingSubstitution(operation.getDeclaringType());
-      if (substitution == null) { // No unifying substitution found
-        throw new RandoopBug(
-            String.format(
-                "Type %s for operation %s is not a subtype of an instantiation of declaring class"
-                    + " of method %s",
-                classType, operation, operation.getDeclaringType()));
+    ClassOrInterfaceType declaringType = operation.getDeclaringType();
+    if (!declaringType.isGeneric()) {
+      return operation;
+    }
+    Substitution substitution = classType.getInstantiatingSubstitution(declaringType);
+    if (substitution != null) {
+      if (classType.isGeneric()) {
+        return operation;
       }
-      operation = operation.substitute(substitution);
-      if (operation == null) {
-        // No more details available because formal parameter {@code operation} was overwritten.
-        throw new RandoopBug("Instantiation of operation failed");
+      TypedClassOperation instantiated = operation.substitute(substitution);
+      // The substitution does not map every type parameter if classType extends a member class of a
+      // raw type, as in `class Sub extends Outer.Inner` where Outer is generic.
+      if (!instantiated.getDeclaringType().isGeneric()) {
+        return instantiated;
       }
     }
-
-    return operation;
+    // No supertype of classType supplies type arguments for declaringType, so classType inherits
+    // the member from a raw type.
+    return operation.asInheritedFromRawType(classType);
   }
 
   /**
@@ -619,9 +625,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param operation an operation for a member of {@link #classType}, whose types were instantiated
    *     by {@link #instantiateTypes}
    * @return an operation for the same member that does not use an inaccessible declaring type; or
-   *     {@code operation} itself, if its declaring type is accessible or if {@link #classType} is
-   *     generic and inherits the member from a raw type. In the latter case, the result is not
-   *     instantiated, and its declaring type can be inaccessible.
+   *     {@code operation} itself, if its declaring type is accessible
    */
   private TypedClassOperation useAccessibleDeclaringType(TypedClassOperation operation) {
     ClassOrInterfaceType declaringType = operation.getDeclaringType();
@@ -638,8 +642,10 @@ public class OperationExtractor extends DefaultClassVisitor {
       // of the operation in terms of the type parameters of classType.
       Substitution substitution = classType.getInstantiatingSubstitution(declaringType);
       if (substitution == null) {
-        // classType inherits from a raw type.  No type argument is known for the member.
-        return operation;
+        // If classType inherits from a raw type, then instantiateTypes makes declaringType raw.
+        throw new RandoopBug(
+            String.format(
+                "%s does not instantiate the declaring type of %s", classType, operation));
       }
       instantiated = operation.substitute(substitution);
     }
@@ -727,8 +733,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    * <p>The created operation has the declaring class of {@code method} as the declaring type,
    * unless a test cannot name that type; see {@link #useAccessibleDeclaringType}. Creates no
    * operation if some other type in the signature of the method is inaccessible, or if {@link
-   * #omitPredicate} omits the method. Also creates no operation for a static method if the
-   * declaring type is local or anonymous, because source code cannot name it.
+   * #omitPredicate} omits the method. Also creates no operation for a static method if the class
+   * through which it is called is local or anonymous, because source code cannot name the class.
    *
    * @param method a {@link Method} object to be represented as an {@link Operation}
    * @throws RandoopSpecificationError if a specification for the method is malformed
@@ -798,8 +804,11 @@ public class OperationExtractor extends DefaultClassVisitor {
    * local or anonymous, because source code cannot name the class.
    *
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
-   * unless a test cannot name that type, in which case the declaring type is {@link #classType}.
-   * Creates no operation if the type of the field is inaccessible, or if the field is static and
+   * unless a test cannot name that type, in which case the declaring type is {@link #classType}. If
+   * {@link #classType} inherits the field from a raw type that a test can name, then the declaring
+   * type is that raw type; see {@link #instantiateTypes}.
+   *
+   * <p>Creates no operation if the type of the field is inaccessible, or if the field is static and
    * final and its declaring class is inaccessible. Also creates no operation if a test cannot
    * denote the field because an accessible class hides it; see {@link
    * ReceiverCaster#canDenoteField}.
@@ -833,25 +842,23 @@ public class OperationExtractor extends DefaultClassVisitor {
       // is presented. So, assuming that there is an ambiguity and bailing on type.
       return;
     }
-    ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
-    Type fieldType = Type.forType(field.getGenericType());
-    if (declaringType.isGeneric()
-        && !accessibilityPredicate.isAccessible(field.getDeclaringClass())
-        && classType.getInstantiatingSubstitution(declaringType) == null) {
-      // classType inherits the field from a raw type, so there is no type argument with which to
-      // instantiate the declaring type.
-      declaringType = classType;
-      if (!Modifier.isStatic(mods)) {
-        // The type of an instance field of a raw type is erased (JLS section 4.8).
-        fieldType = Type.forType(field.getType());
+
+    // An access to a static field names the class that `useAccessibleDeclaringType` chooses, but
+    // source code cannot name a local or anonymous class.  Test this before creating an operation,
+    // because creating it makes the field accessible, which can throw an exception.
+    if (Modifier.isStatic(mods)) {
+      Class<?> namedClass =
+          accessibilityPredicate.isAccessible(field.getDeclaringClass())
+              ? field.getDeclaringClass()
+              : classType.getRuntimeClass();
+      if (namedClass.getCanonicalName() == null) {
+        Log.logPrintf("Will not use static field of class without canonical name: %s%n", field);
+        return;
       }
     }
-    // An access to a static field names the declaring class, but source code cannot name a local or
-    // anonymous class.
-    if (Modifier.isStatic(mods) && declaringType.getCanonicalName() == null) {
-      Log.logPrintf("Will not use static field of class without canonical name: %s%n", field);
-      return;
-    }
+
+    ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
+    Type fieldType = Type.forType(field.getGenericType());
     addFieldOperation(TypedOperation.createGetterForField(field, declaringType, fieldType));
     if (!Modifier.isFinal(mods)) {
       addFieldOperation(TypedOperation.createSetterForField(field, declaringType, fieldType));
