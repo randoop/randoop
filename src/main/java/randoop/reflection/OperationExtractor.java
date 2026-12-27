@@ -6,10 +6,13 @@ import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Queue;
 import java.util.Set;
 import java.util.TreeSet;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -888,18 +891,47 @@ public class OperationExtractor extends DefaultClassVisitor {
           ? classType
           : null;
     }
-    try {
-      for (ClassOrInterfaceType supertype : classType.getSupertypesStrict()) {
-        if (denotes(supertype, field)) {
-          return supertype;
-        }
+    // Do not use getSupertypesStrict(), which fails if reflection cannot read any one supertype.
+    // Record classes rather than types, because comparing types can also read declarations.
+    Set<Class<?>> visited = new HashSet<>();
+    Queue<ClassOrInterfaceType> worklist = new ArrayDeque<>(readableDirectSupertypes(classType));
+    while (!worklist.isEmpty()) {
+      ClassOrInterfaceType supertype = worklist.remove();
+      if (!visited.add(supertype.getRuntimeClass())) {
+        continue;
       }
-    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
-      // A type argument of a supertype is absent at run time, or a supertype has the wrong number
-      // of type arguments.
-      Log.logPrintf("Cannot determine the supertypes of %s: %s%n", classType, e);
+      if (denotes(supertype, field)) {
+        return supertype;
+      }
+      worklist.addAll(readableDirectSupertypes(supertype));
     }
     return null;
+  }
+
+  /**
+   * Returns the direct superinterfaces and the direct superclass of {@code type}. Omits the
+   * superinterfaces if reflection cannot read them, and likewise the superclass. That happens if a
+   * type argument is absent at run time, or if a supertype has the wrong number of type arguments.
+   *
+   * @param type a type
+   * @return the direct supertypes of {@code type} that reflection can read
+   */
+  private static List<ClassOrInterfaceType> readableDirectSupertypes(ClassOrInterfaceType type) {
+    List<ClassOrInterfaceType> result = new ArrayList<>();
+    try {
+      result.addAll(type.getInterfaces());
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Cannot read the interfaces of %s: %s%n", type.getRuntimeClass(), e);
+    }
+    try {
+      ClassOrInterfaceType superclass = type.getSuperclass();
+      if (superclass != null) {
+        result.add(superclass);
+      }
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Cannot read the superclass of %s: %s%n", type.getRuntimeClass(), e);
+    }
+    return result;
   }
 
   /**
@@ -921,12 +953,17 @@ public class OperationExtractor extends DefaultClassVisitor {
       // A field that source code in the test's package cannot access does not make the name
       // ambiguous. accessibilityPredicate alone does not determine that: under
       // --only-test-public-members, it rejects a non-public field that the source code can access.
+      // A package-private field also does not make the name ambiguous if `c` does not inherit it,
+      // because a class in another package is between `c` and the class that declares the field.
       String testPackage = GenInputsAbstract.junit_package_name;
       AccessibilityPredicate sourceAccessibility =
           new AccessibilityPredicate.PackageAccessibilityPredicate(
               testPackage == null ? "" : testPackage);
       fields.removeIf(
-          f -> !accessibilityPredicate.isAccessible(f) && !sourceAccessibility.isAccessible(f));
+          f ->
+              !ReceiverCaster.isInherited(f, c)
+                  || (!accessibilityPredicate.isAccessible(f)
+                      && !sourceAccessibility.isAccessible(f)));
       return fields.equals(Collections.singleton(field));
     } catch (LinkageError | TypeNotPresentException e) {
       Log.logPrintf("Cannot determine what %s denotes in %s: %s%n", field.getName(), c, e);
