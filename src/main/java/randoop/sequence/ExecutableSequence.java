@@ -31,6 +31,7 @@ import randoop.test.InvalidChecks;
 import randoop.test.InvalidValueCheck;
 import randoop.test.TestCheckGenerator;
 import randoop.test.TestChecks;
+import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
@@ -643,6 +644,13 @@ public class ExecutableSequence {
       }
       if (declaredType.isAssignableFrom(runTimeType)) {
         return true;
+      }
+      if (declaredType instanceof ArrayType && runTimeType instanceof ArrayType) {
+        // Java permits a cast between array types if it permits a cast between their component
+        // types (JLS section 5.5).
+        return isLegalCast(
+            ((ArrayType) declaredType).getComponentType(),
+            ((ArrayType) runTimeType).getComponentType());
       }
       // A class that extends a raw type, as in `class RawList extends ArrayList`, is not a subtype
       // of List<String>, but the cast is legal.
