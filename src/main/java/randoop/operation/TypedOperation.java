@@ -564,8 +564,8 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   /**
    * Returns true if {@code type} is a type variable or an array whose element type is a type
    * variable, such as {@code T} or {@code T[][]}. The erasure of such a type can differ from the
-   * erasure of its instantiation, so a call to a method with such a return type contains an
-   * implicit cast, which a reflective call does not perform.
+   * erasure of its instantiation, so a call to a method with such a return type, or a read of a
+   * field with such a type, contains an implicit cast, which reflection does not perform.
    *
    * @param type a type
    * @return true if {@code type} is a type variable or an array of a type variable
@@ -678,9 +678,9 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     }
     FieldGet op = new FieldGet(accessibleField);
     TypeTuple inputTypeTuple = new TypeTuple(inputTypes);
-    // If the type of the field is a type variable, then compiled code that reads the field contains
-    // an implicit cast.
-    return fieldType.isVariable()
+    // If the declared type of the field is a type variable or an array of a type variable, then
+    // compiled code that reads the field contains an implicit cast.
+    return isVariableOrArrayOfVariable(field.getGenericType())
         ? new TypedClassOperationWithCast(op, declaringType, inputTypeTuple, fieldType)
         : new TypedClassOperation(op, declaringType, inputTypeTuple, fieldType);
   }
