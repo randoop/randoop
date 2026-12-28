@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.ListIterator;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -19,6 +20,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.tools.Diagnostic;
 import javax.tools.JavaFileObject;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.regex.qual.Regex;
 import org.plumelib.util.FilesPlume;
 import org.plumelib.util.StringsPlume;
@@ -34,8 +36,8 @@ import randoop.main.RandoopUsageError;
 /**
  * A {@link CodeWriter} that comments out failing assertions when outputting JUnit tests. This
  * disables flaky tests that pass when run reflectively within Randoop, but fail when run from the
- * command line. The whole test is not commented or removed, because the test might have side
- * effects that later tests depend upon.
+ * command line. The whole test is not commented or removed (unless the failing line is unknown),
+ * because the test might have side effects that later tests depend upon.
  *
  * <p>Iteratively does the following:
  *
@@ -43,6 +45,8 @@ import randoop.main.RandoopUsageError;
  *   <li>Writes the class.
  *   <li>Compiles and runs the tests in a new JVM to determine whether there are failing assertions.
  *   <li>Replaces each failing assertion by a comment containing the code for the failing assertion.
+ *       If the stack trace of a failure does not mention the test method, then the failing line is
+ *       unknown, so replaces each line in the body of the test method by a comment.
  * </ul>
  *
  * Creates a clean temporary directory for each compilation/run of a test class to avoid state
@@ -283,7 +287,8 @@ public class FailingAssertionCommentWriter implements CodeWriter {
 
   /**
    * Comments out lines with failing assertions. Uses the failures in the {@code status} from
-   * running JUnit with {@code javaCode} to identify lines with failing assertions.
+   * running JUnit with {@code javaCode} to identify lines with failing assertions. If the stack
+   * trace of a failure does not mention the test method, comments out the body of the test method.
    *
    * @param packageName the package name of the test class
    * @param classname the simple (unqualified) name of the test class
@@ -305,7 +310,7 @@ public class FailingAssertionCommentWriter implements CodeWriter {
     String qualifiedClassname = packageName == null ? classname : packageName + "." + classname;
 
     // Iterator to move through JUnit output. (JUnit only writes to standard output.)
-    Iterator<String> lineIterator = status.standardOutputLines.iterator();
+    ListIterator<String> lineIterator = status.standardOutputLines.listIterator();
 
     // numJunitFailures returns a non-negative integer.
     int totalFailures = numJunitFailures(lineIterator, status, qualifiedClassname, javaCode);
@@ -360,26 +365,19 @@ public class FailingAssertionCommentWriter implements CodeWriter {
                   "\\s+at\\s+\\Q%s\\E\\.\\Q%s\\E\\(\\Q%s\\E\\.java:(\\d+)\\)",
                   qualifiedClassname, methodName, classname));
 
-      Match failureLineMatch;
-      try {
-        failureLineMatch = readUntilMatch(lineIterator, linePattern);
-      } catch (NotMatchedException e) {
-        System.out.printf("failureCount = %d, totalFailures = %d%n", failureCount, totalFailures);
-        System.out.println("Didn't find " + linePattern + "in:");
-        for (String line2 : status.standardOutputLines) {
-          System.out.print(line2);
-        }
-        System.out.println("End of output for didn't find " + linePattern);
-        throw e;
-      }
+      Match failureLineMatch = findInFailure(lineIterator, linePattern);
 
-      // lineNumber is 1-based, not 0-based
-      int lineNumber = Integer.parseInt(failureLineMatch.group);
+      // lineNumber is 1-based, not 0-based.  If the stack trace does not mention the test method,
+      // then lineNumber is the line that declares the test method.
+      int lineNumber =
+          failureLineMatch == null
+              ? testMethodLine(javaCodeLines, methodName)
+              : Integer.parseInt(failureLineMatch.group);
       if (lineNumber < 1 || lineNumber > javaCodeLines.length) {
         throw new RandoopBug(
             String.format(
                 "Line number %d read from JUnit is out of range [1,%d]: %s",
-                lineNumber, javaCodeLines.length, failureLineMatch.line));
+                lineNumber, javaCodeLines.length, failureLine));
       }
 
       if (GenInputsAbstract.flaky_test_behavior == FlakyTestAction.HALT) {
@@ -418,13 +416,63 @@ public class FailingAssertionCommentWriter implements CodeWriter {
         throw new RandoopUsageError(message.toString());
       }
 
-      javaCodeLines[lineNumber - 1] =
-          flakyLineReplacement(javaCodeLines[lineNumber - 1], failureLine);
+      if (failureLineMatch == null) {
+        commentTestBody(javaCodeLines, lineNumber, failureLine);
+      } else {
+        javaCodeLines[lineNumber - 1] =
+            flakyLineReplacement(javaCodeLines[lineNumber - 1], failureLine);
+      }
     }
 
     // TODO: For efficiency, have this method return the array and redo writeClass so that it writes
     // from array (?).
     return StringsPlume.joinLines(javaCodeLines);
+  }
+
+  /**
+   * Returns the line number of the declaration of a test method.
+   *
+   * @param javaCodeLines the lines of the source code for the test class
+   * @param methodName the name of a test method, such as "test005"
+   * @return the 1-based line number of the declaration of {@code methodName}
+   * @throws RandoopBug if {@code javaCodeLines} does not declare {@code methodName}
+   */
+  private static int testMethodLine(String[] javaCodeLines, String methodName) {
+    String declaration = "public void " + methodName + "() ";
+    for (int i = 0; i < javaCodeLines.length; i++) {
+      if (javaCodeLines[i].trim().startsWith(declaration)) {
+        return i + 1;
+      }
+    }
+    throw new RandoopBug("No declaration of test method " + methodName);
+  }
+
+  /**
+   * Comments out each line in the body of a test method.
+   *
+   * @param javaCodeLines the lines of the source code for the test class; this method side-effects
+   *     the array. The "}" that ends the test method must be on its own line and must have the same
+   *     indentation as the declaration of the test method.
+   * @param methodLine the 1-based line number of the declaration of the test method
+   * @param failure the reason for flakiness, which this method puts in each comment
+   * @throws RandoopBug if every line in the body is already commented out, so the body does not
+   *     cause the failure
+   */
+  private static void commentTestBody(String[] javaCodeLines, int methodLine, String failure) {
+    String declaration = javaCodeLines[methodLine - 1];
+    String end = declaration.substring(0, declaration.indexOf("public")) + "}";
+    boolean changed = false;
+    // The 0-based index of the first line of the body is methodLine.
+    for (int i = methodLine; !javaCodeLines[i].equals(end); i++) {
+      if (!javaCodeLines[i].startsWith("// flaky ")) {
+        javaCodeLines[i] = flakyComment(javaCodeLines[i], failure);
+        changed = true;
+      }
+    }
+    if (!changed) {
+      // For example, a method annotated by `@Before` throws an exception.
+      throw new RandoopBug("Failure is not in the body of the test method: " + failure);
+    }
   }
 
   /**
@@ -537,8 +585,45 @@ public class FailingAssertionCommentWriter implements CodeWriter {
           + "\": "
           + varDeclMatcher.group(3);
     } else {
-      return "// flaky \"" + failure + "\": " + flakyLine;
+      return flakyComment(flakyLine, failure);
     }
+  }
+
+  /**
+   * Returns a comment that contains a flaky line.
+   *
+   * @param flakyLine a line of source code
+   * @param failure the reason for flakiness, which is put in the comment
+   * @return a comment that contains {@code flakyLine} and {@code failure}
+   */
+  private static String flakyComment(String flakyLine, String failure) {
+    return "// flaky \"" + failure + "\": " + flakyLine;
+  }
+
+  /**
+   * Returns the first match for a pattern in the JUnit output for one failure, or null if there is
+   * no match. Never advances the iterator past the header line of the next failure.
+   *
+   * @param lineIterator an iterator over the lines of JUnit output, positioned after the header
+   *     line of a failure
+   * @param pattern the pattern for a regex with at least one group
+   * @return the first matching line and the text matching the first group, or null if no line of
+   *     the failure matches
+   */
+  private static @Nullable Match findInFailure(
+      ListIterator<String> lineIterator, @Regex(1) Pattern pattern) {
+    while (lineIterator.hasNext()) {
+      String line = lineIterator.next();
+      Matcher matcher = pattern.matcher(line);
+      if (matcher.matches()) {
+        return new Match(line, matcher.group(1));
+      }
+      if (FAILURE_HEADER_PATTERN.matcher(line).matches()) {
+        lineIterator.previous();
+        return null;
+      }
+    }
+    return null;
   }
 
   /**
