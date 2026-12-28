@@ -837,7 +837,6 @@ public class OperationExtractor extends DefaultClassVisitor {
 
     int mods = field.getModifiers() & Modifier.fieldModifiers();
     ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
-    Type fieldType = Type.forType(field.getGenericType());
     if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
       ClassOrInterfaceType qualifier = findFieldQualifier(field);
       if (qualifier == null) {
@@ -859,14 +858,15 @@ public class OperationExtractor extends DefaultClassVisitor {
       }
     }
 
-    // An access to a static field names the declaring type, but source code cannot name a local or
-    // anonymous class.  Test this before creating an operation, because creating it makes the field
-    // accessible, which can throw an exception.
+    // An access to a static field names the class of declaringType, but source code cannot name a
+    // local or anonymous class.  Test this before creating an operation, because creating it makes
+    // the field accessible, which can throw an exception.
     if (Modifier.isStatic(mods) && declaringType.getCanonicalName() == null) {
       Log.logPrintf("Will not use static field of class without canonical name: %s%n", field);
       return;
     }
 
+    Type fieldType = Type.forType(field.getGenericType());
     addFieldOperation(TypedOperation.createGetterForField(field, declaringType, fieldType));
     if (!Modifier.isFinal(mods)) {
       addFieldOperation(TypedOperation.createSetterForField(field, declaringType, fieldType));
