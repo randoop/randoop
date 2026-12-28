@@ -92,6 +92,22 @@ public class AccessibleField {
     return declaringType.getBinaryName() + "." + field.getName();
   }
 
+  /**
+   * Returns the name of this field, for use in the parsable string of an operation. The name is
+   * qualified by the binary name of the class that declares the field, if that is not the class of
+   * {@code declaringType}. A simple name would not suffice, because in {@code declaringType} it can
+   * be ambiguous or can denote a different field.
+   *
+   * @param declaringType the declaring type of the operation that accesses this field
+   * @return a field name that {@link FieldParser#parse(String, String, String)} can parse
+   */
+  public String getParsableName(Type declaringType) {
+    Class<?> declaringClass = field.getDeclaringClass();
+    return declaringType.runtimeClassIs(declaringClass)
+        ? getName()
+        : declaringClass.getName() + "." + getName();
+  }
+
   /** Returns string representation of underlying {@link java.lang.reflect.Field} object. */
   @Override
   public String toString() {

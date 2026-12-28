@@ -127,7 +127,7 @@ public class FieldSet extends CallableOperation {
    */
   @Override
   public String toParsableString(Type declaringType, TypeTuple inputTypes, Type outputType) {
-    return declaringType.getBinaryName() + ".<set>(" + field.getName() + ")";
+    return declaringType.getBinaryName() + ".<set>(" + field.getParsableName(declaringType) + ")";
   }
 
   /**
@@ -162,7 +162,7 @@ public class FieldSet extends CallableOperation {
 
     AccessibleField accessibleField = FieldParser.parse(descr, classname, fieldname);
     ClassOrInterfaceType classType = accessibleField.getDeclaringType();
-    Type fieldType = Type.forType(accessibleField.getRawField().getGenericType());
+    Type fieldType = FieldParser.getFieldType(accessibleField);
 
     if (accessibleField.isFinal()) {
       throw new OperationParseException(
