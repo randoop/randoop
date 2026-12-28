@@ -94,7 +94,7 @@ public class FieldGet extends CallableOperation {
   /** Returns string descriptor for field that can be parsed by PublicFieldParser. */
   @Override
   public String toParsableString(Type declaringType, TypeTuple inputTypes, Type outputType) {
-    return declaringType.getBinaryName() + ".<get>(" + field.getName() + ")";
+    return declaringType.getBinaryName() + ".<get>(" + field.getParsableName(declaringType) + ")";
   }
 
   @Override
@@ -160,7 +160,7 @@ public class FieldGet extends CallableOperation {
 
     AccessibleField accessibleField = FieldParser.parse(descr, classname, fieldname);
     ClassOrInterfaceType classType = accessibleField.getDeclaringType();
-    Type fieldType = Type.forType(accessibleField.getRawField().getGenericType());
+    Type fieldType = FieldParser.getFieldType(accessibleField);
 
     List<Type> getInputTypeList = new ArrayList<>(1);
     if (!accessibleField.isStatic()) {
