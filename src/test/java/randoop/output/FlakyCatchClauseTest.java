@@ -1,18 +1,22 @@
 package randoop.output;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import randoop.Globals;
 import randoop.execution.TestEnvironment;
+import randoop.main.RandoopBug;
 
 /**
  * Tests how {@link FailingAssertionCommentWriter} handles a {@code catch} clause that becomes
@@ -60,5 +64,94 @@ public class FlakyCatchClauseTest {
     assertTrue(output, output.matches("(?s).*// flaky [^\n]*FileInputStream.*"));
     assertTrue(output, output.matches("(?s).*// flaky [^\n]*Expected anonymous exception.*"));
     assertTrue(output, output.contains("} catch (java.lang.Exception e) {"));
+  }
+
+  /**
+   * Tests a {@code catch} block that rethrows an exception whose stack trace does not mention the
+   * test method. The writer cannot determine which line failed, so it comments out the body of the
+   * test method, and it leaves every other test method unchanged unless that method also fails.
+   */
+  @Test
+  public void stackTraceLacksTestMethod() throws IOException {
+    String source =
+        String.join(
+            Globals.lineSep,
+            "@org.junit.FixMethodOrder(org.junit.runners.MethodSorters.NAME_ASCENDING)",
+            "public class FlakyTrace {",
+            "    static final RuntimeException CACHED = new RuntimeException(\"cached\");",
+            "",
+            "    static {",
+            "        CACHED.setStackTrace(new StackTraceElement[0]);",
+            "    }",
+            "",
+            "    static void throwsCached() throws Exception {",
+            "        throw CACHED;",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test1() throws Throwable {",
+            "        int first = 1;",
+            "        try {",
+            "            throwsCached();",
+            "            org.junit.Assert.fail(\"Expected exception\");",
+            "        } catch (java.lang.Exception e) {",
+            "            if (!e.getClass().getName().equals(\"pkg.Inaccessible\")) {",
+            "                throw e;",
+            "            }",
+            "        }",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test2() throws Throwable {",
+            "        int second = 2;",
+            "        org.junit.Assert.assertTrue(second == 3);",
+            "    }",
+            "}",
+            "");
+    FailingAssertionCommentWriter writer =
+        new FailingAssertionCommentWriter(
+            new TestEnvironment(System.getProperty("junit.classpath")),
+            new JavaFileWriter(outputDir.getRoot().toString()));
+
+    Path file = writer.writeClassCode(null, "FlakyTrace", source);
+
+    String output = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    assertEquals(new HashSet<>(Arrays.asList("test1", "test2")), writer.getFlakyTestNames());
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*throwsCached\\(\\);.*"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*throw e;.*"));
+    // The writer comments out only the failing line of a test method that the stack trace mentions.
+    assertTrue(output, output.contains(Globals.lineSep + "        int second = 2;"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*assertTrue\\(second == 3\\);.*"));
+  }
+
+  /**
+   * Tests a fixture method that throws an exception. Commenting out the body of the test method
+   * does not prevent the failure, so the writer must fail rather than run the test again and again.
+   */
+  @Test(timeout = 60000)
+  public void fixtureThrows() {
+    String source =
+        String.join(
+            Globals.lineSep,
+            "public class FlakyFixture {",
+            "    @org.junit.Before",
+            "    public void setUp() {",
+            "        throw new RuntimeException(\"in fixture\");",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test1() throws Throwable {",
+            "        int first = 1;",
+            "    }",
+            "}",
+            "");
+    FailingAssertionCommentWriter writer =
+        new FailingAssertionCommentWriter(
+            new TestEnvironment(System.getProperty("junit.classpath")),
+            new JavaFileWriter(outputDir.getRoot().toString()));
+
+    RandoopBug e =
+        assertThrows(RandoopBug.class, () -> writer.writeClassCode(null, "FlakyFixture", source));
+    assertTrue(e.getMessage(), e.getMessage().contains("test1"));
   }
 }

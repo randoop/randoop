@@ -226,7 +226,10 @@ public class ExpectedExceptionCheckGen {
     for (Variable input : sequence.getInputs(statementIndex)) {
       Type type = input.getType();
       canonical = canonical.extend(createInitialization(type));
-      parameters.add(type.getFqName() + " " + canonical.getLastVariable().getName());
+      // Randoop represents the type of a class literal as `Class<T>`, which is illegal here because
+      // `T` is undefined.
+      String typeName = type.isClass() ? "java.lang.Class<?>" : type.getFqName();
+      parameters.add(typeName + " " + canonical.getLastVariable().getName());
     }
     int numInputs = canonical.size();
     List<Variable> inputs = new ArrayList<>(numInputs);

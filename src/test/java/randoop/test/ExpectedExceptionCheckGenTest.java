@@ -17,6 +17,7 @@ import org.junit.Test;
 import randoop.DummyVisitor;
 import randoop.condition.RandoopSpecificationError;
 import randoop.main.GenInputsAbstract;
+import randoop.operation.NonreceiverTerm;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.AccessibilityPredicate;
@@ -209,6 +210,11 @@ public class ExpectedExceptionCheckGenTest {
     public static void comparable(Comparable<Integer> c) throws IOException {
       throw new IOException();
     }
+
+    /** Has a formal parameter whose type is {@code Class}. */
+    public static void wildcardClass(Class<?> c) throws IOException {
+      throw new IOException();
+    }
   }
 
   /**
@@ -244,6 +250,23 @@ public class ExpectedExceptionCheckGenTest {
     checkCatch(
         sequence.extend(
             TypedOperation.forMethod(ThrowsIO.class.getMethod("comparable", Comparable.class)),
+            sequence.getVariable(0)),
+        null,
+        "java.io.IOException",
+        NO_ASSERTION);
+  }
+
+  /** Tests a statement that has a class literal as an input. */
+  @Test
+  public void testClassLiteralInput() throws NoSuchMethodException, RandoopSpecificationError {
+    Sequence sequence =
+        new Sequence()
+            .extend(
+                TypedOperation.createNonreceiverInitialization(
+                    new NonreceiverTerm(JavaTypes.CLASS_TYPE, String.class)));
+    checkCatch(
+        sequence.extend(
+            TypedOperation.forMethod(ThrowsIO.class.getMethod("wildcardClass", Class.class)),
             sequence.getVariable(0)),
         null,
         "java.io.IOException",
