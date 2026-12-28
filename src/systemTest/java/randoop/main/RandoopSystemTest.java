@@ -719,13 +719,15 @@ public class RandoopSystemTest {
     RandoopOptions options = createRandoopOptions(testEnvironment);
     // The class file has a generic signature for the constructor of this class.
     options.addTestClass("compileerr.OuterGeneric$GInner");
+    // A method of this class returns the outer instance.
+    options.addTestClass("compileerr.OuterGeneric$Inner");
     options.setRegressionBasename("DemandDrivenOuterRegression");
     options.setErrorBasename("DemandDrivenOuterError");
     options.setOption("call_non_sut_methods", "true");
     options.setOption("attempted_limit", "1000");
     options.unsetFlag("check-compilable");
 
-    generateAndTest(testEnvironment, options, 2, ExpectedTests.SOME, ExpectedTests.NONE);
+    generateAndTest(testEnvironment, options, 5, ExpectedTests.SOME, ExpectedTests.NONE);
   }
 
   @Test

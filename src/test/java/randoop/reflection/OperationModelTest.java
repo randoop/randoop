@@ -12,6 +12,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import compileerr.OuterGeneric;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -347,15 +348,84 @@ public class OperationModelTest {
   public void rawTypeOfReturnedTypeIsNotParameterOnly() {
     Type rawOuter =
         GenericClassType.forClass(TypeInstantiatorTest.PublicMemberOuter.class).getRawtype();
+    Set<@ClassGetName String> classnames = new LinkedHashSet<>();
+    classnames.add("randoop.reflection.TypeInstantiatorTest$PublicMemberOuter$Inner");
+    assertTrue(sutParameterOnlyTypes(classnames).contains(rawOuter));
+
+    classnames.add("randoop.reflection.TypeInstantiatorTest$PublicMemberOuter");
+    assertFalse(sutParameterOnlyTypes(classnames).contains(rawOuter));
+  }
+
+  /**
+   * The raw type of an outer instance is a SUT-parameter-only type even if a method of the inner
+   * class returns the outer instance. Randoop can call {@code OuterGeneric.Inner.getOuter()} only
+   * after it has created an {@code OuterGeneric}.
+   */
+  @Test
+  public void outerInstanceThatInnerClassReturnsIsParameterOnly() {
+    Set<@ClassGetName String> classnames = new LinkedHashSet<>();
+    classnames.add("compileerr.OuterGeneric$Inner");
+    Type rawOuter = GenericClassType.forClass(OuterGeneric.class).getRawtype();
+    assertTrue(sutParameterOnlyTypes(classnames).contains(rawOuter));
+  }
+
+  /**
+   * The raw type of a formal parameter that is not an outer instance is a SUT-parameter-only type
+   * even if an operation returns an instantiation of the raw type. Randoop can call {@code
+   * RawParameter.toBox()} only after it has created a {@code Box}.
+   */
+  @Test
+  public void rawTypeOfOrdinaryParameterIsParameterOnly() {
+    Set<@ClassGetName String> classnames = new LinkedHashSet<>();
+    classnames.add("randoop.reflection.OperationModelTest$RawParameter");
+    Type rawBox = GenericClassType.forClass(Box.class).getRawtype();
+    assertTrue(sutParameterOnlyTypes(classnames).contains(rawBox));
+
+    classnames.add("randoop.reflection.OperationModelTest$Box");
+    assertTrue(sutParameterOnlyTypes(classnames).contains(rawBox));
+  }
+
+  /**
+   * A generic class.
+   *
+   * @param <T> the type parameter
+   */
+  public static class Box<T> {
+    /** Creates a Box. */
+    public Box() {}
+  }
+
+  /** A class whose constructor has a formal parameter with a raw type. */
+  public static class RawParameter {
+    /**
+     * Creates a RawParameter.
+     *
+     * @param box a box
+     */
+    @SuppressWarnings("rawtypes") // the test is about a raw type
+    public RawParameter(Box box) {}
+
+    /**
+     * Returns a new box.
+     *
+     * @return a new box
+     */
+    public Box<String> toBox() {
+      return new Box<>();
+    }
+  }
+
+  /**
+   * Returns the SUT-parameter-only types of the operation model for the given classes.
+   *
+   * @param classnames the names of the classes under test
+   * @return the SUT-parameter-only types
+   */
+  private Set<Type> sutParameterOnlyTypes(Set<@ClassGetName String> classnames) {
     boolean savedCallNonSutMethods = GenInputsAbstract.call_non_sut_methods;
     GenInputsAbstract.call_non_sut_methods = true;
     try {
-      Set<@ClassGetName String> classnames = new LinkedHashSet<>();
-      classnames.add("randoop.reflection.TypeInstantiatorTest$PublicMemberOuter$Inner");
-      assertTrue(getOperationModel(classnames).getSutParameterOnlyTypes().contains(rawOuter));
-
-      classnames.add("randoop.reflection.TypeInstantiatorTest$PublicMemberOuter");
-      assertFalse(getOperationModel(classnames).getSutParameterOnlyTypes().contains(rawOuter));
+      return getOperationModel(classnames).getSutParameterOnlyTypes();
     } finally {
       GenInputsAbstract.call_non_sut_methods = savedCallNonSutMethods;
     }
