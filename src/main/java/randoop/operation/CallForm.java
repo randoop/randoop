@@ -39,6 +39,7 @@ import org.plumelib.util.CollectionsPlume;
 import randoop.compile.SequenceCompiler;
 import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
+import randoop.reflection.DefaultReflectionPredicate;
 import randoop.sequence.Sequence;
 import randoop.sequence.Variable;
 import randoop.types.ReferenceType;
@@ -135,7 +136,7 @@ final class CallForm {
     if (!(reflectionObject instanceof Executable)) {
       return PLAIN;
     }
-    Executable callee = (Executable) reflectionObject;
+    Executable callee = getSourceDeclaration((Executable) reflectionObject);
     TypeTuple inputTypes = operation.getInputTypes();
     for (Type inputType : inputTypes) {
       if (inputType.isGeneric(/* ignoreWildcards= */ true) || inputType.hasCaptureVariable()) {
@@ -165,6 +166,32 @@ final class CallForm {
       chosenForms.put(key, result);
     }
     return result.orElse(null);
+  }
+
+  /**
+   * Returns the declaration that the compiler uses for a call to {@code callee}. For a visibility
+   * bridge, that is the method that the bridge exposes: the compiler ignores the bridge, whose
+   * signature is erased. The two methods have the same erased parameter types.
+   *
+   * <p>Returns the bridge itself if {@link TypedOperation#forMethod} uses the erased types of the
+   * bridge, because the exposed method has no usable generic signature.
+   *
+   * @param callee a method or constructor
+   * @return the method that {@code callee} exposes if it is a visibility bridge, or else {@code
+   *     callee}
+   */
+  private static Executable getSourceDeclaration(Executable callee) {
+    if (!(callee instanceof java.lang.reflect.Method)) {
+      return callee;
+    }
+    java.lang.reflect.Method exposedMethod =
+        DefaultReflectionPredicate.getExposedMethod((java.lang.reflect.Method) callee);
+    if (exposedMethod == null
+        || DefaultReflectionPredicate.getMemberTypes(exposedMethod, callee.getDeclaringClass())
+            == null) {
+      return callee;
+    }
+    return exposedMethod;
   }
 
   /**
