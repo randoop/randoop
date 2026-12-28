@@ -31,6 +31,7 @@ import randoop.main.GenInputsAbstract;
 import randoop.operation.CallableOperation;
 import randoop.operation.FieldGet;
 import randoop.operation.FieldSet;
+import randoop.operation.OperationParseException;
 import randoop.operation.TypedOperation;
 import randoop.reflection.accessibilitytest.InaccessibleTypesInput;
 import randoop.sequence.Sequence;
@@ -291,6 +292,56 @@ public class OperationExtractorTest {
                 new AccessibilityPredicate.PackageAccessibilityPredicate(
                     AmbiguousFields.class.getPackage().getName()))
             .contains("Hidden.<get>(s)"));
+  }
+
+  /**
+   * Parsing the parsable string of a getter or setter yields an equal operation, even if the
+   * operation's declaring type inherits the field from a class that a test cannot name.
+   */
+  @Test
+  public void parseInheritedFieldTest() throws OperationParseException, RandoopSpecificationError {
+    Set<String> descriptors = new HashSet<>();
+    for (Class<?> c :
+        Arrays.asList(
+            AmbiguousFields.Ambiguous.class,
+            AmbiguousFields.HiddenByIntermediate.class,
+            AmbiguousFields.BelowMiddle.class,
+            AmbiguousFields.PrivateAndInterface.class,
+            InaccessibleTypesInput.StringSub.class,
+            InaccessibleTypesInput.RawSub.class)) {
+      for (TypedOperation operation : OperationExtractor.operations(c)) {
+        CallableOperation op = operation.getOperation();
+        String descriptor = operation.toParsableString();
+        if (op instanceof FieldGet) {
+          assertEquals(descriptor, operation, FieldGet.parse(descriptor));
+        } else if (op instanceof FieldSet) {
+          assertEquals(descriptor, operation, FieldSet.parse(descriptor));
+        } else {
+          continue;
+        }
+        descriptors.add(descriptor);
+      }
+    }
+    String prefix = AmbiguousFields.class.getName() + "$";
+    String unique = prefix + "Ambiguous.<get>(" + prefix + "Hidden.UNIQUE)";
+    assertTrue(descriptors.toString(), descriptors.contains(unique));
+    // The simple name `f` is ambiguous in `BelowMiddle`.
+    String f = prefix + "BelowMiddle.<set>(" + prefix + "Hidden.f)";
+    assertTrue(descriptors.toString(), descriptors.contains(f));
+  }
+
+  /** A field name cannot be qualified by a class that is not a supertype. */
+  @Test
+  public void parseFieldOfUnrelatedClassTest() {
+    String prefix = AmbiguousFields.class.getName() + "$";
+    String descriptor = prefix + "TwoInterfaces.<get>(" + prefix + "Hidden.UNIQUE)";
+    try {
+      FieldGet.parse(descriptor);
+    } catch (OperationParseException e) {
+      assertTrue(e.getMessage(), e.getMessage().contains("is not a supertype of"));
+      return;
+    }
+    fail("Expected OperationParseException to be thrown");
   }
 
   /**
