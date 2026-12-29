@@ -99,6 +99,8 @@ public class UncompilableSequencesTest {
   @Test
   public void localeWithOtherDigits() {
     Locale defaultLocale = Locale.getDefault();
+    Locale formatLocale = Locale.getDefault(Locale.Category.FORMAT);
+    Locale displayLocale = Locale.getDefault(Locale.Category.DISPLAY);
     // The digits of this locale are Arabic-Indic digits.
     Locale.setDefault(Locale.forLanguageTag("ar-EG-u-nu-arab"));
     try {
@@ -109,7 +111,10 @@ public class UncompilableSequencesTest {
       assertEquals(
           "  count: 1, code: code, first message: message, source line: source", lines.get(2));
     } finally {
+      // This call also sets the category-specific locales, so it must come first.
       Locale.setDefault(defaultLocale);
+      Locale.setDefault(Locale.Category.FORMAT, formatLocale);
+      Locale.setDefault(Locale.Category.DISPLAY, displayLocale);
     }
   }
 

@@ -12,13 +12,18 @@ public class NameGeneratorTest {
   @Test
   public void asciiDigitsInEveryLocale() {
     Locale defaultLocale = Locale.getDefault();
+    Locale formatLocale = Locale.getDefault(Locale.Category.FORMAT);
+    Locale displayLocale = Locale.getDefault(Locale.Category.DISPLAY);
     try {
       // This locale specifies Arabic-Indic digits.
       Locale.setDefault(Locale.forLanguageTag("ar-EG-u-nu-arab"));
       assertEquals("Test0", new NameGenerator("Test").next());
       assertEquals("test001", new NameGenerator("test", 1, 100).next());
     } finally {
+      // This call also sets the category-specific locales, so it must come first.
       Locale.setDefault(defaultLocale);
+      Locale.setDefault(Locale.Category.FORMAT, formatLocale);
+      Locale.setDefault(Locale.Category.DISPLAY, displayLocale);
     }
   }
 }
