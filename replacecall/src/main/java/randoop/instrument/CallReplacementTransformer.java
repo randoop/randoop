@@ -565,6 +565,7 @@ public class CallReplacementTransformer extends InstructionListUtils
    * @param newInst a NEW instruction in {@code il} that is about to be deleted, along with the DUP
    *     instruction that follows it
    */
+  @SuppressWarnings("nullness:iterating.over.nullable") // transformClass() set stackMapTable
   private void removeFromStackMaps(InstructionList il, InstructionHandle newInst) {
     // A frame identifies a NEW instruction by its offset.  Make each frame use current offsets.
     updateUninitializedNewOffsets(il);
