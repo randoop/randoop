@@ -125,6 +125,51 @@ public class FlakyCatchClauseTest {
   }
 
   /**
+   * Tests assertions whose messages contain a line that looks like the header that JUnit prints for
+   * a failure. The writer must comment out only the failing line of each test method.
+   */
+  @Test
+  public void messageLooksLikeFailureHeader() throws IOException {
+    String source =
+        String.join(
+            Globals.lineSep,
+            "@org.junit.FixMethodOrder(org.junit.runners.MethodSorters.NAME_ASCENDING)",
+            "public class FlakyMessage {",
+            "    @org.junit.Test",
+            "    public void test1() throws Throwable {",
+            "        int first = 1;",
+            "        org.junit.Assert.fail(\"one\\n2) test3(FlakyMessage)\\nend\");",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test2() throws Throwable {",
+            "        int second = 2;",
+            "        org.junit.Assert.fail(\"two\\n3) test3(FlakyMessage)\\nend\");",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test3() throws Throwable {",
+            "        int third = 3;",
+            "    }",
+            "}",
+            "");
+    FailingAssertionCommentWriter writer =
+        new FailingAssertionCommentWriter(
+            new TestEnvironment(System.getProperty("junit.classpath")),
+            new JavaFileWriter(outputDir.getRoot().toString()));
+
+    Path file = writer.writeClassCode(null, "FlakyMessage", source);
+
+    String output = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    assertEquals(new HashSet<>(Arrays.asList("test1", "test2")), writer.getFlakyTestNames());
+    assertTrue(output, output.contains(Globals.lineSep + "        int first = 1;"));
+    assertTrue(output, output.contains(Globals.lineSep + "        int second = 2;"));
+    assertTrue(output, output.contains(Globals.lineSep + "        int third = 3;"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*fail\\(\"one.*"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*fail\\(\"two.*"));
+  }
+
+  /**
    * Tests a fixture method that throws an exception. Commenting out the body of the test method
    * does not prevent the failure, so the writer must fail rather than run the test again and again.
    */
