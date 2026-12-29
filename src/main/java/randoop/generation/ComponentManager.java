@@ -69,6 +69,9 @@ public class ComponentManager {
    */
   private final Collection<Sequence> gralSeeds;
 
+  /** Decides which classes and members the generated test code can use. */
+  private final AccessibilityPredicate accessibility;
+
   /**
    * Create an empty component manager, with an immutable empty seed sequence set.
    *
@@ -91,6 +94,7 @@ public class ComponentManager {
     if (accessibility == null) {
       throw new IllegalArgumentException("accessibility must be non-null");
     }
+    this.accessibility = accessibility;
     Set<Sequence> seedSequences = new LinkedHashSet<>(MapsP.mapCapacity(generalSeeds));
     seedSequences.addAll(generalSeeds);
     this.gralSeeds = Collections.unmodifiableSet(seedSequences);
@@ -100,6 +104,15 @@ public class ComponentManager {
       DemandDrivenInputCreator ddic = new DemandDrivenInputCreator(gralComponents, accessibility);
       gralComponents.setDemandDrivenInputCreator(ddic);
     }
+  }
+
+  /**
+   * Returns the predicate that decides which classes and members the generated test code can use.
+   *
+   * @return the predicate that decides which classes and members the generated test code can use
+   */
+  AccessibilityPredicate getAccessibility() {
+    return accessibility;
   }
 
   /**
