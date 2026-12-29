@@ -33,10 +33,9 @@ fi
 # Run xvfb.
 export DISPLAY=:99.0
 XVFB=/usr/bin/Xvfb
-XVFBARGS="$DISPLAY -ac -screen 0 1024x768x16 +extension RANDR"
+XVFBARGS=("$DISPLAY" -ac -screen 0 1024x768x16 +extension RANDR)
 PIDFILE=/tmp/xvfb_${DISPLAY:1}.pid
-# shellcheck disable=SC2086
-/sbin/start-stop-daemon --start --quiet --pidfile "$PIDFILE" --make-pidfile --background --exec "$XVFB" -- $XVFBARGS
+/sbin/start-stop-daemon --start --quiet --pidfile "$PIDFILE" --make-pidfile --background --exec "$XVFB" -- "${XVFBARGS[@]}"
 sleep 3 # give xvfb some time to start
 
 # `gradle build` == `gradle check assemble`.
