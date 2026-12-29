@@ -15,6 +15,10 @@ given).  Previously, `--progressdisplay=false` disabled that check.
 Randoop now checks the contract `!x.equals(null)`.  Previously, Randoop never
 reported a violation of that contract.
 
+Randoop now asserts the result of a side-effect-free method that returns a
+primitive.  Previously, a regression test asserted only a result that was a
+boxed primitive, a string, or an enum.
+
 Randoop now tests a class that extends or implements a raw type, such as `class
 C implements Iterator`.  Previously, Randoop dropped such a class if it inherited
 a method from the raw type.

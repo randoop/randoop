@@ -6,11 +6,13 @@ import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import java.io.Serializable;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.StringJoiner;
 import org.junit.Test;
 import randoop.DummyVisitor;
+import randoop.compile.SequenceCompiler;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
@@ -140,6 +142,189 @@ public class RegressionCaptureGeneratorTest {
     }
   }
 
+  /** A class whose observers return primitives and boxed primitives. */
+  public static class ScalarObserved {
+
+    /**
+     * Returns a new ScalarObserved.
+     *
+     * @return a new ScalarObserved
+     */
+    public static ScalarObserved make() {
+      return new ScalarObserved();
+    }
+
+    /**
+     * Returns a value of type {@code boolean}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code boolean}
+     */
+    public static boolean booleanObserver(ScalarObserved x) {
+      return true;
+    }
+
+    /**
+     * Returns a value of type {@code Boolean}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code Boolean}
+     */
+    public static Boolean boxedBooleanObserver(ScalarObserved x) {
+      return true;
+    }
+
+    /**
+     * Returns a value of type {@code byte}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code byte}
+     */
+    public static byte byteObserver(ScalarObserved x) {
+      return (byte) -1;
+    }
+
+    /**
+     * Returns a value of type {@code Byte}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code Byte}
+     */
+    public static Byte boxedByteObserver(ScalarObserved x) {
+      return (byte) -1;
+    }
+
+    /**
+     * Returns a value of type {@code char}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code char}
+     */
+    public static char charObserver(ScalarObserved x) {
+      return 'a';
+    }
+
+    /**
+     * Returns a value of type {@code Character}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code Character}
+     */
+    public static Character boxedCharObserver(ScalarObserved x) {
+      return 'a';
+    }
+
+    /**
+     * Returns a value of type {@code double}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code double}
+     */
+    public static double doubleObserver(ScalarObserved x) {
+      return -1.5;
+    }
+
+    /**
+     * Returns a value of type {@code Double}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code Double}
+     */
+    public static Double boxedDoubleObserver(ScalarObserved x) {
+      return -1.5;
+    }
+
+    /**
+     * Returns a value of type {@code float}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code float}
+     */
+    public static float floatObserver(ScalarObserved x) {
+      return 1.5f;
+    }
+
+    /**
+     * Returns a value of type {@code Float}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code Float}
+     */
+    public static Float boxedFloatObserver(ScalarObserved x) {
+      return 1.5f;
+    }
+
+    /**
+     * Returns a value of type {@code int}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code int}
+     */
+    public static int intObserver(ScalarObserved x) {
+      return 5;
+    }
+
+    /**
+     * Returns a value of type {@code Integer}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code Integer}
+     */
+    public static Integer boxedIntObserver(ScalarObserved x) {
+      return 5;
+    }
+
+    /**
+     * Returns a value of type {@code long}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code long}
+     */
+    public static long longObserver(ScalarObserved x) {
+      return 5L;
+    }
+
+    /**
+     * Returns a value of type {@code Long}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code Long}
+     */
+    public static Long boxedLongObserver(ScalarObserved x) {
+      return 5L;
+    }
+
+    /**
+     * Returns a value of type {@code short}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code short}
+     */
+    public static short shortObserver(ScalarObserved x) {
+      return (short) 5;
+    }
+
+    /**
+     * Returns a value of type {@code Short}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code Short}
+     */
+    public static Short boxedShortObserver(ScalarObserved x) {
+      return (short) 5;
+    }
+
+    /**
+     * Returns a value of type {@code double}.
+     *
+     * @param x a value, which is ignored
+     * @return a value of type {@code double}
+     */
+    public static double nanObserver(ScalarObserved x) {
+      return Double.NaN;
+    }
+  }
+
   /**
    * Returns the code of the regression assertions that call an observer.
    *
@@ -247,5 +432,34 @@ public class RegressionCaptureGeneratorTest {
   public void testUnsatisfiedBoundObserver()
       throws NoSuchMethodException, RandoopSpecificationError {
     assertEquals("", observerCode(GenericObserved.class, "unsatisfiedBound"));
+  }
+
+  /**
+   * Tests that Randoop asserts the result of each observer that returns a primitive or a boxed
+   * primitive, and that each assertion compiles and succeeds.
+   */
+  @Test
+  public void testScalarObservers() throws Exception {
+    String className = ScalarObserved.class.getCanonicalName();
+    try (SequenceCompiler compiler = new SequenceCompiler()) {
+      for (Method observer : ScalarObserved.class.getDeclaredMethods()) {
+        String name = observer.getName();
+        // JaCoCo adds a synthetic method.
+        if (name.equals("make") || observer.isSynthetic()) {
+          continue;
+        }
+        String code = observerCode(ScalarObserved.class, name);
+        assertFalse("no assertion calls " + name, code.isEmpty());
+
+        String testClassName = name + "Test";
+        String source =
+            String.format(
+                "public class %s { public static void test() { %s scalarObserved0 = %s.make(); %s }"
+                    + " }",
+                testClassName, className, className, code);
+        assertTrue("does not compile: " + code, compiler.isCompilable(testClassName, source));
+        compiler.compileAndLoad(null, testClassName, source).getMethod("test").invoke(null);
+      }
+    }
   }
 }

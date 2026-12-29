@@ -388,8 +388,10 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
       return false;
     }
 
-    // Don't create assertions over types that are not primitives, strings, or enums.
-    if (!PrimitiveTypes.isBoxedPrimitive(outputClass)
+    // Don't create assertions over types that are not primitives, boxed primitives, strings, or
+    // enums.
+    if (!outputClass.isPrimitive()
+        && !PrimitiveTypes.isBoxedPrimitive(outputClass)
         && !outputClass.equals(String.class)
         && !outputClass.isEnum()) {
       return false;
