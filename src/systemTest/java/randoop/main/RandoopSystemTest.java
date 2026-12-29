@@ -1223,6 +1223,31 @@ public class RandoopSystemTest {
         expectedFlakyMethodsInOrder);
   }
 
+  /**
+   * Tests that Randoop does not suspect a method that no test calls. Every {@code int} in the
+   * generated tests is the result of a flaky method, but no assertion about an {@code int} calls a
+   * side-effect-free method such as {@code Integer.signum(int)}.
+   */
+  @Test
+  public void runFlakyUncalledObserverTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("flaky-uncalled-observer-test");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("flaky.FlakyClass");
+    options.setOption("generated_limit", "8");
+    options.setOption("flaky-test-behavior", "OUTPUT");
+    options.setOption("omit-methods", "flaky\\.FlakyClass\\.(getTwo|getThree|multiply)\\(");
+
+    RandoopRunStatus runStatus = generateAndCompile(testEnvironment, options, false);
+
+    List<String> suspects = runStatus.suspectedFlakyMethodNames;
+    assertFalse("no suspected flaky methods", suspects.isEmpty());
+    assertEquals(suspects.toString(), "flaky.FlakyClass.flakyDefaultHashCode()", suspects.get(0));
+    for (String suspect : suspects) {
+      assertFalse(suspects.toString(), suspect.startsWith("java.lang.Integer."));
+    }
+  }
+
   /** This test case verifies that flaky methods are excluded via --omit-methods. */
   @Test
   public void runFlakyOmitMethodsTest() {

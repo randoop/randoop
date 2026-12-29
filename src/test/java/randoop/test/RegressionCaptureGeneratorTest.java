@@ -325,6 +325,42 @@ public class RegressionCaptureGeneratorTest {
     }
   }
 
+  /** A class whose hash code depends on an identity hash code. */
+  public static class HashCodeObserved {
+
+    /** An object whose hash code is its identity hash code. */
+    private final Object element = new Object();
+
+    /**
+     * Returns a new HashCodeObserved.
+     *
+     * @return a new HashCodeObserved
+     */
+    public static HashCodeObserved make() {
+      return new HashCodeObserved();
+    }
+
+    /**
+     * Returns 1.
+     *
+     * @return 1
+     */
+    public int size() {
+      return 1;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof HashCodeObserved
+          && element.equals(((HashCodeObserved) other).element);
+    }
+
+    @Override
+    public int hashCode() {
+      return element.hashCode();
+    }
+  }
+
   /**
    * Returns the code of the regression assertions that call an observer.
    *
@@ -461,5 +497,23 @@ public class RegressionCaptureGeneratorTest {
         compiler.compileAndLoad(null, testClassName, source).getMethod("test").invoke(null);
       }
     }
+  }
+
+  /**
+   * Tests that Randoop does not assert the result of {@code hashCode()}, which might differ in each
+   * execution of the test, but does assert the result of another observer of the same class.
+   */
+  @Test
+  public void testHashCodeObserver() throws NoSuchMethodException, RandoopSpecificationError {
+    TypedClassOperation make = TypedOperation.forMethod(HashCodeObserved.class.getMethod("make"));
+    MultiMap<Type, TypedClassOperation> observers = new MultiMap<>();
+    for (String observerName : new String[] {"hashCode", "size"}) {
+      observers.add(
+          make.getOutputType(),
+          TypedOperation.forMethod(HashCodeObserved.class.getMethod(observerName)));
+    }
+    String code = assertionCode(make, observers);
+    assertTrue(code, code.contains(".size()"));
+    assertFalse(code, code.contains(".hashCode()"));
   }
 }
