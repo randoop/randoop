@@ -5,11 +5,16 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Collections;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -17,7 +22,10 @@ import randoop.Globals;
 import randoop.execution.TestEnvironment;
 import randoop.main.RandoopBug;
 
-/** Tests how {@link FailingAssertionCommentWriter} handles a test class that does not compile. */
+/**
+ * Tests how {@link FailingAssertionCommentWriter} handles a test class that does not compile or
+ * that times out.
+ */
 public class FailingAssertionCommentWriterTest {
 
   /** The directory for the output of the writer. */
@@ -56,6 +64,41 @@ public class FailingAssertionCommentWriterTest {
     String output = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
     assertTrue(output, output.contains("// flaky (is never thrown in body"));
     assertEquals(Collections.singleton("test1"), writer.getFlakyTestNames());
+  }
+
+  /**
+   * If a test class times out, then the writer retains the source code of the test class and prints
+   * the name of the directory that contains it, so that a user can determine which call hangs. The
+   * writer does not write the test class to the output directory.
+   */
+  @Test
+  public void timeoutRetainsSource() throws IOException {
+    String source =
+        testClass("Hang", "new java.io.StringReader(\"\").read(); Thread.sleep(Long.MAX_VALUE);");
+    TestEnvironment testEnvironment = new TestEnvironment(System.getProperty("junit.classpath"));
+    testEnvironment.setTimeoutMillis(2000);
+    FailingAssertionCommentWriter writer =
+        new FailingAssertionCommentWriter(
+            testEnvironment, new JavaFileWriter(outputDir.getRoot().toString()));
+
+    ByteArrayOutputStream stdoutBytes = new ByteArrayOutputStream();
+    PrintStream originalStdout = System.out;
+    Error e;
+    try (PrintStream capture = new PrintStream(stdoutBytes, true, "UTF-8")) {
+      System.setOut(capture);
+      e = assertThrows(Error.class, () -> writer.writeClassCode(null, "Hang", source));
+    } finally {
+      System.setOut(originalStdout);
+    }
+    assertTrue(e.getMessage(), e.getMessage().contains("timed out"));
+
+    String stdout = stdoutBytes.toString("UTF-8");
+    Matcher matcher = Pattern.compile("test class Hang are in directory (.*)").matcher(stdout);
+    assertTrue(stdout, matcher.find());
+    Path retained = Paths.get(matcher.group(1).trim(), "Hang.java");
+    String retainedSource = new String(Files.readAllBytes(retained), StandardCharsets.UTF_8);
+    assertEquals(source.trim(), retainedSource.trim());
+    assertArrayEquals(new String[0], outputDir.getRoot().list());
   }
 
   /**

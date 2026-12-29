@@ -127,6 +127,9 @@ public class FailingAssertionCommentWriter implements CodeWriter {
    * <p>Throws a {@link RandoopBug}, and writes no file to the output directory, if {@code
    * classSource} does not compile.
    *
+   * <p>If this method throws an exception, it retains the temporary directory that contains the
+   * source code of the test class, and prints the name of the directory.
+   *
    * <p>Assumes output from JUnit4 {@code org.junit.runner.JUnitCore} runner used in {@link
    * TestEnvironment}.
    */
@@ -141,6 +144,7 @@ public class FailingAssertionCommentWriter implements CodeWriter {
 
     while (!passing) {
       Path workingDirectory = createWorkingDirectory(classname, iteration);
+      boolean completed = false; // true if this iteration throws no exception
       try {
 
         // Compile
@@ -159,6 +163,7 @@ public class FailingAssertionCommentWriter implements CodeWriter {
                   e.getDiagnostics().getDiagnostics(),
                   workingDirectory,
                   e);
+          completed = true;
           continue;
         }
 
@@ -192,8 +197,16 @@ public class FailingAssertionCommentWriter implements CodeWriter {
           classSource =
               commentFailingAssertions(packageName, classname, classSource, status, flakyTestNames);
         }
+        completed = true;
       } finally {
-        FilesPlume.deleteDir(workingDirectory.toFile());
+        if (completed) {
+          FilesPlume.deleteDir(workingDirectory.toFile());
+        } else {
+          // The working directory contains the only copy of the test class.
+          System.out.printf(
+              "Files for debugging test class %s are in directory %s%n",
+              qualifiedClassname, workingDirectory);
+        }
         iteration++;
       }
     }
