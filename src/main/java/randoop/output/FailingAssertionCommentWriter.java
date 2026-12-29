@@ -716,13 +716,14 @@ public class FailingAssertionCommentWriter implements CodeWriter {
   /**
    * Reads lines of the JUnit output using the iterator until finding a match for the pattern, and
    * then returns the text matching the first group of the pattern. Assumes that there is a match,
-   * and that the pattern has at least one group.
+   * and that the first group participates in every match of the pattern.
    *
    * @param lineIterator the iterator for reading from the JUnit output
-   * @param pattern the pattern for a regex with at least one group
+   * @param pattern the pattern for a regex whose first group participates in every match
    * @return the text matching the first group
    * @throws RandoopBug if the iterator has no more lines, but the pattern hasn't been matched
    */
+  @SuppressWarnings("nullness:return") // group 1 participates in every match of `pattern`
   private String readUntilMatch(Iterator<String> lineIterator, @Regex(1) Pattern pattern) {
     // Not a for loop because the iterator is side effected and passed around.
     while (lineIterator.hasNext()) {
