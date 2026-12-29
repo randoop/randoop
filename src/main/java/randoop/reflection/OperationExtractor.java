@@ -18,7 +18,6 @@ import java.util.TreeSet;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.StringsPlume;
-import randoop.condition.ExecutableSpecification;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.SpecificationCollection;
 import randoop.main.GenInputsAbstract;
@@ -713,11 +712,8 @@ public class OperationExtractor extends DefaultClassVisitor {
     assertSubtypeOfDeclaringType(operation);
     if (!omitPredicate.shouldOmit(operation)) {
       if (operationSpecifications != null) {
-        ExecutableSpecification execSpec =
-            operationSpecifications.getExecutableSpecification(constructor);
-        if (!execSpec.isEmpty()) {
-          operation.setExecutableSpecification(execSpec);
-        }
+        operation.addExecutableSpecification(
+            operationSpecifications.getExecutableSpecification(constructor));
       }
       if (debug) {
         Log.logPrintln(
@@ -794,10 +790,8 @@ public class OperationExtractor extends DefaultClassVisitor {
     }
 
     if (operationSpecifications != null) {
-      ExecutableSpecification execSpec = operationSpecifications.getExecutableSpecification(method);
-      if (!execSpec.isEmpty()) {
-        operation.setExecutableSpecification(execSpec);
-      }
+      operation.addExecutableSpecification(
+          operationSpecifications.getExecutableSpecification(method));
     }
     if (debug) {
       Log.logPrintln("OperationExtractor.visit: add operation " + operation);

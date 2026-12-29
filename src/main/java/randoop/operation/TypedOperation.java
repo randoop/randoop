@@ -188,6 +188,22 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   }
 
   /**
+   * Makes the specification require both what it already requires and what {@code additionalSpec}
+   * requires.
+   *
+   * @param additionalSpec another specification for this object
+   */
+  public void addExecutableSpecification(ExecutableSpecification additionalSpec) {
+    if (additionalSpec.isEmpty()) {
+      return;
+    }
+    execSpec =
+        (execSpec == null || execSpec.isEmpty())
+            ? additionalSpec
+            : ExecutableSpecification.merge(execSpec, additionalSpec);
+  }
+
+  /**
    * Returns the specification.
    *
    * @return the specification to use for this object
