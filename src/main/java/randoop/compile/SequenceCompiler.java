@@ -24,7 +24,8 @@ import randoop.main.RandoopUsageError;
 import randoop.util.Log;
 
 /**
- * Compiles a Java class given as a {@code String}. Does not write any files.
+ * Compiles a Java class given as a {@code String}. Does not write any files. Ignores each source
+ * file on the classpath.
  *
  * <p>A simplified version of the {@code javaxtools.compiler.CharSequenceCompiler} from <a
  * href="http://web.archive.org/web/20170202133304/https://www.ibm.com/developerworks/library/j-jcomp/index.html">Create
@@ -59,9 +60,10 @@ import randoop.util.Log;
    * @param compilerOptions the compiler options
    */
   public SequenceCompiler(List<String> compilerOptions) {
-    this.compilerOptions = new ArrayList<>(compilerOptions.size() + 1);
+    this.compilerOptions = new ArrayList<>(compilerOptions.size() + 3);
     this.compilerOptions.addAll(compilerOptions);
     this.compilerOptions.add("-XDuseUnsharedTable");
+    this.compilerOptions.addAll(FileCompiler.EMPTY_SOURCE_PATH);
     this.compiler = ToolProvider.getSystemJavaCompiler();
 
     if (this.compiler == null) {
