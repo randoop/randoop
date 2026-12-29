@@ -1057,19 +1057,42 @@ public final class OperationModel {
 
   /**
    * Sets field {@link OperationModel#sutParameterOnlyTypes} to SUT-parameter types that are not
-   * SUT-return types. A raw type is a SUT-return type if a SUT operation returns any instantiation
-   * of it.
+   * SUT-return types.
+   *
+   * <p>The raw type of the outer instance of an inner class, such as {@code Outer}, stands for each
+   * instantiation of the outer class. It is a SUT-return type if a SUT operation that the outer
+   * class declares, such as a constructor, returns any instantiation of it. An operation that
+   * another class declares, such as a method {@code Outer<T> getOuter()} of the inner class, does
+   * not make the raw type a SUT-return type, because the operation might itself need an outer
+   * instance.
    */
   private void setSutParameterOnlyTypes() {
-    // `outputTypes` is all return types of all SUT operations, and their raw types.
+    // `outputTypes` is all return types of all SUT operations.
     Set<Type> outputTypes = new LinkedHashSet<>();
+    // The raw type of the outer instance of each inner class that a SUT operation constructs.
+    Set<Type> rawOuterTypes = new LinkedHashSet<>();
+    // The raw type of each class that declares a SUT operation that returns an instantiation of the
+    // class.
+    Set<Type> rawSelfReturningTypes = new LinkedHashSet<>();
     for (TypedOperation operation : operations) {
       Type outputType = operation.getOutputType();
       if (outputType != null) {
         outputTypes.add(outputType);
-        outputTypes.add(outputType.getRawtype());
+      }
+      if (operation instanceof TypedClassOperation) {
+        ClassOrInterfaceType declaringType = ((TypedClassOperation) operation).getDeclaringType();
+        ClassOrInterfaceType enclosingType = declaringType.getEnclosingType();
+        if (operation.isConstructorCall() && enclosingType != null) {
+          rawOuterTypes.add(enclosingType.getRawtype());
+        }
+        Type rawDeclaringType = declaringType.getRawtype();
+        if (outputType != null && outputType.getRawtype().equals(rawDeclaringType)) {
+          rawSelfReturningTypes.add(rawDeclaringType);
+        }
       }
     }
+    rawOuterTypes.retainAll(rawSelfReturningTypes);
+    outputTypes.addAll(rawOuterTypes);
 
     // Filter out non-receiver types and Object from the input types.
     Set<Type> filteredInputTypes = new LinkedHashSet<>();
