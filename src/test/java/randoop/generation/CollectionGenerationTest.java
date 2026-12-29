@@ -103,6 +103,20 @@ public class CollectionGenerationTest {
     public RawList() {}
   }
 
+  /** A class that a generated test cannot name if the test is in a different package. */
+  static class PackagePrivateElement {}
+
+  /**
+   * A public collection whose element type is not public.
+   *
+   * @param <T> a type that is not the element type
+   */
+  @SuppressWarnings("serial")
+  public static class PublicList<T> extends ArrayList<PackagePrivateElement> {
+    /** Creates an empty PublicList. */
+    public PublicList() {}
+  }
+
   /**
    * Returns the collection that a helper sequence creates.
    *
@@ -175,6 +189,23 @@ public class CollectionGenerationTest {
         ((GenericClassType) ClassOrInterfaceType.forClass(RawList.class))
             .instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
     assertFalse(createAndExecute(rawListType).isEmpty());
+  }
+
+  /**
+   * A generated test cannot name the element type, so the helper sequence creates an empty
+   * collection and does not mention the element type.
+   */
+  @Test
+  public void testInaccessibleElementType() throws RandoopSpecificationError {
+    InstantiatedType publicListType =
+        ((GenericClassType) ClassOrInterfaceType.forClass(PublicList.class))
+            .instantiate(JavaTypes.STRING_TYPE);
+    Sequence sequence =
+        HelperSequenceCreator.createCollection(setupComponentManager(), publicListType);
+    assertNotNull(sequence);
+    String code = sequence.toCodeString();
+    assertFalse(code, code.contains("PackagePrivateElement"));
+    assertTrue(createAndExecute(publicListType).isEmpty());
   }
 
   private ComponentManager setupComponentManager() {

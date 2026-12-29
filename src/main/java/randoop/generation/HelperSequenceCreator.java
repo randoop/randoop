@@ -211,7 +211,10 @@ final class HelperSequenceCreator {
   }
 
   /**
-   * Generates a sequence that creates a Collection.
+   * Returns a sequence that creates a Collection. The collection is empty if no existing sequence
+   * creates an element or if a generated test cannot name the element type. For example, a test
+   * outside the package of {@code Entry} cannot name the element type of {@code public class
+   * Registry<T> extends ArrayList<Entry>} if {@code Entry} is package-private.
    *
    * @param componentManager the component manager for selecting values
    * @param collectionType the type for collection
@@ -247,6 +250,11 @@ final class HelperSequenceCreator {
     Sequence creationSequence = createCollectionCreationSequence(implementingType, elementType);
     if (creationSequence == null) {
       return null;
+    }
+
+    if (!componentManager.getAccessibility().isAccessible(elementType)) {
+      // The code that adds an element mentions the element type, so it would not compile.
+      return creationSequence;
     }
 
     if (!elementType.isParameterized()
