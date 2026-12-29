@@ -127,8 +127,9 @@ public class FailingAssertionCommentWriter implements CodeWriter {
    * <p>Throws a {@link RandoopBug}, and writes no file to the output directory, if {@code
    * classSource} does not compile.
    *
-   * <p>If this method throws an exception, it retains the temporary directory that contains the
-   * source code of the test class, and prints the name of the directory.
+   * <p>If compiling, running, or editing the test class throws an exception, this method retains
+   * the temporary directory that contains the source code of the test class, and prints the name of
+   * the directory. It does not do so if writing the final file to the output directory fails.
    *
    * <p>Assumes output from JUnit4 {@code org.junit.runner.JUnitCore} runner used in {@link
    * TestEnvironment}.
