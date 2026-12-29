@@ -9,9 +9,14 @@ import static randoop.reflection.SignatureParser.ID_STRING;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.ListIterator;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -59,6 +64,14 @@ public class FailingAssertionCommentWriter implements CodeWriter {
    */
   private static final Pattern FAILURE_MESSAGE_PATTERN =
       Pattern.compile("There\\s+(?:was|were)\\s+(\\d+)\\s+failure(?:s|):");
+
+  /**
+   * A pattern matching the JUnit4 header line for a single failure, such as "1) test5(pkg.MyTest)".
+   * Capturing group 1 is the 1-based number of the failure, and capturing group 2 is the name of
+   * the failing test method. A line of a multi-line exception message can also match.
+   */
+  private static final Pattern FAILURE_HEADER_PATTERN =
+      Pattern.compile("([1-9]\\d{0,8})\\)\\s+(" + ID_STRING + ")\\(" + DOT_DELIMITED_IDS + "\\)");
 
   /** Matches the start of a {@code catch} clause in a generated test. */
   private static final Pattern CATCH_CLAUSE = Pattern.compile("catch \\([^ ()]+ e\\)");
@@ -330,15 +343,12 @@ public class FailingAssertionCommentWriter implements CodeWriter {
                 "\\s+at\\s+\\Q%s\\E\\.(%s\\d+)\\(\\Q%s\\E\\.java:\\d+\\)",
                 qualifiedClassname, GenTests.TEST_METHOD_NAME_PREFIX, classname));
 
-    // The index of the first line of JUnit output that this loop has not yet processed.
-    int lineIndex = lineIterator.nextIndex();
-    // JUnit numbers the failures starting from 1.
-    for (int failureNumber = 1; failureNumber <= totalFailures; failureNumber++) {
-      // Find the beginning of the failure.
-      Match failureHeaderMatch =
-          findFailureHeader(status.standardOutputLines, lineIndex, failureNumber, testFramePattern);
-      String failureLine = failureHeaderMatch.line;
-      String methodName = failureHeaderMatch.group;
+    List<FailureHeader> failureHeaders =
+        findFailureHeaders(
+            status.standardOutputLines, lineIterator.nextIndex(), totalFailures, testFramePattern);
+    for (FailureHeader failureHeader : failureHeaders) {
+      String failureLine = failureHeader.line;
+      String methodName = failureHeader.methodName;
 
       // Check that the method name in the failure message is a test method.
       if (!methodName.matches(GenTests.TEST_METHOD_NAME_PREFIX + "\\d+")) {
@@ -360,17 +370,15 @@ public class FailingAssertionCommentWriter implements CodeWriter {
 
       flakyTests.add(methodName);
 
-      // Search for the stacktrace entry corresponding to the test method.
-      Match failureLineMatch =
-          findTestFrame(status.standardOutputLines, failureHeaderMatch, testFramePattern);
-      lineIndex = (failureLineMatch == null ? failureHeaderMatch : failureLineMatch).index + 1;
+      // The stack trace entry corresponding to the test method.
+      String testFrame = failureHeader.testFrame;
 
       // lineNumber is 1-based, not 0-based.  If the stack trace does not mention the test method,
       // then lineNumber is the line that declares the test method.
       int lineNumber =
-          failureLineMatch == null
+          testFrame == null
               ? testMethodLine(javaCodeLines, methodName)
-              : stackFrameLineNumber(failureLineMatch.line);
+              : stackFrameLineNumber(testFrame);
       if (lineNumber < 1 || lineNumber > javaCodeLines.length) {
         throw new RandoopBug(
             String.format(
@@ -414,7 +422,7 @@ public class FailingAssertionCommentWriter implements CodeWriter {
         throw new RandoopUsageError(message.toString());
       }
 
-      if (failureLineMatch == null) {
+      if (testFrame == null) {
         commentTestBody(javaCodeLines, lineNumber, failureLine);
       } else {
         javaCodeLines[lineNumber - 1] =
@@ -483,10 +491,7 @@ public class FailingAssertionCommentWriter implements CodeWriter {
    * @return the number of JUnit failures, a non-negative integer
    */
   private int numJunitFailures(
-      ListIterator<String> lineIterator,
-      Status status,
-      String qualifiedClassname,
-      String javaCode) {
+      Iterator<String> lineIterator, Status status, String qualifiedClassname, String javaCode) {
     Match failureCountMatch;
     try {
       failureCountMatch = readUntilMatch(lineIterator, FAILURE_MESSAGE_PATTERN);
@@ -602,68 +607,99 @@ public class FailingAssertionCommentWriter implements CodeWriter {
   }
 
   /**
-   * Returns a pattern that matches the JUnit4 header line for one failure. An example of a header
-   * line is "1) test5(pkg.MyTest)". Capturing group 1 is the name of the failing test method.
+   * Returns the JUnit4 header lines for all the failures, in order.
    *
-   * @param failureNumber the 1-based number of a failure in the JUnit output
-   * @return a pattern that matches the header line for failure {@code failureNumber}
-   */
-  @SuppressWarnings({"regex:argument", "regex:return"}) // concatenation with an integer
-  private static @Regex(1) Pattern failureHeaderPattern(int failureNumber) {
-    return Pattern.compile(
-        failureNumber + "\\)\\s+(" + ID_STRING + ")\\(" + DOT_DELIMITED_IDS + "\\)");
-  }
-
-  /**
-   * Returns the match for the JUnit4 header line for one failure. A line of a multi-line exception
-   * message can look like the header line. Therefore, this method returns the first match for which
-   * {@link #findTestFrame} finds a stack trace entry. If there is no such match (for example,
-   * because the stack trace of the failure is empty), this method returns the first match.
+   * <p>A line of a multi-line exception message can look like a header line, and the stack trace of
+   * a failure might not mention the failing test method. Therefore, this method chooses one line
+   * for each failure number such that the lines are in increasing order and the output for as many
+   * failures as possible contains a stack trace entry for the failing test method. The output for a
+   * failure ends at the header line of the next failure. In case of a tie, this method prefers
+   * earlier lines.
+   *
+   * <p>This method makes only one pass over the output, because an exception message can contain
+   * many lines that look like a header line.
    *
    * @param lines the lines of JUnit output
    * @param start the 0-based index of the first line to search
-   * @param failureNumber the 1-based number of a failure in the JUnit output
+   * @param totalFailures the number of failures, which is positive
    * @param testFramePattern a pattern that matches a stack trace entry for a test method; group 1
    *     is the name of the test method
-   * @return the match for the header line; its group is the name of the failing test method
-   * @throws NotMatchedException if no line looks like the header line for failure {@code
-   *     failureNumber}
+   * @return the header lines; the list has length {@code totalFailures}
+   * @throws NotMatchedException if some failure has no header line
    */
-  private static Match findFailureHeader(
-      List<String> lines, int start, int failureNumber, @Regex(1) Pattern testFramePattern) {
-    Pattern headerPattern = failureHeaderPattern(failureNumber);
-    Match first = findMatch(lines, start, headerPattern);
-    if (first == null) {
-      throw new NotMatchedException(headerPattern);
-    }
-    for (Match header = first;
-        header != null;
-        header = findMatch(lines, header.index + 1, headerPattern)) {
-      if (findTestFrame(lines, header, testFramePattern) != null) {
-        return header;
+  @SuppressWarnings("nullness:argument") // each group participates in every match of its pattern
+  private static List<FailureHeader> findFailureHeaders(
+      List<String> lines, int start, int totalFailures, @Regex(1) Pattern testFramePattern) {
+    // Element n is the best candidate, among the lines processed so far, for the header line of
+    // failure n.  Element 0 is unused.
+    @Nullable FailureHeader[] best = new @Nullable FailureHeader[totalFailures + 1];
+    // Maps a method name to the candidates for which no stack trace entry has been found so far.
+    Map<String, List<FailureHeader>> lackingFrame = new HashMap<>();
+
+    for (int i = start; i < lines.size(); i++) {
+      String line = lines.get(i);
+
+      Matcher headerMatcher = FAILURE_HEADER_PATTERN.matcher(line);
+      if (headerMatcher.matches()) {
+        int number = Integer.parseInt(headerMatcher.group(1));
+        if (number > totalFailures) {
+          continue;
+        }
+        FailureHeader previous = best[number - 1];
+        // JUnit prints the first header line before any exception message, so the first candidate
+        // for failure 1 is the header line.
+        if (number == 1 ? best[1] != null : previous == null) {
+          continue;
+        }
+        FailureHeader header = new FailureHeader(i, line, number, headerMatcher.group(2), previous);
+        updateBest(best, header);
+        lackingFrame.computeIfAbsent(header.methodName, k -> new ArrayList<>()).add(header);
+        continue;
+      }
+
+      Matcher frameMatcher = testFramePattern.matcher(line);
+      if (frameMatcher.matches()) {
+        List<FailureHeader> headers = lackingFrame.remove(frameMatcher.group(1));
+        if (headers != null) {
+          for (FailureHeader header : headers) {
+            header.testFrame = line;
+            header.testFrameIndex = i;
+            header.numTestFrames++;
+            updateBest(best, header);
+          }
+        }
       }
     }
-    return first;
+
+    FailureHeader last = best[totalFailures];
+    if (last == null) {
+      throw new NotMatchedException(FAILURE_HEADER_PATTERN);
+    }
+    List<FailureHeader> result = new ArrayList<>(totalFailures);
+    int endIndex = lines.size();
+    for (FailureHeader header = last; header != null; header = header.previous) {
+      if (header.testFrameIndex >= endIndex) {
+        // The stack trace entry is in the output for a later failure.
+        header.testFrame = null;
+      }
+      endIndex = header.index;
+      result.add(header);
+    }
+    Collections.reverse(result);
+    return result;
   }
 
   /**
-   * Returns the match for the stack trace entry that shows which line of a test method failed, or
-   * null if the stack trace does not mention the test method. The first entry for any test method
-   * after the header line of a failure is for the failing test method, unless the stack trace of
-   * the failure does not mention the failing test method.
+   * Makes a candidate the best one for its failure number, if it is better than the current best.
    *
-   * @param lines the lines of JUnit output
-   * @param header a match for the header line of a failure; its group is the name of the failing
-   *     test method
-   * @param testFramePattern a pattern that matches a stack trace entry for a test method; group 1
-   *     is the name of the test method
-   * @return the match for the first stack trace entry for a test method after {@code header}, or
-   *     null if there is no such entry or it is for a test method other than the failing one
+   * @param best the best candidate for each failure number; this method side-effects the array
+   * @param header a candidate for a header line
    */
-  private static @Nullable Match findTestFrame(
-      List<String> lines, Match header, @Regex(1) Pattern testFramePattern) {
-    Match frame = findMatch(lines, header.index + 1, testFramePattern);
-    return frame != null && frame.group.equals(header.group) ? frame : null;
+  private static void updateBest(@Nullable FailureHeader[] best, FailureHeader header) {
+    FailureHeader current = best[header.number];
+    if (current == null || header.numTestFrames > current.numTestFrames) {
+      best[header.number] = header;
+    }
   }
 
   /**
@@ -678,28 +714,6 @@ public class FailingAssertionCommentWriter implements CodeWriter {
   }
 
   /**
-   * Returns the first match for a pattern in the JUnit output, or null if there is no match.
-   *
-   * @param lines the lines of JUnit output
-   * @param start the 0-based index of the first line to search
-   * @param pattern the pattern for a regex whose group 1 participates in every match
-   * @return the first match at or after {@code start}, or null if no such line matches
-   */
-  private static @Nullable Match findMatch(
-      List<String> lines, int start, @Regex(1) Pattern pattern) {
-    for (int i = start; i < lines.size(); i++) {
-      String line = lines.get(i);
-      Matcher matcher = pattern.matcher(line);
-      if (matcher.matches()) {
-        @SuppressWarnings("nullness:argument") // group 1 participates in every match of `pattern`
-        Match match = new Match(i, line, matcher.group(1));
-        return match;
-      }
-    }
-    return null;
-  }
-
-  /**
    * Reads lines of the JUnit output using the iterator until finding a match for the pattern, and
    * then returns a pair containing the line and the text matching the first group of the pattern.
    * Assumes that there is a match, and that the pattern has at least one group.
@@ -709,13 +723,13 @@ public class FailingAssertionCommentWriter implements CodeWriter {
    * @return the pair containing the line and the text matching the first group
    * @throws RandoopBug if the iterator has no more lines, but the pattern hasn't been matched
    */
-  private Match readUntilMatch(ListIterator<String> lineIterator, @Regex(1) Pattern pattern) {
+  private Match readUntilMatch(Iterator<String> lineIterator, @Regex(1) Pattern pattern) {
     // Not a for loop because the iterator is side effected and passed around.
     while (lineIterator.hasNext()) {
       String line = lineIterator.next();
       Matcher matcher = pattern.matcher(line);
       if (matcher.matches()) {
-        return new Match(lineIterator.previousIndex(), line, matcher.group(1));
+        return new Match(line, matcher.group(1));
       }
     }
     throw new NotMatchedException(pattern);
@@ -796,9 +810,6 @@ public class FailingAssertionCommentWriter implements CodeWriter {
   /** The line and first group from the match of a {@code Pattern}. */
   private static class Match {
 
-    /** The 0-based index, in the JUnit output, of the line that matched the pattern. */
-    /*package*/ final int index;
-
     /** The line that matched the pattern. */
     /*package*/ final String line;
 
@@ -806,16 +817,65 @@ public class FailingAssertionCommentWriter implements CodeWriter {
     /*package*/ final String group;
 
     /**
-     * Creates a {@link Match} record with the given index, line, and group.
+     * Creates a {@link Match} record with the given line and group.
      *
-     * @param index the 0-based index of the matched line in the JUnit output
      * @param line the matched line
      * @param group the matched group substring
      */
-    /*package*/ Match(int index, String line, String group) {
-      this.index = index;
+    /*package*/ Match(String line, String group) {
       this.line = line;
       this.group = group;
+    }
+  }
+
+  /** A line of JUnit output that might be the header line for a failure. */
+  private static class FailureHeader {
+
+    /** The 0-based index of the line in the JUnit output. */
+    /*package*/ final int index;
+
+    /** The line. */
+    /*package*/ final String line;
+
+    /** The 1-based number of the failure. */
+    /*package*/ final int number;
+
+    /** The name of the failing test method. */
+    /*package*/ final String methodName;
+
+    /** The header line for the previous failure, or null if this is for the first failure. */
+    /*package*/ final @Nullable FailureHeader previous;
+
+    /** The first stack trace entry for {@link #methodName} after this line, or null if none. */
+    /*package*/ @Nullable String testFrame = null;
+
+    /** The 0-based index of {@link #testFrame} in the JUnit output, or -1 if none. */
+    /*package*/ int testFrameIndex = -1;
+
+    /**
+     * The number of failures, among this one and the previous ones, whose output contains a stack
+     * trace entry for the failing test method.
+     */
+    /*package*/ int numTestFrames;
+
+    /**
+     * Creates a {@link FailureHeader} for which no stack trace entry has been found.
+     *
+     * @param index the 0-based index of the line in the JUnit output
+     * @param line the line
+     * @param number the 1-based number of the failure
+     * @param methodName the name of the failing test method
+     * @param previous the header line for the previous failure, or null if this is for the first
+     *     failure
+     */
+    /*package*/ FailureHeader(
+        int index, String line, int number, String methodName, @Nullable FailureHeader previous) {
+      this.index = index;
+      this.line = line;
+      this.number = number;
+      this.methodName = methodName;
+      this.previous = previous;
+      this.numTestFrames = previous == null ? 0 : previous.numTestFrames;
     }
   }
 }
