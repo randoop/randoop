@@ -192,7 +192,8 @@ public class ExpectedOutcomeTable {
       return "ExpectedOutcomeTable(empty)";
     }
     return String.format(
-        "ExpectedOutcomeTable(hasSatisfiedPrecondition=%s, hasFailedPrecondition=%s,%n  postConditions=%s, exceptionSets=%s)",
+        "ExpectedOutcomeTable(hasSatisfiedPrecondition=%s, hasFailedPrecondition=%s,%n"
+            + "  postConditions=%s, exceptionSets=%s)",
         hasSatisfiedPrecondition,
         hasFailedPrecondition,
         StringsPlume.joinLines(postConditions),
