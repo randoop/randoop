@@ -492,9 +492,9 @@ public class FailingAssertionCommentWriter implements CodeWriter {
    */
   private int numJunitFailures(
       Iterator<String> lineIterator, Status status, String qualifiedClassname, String javaCode) {
-    Match failureCountMatch;
+    String failureCount;
     try {
-      failureCountMatch = readUntilMatch(lineIterator, FAILURE_MESSAGE_PATTERN);
+      failureCount = readUntilMatch(lineIterator, FAILURE_MESSAGE_PATTERN);
     } catch (NotMatchedException e) {
       if (status.errorOutputLines.size() == 1) {
         String stderr = status.errorOutputLines.get(0);
@@ -542,7 +542,7 @@ public class FailingAssertionCommentWriter implements CodeWriter {
         throw new RandoopBug(errorMessage.toString(), e);
       }
     }
-    int totalFailures = Integer.parseInt(failureCountMatch.group);
+    int totalFailures = Integer.parseInt(failureCount);
     if (totalFailures <= 0) {
       throw new RandoopBug("JUnit has non-zero exit status, but no failure found");
     }
@@ -715,21 +715,20 @@ public class FailingAssertionCommentWriter implements CodeWriter {
 
   /**
    * Reads lines of the JUnit output using the iterator until finding a match for the pattern, and
-   * then returns a pair containing the line and the text matching the first group of the pattern.
-   * Assumes that there is a match, and that the pattern has at least one group.
+   * then returns the text matching the first group of the pattern. Assumes that there is a match,
+   * and that the pattern has at least one group.
    *
    * @param lineIterator the iterator for reading from the JUnit output
    * @param pattern the pattern for a regex with at least one group
-   * @return the pair containing the line and the text matching the first group
+   * @return the text matching the first group
    * @throws RandoopBug if the iterator has no more lines, but the pattern hasn't been matched
    */
-  private Match readUntilMatch(Iterator<String> lineIterator, @Regex(1) Pattern pattern) {
+  private String readUntilMatch(Iterator<String> lineIterator, @Regex(1) Pattern pattern) {
     // Not a for loop because the iterator is side effected and passed around.
     while (lineIterator.hasNext()) {
-      String line = lineIterator.next();
-      Matcher matcher = pattern.matcher(line);
+      Matcher matcher = pattern.matcher(lineIterator.next());
       if (matcher.matches()) {
-        return new Match(line, matcher.group(1));
+        return matcher.group(1);
       }
     }
     throw new NotMatchedException(pattern);
@@ -804,27 +803,6 @@ public class FailingAssertionCommentWriter implements CodeWriter {
           e.getMessage());
       System.exit(1);
       throw new Error("unreachable statement", e);
-    }
-  }
-
-  /** The line and first group from the match of a {@code Pattern}. */
-  private static class Match {
-
-    /** The line that matched the pattern. */
-    /*package*/ final String line;
-
-    /** The substring that matched the group. */
-    /*package*/ final String group;
-
-    /**
-     * Creates a {@link Match} record with the given line and group.
-     *
-     * @param line the matched line
-     * @param group the matched group substring
-     */
-    /*package*/ Match(String line, String group) {
-      this.line = line;
-      this.group = group;
     }
   }
 
