@@ -345,23 +345,23 @@ public class ReflectionManager {
   }
 
   /**
-   * Apply a visitor to a field. Does nothing if reflection cannot read the type of the field, for
-   * example because the type is {@code List<Absent>} and class {@code Absent} is not on the
-   * classpath.
+   * Apply a visitor to a field. Does nothing if reflection cannot read the type of the field, such
+   * as {@code List<Absent>} where {@code Absent} is not on the classpath.
    *
    * @param v the {@link ClassVisitor}
    * @param f the field to be visited
    */
   private void applyTo(ClassVisitor v, Field f) {
-    String description;
+    String fieldString;
     try {
-      // This reads the whole type, including each type argument and each wildcard bound.
-      description = f.toGenericString();
+      // This reads the whole generic type of the field, as the visitors do, including each type
+      // argument and each wildcard bound.
+      fieldString = f.toGenericString();
     } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
-      Log.logPrintf("Will not use field whose type cannot be read: %s: %s%n", f, e);
+      Log.logPrintf("Will not use field whose type Randoop cannot read: %s: %s%n", f, e);
       return;
     }
-    Log.logPrintf("Visiting field %s%n", description);
+    Log.logPrintf("Visiting field %s%n", fieldString);
     v.visit(f);
   }
 
