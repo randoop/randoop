@@ -12,6 +12,7 @@ import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.net.URI;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
@@ -20,13 +21,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.StringJoiner;
 import org.checkerframework.checker.calledmethods.qual.EnsuresCalledMethods;
@@ -41,7 +44,6 @@ import randoop.main.RandoopBug;
 import randoop.operation.TypedOperation;
 import randoop.types.PrimitiveTypes;
 import randoop.util.Log;
-import randoop.util.MultiMap;
 import randoop.util.Util;
 
 /**
@@ -65,16 +67,6 @@ import randoop.util.Util;
   /** Map from method or constructor to the corresponding {@link OperationSpecification}. */
   private final Map<AccessibleObject, OperationSpecification> specificationMap;
 
-  /**
-   * Given a method signature, what methods (that have specifications) have that signature? Does not
-   * contain constructors. This map is used to determine overriding relationships in {@code
-   * overridden}.
-   */
-  private final MultiMap<OperationSignature, Method> signatureToMethods;
-
-  /** Map from reflection object to all the methods it overrides (that have a specification). */
-  private final Map<AccessibleObject, Set<Method>> overridden;
-
   /** Compiler for creating conditionMethods. */
   @SuppressWarnings("PMD.ModifierOrder") // `@Owning` isn't a type annotation, but should be.
   private final @Owning SequenceCompiler compiler;
@@ -86,17 +78,10 @@ import randoop.util.Util;
    * testing. Clients should use {@link #create(List)} instead.
    *
    * @param specificationMap the map from method or constructor to {@link OperationSpecification}
-   * @param signatureToMethods the multimap from a signature to methods with the signature
-   * @param overridden the map from a method to methods that it overrides and that have a
-   *     specification
    */
   /*package*/ SpecificationCollection(
-      Map<AccessibleObject, OperationSpecification> specificationMap,
-      MultiMap<OperationSignature, Method> signatureToMethods,
-      Map<AccessibleObject, Set<Method>> overridden) {
+      Map<AccessibleObject, OperationSpecification> specificationMap) {
     this.specificationMap = specificationMap;
-    this.signatureToMethods = signatureToMethods;
-    this.overridden = overridden;
     this.getExecutableSpecificationCache = new HashMap<>();
     this.compiler = new SequenceCompiler();
   }
@@ -140,20 +125,18 @@ import randoop.util.Util;
     if (specificationFiles == null && builtInSpecificationFiles.isEmpty()) {
       return null;
     }
-    MultiMap<OperationSignature, Method> signatureToMethods = new MultiMap<>();
     Map<AccessibleObject, OperationSpecification> specificationMap = new LinkedHashMap<>();
     // Read the built-in files first, because a later specification of an operation replaces an
     // earlier one.
     for (Path specificationFile : builtInSpecificationFiles) {
-      readSpecificationFile(specificationFile, true, specificationMap, signatureToMethods);
+      readSpecificationFile(specificationFile, true, specificationMap);
     }
     if (specificationFiles != null) {
       for (Path specificationFile : specificationFiles) {
-        readSpecificationFile(specificationFile, false, specificationMap, signatureToMethods);
+        readSpecificationFile(specificationFile, false, specificationMap);
       }
     }
-    Map<AccessibleObject, Set<Method>> overridden = buildOverridingMap(signatureToMethods);
-    return new SpecificationCollection(specificationMap, signatureToMethods, overridden);
+    return new SpecificationCollection(specificationMap);
   }
 
   /** Releases any system resources used by this. */
@@ -168,46 +151,70 @@ import randoop.util.Util;
   }
 
   /**
-   * Constructs a map between reflection objects representing override relationships among methods.
+   * Returns the methods that {@code method} overrides or implements and that have a specification.
+   * An overridden method has the same erased parameter types as {@code method}; that is, this
+   * method does not find a generic method that {@code method} overrides with different types.
    *
-   * @param signatureToMethods the map from a {@link OperationSignature} to methods with that
-   *     signature
-   * @return the map from an {@code AccessibleObject} to methods that it overrides
+   * @param method a method
+   * @return the methods in {@link #specificationMap} that {@code method} overrides or implements
    */
-  private static Map<AccessibleObject, Set<Method>> buildOverridingMap(
-      MultiMap<OperationSignature, Method> signatureToMethods) {
-    Map<AccessibleObject, Set<Method>> overridden = new HashMap<>();
-    for (OperationSignature signature : signatureToMethods.keySet()) {
-      // This lookup is required because MultiMap does not have an entrySet() method.
-      Set<Method> methods = signatureToMethods.getValues(signature);
-      for (Method method : methods) {
-        Class<?> declaringClass = method.getDeclaringClass();
-        Set<Method> parents = findOverridden(declaringClass, methods);
-        overridden.put(method, parents);
+  private List<Method> findOverridden(Method method) {
+    List<Method> result = new ArrayList<>(0);
+    if (Modifier.isStatic(method.getModifiers()) || Modifier.isPrivate(method.getModifiers())) {
+      return result;
+    }
+    Class<?> declaringClass = method.getDeclaringClass();
+    Set<Class<?>> supertypes = new LinkedHashSet<>();
+    addStrictSupertypes(declaringClass, supertypes);
+    for (Class<?> supertype : supertypes) {
+      Method candidate;
+      try {
+        candidate = supertype.getDeclaredMethod(method.getName(), method.getParameterTypes());
+      } catch (NoSuchMethodException | LinkageError e) {
+        // A LinkageError means that Randoop cannot read the methods of `supertype`.
+        continue;
+      }
+      if (specificationMap.containsKey(candidate) && isOverridable(candidate, declaringClass)) {
+        result.add(candidate);
       }
     }
-    return overridden;
+    return result;
   }
 
   /**
-   * Finds the methods in {@code methods} that are declared in a supertype of {@code classType}.
+   * Adds every strict supertype of {@code type} to {@code supertypes}.
    *
-   * <p>This should be called only by {@link #buildOverridingMap}.
-   *
-   * @param classType the class whose supertypes are searched
-   * @param methods the set of methods
-   * @return the elements of {@code methods} that are declared in a strict supertype of {@code
-   *     classType}
+   * @param type a class or interface
+   * @param supertypes the set to add to; side-effected by this method
    */
-  private static Set<Method> findOverridden(Class<?> classType, Set<Method> methods) {
-    Set<Method> parents = new HashSet<>();
-    for (Method method : methods) {
-      Class<?> declaringClass = method.getDeclaringClass();
-      if (declaringClass != classType && declaringClass.isAssignableFrom(classType)) {
-        parents.add(method);
+  private static void addStrictSupertypes(Class<?> type, Set<Class<?>> supertypes) {
+    Class<?> superclass = type.getSuperclass();
+    if (superclass != null && supertypes.add(superclass)) {
+      addStrictSupertypes(superclass, supertypes);
+    }
+    for (Class<?> superinterface : type.getInterfaces()) {
+      if (supertypes.add(superinterface)) {
+        addStrictSupertypes(superinterface, supertypes);
       }
     }
-    return parents;
+  }
+
+  /**
+   * Returns true if an instance method that is declared in {@code subtype} can override {@code
+   * method}.
+   *
+   * @param method a method that is declared in a strict supertype of {@code subtype}
+   * @param subtype a class or interface
+   * @return true if an instance method in {@code subtype} can override {@code method}
+   */
+  private static boolean isOverridable(Method method, Class<?> subtype) {
+    int modifiers = method.getModifiers();
+    if (Modifier.isStatic(modifiers) || Modifier.isPrivate(modifiers)) {
+      return false;
+    }
+    return Modifier.isPublic(modifiers)
+        || Modifier.isProtected(modifiers)
+        || Objects.equals(method.getDeclaringClass().getPackage(), subtype.getPackage());
   }
 
   /**
@@ -306,13 +313,12 @@ import randoop.util.Util;
 
   /**
    * Reads {@link OperationSpecification} objects from the given file, and adds them to {@code
-   * specificationMap} and {@code signatureToMethods}, which are modified by side effect.
+   * specificationMap}, which is modified by side effect.
    *
    * @param specificationFile the JSON file of {@link OperationSpecification} objects
    * @param isBuiltIn true if the file is built into Randoop; if so, this method ignores each
    *     specification whose operation does not exist
    * @param specificationMap side-effected by this method
-   * @param signatureToMethods side-effected by this method
    * @throws RandoopSpecificationError if the file is malformed
    */
   @SuppressWarnings({
@@ -322,11 +328,10 @@ import randoop.util.Util;
   private static void readSpecificationFile(
       Path specificationFile,
       boolean isBuiltIn,
-      Map<AccessibleObject, OperationSpecification> specificationMap,
-      MultiMap<OperationSignature, Method> signatureToMethods)
+      Map<AccessibleObject, OperationSpecification> specificationMap)
       throws RandoopSpecificationError {
     if (specificationFile.toString().toLowerCase(Locale.getDefault()).endsWith(".zip")) {
-      readSpecificationZipFile(specificationFile, isBuiltIn, specificationMap, signatureToMethods);
+      readSpecificationZipFile(specificationFile, isBuiltIn, specificationMap);
       return;
     }
 
@@ -363,10 +368,6 @@ import randoop.util.Util;
           specification.setBuiltIn();
         }
         specificationMap.put(accessibleObject, specification);
-        if (accessibleObject instanceof Method) {
-          OperationSignature signature = OperationSignature.of(accessibleObject);
-          signatureToMethods.add(signature, (Method) accessibleObject);
-        }
       }
     } catch (IOException e) {
       throw new RandoopSpecificationError(
@@ -383,22 +384,19 @@ import randoop.util.Util;
 
   /**
    * Reads {@link OperationSpecification} objects from all the subfiles of the given zip file, and
-   * adds them to {@code specificationMap} and {@code signatureToMethods}, which are modified by
-   * side effect.
+   * adds them to {@code specificationMap}, which is modified by side effect.
    *
    * @param specificationZipFile a zip file containing files that contain {@link
    *     OperationSpecification} objects
    * @param isBuiltIn true if the zip file is built into Randoop
    * @param specificationMap side-effected by this method
-   * @param signatureToMethods side-effected by this method
    * @throws RandoopSpecificationError if a subfile of the zip file is malformed
    */
   @SuppressWarnings("PMD.UseDiamondOperator") // Java can't infer SimpleFileVisitor<Path>.
   private static void readSpecificationZipFile(
       Path specificationZipFile,
       final boolean isBuiltIn,
-      final Map<AccessibleObject, OperationSpecification> specificationMap,
-      final MultiMap<OperationSignature, Method> signatureToMethods)
+      final Map<AccessibleObject, OperationSpecification> specificationMap)
       throws RandoopSpecificationError {
     Map<String, ?> myEmptyMap = Collections.emptyMap();
     URI uri = URI.create("jar:" + specificationZipFile.toUri().toString());
@@ -415,7 +413,7 @@ import randoop.util.Util;
                   throws IOException {
                 // You can do anything you want with the path here
                 try {
-                  readSpecificationFile(file, isBuiltIn, specificationMap, signatureToMethods);
+                  readSpecificationFile(file, isBuiltIn, specificationMap);
                 } catch (RandoopSpecificationError e) {
                   specificationError[0] = e;
                   return FileVisitResult.TERMINATE;
@@ -488,24 +486,8 @@ import randoop.util.Util;
     }
 
     if (executable instanceof Method) {
-      Method method = (Method) executable;
-      Set<Method> parents = overridden.get(executable);
-      // Parents is null in some tests.  Is it ever null other than that?
-      if (parents == null) {
-        Set<Method> sigSet = signatureToMethods.getValues(OperationSignature.of(method));
-        if (sigSet != null) {
-          // Todo: why isn't this added to the `parents` map?
-          parents = findOverridden(method.getDeclaringClass(), sigSet);
-        }
-      }
-      if (parents == null) {
-        throw new Error("parents = null (test #2) for " + executable);
-      }
-      if (parents != null) {
-        for (Method parent : parents) {
-          ExecutableSpecification parentExecSpec = getExecutableSpecification(parent);
-          execSpec.addParent(parentExecSpec);
-        }
+      for (Method parent : findOverridden((Method) executable)) {
+        execSpec.addParent(getExecutableSpecification(parent));
       }
     }
 

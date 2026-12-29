@@ -22,9 +22,9 @@ public class ExecutableSpecification {
 
   /**
    * Preconditions that every call must satisfy. A call that violates one of them is invalid, even
-   * if the call satisfies an inherited specification or the guard of a {@link GuardThrowsPair}. If
-   * a call violates one of them, then no other expression in this specification is evaluated. This
-   * is non-empty only if this is the result of {@link #merge}.
+   * if the call satisfies an inherited precondition or the guard of a {@link GuardThrowsPair}. If a
+   * call violates one of them, then no other expression in this specification is evaluated. This is
+   * non-empty only if this is the result of {@link #merge}.
    */
   private final List<ExecutableBooleanExpression> requiredPreExpressions = new ArrayList<>(0);
 
@@ -96,7 +96,7 @@ public class ExecutableSpecification {
       throws RandoopSpecificationError {
     ExpectedOutcomeTable table = new ExpectedOutcomeTable();
     if (!checkPreExpressions(requiredPreExpressions, args)) {
-      table.add(false, Collections.emptyList(), Collections.emptyList());
+      table.add(true, false, Collections.emptyList(), Collections.emptyList());
       return table;
     }
     this.checkPrestate(args, table);
@@ -128,7 +128,7 @@ public class ExecutableSpecification {
     boolean preconditionCheck = checkPreExpressions(preExpressions, args);
     List<ThrowsClause> throwsClauses = checkGuardThrowsPairs(args);
     List<ExecutableBooleanExpression> postConditions = checkGuardPropertyPairs(args);
-    table.add(preconditionCheck, postConditions, throwsClauses);
+    table.add(!preExpressions.isEmpty(), preconditionCheck, postConditions, throwsClauses);
   }
 
   /**
@@ -202,8 +202,8 @@ public class ExecutableSpecification {
    * invalid, no matter what {@code otherSpec} says, and no expression in {@code otherSpec} is
    * evaluated for such a call. Therefore, an expression in {@code otherSpec} can depend on the
    * preconditions of {@code requiredSpec}. By contrast, a call that violates a precondition of
-   * {@code otherSpec} is not invalid if the call satisfies an inherited specification or is
-   * expected to throw an exception.
+   * {@code otherSpec} is not invalid if the call satisfies an inherited precondition or is expected
+   * to throw an exception.
    *
    * <p>A call must satisfy the postconditions of both specifications. Those of {@code requiredSpec}
    * come first.

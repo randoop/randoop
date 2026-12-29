@@ -25,6 +25,8 @@ import randoop.condition.specification.Postcondition;
 import randoop.condition.specification.Precondition;
 import randoop.condition.specification.Property;
 import randoop.condition.specification.ThrowsCondition;
+import randoop.test.DummyCheckGenerator;
+import randoop.test.ExpectedExceptionGenerator;
 
 /** Tests how {@link SpecificationCollection} treats user-supplied and built-in specifications. */
 public class SpecificationCollectionTest {
@@ -40,6 +42,113 @@ public class SpecificationCollectionTest {
      * @param x ignored
      */
     public void m(int x) {}
+  }
+
+  /** An interface whose method {@link Overriding} implements. */
+  public interface Interface {
+    /**
+     * Does nothing.
+     *
+     * @param x ignored
+     */
+    void m(int x);
+  }
+
+  /** A subclass of {@link Target} that does not override {@code m}. */
+  public static class Middle extends Target {}
+
+  /** A class that overrides {@code m}. */
+  public static class Overriding extends Middle implements Interface {
+    @Override
+    public void m(int x) {}
+  }
+
+  /** A class with a static method. */
+  public static class StaticTarget {
+    /**
+     * Does nothing.
+     *
+     * @param x ignored
+     */
+    public static void m(int x) {}
+  }
+
+  /** A class whose static method hides, but does not override, a method of its superclass. */
+  public static class Hiding extends StaticTarget {
+    /**
+     * Does nothing.
+     *
+     * @param x ignored
+     */
+    public static void m(int x) {}
+  }
+
+  /** A method without a specification inherits the precondition of a method that it overrides. */
+  @Test
+  public void inheritedPrecondition() throws Exception {
+    for (Class<?> supertype : Arrays.asList(Target.class, Interface.class)) {
+      List<Path> files = specificationFile("inherited.json", supertype.getName(), "m", "x > 0", "");
+      try (SpecificationCollection collection = SpecificationCollection.create(files)) {
+        assertTrue(isInvalidCall(collection, Overriding.class, 0));
+        assertFalse(isInvalidCall(collection, Overriding.class, 1));
+      }
+    }
+  }
+
+  /** A call is valid if it satisfies either the local precondition or an inherited one. */
+  @Test
+  public void localAndInheritedPreconditions() throws Exception {
+    List<Path> inherited = specificationFile("inherited.json", "m", "x > 5", "");
+    List<Path> local =
+        specificationFile("local.json", Overriding.class.getName(), "m", "x < 0", "");
+    try (SpecificationCollection collection = SpecificationCollection.create(local, inherited)) {
+      assertFalse(isInvalidCall(collection, Overriding.class, -1));
+      assertTrue(isInvalidCall(collection, Overriding.class, 0));
+      assertFalse(isInvalidCall(collection, Overriding.class, 6));
+    }
+  }
+
+  /** A specification that contains no precondition does not make every call valid. */
+  @Test
+  public void specificationWithoutPrecondition() throws Exception {
+    String overriding = Overriding.class.getName();
+
+    List<Path> inheritedPre = specificationFile("inherited-pre.json", "m", "x > 0", "");
+    List<Path> localThrows = specificationFile("local-throws.json", overriding, "m", "", "x > 5");
+    try (SpecificationCollection collection =
+        SpecificationCollection.create(localThrows, inheritedPre)) {
+      assertTrue(isInvalidCall(collection, Overriding.class, 0));
+      assertFalse(isInvalidCall(collection, Overriding.class, 1));
+    }
+
+    List<Path> inheritedThrows = specificationFile("inherited-throws.json", "m", "", "x > 5");
+    List<Path> localPre = specificationFile("local-pre.json", overriding, "m", "x > 0", "");
+    try (SpecificationCollection collection =
+        SpecificationCollection.create(localPre, inheritedThrows)) {
+      assertTrue(isInvalidCall(collection, Overriding.class, 0));
+      assertFalse(isInvalidCall(collection, Overriding.class, 1));
+    }
+  }
+
+  /** An overriding method must throw the exception that an inherited specification requires. */
+  @Test
+  public void inheritedThrowsCondition() throws Exception {
+    List<Path> files = specificationFile("inherited.json", "m", "", "x > 5");
+    try (SpecificationCollection collection = SpecificationCollection.create(files)) {
+      assertTrue(expectsException(collection, Overriding.class, 6));
+      assertFalse(expectsException(collection, Overriding.class, 5));
+    }
+  }
+
+  /** A static method does not inherit the specification of a method that it hides. */
+  @Test
+  public void hiddenMethodSpecificationIsNotInherited() throws Exception {
+    List<Path> files =
+        specificationFile("static.json", StaticTarget.class.getName(), "m", "x > 0", "");
+    try (SpecificationCollection collection = SpecificationCollection.create(files)) {
+      assertTrue(isInvalidCall(collection, StaticTarget.class, 0));
+      assertFalse(isInvalidCall(collection, Hiding.class, 0));
+    }
   }
 
   /** A built-in specification for a method that the running JDK lacks does not cause an error. */
@@ -149,14 +258,64 @@ public class SpecificationCollectionTest {
    */
   private static boolean isInvalidCall(SpecificationCollection collection, int x)
       throws RandoopSpecificationError {
+    return isInvalidCall(collection, Target.class, x);
+  }
+
+  /**
+   * Returns true if {@code collection} classifies a call to {@code declaringClass.m(x)} as invalid.
+   *
+   * @param collection a collection of specifications
+   * @param declaringClass a class that declares {@code m}
+   * @param x an argument to {@code m}
+   * @return true if {@code collection} classifies the call as invalid
+   * @throws RandoopSpecificationError if a specification does not compile or cannot be evaluated
+   */
+  private static boolean isInvalidCall(
+      SpecificationCollection collection, Class<?> declaringClass, int x)
+      throws RandoopSpecificationError {
+    return checkPrestate(collection, declaringClass, x).isInvalidCall();
+  }
+
+  /**
+   * Returns true if {@code collection} requires a call to {@code declaringClass.m(x)} to throw an
+   * exception.
+   *
+   * @param collection a collection of specifications
+   * @param declaringClass a class that declares {@code m}
+   * @param x an argument to {@code m}
+   * @return true if {@code collection} requires the call to throw an exception
+   * @throws RandoopSpecificationError if a specification does not compile or cannot be evaluated
+   */
+  private static boolean expectsException(
+      SpecificationCollection collection, Class<?> declaringClass, int x)
+      throws RandoopSpecificationError {
+    return checkPrestate(collection, declaringClass, x)
+            .addPostCheckGenerator(new DummyCheckGenerator())
+        instanceof ExpectedExceptionGenerator;
+  }
+
+  /**
+   * Returns the expected outcomes of a call to {@code declaringClass.m(x)}.
+   *
+   * @param collection a collection of specifications
+   * @param declaringClass a class that declares {@code m} and has a no-argument constructor
+   * @param x an argument to {@code m}
+   * @return the outcomes that {@code collection} permits for the call
+   * @throws RandoopSpecificationError if a specification does not compile or cannot be evaluated
+   */
+  private static ExpectedOutcomeTable checkPrestate(
+      SpecificationCollection collection, Class<?> declaringClass, int x)
+      throws RandoopSpecificationError {
     Executable method;
+    Object receiver;
     try {
-      method = Target.class.getDeclaredMethod("m", int.class);
-    } catch (NoSuchMethodException e) {
+      method = declaringClass.getDeclaredMethod("m", int.class);
+      receiver = declaringClass.getConstructor().newInstance();
+    } catch (ReflectiveOperationException e) {
       throw new AssertionError(e);
     }
-    Object[] args = {new Target(), x};
-    return collection.getExecutableSpecification(method).checkPrestate(args).isInvalidCall();
+    Object[] args = {receiver, x};
+    return collection.getExecutableSpecification(method).checkPrestate(args);
   }
 
   /**

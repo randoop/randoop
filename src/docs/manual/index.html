@@ -2136,10 +2136,11 @@ Randoop classifies a test sequence according to its last method call.
     Otherwise, the sequence is classified as error-revealing.
   </li>
   <li>
-    If the method is inherited, the method call is also checked against all
-    specifications of overridden methods in the inheritance chain.
-    If the call is invalid by any specification, the sequence is classified
-    as invalid.
+    If the method overrides or implements other methods, the method call is also
+    checked against the specification of each overridden or implemented method.
+    The call is invalid only if it violates the pre-conditions of every one of
+    these specifications that has any pre-conditions, because an overriding
+    method is permitted to weaken a pre-condition.
     If the call is error-revealing by any specification, the sequence is
     classified as error-revealing.
     Otherwise, all specifications are satisfied and the sequence has

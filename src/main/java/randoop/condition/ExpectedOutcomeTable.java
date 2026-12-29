@@ -53,9 +53,10 @@ import randoop.test.TestCheckGenerator;
  *         <li>If no exception is thrown, then classify as {@link
  *             randoop.main.GenInputsAbstract.BehaviorType#ERROR}.
  *       </ul>
- *   <li>If for each table entry, the preconditions failed, classify as {@link
- *       randoop.main.GenInputsAbstract.BehaviorType#INVALID}.
- *   <li>For each table entry where all preconditions were satisfied, check the corresponding normal
+ *   <li>If some table entry's preconditions failed, and no table entry has preconditions that were
+ *       all satisfied, classify as {@link randoop.main.GenInputsAbstract.BehaviorType#INVALID}. A
+ *       table entry that has no preconditions does not affect whether the call is invalid.
+ *   <li>For each table entry where no precondition failed, check the corresponding normal
  *       post-condition property, if one exists. If any such property fails, then classify as {@link
  *       randoop.main.GenInputsAbstract.BehaviorType#ERROR}.
  *   <li>Otherwise, don't classify (let classification fall through).
@@ -66,8 +67,14 @@ public class ExpectedOutcomeTable {
   /** True if this table is empty. */
   private boolean isEmpty = true;
 
-  /** True if the precondition was satisfied for at least one row of the table. */
+  /**
+   * True if at least one row of the table has preconditions, all of which were satisfied. A row
+   * that has no preconditions does not affect this field.
+   */
   private boolean hasSatisfiedPrecondition = false;
+
+  /** True if a precondition failed for at least one row of the table. */
+  private boolean hasFailedPrecondition = false;
 
   /** The list of post-conditions whose guard expression was satisfied. */
   private final List<ExecutableBooleanExpression> postConditions = new ArrayList<>();
@@ -84,6 +91,7 @@ public class ExpectedOutcomeTable {
   /**
    * Adds one operation to this table.
    *
+   * @param hasPrecondition true if the operation's specification contains a precondition
    * @param guardIsSatisfied boolean value indicating whether all guard expressions are satisfied
    * @param newPostConditions property expressions, all of which must be true in post-state if no
    *     exception is thrown
@@ -91,6 +99,7 @@ public class ExpectedOutcomeTable {
    *     post-state
    */
   /*package*/ void add(
+      boolean hasPrecondition,
       boolean guardIsSatisfied,
       List<ExecutableBooleanExpression> newPostConditions,
       List<ThrowsClause> throwsClauses) {
@@ -99,8 +108,10 @@ public class ExpectedOutcomeTable {
     // throwsClauses.
     isEmpty = false;
     if (guardIsSatisfied) {
-      hasSatisfiedPrecondition = true;
+      hasSatisfiedPrecondition |= hasPrecondition;
       postConditions.addAll(newPostConditions);
+    } else {
+      hasFailedPrecondition = true;
     }
     if (!throwsClauses.isEmpty()) {
       exceptionSets.add(throwsClauses);
@@ -111,16 +122,29 @@ public class ExpectedOutcomeTable {
    * Returns true if the call should be classified as {@link
    * randoop.main.GenInputsAbstract.BehaviorType#INVALID}.)
    *
-   * <p>Occurs when all guard expressions fail and there are no expected exceptions.
+   * <p>Occurs when the preconditions of some specification fail, no specification has preconditions
+   * that are all satisfied, and there are no expected exceptions.
    *
    * <p>This method should be called after all entries are added; that is, no more entries should be
    * added after it is called.
    *
-   * @return true iff guard expressions of all specifications are unsatisfied, and there are no
-   *     expected exceptions
+   * @return true iff the call violates the preconditions of every specification that has
+   *     preconditions, there is at least one such specification, and there are no expected
+   *     exceptions
    */
   public boolean isInvalidCall() {
-    return !isEmpty && !hasSatisfiedPrecondition && exceptionSets.isEmpty();
+    return violatesPreconditions() && exceptionSets.isEmpty();
+  }
+
+  /**
+   * Returns true if the call violates the preconditions of every specification that has
+   * preconditions, and there is at least one such specification.
+   *
+   * @return true if the call violates the preconditions of every specification that has
+   *     preconditions, and there is at least one such specification
+   */
+  private boolean violatesPreconditions() {
+    return hasFailedPrecondition && !hasSatisfiedPrecondition;
   }
 
   /**
@@ -131,7 +155,8 @@ public class ExpectedOutcomeTable {
    *   <li>If this table is empty, returns the given generator.
    *   <li>If this table has expected exceptions, then returns a {@link ExpectedExceptionGenerator}
    *       to check for those exceptions.
-   *   <li>If all preconditions fail, then return an {@link InvalidCheckGenerator}.
+   *   <li>If the call violates the preconditions of every specification that has preconditions,
+   *       then returns an {@link InvalidCheckGenerator}.
    *   <li>if any {@link GuardPropertyPair} has a satisfied guard expression, then extend the given
    *       generator with a {@link PostConditionCheckGenerator}.
    * </ul>
@@ -150,8 +175,8 @@ public class ExpectedOutcomeTable {
     }
 
     // had conflict with throws guard expressions
-    if (!hasSatisfiedPrecondition) {
-      gen = new InvalidCheckGenerator();
+    if (violatesPreconditions()) {
+      return new InvalidCheckGenerator();
     }
 
     if (!postConditions.isEmpty()) {
@@ -167,8 +192,9 @@ public class ExpectedOutcomeTable {
       return "ExpectedOutcomeTable(empty)";
     }
     return String.format(
-        "ExpectedOutcomeTable(hasSatisfiedPrecondition=%s,%n  postConditions=%s, exceptionSets=%s)",
+        "ExpectedOutcomeTable(hasSatisfiedPrecondition=%s, hasFailedPrecondition=%s,%n  postConditions=%s, exceptionSets=%s)",
         hasSatisfiedPrecondition,
+        hasFailedPrecondition,
         StringsPlume.joinLines(postConditions),
         StringsPlume.joinLines(exceptionSets));
   }
