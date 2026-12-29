@@ -2141,6 +2141,8 @@ Randoop classifies a test sequence according to its last method call.
     The call is invalid only if it violates the pre-conditions of every one of
     these specifications that has any pre-conditions, because an overriding
     method is permitted to weaken a pre-condition.
+    However, a call that passes null to a formal parameter whose type is
+    annotated as <code>@NonNull</code> in the called method is always invalid.
     If the call is error-revealing by any specification, the sequence is
     classified as error-revealing.
     Otherwise, all specifications are satisfied and the sequence has

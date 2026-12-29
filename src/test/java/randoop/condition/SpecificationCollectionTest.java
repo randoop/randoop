@@ -27,6 +27,7 @@ import randoop.condition.specification.Property;
 import randoop.condition.specification.ThrowsCondition;
 import randoop.test.DummyCheckGenerator;
 import randoop.test.ExpectedExceptionGenerator;
+import randoop.test.ExtendGenerator;
 
 /** Tests how {@link SpecificationCollection} treats user-supplied and built-in specifications. */
 public class SpecificationCollectionTest {
@@ -37,21 +38,25 @@ public class SpecificationCollectionTest {
   /** A class whose method the specifications in this test describe. */
   public static class Target {
     /**
-     * Does nothing.
+     * Returns its argument.
      *
-     * @param x ignored
+     * @param x a number
+     * @return {@code x}
      */
-    public void m(int x) {}
+    public int m(int x) {
+      return x;
+    }
   }
 
   /** An interface whose method {@link Overriding} implements. */
   public interface Interface {
     /**
-     * Does nothing.
+     * Returns its argument.
      *
-     * @param x ignored
+     * @param x a number
+     * @return {@code x}
      */
-    void m(int x);
+    int m(int x);
   }
 
   /** A subclass of {@link Target} that does not override {@code m}. */
@@ -60,7 +65,9 @@ public class SpecificationCollectionTest {
   /** A class that overrides {@code m}. */
   public static class Overriding extends Middle implements Interface {
     @Override
-    public void m(int x) {}
+    public int m(int x) {
+      return x;
+    }
   }
 
   /** A class with a static method. */
@@ -216,20 +223,57 @@ public class SpecificationCollectionTest {
 
   /**
    * In a merged specification, a call that violates the required precondition is invalid even if
-   * the call satisfies an inherited specification.
+   * the call satisfies an inherited precondition.
    */
   @Test
-  public void mergedSpecificationWithInheritedSpecification() throws Exception {
-    List<Path> files = specificationFile("required.json", "m", "x > 0", "");
-    ExecutableSpecification inheriting = new ExecutableSpecification();
-    inheriting.addParent(new ExecutableSpecification());
+  public void mergedSpecificationWithInheritedPrecondition() throws Exception {
+    List<Path> requiredFiles = specificationFile("required.json", "m", "x > 0", "");
+    List<Path> inheritedFiles = specificationFile("inherited.json", "m", "x > -1", "");
+    Executable m = Target.class.getDeclaredMethod("m", int.class);
 
-    try (SpecificationCollection collection = SpecificationCollection.create(files)) {
-      ExecutableSpecification required =
-          collection.getExecutableSpecification(Target.class.getDeclaredMethod("m", int.class));
-      ExecutableSpecification merged = ExecutableSpecification.merge(required, inheriting);
+    try (SpecificationCollection required = SpecificationCollection.create(requiredFiles);
+        SpecificationCollection inherited = SpecificationCollection.create(inheritedFiles)) {
+      ExecutableSpecification inheriting = new ExecutableSpecification();
+      inheriting.addParent(inherited.getExecutableSpecification(m));
+      ExecutableSpecification merged =
+          ExecutableSpecification.merge(required.getExecutableSpecification(m), inheriting);
       assertTrue(merged.checkPrestate(new Object[] {new Target(), 0}).isInvalidCall());
       assertFalse(merged.checkPrestate(new Object[] {new Target(), 1}).isInvalidCall());
+    }
+  }
+
+  /**
+   * In a merged specification, a valid call must satisfy the required postcondition even if the
+   * call violates the precondition of the other specification.
+   */
+  @Test
+  public void mergedSpecificationWithRequiredPostcondition() throws Exception {
+    String overriding = Overriding.class.getName();
+    List<Path> requiredFiles = specificationFile("required.json", overriding, "m", "", "", "true");
+    List<Path> localFiles = specificationFile("local.json", overriding, "m", "x > 0", "");
+    List<Path> inheritedFiles = specificationFile("inherited.json", "m", "x < 0", "");
+    Executable m = Overriding.class.getDeclaredMethod("m", int.class);
+
+    try (SpecificationCollection required = SpecificationCollection.create(requiredFiles);
+        SpecificationCollection other =
+            SpecificationCollection.create(localFiles, inheritedFiles)) {
+      ExecutableSpecification merged =
+          ExecutableSpecification.merge(
+              required.getExecutableSpecification(m), other.getExecutableSpecification(m));
+      ExpectedOutcomeTable table = merged.checkPrestate(new Object[] {new Overriding(), -1});
+      assertFalse(table.isInvalidCall());
+      assertTrue(table.addPostCheckGenerator(new DummyCheckGenerator()) instanceof ExtendGenerator);
+    }
+  }
+
+  /** The guard of a postcondition is not evaluated for a call that violates the precondition. */
+  @Test
+  public void postconditionGuardDependsOnPrecondition() throws Exception {
+    List<Path> files =
+        specificationFile("guard.json", Target.class.getName(), "m", "x != 0", "", "1 / x > 0");
+    try (SpecificationCollection collection = SpecificationCollection.create(files)) {
+      assertTrue(isInvalidCall(collection, 0));
+      assertFalse(isInvalidCall(collection, 1));
     }
   }
 
@@ -351,19 +395,50 @@ public class SpecificationCollectionTest {
   private List<Path> specificationFile(
       String fileName, String className, String methodName, String precondition, String throwsGuard)
       throws IOException {
+    return specificationFile(fileName, className, methodName, precondition, throwsGuard, "");
+  }
+
+  /**
+   * Creates a file that specifies a method.
+   *
+   * @param fileName a name for the file
+   * @param className the fully-qualified name of the class that declares the method
+   * @param methodName the name of a method that takes an int named x
+   * @param precondition the method's precondition, or "" for none
+   * @param throwsGuard a condition under which the method throws {@code IllegalArgumentException},
+   *     or "" for none
+   * @param postconditionGuard the guard of a postcondition whose property is {@code true}, or ""
+   *     for no postcondition
+   * @return a list that contains only the file
+   * @throws IOException if the file cannot be written
+   */
+  private List<Path> specificationFile(
+      String fileName,
+      String className,
+      String methodName,
+      String precondition,
+      String throwsGuard,
+      String postconditionGuard)
+      throws IOException {
     String pre = precondition.isEmpty() ? "" : "{" + guard(precondition) + "}";
     String throwsClause =
         throwsGuard.isEmpty()
             ? ""
             : "{\"exception\": \"java.lang.IllegalArgumentException\", " + guard(throwsGuard) + "}";
+    String postcondition =
+        postconditionGuard.isEmpty()
+            ? ""
+            : "{\"property\": {\"condition\": \"true\", \"description\": \"d\"}, "
+                + guard(postconditionGuard)
+                + "}";
     String json =
         String.format(
             "[{\"operation\": {\"classname\": \"%s\", \"name\": \"%s\","
                 + " \"parameterTypes\": [\"int\"]},"
                 + " \"identifiers\": {\"parameters\": [\"x\"],"
                 + " \"receiverName\": \"target\", \"returnName\": \"result\"},"
-                + " \"pre\": [%s], \"post\": [], \"throws\": [%s]}]",
-            className, methodName, pre, throwsClause);
+                + " \"pre\": [%s], \"post\": [%s], \"throws\": [%s]}]",
+            className, methodName, pre, postcondition, throwsClause);
     Path file = tempFolder.getRoot().toPath().resolve(fileName);
     Files.write(file, json.getBytes(UTF_8));
     return Collections.singletonList(file);
