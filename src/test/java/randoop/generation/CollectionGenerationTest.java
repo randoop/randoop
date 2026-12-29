@@ -1,16 +1,23 @@
 package randoop.generation;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.util.AbstractCollection;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.Test;
 import org.plumelib.util.SIList;
 import randoop.DummyVisitor;
+import randoop.NormalExecution;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.EnumConstant;
 import randoop.operation.TypedClassOperation;
@@ -20,6 +27,7 @@ import randoop.sequence.Sequence;
 import randoop.test.DummyCheckGenerator;
 import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.GenericClassType;
 import randoop.types.InstantiatedType;
 import randoop.types.JDKTypes;
 import randoop.types.JavaTypes;
@@ -31,6 +39,143 @@ import randoop.util.Randomness;
 
 /** Tests to check Collection generation. */
 public class CollectionGenerationTest {
+
+  /**
+   * A collection that has two type parameters, the second of which is the element type.
+   *
+   * @param <K> a type that is not the element type
+   * @param <V> the element type
+   */
+  public static class Bag<K, V> extends AbstractCollection<V> {
+    /** The elements. */
+    private final List<V> elements = new ArrayList<>();
+
+    /** Creates an empty Bag. */
+    public Bag() {}
+
+    @Override
+    public boolean add(V element) {
+      return elements.add(element);
+    }
+
+    @Override
+    public Iterator<V> iterator() {
+      return elements.iterator();
+    }
+
+    @Override
+    public int size() {
+      return elements.size();
+    }
+  }
+
+  /**
+   * A collection of strings, whose type parameter is not the element type.
+   *
+   * @param <T> a type that is not the element type
+   */
+  @SuppressWarnings("serial")
+  public static class StringList<T> extends ArrayList<String> {
+    /** Creates an empty StringList. */
+    public StringList() {}
+  }
+
+  /**
+   * A collection of lists.
+   *
+   * @param <T> the element type of an element
+   */
+  @SuppressWarnings("serial")
+  public static class ListOfLists<T> extends ArrayList<List<T>> {
+    /** Creates an empty ListOfLists. */
+    public ListOfLists() {}
+  }
+
+  /**
+   * A collection that does not specify its element type.
+   *
+   * @param <K> a type that is not the element type
+   * @param <V> a type that is not the element type
+   */
+  @SuppressWarnings({"rawtypes", "serial"})
+  public static class RawList<K, V> extends ArrayList {
+    /** Creates an empty RawList. */
+    public RawList() {}
+  }
+
+  /**
+   * Returns the collection that a helper sequence creates.
+   *
+   * @param collectionType the type of the collection to create
+   * @return the value that a helper sequence for {@code collectionType} creates
+   */
+  private Collection<?> createAndExecute(InstantiatedType collectionType)
+      throws RandoopSpecificationError {
+    ComponentManager componentManager = setupComponentManager();
+    componentManager.addGeneratedSequence(
+        HelperSequenceCreator.createCollection(
+            componentManager, JDKTypes.LIST_TYPE.instantiate(JavaTypes.STRING_TYPE)));
+    Sequence sequence = HelperSequenceCreator.createCollection(componentManager, collectionType);
+    assertNotNull(sequence);
+    ExecutableSequence es = new ExecutableSequence(sequence);
+    es.execute(new DummyVisitor(), new DummyCheckGenerator());
+    assertTrue(es.toCodeString(), es.isNormalExecution());
+    for (int i = 0; i < sequence.size(); i++) {
+      Object value = ((NormalExecution) es.getResult(i)).getRuntimeValue();
+      if (collectionType.getRuntimeClass().isInstance(value)) {
+        return (Collection<?>) value;
+      }
+    }
+    throw new AssertionError("no collection in " + es.toCodeString());
+  }
+
+  /** The element type is not the first type argument of the collection type. */
+  @Test
+  public void testElementTypeIsSecondTypeArgument() throws RandoopSpecificationError {
+    InstantiatedType bagType =
+        ((GenericClassType) ClassOrInterfaceType.forClass(Bag.class))
+            .instantiate(ClassOrInterfaceType.forClass(Integer.class), JavaTypes.STRING_TYPE);
+    Collection<?> bag = createAndExecute(bagType);
+    assertFalse(bag.isEmpty());
+    for (Object element : bag) {
+      assertTrue(String.valueOf(element), element == null || element instanceof String);
+    }
+  }
+
+  /** The element type is not a type argument of the collection type. */
+  @Test
+  public void testElementTypeIsNotTypeArgument() throws RandoopSpecificationError {
+    InstantiatedType stringListType =
+        ((GenericClassType) ClassOrInterfaceType.forClass(StringList.class))
+            .instantiate(ClassOrInterfaceType.forClass(Integer.class));
+    Collection<?> stringList = createAndExecute(stringListType);
+    assertFalse(stringList.isEmpty());
+    for (Object element : stringList) {
+      assertTrue(String.valueOf(element), element == null || element instanceof String);
+    }
+  }
+
+  /** The element type mentions a type argument of the collection type. */
+  @Test
+  public void testElementTypeContainsTypeArgument() throws RandoopSpecificationError {
+    InstantiatedType listOfListsType =
+        ((GenericClassType) ClassOrInterfaceType.forClass(ListOfLists.class))
+            .instantiate(JavaTypes.STRING_TYPE);
+    Collection<?> listOfLists = createAndExecute(listOfListsType);
+    assertFalse(listOfLists.isEmpty());
+    for (Object element : listOfLists) {
+      assertTrue(String.valueOf(element), element == null || element instanceof List);
+    }
+  }
+
+  /** The collection type inherits from {@code Collection} via a raw type. */
+  @Test
+  public void testRawSupertype() throws RandoopSpecificationError {
+    InstantiatedType rawListType =
+        ((GenericClassType) ClassOrInterfaceType.forClass(RawList.class))
+            .instantiate(JavaTypes.STRING_TYPE, JavaTypes.STRING_TYPE);
+    assertFalse(createAndExecute(rawListType).isEmpty());
+  }
 
   private ComponentManager setupComponentManager() {
     Set<Sequence> components = new LinkedHashSet<>();
