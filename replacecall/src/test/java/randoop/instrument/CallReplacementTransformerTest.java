@@ -5,6 +5,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 
 import com.beust.jcommander.internal.Console;
+import java.io.IOException;
+import java.lang.instrument.IllegalClassFormatException;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -12,8 +14,17 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
+import org.apache.bcel.Const;
 import org.apache.bcel.classfile.JavaClass;
+import org.apache.bcel.generic.ClassGen;
+import org.apache.bcel.generic.InstructionConst;
+import org.apache.bcel.generic.InstructionFactory;
+import org.apache.bcel.generic.InstructionList;
+import org.apache.bcel.generic.MethodGen;
+import org.apache.bcel.generic.ObjectType;
+import org.apache.bcel.generic.Type;
 import org.junit.Test;
+import randoop.instrument.ReplacementFileReader.ReplacementException;
 
 /** Tests for {@link CallReplacementTransformer}. */
 public class CallReplacementTransformerTest {
@@ -131,18 +142,41 @@ public class CallReplacementTransformerTest {
    * @param original the class to transform
    * @param replacementFile the simple name of a replacement file in the test resources
    * @return the transformed class
+   * @throws IOException if there is an error reading the replacement file
+   * @throws ReplacementFileException if there is an error in the replacement file
+   * @throws ReplacementException if the class file cannot be read
+   * @throws IllegalClassFormatException if the class cannot be transformed
    */
   private static Class<?> transformAndLoad(Class<?> original, String replacementFile)
-      throws Exception {
+      throws IOException,
+          ReplacementFileException,
+          ReplacementException,
+          IllegalClassFormatException {
+    String className = original.getName();
+    JavaClass javaClass = ReplacementFileReader.getJavaClassFromClassname(className);
+    assertNotNull("Cannot find " + className, javaClass);
+    return transformAndLoad(javaClass, replacementFile);
+  }
+
+  /**
+   * Transforms a class, then loads the result.
+   *
+   * @param javaClass the class to transform
+   * @param replacementFile the simple name of a replacement file in the test resources
+   * @return the transformed class
+   * @throws IOException if there is an error reading the replacement file
+   * @throws ReplacementFileException if there is an error in the replacement file
+   * @throws IllegalClassFormatException if the class cannot be transformed
+   */
+  private static Class<?> transformAndLoad(JavaClass javaClass, String replacementFile)
+      throws IOException, ReplacementFileException, IllegalClassFormatException {
     Path file = Paths.get("build/resources/test/randoop/instrument", replacementFile);
     Map<MethodSignature, MethodSignature> map = ReplacementFileReader.readReplacements(file);
     CallReplacementTransformer transformer =
         new CallReplacementTransformer(map, Collections.emptySet());
 
-    String className = original.getName();
-    JavaClass javaClass = ReplacementFileReader.getJavaClassFromClassname(className);
-    assertNotNull("Cannot find " + className, javaClass);
-    ClassLoader loader = original.getClassLoader();
+    String className = javaClass.getClassName();
+    ClassLoader loader = CallReplacementTransformerTest.class.getClassLoader();
     byte[] transformed =
         transformer.transform(
             loader, className.replace('.', '/'), null, null, javaClass.getBytes());
@@ -186,5 +220,55 @@ public class CallReplacementTransformerTest {
     Random viaNew = (Random) c.getConstructor(int.class).newInstance(0);
     assertEquals(new Random(expected).nextLong(), viaNew.nextLong());
     assertEquals(expected, ((Random) field.get(viaNew)).nextLong());
+  }
+
+  /**
+   * Tests a {@code NEW} instruction that is not followed by {@code DUP}. The transformer does not
+   * replace that constructor call, but does replace another call in the same method.
+   */
+  @Test
+  public void newWithoutDupTest() throws Exception {
+    ClassGen cg =
+        new ClassGen(
+            "randoop.instrument.NewWithoutDup",
+            "java.lang.Object",
+            "NewWithoutDup.java",
+            Const.ACC_PUBLIC | Const.ACC_SUPER,
+            new String[0]);
+    cg.setMajor(Const.MAJOR_1_8);
+    cg.setMinor(Const.MINOR_1_8);
+    InstructionFactory ifact = new InstructionFactory(cg);
+    ObjectType randomType = new ObjectType("java.util.Random");
+    InstructionList il = new InstructionList();
+    // `new Random();`, as a bytecode optimizer might compile it.  Javac generates DUP and POP.
+    il.append(ifact.createNew(randomType));
+    il.append(
+        ifact.createInvoke(
+            "java.util.Random", "<init>", Type.VOID, Type.NO_ARGS, Const.INVOKESPECIAL));
+    // `return new Random();`
+    il.append(ifact.createNew(randomType));
+    il.append(InstructionConst.DUP);
+    il.append(
+        ifact.createInvoke(
+            "java.util.Random", "<init>", Type.VOID, Type.NO_ARGS, Const.INVOKESPECIAL));
+    il.append(InstructionConst.ARETURN);
+    MethodGen mg =
+        new MethodGen(
+            Const.ACC_PUBLIC | Const.ACC_STATIC,
+            randomType,
+            Type.NO_ARGS,
+            new String[0],
+            "create",
+            cg.getClassName(),
+            il,
+            cg.getConstantPool());
+    mg.setMaxStack();
+    mg.setMaxLocals();
+    cg.addMethod(mg.getMethod());
+
+    Class<?> c = transformAndLoad(cg.getJavaClass(), "constructorreplacement.txt");
+    Random random = (Random) c.getMethod("create").invoke(null);
+    // The replacement for `new Random()` uses the seed 0.
+    assertEquals(new Random(0).nextLong(), random.nextLong());
   }
 }

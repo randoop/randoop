@@ -462,10 +462,13 @@ public class CallReplacementTransformer extends InstructionListUtils
             class_name, method_name);
         return null;
       }
-      // verify the next instruction after the new is a dup
+      // The Java compiler always generates DUP after NEW, but another tool might not.  For example,
+      // a bytecode optimizer might omit DUP if the program does not use the new object.
       if (newInstInfo.new_inst.getNext().getInstruction().getOpcode() != Const.DUP) {
-        // oops; we expect NEW to be immediately followed by DUP
-        throw new IllegalClassFormatException("Unable to find NEW DUP pair.");
+        debug_transform.log(
+            "%s.%s: Do not modify call to %s, whose NEW is not followed by DUP%n",
+            class_name, method_name, origSig);
+        return null;
       }
       delete_instructions(mg, newInstInfo.new_inst, newInstInfo.new_inst.getNext());
       new_dup_removed = true;
