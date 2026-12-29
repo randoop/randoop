@@ -613,7 +613,7 @@ public class FailingAssertionCommentWriter implements CodeWriter {
    *
    * @param lineIterator an iterator over the lines of JUnit output, positioned after the header
    *     line of a failure
-   * @param pattern the pattern for a regex with at least one group
+   * @param pattern the pattern for a regex whose group 1 participates in every match
    * @return the first matching line and the text matching the first group, or null if no line of
    *     the failure matches
    */
@@ -623,7 +623,9 @@ public class FailingAssertionCommentWriter implements CodeWriter {
       String line = lineIterator.next();
       Matcher matcher = pattern.matcher(line);
       if (matcher.matches()) {
-        return new Match(line, matcher.group(1));
+        @SuppressWarnings("nullness:argument") // group 1 participates in every match of `pattern`
+        Match match = new Match(line, matcher.group(1));
+        return match;
       }
       if (FAILURE_HEADER_PATTERN.matcher(line).matches()) {
         lineIterator.previous();
