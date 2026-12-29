@@ -2,6 +2,7 @@ package randoop.reflection;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
@@ -56,15 +57,52 @@ public class OperationModelSpecificationTest {
     public Specified(int x) {}
 
     /**
-     * Returns null. The specification file requires {@code x > 0} and ensures {@code x == 1}. The
-     * annotations require {@code s != null} and ensure {@code result != null}.
+     * Returns "b" if {@code x} is 2, and null otherwise. The specification file requires {@code x >
+     * 0} and ensures {@code x == 1}. The annotations require {@code s != null} and ensure {@code
+     * result != null}.
      *
      * @param s a non-null string
      * @param x a positive number
-     * @return null, which violates the postcondition that Randoop derives from the annotation
+     * @return "b" or null; null violates the postcondition that Randoop derives from the annotation
      */
     public static @NonNull String m(@NonNull String s, int x) {
+      return x == 2 ? "b" : null;
+    }
+
+    /**
+     * Returns null. The specification file ensures {@code result.length() > 0}, which cannot be
+     * evaluated if the result is null.
+     *
+     * @param s a string
+     * @param x a number
+     * @return null, which violates the postcondition that Randoop derives from the annotation
+     */
+    public static @NonNull String dereferencedResult(String s, int x) {
       return null;
+    }
+
+    /**
+     * Returns {@code x}. The specification file ensures {@code x > 0} if {@code s.length() > 5},
+     * which cannot be evaluated if {@code s} is null.
+     *
+     * @param s a non-null string
+     * @param x a number
+     * @return {@code x}
+     */
+    public static int dereferencedParameter(@NonNull String s, int x) {
+      return x;
+    }
+
+    /**
+     * Throws an exception if {@code x} is negative, as the specification file requires.
+     *
+     * @param s a non-null string
+     * @param x a non-negative number
+     */
+    public static void throwing(@NonNull String s, int x) {
+      if (s.length() + x < s.length()) {
+        throw new IllegalArgumentException();
+      }
     }
   }
 
@@ -78,20 +116,35 @@ public class OperationModelSpecificationTest {
   @Before
   public void setUp() throws Exception {
     String className = Specified.class.getName();
+    String xIsPositive = "{\"description\": \"d\", " + condition("guard", "x > 0") + "}";
     String json =
         "["
-            + specification(className, className, "\"int\"", "\"x\"", "")
-            + ","
-            + specification(
-                className,
-                "m",
-                "\"java.lang.String\", \"int\"",
-                "\"s\", \"x\"",
-                "{\"description\": \"d\", "
-                    + condition("guard", "true")
-                    + ", "
-                    + condition("property", "x == 1")
-                    + "}")
+            + String.join(
+                ",",
+                specification(className, className, "\"int\"", "\"x\"", xIsPositive, "", ""),
+                methodSpecification(
+                    className, "m", xIsPositive, postcondition("true", "x == 1"), ""),
+                methodSpecification(
+                    className,
+                    "dereferencedResult",
+                    "",
+                    postcondition("true", "result.length() > 0"),
+                    ""),
+                methodSpecification(
+                    className,
+                    "dereferencedParameter",
+                    "",
+                    postcondition("s.length() > 5", "x > 0"),
+                    ""),
+                methodSpecification(
+                    className,
+                    "throwing",
+                    "",
+                    "",
+                    "{\"exception\": \"java.lang.IllegalArgumentException\","
+                        + " \"description\": \"d\", "
+                        + condition("guard", "x < 0")
+                        + "}"))
             + "]";
     Path file = tempFolder.getRoot().toPath().resolve("specifications.json");
     Files.write(file, json.getBytes(UTF_8));
@@ -144,23 +197,60 @@ public class OperationModelSpecificationTest {
 
     // The call violates only the annotation's postcondition.
     assertEquals(Arrays.asList("result != null"), failedPostconditions(m, 1));
-    // The call violates both postconditions.
-    assertEquals(Arrays.asList("result != null", "x == 1"), failedPostconditions(m, 2));
+    // The call violates only the specification file's postcondition.
+    assertEquals(Arrays.asList("x == 1"), failedPostconditions(m, 2));
+    // The call violates both postconditions; Randoop reports only the first one.
+    assertEquals(Arrays.asList("result != null"), failedPostconditions(m, 3));
+  }
+
+  /** A call that violates an annotation is invalid even if the call is expected to throw. */
+  @Test
+  public void annotationAndExpectedException() throws Exception {
+    ExecutableSpecification spec = findSpecification("throwing");
+    assertTrue(spec.checkPrestate(new Object[] {null, null, -1}).isInvalidCall());
+    assertFalse(spec.checkPrestate(new Object[] {null, "a", -1}).isInvalidCall());
+  }
+
+  /** A guard is not evaluated for a call that violates an annotation. */
+  @Test
+  public void annotationAndGuardThatDereferencesParameter() throws Exception {
+    ExecutableSpecification spec = findSpecification("dereferencedParameter");
+    assertTrue(spec.checkPrestate(new Object[] {null, null, 1}).isInvalidCall());
+    assertFalse(spec.checkPrestate(new Object[] {null, "a", 1}).isInvalidCall());
+  }
+
+  /** A postcondition is not evaluated for a call whose result violates an annotation. */
+  @Test
+  public void annotationAndPostconditionThatDereferencesResult() throws Exception {
+    OperationModel model = createModel(Collections.singleton(Specified.class.getName()));
+    TypedOperation operation = findOperation(model, "Specified.dereferencedResult");
+    assertEquals(Arrays.asList("result != null"), failedPostconditions(operation, 1));
   }
 
   /**
-   * Returns the postconditions that a call {@code Specified.m("a", x)} violates.
+   * Returns the specification of a method of {@link Specified}.
    *
-   * @param m the operation for {@code Specified.m}
-   * @param x the second argument
-   * @return the violated postconditions, sorted
+   * @param methodName the name of a method of {@link Specified}
+   * @return the specification of the method
    */
-  private static List<String> failedPostconditions(TypedOperation m, int x) throws Exception {
+  private ExecutableSpecification findSpecification(String methodName) throws Exception {
+    OperationModel model = createModel(Collections.singleton(Specified.class.getName()));
+    return findOperation(model, "Specified." + methodName).getExecutableSpecification();
+  }
+
+  /**
+   * Returns the postconditions that Randoop reports that a call {@code method("a", x)} violates.
+   *
+   * @param method the operation for a static method that takes a string and an int
+   * @param x the second argument
+   * @return the reported postconditions, sorted
+   */
+  private static List<String> failedPostconditions(TypedOperation method, int x) throws Exception {
     Sequence sequence =
         new Sequence()
             .extend(TypedOperation.createPrimitiveInitialization(JavaTypes.STRING_TYPE, "a"))
             .extend(TypedOperation.createPrimitiveInitialization(JavaTypes.INT_TYPE, x));
-    sequence = sequence.extend(m, sequence.getVariable(0), sequence.getVariable(1));
+    sequence = sequence.extend(method, sequence.getVariable(0), sequence.getVariable(1));
     ExecutableSequence es = new ExecutableSequence(sequence);
     es.execute(new DummyVisitor(), new DummyCheckGenerator());
     assertTrue(es.toCodeString(), es.hasFailure());
@@ -210,13 +300,42 @@ public class OperationModelSpecificationTest {
   }
 
   /**
-   * Returns the JSON for a specification whose precondition is {@code x > 0}.
+   * Returns the JSON for the specification of a method that takes a String named s and an int named
+   * x.
+   *
+   * @param className the name of the class that declares the method
+   * @param name the name of the method
+   * @param precondition the JSON for the precondition, or "" for none
+   * @param postcondition the JSON for the postcondition, or "" for none
+   * @param throwsCondition the JSON for the throws-condition, or "" for none
+   * @return the JSON for the specification
+   */
+  private static String methodSpecification(
+      String className,
+      String name,
+      String precondition,
+      String postcondition,
+      String throwsCondition) {
+    return specification(
+        className,
+        name,
+        "\"java.lang.String\", \"int\"",
+        "\"s\", \"x\"",
+        precondition,
+        postcondition,
+        throwsCondition);
+  }
+
+  /**
+   * Returns the JSON for a specification.
    *
    * @param className the name of the class that declares the operation
    * @param name the name of the operation
    * @param parameterTypes the JSON for the elements of the list of parameter types
    * @param parameterNames the JSON for the elements of the list of parameter names
+   * @param precondition the JSON for the precondition, or "" for none
    * @param postcondition the JSON for the postcondition, or "" for none
+   * @param throwsCondition the JSON for the throws-condition, or "" for none
    * @return the JSON for the specification
    */
   private static String specification(
@@ -224,18 +343,37 @@ public class OperationModelSpecificationTest {
       String name,
       String parameterTypes,
       String parameterNames,
-      String postcondition) {
+      String precondition,
+      String postcondition,
+      String throwsCondition) {
     return String.format(
         "{\"operation\": {\"classname\": \"%s\", \"name\": \"%s\", \"parameterTypes\": [%s]},"
             + " \"identifiers\": {\"parameters\": [%s],"
             + " \"receiverName\": \"receiver\", \"returnName\": \"result\"},"
-            + " \"pre\": [{\"description\": \"d\", %s}], \"post\": [%s], \"throws\": []}",
+            + " \"pre\": [%s], \"post\": [%s], \"throws\": [%s]}",
         className,
         name,
         parameterTypes,
         parameterNames,
-        condition("guard", "x > 0"),
-        postcondition);
+        precondition,
+        postcondition,
+        throwsCondition);
+  }
+
+  /**
+   * Returns the JSON for a postcondition.
+   *
+   * @param guard a Java boolean expression
+   * @param property a Java boolean expression that is true after a call that satisfies {@code
+   *     guard}
+   * @return the JSON for the postcondition
+   */
+  private static String postcondition(String guard, String property) {
+    return "{\"description\": \"d\", "
+        + condition("guard", guard)
+        + ", "
+        + condition("property", property)
+        + "}";
   }
 
   /**

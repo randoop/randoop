@@ -1,6 +1,7 @@
 package randoop.test;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.ExecutionOutcome;
@@ -29,15 +30,19 @@ public class PostConditionCheckGenerator extends TestCheckGenerator {
   }
 
   /**
-   * Tests all of the post-conditions against the values in the given {@link ExecutableSequence},
-   * and if the condition is not satisfied returns a {@link ErrorRevealingChecks}.
+   * Tests the post-conditions, in order, against the values in the given {@link
+   * ExecutableSequence}. If a post-condition is not satisfied, returns a {@link
+   * ErrorRevealingChecks} for that post-condition, without evaluating any later one. A later
+   * post-condition might be impossible to evaluate when an earlier one is not satisfied, as for
+   * {@code result != null} and {@code result.length() > 0}.
    *
    * <p>Note that the operation input values passed to the post-condition are the values
    * post-execution.
    *
    * @param eseq the sequence for which checks are generated
-   * @return the {@link ErrorRevealingChecks} with a {@link PostConditionCheck} if the
-   *     post-condition fails on the sequence, a {@code null} otherwise
+   * @return an {@link ErrorRevealingChecks} for the first post-condition that fails, a {@link
+   *     RegressionChecks} for all the post-conditions if none fails, or an empty {@link
+   *     ErrorRevealingChecks} if the last statement throws an exception
    */
   @Override
   public TestChecks<?> generateTestChecks(ExecutableSequence eseq)
@@ -55,18 +60,14 @@ public class PostConditionCheckGenerator extends TestCheckGenerator {
         inputs.add(0, DummyVariable.DUMMY);
       }
 
-      List<ExecutableBooleanExpression> failed = new ArrayList<>(postConditions.size());
+      eseq.sequence.doNotInlineLiterals();
       for (ExecutableBooleanExpression postCondition : postConditions) {
         if (!postCondition.check(inputValues)) {
-          failed.add(postCondition);
+          return new ErrorRevealingChecks(
+              new PostConditionCheck(Collections.singletonList(postCondition), inputs));
         }
       }
-      eseq.sequence.doNotInlineLiterals();
-      if (failed.isEmpty()) {
-        return new RegressionChecks(new PostConditionCheck(postConditions, inputs));
-      } else {
-        return new ErrorRevealingChecks(new PostConditionCheck(failed, inputs));
-      }
+      return new RegressionChecks(new PostConditionCheck(postConditions, inputs));
     } else { // if execution was exceptional, return empty checks
       return ErrorRevealingChecks.EMPTY;
     }

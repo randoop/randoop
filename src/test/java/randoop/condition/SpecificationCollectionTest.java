@@ -105,6 +105,25 @@ public class SpecificationCollectionTest {
     }
   }
 
+  /**
+   * In a merged specification, a call that violates the required precondition is invalid even if
+   * the call satisfies an inherited specification.
+   */
+  @Test
+  public void mergedSpecificationWithInheritedSpecification() throws Exception {
+    List<Path> files = specificationFile("required.json", "m", "x > 0", "");
+    ExecutableSpecification inheriting = new ExecutableSpecification();
+    inheriting.addParent(new ExecutableSpecification());
+
+    try (SpecificationCollection collection = SpecificationCollection.create(files)) {
+      ExecutableSpecification required =
+          collection.getExecutableSpecification(Target.class.getDeclaredMethod("m", int.class));
+      ExecutableSpecification merged = ExecutableSpecification.merge(required, inheriting);
+      assertTrue(merged.checkPrestate(new Object[] {new Target(), 0}).isInvalidCall());
+      assertFalse(merged.checkPrestate(new Object[] {new Target(), 1}).isInvalidCall());
+    }
+  }
+
   /** An expression about a class in a {@code javax} package of the JDK compiles. */
   @Test
   public void specificationOfJavaxClassCompiles() throws Exception {
