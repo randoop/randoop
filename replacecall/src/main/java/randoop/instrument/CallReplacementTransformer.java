@@ -8,6 +8,7 @@ import java.lang.instrument.IllegalClassFormatException;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +16,8 @@ import org.apache.bcel.Const;
 import org.apache.bcel.classfile.ClassParser;
 import org.apache.bcel.classfile.JavaClass;
 import org.apache.bcel.classfile.Method;
+import org.apache.bcel.classfile.StackMapEntry;
+import org.apache.bcel.classfile.StackMapType;
 import org.apache.bcel.generic.CPInstruction;
 import org.apache.bcel.generic.ClassGen;
 import org.apache.bcel.generic.Instruction;
@@ -470,6 +473,7 @@ public class CallReplacementTransformer extends InstructionListUtils
             class_name, method_name, origSig);
         return null;
       }
+      removeFromStackMaps(mg.getInstructionList(), newInstInfo.new_inst);
       delete_instructions(mg, newInstInfo.new_inst, newInstInfo.new_inst.getNext());
       new_dup_removed = true;
     }
@@ -549,6 +553,36 @@ public class CallReplacementTransformer extends InstructionListUtils
       return null;
     }
     throw new IllegalClassFormatException("Type of NEW object and <init> method do not match.");
+  }
+
+  /**
+   * Removes, from the operand stack of each stack map frame, each uninitialized object that {@code
+   * newInst} created. Such a frame exists if an argument to the constructor contains a branch, as
+   * in {@code new Random(b ? 1 : 2)}. The JVM rejects a class with a frame that refers to a deleted
+   * NEW instruction.
+   *
+   * @param il the instructions of the method being transformed
+   * @param newInst a NEW instruction in {@code il} that is about to be deleted, along with the DUP
+   *     instruction that follows it
+   */
+  private void removeFromStackMaps(InstructionList il, InstructionHandle newInst) {
+    // A frame identifies a NEW instruction by its offset.  Make each frame use current offsets.
+    updateUninitializedNewOffsets(il);
+    int newOffset = newInst.getPosition();
+    for (StackMapEntry frame : stackMapTable) {
+      StackMapType[] original = frame.getTypesOfStackItems();
+      StackMapType[] retained =
+          Arrays.stream(original)
+              .filter(t -> t.getType() != Const.ITEM_NewObject || t.getIndex() != newOffset)
+              .toArray(StackMapType[]::new);
+      if (retained.length != original.length) {
+        // The frame is a full_frame, which permits a stack of any size, because its stack contains
+        // at least 2 items:  the results of NEW and DUP.
+        frame.setTypesOfStackItems(retained);
+      }
+    }
+    // Forget `newInst`, and record the current offset of each other NEW instruction.
+    buildUninitializedNewMap(il);
   }
 
   /**

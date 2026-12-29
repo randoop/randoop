@@ -113,6 +113,48 @@ public class CallReplacementTransformerTest {
     }
   }
 
+  /**
+   * A class that contains {@code new} expressions whose arguments contain branches. A stack map
+   * frame within such an argument refers to the {@code NEW} instruction.
+   */
+  @SuppressWarnings("serial")
+  public static class BranchInArgument extends Random {
+    /** A Random that was created by a call that should be replaced. */
+    public final Random field;
+
+    /**
+     * Creates a BranchInArgument, using a {@code new} expression for its superclass.
+     *
+     * @param b determines the seed for {@link #field}: 1 if true, 2 if false
+     */
+    public BranchInArgument(boolean b) {
+      super(5L);
+      this.field = new Random(b ? 1L : 2L);
+    }
+
+    /**
+     * Returns the result of a {@code new} expression within another one, both of which should be
+     * replaced.
+     *
+     * @param b determines the seed for the inner Random: 1 if true, 2 if false
+     * @return a Random whose seed is the first output of the inner Random
+     */
+    public static Random nested(boolean b) {
+      return new Random(b ? new Random(b ? 1L : 2L).nextLong() : new Random(2L).nextLong());
+    }
+
+    /**
+     * Returns the result of a {@code new} expression that should not be replaced, but whose
+     * argument is one that should be.
+     *
+     * @param b determines the seed for the Random: 1 if true, 2 if false
+     * @return a reference to a Random
+     */
+    public static AtomicReference<Random> withinUnreplaced(boolean b) {
+      return new AtomicReference<>(new Random(b ? 1L : 2L));
+    }
+  }
+
   /** A class loader that defines a class from given bytes. */
   private static class BytesClassLoader extends ClassLoader {
     /**
@@ -270,5 +312,38 @@ public class CallReplacementTransformerTest {
     Random random = (Random) c.getMethod("create").invoke(null);
     // The replacement for `new Random()` uses the seed 0.
     assertEquals(new Random(0).nextLong(), random.nextLong());
+  }
+
+  /**
+   * Tests that, within a constructor, the transformer replaces a {@code new} expression for the
+   * superclass if an argument contains a branch.
+   */
+  @Test
+  public void branchInArgumentOfSuperclassTest() throws Exception {
+    Class<?> c = transformAndLoad(BranchInArgument.class, "randomseedreplacement.txt");
+    for (boolean b : new boolean[] {true, false}) {
+      Object instance = c.getConstructor(boolean.class).newInstance(b);
+      // The replacement for `new Random(seed)` negates the seed.
+      assertEquals(
+          new Random(b ? -1L : -2L).nextLong(),
+          ((Random) c.getField("field").get(instance)).nextLong());
+      // The call to `super(5L)` is not replaced.
+      assertEquals(new Random(5L).nextLong(), ((Random) instance).nextLong());
+    }
+  }
+
+  /** Tests {@code new} expressions that are nested and whose arguments contain branches. */
+  @Test
+  public void branchInArgumentOfNestedNewTest() throws Exception {
+    Class<?> c = transformAndLoad(BranchInArgument.class, "randomseedreplacement.txt");
+    for (boolean b : new boolean[] {true, false}) {
+      // The replacement for `new Random(seed)` negates the seed.
+      long inner = new Random(b ? -1L : -2L).nextLong();
+      Random nested = (Random) c.getMethod("nested", boolean.class).invoke(null, b);
+      assertEquals(new Random(-inner).nextLong(), nested.nextLong());
+      AtomicReference<?> ref =
+          (AtomicReference<?>) c.getMethod("withinUnreplaced", boolean.class).invoke(null, b);
+      assertEquals(inner, ((Random) ref.get()).nextLong());
+    }
   }
 }
