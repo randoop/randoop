@@ -2,11 +2,13 @@ package randoop.sequence;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.annotation.ElementType;
@@ -15,6 +17,8 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URISyntaxException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -55,7 +59,7 @@ public class RunTimeCastTest {
   private static final AccessibilityPredicate SAME_PACKAGE =
       new AccessibilityPredicate.PackageAccessibilityPredicate("randoop.sequence");
 
-  /** The simple name of a class that the system class loader finds but cannot load. */
+  /** The simple name of a class that Randoop's class loader finds but cannot load. */
   private static final String UNLOADABLE = "UnloadableFromClasspath";
 
   /** The name of {@link Values}, as it appears in source code. */
@@ -305,6 +309,25 @@ public class RunTimeCastTest {
     }
   }
 
+  /**
+   * Source code can name each run-time type, even if the system class loader did not load Randoop
+   * and the classes under test. A build tool might run Randoop that way.
+   */
+  @Test
+  public void nameableInOtherClassLoader() throws IOException, ReflectiveOperationException {
+    List<URL> classpath = new ArrayList<>();
+    for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
+      classpath.add(Paths.get(entry).toUri().toURL());
+    }
+    // The parent loads only JDK classes, so `loader` defines its own copy of every other class.
+    ClassLoader parent = ClassLoader.getSystemClassLoader().getParent();
+    try (URLClassLoader loader = new URLClassLoader(classpath.toArray(new URL[0]), parent)) {
+      Class<?> testClass = loader.loadClass(RunTimeCastTest.class.getName());
+      assertSame(loader, testClass.getClassLoader());
+      testClass.getMethod("nameable").invoke(testClass.getDeclaredConstructor().newInstance());
+    }
+  }
+
   /** Only source code in the same package can name each run-time type. */
   @Test
   public void packagePrivate() throws ReflectiveOperationException, RandoopSpecificationError {
@@ -362,7 +385,9 @@ public class RunTimeCastTest {
           LinkageError.class,
           () ->
               Class.forName(
-                  "randoop.sequence." + UNLOADABLE, false, ClassLoader.getSystemClassLoader()));
+                  "randoop.sequence." + UNLOADABLE,
+                  false,
+                  ExecutableSequence.class.getClassLoader()));
       assertNull(castType("unloadableFromClasspath", IS_PUBLIC));
     } finally {
       Files.delete(classFile);

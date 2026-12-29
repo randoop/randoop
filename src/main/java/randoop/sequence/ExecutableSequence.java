@@ -593,8 +593,9 @@ public class ExecutableSequence {
    * Returns true if a class has a name that denotes it in source code, ignoring accessibility.
    * Returns false for a local or anonymous class, and for a class that the compiler or a program
    * synthesized, such as the class of a lambda or of a {@link java.lang.reflect.Proxy}. Also
-   * returns false for a class that is not on the classpath, such as one that a program loaded with
-   * its own class loader. Source code can name an array class if it can name the element class.
+   * returns false for a class that Randoop's class loader does not find, such as one that a program
+   * loaded with its own class loader. Source code can name an array class if it can name the
+   * element class.
    *
    * @param c a class
    * @return true if {@code c} has a name that denotes it in source code
@@ -612,11 +613,15 @@ public class ExecutableSequence {
     }
     String className = elementClass.getName();
     // A class that was created at run time has no class file.
-    if (ClassLoader.getSystemResource(className.replace('.', '/') + ".class") == null) {
+    if (ExecutableSequence.class.getResource("/" + className.replace('.', '/') + ".class")
+        == null) {
       return false;
     }
     try {
-      return Class.forName(className, false, ClassLoader.getSystemClassLoader()) == elementClass;
+      // Use Randoop's class loader, which loads the classes under test.  It is not necessarily the
+      // system class loader; for example, a build tool might run Randoop in its own process.
+      return Class.forName(className, false, ExecutableSequence.class.getClassLoader())
+          == elementClass;
     } catch (ClassNotFoundException | LinkageError e) {
       // A LinkageError occurs if the classpath contains a copy of the class that cannot be loaded,
       // for example because its superclass is not on the classpath.
