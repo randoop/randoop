@@ -232,6 +232,16 @@ public class ExecutableBooleanExpression {
   }
 
   /**
+   * Returns the types with which this expression was compiled, which are erased. The {@code i}th
+   * element is the type of the variable {@code xi} in {@link #getContractSource()}.
+   *
+   * @return the types of the variables in this expression
+   */
+  public Class<?>[] getParameterTypes() {
+    return expressionMethod.getParameterTypes();
+  }
+
+  /**
    * Creates a {@code java.lang.reflect.Method} to test the expression given by {@code
    * contractSource}.
    *

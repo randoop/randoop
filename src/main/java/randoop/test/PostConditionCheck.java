@@ -1,14 +1,20 @@
 package randoop.test;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.Globals;
 import randoop.condition.ExecutableBooleanExpression;
-import randoop.contract.ObjectContractUtils;
+import randoop.main.GenInputsAbstract;
+import randoop.reflection.AccessibilityPredicate;
+import randoop.reflection.AccessibilityPredicate.PackageAccessibilityPredicate;
+import randoop.sequence.DummyVariable;
 import randoop.sequence.Variable;
+import randoop.util.Util;
 
 /** Represents the observed failure of a post-condition. */
 public class PostConditionCheck implements Check {
@@ -77,9 +83,7 @@ public class PostConditionCheck implements Check {
   public String toCodeStringPostStatement() {
     StringBuilder builder = new StringBuilder(128);
     for (ExecutableBooleanExpression postCondition : postConditions) {
-      String conditionString =
-          ObjectContractUtils.localizeContractCode(
-              postCondition.getContractSource(), inputVariables);
+      String conditionString = toCodeString(postCondition);
       builder
           .append("// Checks the post-condition: ")
           .append(postCondition.getComment())
@@ -94,6 +98,41 @@ public class PostConditionCheck implements Check {
           .append(Globals.lineSep);
     }
     return builder.toString();
+  }
+
+  /**
+   * Returns source code for {@code postCondition}, in terms of the input variables. Casts a
+   * variable if its type differs from the type that Randoop used when it evaluated the
+   * post-condition. The types differ if, for example, the post-condition is inherited from an
+   * overridden method.
+   *
+   * <p>Without the cast, the source code might have a different meaning: {@code x.f} might denote a
+   * field of a subclass that hides the field of the superclass.
+   *
+   * <p>Does not cast a variable to a type that the generated test cannot name.
+   *
+   * @param postCondition a post-condition
+   * @return source code for {@code postCondition}
+   */
+  private String toCodeString(ExecutableBooleanExpression postCondition) {
+    String testPackage = GenInputsAbstract.junit_package_name;
+    AccessibilityPredicate accessibility =
+        new PackageAccessibilityPredicate(testPackage == null ? "" : testPackage);
+    Class<?>[] evaluationTypes = postCondition.getParameterTypes();
+    Map<String, String> replacements = new HashMap<>();
+    for (int i = 0; i < inputVariables.length; i++) {
+      Variable variable = inputVariables[i];
+      Class<?> evaluationType = evaluationTypes[i];
+      String code = variable.getName();
+      if (!variable.equals(DummyVariable.DUMMY)
+          && !variable.getType().runtimeClassIs(evaluationType)
+          && evaluationType.getCanonicalName() != null
+          && accessibility.isAccessible(evaluationType)) {
+        code = "((" + evaluationType.getCanonicalName() + ") " + code + ")";
+      }
+      replacements.put("x" + i, code);
+    }
+    return Util.replaceWords(postCondition.getContractSource(), replacements);
   }
 
   /**
