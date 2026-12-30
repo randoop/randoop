@@ -1,6 +1,7 @@
 package randoop.test;
 
 import static org.apache.commons.codec.CharEncoding.UTF_8;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -10,13 +11,29 @@ import com.github.javaparser.ParseResult;
 import com.github.javaparser.ast.CompilationUnit;
 import java.io.ByteArrayInputStream;
 import java.io.UnsupportedEncodingException;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.Test;
+import randoop.compile.CompilationError;
+import randoop.main.GenTests;
 import randoop.output.JUnitCreator;
 
 /** Test for compilation predicate. */
 public class CompilePredicateTest {
 
   private static final JavaParser javaParser = new JavaParser();
+
+  /** Stores the argument of each call to {@link #recordSequenceCompileFailure}. */
+  private static class RecordingGenTests extends GenTests {
+
+    /** The error of each failure. */
+    final List<CompilationError> errors = new ArrayList<>();
+
+    @Override
+    public void recordSequenceCompileFailure(CompilationError error) {
+      errors.add(error);
+    }
+  }
 
   @Test
   public void uncompilablePredicateTest() throws ParseException, UnsupportedEncodingException {
@@ -140,9 +157,21 @@ public class CompilePredicateTest {
         javaParser.parse(new ByteArrayInputStream(failedCode.getBytes(UTF_8)));
     assertTrue(parseCU.isSuccessful());
     JUnitCreator jUnitCreator = JUnitCreator.getTestCreator(null, null, null, null, null);
-    CompilableTestPredicate pred = new CompilableTestPredicate(jUnitCreator, null);
+    RecordingGenTests genTests = new RecordingGenTests();
+    CompilableTestPredicate pred = new CompilableTestPredicate(jUnitCreator, genTests);
 
     assertFalse(pred.testSource("CompRegression0", parseCU.getResult().get()));
+
+    assertEquals(1, genTests.errors.size());
+    CompilationError error = genTests.errors.get(0);
+    // The code depends on the version of Java.
+    assertTrue(error.code, error.code.startsWith("compiler.err."));
+    assertTrue(error.message, error.message.contains("CharSequence"));
+    // The predicate reports only the first of the errors.
+    assertEquals(
+        "        java.util.List<? extends java.lang.CharSequence> list_wildcard6 ="
+            + " compileerr.WildcardCollection.munge(list_i4, list_i5);",
+        error.sourceLine);
   }
 
   @Test
@@ -177,8 +206,10 @@ public class CompilePredicateTest {
         javaParser.parse(new ByteArrayInputStream(compilableCode.getBytes(UTF_8)));
     assertTrue(parseCU.isSuccessful());
     JUnitCreator jUnitCreator = JUnitCreator.getTestCreator("foo.bar", null, null, null, null);
-    CompilableTestPredicate pred = new CompilableTestPredicate(jUnitCreator, null);
+    RecordingGenTests genTests = new RecordingGenTests();
+    CompilableTestPredicate pred = new CompilableTestPredicate(jUnitCreator, genTests);
 
     assertTrue(pred.testSource("CompilablePredicateTestClass", parseCU.getResult().get()));
+    assertEquals(0, genTests.errors.size());
   }
 }

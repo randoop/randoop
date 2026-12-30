@@ -3,6 +3,7 @@ package randoop.main;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -618,6 +619,96 @@ public class RandoopSystemTest {
             "WARNING: All illegal access operations will be denied in a future release"));
   }
 
+  /**
+   * Returns options that make each candidate test uncompilable, because the code that runs before
+   * each test does not compile. Thus, Randoop discards each candidate test.
+   *
+   * @param testEnvironment a working environment
+   * @return options that make each candidate test uncompilable
+   */
+  private RandoopOptions uncompilableOptions(SystemTestEnvironment testEnvironment) {
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("examples.Dummy");
+    options.setOption("junit-before-each", "resources/systemTest/uncompilablecode.txt");
+    options.setOption("attempted_limit", "20");
+    // Randoop reports an uncompilable test even when it prints nothing else.
+    options.setOption("progressdisplay", "false");
+    return options;
+  }
+
+  /**
+   * Fails the calling test unless {@code outputLines} reports uncompilable tests, with the code and
+   * the source line of a compilation error.
+   *
+   * @param outputLines the output of Randoop
+   */
+  private void checkUncompilableReport(List<String> outputLines) {
+    for (int i = 0; i < outputLines.size() - 1; i++) {
+      if (outputLines.get(i).startsWith("Uncompilable sequences generated (count: ")) {
+        String detail = outputLines.get(i + 1);
+        assertTrue(detail, detail.contains("code: compiler.err."));
+        assertTrue(detail, detail.endsWith("source line: int i = \"a string\";"));
+        return;
+      }
+    }
+    fail("No report of uncompilable tests in: " + StringsPlume.join(lineSep, outputLines));
+  }
+
+  /** Tests that Randoop reports why it discarded a candidate test that does not compile. */
+  @Test
+  public void runUncompilableReportTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("uncompilable-report");
+    List<String> outputLines =
+        generate(testEnvironment, uncompilableOptions(testEnvironment)).outputLines;
+    checkUncompilableReport(outputLines);
+    // The error is in the user's code, so the report does not simply blame Randoop.
+    String output = StringsPlume.join(lineSep, outputLines);
+    assertTrue(output, output.contains("--junit-before-each"));
+    assertFalse(output, output.contains("This is a bug in Randoop."));
+  }
+
+  /**
+   * Tests that Randoop reports a discarded candidate test before it writes any test, so that a
+   * crash while writing tests does not hide the report. The code that runs before each test names
+   * the class of the first candidate test, so Randoop discards every other candidate test. The
+   * regression test class that Randoop writes has the same name, so it compiles.
+   */
+  @Test
+  public void runUncompilableReportPrecedesWritingTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("uncompilable-report-order");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("examples.Dummy");
+    options.setOption(
+        "junit-before-each", "resources/systemTest/compilableonlyinfirstcandidate.txt");
+    options.setPackageName(null);
+    options.setRegressionBasename("RandoopTemporarySeqTest");
+    options.setOption("attempted_limit", "20");
+    List<String> outputLines = generate(testEnvironment, options).outputLines;
+    String output = StringsPlume.join(lineSep, outputLines);
+    int reportIndex = output.indexOf("Uncompilable sequences generated");
+    int writingIndex = output.indexOf("Writing regression JUnit tests...");
+    assertNotEquals(output, -1, reportIndex);
+    assertNotEquals(output, -1, writingIndex);
+    assertTrue(output, reportIndex < writingIndex);
+    assertTrue(output, output.contains("Wrote regression JUnit tests."));
+    assertTrue(
+        output, Files.exists(testEnvironment.sourceDir.resolve("RandoopTemporarySeqTest0.java")));
+  }
+
+  /** Tests that a system test fails if Randoop discards an uncompilable candidate test. */
+  @Test
+  public void runUncompilableFailsSystemTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("uncompilable-fails");
+    AssertionError e =
+        assertThrows(
+            AssertionError.class,
+            () -> generateAndCompile(testEnvironment, uncompilableOptions(testEnvironment), false));
+    assertTrue(e.getMessage(), e.getMessage().startsWith("Randoop discarded "));
+  }
+
   /** Runs with --side-effect-free-methods flag. */
   @Test
   public void runSideEffectFreeMethodTest() {
@@ -994,25 +1085,6 @@ public class RandoopSystemTest {
     generateAndTest(testEnvironment, options, 2, expectedRegressionTests, expectedErrorTests);
   }
 
-  /** Tests that Randoop generates code that compiles when a string contains a lone surrogate. */
-  @Test
-  public void runLoneSurrogateTest() {
-    SystemTestEnvironment testEnvironment =
-        systemTestEnvironmentManager.createTestEnvironment("lone-surrogate");
-    RandoopOptions options = createRandoopOptions(testEnvironment);
-    options.addTestClass("compileerr.LoneSurrogate");
-    options.setRegressionBasename("LoneSurrogateRegression");
-    options.setErrorBasename("LoneSurrogateError");
-    options.setOption("generated_limit", "500");
-    options.setOption("literals-file", "CLASSES");
-    options.setOption("literals-level", "CLASS");
-    options.unsetFlag("check-compilable");
-
-    CoverageChecker coverageChecker = new CoverageChecker(options, 10);
-    generateAndTest(
-        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
-  }
-
   /**
    * Tests that Randoop generates code that compiles when a method throws an undeclared exception.
    */
@@ -1038,7 +1110,9 @@ public class RandoopSystemTest {
             "compileerr.UndeclaredException.Acceptor.accept(java.lang.Object) ignore",
             "compileerr.UndeclaredException.Action.run() ignore",
             "compileerr.UndeclaredException.UndeclaringAcceptor.accept(java.lang.Object) ignore");
-    // If a catch clause does not compile, Randoop throws a RandoopBug.
+    // If a catch clause that Randoop generated does not compile, Randoop throws a RandoopBug.  If a
+    // catch clause becomes illegal only because Randoop commented out a flaky call, Randoop makes
+    // it catch Exception.
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
   }
@@ -1091,7 +1165,9 @@ public class RandoopSystemTest {
             "compileerr.InheritedThrows.ThrowsEOF.disjoint() ignore",
             "compileerr.InheritedThrows.ThrowsFileNotFound.disjoint() ignore",
             "compileerr.InheritedThrows.ThrowsIO.inheritedTwice() ignore");
-    // If a catch clause does not compile, Randoop throws a RandoopBug.
+    // If a catch clause that Randoop generated does not compile, Randoop throws a RandoopBug.  If a
+    // catch clause becomes illegal only because Randoop commented out a flaky call, Randoop makes
+    // it catch Exception.
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
   }
@@ -1142,6 +1218,25 @@ public class RandoopSystemTest {
     options.setFlag("cast-to-run-time-type");
     options.unsetFlag("check-compilable");
     return options;
+  }
+
+  /** Tests that Randoop generates code that compiles when a string contains a lone surrogate. */
+  @Test
+  public void runLoneSurrogateTest() {
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment("lone-surrogate");
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.addTestClass("compileerr.LoneSurrogate");
+    options.setRegressionBasename("LoneSurrogateRegression");
+    options.setErrorBasename("LoneSurrogateError");
+    options.setOption("generated_limit", "500");
+    options.setOption("literals-file", "CLASSES");
+    options.setOption("literals-level", "CLASS");
+    options.unsetFlag("check-compilable");
+
+    CoverageChecker coverageChecker = new CoverageChecker(options, 10);
+    generateAndTest(
+        testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
   }
 
   /** Test what happens when have empty input class names. */

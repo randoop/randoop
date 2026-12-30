@@ -910,6 +910,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * generation. Intended for use when run-time behavior of classes under test requires setup
    * behavior that is not needed for execution by reflection. (The annotation {@code @Before} is
    * JUnit 4, and {@code @BeforeEach} is JUnit 5.)
+   *
+   * <p>The classpath must contain the class file of each class that the code uses; Randoop ignores
+   * source files.
    */
   @Option("Filename for code to include in Before-annotated method of test classes")
   public static @MonotonicNonNull String junit_before_each = null;
@@ -921,6 +924,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * test requires tear-down behavior that is not needed for execution by reflection. Code is
    * uninterpreted, and, so, is not run during generation. (The annotation {@code @After} is JUnit
    * 4, and {@code @AfterEach} is JUnit 5.)
+   *
+   * <p>The classpath must contain the class file of each class that the code uses; Randoop ignores
+   * source files.
    */
   @Option("Filename for code to include in After-annotated method of test classes")
   public static @MonotonicNonNull String junit_after_each = null;
@@ -932,6 +938,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * test requires setup behavior that is not needed for execution by reflection. Code is
    * uninterpreted, and, so, is not run during generation. (The annotation {@code @BeforeClass} is
    * JUnit 4, and {@code @BeforeAll} is JUnit 5.)
+   *
+   * <p>The classpath must contain the class file of each class that the code uses; Randoop ignores
+   * source files.
    */
   @Option("Filename for code to include in BeforeClass-annotated method of test classes")
   public static @MonotonicNonNull String junit_before_all = null;
@@ -943,6 +952,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * test requires tear-down behavior that is not needed for execution by reflection. Code is
    * uninterpreted, and, so, is not run during generation. (The annotation {@code @AfterClass} is
    * JUnit 4, and {@code @AfterAll} is JUnit 5.)
+   *
+   * <p>The classpath must contain the class file of each class that the code uses; Randoop ignores
+   * source files.
    */
   @Option("Filename for code to include in AfterClass-annotated method of test classes")
   public static @MonotonicNonNull String junit_after_all = null;

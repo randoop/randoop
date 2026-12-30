@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import javax.tools.DiagnosticCollector;
@@ -13,8 +14,17 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import randoop.main.RandoopBug;
 
-/** Compiler for Java source code files. */
+/** Compiler for Java source code files. Ignores each other source file on the classpath. */
 public class FileCompiler {
+
+  /**
+   * The command-line options that prevent the compiler from compiling a source file that it finds
+   * on the classpath. Without these options, if the classpath contains both a class file and a
+   * newer source file for a class, then the compiler compiles the source file, which might contain
+   * an error. Randoop tests the class file.
+   */
+  /*package*/ static final List<String> EMPTY_SOURCE_PATH =
+      Collections.unmodifiableList(Arrays.asList("-sourcepath", ""));
 
   /** The command-line options for running this compiler. */
   private final List<String> options;
@@ -52,6 +62,7 @@ public class FileCompiler {
     compilerOptions.add("-d");
     compilerOptions.add(destinationDir.toString());
     compilerOptions.add("-XDuseUnsharedTable");
+    compilerOptions.addAll(EMPTY_SOURCE_PATH);
 
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
     try (StandardJavaFileManager fileManager =
