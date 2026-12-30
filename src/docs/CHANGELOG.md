@@ -23,6 +23,10 @@ Randoop now uses its built-in specifications of JDK classes, as the manual says
 that it does by default.  Previously, Randoop never read those specifications.
 To disable them, use `--use-jdk-specifications=false`.
 
+Randoop now reports an error if a specification file gives a method the wrong
+number of parameter names.  Previously, Randoop dropped the class that declares
+the method.
+
 New command-line arguments:
 
 * `--call-non-sut-methods` calls methods outside the system under test to
