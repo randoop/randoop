@@ -1,6 +1,7 @@
 package randoop.condition;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -18,13 +19,13 @@ import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
 import randoop.test.DummyCheckGenerator;
 
-/** Tests the assertion that Randoop generates for an inherited postcondition. */
+/** Tests the assertion for a postcondition that a method inherits from an overridden method. */
 public class InheritedPostconditionTest {
 
   /** Holds the specification file that a test creates. */
   @Rule public TemporaryFolder tempFolder = new TemporaryFolder();
 
-  /** A class whose method has a postcondition. */
+  /** A class whose methods have postconditions. */
   public static class Parent {
     /** A field that {@link Child} hides. */
     public int limit = 1;
@@ -33,16 +34,34 @@ public class InheritedPostconditionTest {
     public Parent() {}
 
     /**
+     * Returns the limit.
+     *
+     * @return the limit
+     */
+    public int m() {
+      return limit;
+    }
+
+    /**
      * Returns a number.
      *
      * @return a number
      */
-    public Number m() {
+    public Number number() {
       return 1;
+    }
+
+    /**
+     * Returns this.
+     *
+     * @return this
+     */
+    public Parent self() {
+      return this;
     }
   }
 
-  /** A class that inherits a postcondition. */
+  /** A class that hides a field and overrides the methods of its superclass. */
   public static class Child extends Parent {
     /** Hides {@link Parent#limit}. */
     @SuppressWarnings("HidingField") // The purpose of this class is to hide a field.
@@ -52,8 +71,18 @@ public class InheritedPostconditionTest {
     public Child() {}
 
     @Override
-    public Integer m() {
+    public int m() {
+      return limit;
+    }
+
+    @Override
+    public Integer number() {
       return 2;
+    }
+
+    @Override
+    public Child self() {
+      return this;
     }
   }
 
@@ -84,34 +113,54 @@ public class InheritedPostconditionTest {
   @Test
   public void inheritedPostconditionCastsVariables() throws Exception {
     String property = "result.intValue() == target.limit";
-    ExecutableSequence es = execute(Parent.class, Child.class, property);
+    ExecutableSequence es = execute(Parent.class, Child.class, "number", property);
     assertTrue(es.hasFailure());
-    String code = es.toCodeString();
     String receiver = "((" + Parent.class.getCanonicalName() + ") " + name(es, 0) + ")";
     String result = "((java.lang.Number) " + name(es, 1) + ")";
-    assertTrue(code, code.contains(result + ".intValue() == " + receiver + ".limit);"));
+    assertAssertion(es, result + ".intValue() == " + receiver + ".limit");
   }
 
-  /** The assertion contains no cast if the method that is called declares the postcondition. */
+  /** The assertion accesses the field of the receiver that the inherited postcondition denotes. */
+  @Test
+  public void receiverHidesField() throws Exception {
+    ExecutableSequence es = execute(Parent.class, Child.class, "m", "result == target.limit");
+    assertTrue(es.hasFailure());
+    assertAssertion(es, "int1 == ((" + Parent.class.getCanonicalName() + ") child0).limit");
+  }
+
+  /** The assertion accesses the field of the result that the inherited postcondition denotes. */
+  @Test
+  public void resultHidesField() throws Exception {
+    ExecutableSequence es = execute(Parent.class, Child.class, "self", "result.limit == 2");
+    assertTrue(es.hasFailure());
+    assertAssertion(es, "((" + Parent.class.getCanonicalName() + ") child1).limit == 2");
+  }
+
+  /** The assertion contains no cast if the postcondition is not inherited. */
+  @Test
+  public void noUnnecessaryCast() throws Exception {
+    ExecutableSequence es = execute(Parent.class, Parent.class, "m", "result != target.limit");
+    assertTrue(es.hasFailure());
+    assertAssertion(es, "int1 != parent0.limit");
+  }
+
+  /** The assertion contains no cast if the overriding method declares the postcondition. */
   @Test
   public void localPostconditionHasNoCast() throws Exception {
     String property = "result.intValue() == target.limit";
-    ExecutableSequence es = execute(Child.class, Child.class, property);
+    ExecutableSequence es = execute(Child.class, Child.class, "number", property);
     assertFalse(es.hasFailure());
-    String code = es.toCodeString();
-    String expected = " " + name(es, 1) + ".intValue() == " + name(es, 0) + ".limit);";
-    assertTrue(code, code.contains(expected));
+    assertAssertion(es, name(es, 1) + ".intValue() == " + name(es, 0) + ".limit");
   }
 
   /** The assertion does not cast a variable to a type that the test cannot name. */
   @Test
   public void inaccessibleTypeHasNoCast() throws Exception {
     String property = "target.equals(target)";
-    ExecutableSequence es = execute(HiddenParent.class, ChildOfHidden.class, property);
+    ExecutableSequence es = execute(HiddenParent.class, ChildOfHidden.class, "m", property);
     assertFalse(es.hasFailure());
-    String code = es.toCodeString();
     String receiver = name(es, 0);
-    assertTrue(code, code.contains(" " + receiver + ".equals(" + receiver + "));"));
+    assertAssertion(es, receiver + ".equals(" + receiver + ")");
   }
 
   /**
@@ -126,36 +175,52 @@ public class InheritedPostconditionTest {
   }
 
   /**
-   * Executes a call to method {@code m} of {@code calledClass}.
+   * Asserts that the code for {@code es} asserts {@code condition}.
    *
-   * @param specifiedClass the class whose method {@code m} has a postcondition
-   * @param calledClass {@code specifiedClass} or a subclass of it; declares {@code m}
-   * @param property the postcondition of {@code specifiedClass.m}
-   * @return the result of executing a sequence whose last statement calls {@code m}
+   * @param es an executed sequence
+   * @param condition the expected source code of the postcondition
    */
-  private ExecutableSequence execute(Class<?> specifiedClass, Class<?> calledClass, String property)
+  private static void assertAssertion(ExecutableSequence es, String condition) {
+    String code = es.toCodeString();
+    assertTrue(code, code.contains("(\"Post-condition: d\", " + condition + ");"));
+  }
+
+  /**
+   * Executes a call to a method of {@code calledClass}, given a postcondition of the method of
+   * {@code specifiedClass}.
+   *
+   * @param specifiedClass the class whose method has a postcondition
+   * @param calledClass {@code specifiedClass} or a subclass of it; declares the method
+   * @param methodName the name of a method that has no formal parameters
+   * @param property the postcondition of the method of {@code specifiedClass}
+   * @return the result of executing a sequence whose last statement calls the method
+   */
+  private ExecutableSequence execute(
+      Class<?> specifiedClass, Class<?> calledClass, String methodName, String property)
       throws Exception {
     String json =
         String.format(
-            "[{\"operation\": {\"classname\": \"%s\", \"name\": \"m\", \"parameterTypes\": []},"
+            "[{\"operation\": {\"classname\": \"%s\", \"name\": \"%s\","
+                + " \"parameterTypes\": []},"
                 + " \"identifiers\": {\"parameters\": [],"
                 + " \"receiverName\": \"target\", \"returnName\": \"result\"},"
                 + " \"pre\": [], \"throws\": [], \"post\": [{\"description\": \"d\","
                 + " \"guard\": {\"condition\": \"true\", \"description\": \"always\"},"
                 + " \"property\": {\"condition\": \"%s\", \"description\": \"d\"}}]}]",
-            specifiedClass.getName(), property);
+            specifiedClass.getName(), methodName, property);
     Path file = tempFolder.getRoot().toPath().resolve("spec.json");
     Files.write(file, json.getBytes(UTF_8));
 
     // If there is a bridge method, getDeclaredMethod returns the method with the more specific
     // return type.
-    Method method = calledClass.getDeclaredMethod("m");
+    Method method = calledClass.getDeclaredMethod(methodName);
     TypedClassOperation operation = TypedOperation.forMethod(method);
     try (SpecificationCollection collection =
         SpecificationCollection.create(Collections.singletonList(file))) {
       operation.setExecutableSpecification(collection.getExecutableSpecification(method));
       Sequence sequence =
           new Sequence().extend(TypedOperation.forConstructor(calledClass.getConstructor()));
+      assertEquals(1, operation.getInputTypes().size());
       sequence = sequence.extend(operation, sequence.getLastVariable());
       ExecutableSequence es = new ExecutableSequence(sequence);
       es.execute(new DummyVisitor(), new DummyCheckGenerator());

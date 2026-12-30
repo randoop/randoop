@@ -9,9 +9,7 @@ import java.util.StringJoiner;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.Globals;
 import randoop.condition.ExecutableBooleanExpression;
-import randoop.main.GenInputsAbstract;
 import randoop.reflection.AccessibilityPredicate;
-import randoop.reflection.AccessibilityPredicate.PackageAccessibilityPredicate;
 import randoop.sequence.DummyVariable;
 import randoop.sequence.Variable;
 import randoop.util.Util;
@@ -102,7 +100,7 @@ public class PostConditionCheck implements Check {
 
   /**
    * Returns source code for {@code postCondition}, in terms of the input variables. Casts a
-   * variable if its type differs from the type that Randoop used when it evaluated the
+   * variable if its type differs from the type that Randoop used when it compiled and evaluated the
    * post-condition. The types differ if, for example, the post-condition is inherited from an
    * overridden method.
    *
@@ -115,15 +113,14 @@ public class PostConditionCheck implements Check {
    * @return source code for {@code postCondition}
    */
   private String toCodeString(ExecutableBooleanExpression postCondition) {
-    String testPackage = GenInputsAbstract.junit_package_name;
-    AccessibilityPredicate accessibility =
-        new PackageAccessibilityPredicate(testPackage == null ? "" : testPackage);
+    AccessibilityPredicate accessibility = AccessibilityPredicate.forGeneratedTests();
     Class<?>[] evaluationTypes = postCondition.getParameterTypes();
     Map<String, String> replacements = new HashMap<>();
     for (int i = 0; i < inputVariables.length; i++) {
       Variable variable = inputVariables[i];
       Class<?> evaluationType = evaluationTypes[i];
       String code = variable.getName();
+      // The dummy variable represents the absent receiver of a static method.
       if (!variable.equals(DummyVariable.DUMMY)
           && !variable.getType().runtimeClassIs(evaluationType)
           && evaluationType.getCanonicalName() != null

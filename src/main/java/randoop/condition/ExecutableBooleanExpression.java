@@ -233,7 +233,9 @@ public class ExecutableBooleanExpression {
 
   /**
    * Returns the types with which this expression was compiled, which are erased. The {@code i}th
-   * element is the type of the variable {@code xi} in {@link #getContractSource()}.
+   * element is the type of the variable {@code xi} in {@link #getContractSource()}. If this
+   * expression is inherited, these are the types in the declaration of the overridden method, not
+   * the overriding one.
    *
    * @return the types of the variables in this expression
    */
