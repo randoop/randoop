@@ -12,6 +12,8 @@ import randoop.condition.ExecutableBooleanExpression;
 import randoop.reflection.AccessibilityPredicate;
 import randoop.sequence.DummyVariable;
 import randoop.sequence.Variable;
+import randoop.types.ArrayType;
+import randoop.types.Type;
 import randoop.util.Util;
 
 /** Represents the observed failure of a post-condition. */
@@ -102,10 +104,13 @@ public class PostConditionCheck implements Check {
    * Returns source code for {@code postCondition}, with each dummy variable such as "x0" replaced
    * by its input variable. Casts an input variable if its type differs from the type that Randoop
    * used when it compiled and evaluated the post-condition. The types differ if, for example, the
-   * post-condition is inherited from an overridden method.
+   * post-condition is inherited from an overridden method. The types also differ if the type of the
+   * input variable has type arguments, because Randoop uses erased types.
    *
    * <p>Without the cast, the source code might have a different meaning: {@code x.f} might denote a
-   * field of a subclass that hides the field of the superclass.
+   * field of a subclass that hides the field of the superclass, and {@code m(x.get(0))} might call
+   * a different overload of {@code m} if {@code x} is a {@code List<String>} than if it is a {@code
+   * List}.
    *
    * <p>Does not cast a variable to a type that the generated test cannot name.
    *
@@ -124,7 +129,8 @@ public class PostConditionCheck implements Check {
       // A DummyVariable represents the absent receiver of a static method, and has no type. Do not
       // test for it using Variable.equals, which compares only indices.
       if (!(variable instanceof DummyVariable)
-          && !variable.getType().runtimeClassIs(parameterType)) {
+          && (!variable.getType().runtimeClassIs(parameterType)
+              || hasTypeArguments(variable.getType()))) {
         String typeName = parameterType.getCanonicalName();
         if (typeName != null && accessibility.isAccessible(parameterType)) {
           replacement = "((" + typeName + ") " + replacement + ")";
@@ -135,6 +141,17 @@ public class PostConditionCheck implements Check {
     // Replace all the dummy variables in one pass, because a replacement might contain the name of
     // a dummy variable, as in the type name "x1.Parent".
     return Util.replaceWords(postCondition.getContractSource(), replacements);
+  }
+
+  /**
+   * Returns true if the given type is a parameterized type or an array of a parameterized type.
+   *
+   * @param type a type
+   * @return true if the given type differs from its erasure because it has type arguments
+   */
+  private static boolean hasTypeArguments(Type type) {
+    return type.isParameterized()
+        || (type.isArray() && ((ArrayType) type).hasParameterizedElementType());
   }
 
   /**

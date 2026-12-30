@@ -242,18 +242,31 @@ public class ExecutableSpecification {
    *     {@link #additionalSpecs}, false otherwise
    */
   public boolean isEmpty() {
-    if (!(requiredPreExpressions.isEmpty()
-        && preExpressions.isEmpty()
-        && guardPropertyPairs.isEmpty()
-        && guardThrowsPairs.isEmpty())) {
+    if (!isLocallyEmpty()) {
       return false;
     }
+    // Do not call `isEmpty()` on the elements of `additionalSpecs`.  Each element's own
+    // `additionalSpecs` list repeats other elements, so the running time would be exponential in
+    // the depth of the type hierarchy.
     for (ExecutableSpecification execSpec : additionalSpecs) {
-      if (!execSpec.isEmpty()) {
+      if (!execSpec.isLocallyEmpty()) {
         return false;
       }
     }
     return true;
+  }
+
+  /**
+   * Returns true if this specification, without {@link #additionalSpecs}, is empty.
+   *
+   * @return true if there are no preconditions, property pairs, or throws pairs in this, ignoring
+   *     {@link #additionalSpecs}
+   */
+  private boolean isLocallyEmpty() {
+    return requiredPreExpressions.isEmpty()
+        && preExpressions.isEmpty()
+        && guardPropertyPairs.isEmpty()
+        && guardThrowsPairs.isEmpty();
   }
 
   @Override

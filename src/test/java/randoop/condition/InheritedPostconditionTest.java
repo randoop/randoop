@@ -9,6 +9,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.List;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -59,6 +60,44 @@ public class InheritedPostconditionTest {
     public Parent self() {
       return this;
     }
+
+    /**
+     * Returns a list.
+     *
+     * @return a list
+     */
+    public List<?> list() {
+      return Collections.singletonList("a");
+    }
+
+    /**
+     * Returns an array of lists.
+     *
+     * @return an array of lists
+     */
+    public List<?>[] lists() {
+      return new List<?>[] {list()};
+    }
+
+    /**
+     * Returns false. Is overloaded.
+     *
+     * @param o ignored
+     * @return false
+     */
+    public boolean check(Object o) {
+      return false;
+    }
+
+    /**
+     * Returns true. Is overloaded.
+     *
+     * @param s ignored
+     * @return true
+     */
+    public boolean check(String s) {
+      return true;
+    }
   }
 
   /** A class that hides a field and overrides the methods of its superclass. */
@@ -83,6 +122,17 @@ public class InheritedPostconditionTest {
     @Override
     public Child self() {
       return this;
+    }
+
+    @Override
+    public List<String> list() {
+      return Collections.singletonList("b");
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"}) // generic array creation
+    public List<String>[] lists() {
+      return new List[] {list()};
     }
   }
 
@@ -176,6 +226,31 @@ public class InheritedPostconditionTest {
     ExecutableSequence es = execute(Parent.class, Child.class, "self", "result.limit == 2");
     assertTrue(es.hasFailure());
     assertAssertion(es, "((" + Parent.class.getCanonicalName() + ") child1).limit == 2");
+  }
+
+  /**
+   * The assertion casts a result that has type arguments, so that it calls the same overload of
+   * {@code check} that Randoop called.
+   */
+  @Test
+  public void parameterizedResultIsCast() throws Exception {
+    String property = "target.check(result.get(0))";
+    ExecutableSequence es = execute(Parent.class, Child.class, "list", property);
+    assertTrue(es.hasFailure());
+    String receiver = "((" + Parent.class.getCanonicalName() + ") " + name(es, 0) + ")";
+    String result = "((java.util.List) " + name(es, 1) + ")";
+    assertAssertion(es, receiver + ".check(" + result + ".get(0))");
+  }
+
+  /** The assertion casts a result that is an array whose element type has type arguments. */
+  @Test
+  public void parameterizedArrayResultIsCast() throws Exception {
+    String property = "target.check(result[0].get(0))";
+    ExecutableSequence es = execute(Parent.class, Child.class, "lists", property);
+    assertTrue(es.hasFailure());
+    String receiver = "((" + Parent.class.getCanonicalName() + ") " + name(es, 0) + ")";
+    String result = "((java.util.List[]) " + name(es, 1) + ")";
+    assertAssertion(es, receiver + ".check(" + result + "[0].get(0))");
   }
 
   /** The type name in a cast is unchanged, even if it contains the name of a dummy variable. */

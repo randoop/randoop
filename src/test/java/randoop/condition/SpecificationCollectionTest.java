@@ -12,6 +12,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -324,6 +325,32 @@ public class SpecificationCollectionTest {
       int index = childString.indexOf(preconditionString);
       assertTrue(childString, index != -1);
       assertEquals(childString, index, childString.lastIndexOf(preconditionString));
+    }
+  }
+
+  /**
+   * The running time of {@code isEmpty} is not exponential in the depth of the type hierarchy, and
+   * {@code isEmpty} accounts for inherited specifications.
+   */
+  @Test(timeout = 10000)
+  public void isEmptyForDeepHierarchy() throws Exception {
+    // Each specification inherits from all the previous ones.
+    List<ExecutableSpecification> specs = new ArrayList<>();
+    for (int i = 0; i < 50; i++) {
+      ExecutableSpecification spec = new ExecutableSpecification();
+      for (ExecutableSpecification ancestor : specs) {
+        spec.addParent(ancestor);
+      }
+      specs.add(spec);
+    }
+    ExecutableSpecification leaf = specs.get(specs.size() - 1);
+    assertTrue(leaf.isEmpty());
+
+    List<Path> files = specificationFile("inherited.json", "m", "x > 0", "");
+    Executable m = Target.class.getDeclaredMethod("m", int.class);
+    try (SpecificationCollection collection = SpecificationCollection.create(files)) {
+      leaf.addParent(collection.getExecutableSpecification(m));
+      assertFalse(leaf.isEmpty());
     }
   }
 
