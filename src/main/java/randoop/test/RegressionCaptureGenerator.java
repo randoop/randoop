@@ -172,9 +172,9 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
 
             ObjectCheck oc = new ObjectCheck(new PrimValue(runtimeValue, equalityMode), var);
             checks.add(oc);
-          } else if (runtimeValue.getClass().isEnum()
+          } else if (runtimeValue instanceof Enum
               // The assertion will be "foo == EnumClass.ENUM" and the rhs must be accessible.
-              && isAccessible.isAccessible(runtimeValue.getClass())) {
+              && isNameable((Enum<?>) runtimeValue)) {
             ObjectCheck oc = new ObjectCheck(new EnumValue((Enum<?>) runtimeValue), var);
             checks.add(oc);
           } else if (runtimeValue.getClass().isArray()
@@ -245,6 +245,10 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
                 if (Value.isUnassertableString(value)) {
                   continue;
                 }
+                // The assertion would name the enum constant.
+                if (value instanceof Enum && !isNameable((Enum<?>) value)) {
+                  continue;
+                }
 
                 ObjectContract observerEqValue = new ObserverEqValue(observer, value);
                 ObjectCheck observerCheck = new ObjectCheck(observerEqValue, var);
@@ -273,6 +277,19 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
       }
     }
     return new RegressionChecks(checks, exceptionCheck);
+  }
+
+  /**
+   * Returns true if source code in a generated test can name an enum constant.
+   *
+   * @param constant an enum constant, which can have a body
+   * @return true if source code in a generated test can name {@code constant}
+   */
+  private boolean isNameable(Enum<?> constant) {
+    // For a constant that has a body, `getClass()` returns an anonymous class.
+    Class<?> enumClass = constant.getDeclaringClass();
+    // A local enum has no canonical name.
+    return enumClass.getCanonicalName() != null && isAccessible.isAccessible(enumClass);
   }
 
   /**

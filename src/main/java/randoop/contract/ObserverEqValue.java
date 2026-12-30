@@ -78,7 +78,8 @@ public final class ObserverEqValue extends ObjectContract {
       return true;
     }
     Class<?> cls = value.getClass();
-    if (cls == Class.class || cls == String.class || cls.isEnum()) {
+    // `cls.isEnum()` is false for an enum constant that has a body.
+    if (cls == Class.class || cls == String.class || value instanceof Enum) {
       return true;
     }
     Type type = Type.forClass(cls);

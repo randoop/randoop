@@ -59,4 +59,17 @@ public class ObserverEqArrayTest {
   public void anonymousClass() {
     assertFalse(isLiteral(new Object() {}.getClass()));
   }
+
+  /**
+   * A test cannot name a local class, even if the test is in the same package. So, a test cannot
+   * contain an array whose element type is a local class.
+   */
+  @Test
+  public void localElementType() {
+    class Local {}
+    AccessibilityPredicate samePackage =
+        new AccessibilityPredicate.PackageAccessibilityPredicate("randoop.contract");
+    assertFalse(ObserverEqArray.isLiteralType(new Local[1], samePackage));
+    assertTrue(ObserverEqArray.isLiteralType(new ObserverEqArrayTest[1], samePackage));
+  }
 }

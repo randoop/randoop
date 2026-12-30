@@ -2,6 +2,7 @@ package randoop.test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
@@ -12,6 +13,7 @@ import java.util.Collection;
 import java.util.StringJoiner;
 import org.junit.Test;
 import randoop.DummyVisitor;
+import randoop.compile.SequenceCompiler;
 import randoop.condition.RandoopSpecificationError;
 import randoop.main.GenInputsAbstract;
 import randoop.operation.TypedClassOperation;
@@ -75,6 +77,127 @@ public class RegressionCaptureGeneratorTest {
      */
     public static String[] shortStrings() {
       return new String[] {"short", null};
+    }
+  }
+
+  /** A class whose observers return enum constants. */
+  public static class EnumObserved {
+
+    /** A public enum. One of its constants has a body. */
+    public enum PublicEnum {
+      /** A constant that has a body, so its run-time class is a subclass of {@code PublicEnum}. */
+      WITH_BODY {
+        @Override
+        public int number() {
+          return 1;
+        }
+      },
+      /** A constant that has no body. */
+      WITHOUT_BODY;
+
+      /**
+       * Returns a number.
+       *
+       * @return a number
+       */
+      public int number() {
+        return 0;
+      }
+    }
+
+    /** An enum that a test in another package cannot name. */
+    enum HiddenEnum {
+      /** A constant that has a body. */
+      WITH_BODY {},
+      /** A constant that has no body. */
+      WITHOUT_BODY
+    }
+
+    /** A class that a test in another package cannot name. */
+    static class HiddenClass {
+      /** A public enum that a test in another package cannot name. */
+      public enum NestedEnum {
+        /** A constant. */
+        CONSTANT
+      }
+    }
+
+    /**
+     * Returns a new EnumObserved.
+     *
+     * @return a new EnumObserved
+     */
+    public static EnumObserved make() {
+      return new EnumObserved();
+    }
+
+    /**
+     * Returns a constant that has a body.
+     *
+     * @return a constant that has a body
+     */
+    public static PublicEnum makeWithBody() {
+      return PublicEnum.WITH_BODY;
+    }
+
+    /**
+     * Returns a constant that has a body.
+     *
+     * @param x a value, which is ignored
+     * @return a constant that has a body
+     */
+    public static PublicEnum withBody(EnumObserved x) {
+      return PublicEnum.WITH_BODY;
+    }
+
+    /**
+     * Returns a constant that has no body.
+     *
+     * @param x a value, which is ignored
+     * @return a constant that has no body
+     */
+    public static PublicEnum withoutBody(EnumObserved x) {
+      return PublicEnum.WITHOUT_BODY;
+    }
+
+    /**
+     * Returns a constant of an inaccessible enum. The constant has a body.
+     *
+     * @param x a value, which is ignored
+     * @return a constant that has a body
+     */
+    public static HiddenEnum hiddenWithBody(EnumObserved x) {
+      return HiddenEnum.WITH_BODY;
+    }
+
+    /**
+     * Returns a constant of an inaccessible enum. The constant has no body.
+     *
+     * @param x a value, which is ignored
+     * @return a constant that has no body
+     */
+    public static HiddenEnum hiddenWithoutBody(EnumObserved x) {
+      return HiddenEnum.WITHOUT_BODY;
+    }
+
+    /**
+     * Returns null.
+     *
+     * @param x a value, which is ignored
+     * @return null
+     */
+    public static HiddenEnum hiddenNull(EnumObserved x) {
+      return null;
+    }
+
+    /**
+     * Returns a constant of a public enum that is nested in an inaccessible class.
+     *
+     * @param x a value, which is ignored
+     * @return a constant
+     */
+    public static HiddenClass.NestedEnum nestedInHidden(EnumObserved x) {
+      return HiddenClass.NestedEnum.CONSTANT;
     }
   }
 
@@ -263,6 +386,53 @@ public class RegressionCaptureGeneratorTest {
       assertFalse(code, code.contains("assertArrayEquals"));
       assertTrue(code, code.contains("assertNotNull"));
     }
+  }
+
+  /**
+   * Tests that Randoop asserts which constant an observer returns, even if the constant has a body.
+   */
+  @Test
+  public void testEnumObserver() throws NoSuchMethodException, RandoopSpecificationError {
+    String enumName = EnumObserved.PublicEnum.class.getCanonicalName();
+    String withoutBody = observerCode(EnumObserved.class, "withoutBody");
+    assertTrue(withoutBody, withoutBody.endsWith(", " + enumName + ".WITHOUT_BODY);"));
+    String withBody = observerCode(EnumObserved.class, "withBody");
+    assertTrue(withBody, withBody.endsWith(", " + enumName + ".WITH_BODY);"));
+  }
+
+  /**
+   * Tests that no assertion names an enum that the test cannot access. The assertion would not
+   * compile. An assertion that the result of an observer is null does not name the enum.
+   */
+  @Test
+  public void testInaccessibleEnumObserver() throws Exception {
+    for (String name : Arrays.asList("hiddenWithoutBody", "nestedInHidden", "hiddenWithBody")) {
+      assertEquals("", observerCode(EnumObserved.class, name));
+    }
+
+    String code = observerCode(EnumObserved.class, "hiddenNull");
+    assertTrue(code, code.contains("assertNull"));
+    String className = EnumObserved.class.getCanonicalName();
+    String source =
+        String.format(
+            "public class NullTest { void test() { %s enumObserved0 = %s.make(); %s } }",
+            className, className, code);
+    try (SequenceCompiler compiler = new SequenceCompiler()) {
+      assertNull(compiler.getCompilationError("NullTest", source));
+    }
+  }
+
+  /**
+   * Tests that Randoop asserts which constant a variable holds, even if the constant has a body.
+   */
+  @Test
+  public void testEnumVariable() throws NoSuchMethodException, RandoopSpecificationError {
+    String code =
+        assertionCode(
+            TypedOperation.forMethod(EnumObserved.class.getMethod("makeWithBody")),
+            new MultiMap<>());
+    String enumName = EnumObserved.PublicEnum.class.getCanonicalName();
+    assertTrue(code, code.contains(".equals(" + enumName + ".WITH_BODY)"));
   }
 
   /** Tests an observer that source code can call only with a cast. */
