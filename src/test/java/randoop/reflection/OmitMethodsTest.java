@@ -55,6 +55,11 @@ import randoop.types.ClassOrInterfaceType;
  * p.TInterface<String>}. {@code TBase<T>} declares {@code t(T)} but does not implement {@code
  * TInterface<T>}, which declares {@code t(T)}.
  *
+ * <p>Class {@code p.RChild} extends the raw type {@code p.RBounded} and implements {@code
+ * p.RInterface<Object>}. {@code RBounded<U extends Number>} extends {@code p.RBase<U>}. {@code
+ * RBase<T>} declares {@code r(T)} but does not implement {@code RInterface<T>}, which declares
+ * {@code r(T)}.
+ *
  * <p>Public class {@code p.VChild} extends non-public class {@code p.VBase<String>}, which
  * implements {@code v(T)} of {@code p.VInterface<T>}. {@code VChild} has a visibility bridge,
  * {@code v(Object)}. {@code p.VGrandchild} extends {@code VChild} and declares {@code v(String)}
@@ -205,6 +210,22 @@ public class OmitMethodsTest {
             .getOperations();
     assertDoesNotHaveMethod("TBase<T>.t", operations);
     assertDoesNotHaveMethod("TInterface<T>.t", operations);
+  }
+
+  @Test
+  public void testMethodInheritedViaRawType() throws Exception {
+    // RChild implements RInterface<Object>.r via RBase.r, because the supertypes of a raw type are
+    // erased.
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.RInterface",
+                    "randoop.reflection.omitinputs.p.RBase",
+                    "randoop.reflection.omitinputs.p.RChild"),
+                P + "RBase\\.r\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("RBase<T>.r", operations);
+    assertDoesNotHaveMethod("RInterface<T>.r", operations);
   }
 
   @Test

@@ -536,7 +536,10 @@ public class OmitMethodsPredicate {
    * parameters of its strict supertypes. For example, if class {@code Foo} implements {@code
    * Comparable<Foo>}, the result maps the type parameter {@code T} of {@code Comparable} to {@code
    * Foo}. A type argument can refer to type parameters of other classes; {@link #erasure} resolves
-   * them. A supertype that is used as a raw type contributes no type arguments.
+   * them. A supertype that is used as a raw type contributes no type arguments, and neither do the
+   * supertypes of the raw type, because they are erased. For example, if {@code Sub<U extends
+   * Number>} extends {@code Base<U>}, then a class that extends the raw type {@code Sub} inherits
+   * the members of the raw type {@code Base}.
    *
    * @param c a class
    * @return a map from type parameters of the strict supertypes of {@code c} to their type
@@ -545,17 +548,29 @@ public class OmitMethodsPredicate {
    */
   private static @Nullable Map<TypeVariable<?>, Type> supertypeTypeArguments(Class<?> c) {
     Map<TypeVariable<?>, Type> result = new HashMap<>();
-    Set<Class<?>> visited = new HashSet<>();
-    List<Class<?>> worklist = new ArrayList<>();
+    // Each element is a Class or a ParameterizedType.  A class can occur both as a raw type and as
+    // a
+    // parameterized type.
+    Set<Type> visited = new HashSet<>();
+    List<Type> worklist = new ArrayList<>();
     worklist.add(c);
     while (!worklist.isEmpty()) {
-      Class<?> current = worklist.remove(worklist.size() - 1);
+      Type currentType = worklist.remove(worklist.size() - 1);
+      Class<?> current;
+      boolean isRaw;
+      if (currentType instanceof ParameterizedType) {
+        current = (Class<?>) ((ParameterizedType) currentType).getRawType();
+        isRaw = false;
+      } else {
+        current = (Class<?>) currentType;
+        isRaw = current != c && current.getTypeParameters().length > 0;
+      }
       List<Type> genericSupertypes = new ArrayList<>();
       Type genericSuperclass;
       Type[] genericInterfaces;
       try {
-        genericSuperclass = current.getGenericSuperclass();
-        genericInterfaces = current.getGenericInterfaces();
+        genericSuperclass = isRaw ? current.getSuperclass() : current.getGenericSuperclass();
+        genericInterfaces = isRaw ? current.getInterfaces() : current.getGenericInterfaces();
       } catch (TypeNotPresentException
           | MalformedParameterizedTypeException
           | GenericSignatureFormatError e) {
@@ -568,20 +583,17 @@ public class OmitMethodsPredicate {
       }
       Collections.addAll(genericSupertypes, genericInterfaces);
       for (Type genericSupertype : genericSupertypes) {
-        Class<?> rawSupertype;
         if (genericSupertype instanceof ParameterizedType) {
           ParameterizedType parameterized = (ParameterizedType) genericSupertype;
-          rawSupertype = (Class<?>) parameterized.getRawType();
-          TypeVariable<?>[] typeParameters = rawSupertype.getTypeParameters();
+          TypeVariable<?>[] typeParameters =
+              ((Class<?>) parameterized.getRawType()).getTypeParameters();
           Type[] actualTypeArguments = parameterized.getActualTypeArguments();
           for (int i = 0; i < typeParameters.length; i++) {
             result.put(typeParameters[i], actualTypeArguments[i]);
           }
-        } else {
-          rawSupertype = (Class<?>) genericSupertype;
         }
-        if (visited.add(rawSupertype)) {
-          worklist.add(rawSupertype);
+        if (visited.add(genericSupertype)) {
+          worklist.add(genericSupertype);
         }
       }
     }
