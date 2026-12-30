@@ -1421,7 +1421,7 @@ public abstract class GenInputsAbstract extends CommandHandler {
 
   /**
    * Returns classes from the classpath that are in the given package. Does not include classes in
-   * sub-packages. Ignores non-accessible classes.
+   * sub-packages. Ignores non-accessible classes and those that cannot be initialized.
    *
    * @param packageName a package name; may be the empty string
    * @param accessibility the accessibility predicate
@@ -1447,6 +1447,7 @@ public abstract class GenInputsAbstract extends CommandHandler {
   /**
    * Given a directory on the CLASSPATH, returns classes in the given package. These classes are
    * found in a subdirectory of the given directory, whose name depends on the given package.
+   * Ignores non-accessible classes and those that cannot be initialized.
    *
    * @param directory a directory on the CLASSPATH
    * @param packageName a package name
@@ -1468,8 +1469,8 @@ public abstract class GenInputsAbstract extends CommandHandler {
         String relativePath = directory.toPath().relativize(file.toPath()).toString();
         String classname = Signatures.classfilenameToBinaryName(relativePath);
         try {
-          Class<?> classFromPackage = Class.forName(classname);
-          if (accessibility.isAccessible(classFromPackage)) {
+          Class<?> classFromPackage = initializeClass(classname, directory);
+          if (classFromPackage != null && accessibility.isAccessible(classFromPackage)) {
             classnames.add(classname);
           }
         } catch (ClassNotFoundException | NoClassDefFoundError e) {
@@ -1485,7 +1486,8 @@ public abstract class GenInputsAbstract extends CommandHandler {
   }
 
   /**
-   * Returns classes with the given package in the given jar file.
+   * Returns classes with the given package in the given jar file. Ignores non-accessible classes
+   * and those that cannot be initialized.
    *
    * @param jarFile a jar file containing classes
    * @param packageName a package name
@@ -1506,9 +1508,11 @@ public abstract class GenInputsAbstract extends CommandHandler {
                   Signatures.classfilenameToBinaryName(entry.getName()));
           if (classname.startsWith(packageName)
               // no following "." means the class is not in a subpackage.
-              && !classname.substring(packageName.length() + 1).contains(".")
-              && accessibility.isAccessible(Class.forName(classname))) {
-            classnames.add(classname);
+              && !classname.substring(packageName.length() + 1).contains(".")) {
+            Class<?> classFromPackage = initializeClass(classname, jarFile);
+            if (classFromPackage != null && accessibility.isAccessible(classFromPackage)) {
+              classnames.add(classname);
+            }
           }
         }
       }
@@ -1526,6 +1530,51 @@ public abstract class GenInputsAbstract extends CommandHandler {
           classname, String.format("Cannot load class found in %s", jarFile.getAbsolutePath()), e);
     }
     return classnames;
+  }
+
+  /**
+   * Loads and initializes a class. If the class cannot be initialized, prints a message and returns
+   * null.
+   *
+   * @param classname the name of a class
+   * @param location the directory or jar file that contains the class; used for diagnostics
+   * @return the class named {@code classname}, or null if its static initializer throws an
+   *     exception or error
+   * @throws ClassNotFoundException if the class is not on the classpath
+   * @throws NoClassDefFoundError if the class refers to a class that is not on the classpath
+   */
+  private static @Nullable Class<?> initializeClass(@ClassGetName String classname, File location)
+      throws ClassNotFoundException {
+    try {
+      return Class.forName(classname);
+    } catch (NoClassDefFoundError e) {
+      String message = e.getMessage();
+      if (message == null || !message.startsWith("Could not initialize class ")) {
+        throw e;
+      }
+      // An earlier attempt to initialize the class, or a class that its static initializer uses,
+      // failed.
+      printCannotInitialize(classname, location, e);
+      return null;
+    } catch (Error e) {
+      // One example is an ExceptionInInitializerError.  Another is an UnsatisfiedLinkError, which
+      // happens when a class's native library is unavailable.
+      printCannotInitialize(classname, location, e);
+      return null;
+    }
+  }
+
+  /**
+   * Prints a message saying that Randoop ignores a class because it cannot be initialized.
+   *
+   * @param classname the name of the class
+   * @param location the directory or jar file that contains the class
+   * @param e the error that initializing the class threw
+   */
+  private static void printCannotInitialize(String classname, File location, Error e) {
+    System.out.printf(
+        "Ignoring %s which was read from %s but could not be initialized: %s%n",
+        classname, location, e);
   }
 
   /**
