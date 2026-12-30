@@ -10,6 +10,7 @@ import java.util.function.Predicate;
 import org.checkerframework.checker.calledmethods.qual.EnsuresCalledMethods;
 import org.checkerframework.checker.mustcall.qual.MustCall;
 import org.checkerframework.checker.mustcall.qual.Owning;
+import randoop.compile.CompilationError;
 import randoop.compile.SequenceCompiler;
 import randoop.main.GenTests;
 import randoop.output.JUnitCreator;
@@ -88,7 +89,6 @@ import randoop.util.Log;
         junitCreator.createTestClass(testClassName, methodNameGenerator, sequences);
     boolean result = testSource(testClassName, source);
     if (!result) {
-      genTests.incrementSequenceCompileFailureCount();
       Log.logPrintf(
           "%nCompilableTestPredicate => false for%n%nsequence =%n%s%nsource =%n%s%n", eseq, source);
       if (SequenceCompiler.debugCompilationFailure != null
@@ -106,8 +106,9 @@ import randoop.util.Log;
   }
 
   /**
-   * Returns true if the given source code compiles without error. This is here to allow the
-   * mechanics of the predicate to be tested directly. Otherwise, we have to create a broken {@link
+   * Returns true if the given source code compiles without error. If it does not, records the first
+   * compilation error in the {@link GenTests} instance. This is here to allow the mechanics of the
+   * predicate to be tested directly. Otherwise, we have to create a broken {@link
    * ExecutableSequence}, which may not always be possible.
    *
    * @param testClassName the name of the test class
@@ -116,6 +117,11 @@ import randoop.util.Log;
    */
   /*package*/ boolean testSource(String testClassName, CompilationUnit source) {
     String sourceText = source.toString();
-    return compiler.isCompilable(testClassName, sourceText);
+    CompilationError error = compiler.getCompilationError(testClassName, sourceText);
+    if (error == null) {
+      return true;
+    }
+    genTests.recordSequenceCompileFailure(error);
+    return false;
   }
 }
