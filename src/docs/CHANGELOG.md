@@ -12,6 +12,14 @@ With `--progressdisplay=false`, Randoop now exits when a test runs for more
 than 10 seconds, as it already did by default (unless `--usethreads` is
 given).  Previously, `--progressdisplay=false` disabled that check.
 
+When Randoop discards a test because it does not compile, Randoop prints the
+compiler's error message and the source line, so that you can report the bug.
+
+When Randoop compiles a generated test or a specification, it ignores each
+source file on the classpath.  If fixture code (such as the file for
+`--junit-before-each`) or a specification uses a class, then the classpath must
+contain the class file.
+
 Randoop now checks the contract `!x.equals(null)`.  Previously, Randoop never
 reported a violation of that contract.
 
@@ -22,6 +30,11 @@ a method from the raw type.
 Randoop now uses its built-in specifications of JDK classes, as the manual says
 that it does by default.  Previously, Randoop never read those specifications.
 To disable them, use `--use-jdk-specifications=false`.
+
+Randoop now applies a specification from `--specifications` to a method or
+constructor that is listed in a `--methodlist` file.  Randoop also now obeys both
+that specification and any `@NonNull` annotations on the method.  Previously,
+Randoop ignored the annotations if there was such a specification.
 
 Randoop now reports an error if a specification file gives a method the wrong
 number of parameter names.  Previously, Randoop dropped the class that declares

@@ -1,16 +1,19 @@
 package randoop.generation;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import org.junit.Test;
 import org.plumelib.util.SIList;
 import randoop.DummyVisitor;
+import randoop.NormalExecution;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.EnumConstant;
 import randoop.operation.TypedClassOperation;
@@ -44,6 +47,33 @@ public class CollectionGenerationTest {
       components.add(new Sequence().extend(op));
     }
     return new ComponentManager(components, IS_PUBLIC);
+  }
+
+  /** The number of elements in a collection is limited, even if there are many candidates. */
+  @Test
+  public void testCollectionLength() throws RandoopSpecificationError {
+    ComponentManager componentManager = setupComponentManager();
+    for (int i = 0; i < 1000; i++) {
+      componentManager.addGeneratedSequence(
+          new Sequence()
+              .extend(
+                  TypedOperation.createPrimitiveInitialization(JavaTypes.STRING_TYPE, "s" + i)));
+    }
+    InstantiatedType collectionType = JDKTypes.ARRAY_LIST_TYPE.instantiate(JavaTypes.STRING_TYPE);
+    for (int i = 0; i < 100; i++) {
+      Sequence sequence = HelperSequenceCreator.createCollection(componentManager, collectionType);
+      assertNotNull(sequence);
+      ExecutableSequence es = new ExecutableSequence(sequence);
+      es.execute(new DummyVisitor(), new DummyCheckGenerator());
+      assertTrue(es.toCodeString(), es.isNormalExecution());
+      int creationIndex = sequence.size() - 2;
+      assertEquals(collectionType, sequence.getStatement(creationIndex).getOutputType());
+      Collection<?> collection =
+          (Collection<?>) ((NormalExecution) es.getResult(creationIndex)).getRuntimeValue();
+      assertFalse(collection.isEmpty());
+      assertTrue(
+          "size " + collection.size(), collection.size() <= HelperSequenceCreator.MAX_LENGTH);
+    }
   }
 
   @Test

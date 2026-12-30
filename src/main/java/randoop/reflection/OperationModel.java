@@ -267,7 +267,10 @@ public final class OperationModel {
     // Add methods from the --methodlist command-line argument.
     model.operations.addAll(
         model.getOperationsFromFile(
-            GenInputsAbstract.methodlist, accessibility, reflectionPredicate));
+            GenInputsAbstract.methodlist,
+            accessibility,
+            reflectionPredicate,
+            operationSpecifications));
     // Add the constructor "Object()".
     model.addObjectConstructor();
     // An operation that is omitted in one place but added in another is not omitted.
@@ -880,15 +883,16 @@ public final class OperationModel {
    * @param methodSignatures_file the file containing the signatures; if null, return the empty list
    * @param accessibility the accessibility predicate
    * @param reflectionPredicate the reflection predicate
+   * @param operationSpecifications the collection of operation specifications, or null
    * @return operations read from the file
    * @throws SignatureParseException if any signature is syntactically invalid
-   * @throws RandoopSpecificationError if a specification derived from a method's annotations does
-   *     not compile
+   * @throws RandoopSpecificationError if a method's specification is malformed or does not compile
    */
   private List<TypedClassOperation> getOperationsFromFile(
       @Nullable Path methodSignatures_file,
       AccessibilityPredicate accessibility,
-      ReflectionPredicate reflectionPredicate)
+      ReflectionPredicate reflectionPredicate,
+      @Nullable SpecificationCollection operationSpecifications)
       throws SignatureParseException, RandoopSpecificationError {
     List<TypedClassOperation> result = new ArrayList<>();
     if (methodSignatures_file == null) {
@@ -916,6 +920,10 @@ public final class OperationModel {
                   "Ignoring %s because Randoop cannot read a type that it uses:%n%s%n",
                   sig, readError);
               continue;
+            }
+            if (operationSpecifications != null) {
+              operation.addExecutableSpecification(
+                  operationSpecifications.getExecutableSpecification(executable));
             }
             result.add(operation);
           } catch (FailedPredicateException e) {
