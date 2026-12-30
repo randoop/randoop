@@ -60,6 +60,10 @@ import randoop.types.ClassOrInterfaceType;
  * RBase<T>} declares {@code r(T)} but does not implement {@code RInterface<T>}, which declares
  * {@code r(T)}.
  *
+ * <p>Class {@code p.RGenericChild} extends the raw type {@code p.RGeneric}. {@code RGeneric<T>}
+ * extends the non-generic class {@code p.RString}, which implements {@code RInterface<String>}.
+ * {@code RString} and {@code RGenericChild} declare {@code r(String)}.
+ *
  * <p>Public class {@code p.VChild} extends non-public class {@code p.VBase<String>}, which
  * implements {@code v(T)} of {@code p.VInterface<T>}. {@code VChild} has a visibility bridge,
  * {@code v(Object)}. {@code p.VGrandchild} extends {@code VChild} and declares {@code v(String)}
@@ -225,6 +229,23 @@ public class OmitMethodsTest {
                 P + "RBase\\.r\\(")
             .getOperations();
     assertDoesNotHaveMethod("RBase<T>.r", operations);
+    assertDoesNotHaveMethod("RInterface<T>.r", operations);
+  }
+
+  @Test
+  public void testMethodOverriddenViaRawType() throws Exception {
+    // The raw type RGeneric extends the non-generic class RString, which implements
+    // RInterface<String>.
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.RInterface",
+                    "randoop.reflection.omitinputs.p.RString",
+                    "randoop.reflection.omitinputs.p.RGenericChild"),
+                P + "RGenericChild\\.r\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("RGenericChild.r", operations);
+    assertDoesNotHaveMethod("RString.r", operations);
     assertDoesNotHaveMethod("RInterface<T>.r", operations);
   }
 

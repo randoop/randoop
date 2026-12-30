@@ -536,10 +536,12 @@ public class OmitMethodsPredicate {
    * parameters of its strict supertypes. For example, if class {@code Foo} implements {@code
    * Comparable<Foo>}, the result maps the type parameter {@code T} of {@code Comparable} to {@code
    * Foo}. A type argument can refer to type parameters of other classes; {@link #erasure} resolves
-   * them. A supertype that is used as a raw type contributes no type arguments, and neither do the
-   * supertypes of the raw type, because they are erased. For example, if {@code Sub<U extends
-   * Number>} extends {@code Base<U>}, then a class that extends the raw type {@code Sub} inherits
-   * the members of the raw type {@code Base}.
+   * them.
+   *
+   * <p>A supertype that is used as a raw type contributes no type arguments, and its direct
+   * supertypes are erased. For example, if {@code Sub<U extends Number>} extends {@code Base<U>},
+   * then a class that extends the raw type {@code Sub} inherits the members of the raw type {@code
+   * Base}.
    *
    * @param c a class
    * @return a map from type parameters of the strict supertypes of {@code c} to their type
@@ -548,9 +550,7 @@ public class OmitMethodsPredicate {
    */
   private static @Nullable Map<TypeVariable<?>, Type> supertypeTypeArguments(Class<?> c) {
     Map<TypeVariable<?>, Type> result = new HashMap<>();
-    // Each element is a Class or a ParameterizedType.  A class can occur both as a raw type and as
-    // a
-    // parameterized type.
+    // Each element is a Class or a ParameterizedType.  A class can occur as both.
     Set<Type> visited = new HashSet<>();
     List<Type> worklist = new ArrayList<>();
     worklist.add(c);
@@ -562,7 +562,12 @@ public class OmitMethodsPredicate {
       } else {
         current = (Class<?>) currentType;
         if (current != c && current.getTypeParameters().length > 0) {
-          // It is a raw type, so neither it nor its supertypes have type arguments.
+          // It is a raw type, so its supertypes are erased.
+          for (Class<?> supertype : directSupertypes(current)) {
+            if (visited.add(supertype)) {
+              worklist.add(supertype);
+            }
+          }
           continue;
         }
       }
@@ -642,17 +647,28 @@ public class OmitMethodsPredicate {
     List<Class<?>> worklist = new ArrayList<>();
     worklist.add(c);
     while (!worklist.isEmpty()) {
-      Class<?> current = worklist.remove(worklist.size() - 1);
-      Class<?> superclass = current.getSuperclass();
-      if (superclass != null && result.add(superclass)) {
-        worklist.add(superclass);
-      }
-      for (Class<?> iface : current.getInterfaces()) {
-        if (result.add(iface)) {
-          worklist.add(iface);
+      for (Class<?> supertype : directSupertypes(worklist.remove(worklist.size() - 1))) {
+        if (result.add(supertype)) {
+          worklist.add(supertype);
         }
       }
     }
+    return result;
+  }
+
+  /**
+   * Returns the superclass, if any, and the direct superinterfaces of the given class.
+   *
+   * @param c a class
+   * @return the direct supertypes of {@code c}
+   */
+  private static List<Class<?>> directSupertypes(Class<?> c) {
+    List<Class<?>> result = new ArrayList<>();
+    Class<?> superclass = c.getSuperclass();
+    if (superclass != null) {
+      result.add(superclass);
+    }
+    Collections.addAll(result, c.getInterfaces());
     return result;
   }
 
