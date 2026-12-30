@@ -1,6 +1,7 @@
 package randoop.condition;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -263,6 +264,31 @@ public class SpecificationCollectionTest {
       ExpectedOutcomeTable table = merged.checkPrestate(new Object[] {new Overriding(), -1});
       assertFalse(table.isInvalidCall());
       assertTrue(table.addPostCheckGenerator(new DummyCheckGenerator()) instanceof ExtendGenerator);
+    }
+  }
+
+  /**
+   * The string representation of a specification contains each inherited specification once, even
+   * if the specification inherits it via multiple supertypes. Otherwise, the length of the string
+   * would be exponential in the depth of the type hierarchy.
+   */
+  @Test
+  public void toStringContainsInheritedSpecificationOnce() throws Exception {
+    List<Path> files = specificationFile("inherited.json", "m", "x > 0", "");
+    Executable m = Target.class.getDeclaredMethod("m", int.class);
+    try (SpecificationCollection collection = SpecificationCollection.create(files)) {
+      ExecutableSpecification grandparent = collection.getExecutableSpecification(m);
+      ExecutableSpecification parent = new ExecutableSpecification();
+      parent.addParent(grandparent);
+      ExecutableSpecification child = new ExecutableSpecification();
+      child.addParent(parent);
+      child.addParent(grandparent);
+
+      String childString = child.toString();
+      String preconditionString = "contractSource=";
+      int index = childString.indexOf(preconditionString);
+      assertTrue(childString, index != -1);
+      assertEquals(childString, index, childString.lastIndexOf(preconditionString));
     }
   }
 

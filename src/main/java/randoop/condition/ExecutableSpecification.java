@@ -258,13 +258,25 @@ public class ExecutableSpecification {
 
   @Override
   public String toString() {
+    // Do not call `toString()` on the elements of `additionalSpecs`.  Each element's own
+    // `additionalSpecs` list repeats other elements, so the length of the result would be
+    // exponential in the depth of the type hierarchy.
+    List<String> additionalStrings = new ArrayList<>(additionalSpecs.size());
+    for (ExecutableSpecification execSpec : additionalSpecs) {
+      additionalStrings.add(execSpec.localToString());
+    }
     return String.format(
-        "ExecutableSpecification:  requiredPreExpressions=%s  preExpressions=%s"
-            + "  guardPropertyPairs=%s  guardThrowsPairs=%s  additionalSpecs=%s",
-        requiredPreExpressions,
-        preExpressions,
-        guardPropertyPairs,
-        guardThrowsPairs,
-        additionalSpecs);
+        "ExecutableSpecification:  %s  additionalSpecs=%s", localToString(), additionalStrings);
+  }
+
+  /**
+   * Returns a string representation of this specification, without {@link #additionalSpecs}.
+   *
+   * @return a string representation of this specification, without {@link #additionalSpecs}
+   */
+  private String localToString() {
+    return String.format(
+        "requiredPreExpressions=%s  preExpressions=%s  guardPropertyPairs=%s  guardThrowsPairs=%s",
+        requiredPreExpressions, preExpressions, guardPropertyPairs, guardThrowsPairs);
   }
 }
