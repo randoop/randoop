@@ -557,20 +557,21 @@ public class OmitMethodsPredicate {
     while (!worklist.isEmpty()) {
       Type currentType = worklist.remove(worklist.size() - 1);
       Class<?> current;
-      boolean isRaw;
       if (currentType instanceof ParameterizedType) {
         current = (Class<?>) ((ParameterizedType) currentType).getRawType();
-        isRaw = false;
       } else {
         current = (Class<?>) currentType;
-        isRaw = current != c && current.getTypeParameters().length > 0;
+        if (current != c && current.getTypeParameters().length > 0) {
+          // It is a raw type, so neither it nor its supertypes have type arguments.
+          continue;
+        }
       }
       List<Type> genericSupertypes = new ArrayList<>();
       Type genericSuperclass;
       Type[] genericInterfaces;
       try {
-        genericSuperclass = isRaw ? current.getSuperclass() : current.getGenericSuperclass();
-        genericInterfaces = isRaw ? current.getInterfaces() : current.getGenericInterfaces();
+        genericSuperclass = current.getGenericSuperclass();
+        genericInterfaces = current.getGenericInterfaces();
       } catch (TypeNotPresentException
           | MalformedParameterizedTypeException
           | GenericSignatureFormatError e) {
