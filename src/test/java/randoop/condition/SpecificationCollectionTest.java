@@ -93,6 +93,22 @@ public class SpecificationCollectionTest {
     }
   }
 
+  /** A specification must name each formal parameter of the operation that it describes. */
+  @Test
+  public void wrongNumberOfParameterNames() throws Exception {
+    List<Path> files = specificationFile("parameter-count.json", "m", "x > 0", "");
+    Path file = files.get(0);
+    String json = new String(Files.readAllBytes(file), UTF_8);
+    Files.write(
+        file,
+        json.replace("\"parameters\": [\"x\"]", "\"parameters\": [\"x\", \"y\"]").getBytes(UTF_8));
+
+    RandoopSpecificationError e =
+        assertThrows(RandoopSpecificationError.class, () -> SpecificationCollection.create(files));
+    assertTrue(e.getMessage(), e.getMessage().contains(file.toString()));
+    assertTrue(e.getMessage(), e.getMessage().contains("2 parameter names"));
+  }
+
   /** A user specification replaces the built-in specification of the same method. */
   @Test
   public void userSpecificationOverridesBuiltIn() throws Exception {

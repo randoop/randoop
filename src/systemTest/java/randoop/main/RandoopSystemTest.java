@@ -1038,7 +1038,7 @@ public class RandoopSystemTest {
             "compileerr.UndeclaredException.Acceptor.accept(java.lang.Object) ignore",
             "compileerr.UndeclaredException.Action.run() ignore",
             "compileerr.UndeclaredException.UndeclaringAcceptor.accept(java.lang.Object) ignore");
-    // If a catch clause does not compile, Randoop comments it out and reports a flaky method.
+    // If a catch clause does not compile, Randoop throws a RandoopBug.
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
   }
@@ -1091,7 +1091,7 @@ public class RandoopSystemTest {
             "compileerr.InheritedThrows.ThrowsEOF.disjoint() ignore",
             "compileerr.InheritedThrows.ThrowsFileNotFound.disjoint() ignore",
             "compileerr.InheritedThrows.ThrowsIO.inheritedTwice() ignore");
-    // If a catch clause does not compile, Randoop comments it out and reports a flaky method.
+    // If a catch clause does not compile, Randoop throws a RandoopBug.
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker, null);
   }
