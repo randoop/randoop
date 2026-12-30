@@ -1692,7 +1692,7 @@ public class GenTests extends GenInputsAbstract {
    * dependencies of methods that should be omitted. Does not add classes that are not accessible or
    * should be omitted.
    *
-   * @param  methodlist path to file with methods' binary names
+   * @param methodlist path to file with methods' binary names
    * @param accessibilityPredicate an accessibility predicate
    * @param omitMethods each regex indicates methods that should not be called directly in generated
    *     tests
@@ -1721,10 +1721,10 @@ public class GenTests extends GenInputsAbstract {
       @Nullable Path methodlist,
       AccessibilityPredicate accessibilityPredicate,
       OmitMethodsPredicate omitMethodsPredicate) {
-    if (methodlist == null) {
-      return Collections.emptySet();
-    }
     Set<@ClassGetName String> classnames = new TreeSet<>();
+    if (methodlist == null) {
+      return classnames;
+    }
     ReflectionPredicate reflectionPredicate = new DefaultReflectionPredicate();
     TypedClassOperationProvider provider = new TypedClassOperationProvider(omitMethodsPredicate);
     List<TypedClassOperation> operations = null;
@@ -1743,24 +1743,23 @@ public class GenTests extends GenInputsAbstract {
     for (TypedClassOperation operation : operations) {
       AccessibleObject accessibleObject = operation.getOperation().getReflectionObject();
       if (accessibleObject instanceof Executable) {
-        classnames.addAll(getAllowedParameterTypes(
-            (Executable) accessibleObject, accessibilityPredicate))        ;
+        classnames.addAll(
+            getAllowedParameterTypes((Executable) accessibleObject, accessibilityPredicate));
       }
     }
     return classnames;
   }
 
   /**
-   * Returns the parameter types of {@code executable} if parameter type is not String
-   * or primitive, should not be omitted, and is accessible by accessibility predicate.
+   * Returns the parameter types of {@code executable} if parameter type is not String or primitive,
+   * should not be omitted, and is accessible by accessibility predicate.
    *
    * @param executable a method or constructor
    * @param accessibilityPredicate accessibility predicate
    * @return classnames of parameter types
    */
   private static List<@ClassGetName String> getAllowedParameterTypes(
-      Executable executable,
-      AccessibilityPredicate accessibilityPredicate) {
+      Executable executable, AccessibilityPredicate accessibilityPredicate) {
     List<@ClassGetName String> classnames = new ArrayList<>();
     if (accessibilityPredicate.isAccessible(executable)) {
       for (Class<?> parameterType : executable.getParameterTypes()) {

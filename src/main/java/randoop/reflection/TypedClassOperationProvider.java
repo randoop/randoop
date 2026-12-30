@@ -28,9 +28,9 @@ import randoop.util.Log;
 import randoop.util.Util;
 
 /**
- * {@code TypedClassOperationProvider} encapsulates the logic of transformation
- * of {@code ClassOrInterfaceType}s and {@code Path}s with method signatures
- * in binary form into {@code TypedClassOperation} objects
+ * {@code TypedClassOperationProvider} encapsulates the logic of transformation of {@code
+ * ClassOrInterfaceType}s and {@code Path}s with method signatures in binary form into {@code
+ * TypedClassOperation} objects
  */
 public class TypedClassOperationProvider {
 
