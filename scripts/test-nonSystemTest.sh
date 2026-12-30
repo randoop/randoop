@@ -33,15 +33,14 @@ fi
 # Run xvfb.
 export DISPLAY=:99.0
 XVFB=/usr/bin/Xvfb
-XVFBARGS="$DISPLAY -ac -screen 0 1024x768x16 +extension RANDR"
+XVFBARGS=("$DISPLAY" -ac -screen 0 1024x768x16 +extension RANDR)
 PIDFILE=/tmp/xvfb_${DISPLAY:1}.pid
-# shellcheck disable=SC2086
-/sbin/start-stop-daemon --start --quiet --pidfile "$PIDFILE" --make-pidfile --background --exec "$XVFB" -- $XVFBARGS
+# Stop xvfb when this script exits, even if a command fails, because a leftover xvfb would make
+# 'start-stop-daemon --start' fail the next time.
+trap '/sbin/start-stop-daemon --stop --quiet --oknodo --pidfile "$PIDFILE" || true' EXIT
+/sbin/start-stop-daemon --start --quiet --pidfile "$PIDFILE" --make-pidfile --background --exec "$XVFB" -- "${XVFBARGS[@]}"
 sleep 3 # give xvfb some time to start
 
 # `gradle build` == `gradle check assemble`.
 # The coverageGoalsTest task is not run here, because the systemTest task depends on it.
 ./gradlew --info test replacecallAgentTest
-
-# Stop xvfb because 'start-stop-daemon --start' will fail if already running.
-/sbin/start-stop-daemon --stop --quiet --oknodo --pidfile "$PIDFILE" || true
