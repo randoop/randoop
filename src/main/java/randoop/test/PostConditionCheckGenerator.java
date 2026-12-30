@@ -48,7 +48,9 @@ public class PostConditionCheckGenerator extends TestCheckGenerator {
       throw new Error("Abnormal execution in sequence: " + eseq);
     } else if (result instanceof NormalExecution) {
       List<Variable> inputs = new ArrayList<>(eseq.sequence.getInputs(finalIndex));
-      inputs.add(eseq.sequence.getVariable(finalIndex));
+      if (!eseq.sequence.getStatement(finalIndex).getOutputType().isVoid()) {
+        inputs.add(eseq.sequence.getVariable(finalIndex));
+      }
       @Nullable Object[] inputValues = eseq.getRuntimeInputs(inputs);
       if (eseq.sequence.getStatement(finalIndex).getOperation().isStatic()) {
         inputValues = addNullReceiver(inputValues);
