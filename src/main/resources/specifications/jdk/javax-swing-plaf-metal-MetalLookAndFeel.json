@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "false"
-        },
-        "description": "return false",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -38,19 +26,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true"
-        },
-        "description": "return true",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -65,19 +41,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true"
-        },
-        "description": "return true",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -204,19 +168,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(javax.swing.plaf.metal.MetalLookAndFeel.getPrimaryControl())",
-          "description": "the primary control shadow color"
-        },
-        "description": "return the primary control shadow color",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -231,19 +183,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(javax.swing.plaf.metal.MetalLookAndFeel.getPrimaryControl())",
-          "description": "the primary control dark shadow color"
-        },
-        "description": "return the primary control dark shadow color",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -258,19 +198,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(javax.swing.plaf.metal.MetalLookAndFeel.getPrimaryControl())",
-          "description": "the primary control info color"
-        },
-        "description": "return the primary control info color",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -285,19 +213,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(javax.swing.plaf.metal.MetalLookAndFeel.getPrimaryControl())",
-          "description": "the primary control highlight color"
-        },
-        "description": "return the primary control highlight color",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -312,19 +228,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(javax.swing.plaf.metal.MetalLookAndFeel.getControl())",
-          "description": "the control text color"
-        },
-        "description": "return the control text color",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

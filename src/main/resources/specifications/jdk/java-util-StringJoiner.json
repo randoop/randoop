@@ -112,19 +112,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "This StringJoiner"
-        },
-        "description": "return This StringJoiner",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

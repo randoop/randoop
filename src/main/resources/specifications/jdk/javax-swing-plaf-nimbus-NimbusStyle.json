@@ -18,15 +18,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "an optional reference to a component that this NimbusStyle should be associated with. This is only used when the component has Nimbus overrides registered in its client properties and should be null otherwise.",
-        "guard": {
-          "condition": "c==null",
-          "description": "an optional reference to a component that this NimbusStyle should be associated with. This is only used when the component has Nimbus overrides registered in its client properties and should be null otherwise."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

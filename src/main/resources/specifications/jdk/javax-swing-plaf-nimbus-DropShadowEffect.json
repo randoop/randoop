@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "The effect type"
-        },
-        "description": "return The effect type",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

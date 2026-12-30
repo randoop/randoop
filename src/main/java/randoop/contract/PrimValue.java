@@ -9,6 +9,7 @@ import randoop.sequence.Value;
 import randoop.types.JavaTypes;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
+import randoop.util.JavaLangNames;
 
 /**
  * A check recording the value of a primitive value (or String) obtained during execution (e.g.,
@@ -104,13 +105,22 @@ public final class PrimValue extends ObjectContract {
     // ValueExpression represents the value of a variable.
     // We special-case printing for this type of expression,
     // to improve readability.
-    if (value.equals(Double.NaN)) {
-      return "org.junit.Assert.assertTrue(Double.isNaN(x0));";
-    } else if (value.equals(Float.NaN)) {
-      return "org.junit.Assert.assertTrue(Float.isNaN(x0));";
+    if (value.equals(Double.NaN) || value.equals(Float.NaN)) {
+      if (equalityMode == EqualityMode.EQUALSEQUALS) {
+        // `==` is false for NaN, so call `isNaN`.
+        String boxedName = JavaLangNames.nameInTest(value.getClass());
+        return "org.junit.Assert.assertTrue(" + boxedName + ".isNaN(x0));";
+      }
+      // The declared type of x0 might not be convertible to `isNaN`'s parameter type, but
+      // `equals` is true for two boxed NaN values.
+      return "org.junit.Assert.assertEquals(x0, ("
+          + JavaLangNames.nameInTest(Object.class)
+          + ") "
+          + Value.toCodeString(value)
+          + ");";
     }
 
-    if (equalityMode.equals(EqualityMode.EQUALSMETHOD)) {
+    if (equalityMode == EqualityMode.EQUALSMETHOD) {
       StringBuilder b = new StringBuilder(128);
       // First add a message
       b.append("org.junit.Assert.assertEquals(\"'\" + " + "x0" + " + \"' != '\" + ")
@@ -120,7 +130,7 @@ public final class PrimValue extends ObjectContract {
       // Close assert.
       b.append(");");
       return b.toString();
-    } else if (equalityMode.equals(EqualityMode.EQUALSEQUALS)) {
+    } else if (equalityMode == EqualityMode.EQUALSEQUALS) {
       StringBuilder b = new StringBuilder(128);
       b.append("org.junit.Assert.assertTrue(\"'\" + " + "x0" + " + \"' != '\" + ")
           .append(Value.toCodeString(value))

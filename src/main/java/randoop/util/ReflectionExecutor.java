@@ -1,7 +1,6 @@
 package randoop.util;
 
 import java.io.IOException;
-import java.util.concurrent.TimeoutException;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.plumelib.options.Option;
 import org.plumelib.options.OptionGroup;
@@ -130,7 +129,7 @@ public final class ReflectionExecutor {
     if (usethreads) {
       try {
         executeReflectionCodeThreaded(code);
-      } catch (TimeoutException e) {
+      } catch (CallTimeoutException e) {
         if (timed_out_tests != null) {
           try {
             String msg =
@@ -139,7 +138,10 @@ public final class ReflectionExecutor {
             timed_out_tests.write(msg);
             timed_out_tests.flush();
           } catch (IOException ex) {
-            throw new RandoopBug("Error writing to demand-driven logging file: " + ex);
+            RandoopBug bug =
+                new RandoopBug("Error writing to demand-driven logging file: " + ex, ex);
+            bug.addSuppressed(e);
+            throw bug;
           }
         }
         return new ExceptionalExecution(
@@ -171,14 +173,15 @@ public final class ReflectionExecutor {
    * Executes code.runReflectionCode() in its own thread.
    *
    * @param code the {@link ReflectionCode} to be executed
-   * @throws TimeoutException if execution times out
+   * @throws CallTimeoutException if execution times out
    * @throws RandoopBug if execution reveals a bug in Randoop
    * @throws RuntimeException if execution throws any other unchecked exception, which this method
    *     rethrows
    * @throws Error if execution throws an error, which this method rethrows
    */
   @SuppressWarnings({"deprecation", "removal", "DeprecatedThreadMethods"})
-  private static void executeReflectionCodeThreaded(ReflectionCode code) throws TimeoutException {
+  private static void executeReflectionCodeThreaded(ReflectionCode code)
+      throws CallTimeoutException {
 
     RunnerThread runnerThread = new RunnerThread(null);
     runnerThread.setup(code);
@@ -205,7 +208,7 @@ public final class ReflectionExecutor {
         // stop a thread no matter what it's doing.
         runnerThread.stop();
 
-        throw new TimeoutException();
+        throw new CallTimeoutException();
       }
 
       if (thrown != null) {
@@ -217,7 +220,8 @@ public final class ReflectionExecutor {
           "A RunnerThread thread shouldn't be interrupted by anyone! (This may be a bug in"
               + " Randoop; please report it at https://github.com/randoop/randoop/issues ,"
               + " providing the information requested at"
-              + " https://randoop.github.io/randoop/manual/index.html#bug-reporting .)");
+              + " https://randoop.github.io/randoop/manual/index.html#bug-reporting .)",
+          e);
     }
   }
 

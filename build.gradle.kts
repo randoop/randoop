@@ -9,6 +9,7 @@ import com.diffplug.gradle.spotless.SpotlessExtension
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import java.io.File
 import java.util.concurrent.Callable
+import java.util.regex.Pattern
 import net.ltgt.gradle.errorprone.errorprone
 import org.aim42.htmlsanitycheck.HtmlSanityCheckTask
 import org.apache.tools.ant.taskdefs.condition.Os
@@ -50,12 +51,47 @@ val testJdkVersionString =
   providers.gradleProperty("jdkTestVersion").getOrElse(JavaVersion.current().majorVersion)
 val testJdkVersion = Integer.valueOf(testJdkVersionString)
 
-// The -Werror flag, except when the build runs the Nullness Checker (-PcfNullness) on project `p`.
-// The code does not yet type-check under the Nullness Checker, and -Werror would make javac stop at
-// the first class that has a warning.  Without -Werror, the build reports every warning, so that CI
-// can report the ones on lines that a pull request changes.
+// True if the `errorProneFix` task was requested on the command line.  Then each compilation that
+// runs Error Prone rewrites its source files in place, applying Error Prone's suggested fixes.
+// This must be known when the build is configured, before Gradle builds its task graph, so it
+// examines the task names on the command line.  Gradle accepts not only a task's full name, but
+// also a case-insensitive variant (such as "errorpronefix") and a camel-case abbreviation (such
+// as "ePF" or "errorPr"), so recognize all of those.  An abbreviation that matches another task
+// as well is ambiguous, and Gradle rejects it.
+val errorProneFix =
+  gradle.startParameter.taskNames.any { requested ->
+    val name = requested.removePrefix(":")
+    if (name.isEmpty() || name.startsWith("-") || name.contains(":")) {
+      return@any false
+    }
+    // This mimics Gradle's NameMatcher: each camel-case part of the requested name must be a
+    // prefix of the corresponding part of the task name.
+    val regex = StringBuilder()
+    val boundary = Pattern.compile("""\b|\p{javaUpperCase}|\p{Digit}""").matcher(name)
+    var pos = 0
+    while (boundary.find()) {
+      if (boundary.start() > pos) {
+        regex.append(Pattern.quote(name.substring(pos, boundary.start())))
+        regex.append("""[\p{javaLowerCase}\p{Digit}]*""")
+      }
+      pos = boundary.start()
+    }
+    if (pos < name.length) {
+      regex.append(Pattern.quote(name.substring(pos)))
+      regex.append("""[\p{javaLowerCase}\p{Digit}]*""")
+    }
+    Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE).matcher("errorProneFix").lookingAt()
+  }
+
+// The -Werror flag, except in two cases:
+//  * When the build runs the Nullness Checker (-PcfNullness) on project `p`.  The code does not yet
+//    type-check under the Nullness Checker, and -Werror would make javac stop at the first class
+//    that has a warning.  Without -Werror, the build reports every warning, so that CI can report
+//    the ones on lines that a pull request changes.
+//  * When the build runs the `errorProneFix` task.  With -Werror, a warning stops javac before
+//    Error Prone applies its fixes.
 fun werror(p: Project): List<String> =
-  if (p.hasProperty("cfNullness")) listOf() else listOf("-Werror")
+  if (p.hasProperty("cfNullness") || errorProneFix) listOf() else listOf("-Werror")
 
 /* Common build configuration for Randoop and agents */
 allprojects {
@@ -124,6 +160,10 @@ allprojects {
 
   apply(plugin = "org.checkerframework")
   configure<CheckerFrameworkExtension> {
+    // The `errorProneFix` task needs only Error Prone, and the Checker Framework slows it down.
+    if (errorProneFix) {
+      skipCheckerFramework = true
+    }
     version = rootProject.libs.versions.checker.get()
     if (project.hasProperty("cfNullness")) {
       checkers =
@@ -218,6 +258,8 @@ configurations {
 
   create("junit")
 
+  create("requireJavadoc")
+
   named("implementation") {
     extendsFrom(configurations["plumelib"], configurations["junit"])
   }
@@ -241,7 +283,7 @@ dependencies {
   implementation(libs.commons.lang3)
   implementation(libs.commons.io)
 
-  compileOnly(libs.require.javadoc)
+  "requireJavadoc"(libs.require.javadoc)
 
   /* Jacoco measures coverage of classes and methods under test. */
   implementation(libs.org.jacoco.core)
@@ -299,6 +341,81 @@ tasks.withType<JavaCompile>().configureEach {
     )
   }
 }
+
+/*
+ * Configure git to use scripts/merge-coverage-goals.py to merge *.covgoals files, unless a developer
+ * has already configured the merge driver or the script cannot run (for example, because python3 is
+ * missing or too old); a driver that cannot run would make git keep only our version of the file.
+ * The file name of the script is relative, so the configuration works in every worktree of the
+ * repository.
+ */
+val installCovgoalsMergeDriver =
+  tasks.register<GitConfigTask>("installCovgoalsMergeDriver") {
+    directory.set(layout.projectDirectory)
+    // Git runs the driver with sh in the top-level directory of the working tree; do the same.
+    precondition.set(listOf("sh", "-c", "scripts/merge-coverage-goals.py --help"))
+    settings.put("merge.covgoals.name", "coverage goals merge driver")
+    settings.put(
+      "merge.covgoals.driver",
+      "scripts/merge-coverage-goals.py --labels %S %X %Y --marker-size %L %O %A %B",
+    )
+  }
+
+tasks.compileJava { dependsOn(installCovgoalsMergeDriver) }
+
+/*
+ * Install the git hooks that prek.toml configures, if prek is installed and some hook is missing
+ * from the hooks directory that all worktrees of the repository share.  The task does nothing in
+ * continuous integration or if the project directory is not the top level of a working tree (so it
+ * never modifies an enclosing repository).  A failure of `prek install`, or of starting `sh` (for
+ * example, on Windows without a Unix shell), does not fail the build.
+ */
+interface InjectedExecOperations {
+  @get:Inject val exec: ExecOperations
+}
+
+val installPrekGitHooks =
+  tasks.register("installPrekGitHooks") {
+    val projectDir = layout.projectDirectory.asFile
+    onlyIf { System.getenv("CI") == null && System.getenv("TF_BUILD") == null }
+    onlyIf { projectDir.resolve(".git").exists() }
+    val injected = objects.newInstance<InjectedExecOperations>()
+    doLast {
+      try {
+        injected.exec.exec {
+          workingDir = projectDir
+          // Make git and prek use the repository in the project directory.
+          environment.keys.removeAll(setOf("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"))
+          // The hook types must match `default_install_hook_types` in prek.toml.  `--scope repo`
+          // installs into the shared hooks directory.  Without it, `prek install` in a worktree
+          // installs hooks for that worktree only, which requires Git 2.54 or later.  The script
+          // passes `--scope` only to a version of prek that supports it, because another version
+          // rejects it with an error message.
+          commandLine(
+            "sh",
+            "-c",
+            """
+            command -v prek > /dev/null || exit 0
+            hooks=${'$'}(git rev-parse --git-path hooks) || exit 0
+            [ -f "${'$'}hooks/pre-commit" ] && [ -f "${'$'}hooks/pre-merge-commit" ] && exit 0
+            if prek install --help | grep -q -e --scope; then
+              prek install --scope repo
+            else
+              prek install
+            fi
+            """
+              .trimIndent(),
+          )
+          isIgnoreExitValue = true
+        }
+      } catch (e: Exception) {
+        // `isIgnoreExitValue` does not cover a failure to start the process.
+        logger.info("Not installing prek git hooks: $e")
+      }
+    }
+  }
+
+tasks.compileJava { dependsOn(installPrekGitHooks) }
 
 val compileAll =
   tasks.register("compileAll") {
@@ -394,6 +511,10 @@ if (isJava21orHigher) {
 
 // Error Prone linter
 
+// The compilation tasks that do not run Error Prone.
+val errorProneDisabledTasks =
+  listOf("compileTestInputJava", "compileTestJava", "compileSystemTestJava")
+
 allprojects {
   dependencies {
     "errorprone"(rootProject.libs.error.prone.core)
@@ -402,9 +523,7 @@ allprojects {
 
 allprojects {
   tasks.withType<JavaCompile>().configureEach {
-    if (
-      name == "compileTestInputJava" || name == "compileTestJava" || name == "compileSystemTestJava"
-    ) {
+    if (name in errorProneDisabledTasks) {
       options.errorprone.enabled = false
       (options as ExtensionAware)
         .extensions
@@ -425,7 +544,92 @@ allprojects {
         disable("EffectivelyPrivate")
 
         excludedPaths = ".*/testInput/.*"
+
+        if (errorProneFix) {
+          errorproneArgs.add("-XepPatchLocation:IN_PLACE")
+        }
       }
+      if (errorProneFix) {
+        // Always run Error Prone, even if the compiled classes are up to date or cached.
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+        if (isJava21orHigher) {
+          // Error Prone's fixes are not formatted.  Each compilation, rather than the
+          // `errorProneFix` task, is finalized by formatting:  if one compilation fails after
+          // another has rewritten source files, then `errorProneFix` never runs, but the
+          // compilations that did run still get their fixes formatted.
+          finalizedBy(project.tasks.named("spotlessJavaApply"))
+        }
+      }
+    }
+  }
+  if (errorProneFix && isJava21orHigher) {
+    // Format only after every compilation in this project has applied its fixes.  This applies to
+    // `spotlessJava` as well as to `spotlessJavaApply`:  `spotlessJava` computes the formatted
+    // content, and `spotlessJavaApply` copies that content over the source files.  If
+    // `spotlessJava` ran before a compilation, then `spotlessJavaApply` would discard that
+    // compilation's fixes.
+    listOf("spotlessJava", "spotlessJavaApply").forEach { spotlessTask ->
+      tasks.named(spotlessTask) {
+        mustRunAfter(tasks.withType<JavaCompile>().matching { it.name !in errorProneDisabledTasks })
+      }
+    }
+  }
+}
+
+tasks.register("errorProneFix") {
+  description = "Applies Error Prone's suggested fixes to the source files"
+  group = "Verification"
+  // Each of these compilations is finalized by `spotlessJavaApply`; see above.
+  allprojects.forEach { p ->
+    dependsOn(p.tasks.withType<JavaCompile>().matching { it.name !in errorProneDisabledTasks })
+  }
+}
+
+// The `errorProneFix` variable above only approximates Gradle's task selection.  For example,
+// Gradle resolves "eP" to `eclipseProject` (a complete camel-case match) rather than to
+// `errorProneFix` (a prefix match), and in `help --task errorProneFix` the token "errorProneFix" is
+// an option value rather than a task name.  If the approximation is wrong, then either an ordinary
+// build would rewrite source files, or `errorProneFix` would apply no fixes.  So, before any task
+// runs, check the approximation against the task graph that Gradle actually built.  A false
+// positive is harmless if the build compiles nothing, as in `help --task errorProneFix`.
+gradle.taskGraph.whenReady {
+  val errorProneFixRequested = hasTask(":errorProneFix")
+  if (
+    errorProneFixRequested != errorProneFix &&
+      (errorProneFixRequested || allTasks.any { it is JavaCompile })
+  ) {
+    throw GradleException(
+      "Could not tell whether the errorProneFix task was requested; " +
+        "spell out its full name \"errorProneFix\" on the command line, or omit it.",
+    )
+  }
+  if (errorProneFixRequested && !isJava21orHigher) {
+    throw GradleException("errorProneFix requires JDK 21 or higher, because Spotless does")
+  }
+  // When `errorProneFix` is requested, every compilation omits -Werror and the Checker Framework,
+  // and javac compiles the sources as they were before Error Prone rewrote them.  So any other
+  // task, such as `build` or `publish`, would use those unchecked, stale classes.  Reject such a
+  // task.
+  if (errorProneFixRequested) {
+    val errorProneFixTask = allTasks.first { it.path == ":errorProneFix" }
+    val needed = mutableSetOf<Task>()
+    val worklist = ArrayDeque(listOf(errorProneFixTask))
+    while (worklist.isNotEmpty()) {
+      val task = worklist.removeFirst()
+      if (needed.add(task)) {
+        worklist.addAll(getDependencies(task))
+        // A finalizer is not in the graph if the command line excludes it, as with
+        // `-x spotlessJavaApply`.
+        worklist.addAll(task.finalizedBy.getDependencies(task).filter { hasTask(it) })
+      }
+    }
+    val others = allTasks.filter { it !in needed }.map { it.path }
+    if (others.isNotEmpty()) {
+      throw GradleException(
+        "Run errorProneFix by itself, then run other tasks in a separate Gradle command. " +
+          "Other tasks that this build would run: ${others.joinToString(" ")}",
+      )
     }
   }
 }
@@ -478,6 +682,12 @@ tasks.compileTestJava {
  */
 tasks.test {
   dependsOn(":replacecall:shadowJar")
+
+  // MinimizerTests compiles and runs JUnit tests, whose classpath must include JUnit.
+  val junitClasspath: FileCollection = configurations["junit"]
+  jvmArgumentProviders.add(
+    CommandLineArgumentProvider { listOf("-Djunit.classpath=${junitClasspath.asPath}") },
+  )
 
   /*
    * Set the working directory for JUnit tests to the resources directory
@@ -557,7 +767,7 @@ val extractJacocoAgent =
     into(layout.buildDirectory.dir("jacocoagent"))
   }
 
-/** The JaCoCo javaagent jar file, which distributionZip includes. */
+/** The JaCoCo javaagent jar file, which distributionZip includes and the system tests use. */
 val jacocoAgentJar = extractJacocoAgent.map { it.destinationDir.resolve("jacocoagent.jar") }
 
 /*
@@ -571,13 +781,18 @@ val coveredClassAgentJar =
   project(":covered-class").tasks.named<ShadowJar>("shadowJar").flatMap { it.archiveFile }
 
 /*
+ * Randoop reads git.properties only to report its version.  The file's contents change at every
+ * commit, which should not make Gradle rerun a test task.
+ */
+normalization { runtimeClasspath { ignore("git.properties") } }
+
+/*
  * Runs JUnit over all classes in systemTest sourceSet.
  * JUnit tests assume that working directories can be found in the build directory.
  */
 val systemTest =
   tasks.register<Test>("systemTest") {
     dependsOn(
-      "extractJacocoAgent",
       "generateWorkingDirs",
       "assemble",
     )
@@ -585,7 +800,18 @@ val systemTest =
     description = "Run system tests"
 
     /*
-     * Set system properties for jar paths, used by randoop.main.SystemTestEnvironment
+     * The system tests run these jar files in other processes, so the jar files are not on this
+     * task's classpath.  Without this declaration, a change to only Randoop's main code would leave
+     * this task UP-TO-DATE.  The declaration also makes this task depend on the tasks that create
+     * the jar files.
+     */
+    inputs
+      .files(randoopJar, replacecallAgentJar, coveredClassAgentJar, jacocoAgentJar)
+      .withPropertyName("systemTestJars")
+      .withNormalizer(ClasspathNormalizer::class)
+
+    /*
+     * Set system properties for jar paths, used by randoop.main.SystemTestEnvironmentManager
      */
     doFirst {
       systemProperty("jar.randoop", randoopJar.get())
@@ -610,8 +836,6 @@ val systemTest =
     /* Turn off HTML reports -- handled by testReport task */
     reports.html.required = false
   }
-
-systemTest { dependsOn(tasks.shadowJar) }
 
 /*
  * Checks the system tests' coverage goals for every JDK that CI tests.  Unlike the systemTest
@@ -676,11 +900,6 @@ tasks.register<TestReport>("testReport") {
   testResults.from(Callable { tasks.withType<Test>().map { it.binaryResultsDirectory } })
 }
 
-tasks.register("printJunitJarPath") {
-  description = "Print the path to junit.jar"
-  doFirst { println(configurations["junit"].asPath) }
-}
-
 // ****************** Building distribution *****************
 
 /*
@@ -691,11 +910,35 @@ tasks.jar {
   from(sourceSets["main"].output)
 }
 
+/** Gives a task action access to file operations, without referring to the project. */
+interface InjectedFileSystemOperations {
+  @get:Inject val fs: FileSystemOperations
+}
+
+/*
+ * Copies the subprojects' jar files into build/libs.  This is not a `Copy` task, because a
+ * `Copy` task's output would be all of build/libs, including the root project's own jar files.
+ * Then, Gradle would reject every task that reads the root project's jar files (such as the
+ * tasks of covered-class, which depends on the root project) and that does not depend on
+ * `copyJars`.  Instead, this task's outputs are only the files that it copies.
+ */
 val copyJars =
-  tasks.register<Copy>("copyJars") {
-    dependsOn(":covered-class:jar", ":replacecall:jar")
-    from(subprojects.map { it.tasks.withType<Jar>() })
-    into(layout.buildDirectory.dir("libs"))
+  tasks.register("copyJars") {
+    val subprojectJars = files(subprojects.map { it.tasks.withType<Jar>() })
+    val destinationDir = layout.buildDirectory.dir("libs")
+    val injected = objects.newInstance<InjectedFileSystemOperations>()
+    inputs.files(subprojectJars).withPropertyName("subprojectJars")
+    outputs.files(
+      subprojectJars.elements.map { jars ->
+        jars.map { destinationDir.get().file(it.asFile.name) }
+      },
+    )
+    doLast {
+      injected.fs.copy {
+        from(subprojectJars)
+        into(destinationDir)
+      }
+    }
   }
 
 tasks.assemble { dependsOn(copyJars) }
@@ -746,6 +989,7 @@ tasks.register<Zip>("distributionZip") {
   description = "Assemble a zip file with jar files and user documentation"
   val dirName = "${base.archivesName.get()}-$version"
   from(copyJars)
+  from(tasks.shadowJar)
   from(jacocoAgentJar)
   from("src/docs/manual/index.html") {
     into("doc/manual")
@@ -917,27 +1161,34 @@ tasks.register<Javadoc>("javadocPrivate") {
 
 tasks.check { dependsOn(tasks.javadoc) }
 
-allprojects {
-  tasks.register<JavaExec>("requireJavadoc") {
-    description = "Ensures that Javadoc documentation exists."
-    group = "Documentation"
-    mainClass = "org.plumelib.javadoc.RequireJavadoc"
-    classpath = sourceSets["test"].compileClasspath
-    args("agent", "src/main/java", "--exclude=replacecall/src/main/java/randoop/mock")
-    jvmArgs(
-      "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
-      "--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
-      "--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
-      "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
-    )
-  }
-  // This doesn't yet pass.  TODO: make it pass.  (We are incrementally approaching that goal.)
-  // tasks.named("check") { dependsOn(tasks.named("requireJavadoc")) }
+// This is one task for all the projects, rather than one task for each project, for two reasons.
+// Gradle does not run the task of another project after one fails, and the filenames in the output
+// must be relative to the root directory, as they are in the output of `git diff`.
+tasks.register<JavaExec>("requireJavadoc") {
+  description = "Ensures that Javadoc documentation exists."
+  group = "Documentation"
+  mainClass = "org.plumelib.javadoc.RequireJavadoc"
+  classpath = configurations["requireJavadoc"]
+  args(
+    "--exclude=replacecall/src/main/java/randoop/mock",
+    "src/main/java",
+    "replacecall/src/main/java",
+    "covered-class/src/main/java",
+  )
+  jvmArgs(
+    "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
+  )
 }
+
+// This doesn't yet pass.  TODO: make it pass.  (We are incrementally approaching that goal.)
+// tasks.check { dependsOn(tasks.named("requireJavadoc")) }
 
 // needed for javadoc.doLast
 tasks.javadoc { dependsOn(cloneLibs) }

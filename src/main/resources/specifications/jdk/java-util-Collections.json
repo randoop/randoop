@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if the list contains elements that are not mutually comparable (for example, strings and integers).",
-        "guard": {
-          "condition": "list.contains(java.lang.Object)",
-          "description": "if the list contains elements that are not mutually comparable (for example, strings and integers)."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -44,16 +35,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if the list contains elements that are not mutually comparable using the specified comparator.",
-        "guard": {
-          "condition": "list.contains(java.lang.Object)",
-          "description": "if the list contains elements that are not mutually comparable using the specified comparator."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -74,16 +56,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if the list contains elements that are not mutually comparable (for example, strings and integers), or the search key is not mutually comparable with the elements of the list.",
-        "guard": {
-          "condition": "list.contains(java.lang.Object)",
-          "description": "if the list contains elements that are not mutually comparable (for example, strings and integers), or the search key is not mutually comparable with the elements of the list."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -106,16 +79,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if the list contains elements that are not mutually comparable using the specified comparator, or the search key is not mutually comparable with the elements of the list using this comparator.",
-        "guard": {
-          "condition": "list.contains(java.lang.Object)",
-          "description": "if the list contains elements that are not mutually comparable using the specified comparator, or the search key is not mutually comparable with the elements of the list using this comparator."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -135,14 +99,6 @@
       "returnName": "result"
     },
     "throws": [
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if the collection contains elements that are not mutually comparable (for example, strings and integers).",
-        "guard": {
-          "condition": "coll.contains(java.lang.Object)",
-          "description": "if the collection contains elements that are not mutually comparable (for example, strings and integers)."
-        }
-      },
       {
         "exception": "java.util.NoSuchElementException",
         "description": "throws NoSuchElementException if the collection is empty.",
@@ -174,14 +130,6 @@
     },
     "throws": [
       {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if the collection contains elements that are not mutually comparable using the specified comparator.",
-        "guard": {
-          "condition": "coll.contains(java.lang.Object)",
-          "description": "if the collection contains elements that are not mutually comparable using the specified comparator."
-        }
-      },
-      {
         "exception": "java.util.NoSuchElementException",
         "description": "throws NoSuchElementException if the collection is empty.",
         "guard": {
@@ -209,14 +157,6 @@
       "returnName": "result"
     },
     "throws": [
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if the collection contains elements that are not mutually comparable (for example, strings and integers).",
-        "guard": {
-          "condition": "coll.contains(java.lang.Object)",
-          "description": "if the collection contains elements that are not mutually comparable (for example, strings and integers)."
-        }
-      },
       {
         "exception": "java.util.NoSuchElementException",
         "description": "throws NoSuchElementException if the collection is empty.",
@@ -247,14 +187,6 @@
       "returnName": "result"
     },
     "throws": [
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if the collection contains elements that are not mutually comparable using the specified comparator.",
-        "guard": {
-          "condition": "coll.contains(java.lang.Object)",
-          "description": "if the collection contains elements that are not mutually comparable using the specified comparator."
-        }
-      },
       {
         "exception": "java.util.NoSuchElementException",
         "description": "throws NoSuchElementException if the collection is empty.",
@@ -286,15 +218,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the distance to rotate the list. There are no constraints on this value; it may be zero, negative, or greater than list.size().",
-        "guard": {
-          "condition": "distance<0 || distance>list.size()",
-          "description": "the distance to rotate the list. There are no constraints on this value; it may be zero, negative, or greater than list.size()."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -308,19 +232,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.EMPTY_MAP)",
-          "description": "an empty map"
-        },
-        "description": "return an empty map",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -339,19 +251,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Collections.singleton())",
-          "description": "A singleton Spliterator"
-        },
-        "description": "return A singleton Spliterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -372,19 +272,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==key-value",
-          "description": "an immutable map containing only the specified key-value mapping."
-        },
-        "description": "return an immutable map containing only the specified key-value mapping.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -444,19 +332,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(c)",
-          "description": "the number of elements in c equal to o"
-        },
-        "description": "return the number of elements in c equal to o",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -483,14 +359,6 @@
         "guard": {
           "condition": "c1==null || c2==null",
           "description": "if either collection is null."
-        }
-      },
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if one collection contains an element that is of a type which is ineligible for the other collection. (optional)",
-        "guard": {
-          "condition": "c1.contains(java.lang.Object)",
-          "description": "if one collection contains an element that is of a type which is ineligible for the other collection. (optional)"
         }
       }
     ],

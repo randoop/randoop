@@ -58,19 +58,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(x)",
-          "description": "Popup containing Contents"
-        },
-        "description": "return Popup containing Contents",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

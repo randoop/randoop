@@ -74,24 +74,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if systemColors is null; or systemColors is not empty, and table is null; or one of the names of the name-color pairs is null; or useNative is false and one of the colors of the name-color pairs is null",
-        "guard": {
-          "condition": "systemColors==null || (systemColors.length==0) == false",
-          "description": "if systemColors is null; or systemColors is not empty, and table is null; or one of the names of the name-color pairs is null; or useNative is false and one of the colors of the name-color pairs is null"
-        }
-      },
-      {
-        "exception": "java.lang.ArrayIndexOutOfBoundsException",
-        "description": "throws ArrayIndexOutOfBoundsException if useNative is false and systemColors.length is odd",
-        "guard": {
-          "condition": "useNative==false",
-          "description": "if useNative is false and systemColors.length is odd"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -138,16 +121,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if audioAction is non-null and the value of the default \"AuditoryCues.playList\" is not an Object[]",
-        "guard": {
-          "condition": "audioAction!=null",
-          "description": "if audioAction is non-null and the value of the default \"AuditoryCues.playList\" is not an Object[]"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

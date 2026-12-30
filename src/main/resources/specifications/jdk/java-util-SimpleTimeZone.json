@@ -26,15 +26,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The month in the given date. Month is 0-based. e.g., 0 for January.",
-        "guard": {
-          "condition": "month==0",
-          "description": "The month in the given date. Month is 0-based. e.g., 0 for January."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -48,19 +40,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "a clone of this instance."
-        },
-        "description": "return a clone of this instance.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

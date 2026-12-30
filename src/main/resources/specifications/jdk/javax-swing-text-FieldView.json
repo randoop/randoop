@@ -15,19 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.RIGHT)",
-          "description": "the weight -> 1 for View.X_AXIS, else 0"
-        },
-        "description": "return the weight -> 1 for View.X_AXIS, else 0",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

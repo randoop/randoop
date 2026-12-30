@@ -193,13 +193,15 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * the <a href="https://randoop.github.io/randoop/manual/index.html#replacecall">{@code
    * replacecall} agent</a>.
    *
-   * <p>Randoop will not directly call a method whose <a
+   * <p>Suppose that the <a
    * href="https://randoop.github.io/randoop/manual/#fully-qualified-signature">fully-qualified
-   * signature</a> matches the regular expression, or a method inherited from a superclass or
-   * interface whose signature matches the regular expression. Nor will Randoop directly call any
-   * method that such a method overrides (because such a call might dispatch to the omitted method
-   * at run time). Randoop considers only the omitted methods of the classes under test, so a call
-   * can still dispatch to an omitted method of a class that is not under test.
+   * signature</a> of method M matches the regular expression, and M would otherwise be a <a
+   * href="https://randoop.github.io/randoop/manual/#specifying-methods-command-line-options">method
+   * under test</a>. Randoop will not directly call M, nor any method that M overrides (because such
+   * a call might dispatch to M at run time). Randoop may call a method that overrides M. The
+   * signature names the class that declares M, not a class that inherits M. Randoop considers only
+   * the omitted methods of the classes under test and the omitted methods listed in the {@code
+   * --methodlist} file, so a call can still dispatch to an omitted method of any other class.
    *
    * <p>If the regular expression contains anchors "{@code ^}" or "{@code $}", they refer to the
    * beginning and the end of the signature string.
@@ -236,7 +238,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
   /**
    * Include methods that are otherwise omitted by default. Unless you set this to true, every
    * method replaced by the {@code replacecall} agent is treated as if it had been supplied as an
-   * argument to {@code --omit-methods}.
+   * argument to {@code --omit-methods}. If you set this to true, then the default omit patterns do
+   * not omit a replaced method, even if one matches the method or the method that it overrides.
+   * Patterns that you supply via {@code --omit-methods} or {@code --omit-methods-file} still apply.
    */
   @Unpublicized
   @Option("Don't omit methods that are replaced by the replacecall agent")
@@ -593,6 +597,7 @@ public abstract class GenInputsAbstract extends CommandHandler {
    *
    * <p>The purpose is to shorten parameter lists and make them easier to read.
    */
+  @SuppressWarnings("PMD.DataClass") // a parameter object, whose fields are meant to be public
   public static class Limits {
     /**
      * Maximum time in milliseconds to spend in generation. Must be non-negative. Zero means no
@@ -875,7 +880,8 @@ public abstract class GenInputsAbstract extends CommandHandler {
   public static InputSelectionMode input_selection = InputSelectionMode.UNIFORM;
 
   /**
-   * Clear the component set each time it contains the given number of inputs.
+   * Clear the component set each time this many generated sequences have been added to it since it
+   * was last cleared. Seed sequences are not counted.
    *
    * <p>Randoop stores previously-generated tests in a "component" set, and uses them to generate
    * new tests. Setting this variable to a small number can sometimes result in a greater variety of
@@ -883,7 +889,7 @@ public abstract class GenInputsAbstract extends CommandHandler {
    *
    * <p>Must be positive.
    */
-  @Option("Clear the component set when it gets this big")
+  @Option("Clear the component set after this many sequences are added to it")
   public static int clear = 100_000_000;
 
   /**
@@ -933,6 +939,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * generation. Intended for use when run-time behavior of classes under test requires setup
    * behavior that is not needed for execution by reflection. (The annotation {@code @Before} is
    * JUnit 4, and {@code @BeforeEach} is JUnit 5.)
+   *
+   * <p>The classpath must contain the class file of each class that the code uses; Randoop ignores
+   * source files.
    */
   @Option("Filename for code to include in Before-annotated method of test classes")
   public static @MonotonicNonNull String junit_before_each = null;
@@ -944,6 +953,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * test requires tear-down behavior that is not needed for execution by reflection. Code is
    * uninterpreted, and, so, is not run during generation. (The annotation {@code @After} is JUnit
    * 4, and {@code @AfterEach} is JUnit 5.)
+   *
+   * <p>The classpath must contain the class file of each class that the code uses; Randoop ignores
+   * source files.
    */
   @Option("Filename for code to include in After-annotated method of test classes")
   public static @MonotonicNonNull String junit_after_each = null;
@@ -955,6 +967,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * test requires setup behavior that is not needed for execution by reflection. Code is
    * uninterpreted, and, so, is not run during generation. (The annotation {@code @BeforeClass} is
    * JUnit 4, and {@code @BeforeAll} is JUnit 5.)
+   *
+   * <p>The classpath must contain the class file of each class that the code uses; Randoop ignores
+   * source files.
    */
   @Option("Filename for code to include in BeforeClass-annotated method of test classes")
   public static @MonotonicNonNull String junit_before_all = null;
@@ -966,6 +981,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * test requires tear-down behavior that is not needed for execution by reflection. Code is
    * uninterpreted, and, so, is not run during generation. (The annotation {@code @AfterClass} is
    * JUnit 4, and {@code @AfterAll} is JUnit 5.)
+   *
+   * <p>The classpath must contain the class file of each class that the code uses; Randoop ignores
+   * source files.
    */
   @Option("Filename for code to include in AfterClass-annotated method of test classes")
   public static @MonotonicNonNull String junit_after_all = null;
@@ -1276,7 +1294,7 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * @param className an argument that should be a class name
    * @param commandLineOption the command line option name, without leading "--"
    */
-  static void validateClassName(String className, String commandLineOption) {
+  /*package*/ static void validateClassName(String className, String commandLineOption) {
     if (className.isEmpty()) {
       throw new RandoopUsageError(
           "Do not provide the empty string as the argument to --" + commandLineOption + ".");
@@ -1378,14 +1396,8 @@ public abstract class GenInputsAbstract extends CommandHandler {
                 String.format(
                     "%s was read from %s but was not found on classpath."
                         + "  Ensure that %s is on the classpath.  Classpath:%n%s",
-                    className, jarFile, jarFile, ReflectionPlume.classpathToString()));
-          } catch (UnsatisfiedLinkError e) {
-            // This happens when an old classfile refers to a class that has been removed from the
-            // JDK, such as one in java.awt.*.
-            System.out.printf(
-                "Ignoring %s which was read from %s but could not be loaded: %s%n",
-                className, jarFile, e);
-            continue;
+                    className, jarFile, jarFile, ReflectionPlume.classpathToString()),
+                e);
           } catch (ExceptionInInitializerError e) {
             // There was a problem with initializing the class (= setting static fields).
             System.out.printf(
@@ -1419,7 +1431,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
               continue;
             }
           } catch (Error e) {
-            // An example is: "java.lang.Error: FileMonitor not implemented for Linux"
+            // One example is: "java.lang.Error: FileMonitor not implemented for Linux".
+            // Another is an UnsatisfiedLinkError, which happens when a class's native library is
+            // unavailable, as for some classes in java.awt.* on a headless JDK.
             System.out.printf(
                 "Ignoring %s which was read from %s but could not be loaded: %s%n",
                 className, jarFile, e);
@@ -1442,7 +1456,7 @@ public abstract class GenInputsAbstract extends CommandHandler {
 
   /**
    * Returns classes from the classpath that are in the given package. Does not include classes in
-   * sub-packages. Ignores non-accessible classes.
+   * sub-packages. Ignores non-accessible classes and those that cannot be initialized.
    *
    * @param packageName a package name; may be the empty string
    * @param accessibility the accessibility predicate
@@ -1468,6 +1482,7 @@ public abstract class GenInputsAbstract extends CommandHandler {
   /**
    * Given a directory on the CLASSPATH, returns classes in the given package. These classes are
    * found in a subdirectory of the given directory, whose name depends on the given package.
+   * Ignores non-accessible classes and those that cannot be initialized.
    *
    * @param directory a directory on the CLASSPATH
    * @param packageName a package name
@@ -1489,15 +1504,15 @@ public abstract class GenInputsAbstract extends CommandHandler {
         String relativePath = directory.toPath().relativize(file.toPath()).toString();
         String classname = Signatures.classfilenameToBinaryName(relativePath);
         try {
-          Class<?> classFromPackage = Class.forName(classname);
-          if (accessibility.isAccessible(classFromPackage)) {
+          Class<?> classFromPackage = initializeClass(classname, directory);
+          if (classFromPackage != null && accessibility.isAccessible(classFromPackage)) {
             classnames.add(classname);
           }
         } catch (ClassNotFoundException | NoClassDefFoundError e) {
           throw new RandoopClassNameError(
               classname,
-              String.format(
-                  "Cannot load class found in directory %s", directory.getAbsolutePath()));
+              String.format("Cannot load class found in directory %s", directory.getAbsolutePath()),
+              e);
         }
       }
       return classnames;
@@ -1506,7 +1521,8 @@ public abstract class GenInputsAbstract extends CommandHandler {
   }
 
   /**
-   * Returns classes with the given package in the given jar file.
+   * Returns classes with the given package in the given jar file. Ignores non-accessible classes
+   * and those that cannot be initialized.
    *
    * @param jarFile a jar file containing classes
    * @param packageName a package name
@@ -1527,9 +1543,11 @@ public abstract class GenInputsAbstract extends CommandHandler {
                   Signatures.classfilenameToBinaryName(entry.getName()));
           if (classname.startsWith(packageName)
               // no following "." means the class is not in a subpackage.
-              && !classname.substring(packageName.length() + 1).contains(".")
-              && accessibility.isAccessible(Class.forName(classname))) {
-            classnames.add(classname);
+              && !classname.substring(packageName.length() + 1).contains(".")) {
+            Class<?> classFromPackage = initializeClass(classname, jarFile);
+            if (classFromPackage != null && accessibility.isAccessible(classFromPackage)) {
+              classnames.add(classname);
+            }
           }
         }
       }
@@ -1537,15 +1555,61 @@ public abstract class GenInputsAbstract extends CommandHandler {
       throw new RandoopUsageError(
           String.format(
               "Cannot find .jar file %s specified in classpath: %s",
-              jarFile.getAbsolutePath(), Globals.getClassPath()));
+              jarFile.getAbsolutePath(), Globals.getClassPath()),
+          e);
     } catch (IOException e) {
       throw new RandoopUsageError(
           String.format("Cannot read .jar file %s", Util.fileAndAbsolute(jarFile)), e);
     } catch (ClassNotFoundException | NoClassDefFoundError e) {
       throw new RandoopClassNameError(
-          classname, String.format("Cannot load class found in %s", jarFile.getAbsolutePath()));
+          classname, String.format("Cannot load class found in %s", jarFile.getAbsolutePath()), e);
     }
     return classnames;
+  }
+
+  /**
+   * Loads and initializes a class. If the class cannot be initialized, prints a message and returns
+   * null.
+   *
+   * @param classname the name of a class
+   * @param location the directory or jar file that contains the class; used for diagnostics
+   * @return the class named {@code classname}, or null if its static initializer throws an
+   *     exception or error
+   * @throws ClassNotFoundException if the class is not on the classpath
+   * @throws NoClassDefFoundError if the class refers to a class that is not on the classpath
+   */
+  private static @Nullable Class<?> initializeClass(@ClassGetName String classname, File location)
+      throws ClassNotFoundException {
+    try {
+      return Class.forName(classname);
+    } catch (NoClassDefFoundError e) {
+      String message = e.getMessage();
+      if (message == null || !message.startsWith("Could not initialize class ")) {
+        throw e;
+      }
+      // An earlier attempt to initialize the class, or a class that its static initializer uses,
+      // failed.
+      printCannotInitialize(classname, location, e);
+      return null;
+    } catch (Error e) {
+      // One example is an ExceptionInInitializerError.  Another is an UnsatisfiedLinkError, which
+      // happens when a class's native library is unavailable.
+      printCannotInitialize(classname, location, e);
+      return null;
+    }
+  }
+
+  /**
+   * Prints a message saying that Randoop ignores a class because it cannot be initialized.
+   *
+   * @param classname the name of the class
+   * @param location the directory or jar file that contains the class
+   * @param e the error that initializing the class threw
+   */
+  private static void printCannotInitialize(String classname, File location, Error e) {
+    System.out.printf(
+        "Ignoring %s which was read from %s but could not be initialized: %s%n",
+        classname, location, e);
   }
 
   /**

@@ -8,6 +8,7 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -36,6 +37,8 @@ import randoop.sequence.Value;
 import randoop.sequence.Variable;
 import randoop.types.ExplicitTypeVariable;
 import randoop.types.PrimitiveTypes;
+import randoop.types.ReferenceType;
+import randoop.types.Substitution;
 import randoop.types.Type;
 import randoop.types.TypeVariable;
 import randoop.util.Log;
@@ -58,22 +61,22 @@ import randoop.util.MultiMap;
 public final class RegressionCaptureGenerator extends TestCheckGenerator {
 
   /** The generator for expected exceptions. */
-  private ExpectedExceptionCheckGen exceptionExpectation;
+  private final ExpectedExceptionCheckGen exceptionExpectation;
 
   /** The map from a type to the set of side-effect-free operations for the type. */
-  private MultiMap<Type, TypedClassOperation> sideEffectFreeMethodsByType;
+  private final MultiMap<Type, TypedClassOperation> sideEffectFreeMethodsByType;
 
   /** The accessibility predicate. */
   private final AccessibilityPredicate isAccessible;
 
   /** The user-supplied predicate for methods that should not be called. */
-  private OmitMethodsPredicate omitMethodsPredicate;
+  private final OmitMethodsPredicate omitMethodsPredicate;
 
   /**
    * If true, include regression assertions. If false, no assertions are added for sequences whose
    * execution is NormalExecution.
    */
-  private boolean includeAssertions;
+  private final boolean includeAssertions;
 
   /** The maximum length (inclusive) of arrays in generated tests. */
   private static final int MAX_ARRAY_LENGTH = 25;
@@ -175,6 +178,9 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
             ObjectCheck oc = new ObjectCheck(new EnumValue((Enum<?>) runtimeValue), var);
             checks.add(oc);
           } else if (runtimeValue.getClass().isArray()
+              // The assertion passes the variable to `assertArrayEquals`, which does not compile
+              // if the variable's declared type is not an array type, such as `Serializable`.
+              && var.getType().isArray()
               && ObserverEqArray.isLiteralType(runtimeValue, isAccessible)) {
 
             if (!statement.isConstructorCall()) {
@@ -197,10 +203,13 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
             }
 
             // Put out any side-effect-free methods that exist for this type.
+            // Skip arrays (e.g., an array stored in an Object-typed variable):  arrays inherit
+            // all their methods from Object, whose results (such as hashCode) depend on object
+            // identity and so differ across executions.
             Variable var0 = eseq.sequence.getVariable(i);
             Set<TypedClassOperation> sideEffectFreeMethods =
                 sideEffectFreeMethodsByType.getValues(var0.getType());
-            if (sideEffectFreeMethods != null) {
+            if (sideEffectFreeMethods != null && !runtimeValue.getClass().isArray()) {
               for (TypedClassOperation m : sideEffectFreeMethods) {
 
                 AccessibleObject executable = m.getOperation().getReflectionObject();
@@ -215,12 +224,17 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
                   continue;
                 }
 
-                // Avoid making a call that will fail looksLikeObjectToString.
-                if (isObjectToString(m) && runtimeValue.getClass() == Object.class) {
+                TypedClassOperation observer = instantiateObserver(m, var0.getType());
+                if (observer == null || !observer.isExpressible(Collections.singletonList(var0))) {
                   continue;
                 }
 
-                ExecutionOutcome outcome = m.execute(new Object[] {runtimeValue});
+                // Avoid making a call that will fail looksLikeObjectToString.
+                if (isObjectToString(observer) && runtimeValue.getClass() == Object.class) {
+                  continue;
+                }
+
+                ExecutionOutcome outcome = observer.execute(new Object[] {runtimeValue});
                 if (outcome instanceof ExceptionalExecution) {
                   // The program under test threw an exception.  Don't call this method in the test.
                   continue;
@@ -232,7 +246,7 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
                   continue;
                 }
 
-                ObjectContract observerEqValue = new ObserverEqValue(m, value);
+                ObjectContract observerEqValue = new ObserverEqValue(observer, value);
                 ObjectCheck observerCheck = new ObjectCheck(observerEqValue, var);
                 Log.logPrintf("Adding observer check %s%n", observerCheck);
                 checks.add(observerCheck);
@@ -259,6 +273,29 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
       }
     }
     return new RegressionChecks(checks, exceptionCheck);
+  }
+
+  /**
+   * Returns {@code observer}, with its type parameters instantiated so that it accepts an argument
+   * of type {@code argumentType}. For example, if {@code observer} is {@code <T extends Foo> int
+   * size(T)} and {@code argumentType} is {@code Foo}, returns {@code int size(Foo)}. Source code
+   * for a call to an uninstantiated operation might contain a cast to {@code T}, which does not
+   * compile.
+   *
+   * @param observer a method or constructor that has one input
+   * @param argumentType the type of the value that an assertion would pass to {@code observer}
+   * @return the instantiated observer, or null if {@code argumentType} does not satisfy the bounds
+   *     of a type parameter
+   */
+  private static @Nullable TypedClassOperation instantiateObserver(
+      TypedClassOperation observer, Type argumentType) {
+    Type inputType = observer.getInputTypes().get(0);
+    if (!inputType.isGeneric()) {
+      return observer;
+    }
+    Substitution substitution =
+        ((ReferenceType) argumentType).getInstantiatingSubstitution((ReferenceType) inputType);
+    return substitution == null ? null : observer.substitute(substitution);
   }
 
   /**

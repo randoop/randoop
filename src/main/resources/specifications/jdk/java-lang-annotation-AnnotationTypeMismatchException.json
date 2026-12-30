@@ -18,14 +18,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the (erroneous) type of data found in the annotation. This string may, but is not required to, contain the value as well. The exact format of the string is unspecified.",
-        "guard": {
-          "condition": "foundType.contains(java.lang.CharSequence)",
-          "description": "the (erroneous) type of data found in the annotation. This string may, but is not required to, contain the value as well. The exact format of the string is unspecified."
-        }
-      }
-    ]
+    "pre": []
   }
 ]

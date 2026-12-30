@@ -1,7 +1,5 @@
 package randoop.main;
 
-import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
-
 import com.github.javaparser.ParseException;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.stmt.BlockStmt;
@@ -24,7 +22,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -59,6 +56,7 @@ import org.plumelib.util.UtilPlume;
 import randoop.ExecutionVisitor;
 import randoop.Globals;
 import randoop.MethodReplacements;
+import randoop.compile.CompilationError;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.SpecificationCollection;
 import randoop.execution.TestEnvironment;
@@ -242,8 +240,8 @@ public class GenTests extends GenInputsAbstract {
           ForwardGenerator.class,
           AbstractGenerator.class);
 
-  /** The count of sequences that failed to compile. */
-  private int sequenceCompileFailureCount = 0;
+  /** The sequences that failed to compile. */
+  private final UncompilableSequences uncompilableSequences = new UncompilableSequences();
 
   /** GenTests constructor that uses default messages. */
   public GenTests() {
@@ -290,7 +288,7 @@ public class GenTests extends GenInputsAbstract {
       } catch (ArgException ae) {
         // usage() exits the program by calling System.exit().
         usage("While parsing command-line arguments: %s", ae.getMessage());
-        throw new Error("unreachable");
+        throw new Error("unreachable", ae);
       }
       if (nonargs.length > 0) {
         usage("Unrecognized command-line arguments: %s", Arrays.toString(nonargs));
@@ -334,21 +332,13 @@ public class GenTests extends GenInputsAbstract {
      * Setup model of classes under test
      */
 
-    AccessibilityPredicate accessibility;
-    if (GenInputsAbstract.junit_package_name == null) {
-      accessibility = IS_PUBLIC;
-    } else if (GenInputsAbstract.only_test_public_members) {
-      accessibility = IS_PUBLIC;
-      if (GenInputsAbstract.junit_package_name != null) {
-        System.out.println(
-            "Not using package "
-                + GenInputsAbstract.junit_package_name
-                + " since --only-test-public-members is set");
-      }
-    } else {
-      accessibility =
-          new AccessibilityPredicate.PackageAccessibilityPredicate(
-              GenInputsAbstract.junit_package_name);
+    AccessibilityPredicate accessibility = AccessibilityPredicate.forGeneratedTests();
+    if (GenInputsAbstract.junit_package_name != null
+        && GenInputsAbstract.only_test_public_members) {
+      System.out.println(
+          "Not using package "
+              + GenInputsAbstract.junit_package_name
+              + " since --only-test-public-members is set");
     }
 
     // Get names of classes under test
@@ -372,12 +362,23 @@ public class GenTests extends GenInputsAbstract {
       omit_classes.addAll(readPatterns(omitClassesFile));
     }
 
-    if (!GenInputsAbstract.dont_omit_replaced_methods) {
-      omit_methods.addAll(createPatternsFromSignatures(MethodReplacements.getSignatureList()));
+    // Patterns for the default omissions.  They do not omit an operation whose signature matches a
+    // pattern in `exemptFromDefaultOmitMethods`.
+    List<Pattern> defaultOmitMethods = new ArrayList<>();
+    // Patterns for the signatures of operations that `defaultOmitMethods` does not omit.
+    List<Pattern> exemptFromDefaultOmitMethods = new ArrayList<>();
+    List<Pattern> replacedMethodPatterns =
+        createPatternsFromSignatures(MethodReplacements.getSignatureList());
+    if (GenInputsAbstract.dont_omit_replaced_methods) {
+      // A replacement can make a nondeterministic method deterministic.  Stop omitting the
+      // replaced methods, but continue to omit other methods that a default pattern matches.
+      exemptFromDefaultOmitMethods.addAll(replacedMethodPatterns);
+    } else {
+      omit_methods.addAll(replacedMethodPatterns);
     }
     if (!GenInputsAbstract.omit_methods_no_defaults) {
-      omit_methods.addAll(readPatternsFromResource("/omitmethods-defaults.txt"));
-      omit_methods.addAll(readPatternsFromResource("/JDK-nondet-methods.txt"));
+      defaultOmitMethods.addAll(readPatternsFromResource("/omitmethods-defaults.txt"));
+      defaultOmitMethods.addAll(readPatternsFromResource("/JDK-nondet-methods.txt"));
     }
 
     if (!GenInputsAbstract.omit_classes_no_defaults) {
@@ -401,7 +402,12 @@ public class GenTests extends GenInputsAbstract {
       // The first two lines are in this order to avoid having getDependentClassnamesFromClassnames
       // act on classes added by getDependentClassnamesFromMethodList.
       classnames.addAll(getDependentClassnamesFromClassnames(classnames, accessibility));
-      classnames.addAll(getDependentClassnamesFromMethodList(methodlist, accessibility, omit_methods));
+      classnames.addAll(
+          getDependentClassnamesFromMethodList(
+              methodlist,
+              accessibility,
+              new OmitMethodsPredicate(
+                  omit_methods, defaultOmitMethods, exemptFromDefaultOmitMethods)));
       Set<@ClassGetName String> searchDependenciesFor = classnames;
       for (int depth = 2; depth <= test_add_dependencies_depth; ++depth) {
         Set<@ClassGetName String> dependencies =
@@ -420,16 +426,13 @@ public class GenTests extends GenInputsAbstract {
     /*
      * Setup pre/post/throws-conditions for operations.
      */
-    if (GenInputsAbstract.use_jdk_specifications) {
-      if (GenInputsAbstract.specifications == null) {
-        GenInputsAbstract.specifications = new ArrayList<>(getJDKSpecificationFiles());
-      } else {
-        GenInputsAbstract.specifications.addAll(getJDKSpecificationFiles());
-      }
-    }
+    List<Path> jdkSpecifications =
+        GenInputsAbstract.use_jdk_specifications
+            ? getJDKSpecificationFiles()
+            : Collections.emptyList();
     OperationModel operationModel = null;
     try (SpecificationCollection operationSpecifications =
-        SpecificationCollection.create(GenInputsAbstract.specifications)) {
+        SpecificationCollection.create(GenInputsAbstract.specifications, jdkSpecifications)) {
 
       try {
         operationModel =
@@ -437,6 +440,8 @@ public class GenTests extends GenInputsAbstract {
                 accessibility,
                 reflectionPredicate,
                 omit_methods,
+                defaultOmitMethods,
+                exemptFromDefaultOmitMethods,
                 classnames,
                 coveredClassnames,
                 classNameErrorHandler,
@@ -462,10 +467,11 @@ public class GenTests extends GenInputsAbstract {
               System.out.println("  " + classFileName + " in " + classPathElt);
             } else {
               String classFileName = e.className.replace(".", File.separator) + ".class";
-              if (!classPathElt.endsWith(File.separator)) {
-                classPathElt += File.separator;
-              }
-              System.out.println("  " + classPathElt + classFileName);
+              String classPathDir =
+                  classPathElt.endsWith(File.separator)
+                      ? classPathElt
+                      : classPathElt + File.separator;
+              System.out.println("  " + classPathDir + classFileName);
             }
           }
           System.out.println("Correct your classpath or the class name and re-run Randoop.");
@@ -474,6 +480,8 @@ public class GenTests extends GenInputsAbstract {
           System.out.println("  accessibility = " + accessibility);
           System.out.println("  reflectionPredicate = " + reflectionPredicate);
           System.out.println("  omit_methods = " + omit_methods);
+          System.out.println("  defaultOmitMethods = " + defaultOmitMethods);
+          System.out.println("  exemptFromDefaultOmitMethods = " + exemptFromDefaultOmitMethods);
           System.out.println("  classnames = " + classnames);
           System.out.println("  coveredClassnames = " + coveredClassnames);
           System.out.println("  classNameErrorHandler = " + classNameErrorHandler);
@@ -705,6 +713,10 @@ public class GenTests extends GenInputsAbstract {
       throw e;
     }
 
+    // Print this even if --progressdisplay=false, because it reports an error. Print it before
+    // writing tests, so that a crash while writing tests does not hide it.
+    System.out.print(uncompilableSequences.report(hasFixtureCode()));
+
     // post generation
     if (GenInputsAbstract.dont_output_tests) {
       return true;
@@ -813,16 +825,6 @@ public class GenTests extends GenInputsAbstract {
     if (explorer.invalidSequenceCount > 0) {
       System.out.printf("%nInvalid tests generated: %d%n", explorer.invalidSequenceCount);
       System.out.flush();
-    }
-
-    if (this.sequenceCompileFailureCount > 0) {
-      System.out.printf(
-          "%nUncompilable sequences generated (count: %d).%n", this.sequenceCompileFailureCount);
-      System.out.println(
-          "Please report uncompilable sequences at https://github.com/randoop/randoop/issues ,");
-      System.out.println(
-          "providing the information requested at"
-              + " https://randoop.github.io/randoop/manual/index.html#bug-reporting .");
     }
 
     // Operation history includes counts determined by getting regression sequences from explorer,
@@ -1076,7 +1078,7 @@ public class GenTests extends GenInputsAbstract {
    * @return the set of method call operations in {@code es}
    */
   private Set<TypedClassOperation> getOperationsInSequence(ExecutableSequence es) {
-    HashSet<TypedClassOperation> ops = new HashSet<>();
+    Set<TypedClassOperation> ops = new HashSet<>();
 
     SIList<Statement> statements = es.sequence.statements;
     for (Statement s : statements) {
@@ -1387,7 +1389,7 @@ public class GenTests extends GenInputsAbstract {
       Sequence subsequence = e.getSubsequence();
 
       /*
-       * Get the set of operations executed since the first execution of the flaky subsequence
+       * Get the set of operations executed since the most recent creation of the flaky subsequence
        */
       List<String> executedOperationTrace = new ArrayList<>();
       boolean flakySequenceFound = false;
@@ -1409,7 +1411,7 @@ public class GenTests extends GenInputsAbstract {
       }
 
       if (!executedOperationTrace.isEmpty()) {
-        Log.logPrintf("Operations performed since subsequence first executed:%n");
+        Log.logPrintf("Operations performed since subsequence was most recently created:%n");
         for (String opName : executedOperationTrace) {
           Log.logPrintf("%s%n", opName);
         }
@@ -1536,7 +1538,7 @@ public class GenTests extends GenInputsAbstract {
    * @param format the string format
    * @param args the arguments
    */
-  private static void usage(String format, Object... args) {
+  private static void usage(String format, @Nullable Object... args) {
     System.out.print("ERROR: ");
     System.out.printf(format, args);
     System.out.println();
@@ -1561,29 +1563,35 @@ public class GenTests extends GenInputsAbstract {
     } catch (IOException e) {
       System.err.println("Unable to read " + filename);
       System.exit(1);
-      throw new Error("This can't happen.");
+      throw new Error("This can't happen.", e);
     }
   }
 
   /**
-   * Returns the list of JDK specification files from the {@code specifications/jdk} resources
-   * directory in the Randoop jar file.
+   * Returns the JDK specification files from the {@code specifications/jdk} resources directory,
+   * sorted by name.
    *
-   * @throws randoop.main.RandoopBug if there is an error locating the specification files
+   * @throws randoop.main.RandoopBug if there is an error locating the specification files, or if
+   *     there are none
    * @return the list of JDK specification files
    */
-  private Collection<? extends Path> getJDKSpecificationFiles() {
+  /*package*/ List<Path> getJDKSpecificationFiles() {
     List<Path> fileList = new ArrayList<>();
     final String specificationDirectory = "/specifications/jdk/";
     Path directoryPath = getResourceDirectoryPath(specificationDirectory);
 
-    try (DirectoryStream<Path> stream = Files.newDirectoryStream(directoryPath, "json")) {
+    try (DirectoryStream<Path> stream = Files.newDirectoryStream(directoryPath, "*.json")) {
       for (Path entry : stream) {
         fileList.add(entry);
       }
     } catch (IOException e) {
       throw new RandoopBug("Error reading JDK specification directory", e);
     }
+    if (fileList.isEmpty()) {
+      throw new RandoopBug("No JDK specification files in " + directoryPath);
+    }
+    // The iteration order of a DirectoryStream is unspecified.
+    Collections.sort(fileList);
 
     return fileList;
   }
@@ -1592,13 +1600,14 @@ public class GenTests extends GenInputsAbstract {
    * A cache used by {@link #getResourceDirectoryPath}, to prevent {@code
    * FileSystemAlreadyExistsException}.
    */
-  private Map<URI, FileSystem> fileSystemCache = new HashMap<>();
+  private final Map<URI, FileSystem> fileSystemCache = new HashMap<>();
 
   /**
-   * Returns the path for the resource directory in the jar file.
+   * Returns the path for the resource directory, which is in a jar file or, if Randoop is run from
+   * its build directory, in the file system.
    *
-   * @param resourceDirectory the resource directory relative to the root of the jar file, should
-   *     start with "/"
+   * @param resourceDirectory the resource directory relative to the root of the classpath element
+   *     that contains it, should start with "/"
    * @throws randoop.main.RandoopBug if an error occurs when locating the directory
    * @return the {@code Path} for the resource directory
    */
@@ -1608,6 +1617,10 @@ public class GenTests extends GenInputsAbstract {
       directoryURI = GenTests.class.getResource(resourceDirectory).toURI();
     } catch (URISyntaxException e) {
       throw new RandoopBug("Error locating directory " + resourceDirectory, e);
+    }
+
+    if (directoryURI.getScheme().equals("file")) {
+      return Paths.get(directoryURI);
     }
 
     FileSystem fileSystem = fileSystemCache.get(directoryURI);
@@ -1624,9 +1637,25 @@ public class GenTests extends GenInputsAbstract {
     return fileSystem.getPath(resourceDirectory);
   }
 
-  /** Increments the count of sequence compilation failures. */
-  public void incrementSequenceCompileFailureCount() {
-    this.sequenceCompileFailureCount++;
+  /**
+   * Returns true if the user supplied fixture code, which each generated test class contains.
+   *
+   * @return true if a command-line option such as {@code --junit-before-each} is set
+   */
+  private static boolean hasFixtureCode() {
+    return GenInputsAbstract.junit_before_all != null
+        || GenInputsAbstract.junit_after_all != null
+        || GenInputsAbstract.junit_before_each != null
+        || GenInputsAbstract.junit_after_each != null;
+  }
+
+  /**
+   * Records that a sequence failed to compile.
+   *
+   * @param error the reason that the sequence does not compile
+   */
+  public void recordSequenceCompileFailure(CompilationError error) {
+    uncompilableSequences.add(error);
   }
 
   /**
@@ -1673,17 +1702,39 @@ public class GenTests extends GenInputsAbstract {
       @Nullable Path methodlist,
       AccessibilityPredicate accessibilityPredicate,
       List<Pattern> omitMethods) {
+    return getDependentClassnamesFromMethodList(
+        methodlist, accessibilityPredicate, new OmitMethodsPredicate(omitMethods));
+  }
+
+  /**
+   * Returns names of classes that methods in {@code methodlist} depend on. Does not add
+   * dependencies of methods that should be omitted. Does not add classes that are not accessible or
+   * should be omitted.
+   *
+   * @param methodlist path to file with methods' binary names
+   * @param accessibilityPredicate an accessibility predicate
+   * @param omitMethodsPredicate indicates methods that should not be called directly in generated
+   *     tests
+   * @return classnames of dependencies
+   */
+  private static Set<@ClassGetName String> getDependentClassnamesFromMethodList(
+      @Nullable Path methodlist,
+      AccessibilityPredicate accessibilityPredicate,
+      OmitMethodsPredicate omitMethodsPredicate) {
     if (methodlist == null) {
       return Collections.emptySet();
     }
     Set<@ClassGetName String> classnames = new TreeSet<>();
-    OmitMethodsPredicate omitMethodsPredicate = new OmitMethodsPredicate(omitMethods);
     ReflectionPredicate reflectionPredicate = new DefaultReflectionPredicate();
     TypedClassOperationProvider provider = new TypedClassOperationProvider(omitMethodsPredicate);
     List<TypedClassOperation> operations = null;
     try {
       operations =
-          provider.getOperationsFromFile(methodlist, accessibilityPredicate, reflectionPredicate);
+          provider.getOperationsFromFile(
+              methodlist,
+              accessibilityPredicate,
+              reflectionPredicate,
+              /* operationSpecifications= */ null);
     } catch (SignatureParseException e) {
       throw new RandoopUsageError(String.format("%nError: parse exception thrown %s%n", e));
     } catch (RandoopSpecificationError e) {

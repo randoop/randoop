@@ -27,15 +27,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "the detail message, can be null",
-        "guard": {
-          "condition": "message==null",
-          "description": "the detail message, can be null"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

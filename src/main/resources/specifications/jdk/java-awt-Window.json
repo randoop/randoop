@@ -16,15 +16,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the GraphicsConfiguration of the target screen device. If gc is null, the system default GraphicsConfiguration is assumed",
-        "guard": {
-          "condition": "gc==null",
-          "description": "the GraphicsConfiguration of the target screen device. If gc is null, the system default GraphicsConfiguration is assumed"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -45,15 +37,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the GraphicsConfiguration of the target screen device; if gc is null, the system default GraphicsConfiguration is assumed",
-        "guard": {
-          "condition": "gc==null",
-          "description": "the GraphicsConfiguration of the target screen device; if gc is null, the system default GraphicsConfiguration is assumed"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -72,15 +56,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "if true, makes the Window visible, otherwise hides the Window. If the Window and/or its owner are not yet displayable, both are made displayable. The Window will be validated prior to being made visible. If the Window is already visible, this will bring the Window to the front. If false, hides this Window, its subcomponents, and all of its owned children. The Window and its subcomponents can be made visible again with a call to #setVisible(true).",
-        "guard": {
-          "condition": "target.isAccessible()",
-          "description": "if true, makes the Window visible, otherwise hides the Window. If the Window and/or its owner are not yet displayable, both are made displayable. The Window will be validated prior to being made visible. If the Window is already visible, this will bring the Window to the front. If false, hides this Window, its subcomponents, and all of its owned children. The Window and its subcomponents can be made visible again with a call to #setVisible(true)."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -94,19 +70,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the toolkit of this window."
-        },
-        "description": "return the toolkit of this window.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -121,19 +85,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the modal exclusion type of this window"
-        },
-        "description": "return the modal exclusion type of this window",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -176,19 +128,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the child Component with focus, or null if this Window is not focused"
-        },
-        "description": "return the child Component with focus, or null if this Window is not focused",
-        "guard": {
-          "condition": "(target.isFocused())==false",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -206,16 +146,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if id is not one of KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, KeyboardFocusManager.UP_CYCLE_TRAVERSAL_KEYS, or KeyboardFocusManager.DOWN_CYCLE_TRAVERSAL_KEYS",
-        "guard": {
-          "condition": "(id==1) == false",
-          "description": "if id is not one of KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, KeyboardFocusManager.UP_CYCLE_TRAVERSAL_KEYS, or KeyboardFocusManager.DOWN_CYCLE_TRAVERSAL_KEYS"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -231,19 +162,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true"
-        },
-        "description": "return true",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -258,19 +177,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true"
-        },
-        "description": "return true",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -332,14 +239,6 @@
           "condition": "numBuffers<1",
           "description": "if numBuffers is less than 1."
         }
-      },
-      {
-        "exception": "java.lang.IllegalStateException",
-        "description": "throws IllegalStateException if the component is not displayable",
-        "guard": {
-          "condition": "(target.getComponent(int).isDisplayable()) == false",
-          "description": "if the component is not displayable"
-        }
       }
     ],
     "post": [],
@@ -398,16 +297,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.awt.IllegalComponentStateException",
-        "description": "throws IllegalComponentStateException if the window is showing on screen and locationByPlatform is true.",
-        "guard": {
-          "condition": "locationByPlatform==true",
-          "description": "if the window is showing on screen and locationByPlatform is true."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -423,19 +313,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the opacity of the window"
-        },
-        "description": "return the opacity of the window",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -453,32 +331,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.awt.IllegalComponentStateException",
-        "description": "throws IllegalComponentStateException if the shape is not null and the window is decorated",
-        "guard": {
-          "condition": "(shape==null) == false",
-          "description": "if the shape is not null and the window is decorated"
-        }
-      },
-      {
-        "exception": "java.awt.IllegalComponentStateException",
-        "description": "throws IllegalComponentStateException if the shape is not null and the window is in full-screen mode",
-        "guard": {
-          "condition": "(shape==null) == false",
-          "description": "if the shape is not null and the window is in full-screen mode"
-        }
-      },
-      {
-        "exception": "java.lang.UnsupportedOperationException",
-        "description": "throws UnsupportedOperationException if the shape is not null and PERPIXEL_TRANSPARENT translucency is not supported",
-        "guard": {
-          "condition": "(shape==null) == false",
-          "description": "if the shape is not null and PERPIXEL_TRANSPARENT translucency is not supported"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

@@ -37,7 +37,7 @@ public class CoveredClassTransformer implements ClassFileTransformer {
   private ClassPool pool;
 
   /** Create {@code CoveredClassTransformer}. */
-  CoveredClassTransformer() {
+  /*package*/ CoveredClassTransformer() {
     super();
     pool = ClassPool.getDefault();
   }
@@ -61,8 +61,8 @@ public class CoveredClassTransformer implements ClassFileTransformer {
 
     String qualifiedName = className.replace('/', '.');
 
-    // For performance reasons, don't transform rt.jar classes except
-    // java.awt and javax.swing.  (List derived from jdk1.8.0_71.)
+    // For performance reasons, don't transform rt.jar classes.
+    // (List derived from jdk1.8.0_71.)
     if (qualifiedName.startsWith("java.") // start of rt.jar name prefixes
         || qualifiedName.startsWith("javax.")
         || qualifiedName.startsWith("jdk.")
@@ -162,7 +162,7 @@ public class CoveredClassTransformer implements ClassFileTransformer {
 
     // instrument constructors
     try {
-      for (CtConstructor c : cc.getConstructors()) {
+      for (CtConstructor c : cc.getDeclaredConstructors()) {
         c.insertBefore(statementToSetFlag);
       }
     } catch (CannotCompileException e) {

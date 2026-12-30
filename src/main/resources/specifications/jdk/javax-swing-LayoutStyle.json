@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "resultinstanceofLayoutStyle",
-          "description": "the shared instance of LayoutStyle"
-        },
-        "description": "return the shared instance of LayoutStyle",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -57,14 +45,6 @@
           "condition": "component1==null || type==null",
           "description": "if component1, component2 or type is null"
         }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if position is not one of SwingConstants.NORTH, SwingConstants.SOUTH, SwingConstants.EAST or SwingConstants.WEST",
-        "guard": {
-          "condition": "(position==1) == false",
-          "description": "if position is not one of SwingConstants.NORTH, SwingConstants.SOUTH, SwingConstants.EAST or SwingConstants.WEST"
-        }
       }
     ],
     "post": [],
@@ -89,16 +69,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if position is not one of SwingConstants.NORTH, SwingConstants.SOUTH, SwingConstants.EAST or SwingConstants.WEST",
-        "guard": {
-          "condition": "(position==1) == false",
-          "description": "if position is not one of SwingConstants.NORTH, SwingConstants.SOUTH, SwingConstants.EAST or SwingConstants.WEST"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

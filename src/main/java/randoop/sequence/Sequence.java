@@ -53,6 +53,13 @@ public final class Sequence {
   /** The types of elements of {@link #lastStatementVariables}. */
   private final transient List<Type> lastStatementTypes = new ArrayList<>();
 
+  /**
+   * True if {@link #checkRep} has checked every statement of this sequence. False if this sequence
+   * was created while {@link GenInputsAbstract#debug_checks} was false, in which case some
+   * statements might not have been checked.
+   */
+  private final boolean allStatementsChecked;
+
   /** If true, inline primitive values rather than creating and using a variable. */
   private transient boolean shouldInlineLiterals = true;
 
@@ -85,6 +92,7 @@ public final class Sequence {
     this.activeFlags = new BitSet(statements.size());
     this.setAllActiveFlags();
     this.checkRep(numCheckedStatements);
+    this.allStatementsChecked = GenInputsAbstract.debug_checks;
   }
 
   /**
@@ -180,9 +188,12 @@ public final class Sequence {
         CollectionsPlume.mapList(v -> getRelativeIndexForVariable(size, v), inputVariables);
     Statement statement = new Statement(operation, indexList);
     int newNetSize = operation.isNonreceivingValue() ? this.netSize : this.netSize + 1;
-    // This sequence's statements were checked when it was created.
+    // If this sequence's statements were checked when it was created, check only the new one.
     return new Sequence(
-        this.statements.add(statement), this.hashCode + statement.hashCode(), newNetSize, size);
+        this.statements.add(statement),
+        this.hashCode + statement.hashCode(),
+        newNetSize,
+        this.allStatementsChecked ? size : 0);
   }
 
   /**
@@ -220,15 +231,23 @@ public final class Sequence {
     List<SIList<Statement>> statements1 = new ArrayList<>(sequences.size());
     int newHashCode = 0;
     int newNetSize = 0;
+    // The number of leading statements that come from sequences whose statements were all checked.
+    // A statement's inputs are given by relative indices, so they still refer to statements of the
+    // same sequence, and a checked statement need not be re-checked.
+    int numCheckedStatements = 0;
+    boolean prefixChecked = true;
     for (Sequence c : sequences) {
       newHashCode += c.hashCode;
       newNetSize += c.netSize;
       statements1.add(c.statements);
+      if (prefixChecked && c.allStatementsChecked) {
+        numCheckedStatements += c.size();
+      } else {
+        prefixChecked = false;
+      }
     }
     SIList<Statement> newStatements = SIList.concat(statements1);
-    // Each of the sequences was checked when it was created.  A statement's inputs are given by
-    // relative indices, so they still refer to statements of the same sequence.
-    return new Sequence(newStatements, newHashCode, newNetSize, newStatements.size());
+    return new Sequence(newStatements, newHashCode, newNetSize, numCheckedStatements);
   }
 
   /**
@@ -303,7 +322,7 @@ public final class Sequence {
    *
    * @return the variables used in the last statement of this sequence
    */
-  List<Variable> getVariablesOfLastStatement() {
+  /*package*/ List<Variable> getVariablesOfLastStatement() {
     return this.lastStatementVariables;
   }
 
@@ -314,7 +333,7 @@ public final class Sequence {
    *
    * @return the types of the variables in the last statement of this sequence
    */
-  List<Type> getTypesForLastStatement() {
+  /*package*/ List<Type> getTypesForLastStatement() {
     return this.lastStatementTypes;
   }
 
@@ -434,7 +453,7 @@ public final class Sequence {
    * @param i the index of a statement in this sequence
    * @return true if the given statement's result is active
    */
-  boolean isActive(int i) {
+  /*package*/ boolean isActive(int i) {
     return activeFlags.get(i);
   }
 
@@ -1081,7 +1100,7 @@ public final class Sequence {
         try {
           operation = OperationParser.parse(opStr);
         } catch (OperationParseException e) {
-          throw new SequenceParseException(e.getMessage(), statements, statementCount);
+          throw new SequenceParseException(e.getMessage(), statements, statementCount, e);
         }
         assert operation != null;
 
@@ -1137,11 +1156,7 @@ public final class Sequence {
       }
       b.append("").append(Globals.lineSep).append(Globals.lineSep);
       b.append("Error: ").append(e.toString()).append(Globals.lineSep);
-      b.append("Stack trace:").append(Globals.lineSep);
-      for (StackTraceElement s : e.getStackTrace()) {
-        b.append(s.toString());
-      }
-      throw new Error(b.toString());
+      throw new Error(b.toString(), e);
     }
     return sequence;
   }
@@ -1208,7 +1223,7 @@ public final class Sequence {
    * @param index the statement position in this sequence
    * @return the sequence containing the index position
    */
-  Sequence getSubsequence(int index) {
+  /*package*/ Sequence getSubsequence(int index) {
     return new Sequence(statements.getSublistContaining(index));
   }
 
@@ -1234,7 +1249,7 @@ public final class Sequence {
    *
    * @return true if literals should be inlined in this sequence, and false otherwise
    */
-  boolean shouldInlineLiterals() {
+  /*package*/ boolean shouldInlineLiterals() {
     return shouldInlineLiterals;
   }
 

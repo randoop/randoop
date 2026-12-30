@@ -26,7 +26,8 @@ public class ScopeToLiteralStatistics {
    * A map from a specific scope to its literal statistics. The constant {@link UNNAMED_PACKAGE}
    * represents the unnamed package.
    */
-  private LinkedHashMap<Object, LiteralStatistics> scopeToStatisticsMap = new LinkedHashMap<>();
+  private final LinkedHashMap<Object, LiteralStatistics> scopeToStatisticsMap =
+      new LinkedHashMap<>();
 
   /** Creates a ScopeToLiteralStatistics. */
   public ScopeToLiteralStatistics() {}
@@ -74,7 +75,7 @@ public class ScopeToLiteralStatistics {
   }
 
   /** A cache to speed up {@link #createStatisticsWithSuperclasses}. */
-  private HashMap<ClassOrInterfaceType, LiteralStatistics> createStatisticsWithSuperclassesCache =
+  private final Map<ClassOrInterfaceType, LiteralStatistics> createStatisticsWithSuperclassesCache =
       new HashMap<>();
 
   /**
@@ -156,7 +157,9 @@ public class ScopeToLiteralStatistics {
   }
 
   /**
-   * Returns the scope for the given type.
+   * Returns the scope for the given type. At the CLASS level, all instantiations of a generic
+   * class, such as {@code Box<E>} and {@code Box<String>}, have the same scope, because they have
+   * the same bytecode and therefore the same literals.
    *
    * @param type a type
    * @return the scope for the given type
@@ -168,7 +171,7 @@ public class ScopeToLiteralStatistics {
   public @KeyFor("scopeToStatisticsMap") Object getScope(ClassOrInterfaceType type) {
     switch (GenInputsAbstract.literals_level) {
       case CLASS:
-        return type;
+        return type.getRawtype();
       case PACKAGE:
         Package pkg = type.getPackage();
         return pkg != null ? pkg : UNNAMED_PACKAGE;

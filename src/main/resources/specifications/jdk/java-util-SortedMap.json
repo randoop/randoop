@@ -16,16 +16,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromKey or toKey is null and this map does not permit null keys",
-        "guard": {
-          "condition": "fromKey==null || toKey==null",
-          "description": "if fromKey or toKey is null and this map does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -44,29 +35,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if toKey is null and this map does not permit null keys",
-        "guard": {
-          "condition": "toKey==null",
-          "description": "if toKey is null and this map does not permit null keys"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result<{toKey}",
-          "description": "a view of the portion of this map whose keys are strictly less than toKey"
-        },
-        "description": "return a view of the portion of this map whose keys are strictly less than toKey",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {
@@ -84,29 +54,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromKey is null and this map does not permit null keys",
-        "guard": {
-          "condition": "fromKey==null",
-          "description": "if fromKey is null and this map does not permit null keys"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result>={fromKey}",
-          "description": "a view of the portion of this map whose keys are greater than or equal to fromKey"
-        },
-        "description": "return a view of the portion of this map whose keys are greater than or equal to fromKey",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {

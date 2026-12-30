@@ -15,19 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(item)",
-          "description": "the item argument."
-        },
-        "description": "return the item argument.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -90,30 +78,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if and only if this stack contains no items; false otherwise."
-        },
-        "description": "return true if and only if this stack contains no items; false otherwise.",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if and only if this stack contains no items; false otherwise."
-        },
-        "description": "return true if and only if this stack contains no items; false otherwise.",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

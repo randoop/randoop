@@ -1,17 +1,17 @@
 package randoop.condition;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /**
  * The executable version of an {@link randoop.condition.specification.OperationSpecification}. It
  * allows the underlying Boolean expressions to be evaluated.
  *
- * <p>It is represented as three collections: a collection of {@link ExecutableBooleanExpression}
- * for the {@link randoop.condition.specification.Precondition}, a collection of {@link
+ * <p>It is represented as four collections: two collections of {@link ExecutableBooleanExpression}
+ * for the {@link randoop.condition.specification.Precondition}, a collection of lists of {@link
  * GuardPropertyPair} for the {@link randoop.condition.specification.Postcondition}, and a
  * collection of {@link GuardThrowsPair} for the {@link
  * randoop.condition.specification.ThrowsCondition} in a specification.
@@ -21,16 +21,26 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 public class ExecutableSpecification {
 
   /**
+   * Preconditions that every call must satisfy. A call that violates one of them is invalid, even
+   * if the call satisfies an inherited specification or the guard of a {@link GuardThrowsPair}. If
+   * a call violates one of them, then no other expression in this specification is evaluated. This
+   * is non-empty only if this is the result of {@link #merge}.
+   */
+  private final List<ExecutableBooleanExpression> requiredPreExpressions = new ArrayList<>(0);
+
+  /**
    * The {@link ExecutableBooleanExpression} objects for the {@link
    * randoop.condition.specification.Precondition}s of the operation.
    */
   private final List<ExecutableBooleanExpression> preExpressions;
 
   /**
-   * The {@link GuardThrowsPair} objects for the {@link
-   * randoop.condition.specification.Postcondition}s of the operation.
+   * The {@link GuardPropertyPair} objects for the {@link
+   * randoop.condition.specification.Postcondition}s of the operation. For each list, a call must
+   * satisfy the property of the first pair whose guard is satisfied. There is more than one list
+   * only if this is the result of {@link #merge}.
    */
-  private final List<GuardPropertyPair> guardPropertyPairs;
+  private final List<List<GuardPropertyPair>> guardPropertyPairLists = new ArrayList<>(1);
 
   /**
    * The {@link GuardThrowsPair} objects for the {@link
@@ -43,7 +53,7 @@ public class ExecutableSpecification {
    * local specification for method declaration m, the {@code parentList} contains one element for
    * each method that m overrides or implements (and has specifications).
    */
-  private List<ExecutableSpecification> parentList = new ArrayList<>();
+  private final List<ExecutableSpecification> parentList = new ArrayList<>();
 
   /** Creates an empty {@link ExecutableSpecification} object. */
   public ExecutableSpecification() {
@@ -64,13 +74,17 @@ public class ExecutableSpecification {
       List<GuardPropertyPair> guardPropertyPairs,
       List<GuardThrowsPair> guardThrowsPairs) {
     this.preExpressions = preExpressions;
-    this.guardPropertyPairs = guardPropertyPairs;
+    if (!guardPropertyPairs.isEmpty()) {
+      this.guardPropertyPairLists.add(guardPropertyPairs);
+    }
     this.guardThrowsPairs = guardThrowsPairs;
   }
 
   /**
    * Check all guard expressions of the method's full specification, which includes this {@link
-   * ExecutableSpecification} and those of any overridden/implemented method.
+   * ExecutableSpecification} and those of any overridden/implemented method. If the arguments
+   * violate any of the {@link #requiredPreExpressions}, returns a table for an invalid call,
+   * without evaluating any other guard expression.
    *
    * @param args the argument values to test the guard expressions; always includes a receiver (null
    *     for static methods)
@@ -81,6 +95,10 @@ public class ExecutableSpecification {
   public ExpectedOutcomeTable checkPrestate(@Nullable Object[] args)
       throws RandoopSpecificationError {
     ExpectedOutcomeTable table = new ExpectedOutcomeTable();
+    if (!checkPreExpressions(requiredPreExpressions, args)) {
+      table.add(false, Collections.emptyList(), Collections.emptyList());
+      return table;
+    }
     this.checkPrestate(args, table);
     for (ExecutableSpecification execSpec : parentList) {
       execSpec.checkPrestate(args, table);
@@ -94,10 +112,10 @@ public class ExecutableSpecification {
    *
    * <ol>
    *   <li>Whether the {@link #preExpressions} fail or are satisfied. See {@link
-   *       randoop.condition.ExecutableSpecification#checkPreExpressions(java.lang.Object[])}.
+   *       randoop.condition.ExecutableSpecification#checkPreExpressions(List, Object[])}.
    *   <li>A set of {@link ThrowsClause} objects for expected exceptions. See {@link
    *       randoop.condition.ExecutableSpecification#checkGuardThrowsPairs(java.lang.Object[])}.
-   *   <li>The expected {@link ExecutableBooleanExpression}, if any. See {@link
+   *   <li>The expected {@link ExecutableBooleanExpression}s, if any. See {@link
    *       randoop.condition.ExecutableSpecification#checkGuardPropertyPairs(java.lang.Object[])}.
    * </ol>
    *
@@ -107,23 +125,24 @@ public class ExecutableSpecification {
    */
   private void checkPrestate(@Nullable Object[] args, ExpectedOutcomeTable table)
       throws RandoopSpecificationError {
-    boolean preconditionCheck = checkPreExpressions(args);
+    boolean preconditionCheck = checkPreExpressions(preExpressions, args);
     List<ThrowsClause> throwsClauses = checkGuardThrowsPairs(args);
-    ExecutableBooleanExpression postCondition = checkGuardPropertyPairs(args);
-    table.add(preconditionCheck, postCondition, throwsClauses);
+    List<ExecutableBooleanExpression> postConditions = checkGuardPropertyPairs(args);
+    table.add(preconditionCheck, postConditions, throwsClauses);
   }
 
   /**
-   * Tests the given argument values against the local preconditions, which are the {@link
-   * ExecutableBooleanExpression} objects in {@link #preExpressions} in this {@link
-   * ExecutableSpecification}.
+   * Returns true if the given argument values satisfy all of the given preconditions.
    *
+   * @param preconditions some preconditions of an operation
    * @param args the argument values
-   * @return false if any local precondition fails on the argument values, true if all succeed
+   * @return false if any precondition fails on the argument values, true if all succeed
    * @throws RandoopSpecificationError if a precondition cannot be evaluated
    */
-  private boolean checkPreExpressions(@Nullable Object[] args) throws RandoopSpecificationError {
-    for (ExecutableBooleanExpression preCondition : preExpressions) {
+  private static boolean checkPreExpressions(
+      List<ExecutableBooleanExpression> preconditions, @Nullable Object[] args)
+      throws RandoopSpecificationError {
+    for (ExecutableBooleanExpression preCondition : preconditions) {
       if (!preCondition.check(args)) {
         return false;
       }
@@ -153,54 +172,60 @@ public class ExecutableSpecification {
 
   /**
    * Tests the given argument values against the guards of local postconditions, which are the
-   * {@link GuardPropertyPair} objects in this {@link ExecutableSpecification}. Returns the {@link
-   * ExecutableBooleanExpression} from the first pair whose guard expression evaluated to true.
+   * {@link GuardPropertyPair} objects in this {@link ExecutableSpecification}. Returns the
+   * properties that the call must satisfy.
    *
    * @param args the argument values
-   * @return the property for the first {@link GuardPropertyPair} for which the guard expression
-   *     evaluates to true; null if there is none
+   * @return for each list in {@link #guardPropertyPairLists}, the property for the first {@link
+   *     GuardPropertyPair} for which the guard expression evaluates to true, if there is one
    * @throws RandoopSpecificationError if a guard expression cannot be evaluated
    */
-  private @Nullable ExecutableBooleanExpression checkGuardPropertyPairs(@Nullable Object[] args)
+  private List<ExecutableBooleanExpression> checkGuardPropertyPairs(@Nullable Object[] args)
       throws RandoopSpecificationError {
-    for (GuardPropertyPair gpPair : guardPropertyPairs) {
-      ExecutableBooleanExpression guard = gpPair.guard;
-      if (guard.check(args)) {
-        return gpPair.property.addPrestate(args);
+    List<ExecutableBooleanExpression> properties = new ArrayList<>(guardPropertyPairLists.size());
+    for (List<GuardPropertyPair> guardPropertyPairs : guardPropertyPairLists) {
+      for (GuardPropertyPair gpPair : guardPropertyPairs) {
+        if (gpPair.guard.check(args)) {
+          properties.add(gpPair.property.addPrestate(args));
+          break;
+        }
       }
     }
-    return null;
+    return properties;
   }
 
   /**
-   * Merges two ExecutableSpecifications into a new one that contains the union of their components.
+   * Returns a specification that a call satisfies if the call satisfies both {@code requiredSpec}
+   * and {@code otherSpec}, which specify the same operation.
    *
-   * @param spec1 the first ExecutableSpecification to merge
-   * @param spec2 the second ExecutableSpecification to merge
-   * @return a new ExecutableSpecification that is the result of the merge
+   * <p>A call that violates a precondition of {@code requiredSpec} (other than an inherited one) is
+   * invalid, no matter what {@code otherSpec} says, and no expression in {@code otherSpec} is
+   * evaluated for such a call. Therefore, an expression in {@code otherSpec} can depend on the
+   * preconditions of {@code requiredSpec}. By contrast, a call that violates a precondition of
+   * {@code otherSpec} is not invalid if the call satisfies an inherited specification or is
+   * expected to throw an exception.
+   *
+   * <p>A call must satisfy the postconditions of both specifications. Those of {@code requiredSpec}
+   * come first.
+   *
+   * @param requiredSpec a specification of an operation
+   * @param otherSpec another specification of the same operation
+   * @return a new specification that combines {@code requiredSpec} and {@code otherSpec}, including
+   *     the specifications that they inherit from supertypes
    */
   public static ExecutableSpecification merge(
-      ExecutableSpecification spec1, ExecutableSpecification spec2) {
-    // Merge and remove duplicates for preExpressions
-    Set<ExecutableBooleanExpression> mergedPreExpressionsSet =
-        new LinkedHashSet<>(spec1.preExpressions);
-    mergedPreExpressionsSet.addAll(spec2.preExpressions);
-    List<ExecutableBooleanExpression> mergedPreExpressions =
-        new ArrayList<>(mergedPreExpressionsSet);
-
-    // Merge and remove duplicates for guardPropertyPairs
-    Set<GuardPropertyPair> mergedGuardPropertyPairsSet =
-        new LinkedHashSet<>(spec1.guardPropertyPairs);
-    mergedGuardPropertyPairsSet.addAll(spec2.guardPropertyPairs);
-    List<GuardPropertyPair> mergedGuardPropertyPairs = new ArrayList<>(mergedGuardPropertyPairsSet);
-
-    // Merge and remove duplicates for guardThrowsPairs
-    Set<GuardThrowsPair> mergedGuardThrowsPairsSet = new LinkedHashSet<>(spec1.guardThrowsPairs);
-    mergedGuardThrowsPairsSet.addAll(spec2.guardThrowsPairs);
-    List<GuardThrowsPair> mergedGuardThrowsPairs = new ArrayList<>(mergedGuardThrowsPairsSet);
-
-    return new ExecutableSpecification(
-        mergedPreExpressions, mergedGuardPropertyPairs, mergedGuardThrowsPairs);
+      ExecutableSpecification requiredSpec, ExecutableSpecification otherSpec) {
+    ExecutableSpecification result = new ExecutableSpecification();
+    result.requiredPreExpressions.addAll(requiredSpec.requiredPreExpressions);
+    result.requiredPreExpressions.addAll(requiredSpec.preExpressions);
+    result.requiredPreExpressions.addAll(otherSpec.requiredPreExpressions);
+    result.preExpressions.addAll(otherSpec.preExpressions);
+    for (ExecutableSpecification spec : Arrays.asList(requiredSpec, otherSpec)) {
+      result.guardPropertyPairLists.addAll(spec.guardPropertyPairLists);
+      result.guardThrowsPairs.addAll(spec.guardThrowsPairs);
+      result.parentList.addAll(spec.parentList);
+    }
+    return result;
   }
 
   /**
@@ -208,7 +233,7 @@ public class ExecutableSpecification {
    *
    * @param parentExecSpec the {@link ExecutableSpecification} to which to link
    */
-  void addParent(ExecutableSpecification parentExecSpec) {
+  /*package*/ void addParent(ExecutableSpecification parentExecSpec) {
     parentList.add(parentExecSpec);
   }
 
@@ -220,7 +245,10 @@ public class ExecutableSpecification {
    *     parent list, false otherwise
    */
   public boolean isEmpty() {
-    if (!(preExpressions.isEmpty() && guardPropertyPairs.isEmpty() && guardThrowsPairs.isEmpty())) {
+    if (!(requiredPreExpressions.isEmpty()
+        && preExpressions.isEmpty()
+        && guardPropertyPairLists.isEmpty()
+        && guardThrowsPairs.isEmpty())) {
       return false;
     }
     for (ExecutableSpecification execSpec : parentList) {
@@ -234,7 +262,8 @@ public class ExecutableSpecification {
   @Override
   public String toString() {
     return String.format(
-        "ExecutableSpecification:  preExpressions=%s  guardPropertyPairs=%s  guardThrowsPairs=%s",
-        preExpressions, guardPropertyPairs, guardThrowsPairs);
+        "ExecutableSpecification:  requiredPreExpressions=%s  preExpressions=%s"
+            + "  guardPropertyPairLists=%s  guardThrowsPairs=%s",
+        requiredPreExpressions, preExpressions, guardPropertyPairLists, guardThrowsPairs);
   }
 }

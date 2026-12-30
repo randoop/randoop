@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.emptySpliterator())",
-          "description": "An empty spliterator"
-        },
-        "description": "return An empty spliterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -38,19 +26,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.emptySpliterator())",
-          "description": "An empty spliterator"
-        },
-        "description": "return An empty spliterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -65,19 +41,135 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Spliterators",
+      "name": "spliterator",
+      "parameterTypes": [
+        "[Ljava.lang.Object;",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "array",
+        "additionalCharacteristics"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
       {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.emptySpliterator())",
-          "description": "An empty spliterator"
-        },
-        "description": "return An empty spliterator",
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if the given array is null",
         "guard": {
-          "condition": "true",
-          "description": ""
+          "condition": "array==null",
+          "description": "if the given array is null"
         }
       }
     ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Spliterators",
+      "name": "spliterator",
+      "parameterTypes": [
+        "[Ljava.lang.Object;",
+        "int",
+        "int",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "array",
+        "fromIndex",
+        "toIndex",
+        "additionalCharacteristics"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if the given array is null",
+        "guard": {
+          "condition": "array==null",
+          "description": "if the given array is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Spliterators",
+      "name": "spliterator",
+      "parameterTypes": [
+        "[I",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "array",
+        "additionalCharacteristics"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if the given array is null",
+        "guard": {
+          "condition": "array==null",
+          "description": "if the given array is null"
+        }
+      }
+    ],
+    "post": [],
+    "pre": []
+  },
+  {
+    "operation": {
+      "classname": "java.util.Spliterators",
+      "name": "spliterator",
+      "parameterTypes": [
+        "[I",
+        "int",
+        "int",
+        "int"
+      ]
+    },
+    "identifiers": {
+      "parameters": [
+        "array",
+        "fromIndex",
+        "toIndex",
+        "additionalCharacteristics"
+      ],
+      "receiverName": "target",
+      "returnName": "result"
+    },
+    "throws": [
+      {
+        "exception": "java.lang.NullPointerException",
+        "description": "throws NullPointerException if the given array is null",
+        "guard": {
+          "condition": "array==null",
+          "description": "if the given array is null"
+        }
+      }
+    ],
+    "post": [],
     "pre": []
   },
   {
@@ -107,19 +199,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -153,19 +233,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -173,7 +241,7 @@
       "classname": "java.util.Spliterators",
       "name": "spliterator",
       "parameterTypes": [
-        "[J",
+        "[D",
         "int"
       ]
     },
@@ -195,19 +263,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -215,7 +271,7 @@
       "classname": "java.util.Spliterators",
       "name": "spliterator",
       "parameterTypes": [
-        "[J",
+        "[D",
         "int",
         "int",
         "int"
@@ -241,195 +297,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Spliterators",
-      "name": "spliterator",
-      "parameterTypes": [
-        "[J",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "array",
-        "additionalCharacteristics"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the given array is null",
-        "guard": {
-          "condition": "array==null",
-          "description": "if the given array is null"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Spliterators",
-      "name": "spliterator",
-      "parameterTypes": [
-        "[J",
-        "int",
-        "int",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "array",
-        "fromIndex",
-        "toIndex",
-        "additionalCharacteristics"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the given array is null",
-        "guard": {
-          "condition": "array==null",
-          "description": "if the given array is null"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Spliterators",
-      "name": "spliterator",
-      "parameterTypes": [
-        "[J",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "array",
-        "additionalCharacteristics"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the given array is null",
-        "guard": {
-          "condition": "array==null",
-          "description": "if the given array is null"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
-    "pre": []
-  },
-  {
-    "operation": {
-      "classname": "java.util.Spliterators",
-      "name": "spliterator",
-      "parameterTypes": [
-        "[J",
-        "int",
-        "int",
-        "int"
-      ]
-    },
-    "identifiers": {
-      "parameters": [
-        "array",
-        "fromIndex",
-        "toIndex",
-        "additionalCharacteristics"
-      ],
-      "receiverName": "target",
-      "returnName": "result"
-    },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the given array is null",
-        "guard": {
-          "condition": "array==null",
-          "description": "if the given array is null"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(java.util.Spliterators.spliterator())",
-          "description": "A spliterator for an array"
-        },
-        "description": "return A spliterator for an array",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -459,19 +327,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(c)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -503,19 +359,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -545,19 +389,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -589,19 +421,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -631,19 +451,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -675,19 +483,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -717,19 +513,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -761,19 +545,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -803,19 +575,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "A spliterator from an iterator"
-        },
-        "description": "return A spliterator from an iterator",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

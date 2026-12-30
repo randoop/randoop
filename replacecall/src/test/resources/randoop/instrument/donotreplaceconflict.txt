@@ -1,0 +1,4 @@
+// replacement file for testing: a method that is both replaced and not replaced
+java.lang.System.exit(int) DO-NOT-REPLACE
+javax.mail.Service.connect() DO-NOT-REPLACE
+javax.mail.Service.connect() randoop.mock.javax.mail.Service.connect(javax.mail.Service)

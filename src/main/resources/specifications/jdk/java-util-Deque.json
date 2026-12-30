@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this deque does not permit null elements",
-        "guard": {
-          "condition": "e==null",
-          "description": "if the specified element is null and this deque does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -42,16 +33,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this deque does not permit null elements",
-        "guard": {
-          "condition": "e==null",
-          "description": "if the specified element is null and this deque does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -70,16 +52,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this deque does not permit null elements",
-        "guard": {
-          "condition": "e==null",
-          "description": "if the specified element is null and this deque does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -98,16 +71,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this deque does not permit null elements",
-        "guard": {
-          "condition": "e==null",
-          "description": "if the specified element is null and this deque does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -156,19 +120,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the tail of this deque"
-        },
-        "description": "return the tail of this deque",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -216,19 +168,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the tail of this deque"
-        },
-        "description": "return the tail of this deque",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -246,16 +186,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this deque does not permit null elements (optional)",
-        "guard": {
-          "condition": "o==null",
-          "description": "if the specified element is null and this deque does not permit null elements (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -274,16 +205,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this deque does not permit null elements (optional)",
-        "guard": {
-          "condition": "o==null",
-          "description": "if the specified element is null and this deque does not permit null elements (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -302,29 +224,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this deque does not permit null elements",
-        "guard": {
-          "condition": "e==null",
-          "description": "if the specified element is null and this deque does not permit null elements"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(e)",
-          "description": "true (as specified by Collection.add(E))"
-        },
-        "description": "return true (as specified by Collection.add(E))",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {
@@ -342,16 +243,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this deque does not permit null elements",
-        "guard": {
-          "condition": "e==null",
-          "description": "if the specified element is null and this deque does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -418,16 +310,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this deque does not permit null elements",
-        "guard": {
-          "condition": "e==null",
-          "description": "if the specified element is null and this deque does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -470,16 +353,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this deque does not permit null elements (optional)",
-        "guard": {
-          "condition": "o==null",
-          "description": "if the specified element is null and this deque does not permit null elements (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -498,16 +372,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this deque does not permit null elements (optional)",
-        "guard": {
-          "condition": "o==null",
-          "description": "if the specified element is null and this deque does not permit null elements (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

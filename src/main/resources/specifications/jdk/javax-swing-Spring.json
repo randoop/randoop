@@ -17,19 +17,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==s1+s2",
-          "description": "s1+s2: a spring representing s1 and s2 in series"
-        },
-        "description": "return s1+s2: a spring representing s1 and s2 in series",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

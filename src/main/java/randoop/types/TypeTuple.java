@@ -20,7 +20,7 @@ import org.plumelib.util.StringsPlume;
 public class TypeTuple implements Iterable<Type>, Comparable<TypeTuple> {
 
   /** The sequence of types in this type tuple. */
-  private final ArrayList<Type> list;
+  private final List<Type> list;
 
   /**
    * Creates a type tuple from the list of types, preserving the order.
@@ -137,7 +137,7 @@ public class TypeTuple implements Iterable<Type>, Comparable<TypeTuple> {
    */
   public boolean hasCaptureVariable() {
     for (Type type : list) {
-      if (type.isParameterized() && ((ParameterizedType) type).hasCaptureVariable()) {
+      if (type.hasCaptureVariable()) {
         return true;
       }
     }

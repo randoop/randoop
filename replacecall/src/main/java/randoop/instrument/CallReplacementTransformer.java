@@ -8,6 +8,7 @@ import java.lang.instrument.IllegalClassFormatException;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +16,8 @@ import org.apache.bcel.Const;
 import org.apache.bcel.classfile.ClassParser;
 import org.apache.bcel.classfile.JavaClass;
 import org.apache.bcel.classfile.Method;
+import org.apache.bcel.classfile.StackMapEntry;
+import org.apache.bcel.classfile.StackMapType;
 import org.apache.bcel.generic.CPInstruction;
 import org.apache.bcel.generic.ClassGen;
 import org.apache.bcel.generic.Instruction;
@@ -69,7 +72,7 @@ public class CallReplacementTransformer extends InstructionListUtils
    * @param excludedPackagePrefixes the period-terminated prefixes for packages from which classes
    *     should not be transformed
    */
-  CallReplacementTransformer(
+  /*package*/ CallReplacementTransformer(
       Map<MethodSignature, MethodSignature> replacementMap, Set<String> excludedPackagePrefixes) {
     super();
     this.replacementMap = replacementMap;
@@ -223,10 +226,10 @@ public class CallReplacementTransformer extends InstructionListUtils
   /** Information about a NEW instruction: its handle and the class it instantiates. */
   private static class NewInstInfo {
     /** The NEW instruction. */
-    InstructionHandle new_inst;
+    /*package*/ InstructionHandle new_inst;
 
     /** The name of the class that the NEW instruction instantiates. */
-    String new_class;
+    /*package*/ String new_class;
 
     /**
      * Creates a NewInstInfo.
@@ -415,7 +418,6 @@ public class CallReplacementTransformer extends InstructionListUtils
     MethodSignature origSig = MethodSignature.of(origInvocation, pool);
     MethodSignature newSig = replacementMap.get(origSig);
 
-    String super_class_name = cg.getSuperclassName();
     String class_name = cg.getClassName();
     String method_name = mg.getName();
     String invoke_class = origSig.getClassname();
@@ -423,30 +425,16 @@ public class CallReplacementTransformer extends InstructionListUtils
 
     // debug_transform.log("invoke_target: %s, invoke_class: %s, invoke_method: %s%n",
     //    invoke_target, invoke_class, invoke_method);
-    // debug_transform.log("super: %s, host: %s.%s, target: %s%n", super_class_name, class_name,
-    // method_name, invoke_target);
+    // debug_transform.log("super: %s, host: %s.%s, target: %s%n", cg.getSuperclassName(),
+    // class_name, method_name, invoke_target);
+
+    // The NEW instruction that matches this call, or null if the call is not part of a `new`
+    // expression.
+    NewInstInfo newInstInfo =
+        invoke_method.equals("<init>") ? popMatchingNew(cg, mg, invoke_class) : null;
 
     if (newSig == null) {
       debug_transform.log("%s.%s: No replacement for %s%n", class_name, method_name, origSig);
-      // if this is an invoke of an <init> method, we need to pop the top entry of the
-      // new_inst_stack
-      if (invoke_method.equals("<init>")) {
-        if (method_name.equals("<init>")) {
-          if (invoke_class.equals(class_name)) {
-            // There is no matching NEW for a call to this().<init>.
-            return null;
-          }
-          if (invoke_class.equals(super_class_name)) {
-            // There is no matching NEW for a call to super().<init>.
-            return null;
-          }
-        }
-        NewInstInfo top = new_inst_stack.pop();
-        if (!invoke_class.equals(top.new_class)) {
-          throw new IllegalClassFormatException(
-              "Type of NEW object and <init> method do not match.");
-        }
-      }
       // no replacement instruction
       return null;
     }
@@ -466,88 +454,44 @@ public class CallReplacementTransformer extends InstructionListUtils
     // instructions and have the replacement constructor supply a new object
     // reference.
     //
-    // The following code first checks to see if the user code is calling either
-    // this().<init> or super().<init>.  If so, there is no matching new/dup
-    // pair and we will not modify the instruction.  Otherwise, we pop the top
-    // entry off the new_inst_stack, verify the class types match, and use the
-    // instruction handle to delete the new/dup pair.
-    // It is a fatal error if the class types do not match.
+    // A call to this().<init> or super().<init> has no matching new/dup pair, and
+    // we do not modify the instruction.
 
     boolean new_dup_removed = false;
     if (invoke_method.equals("<init>")) {
-      if (method_name.equals("<init>")) {
-        if (invoke_class.equals(class_name)) {
-          debug_transform.log(
-              "%s.%s: Do not modify call to this().<init>%n", class_name, method_name);
-          return null;
-        }
-        if (invoke_class.equals(super_class_name)) {
-          debug_transform.log(
-              "%s.%s: Do not modify call to super().<init>%n", class_name, method_name);
-          return null;
-        }
+      if (newInstInfo == null) {
+        debug_transform.log(
+            "%s.%s: Do not modify call to this().<init> or super().<init>%n",
+            class_name, method_name);
+        return null;
       }
-
-      // get the matching new instruction information
-      NewInstInfo top = new_inst_stack.pop();
-      if (!invoke_class.equals(top.new_class)) {
-        throw new IllegalClassFormatException("Type of NEW object and <init> method do not match.");
+      // The Java compiler always generates DUP after NEW, but another tool might not.  For example,
+      // a bytecode optimizer might omit DUP if the program does not use the new object.
+      if (newInstInfo.new_inst.getNext().getInstruction().getOpcode() != Const.DUP) {
+        debug_transform.log(
+            "%s.%s: Do not modify call to %s, whose NEW is not followed by DUP%n",
+            class_name, method_name, origSig);
+        return null;
       }
-      // verify the next instruction after the new is a dup
-      if (top.new_inst.getNext().getInstruction().getOpcode() != Const.DUP) {
-        // oops; we expect NEW to be immediately followed by DUP
-        throw new IllegalClassFormatException("Unable to find NEW DUP pair.");
-      }
-      delete_instructions(mg, top.new_inst, top.new_inst.getNext());
+      removeFromStackMaps(mg.getInstructionList(), newInstInfo.new_inst);
+      delete_instructions(mg, newInstInfo.new_inst, newInstInfo.new_inst.getNext());
       new_dup_removed = true;
     }
 
     debug_transform.log(
         "%s.%s: Replacing method %s with %s%n", class_name, method_name, origSig, newSig);
 
-    InvokeInstruction newInvocation;
-
+    // The receiver of the original call, or null if the call has none.
+    Type receiverType;
     switch (origInvocation.getOpcode()) {
       case Const.INVOKEINTERFACE:
       case Const.INVOKESPECIAL:
       case Const.INVOKEVIRTUAL:
-        Type instanceType = origInvocation.getReferenceType(pool);
-        if (new_dup_removed) {
-          // We are calling an <init> method replacement.  Use the same argument list as
-          // the original call, but instead of a void return, the replacement will return
-          // the object type. (As a replacement for the NEW we deleted earlier.)
-          newInvocation =
-              ifact.createInvoke(
-                  newSig.getClassname(),
-                  newSig.getName(),
-                  instanceType,
-                  origInvocation.getArgumentTypes(pool),
-                  Const.INVOKESTATIC);
-        } else {
-          // These calls have an implicit receiver ({@code this}) argument. Since the conversion is
-          // to a static call, the receiver type is inserted at the beginning of the argument type
-          // array. This argument has already been explicitly pushed onto the stack, so modifying
-          // the call signature is enough.
-          Type[] arguments =
-              ArraysPlume.prepend(instanceType, origInvocation.getArgumentTypes(pool));
-          newInvocation =
-              ifact.createInvoke(
-                  newSig.getClassname(),
-                  newSig.getName(),
-                  origInvocation.getReturnType(pool),
-                  arguments,
-                  Const.INVOKESTATIC);
-        }
+        receiverType = origInvocation.getReferenceType(pool);
         break;
 
       case Const.INVOKESTATIC:
-        newInvocation =
-            ifact.createInvoke(
-                newSig.getClassname(),
-                newSig.getName(),
-                origInvocation.getReturnType(pool),
-                origInvocation.getArgumentTypes(pool),
-                Const.INVOKESTATIC);
+        receiverType = null;
         break;
 
       default:
@@ -563,8 +507,106 @@ public class CallReplacementTransformer extends InstructionListUtils
                 origInvocation, mg.getClassName(), mg.getName());
         throw new IllegalClassFormatException(msg);
     }
+
+    // The arguments, including the receiver, are already on the stack, so changing the call is
+    // enough.  A constructor's replacement returns the object in place of the deleted NEW.
+    String descriptor =
+        replacementDescriptor(
+            receiverType,
+            new_dup_removed,
+            origInvocation.getReturnType(pool),
+            origInvocation.getArgumentTypes(pool));
+    InvokeInstruction newInvocation =
+        ifact.createInvoke(
+            newSig.getClassname(),
+            newSig.getName(),
+            Type.getReturnType(descriptor),
+            Type.getArgumentTypes(descriptor),
+            Const.INVOKESTATIC);
     // debug_transform.log("new invoke: %s%n", newInvocation);
     return build_il(newInvocation);
+  }
+
+  /**
+   * Returns the NEW instruction that created the object that a call to {@code <init>} initializes,
+   * after removing the instruction from {@link #new_inst_stack}. Returns null, without changing
+   * {@link #new_inst_stack}, if the call is {@code this()} or {@code super()}, which has no such
+   * instruction.
+   *
+   * @param cg the BCEL representation of the class being transformed
+   * @param mg the BCEL representation of a method in the class; the method contains the call
+   * @param invokeClass the name of the class whose {@code <init>} method is called
+   * @return the matching NEW instruction, or null if the call is {@code this()} or {@code super()}
+   * @throws IllegalClassFormatException if the call is not {@code this()} or {@code super()}, and
+   *     the most recent unmatched NEW instruction does not instantiate {@code invokeClass}
+   */
+  private @Nullable NewInstInfo popMatchingNew(ClassGen cg, MethodGen mg, String invokeClass)
+      throws IllegalClassFormatException {
+    NewInstInfo top = new_inst_stack.peek();
+    if (top != null && invokeClass.equals(top.new_class)) {
+      return new_inst_stack.pop();
+    }
+    // The class name alone does not identify a call to `this()` or `super()`, because a constructor
+    // can also contain a `new` expression for the class or its superclass.
+    if (mg.getName().equals("<init>")
+        && (invokeClass.equals(cg.getClassName()) || invokeClass.equals(cg.getSuperclassName()))) {
+      return null;
+    }
+    throw new IllegalClassFormatException("Type of NEW object and <init> method do not match.");
+  }
+
+  /**
+   * Removes, from the operand stack of each stack map frame, each uninitialized object that {@code
+   * newInst} created. Such a frame exists if an argument to the constructor contains a branch, as
+   * in {@code new Random(b ? 1 : 2)}. The JVM rejects a class with a frame that refers to a deleted
+   * NEW instruction.
+   *
+   * @param il the instructions of the method being transformed
+   * @param newInst a NEW instruction in {@code il} that is about to be deleted, along with the DUP
+   *     instruction that follows it
+   */
+  @SuppressWarnings("nullness:iterating.over.nullable") // transformClass() set stackMapTable
+  private void removeFromStackMaps(InstructionList il, InstructionHandle newInst) {
+    // A frame identifies a NEW instruction by its offset.  Make each frame use current offsets.
+    updateUninitializedNewOffsets(il);
+    int newOffset = newInst.getPosition();
+    for (StackMapEntry frame : stackMapTable) {
+      StackMapType[] original = frame.getTypesOfStackItems();
+      StackMapType[] retained =
+          Arrays.stream(original)
+              .filter(t -> t.getType() != Const.ITEM_NewObject || t.getIndex() != newOffset)
+              .toArray(StackMapType[]::new);
+      if (retained.length != original.length) {
+        // The frame is a full_frame, which permits a stack of any size, because its stack contains
+        // at least 2 items:  the results of NEW and DUP.
+        frame.setTypesOfStackItems(retained);
+      }
+    }
+    // Forget `newInst`, and record the current offset of each other NEW instruction.
+    buildUninitializedNewMap(il);
+  }
+
+  /**
+   * Returns the descriptor of the static method that replaces a call. The replacement takes the
+   * receiver of the call, if any, as an additional first argument. The replacement for a
+   * constructor instead takes the same arguments as the constructor and returns the new object.
+   *
+   * @param receiverType the type of the receiver of the call, or null if the original method is
+   *     static
+   * @param isConstructor true if the original method is a constructor
+   * @param returnType the return type of the original method
+   * @param argTypes the argument types of the original method
+   * @return the descriptor of the replacement method
+   */
+  static String replacementDescriptor(
+      @Nullable Type receiverType, boolean isConstructor, Type returnType, Type[] argTypes) {
+    if (receiverType == null) {
+      return Type.getMethodSignature(returnType, argTypes);
+    } else if (isConstructor) {
+      return Type.getMethodSignature(receiverType, argTypes);
+    } else {
+      return Type.getMethodSignature(returnType, ArraysPlume.prepend(receiverType, argTypes));
+    }
   }
 
   /** Dumps out {@link #replacementMap} to the debug_map logger, if that logger is enabled. */
@@ -582,14 +624,7 @@ public class CallReplacementTransformer extends InstructionListUtils
   }
 
   /** Adds a shutdown hook that prints out {@link #replacementMap}, if debug logging is enabled. */
-  void addMapFileShutdownHook() {
-    Runtime.getRuntime()
-        .addShutdownHook(
-            new Thread() {
-              @Override
-              public void run() {
-                logReplacementMap();
-              }
-            });
+  /*package*/ void addMapFileShutdownHook() {
+    Runtime.getRuntime().addShutdownHook(new Thread(this::logReplacementMap));
   }
 }

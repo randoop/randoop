@@ -41,19 +41,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==null",
-          "description": "the parent of this thread group. The top-level thread group is the only thread group whose parent is null."
-        },
-        "description": "return the parent of this thread group. The top-level thread group is the only thread group whose parent is null.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -72,19 +60,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(b)",
-          "description": "true on success"
-        },
-        "description": "return true on success",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

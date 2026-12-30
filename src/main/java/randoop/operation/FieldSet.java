@@ -26,7 +26,7 @@ import randoop.types.TypeTuple;
 public class FieldSet extends CallableOperation {
 
   /** The field that this operation sets. */
-  private AccessibleField field;
+  private final AccessibleField field;
 
   /**
    * Creates a setter {@link Operation} object for a field of a class. Throws an exception if the
@@ -41,6 +41,15 @@ public class FieldSet extends CallableOperation {
       throw new IllegalArgumentException("Field may not be final for FieldSet");
     }
     this.field = field;
+  }
+
+  /**
+   * Returns the field that this operation accesses.
+   *
+   * @return the field that this operation accesses
+   */
+  public AccessibleField getField() {
+    return field;
   }
 
   /**
@@ -102,7 +111,7 @@ public class FieldSet extends CallableOperation {
       List<Variable> inputVars,
       StringBuilder b) {
 
-    b.append(field.toCode(declaringType, inputVars));
+    b.append(field.toCode(declaringType, inputTypes, outputType, inputVars));
     b.append(" = ");
 
     // variable/value to be assigned is either only or second entry in list
@@ -118,7 +127,7 @@ public class FieldSet extends CallableOperation {
    */
   @Override
   public String toParsableString(Type declaringType, TypeTuple inputTypes, Type outputType) {
-    return declaringType.getBinaryName() + ".<set>(" + field.getName() + ")";
+    return declaringType.getBinaryName() + ".<set>(" + field.getParsableName(declaringType) + ")";
   }
 
   /**
@@ -153,7 +162,7 @@ public class FieldSet extends CallableOperation {
 
     AccessibleField accessibleField = FieldParser.parse(descr, classname, fieldname);
     ClassOrInterfaceType classType = accessibleField.getDeclaringType();
-    Type fieldType = Type.forType(accessibleField.getRawField().getGenericType());
+    Type fieldType = FieldParser.getFieldType(accessibleField);
 
     if (accessibleField.isFinal()) {
       throw new OperationParseException(

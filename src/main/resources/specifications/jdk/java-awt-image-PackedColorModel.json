@@ -85,30 +85,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the specified Object is an instance of PackedColorModel and equals this PackedColorModel; false otherwise."
-        },
-        "description": "return true if the specified Object is an instance of PackedColorModel and equals this PackedColorModel; false otherwise.",
-        "guard": {
-          "condition": "objinstanceofPackedColorModel&&obj.equals(obj)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the specified Object is an instance of PackedColorModel and equals this PackedColorModel; false otherwise."
-        },
-        "description": "return true if the specified Object is an instance of PackedColorModel and equals this PackedColorModel; false otherwise.",
-        "guard": {
-          "condition": "objinstanceofPackedColorModel&&obj.equals(obj)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

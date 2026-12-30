@@ -1,6 +1,7 @@
 package randoop.types;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -24,20 +25,39 @@ import org.plumelib.util.StringsPlume;
 class IntersectionTypeBound extends ParameterBound {
 
   /** The list of type bounds for the intersection bound. */
-  private List<ParameterBound> boundList;
+  private final List<ParameterBound> boundList;
 
   /**
    * Create an intersection type bound from the list of type bounds.
    *
    * @param boundList the list of type bounds
    */
-  IntersectionTypeBound(List<ParameterBound> boundList) {
+  /*package*/ IntersectionTypeBound(List<ParameterBound> boundList) {
     super();
     if (boundList == null) {
       throw new IllegalArgumentException("bounds list may not be null");
     }
 
     this.boundList = boundList;
+  }
+
+  /**
+   * Returns the member bounds of this intersection bound. The result must not be modified.
+   *
+   * @return the member bounds of this intersection bound
+   */
+  /*package*/ List<ParameterBound> getBounds() {
+    return Collections.unmodifiableList(boundList);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @return the member bounds of this intersection bound
+   */
+  @Override
+  public List<ParameterBound> getMembers() {
+    return boundList;
   }
 
   // XXX could be relaxed: only require that the first argument be first, if it is a class (rest can
@@ -74,6 +94,9 @@ class IntersectionTypeBound extends ParameterBound {
     List<ParameterBound> bounds =
         CollectionsPlume.mapList(
             (ParameterBound bound) -> bound.substitute(substitution), this.boundList);
+    if (Type.sameElements(bounds, this.boundList)) {
+      return this;
+    }
     return new IntersectionTypeBound(bounds);
   }
 
@@ -92,16 +115,7 @@ class IntersectionTypeBound extends ParameterBound {
     return paramList;
   }
 
-  @Override
-  boolean hasWildcard() {
-    for (ParameterBound b : boundList) {
-      if (b.hasWildcard()) {
-        return true;
-      }
-    }
-    return false;
-  }
-
+  /*package*/
   @Override
   public boolean hasCaptureVariable() {
     for (ParameterBound b : boundList) {
@@ -125,17 +139,44 @@ class IntersectionTypeBound extends ParameterBound {
   /**
    * {@inheritDoc}
    *
-   * <p>Specifically, this method checks that the argument type is a subtype of all of the member
-   * bounds of this object.
+   * <p>Specifically, this method checks that some member bound of this object is a subtype of the
+   * argument type. An intersection type is a subtype of every supertype of each of its members.
    */
   @Override
   public boolean isLowerBound(Type otherType, Substitution subst) {
     for (ParameterBound b : boundList) {
-      if (!b.isLowerBound(otherType, subst)) {
-        return false;
+      if (b.isLowerBound(otherType, subst)) {
+        return true;
       }
     }
-    return true;
+    return false;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Returns true if some member bound of this object is a lower bound on the type of {@code
+   * bound}, as {@link #isLowerBound(Type, Substitution)} does for a type. If {@code bound} is
+   * itself an intersection, returns true if each of its members has some member bound of this
+   * object as a lower bound, possibly a different one for each: for example, {@code Number &
+   * Runnable} is a lower bound of {@code Serializable & Runnable}.
+   */
+  @Override
+  /*package*/ boolean isLowerBound(ParameterBound bound, Substitution substitution) {
+    if (bound instanceof IntersectionTypeBound) {
+      for (ParameterBound target : ((IntersectionTypeBound) bound).getBounds()) {
+        if (!isLowerBound(target, substitution)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    for (ParameterBound b : boundList) {
+      if (b.isLowerBound(bound, substitution)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -188,6 +229,7 @@ class IntersectionTypeBound extends ParameterBound {
    * @return true if the argument bound has all of the member bounds of this object as an upper
    *     bound
    */
+  /*package*/
   @Override
   boolean isUpperBound(ParameterBound bound, Substitution substitution) {
     for (ParameterBound b : boundList) {
@@ -196,5 +238,35 @@ class IntersectionTypeBound extends ParameterBound {
       }
     }
     return true;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @return true if the given bound is a lower bound on all of the member bounds of this object
+   */
+  @Override
+  boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
+    for (ParameterBound b : boundList) {
+      if (!b.hasLowerBound(lowerBound, substitution)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @return true if the given type is an upper bound on some member bound of this object
+   */
+  @Override
+  boolean hasUpperBound(ReferenceType upperBound, Substitution substitution) {
+    for (ParameterBound b : boundList) {
+      if (b.hasUpperBound(upperBound, substitution)) {
+        return true;
+      }
+    }
+    return false;
   }
 }

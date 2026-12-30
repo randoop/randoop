@@ -72,14 +72,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the filter used to determine what entries should be included",
-        "guard": {
-          "condition": "filter.include(javax.swing.RowFilter.javax.swing.RowFilter$Entry<? extends M, ? extends I>)",
-          "description": "the filter used to determine what entries should be included"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

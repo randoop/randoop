@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NumberFormatException",
-        "description": "throws NumberFormatException If the String does not contain a parsable byte.",
-        "guard": {
-          "condition": "(s.contains(java.lang.CharSequence)) == false",
-          "description": "If the String does not contain a parsable byte."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -44,16 +35,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NumberFormatException",
-        "description": "throws NumberFormatException If the string does not contain a parsable byte.",
-        "guard": {
-          "condition": "(s.contains(java.lang.CharSequence)) == false",
-          "description": "If the string does not contain a parsable byte."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -72,16 +54,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NumberFormatException",
-        "description": "throws NumberFormatException if the string does not contain a parsable byte.",
-        "guard": {
-          "condition": "(s.contains(java.lang.CharSequence)) == false",
-          "description": "if the string does not contain a parsable byte."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -102,16 +75,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NumberFormatException",
-        "description": "throws NumberFormatException If the String does not contain a parsable byte.",
-        "guard": {
-          "condition": "(s.contains(java.lang.CharSequence)) == false",
-          "description": "If the String does not contain a parsable byte."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -130,16 +94,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NumberFormatException",
-        "description": "throws NumberFormatException If the String does not contain a parsable byte.",
-        "guard": {
-          "condition": "(s.contains(java.lang.CharSequence)) == false",
-          "description": "If the String does not contain a parsable byte."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -158,16 +113,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NumberFormatException",
-        "description": "throws NumberFormatException if the String does not contain a parsable byte.",
-        "guard": {
-          "condition": "(nm.contains(java.lang.CharSequence)) == false",
-          "description": "if the String does not contain a parsable byte."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -189,30 +135,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(x)",
-          "description": "the value 0 if x == y; a value less than 0 if x < y; and a value greater than 0 if x > y"
-        },
-        "description": "return the value 0 if x == y; a value less than 0 if x < y; and a value greater than 0 if x > y",
-        "guard": {
-          "condition": "x==y",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==x",
-          "description": "the value 0 if x == y; a value less than 0 if x < y; and a value greater than 0 if x > y"
-        },
-        "description": "return the value 0 if x == y; a value less than 0 if x < y; and a value greater than 0 if x > y",
-        "guard": {
-          "condition": "x==y",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

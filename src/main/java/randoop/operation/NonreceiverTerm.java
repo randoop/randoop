@@ -33,7 +33,7 @@ public final class NonreceiverTerm extends CallableOperation {
 
   /**
    * The value of this non-receiver term. Must be null, a String, a boxed primitive, or a Class. Is
-   * null only if {@link #type} is not String, primitive, or {@code JavaTypes.CLASS_TYPE}.
+   * null only if {@link #type} is not primitive.
    */
   private final @Nullable Object value;
 
@@ -41,9 +41,9 @@ public final class NonreceiverTerm extends CallableOperation {
    * Constructs a NonreceiverTerm.
    *
    * @param type the type of the term
-   * @param value the value of the term
+   * @param value the value of the term; is null only if {@code type} is not primitive
    */
-  public NonreceiverTerm(Type type, Object value) {
+  public NonreceiverTerm(Type type, @Nullable Object value) {
     super();
     if (type == null || type.isVoid()) {
       throw new RandoopBug("type should not be null or void: " + type);
@@ -73,7 +73,7 @@ public final class NonreceiverTerm extends CallableOperation {
       }
     } else if (type.isString()) {
       String s = (String) value;
-      if (value != null && !Value.escapedStringLengthOk(s)) {
+      if (s != null && !Value.escapedStringLengthOk(s)) {
         throw new StringTooLongException(s);
       }
     } else if (!type.equals(JavaTypes.CLASS_TYPE)) {
@@ -84,7 +84,56 @@ public final class NonreceiverTerm extends CallableOperation {
     }
 
     this.type = type;
-    this.value = value;
+    if (type.isPrimitive()) {
+      assert value != null : "@AssumeAssertion(nullness): checked above for a primitive type";
+      this.value = convertToBoxedPrimitive(value, type);
+    } else {
+      this.value = value;
+    }
+  }
+
+  /**
+   * Returns the given boxed value, converted to the boxed type of the given primitive type. A
+   * primitive initialization may be given a value of a narrower type than the one it declares (for
+   * example, a {@code Byte} for a {@code short} variable). The run-time value of such a variable
+   * has the declared type, so this converts the value to that type. Otherwise, executing the term
+   * would yield a value of the wrong class, and terms that represent the same value would not be
+   * equal.
+   *
+   * @param value a boxed primitive whose type is assignable to {@code type}
+   * @param type a primitive type
+   * @return the value, converted to the boxed type of {@code type}
+   */
+  @SuppressWarnings({
+    "signedness:method.invocation" // Randoop's primitive values are Java's signed values
+  })
+  private static Object convertToBoxedPrimitive(Object value, Type type) {
+    Class<?> cls = type.getRuntimeClass();
+    if (cls == boolean.class || cls == char.class) {
+      // No other primitive type widens to boolean or char.
+      return value;
+    }
+    Number n;
+    if (value instanceof Character) {
+      n = Integer.valueOf((Character) value);
+    } else {
+      n = (Number) value;
+    }
+    if (cls == byte.class) {
+      return n.byteValue();
+    } else if (cls == short.class) {
+      return n.shortValue();
+    } else if (cls == int.class) {
+      return n.intValue();
+    } else if (cls == long.class) {
+      return n.longValue();
+    } else if (cls == float.class) {
+      return n.floatValue();
+    } else if (cls == double.class) {
+      return n.doubleValue();
+    } else {
+      throw new RandoopBug("Unexpected primitive type " + type);
+    }
   }
 
   /**
@@ -196,7 +245,7 @@ public final class NonreceiverTerm extends CallableOperation {
    * @param type the type of value desired
    * @return a {@link NonreceiverTerm} with a canonical representative of the given type
    */
-  static NonreceiverTerm createNullOrZeroTerm(Type type) {
+  /*package*/ static NonreceiverTerm createNullOrZeroTerm(Type type) {
     if (type.isBoxedPrimitive()) {
       type = ((NonParameterizedType) type).toPrimitive();
     }
@@ -337,7 +386,7 @@ public final class NonreceiverTerm extends CallableOperation {
               + " but the <type> given (\""
               + typeString
               + "\") was unrecognized.";
-      throw new OperationParseException(msg);
+      throw new OperationParseException(msg, e1);
     }
 
     Object value;
@@ -353,7 +402,7 @@ public final class NonreceiverTerm extends CallableOperation {
                 + " but the <value> given (\""
                 + valString
                 + "\") was not parsable.";
-        throw new OperationParseException(msg);
+        throw new OperationParseException(msg, e);
       }
     } else if (type.equals(JavaTypes.BYTE_TYPE)) {
       try {
@@ -367,7 +416,7 @@ public final class NonreceiverTerm extends CallableOperation {
                 + " but the <value> given (\""
                 + valString
                 + "\") was not parsable.";
-        throw new OperationParseException(msg);
+        throw new OperationParseException(msg, e);
       }
     } else if (type.equals(JavaTypes.SHORT_TYPE)) {
       try {
@@ -381,7 +430,7 @@ public final class NonreceiverTerm extends CallableOperation {
                 + " but the <value> given (\""
                 + valString
                 + "\") was not parsable.";
-        throw new OperationParseException(msg);
+        throw new OperationParseException(msg, e);
       }
     } else if (type.equals(JavaTypes.INT_TYPE)) {
       try {
@@ -395,7 +444,7 @@ public final class NonreceiverTerm extends CallableOperation {
                 + " but the <value> given (\""
                 + valString
                 + "\") was not parsable.";
-        throw new OperationParseException(msg);
+        throw new OperationParseException(msg, e);
       }
     } else if (type.equals(JavaTypes.LONG_TYPE)) {
       try {
@@ -409,7 +458,7 @@ public final class NonreceiverTerm extends CallableOperation {
                 + " but the <value> given (\""
                 + valString
                 + "\") was not parsable.";
-        throw new OperationParseException(msg);
+        throw new OperationParseException(msg, e);
       }
     } else if (type.equals(JavaTypes.FLOAT_TYPE)) {
       try {
@@ -423,7 +472,7 @@ public final class NonreceiverTerm extends CallableOperation {
                 + " but the <value> given (\""
                 + valString
                 + "\") was not parsable.";
-        throw new OperationParseException(msg);
+        throw new OperationParseException(msg, e);
       }
     } else if (type.equals(JavaTypes.DOUBLE_TYPE)) {
       try {
@@ -437,7 +486,7 @@ public final class NonreceiverTerm extends CallableOperation {
                 + " but the <value> given (\""
                 + valString
                 + "\") was not parsable.";
-        throw new OperationParseException(msg);
+        throw new OperationParseException(msg, e);
       }
     } else if (type.equals(JavaTypes.BOOLEAN_TYPE)) {
       if (valString.equals("true") || valString.equals("false")) {

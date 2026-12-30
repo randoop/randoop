@@ -33,14 +33,6 @@
     "throws": [
       {
         "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if button is less then zero",
-        "guard": {
-          "condition": "button==0",
-          "description": "if button is less then zero"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if source is null",
         "guard": {
           "condition": "source==null",
@@ -49,15 +41,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "A boolean that equals true if this event is a trigger for a popup menu",
-        "guard": {
-          "condition": "target.equals(java.lang.Object)",
-          "description": "A boolean that equals true if this event is a trigger for a popup menu"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -99,15 +83,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "A boolean that equals true if this event is a trigger for a popup menu",
-        "guard": {
-          "condition": "target.equals(java.lang.Object)",
-          "description": "A boolean that equals true if this event is a trigger for a popup menu"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -147,14 +123,6 @@
     "throws": [
       {
         "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if button is less then zero",
-        "guard": {
-          "condition": "button==0",
-          "description": "if button is less then zero"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if source is null",
         "guard": {
           "condition": "source==null",
@@ -163,15 +131,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "A boolean that equals true if this event is a trigger for a popup menu",
-        "guard": {
-          "condition": "target.equals(java.lang.Object)",
-          "description": "A boolean that equals true if this event is a trigger for a popup menu"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -185,19 +145,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "integer value for the number of clicks"
-        },
-        "description": "return integer value for the number of clicks",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

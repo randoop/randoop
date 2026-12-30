@@ -27,18 +27,15 @@ import java.util.regex.Pattern;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
-import randoop.types.ClassOrInterfaceType;
 import randoop.util.Log;
 
 /**
  * This class tests whether an operation should be omitted from the operation set, because it is
  * matched by an omit pattern or because a call to it might dispatch to an operation that is.
  *
- * <p>A pattern matches an operation representing a constructor if the pattern matches the {@link
- * RawSignature} of the operation. A pattern matches an operation representing a method if the
- * pattern matches the {@link RawSignature} of the operation in the declaring type of the operation,
- * or in any supertype of the declaring type that has a public method with the same name and
- * parameter types.
+ * <p>A pattern matches an operation representing a constructor or method if the pattern matches the
+ * {@link RawSignature} of the operation. The class in the signature is the class that declares the
+ * constructor or method, not a class that inherits it.
  *
  * <p>If a method m is omitted, then every method that m overrides should also be omitted, so that
  * Randoop doesn't call any method that might dispatch to m at run time. For example, if an omit
@@ -51,6 +48,21 @@ import randoop.util.Log;
  * applies {@link #shouldOmit} to the operations of the classes under test, then passes the
  * operations that it omits to {@link #omittingOverriddenMethods}, which returns a new predicate
  * that also omits every method that those operations override.
+ *
+ * <p>A method that overrides an omitted method is not omitted. That means that if {@code
+ * MyClass.m()} is omitted and {@code MySubclass} overrides {@code m()}, Randoop will not output
+ *
+ * <pre>
+ *   MyClass x = ...
+ *   x.m()
+ * </pre>
+ *
+ * but it might output
+ *
+ * <pre>
+ *   MySubclass x = ...
+ *   x.m()
+ * </pre>
  */
 public class OmitMethodsPredicate {
 
@@ -63,6 +75,19 @@ public class OmitMethodsPredicate {
 
   /** {@code Pattern}s to match operations that should be omitted. Never side-effected. */
   private final List<Pattern> omitPatterns;
+
+  /**
+   * {@code Pattern}s to match operations that should be omitted, unless the operation is exempt:
+   * that is, its signature matches a pattern in {@link #exemptPatterns}. Typically, these are the
+   * default omit patterns. Never side-effected.
+   */
+  private final List<Pattern> exemptibleOmitPatterns;
+
+  /**
+   * {@code Pattern}s to match the signatures of operations that {@link #exemptibleOmitPatterns}
+   * does not omit. Never side-effected.
+   */
+  private final List<Pattern> exemptPatterns;
 
   /**
    * Methods that this predicate omits even though no pattern matches them, because a call to them
@@ -79,19 +104,44 @@ public class OmitMethodsPredicate {
    * @param omitPatterns a list of regular expressions for method signatures. May be empty.
    */
   public OmitMethodsPredicate(List<Pattern> omitPatterns) {
-    this(omitPatterns, Collections.emptyMap());
+    this(omitPatterns, Collections.emptyList(), Collections.emptyList());
   }
 
   /**
    * Create a new OmitMethodsPredicate.
    *
    * @param omitPatterns a list of regular expressions for method signatures. May be empty.
+   * @param exemptibleOmitPatterns a list of regular expressions for method signatures, which do not
+   *     omit an operation whose signature matches {@code exemptPatterns}. May be empty.
+   * @param exemptPatterns a list of regular expressions for the signatures of operations that
+   *     {@code exemptibleOmitPatterns} does not omit. May be empty.
+   */
+  public OmitMethodsPredicate(
+      List<Pattern> omitPatterns,
+      List<Pattern> exemptibleOmitPatterns,
+      List<Pattern> exemptPatterns) {
+    this(omitPatterns, exemptibleOmitPatterns, exemptPatterns, Collections.emptyMap());
+  }
+
+  /**
+   * Create a new OmitMethodsPredicate.
+   *
+   * @param omitPatterns a list of regular expressions for method signatures. May be empty.
+   * @param exemptibleOmitPatterns a list of regular expressions for method signatures, which do not
+   *     omit an operation whose signature matches {@code exemptPatterns}. May be empty.
+   * @param exemptPatterns a list of regular expressions for the signatures of operations that
+   *     {@code exemptibleOmitPatterns} does not omit. May be empty.
    * @param overriddenMethods methods to omit even though no pattern matches them, each mapped to
    *     the classes whose instances dispatch a call to it to an omitted method
    */
   private OmitMethodsPredicate(
-      List<Pattern> omitPatterns, Map<Method, Set<Class<?>>> overriddenMethods) {
+      List<Pattern> omitPatterns,
+      List<Pattern> exemptibleOmitPatterns,
+      List<Pattern> exemptPatterns,
+      Map<Method, Set<Class<?>>> overriddenMethods) {
     this.omitPatterns = new ArrayList<>(omitPatterns);
+    this.exemptibleOmitPatterns = new ArrayList<>(exemptibleOmitPatterns);
+    this.exemptPatterns = new ArrayList<>(exemptPatterns);
     this.overriddenMethods = overriddenMethods;
   }
 
@@ -149,14 +199,14 @@ public class OmitMethodsPredicate {
     if (logOmit) {
       Log.logPrintf("omittingOverriddenMethods: %s%n", newOverriddenMethods);
     }
-    return new OmitMethodsPredicate(omitPatterns, newOverriddenMethods);
+    return new OmitMethodsPredicate(
+        omitPatterns, exemptibleOmitPatterns, exemptPatterns, newOverriddenMethods);
   }
 
   /**
    * Returns true if the operation is a constructor or method call that this predicate omits: some
-   * omit pattern matches the {@link RawSignature} of the operation (for a method, in the declaring
-   * type of the operation or in a supertype), or the operation is a call to a method overridden by
-   * an omitted method (see {@link #omittingOverriddenMethods}).
+   * omit pattern matches the {@link RawSignature} of the operation, or the operation is a call to a
+   * method overridden by an omitted method (see {@link #omittingOverriddenMethods}).
    *
    * @param operation the operation for the method or constructor
    * @return true if this predicate omits the operation
@@ -193,15 +243,16 @@ public class OmitMethodsPredicate {
       return true;
     }
 
-    if (omitPatterns.isEmpty()) {
+    if (omitPatterns.isEmpty() && exemptibleOmitPatterns.isEmpty()) {
       return false;
     }
 
-    if (operation.isConstructorCall()) {
-      return shouldOmitConstructor(operation);
-    }
+    String signature = operation.getRawSignature().toString();
 
-    return shouldOmitMethod(operation);
+    if (matchesAny(omitPatterns, signature, operation)) {
+      return true;
+    }
+    return matchesAny(exemptibleOmitPatterns, signature, operation) && !isExempt(operation);
   }
 
   /**
@@ -214,7 +265,7 @@ public class OmitMethodsPredicate {
    * @return true if a call to the operation, on a receiver of class {@code receiverClass}, might
    *     dispatch to an omitted method that overrides the operation's method
    */
-  boolean isOverriddenByOmittedMethod(
+  /*package*/ boolean isOverriddenByOmittedMethod(
       TypedClassOperation operation, @Nullable Class<?> receiverClass) {
     if (overriddenMethods.isEmpty()) {
       return false;
@@ -239,126 +290,43 @@ public class OmitMethodsPredicate {
   }
 
   /**
-   * Returns true if an omit pattern matches the raw signature of the constructor.
+   * Returns true if {@link #exemptibleOmitPatterns} does not omit the operation, because an {@link
+   * #exemptPatterns} pattern matches its raw signature.
    *
-   * @param operation the operation for the method
-   * @return true if the signature of the constructor is matched by an omit pattern, false otherwise
+   * @param operation the operation for a constructor or method
+   * @return true if the operation is exempt from {@link #exemptibleOmitPatterns}
    */
-  // * @throws NoSuchMethodException if Randoop can't find the operation (this is a bug in Randoop)
-  private boolean shouldOmitConstructor(TypedClassOperation operation) {
-    return shouldOmitExact(operation);
-  }
-
-  /**
-   * Returns true if an omit pattern matches the raw signature of the method in either the declaring
-   * class of the method or a supertype.
-   *
-   * @param operation the operation for the method
-   * @return true if the signature of the method in the current class or a superclass is matched by
-   *     an omit pattern, false otherwise
-   */
-  // * @throws NoSuchMethodException if Randoop can't find the operation (this is a bug in Randoop)
-  @SuppressWarnings("ReferenceEquality")
-  private boolean shouldOmitMethod(TypedClassOperation operation) {
-    if (logOmit) {
-      Log.logPrintf("%nshouldOmitMethod(%s)%n", operation);
+  private boolean isExempt(TypedClassOperation operation) {
+    if (exemptPatterns.isEmpty() || exemptibleOmitPatterns.isEmpty()) {
+      return false;
     }
-
-    RawSignature signature = operation.getRawSignature();
-
-    // Search the type and its supertypes that have the method.
-
-    for (ClassOrInterfaceType type : operation.getDeclaringType().getSupertypesInclusive()) {
-      if (logOmit) {
-        Log.logPrintf("shouldOmit looking in %s for %s%n", type, signature.getName());
-      }
-
-      if (logOmit) {
-        Log.logPrintf(
-            " operation = %s%n"
-                + " signature = %s%n"
-                + " signature.getName() = %s%n"
-                + " signature.getClassname() = %s%n"
-                + " type = %s [%s]%n"
-                + " type.getRuntimeClass() = %s%n"
-                + " type.getRuntimeClass().getSimpleName()) = %s%n"
-                + " type.getRuntimeClass().getname()) = %s%n"
-                + " type.getRuntimeClass().getTypeName()) = %s%n",
-            operation,
-            signature,
-            signature.getName(),
-            signature.getClassname(),
-            type,
-            type.getClass(),
-            type.getRuntimeClass(),
-            type.getRuntimeClass().getSimpleName(),
-            type.getRuntimeClass().getName(),
-            type.getRuntimeClass().getTypeName());
-      }
-
-      // Try to get the method for type
-      boolean exists;
-      try {
-        type.getRuntimeClass().getMethod(signature.getName(), signature.getParameterTypes());
-        exists = true;
-      } catch (NoSuchMethodException e) {
-        // This is not necessarily an error (yet); it might be a constructor.
+    String signature = operation.getRawSignature().toString();
+    for (Pattern pattern : exemptPatterns) {
+      if (pattern.matcher(signature).find()) {
         if (logOmit) {
-          Log.logPrintf(
-              "no method %s in %stype %s%n",
-              signature,
-              (type == operation.getDeclaringType()) ? "" : "super",
-              type.getRuntimeClass().getSimpleName());
+          Log.logPrintf("isExempt(%s): matches %s%n", operation, pattern);
         }
-        exists = false;
-      }
-
-      // If type has the method or constructor
-      if (exists) {
-        // Create the operation and test whether it is matched by an omit pattern
-        TypedClassOperation superTypeOperation = operation.getOperationForType(type);
-        if (shouldOmitExact(superTypeOperation)) {
-          return true;
-        }
+        return true;
       }
     }
-
     return false;
   }
 
   /**
-   * Returns true if the operation is a constructor or method call and some omit pattern matches the
-   * {@link RawSignature} of the operation, in the operation's class.
+   * Returns true if some pattern in {@code patterns} matches {@code signature}.
    *
-   * <p>This method does not check for matches of overridden definitions of the operation in
-   * superclasses.
-   *
-   * @param operation the operation to be matched against the omit patterns of this predicate
-   * @return true if the signature matches an omit pattern, and false otherwise
+   * @param patterns the patterns
+   * @param signature the raw signature of {@code operation}
+   * @param operation the operation, used only for logging
+   * @return true if some pattern in {@code patterns} matches {@code signature}
    */
-  // TODO: Choose a better name for this helper method, that reflects its semantics.
-  private boolean shouldOmitExact(TypedClassOperation operation) {
-    if (logOmit) {
-      Log.logPrintf("shouldOmitExact(%s)%n", operation);
-    }
-
-    if (!operation.isConstructorCall() && !operation.isMethodCall()) {
-      throw new IllegalArgumentException(
-          String.format("operation = %s [%s]", operation, operation.getClass()));
-    }
-
-    if (omitPatterns.isEmpty()) {
-      return false;
-    }
-
-    String signature = operation.getRawSignature().toString();
-
-    for (Pattern pattern : omitPatterns) {
+  private static boolean matchesAny(
+      List<Pattern> patterns, String signature, TypedClassOperation operation) {
+    for (Pattern pattern : patterns) {
       boolean result = pattern.matcher(signature).find();
       if (logOmit) {
         Log.logPrintf(
-            "shouldOmitExact(%s): \"%s\".matches(%s) => %s%n",
-            operation, pattern, signature, result);
+            "shouldOmit(%s): \"%s\".matches(%s) => %s%n", operation, pattern, signature, result);
       }
       if (result) {
         return true;

@@ -24,27 +24,6 @@
     "post": [],
     "pre": [
       {
-        "description": "the minimum size >= 0",
-        "guard": {
-          "condition": "target.minimum>=0",
-          "description": "the minimum size >= 0"
-        }
-      },
-      {
-        "description": "the preferred size >= 0",
-        "guard": {
-          "condition": "target.preferred>=0",
-          "description": "the preferred size >= 0"
-        }
-      },
-      {
-        "description": "the maximum size >= 0",
-        "guard": {
-          "condition": "target.maximum>=0",
-          "description": "the maximum size >= 0"
-        }
-      },
-      {
         "description": "the alignment >= 0.0f && <= 1.0f",
         "guard": {
           "condition": "a>=0.0",
@@ -70,15 +49,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the set of child requirements. If of zero length, the returns result will be a default instance of SizeRequirements.",
-        "guard": {
-          "condition": "children instanceof SizeRequirements",
-          "description": "the set of child requirements. If of zero length, the returns result will be a default instance of SizeRequirements."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

@@ -43,19 +43,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getSizes())",
-          "description": "the size of the entry"
-        },
-        "description": "return the size of the entry",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -77,16 +65,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.ArrayIndexOutOfBoundsException",
-        "description": "throws ArrayIndexOutOfBoundsException if the parameters are outside of the range: (0 <= start < (getSizes().length)) AND (length >= 0)",
-        "guard": {
-          "condition": "length>=0",
-          "description": "if the parameters are outside of the range: (0 <= start < (getSizes().length)) AND (length >= 0)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

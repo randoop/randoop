@@ -84,19 +84,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(length)",
-          "description": "the text, in a String of length >= 0"
-        },
-        "description": "return the text, in a String of length >= 0",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": [
       {
         "description": "the offset into the document representing the desired start of the text >= 0",
@@ -191,19 +179,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getRootElements())",
-          "description": "the root element"
-        },
-        "description": "return the root element",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

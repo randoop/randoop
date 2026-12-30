@@ -13,6 +13,7 @@ import randoop.operation.TypedOperation;
 import randoop.sequence.Sequence.RelativeNegativeIndex;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
+import randoop.util.JavaLangNames;
 
 /**
  * Statement represents a Java statement, such as a method call {@code Foo f = m(i1...iN)} or a
@@ -31,7 +32,7 @@ public final class Statement {
    * <p>The inputs to a statement are not a list of Variables, but a list of RelativeNegativeIndex
    * objects. See that class for an explanation.
    */
-  final List<RelativeNegativeIndex> inputs;
+  /*package*/ final List<RelativeNegativeIndex> inputs;
 
   /**
    * Create a new statement of type statement that takes as input the given values.
@@ -116,7 +117,10 @@ public final class Statement {
     Type type = operation.getOutputType();
     if (!type.isVoid()) {
       if (operation.isUncheckedCast()) {
-        b.append("@SuppressWarnings(\"unchecked\")").append(Globals.lineSep);
+        b.append('@')
+            .append(JavaLangNames.nameInTest(SuppressWarnings.class))
+            .append("(\"unchecked\")")
+            .append(Globals.lineSep);
       }
       String typeName = type.getFqName();
       b.append(typeName);

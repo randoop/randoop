@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.text.ParseException",
-        "description": "throws ParseException if mask does not contain valid mask characters",
-        "guard": {
-          "condition": "(mask.contains(java.lang.CharSequence)) == false",
-          "description": "if mask does not contain valid mask characters"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -42,16 +33,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.text.ParseException",
-        "description": "throws ParseException if mask does not contain valid mask characters",
-        "guard": {
-          "condition": "(mask.contains(java.lang.CharSequence)) == false",
-          "description": "if mask does not contain valid mask characters"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -71,19 +53,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.toString())",
-          "description": "String representation of value"
-        },
-        "description": "return String representation of value",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

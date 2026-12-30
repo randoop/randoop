@@ -11,11 +11,10 @@ import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.Writer;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -83,25 +82,25 @@ public final class OperationModel {
 
   /** The set of class declaration types for this model. */
   // TreeSet here for deterministic coverage in the systemTest runNaiveCollectionsTest()
-  private Set<ClassOrInterfaceType> classTypes = new TreeSet<>();
+  private final Set<ClassOrInterfaceType> classTypes = new TreeSet<>();
 
   /**
    * The set of input types for this model. It is set by {@link #addClassTypes}, which calls {@link
    * TypeExtractor}.
    */
-  private Set<Type> inputTypes = new TreeSet<>();
+  private final Set<Type> inputTypes = new TreeSet<>();
 
   /** The set of classes used as goals in the covered-class test filter. */
   private final LinkedHashSet<Class<?>> coveredClassesGoal = new LinkedHashSet<>();
 
   /** The storage for constant information. */
-  private ScopeToLiteralStatistics scopeToLiteralStatistics = new ScopeToLiteralStatistics();
+  private final ScopeToLiteralStatistics scopeToLiteralStatistics = new ScopeToLiteralStatistics();
 
   /** Set of singleton sequences for values from TestValue annotated fields. */
-  private Set<Sequence> annotatedTestValues = new LinkedHashSet<>();
+  private final Set<Sequence> annotatedTestValues = new LinkedHashSet<>();
 
   /** Set of object contracts used to generate tests. */
-  private ContractSet contracts;
+  private final ContractSet contracts;
 
   /** Set of concrete operations extracted from classes. */
   private final Set<TypedOperation> operations = new TreeSet<>();
@@ -110,7 +109,10 @@ public final class OperationModel {
   private final Set<TypedOperation> omittedOperations = new TreeSet<>();
 
   /** For debugging only. */
-  private List<Pattern> omitMethods;
+  private final List<Pattern> omitMethods;
+
+  /** For debugging only. */
+  private List<Pattern> exemptPatterns;
 
   /**
    * User-supplied predicate for methods that should not be used during test generation. After
@@ -127,14 +129,21 @@ public final class OperationModel {
    *
    * <p>This is populated by {@link #setSutParameterOnlyTypes}.
    */
-  private Set<Type> sutParameterOnlyTypes = new LinkedHashSet<>();
+  private final Set<Type> sutParameterOnlyTypes = new LinkedHashSet<>();
 
   /**
    * Create an empty model of test context.
    *
    * @param omitMethods the patterns for operations that should be omitted
+   * @param exemptibleOmitMethods the patterns for operations that should be omitted, unless they
+   *     match {@code exemptPatterns}
+   * @param exemptPatterns the patterns for signatures of operations that {@code
+   *     exemptibleOmitMethods} does not omit
    */
-  private OperationModel(List<Pattern> omitMethods) {
+  private OperationModel(
+      List<Pattern> omitMethods,
+      List<Pattern> exemptibleOmitMethods,
+      List<Pattern> exemptPatterns) {
     contracts = new ContractSet();
     contracts.add(EqualsReflexive.getInstance()); // arity=1
     contracts.add(EqualsSymmetric.getInstance()); // arity=2
@@ -149,8 +158,11 @@ public final class OperationModel {
     contracts.add(CompareToTransitive.getInstance()); // arity=3
     contracts.add(SizeToArrayLength.getInstance()); // arity=1
 
-    this.omitMethods = omitMethods;
-    this.omitMethodsPredicate = new OmitMethodsPredicate(omitMethods);
+    this.omitMethods = new ArrayList<>(omitMethods);
+    this.omitMethods.addAll(exemptibleOmitMethods);
+    this.exemptPatterns = exemptPatterns;
+    this.omitMethodsPredicate =
+        new OmitMethodsPredicate(omitMethods, exemptibleOmitMethods, exemptPatterns);
   }
 
   // TODO: Much or all of this should be done in the constructor, rather than having a factory
@@ -188,8 +200,61 @@ public final class OperationModel {
           NoSuchMethodException,
           RandoopClassNameError,
           RandoopSpecificationError {
+    return createModel(
+        accessibility,
+        reflectionPredicate,
+        omitMethods,
+        Collections.emptyList(),
+        Collections.emptyList(),
+        classnames,
+        coveredClassesGoalNames,
+        errorHandler,
+        literalsFileList,
+        operationSpecifications);
+  }
 
-    OperationModel model = new OperationModel(omitMethods);
+  /**
+   * Factory method to construct an operation model for a particular set of classes.
+   *
+   * @param accessibility the {@link AccessibilityPredicate} to test accessibility of classes and
+   *     class members
+   * @param reflectionPredicate the reflection predicate to determine which classes and class
+   *     members are used
+   * @param omitMethods the patterns for operations that should be omitted
+   * @param exemptibleOmitMethods the patterns for operations that should be omitted, unless they
+   *     match {@code exemptPatterns}; typically, the default omit patterns
+   * @param exemptPatterns the patterns for signatures of operations that {@code
+   *     exemptibleOmitMethods} does not omit
+   * @param classnames the names of classes under test
+   * @param coveredClassesGoalNames the coverage goal: the names of classes to be tested by the
+   *     covered class heuristic
+   * @param errorHandler the handler for bad file name errors
+   * @param literalsFileList the list of literals file names
+   * @param operationSpecifications the collection of operation specifications
+   * @return the {@link OperationModel} constructed with the given arguments
+   * @throws SignatureParseException if a method signature is ill-formed
+   * @throws NoSuchMethodException if an attempt is made to load a non-existent method
+   * @throws RandoopClassNameError if {@code errorHandler} throws on a bad class name
+   * @throws RandoopSpecificationError if a specification for one of the classes is malformed
+   */
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  public static OperationModel createModel(
+      AccessibilityPredicate accessibility,
+      ReflectionPredicate reflectionPredicate,
+      List<Pattern> omitMethods,
+      List<Pattern> exemptibleOmitMethods,
+      List<Pattern> exemptPatterns,
+      Set<@ClassGetName String> classnames,
+      Set<@ClassGetName String> coveredClassesGoalNames,
+      ClassNameErrorHandler errorHandler,
+      List<String> literalsFileList,
+      SpecificationCollection operationSpecifications)
+      throws SignatureParseException,
+          NoSuchMethodException,
+          RandoopClassNameError,
+          RandoopSpecificationError {
+
+    OperationModel model = new OperationModel(omitMethods, exemptibleOmitMethods, exemptPatterns);
 
     model.addClassTypes(
         accessibility, reflectionPredicate, classnames, coveredClassesGoalNames, errorHandler);
@@ -204,7 +269,10 @@ public final class OperationModel {
     // Add methods from the --methodlist command-line argument.
     model.operations.addAll(
         operationProvider.getOperationsFromFile(
-            GenInputsAbstract.methodlist, accessibility, reflectionPredicate));
+            GenInputsAbstract.methodlist,
+            accessibility,
+            reflectionPredicate,
+            operationSpecifications));
     model.omittedOperations.addAll(operationProvider.getOmittedOperations());
     // Add the constructor "Object()".
     model.addObjectConstructor();
@@ -237,7 +305,7 @@ public final class OperationModel {
    * @throws RandoopClassNameError if {@code errorHandler} throws on a bad class name
    * @throws RandoopSpecificationError if a specification for one of the classes is malformed
    */
-  static OperationModel createModel(
+  /*package*/ static OperationModel createModel(
       AccessibilityPredicate accessibility,
       ReflectionPredicate reflectionPredicate,
       Set<@ClassGetName String> classnames,
@@ -427,7 +495,7 @@ public final class OperationModel {
           continue;
         } else {
           throw new RandoopUsageError(
-              String.format("%s:%d: %s", er.getFileName(), er.getLineNumber(), e));
+              String.format("%s:%d: %s", er.getFileName(), er.getLineNumber(), e), e);
         }
       } catch (FailedPredicateException e) {
         throw new RandoopBug("This can't happen", e);
@@ -642,6 +710,7 @@ public final class OperationModel {
         out.write(String.format("    %s%n", p));
       }
       out.write(String.format("  ]%n"));
+      out.write(String.format("  exemptPatterns = %s%n", exemptPatterns));
       // Use logOperations instead: out.write(String.format("  operations = %s%n", operations));
       logOperations(out);
     } catch (IOException ioe) {
@@ -695,26 +764,16 @@ public final class OperationModel {
         // System.out.println(e.getMessage());
         // System.out.println();
         // continue;
-        throw new RandoopUsageError("Could not load class " + classname + ": " + e.getMessage());
+        throw new RandoopUsageError("Could not load class " + classname + ": " + e.getMessage(), e);
       }
       // Note that c could be null if errorHandler just warns on bad names
       if (c != null) {
         // Don't exclude abstract classes and interfaces.  They cannot be instantiated, but they can
         // be a return type, so Randoop can obtain variables of those declared types.
-        boolean classIsAccessible = accessibility.isAccessible(c);
-        boolean hasAccessibleStaticMethod = false;
-        if (!classIsAccessible) {
-          for (Method m : c.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) && accessibility.isAccessible(m)) {
-              hasAccessibleStaticMethod = true;
-              break;
-            }
-          }
+        if (!accessibility.isAccessible(c)) {
           System.out.printf(
-              "Cannot instantiate non-accessible %s specified via --testclass or --classlist%s.%n",
-              c, hasAccessibleStaticMethod ? "; will use its static methods" : "");
-        }
-        if (classIsAccessible || hasAccessibleStaticMethod) {
+              "Ignoring non-accessible %s specified via --testclass or --classlist.%n", c);
+        } else {
           try {
             mgr.apply(c);
             succeeded++;
@@ -766,10 +825,8 @@ public final class OperationModel {
     } catch (ClassNotFoundException | NoClassDefFoundError e) {
       errorHandler.handle(classname, e);
     } catch (Throwable e) {
-      if (e.getCause() != null) {
-        e = e.getCause();
-      }
-      errorHandler.handle(classname, e);
+      Throwable cause = e.getCause();
+      errorHandler.handle(classname, cause != null ? cause : e);
     }
     return null;
   }
@@ -818,16 +875,41 @@ public final class OperationModel {
   /**
    * Sets field {@link OperationModel#sutParameterOnlyTypes} to SUT-parameter types that are not
    * SUT-return types.
+   *
+   * <p>The raw type of the outer instance of an inner class, such as {@code Outer}, stands for each
+   * instantiation of the outer class. It is a SUT-return type if a SUT operation that the outer
+   * class declares, such as a constructor, returns any instantiation of it. An operation that
+   * another class declares, such as a method {@code Outer<T> getOuter()} of the inner class, does
+   * not make the raw type a SUT-return type, because the operation might itself need an outer
+   * instance.
    */
   private void setSutParameterOnlyTypes() {
     // `outputTypes` is all return types of all SUT operations.
     Set<Type> outputTypes = new LinkedHashSet<>();
+    // The raw type of the outer instance of each inner class that a SUT operation constructs.
+    Set<Type> rawOuterTypes = new LinkedHashSet<>();
+    // The raw type of each class that declares a SUT operation that returns an instantiation of the
+    // class.
+    Set<Type> rawSelfReturningTypes = new LinkedHashSet<>();
     for (TypedOperation operation : operations) {
       Type outputType = operation.getOutputType();
       if (outputType != null) {
         outputTypes.add(outputType);
       }
+      if (operation instanceof TypedClassOperation) {
+        ClassOrInterfaceType declaringType = ((TypedClassOperation) operation).getDeclaringType();
+        ClassOrInterfaceType enclosingType = declaringType.getEnclosingType();
+        if (operation.isConstructorCall() && enclosingType != null) {
+          rawOuterTypes.add(enclosingType.getRawtype());
+        }
+        Type rawDeclaringType = declaringType.getRawtype();
+        if (outputType != null && outputType.getRawtype().equals(rawDeclaringType)) {
+          rawSelfReturningTypes.add(rawDeclaringType);
+        }
+      }
     }
+    rawOuterTypes.retainAll(rawSelfReturningTypes);
+    outputTypes.addAll(rawOuterTypes);
 
     // Filter out non-receiver types and Object from the input types.
     Set<Type> filteredInputTypes = new LinkedHashSet<>();

@@ -16,7 +16,7 @@
     },
     "throws": [
       {
-        "exception": "AlreadyBoundException",
+        "exception": "java.nio.channels.AlreadyBoundException",
         "description": "throws AlreadyBoundException If the socket is already bound",
         "guard": {
           "condition": "target.socket().isBound()",
@@ -24,19 +24,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "This channel"
-        },
-        "description": "return This channel",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -58,7 +46,7 @@
     },
     "throws": [
       {
-        "exception": "AlreadyBoundException",
+        "exception": "java.nio.channels.AlreadyBoundException",
         "description": "throws AlreadyBoundException If the socket is already bound",
         "guard": {
           "condition": "target.socket().isBound()",
@@ -66,19 +54,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "This channel"
-        },
-        "description": "return This channel",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

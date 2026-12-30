@@ -34,7 +34,7 @@ import randoop.test.TestCheckGenerator;
  *   <li>The set of {@link randoop.condition.specification.ThrowsCondition} objects for expected
  *       exceptions. An exception is expected if the guard of a {@link GuardThrowsPair} is
  *       satisfied.
- *   <li>The expected postcondition (an {@link ExecutableBooleanExpression}), if any.
+ *   <li>The expected postconditions (each an {@link ExecutableBooleanExpression}), if any.
  * </ol>
  *
  * <p>To create an ExpectedOutcomeTable, call {@link
@@ -85,24 +85,22 @@ public class ExpectedOutcomeTable {
    * Adds one operation to this table.
    *
    * @param guardIsSatisfied boolean value indicating whether all guard expressions are satisfied
-   * @param postcondition property expression that must be true in post-state if no exception is
-   *     thrown
+   * @param newPostConditions property expressions, all of which must be true in post-state if no
+   *     exception is thrown
    * @param throwsClauses set of {@code <exception type, comment>} pairs for exceptions expected in
    *     post-state
    */
-  void add(
+  /*package*/ void add(
       boolean guardIsSatisfied,
-      ExecutableBooleanExpression postcondition,
+      List<ExecutableBooleanExpression> newPostConditions,
       List<ThrowsClause> throwsClauses) {
     // An empty table cannot represent a pre-state for which the call is invalid, so setting isEmpty
-    // to false is necessary even if the entry has !guardIsSatisfied and no postcondition or
+    // to false is necessary even if the entry has !guardIsSatisfied and no postconditions or
     // throwsClauses.
     isEmpty = false;
     if (guardIsSatisfied) {
       hasSatisfiedPrecondition = true;
-      if (postcondition != null) {
-        postConditions.add(postcondition);
-      }
+      postConditions.addAll(newPostConditions);
     }
     if (!throwsClauses.isEmpty()) {
       exceptionSets.add(throwsClauses);

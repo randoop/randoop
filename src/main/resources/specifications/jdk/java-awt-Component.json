@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the parent container of this component"
-        },
-        "description": "return the parent container of this component",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -38,19 +26,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the toolkit of this component"
-        },
-        "description": "return the toolkit of this component",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -70,15 +46,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "If true, this component is enabled; otherwise this component is disabled",
-        "guard": {
-          "condition": "target.isEnabled()",
-          "description": "If true, this component is enabled; otherwise this component is disabled"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -92,19 +60,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "false by default"
-        },
-        "description": "return false by default",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -119,30 +75,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the foreground color has been explicitly set for this Component; false otherwise."
-        },
-        "description": "return true if the foreground color has been explicitly set for this Component; false otherwise.",
-        "guard": {
-          "condition": "target.getForeground()!=null",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the foreground color has been explicitly set for this Component; false otherwise."
-        },
-        "description": "return true if the foreground color has been explicitly set for this Component; false otherwise.",
-        "guard": {
-          "condition": "target.getForeground()!=null",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -157,30 +90,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the background color has been explicitly set for this Component; false otherwise."
-        },
-        "description": "return true if the background color has been explicitly set for this Component; false otherwise.",
-        "guard": {
-          "condition": "target.getBackground()!=null",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the background color has been explicitly set for this Component; false otherwise."
-        },
-        "description": "return true if the background color has been explicitly set for this Component; false otherwise.",
-        "guard": {
-          "condition": "target.getBackground()!=null",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -195,19 +105,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "this component's font; if a font has not been set for this component, the font of its parent is returned"
-        },
-        "description": "return this component's font; if a font has not been set for this component, the font of its parent is returned",
-        "guard": {
-          "condition": "(target.getX()!=null)==false",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -222,30 +120,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the font has been explicitly set for this Component; false otherwise."
-        },
-        "description": "return true if the font has been explicitly set for this Component; false otherwise.",
-        "guard": {
-          "condition": "target.getFont()!=null",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the font has been explicitly set for this Component; false otherwise."
-        },
-        "description": "return true if the font has been explicitly set for this Component; false otherwise.",
-        "guard": {
-          "condition": "target.getFont()!=null",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -316,19 +191,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the current width of this component"
-        },
-        "description": "return the current width of this component",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -343,19 +206,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the current height of this component"
-        },
-        "description": "return the current height of this component",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -374,19 +225,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(rv)",
-          "description": "rv"
-        },
-        "description": "return rv",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -405,19 +244,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(rv)",
-          "description": "rv"
-        },
-        "description": "return rv",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -436,19 +263,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(rv)",
-          "description": "rv"
-        },
-        "description": "return rv",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -463,30 +278,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if maximumSize is non-null, false otherwise"
-        },
-        "description": "return true if maximumSize is non-null, false otherwise",
-        "guard": {
-          "condition": "target.getMaximumSize()!=null",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if maximumSize is non-null, false otherwise"
-        },
-        "description": "return true if maximumSize is non-null, false otherwise",
-        "guard": {
-          "condition": "target.getMaximumSize()!=null",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -516,19 +308,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result<0",
-          "description": "the baseline or < 0 indicating there is no reasonable baseline"
-        },
-        "description": "return the baseline or < 0 indicating there is no reasonable baseline",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -547,19 +327,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the font metrics for font"
-        },
-        "description": "return the font metrics for font",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -579,15 +347,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "One of the constants defined by the Cursor class; if this parameter is null then this component will inherit the cursor of its parent",
-        "guard": {
-          "condition": "cursor==null",
-          "description": "One of the constants defined by the Cursor class; if this parameter is null then this component will inherit the cursor of its parent"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -601,30 +361,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the cursor has been explicitly set for this Component; false otherwise."
-        },
-        "description": "return true if the cursor has been explicitly set for this Component; false otherwise.",
-        "guard": {
-          "condition": "target.getCursor()!=null",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the cursor has been explicitly set for this Component; false otherwise."
-        },
-        "description": "return true if the cursor has been explicitly set for this Component; false otherwise.",
-        "guard": {
-          "condition": "target.getCursor()!=null",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -645,19 +382,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==null",
-          "description": "an off-screen drawable image, which can be used for double buffering. The return value may be null if the component is not displayable. This will always happen if GraphicsEnvironment.isHeadless() returns true."
-        },
-        "description": "return an off-screen drawable image, which can be used for double buffering. The return value may be null if the component is not displayable. This will always happen if GraphicsEnvironment.isHeadless() returns true.",
-        "guard": {
-          "condition": "(target.isDisplayable())==false",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -678,19 +403,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==null",
-          "description": "an off-screen drawable image, which can be used for double buffering. The return value may be null if the component is not displayable. This will always happen if GraphicsEnvironment.isHeadless() returns true."
-        },
-        "description": "return an off-screen drawable image, which can be used for double buffering. The return value may be null if the component is not displayable. This will always happen if GraphicsEnvironment.isHeadless() returns true.",
-        "guard": {
-          "condition": "(target.isDisplayable())==false",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -835,30 +548,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this Component is focusable; false otherwise"
-        },
-        "description": "return true if this Component is focusable; false otherwise",
-        "guard": {
-          "condition": "target.isFocusable()",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if this Component is focusable; false otherwise"
-        },
-        "description": "return true if this Component is focusable; false otherwise",
-        "guard": {
-          "condition": "target.isFocusable()",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -878,15 +568,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "indicates whether this Component is focusable",
-        "guard": {
-          "condition": "target.isFocusable()",
-          "description": "indicates whether this Component is focusable"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -905,16 +587,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if id is not one of KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, or KeyboardFocusManager.UP_CYCLE_TRAVERSAL_KEYS, or if keystrokes contains null, or if any keystroke represents a KEY_TYPED event, or if any keystroke already maps to another focus traversal operation for this Component",
-        "guard": {
-          "condition": "(id==1) == false || keystrokes.contains(null)",
-          "description": "if id is not one of KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, or KeyboardFocusManager.UP_CYCLE_TRAVERSAL_KEYS, or if keystrokes contains null, or if any keystroke represents a KEY_TYPED event, or if any keystroke already maps to another focus traversal operation for this Component"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -933,16 +606,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if id is not one of KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, or KeyboardFocusManager.UP_CYCLE_TRAVERSAL_KEYS",
-        "guard": {
-          "condition": "(id==1) == false",
-          "description": "if id is not one of KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, or KeyboardFocusManager.UP_CYCLE_TRAVERSAL_KEYS"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -961,16 +625,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if id is not one of KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, or KeyboardFocusManager.UP_CYCLE_TRAVERSAL_KEYS",
-        "guard": {
-          "condition": "(id==1) == false",
-          "description": "if id is not one of KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, or KeyboardFocusManager.UP_CYCLE_TRAVERSAL_KEYS"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -1014,19 +669,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "a string representation of this component's state"
-        },
-        "description": "return a string representation of this component's state",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1041,19 +684,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "a string representation of this component"
-        },
-        "description": "return a string representation of this component",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -1212,19 +843,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the AccessibleContext of this Component"
-        },
-        "description": "return the AccessibleContext of this Component",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

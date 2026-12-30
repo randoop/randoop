@@ -13,15 +13,23 @@ import randoop.sequence.ExecutableSequence;
 public class CoveredClassVisitor implements ExecutionVisitor {
 
   /** The classes to be polled. */
-  private Set<Class<?>> classes;
+  private final Set<Class<?>> classes;
 
   /**
-   * Creates a visitor to poll the given classes for coverage by sequence executions.
+   * Creates a visitor to poll the given classes for coverage by sequence executions. Resets the
+   * coverage flag of each class, so that the visitor ignores uses of the class that precede the
+   * visitor's creation.
    *
    * @param classes the set of classes to poll for coverage by a sequence
    */
   public CoveredClassVisitor(Set<Class<?>> classes) {
     this.classes = classes;
+    // The static initializer of a class sets the class's flag if the initializer calls a method or
+    // constructor of the class.  Discard the flag's value, so that the visitor does not attribute
+    // that call to the first sequence.
+    for (Class<?> c : classes) {
+      checkAndReset(c);
+    }
   }
 
   /**
@@ -44,7 +52,7 @@ public class CoveredClassVisitor implements ExecutionVisitor {
    * @param c the class for which method is to be called
    * @return true if the instrumentation method is true, false otherwise
    */
-  private boolean checkAndReset(Class<?> c) {
+  private static boolean checkAndReset(Class<?> c) {
     try {
       Method m = c.getMethod("randoop_checkAndReset");
       m.setAccessible(true);
@@ -52,15 +60,15 @@ public class CoveredClassVisitor implements ExecutionVisitor {
       boolean result = (boolean) m.invoke(null);
       return result;
     } catch (NoSuchMethodException e) {
-      throw new Error("Cannot find instrumentation method: " + e);
+      throw new Error("Cannot find instrumentation method: " + e, e);
     } catch (SecurityException e) {
-      throw new Error("Security error when accessing instrumentation method: " + e);
+      throw new Error("Security error when accessing instrumentation method: " + e, e);
     } catch (IllegalAccessException e) {
-      throw new Error("Cannot access instrumentation method: " + e);
+      throw new Error("Cannot access instrumentation method: " + e, e);
     } catch (IllegalArgumentException e) {
-      throw new Error("Bad argument to instrumentation method: " + e);
+      throw new Error("Bad argument to instrumentation method: " + e, e);
     } catch (InvocationTargetException e) {
-      throw new Error("Bad invocation of instrumentation method: " + e);
+      throw new Error("Bad invocation of instrumentation method: " + e, e);
     }
   }
 

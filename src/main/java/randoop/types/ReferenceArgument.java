@@ -72,34 +72,42 @@ public final class ReferenceArgument extends TypeArgument {
   }
 
   @Override
+  /*package*/ String getOrderingName() {
+    return referenceType.getOrderingName();
+  }
+
+  @Override
   public String toString() {
     return referenceType.toString();
   }
 
   @Override
   public TypeArgument substitute(Substitution substitution) {
-    return TypeArgument.forType(referenceType.substitute(substitution));
+    ReferenceType type = referenceType.substitute(substitution);
+    if (Type.sameType(type, referenceType)) {
+      return this;
+    }
+    return TypeArgument.forType(type);
   }
 
   /**
    * {@inheritDoc}
    *
-   * <p>Considers cases:
+   * <p>A non-wildcard type argument {@code T} contains only {@code T} itself. In particular, it
+   * does not contain a wildcard such as {@code ? extends T} or {@code ? super T}; rather, those
+   * wildcards contain {@code T}.
    *
-   * <ul>
-   *   <li>{@code T} contains {@code T}
-   *   <li>{@code T} contains {@code ? extends T}
-   *   <li>{@code T} contains {@code ? super T}
-   * </ul>
+   * <p>The types are compared including the enclosing types of member classes, which {@link
+   * InstantiatedType#equals(Object)} ignores when they are generic forms: {@code
+   * Outer<Integer>.Inner<Long>} does not contain {@code Outer<Number>.Inner<Long>}. Different
+   * representations of the same enclosing type are the same type: in {@code Outer<T>.Inner<Long>},
+   * where {@code T} is the type parameter of {@code Outer}, the enclosing type can be the {@link
+   * GenericClassType} for {@code Outer} or its identity instantiation.
    */
   @Override
   public boolean contains(TypeArgument otherArgument) {
-    if (otherArgument.isWildcard()) {
-      ParameterBound boundType = ((WildcardArgument) otherArgument).getTypeBound();
-      return boundType.equals(new EagerReferenceBound(referenceType));
-    } else {
-      return referenceType.equals(((ReferenceArgument) otherArgument).getReferenceType());
-    }
+    // Every type variable stands for itself:  the empty substitution makes none of them unknown.
+    return Subtyping.contains(this, otherArgument, Substitution.EMPTY);
   }
 
   /**
@@ -123,9 +131,8 @@ public final class ReferenceArgument extends TypeArgument {
 
   @Override
   public boolean hasCaptureVariable() {
-    return referenceType instanceof CaptureTypeVariable
-        || (referenceType.isParameterized()
-            && ((ClassOrInterfaceType) referenceType).hasCaptureVariable());
+    // The reference type can be an array type, as in `ArrayList<CAP[]>`.
+    return referenceType.hasCaptureVariable();
   }
 
   /**
@@ -138,6 +145,7 @@ public final class ReferenceArgument extends TypeArgument {
     return referenceType.isGeneric(ignoreWildcards);
   }
 
+  /*package*/
   @Override
   boolean isInstantiationOfTypeArgument(TypeArgument otherArgument) {
     if (!(otherArgument instanceof ReferenceArgument)) {

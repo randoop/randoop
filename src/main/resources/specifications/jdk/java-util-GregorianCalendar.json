@@ -20,15 +20,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the value used to set the MONTH calendar field in the calendar. Month value is 0-based. e.g., 0 for January.",
-        "guard": {
-          "condition": "month==0",
-          "description": "the value used to set the MONTH calendar field in the calendar. Month value is 0-based. e.g., 0 for January."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -55,15 +47,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the value used to set the MONTH calendar field in the calendar. Month value is 0-based. e.g., 0 for January.",
-        "guard": {
-          "condition": "month==0",
-          "description": "the value used to set the MONTH calendar field in the calendar. Month value is 0-based. e.g., 0 for January."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -92,15 +76,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the value used to set the MONTH calendar field in the calendar. Month value is 0-based. e.g., 0 for January.",
-        "guard": {
-          "condition": "month==0",
-          "description": "the value used to set the MONTH calendar field in the calendar. Month value is 0-based. e.g., 0 for January."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -131,15 +107,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the value used to set the MONTH calendar field in the calendar. Month value is 0-based. e.g., 0 for January.",
-        "guard": {
-          "condition": "month==0",
-          "description": "the value used to set the MONTH calendar field in the calendar. Month value is 0-based. e.g., 0 for January."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -157,30 +125,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this object is equal to obj; false otherwise."
-        },
-        "description": "return true if this object is equal to obj; false otherwise.",
-        "guard": {
-          "condition": "target==obj",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if this object is equal to obj; false otherwise."
-        },
-        "description": "return true if this object is equal to obj; false otherwise.",
-        "guard": {
-          "condition": "target==obj",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

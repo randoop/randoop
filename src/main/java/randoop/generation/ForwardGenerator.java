@@ -1,22 +1,24 @@
 package randoop.generation;
 
+import java.lang.reflect.AccessibleObject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
-import org.checkerframework.checker.initialization.qual.UnderInitialization;
+import java.util.function.ToLongFunction;
+import org.checkerframework.checker.initialization.qual.UnknownInitialization;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
-import org.checkerframework.checker.nullness.qual.RequiresNonNull;
 import org.plumelib.util.CollectionsPlume;
+import org.plumelib.util.MapsP;
 import org.plumelib.util.SIList;
 import org.plumelib.util.StringsPlume;
 import org.plumelib.util.SystemPlume;
-import randoop.DummyVisitor;
 import randoop.Globals;
 import randoop.NormalExecution;
 import randoop.SubTypeSet;
@@ -31,6 +33,7 @@ import randoop.operation.Operation;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.RandoopInstantiationError;
+import randoop.reflection.TypeInstantiator;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
 import randoop.sequence.SequenceExceptionError;
@@ -38,7 +41,6 @@ import randoop.sequence.Statement;
 import randoop.sequence.Value;
 import randoop.sequence.VarAndSeq;
 import randoop.sequence.Variable;
-import randoop.test.DummyCheckGenerator;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.InstantiatedType;
 import randoop.types.JDKTypes;
@@ -53,27 +55,76 @@ import randoop.util.Randomness;
 public class ForwardGenerator extends AbstractGenerator {
 
   /**
-   * The set of ALL sequences ever generated, including sequences that were executed and then
-   * discarded.
+   * The sequences created since the component set was last cleared (or since generation started),
+   * including sequences that were executed and then discarded. Randoop does not create a sequence
+   * in this set again. A sequence that was created before the last clear can be created again, to
+   * rebuild the component set, but is not output as a test again.
    *
-   * <p>This must be ordered by insertion to allow for flaky test history collection in {@link
+   * <p>Clearing the component set also clears this set, so that the memory for the sequences can be
+   * reclaimed.
+   *
+   * <p>This is ordered by creation, to allow for flaky test history collection in {@link
    * randoop.main.GenTests#printSequenceExceptionError(AbstractGenerator, SequenceExceptionError)}.
    */
-  private final LinkedHashSet<Sequence> allSequences = new LinkedHashSet<>();
+  private LinkedHashSet<Sequence> sequencesSinceClear = new LinkedHashSet<>();
 
-  /** The side-effect-free methods. */
-  private final Set<TypedOperation> sideEffectFreeMethods;
+  /**
+   * The number of sequences created, including sequences that were executed and then discarded. A
+   * sequence that is created again after a clear is counted again.
+   */
+  private int numSequencesCreated = 0;
+
+  /**
+   * The parameterless operations that have been removed from {@link #operations} since the
+   * component set was last cleared. Clearing the component set discards their results, so it
+   * restores them to {@link #operations}.
+   */
+  private final List<TypedOperation> removedParameterlessOperations = new ArrayList<>();
+
+  /**
+   * The number of generated sequences in the component set (as counted by {@link
+   * ComponentManager#numGeneratedSequences}) immediately after it was last cleared, or -1 if it has
+   * never been cleared. If the count still has this value, then the component set has not changed
+   * since the last clear, and clearing it again would only discard the duplicate tracking in {@link
+   * #sequencesSinceClear} and restore {@link #removedParameterlessOperations}.
+   */
+  private int numComponentsAfterClear = -1;
+
+  /**
+   * The memory, in bytes, that Randoop used immediately after the last clear of the component set,
+   * if {@link #step} performed that clear because memory was low; otherwise 0. A clear cannot free
+   * memory that something other than the generator's sequence data holds, such as the tests that
+   * Randoop has already generated, so this value can exceed {@link GenInputsAbstract#clear_memory}.
+   * {@link #step} clears for low memory again only when the memory in use exceeds this value by
+   * {@link #clearMemoryMargin}, so that Randoop does not clear on every step when a clear frees
+   * little memory.
+   */
+  private long usedMemoryAfterClear = 0;
+
+  /**
+   * The function that returns the memory, in bytes, that Randoop uses. If its argument is true, the
+   * function first runs the garbage collector. A test can replace this function to simulate memory
+   * use.
+   */
+  ToLongFunction<Boolean> usedMemory = SystemPlume::usedMemory;
+
+  /**
+   * The methods and constructors that are side-effect-free. This contains reflective objects rather
+   * than operations because operations that call the same method can differ in their declaring
+   * types and type arguments.
+   */
+  private final Set<AccessibleObject> sideEffectFreeMethods;
 
   /**
    * Set and used only if {@link GenInputsAbstract#debug_checks}==true. This contains the same
-   * components as {@link #allSequences}, in the same order, but stores them as strings obtained via
-   * the toCodeString() method.
+   * components as {@link #sequencesSinceClear}, in the same order, but stores them as strings
+   * obtained via the toCodeString() method.
    */
   private final List<String> allsequencesAsCode = new ArrayList<>();
 
   /**
    * Set and used only if {@link GenInputsAbstract#debug_checks}==true. This contains the same
-   * components as {@link #allSequences}, in the same order, but can be accessed by index.
+   * components as {@link #sequencesSinceClear}, in the same order, but can be accessed by index.
    */
   private final List<Sequence> allsequencesAsList = new ArrayList<>();
 
@@ -88,15 +139,7 @@ public class ForwardGenerator extends AbstractGenerator {
    * scope, used to select literals from the component manager's literal statistics. A scope is a
    * type, package, or {@code ScopeToLiteralStatistics#ALL_SCOPE}.
    */
-  private @MonotonicNonNull HashMap<@Nullable Object, TfIdfSelector> scopeToTfIdfSelectors;
-
-  /**
-   * The set of all primitive values seen during generation and execution of sequences. This set is
-   * used to tell if a new primitive value has been generated, to add the value to the components.
-   *
-   * <p>Each value in the collection is a primitive wrapper or a String.
-   */
-  private Set<Object> runtimePrimitivesSeen = new LinkedHashSet<>();
+  private @MonotonicNonNull Map<@Nullable Object, TfIdfSelector> scopeToTfIdfSelectors;
 
   /**
    * Create a forward generator.
@@ -141,9 +184,13 @@ public class ForwardGenerator extends AbstractGenerator {
       Set<ClassOrInterfaceType> classesUnderTest) {
     super(operations, limits, componentManager, stopper);
 
-    this.sideEffectFreeMethods = sideEffectFreeMethods;
-
-    initializeRuntimePrimitivesSeen();
+    this.sideEffectFreeMethods = new HashSet<>(MapsP.mapCapacity(sideEffectFreeMethods.size()));
+    for (TypedOperation op : sideEffectFreeMethods) {
+      AccessibleObject reflectionObject = op.getOperation().getReflectionObject();
+      if (reflectionObject != null) {
+        this.sideEffectFreeMethods.add(reflectionObject);
+      }
+    }
 
     switch (GenInputsAbstract.method_selection) {
       case UNIFORM:
@@ -184,12 +231,22 @@ public class ForwardGenerator extends AbstractGenerator {
         "allcheckers:unneeded.suppression" // that bug does not occur on full compiles
       })
       Set<TypedOperation> sideEffectingMethods =
-          new HashSet<>(
-              CollectionsPlume.filter(
-                  allOperations, op -> !this.sideEffectFreeMethods.contains(op)));
+          new HashSet<>(CollectionsPlume.filter(allOperations, op -> !isSideEffectFree(op)));
       GrtObjectFuzzer.getInstance()
           .initialize(sideEffectingMethods, this.componentManager, this.inputSequenceSelector);
     }
+  }
+
+  /**
+   * Returns true if {@code op} invokes a side-effect-free method or constructor.
+   *
+   * @param op an operation
+   * @return true if {@code op} invokes a side-effect-free method or constructor
+   */
+  private boolean isSideEffectFree(
+      @UnknownInitialization(ForwardGenerator.class) ForwardGenerator this, TypedOperation op) {
+    AccessibleObject reflectionObject = op.getOperation().getReflectionObject();
+    return reflectionObject != null && sideEffectFreeMethods.contains(reflectionObject);
   }
 
   /**
@@ -202,27 +259,36 @@ public class ForwardGenerator extends AbstractGenerator {
     operationSelector.newRegressionTestHook(sequence);
   }
 
+  /** Removes all generated sequences from the component set, retaining seeds and literals. */
+  void clearComponents() {
+    componentManager.clearGeneratedSequences();
+    sequencesSinceClear = new LinkedHashSet<>();
+    allsequencesAsCode.clear();
+    allsequencesAsList.clear();
+    operations.addAll(removedParameterlessOperations);
+    removedParameterlessOperations.clear();
+    inputSequenceSelector.componentsCleared(componentManager.getRetainedSequences());
+    numComponentsAfterClear = componentManager.numGeneratedSequences();
+    usedMemoryAfterClear = 0;
+  }
+
   /**
-   * The runtimePrimitivesSeen set contains primitive values seen during generation/execution and is
-   * used to determine new values that should be added to the component set. The component set
-   * initially contains a set of primitive sequences; this method puts those primitives in this set.
+   * Returns the amount by which the memory in use must exceed {@link #usedMemoryAfterClear} before
+   * {@link #step} clears the component set for low memory again.
+   *
+   * @return the margin, in bytes: a tenth of {@link GenInputsAbstract#clear_memory}
    */
-  // XXX this is goofy - these values are available in other ways
-  @RequiresNonNull("this.runtimePrimitivesSeen")
-  private void initializeRuntimePrimitivesSeen(
-      @UnderInitialization(AbstractGenerator.class) ForwardGenerator this) {
-    for (Sequence s : componentManager.getAllPrimitiveSequences()) {
-      ExecutableSequence es = new ExecutableSequence(s);
-      try {
-        es.execute(new DummyVisitor(), new DummyCheckGenerator());
-      } catch (RandoopSpecificationError e) {
-        // A primitive sequence contains no call that has a specification.
-        throw new RandoopBug("specification error for primitive sequence " + s, e);
-      }
-      NormalExecution e = (NormalExecution) es.getResult(0);
-      Object runtimeValue = e.getRuntimeValue();
-      runtimePrimitivesSeen.add(runtimeValue);
-    }
+  private static long clearMemoryMargin() {
+    return GenInputsAbstract.clear_memory / 10;
+  }
+
+  /**
+   * Returns the selector that chooses input sequences. For use by tests.
+   *
+   * @return the selector that chooses input sequences
+   */
+  InputSequenceSelector getInputSequenceSelector() {
+    return inputSequenceSelector;
   }
 
   @Override
@@ -235,12 +301,23 @@ public class ForwardGenerator extends AbstractGenerator {
 
     long startTimeNanos = System.nanoTime();
 
-    if (componentManager.numGeneratedSequences() % GenInputsAbstract.clear == 0) {
-      componentManager.clearGeneratedSequences();
-    }
-    if (SystemPlume.usedMemory(false) > GenInputsAbstract.clear_memory
-        && SystemPlume.usedMemory(true) > GenInputsAbstract.clear_memory) {
-      componentManager.clearGeneratedSequences();
+    // A clear discards duplicate tracking and restores removed parameterless operations, so a
+    // clear that frees little memory causes Randoop to re-execute sequences for little benefit.
+    // Therefore, a clear for reaching --clear requires that the component set has changed since
+    // the last clear.  A clear for low memory requires that the memory in use has grown by a
+    // margin since the last low-memory clear; that growth includes all the data that a clear
+    // discards, such as the record of the sequences created since the last clear and the input
+    // selector's data about them.
+    int numComponents = componentManager.numGeneratedSequences();
+    boolean componentsChanged = numComponents != numComponentsAfterClear;
+    long memoryLimit =
+        Math.max(GenInputsAbstract.clear_memory, usedMemoryAfterClear + clearMemoryMargin());
+    if (componentsChanged && numComponents >= GenInputsAbstract.clear) {
+      clearComponents();
+    } else if (usedMemory.applyAsLong(false) > memoryLimit
+        && usedMemory.applyAsLong(true) > memoryLimit) {
+      clearComponents();
+      usedMemoryAfterClear = usedMemory.applyAsLong(true);
     }
 
     ExecutableSequence eSeq = createNewUniqueSequence();
@@ -253,6 +330,10 @@ public class ForwardGenerator extends AbstractGenerator {
       }
       return null;
     }
+
+    sequencesSinceClear.add(eSeq.sequence);
+    numSequencesCreated++;
+    randoopConsistencyTest2(eSeq.sequence);
 
     if (GenInputsAbstract.dontexecute) {
       this.componentManager.addGeneratedSequence(eSeq.sequence);
@@ -275,7 +356,7 @@ public class ForwardGenerator extends AbstractGenerator {
 
     // Dynamic type casting permits calling methods that do not exist on the declared type.
     if (GenInputsAbstract.cast_to_run_time_type && eSeq.isNormalExecution()) {
-      boolean eSeqCasted = eSeq.castToRunTimeType();
+      boolean eSeqCasted = eSeq.castToRunTimeType(componentManager.getAccessibility());
 
       // Re-execute the sequence after applying dynamic type casting.
       if (eSeqCasted) {
@@ -311,12 +392,25 @@ public class ForwardGenerator extends AbstractGenerator {
       System.out.println(eSeq.sequence);
     }
 
+    // A sequence that was output as a test before the component set was last cleared is not output
+    // again, unless it now reveals a failure and was not output as an error-revealing test.  Such a
+    // sequence behaves nondeterministically, so report it rather than discarding the failure.
+    if (outputSequences.contains(eSeq.sequence)
+        && !(eSeq.hasFailure() && !outputErrorSequences.contains(eSeq.sequence))) {
+      return null;
+    }
     return eSeq;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>This implementation returns the sequences generated since the component set was last
+   * cleared, in the order they were created.
+   */
   @Override
   public Set<Sequence> getAllSequences() {
-    return this.allSequences;
+    return this.sequencesSinceClear;
   }
 
   /**
@@ -391,23 +485,24 @@ public class ForwardGenerator extends AbstractGenerator {
         continue;
       }
 
-      // If it is a call to a side-effect-free method, clear the active flag of
-      // its receiver and arguments. (This method doesn't side effect the receiver or
-      // any argument, so Randoop should use some other shorter sequence
-      // that produces the value.)
+      Class<?> objectClass = runtimeValue.getClass();
+
+      // If it is a call to a side-effect-free method that returns an immutable value,
+      // clear the active flag of its receiver and arguments. (This method doesn't side
+      // effect the receiver or any argument, so Randoop should use some other shorter
+      // sequence that produces the value.) If the result is mutable, then it might be a
+      // view of an input, as for `Map.keySet()`. Randoop should continue to use the
+      // inputs, because a later statement can change an input by changing the result.
       Sequence stmts = seq.sequence;
       Statement stmt = stmts.statements.get(i);
-      boolean isSideEffectFree =
-          stmt.isMethodCall() && sideEffectFreeMethods.contains(stmt.getOperation());
+      boolean isSideEffectFree = stmt.isMethodCall() && isSideEffectFree(stmt.getOperation());
       Log.logPrintf("isSideEffectFree => %s for %s%n", isSideEffectFree, stmt);
-      if (isSideEffectFree) {
+      if (isSideEffectFree && NonreceiverTerm.isNonreceiverType(objectClass)) {
         List<Integer> inputVars = stmts.getInputsAsAbsoluteIndices(i);
         for (Integer inputIndex : inputVars) {
           seq.sequence.clearActiveFlag(inputIndex);
         }
       }
-
-      Class<?> objectClass = runtimeValue.getClass();
 
       // If it is an array that is too long, clear its active flag.
       if (objectClass.isArray() && !Value.arrayLengthOk(runtimeValue)) {
@@ -434,9 +529,8 @@ public class ForwardGenerator extends AbstractGenerator {
         if (runtimeValue instanceof Float && Float.isNaN((float) runtimeValue)) {
           runtimeValue = Float.NaN; // canonicalize NaN value
         }
-        if (!looksLikeObjToString && !tooLongString && runtimePrimitivesSeen.add(runtimeValue)) {
-          // Have not seen this value before; add it to the component set.
-          componentManager.addGeneratedSequence(Sequence.createSequenceForPrimitive(runtimeValue));
+        if (!looksLikeObjToString && !tooLongString) {
+          componentManager.addPrimitiveValueIfNew(runtimeValue);
         }
         continue;
       }
@@ -454,7 +548,7 @@ public class ForwardGenerator extends AbstractGenerator {
    * <ul>
    *   <li>it selects an operation but cannot generate inputs for the operation
    *   <li>it creates too large a method
-   *   <li>it creates a duplicate sequence
+   *   <li>it creates a sequence that it already created since the component set was last cleared
    * </ul>
    *
    * This method modifies the list of operations that represent the set of methods under tests.
@@ -463,7 +557,7 @@ public class ForwardGenerator extends AbstractGenerator {
    * from the list of operations. Such a method will return the same thing every time it is invoked
    * (unless it's nondeterministic, but Randoop should not be run on nondeterministic methods). Once
    * invoked, its result is in the pool and there is no need to call the operation again and so we
-   * will remove it from the list of operations.
+   * will remove it from the list of operations, until the component set is cleared.
    *
    * @return a new sequence, or null
    */
@@ -488,18 +582,10 @@ public class ForwardGenerator extends AbstractGenerator {
         operation =
             componentManager.getTypeInstantiator().instantiate((TypedClassOperation) operation);
       } catch (Throwable e) {
-        if (GenInputsAbstract.fail_on_generation_error) {
-          if (operation.isMethodCall() || operation.isConstructorCall()) {
-            String opName = operation.getOperation().getReflectionObject().toString();
-            throw new RandoopInstantiationError(opName, e);
-          }
-        } else {
-          operationHistory.add(operation, OperationOutcome.SEQUENCE_DISCARDED);
-          Log.logPrintf("Sequence discarded: Instantiation error for operation%n %s%n", operation);
-          Log.logStackTrace(e);
-          System.out.printf("Instantiation error for operation%n %s%n", operation);
-          return null;
-        }
+        TypeInstantiator.handleInstantiationException(operation, e);
+        operationHistory.add(operation, OperationOutcome.SEQUENCE_DISCARDED);
+        Log.logPrintf("Sequence discarded: operation %s%n", operation);
+        return null;
       }
       if (operation == null) { // failed to instantiate generic
         Log.logPrintf("Failed to instantiate generic operation%n", operation);
@@ -511,6 +597,10 @@ public class ForwardGenerator extends AbstractGenerator {
     InputsAndSuccessFlag inputs;
     try {
       inputs = selectInputs(operation);
+    } catch (RandoopInstantiationError e) {
+      // Demand-driven input creation failed to instantiate a producer of an input, or the object
+      // fuzzer failed to instantiate an operation.
+      throw e;
     } catch (Throwable e) {
       if (GenInputsAbstract.fail_on_generation_error) {
         throw new RandoopGenerationError(operation, e);
@@ -535,6 +625,11 @@ public class ForwardGenerator extends AbstractGenerator {
     // Figure out input variables.
     List<Variable> inputVars = CollectionsPlume.mapList(concatSeq::getVariable, inputs.indices);
 
+    if (!operation.isExpressible(inputVars)) {
+      operationHistory.add(operation, OperationOutcome.SEQUENCE_DISCARDED);
+      return null;
+    }
+
     Sequence newSequence = concatSeq.extend(operation, inputVars);
 
     // With .1 probability, do a "repeat" heuristic.
@@ -546,11 +641,11 @@ public class ForwardGenerator extends AbstractGenerator {
 
     // A parameterless operation (a static constant method or no-argument constructor) returns the
     // same thing every time it is invoked. Since we have just invoked it, its result will be in the
-    // pool.
+    // pool until the pool is cleared.
     // There is no need to call this operation again, so remove it from the list of operations.
-    if (operation.getInputTypes().isEmpty()) {
+    if (operation.getInputTypes().isEmpty() && operations.remove(operation)) {
       operationHistory.add(operation, OperationOutcome.REMOVED);
-      operations.remove(operation);
+      removedParameterlessOperations.add(operation);
     }
 
     // Discard if sequence is larger than size limit
@@ -564,16 +659,12 @@ public class ForwardGenerator extends AbstractGenerator {
 
     randoopConsistencyTests(newSequence);
 
-    // Discard if sequence is a duplicate.
-    if (this.allSequences.contains(newSequence)) {
+    // Discard if sequence was already created since the component set was last cleared.
+    if (sequencesSinceClear.contains(newSequence)) {
       operationHistory.add(operation, OperationOutcome.SEQUENCE_DISCARDED);
       Log.logPrintf("Sequence discarded: the same sequence was previously created.%n");
       return null;
     }
-
-    this.allSequences.add(newSequence);
-
-    randoopConsistencyTest2(newSequence);
 
     Log.logPrintf("Successfully created new unique sequence:%n%s%n", newSequence.toString());
 
@@ -617,20 +708,31 @@ public class ForwardGenerator extends AbstractGenerator {
     return retseq;
   }
 
-  // If debugging is enabled,
-  // adds the string corresponding to the given newSequences to the
-  // set allSequencesAsCode. The latter set is intended to mirror
-  // the set allSequences, but stores strings instead of Sequences.
+  /**
+   * If {@link GenInputsAbstract#debug_checks} is set, moves the given sequence to the end of {@link
+   * #allsequencesAsCode} and {@link #allsequencesAsList}, adding it if absent. Those lists are
+   * intended to mirror the set {@link #sequencesSinceClear}.
+   *
+   * @param newSequence the sequence that was added to {@code sequencesSinceClear}
+   */
   private void randoopConsistencyTest2(Sequence newSequence) {
     // Testing code.
     if (GenInputsAbstract.debug_checks) {
-      this.allsequencesAsCode.add(newSequence.toCodeString());
+      String code = newSequence.toCodeString();
+      this.allsequencesAsCode.remove(code);
+      this.allsequencesAsList.remove(newSequence);
+      this.allsequencesAsCode.add(code);
       this.allsequencesAsList.add(newSequence);
     }
   }
 
-  // Checks that the set allSequencesAsCode contains a set of strings
-  // equivalent to the sequences in allSequences.
+  /**
+   * If debugging is enabled, checks that {@link #allsequencesAsCode} contains a set of strings
+   * equivalent to the sequences in {@link #sequencesSinceClear}.
+   *
+   * @param newSequence the sequence whose position in {@link #allsequencesAsList} and {@link
+   *     #allsequencesAsCode} to compare
+   */
   private void randoopConsistencyTests(Sequence newSequence) {
     if (!GenInputsAbstract.debug_checks) {
       return;
@@ -835,7 +937,7 @@ public class ForwardGenerator extends AbstractGenerator {
         candidates = SIList.concat(l1, l2);
         Log.logPrintf("Array creation heuristic: " + candidates.size() + " candidates%n");
 
-      } else if (inputType.isParameterized()
+      } else if (inputType instanceof InstantiatedType
           && ((InstantiatedType) inputType)
               .getGenericClassType()
               .isSubtypeOfOrEqualTo(JDKTypes.COLLECTION_TYPE)) {
@@ -935,7 +1037,8 @@ public class ForwardGenerator extends AbstractGenerator {
    * @param isReceiver true if the value will be used as a receiver
    * @return a random variable of the given type, chosen from the candidates
    */
-  VarAndSeq randomVariable(SIList<Sequence> candidates, Type inputType, boolean isReceiver) {
+  /*package*/ VarAndSeq randomVariable(
+      SIList<Sequence> candidates, Type inputType, boolean isReceiver) {
     // Log.logPrintf("entering randomVariable(%s)%n", inputType);
     for (int i = 0; i < 10; i++) { // can return null.  Try several times to get a non-null value.
 
@@ -1011,7 +1114,7 @@ public class ForwardGenerator extends AbstractGenerator {
 
   @Override
   public int numGeneratedSequences() {
-    return allSequences.size();
+    return numSequencesCreated;
   }
 
   @Override
@@ -1026,7 +1129,7 @@ public class ForwardGenerator extends AbstractGenerator {
                 "num_sequences_generated: " + num_sequences_generated),
             String.join(
                 ", ",
-                "allSequences: " + allSequences.size(),
+                "sequencesSinceClear: " + sequencesSinceClear.size(),
                 "regresson seqs: " + outRegressionSeqs.size(),
                 "error seqs: "
                     + outErrorSeqs.size()
@@ -1037,10 +1140,7 @@ public class ForwardGenerator extends AbstractGenerator {
                 "invalid seqs: " + invalidSequenceCount,
                 "subsumed_sequences: " + subsumed_sequences.size(),
                 "num_failed_output_test: " + num_failed_output_test),
-            String.join(
-                ", ",
-                "sideEffectFreeMethods: " + sideEffectFreeMethods.size(),
-                "runtimePrimitivesSeen: " + runtimePrimitivesSeen.size()))
+            "sideEffectFreeMethods: " + sideEffectFreeMethods.size())
         + ")";
   }
 

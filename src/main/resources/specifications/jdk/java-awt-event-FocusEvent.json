@@ -20,16 +20,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if source equals null",
-        "guard": {
-          "condition": "source.equals(null)",
-          "description": "if source equals null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -52,16 +43,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if source equals null",
-        "guard": {
-          "condition": "source.equals(null)",
-          "description": "if source equals null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -82,16 +64,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if source equals null",
-        "guard": {
-          "condition": "source.equals(null)",
-          "description": "if source equals null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

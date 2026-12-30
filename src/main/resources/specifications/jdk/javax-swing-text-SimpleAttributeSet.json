@@ -15,30 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the sets are equal, false otherwise"
-        },
-        "description": "return true if the sets are equal, false otherwise",
-        "guard": {
-          "condition": "target.equals(java.lang.Object)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the sets are equal, false otherwise"
-        },
-        "description": "return true if the sets are equal, false otherwise",
-        "guard": {
-          "condition": "target.equals(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -57,30 +34,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the objects are equal; false otherwise"
-        },
-        "description": "return true if the objects are equal; false otherwise",
-        "guard": {
-          "condition": "obj.equals(obj)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the objects are equal; false otherwise"
-        },
-        "description": "return true if the objects are equal; false otherwise",
-        "guard": {
-          "condition": "obj.equals(obj)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

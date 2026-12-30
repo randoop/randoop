@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==null",
-          "description": "the detail message string of this Throwable instance (which may be null)."
-        },
-        "description": "return the detail message string of this Throwable instance (which may be null).",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified value is null and this map does not permit null values (optional)",
-        "guard": {
-          "condition": "value==null",
-          "description": "if the specified value is null and this map does not permit null values (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -42,16 +33,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map does not permit null keys (optional)",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map does not permit null keys (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -70,16 +52,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map does not permit null keys (optional)",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map does not permit null keys (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -100,16 +73,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key or value is null and this map does not permit null keys or values",
-        "guard": {
-          "condition": "key==null || value==null",
-          "description": "if the specified key or value is null and this map does not permit null keys or values"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -128,16 +92,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map does not permit null keys (optional)",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map does not permit null keys (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -156,16 +111,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified map is null, or if this map does not permit null keys or values, and the specified map contains null keys or values",
-        "guard": {
-          "condition": "m==null || m.containsKey(java.lang.Object)",
-          "description": "if the specified map is null, or if this map does not permit null keys or values, and the specified map contains null keys or values"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

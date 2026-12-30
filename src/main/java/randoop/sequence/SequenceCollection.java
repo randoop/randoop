@@ -20,9 +20,13 @@ import randoop.SubTypeSet;
 import randoop.generation.DemandDrivenInputCreator;
 import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
+import randoop.reflection.AccessibilityPredicate;
+import randoop.reflection.RandoopInstantiationError;
 import randoop.reflection.TypeInstantiator;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.JavaTypes;
 import randoop.types.Type;
+import randoop.types.UnreadableTypes;
 import randoop.util.Log;
 
 /**
@@ -42,7 +46,7 @@ public final class SequenceCollection {
   // When Randoop kept all previously-generated sequences together, in a single
   // collection, profiling showed that finding these sequences was a bottleneck in generation.
   /** For each type, all the sequences that produce one or more values of exactly the given type. */
-  private Map<Type, List<Sequence>> sequenceMap = new LinkedHashMap<>();
+  private Map<Type, LinkedHashSet<Sequence>> sequenceMap = new LinkedHashMap<>();
 
   /**
    * A set of all the types that can be created with the sequences in this. This is the same as
@@ -52,12 +56,39 @@ public final class SequenceCollection {
 
   /**
    * A set of all the types that can be created with the sequences in this, and all their
-   * supertypes. Thus, this may be larger than {@link #typeSet}.
+   * supertypes, except each type that {@link #accessibility} considers inaccessible and each type
+   * whose declaration reflection cannot read. {@link #typeInstantiator} chooses type arguments from
+   * this set. A generated test must be able to name each type argument, and {@link
+   * TypeInstantiator} rejects an instantiation that uses an unreadable type.
    */
   private final Set<Type> typesAndSupertypes = new TreeSet<>();
 
+  /**
+   * The number of times that {@link #typesAndSupertypes} has changed. It increases whenever a type
+   * is added to {@link #typesAndSupertypes} or this collection is cleared.
+   *
+   * <p>A client can compare two values of this count to cheaply tell whether the types used by
+   * {@link #typeInstantiator} have changed; for example, {@link
+   * randoop.generation.DemandDrivenInputCreator} retries a type whose generic producers could not
+   * be instantiated only after this count changes. This is a counter rather than the size of {@link
+   * #typesAndSupertypes} because a clear followed by additions can restore the size with different
+   * types.
+   */
+  private int typesModificationCount = 0;
+
+  /** Determines which types {@link #typesAndSupertypes} contains. */
+  private final AccessibilityPredicate accessibility;
+
   /** Instantiates generic operations using the types in {@link #typesAndSupertypes}. */
   private final TypeInstantiator typeInstantiator = new TypeInstantiator(typesAndSupertypes);
+
+  /**
+   * The values created by the sequences in this collection that consist of a single initialization
+   * of a primitive or String value.
+   *
+   * <p>Each value in the collection is a primitive wrapper or a String.
+   */
+  private final Set<Object> primitiveValues = new HashSet<>();
 
   /**
    * Number of (type, sequence) entries in the collection: sum of sizes of all values in
@@ -66,9 +97,15 @@ public final class SequenceCollection {
   private int sequenceCount = 0;
 
   /**
+   * The number of calls to {@link #add} that changed this collection since it was created or last
+   * cleared.
+   */
+  private int numSequencesAdded = 0;
+
+  /**
    * SUT-parameter types that are not SUT-returned types. {@link
-   * randoop.generation.DemandDrivenInputCreator} will create sequences for these types when no
-   * existing instances are available.
+   * randoop.generation.DemandDrivenInputCreator} will create sequences for these types, and for
+   * each instantiation of a raw type in this set, when no existing instances are available.
    */
   private final Set<Type> sutParameterOnlyTypes = new HashSet<>();
 
@@ -90,14 +127,28 @@ public final class SequenceCollection {
   }
 
   /**
-   * Returns the number of (type, sequence) entries in this collection. {@link #add} adds one entry
-   * for each active value of the sequence's last statement, so this number may exceed the number of
-   * distinct sequences in this collection.
+   * Returns the number of distinct (type, sequence) entries in this collection. {@link #add} adds
+   * one entry for each active value of the sequence's last statement whose type does not already
+   * have an entry for the sequence, so this number can exceed the number of distinct sequences in
+   * this collection.
    *
    * @return the number of (type, sequence) entries in this collection
    */
   public int size() {
     return sequenceCount;
+  }
+
+  /**
+   * Returns the number of calls to {@link #add} that changed this collection since it was created
+   * or last cleared, including calls by {@code addAll}. A call changes this collection if some
+   * variable of the last statement of its sequence is declared at an active index and the (type,
+   * sequence) entry for that variable is not already in this collection.
+   *
+   * @return the number of calls to {@link #add} that changed this collection since it was created
+   *     or last cleared
+   */
+  public int numSequencesAdded() {
+    return numSequencesAdded;
   }
 
   /**
@@ -109,28 +160,42 @@ public final class SequenceCollection {
     this.sequenceMap = new LinkedHashMap<>();
     this.typeSet = new SubTypeSet(false);
     this.typesAndSupertypes.clear();
+    this.primitiveValues.clear();
+    this.typesModificationCount++;
     this.sequenceCount = 0;
+    this.numSequencesAdded = 0;
     checkRep();
   }
 
-  /** Create a new, empty collection. */
+  /** Create a new, empty collection that considers every type to be accessible. */
   public SequenceCollection() {
     this(new ArrayList<>(0));
+  }
+
+  /**
+   * Create a new collection that considers every type to be accessible, and add the given initial
+   * sequences.
+   *
+   * @param initialSequences the initial collection of sequences
+   */
+  public SequenceCollection(Collection<Sequence> initialSequences) {
+    this(initialSequences, AccessibilityPredicate.IS_ANY);
   }
 
   /**
    * Create a new collection and add the given initial sequences.
    *
    * @param initialSequences the initial collection of sequences
+   * @param accessibility determines which types {@link #getTypeInstantiator} can use as type
+   *     arguments
    */
-  @SuppressWarnings({
-    "this-escape", // checkRep does not leak this
-    "nullness:method.invocation" // sufficiently initialized for addAll()
-  })
-  public SequenceCollection(Collection<Sequence> initialSequences) {
+  @SuppressWarnings("this-escape") // checkRep does not leak this
+  public SequenceCollection(
+      Collection<Sequence> initialSequences, AccessibilityPredicate accessibility) {
     if (initialSequences == null) {
       throw new IllegalArgumentException("initialSequences is null.");
     }
+    this.accessibility = accessibility;
     this.sequenceMap = new LinkedHashMap<>();
     this.typeSet = new SubTypeSet(false);
     this.sequenceCount = 0;
@@ -166,32 +231,43 @@ public final class SequenceCollection {
    * @param components the sequences to add
    */
   public void addAll(SequenceCollection components) {
-    for (List<Sequence> s : components.sequenceMap.values()) {
+    for (Collection<Sequence> s : components.sequenceMap.values()) {
       addAll(s);
     }
   }
 
   /**
-   * Add a sequence to this collection. This method takes into account the active indices in the
-   * sequence. If sequence[i] creates a value of type T, and sequence[i].isActive==true, then the
-   * sequence is seen as creating a useful value at index i. More precisely, the method/constructor
-   * at that index is said to produce a useful value (and if the user later queries for all
-   * sequences that create a T, the sequence will be in the collection returned by the query). How a
-   * value is deemed useful or not is left up to the client.
+   * Add a sequence to this collection. This method considers only the variables of the last
+   * statement of the sequence: its result and its inputs. If such a variable has type T and is
+   * declared at index i, and sequence[i].isActive==true, then the sequence is seen as creating a
+   * useful value of type T (and if the user later queries for all sequences that create a T, the
+   * sequence will be in the collection returned by the query). How a value is deemed useful or not
+   * is left up to the client.
    *
-   * <p>Note that this takes into consideration only the assigned value for each statement. If a
-   * statement might side-effect some variable V, then V is considered as an output from the
-   * statement that declares/creates V, not the one that side-effects V.
-   *
-   * <p>(An alternative would be to only use outputs from the last statement, and include its inputs
-   * as well. That alternative is not implemented. It would probably be faster, but it would not
-   * handle the case of a method side-effecting a variable that was not explicitly passed to it.
-   * That case probably isn't important/common.)
+   * <p>A variable that an earlier statement declares and that the last statement does not use is
+   * not an output of the sequence, even if its statement is active. Therefore, this method does not
+   * treat a variable as an output when a method side-effects that variable without receiving it
+   * explicitly, but that case probably isn't important/common.
    *
    * @param sequence the sequence to add to this collection
+   * @return true if this collection changed; that is, if some variable of the last statement of
+   *     {@code sequence} is declared at an active index and the (type, sequence) entry for that
+   *     variable was not already in this collection
    */
   @RequiresNonNull("this.sequenceMap")
-  public void add(Sequence sequence) {
+  public boolean add(Sequence sequence) {
+    boolean changed = false;
+    // Record the value only if the sequence is selectable for it, i.e., its output is active.
+    if (sequence.size() == 1 && sequence.isActive(0)) {
+      Type outType = sequence.getLastVariable().getType();
+      Statement statement = sequence.getStatement(0);
+      if ((outType.isPrimitive() || outType.equals(JavaTypes.STRING_TYPE))
+          && statement.isNonreceivingInitialization()) {
+        // NonreceiverTerm converts a primitive value to the wrapper class of its declared type, so
+        // this is the value that the statement produces when executed.
+        primitiveValues.add(statement.getValue());
+      }
+    }
     List<Type> formalTypes = sequence.getTypesForLastStatement();
     List<Variable> arguments = sequence.getVariablesOfLastStatement();
     assert formalTypes.size() == arguments.size();
@@ -203,17 +279,47 @@ public final class SequenceCollection {
               + " should be assignable from "
               + argument.getType().getBinaryName();
       if (sequence.isActive(argument.getDeclIndex())) {
+        boolean typesChanged = false;
         if (formalType.isClassOrInterfaceType()) {
-          // This adds all the supertypes, not just immediate ones.
-          typesAndSupertypes.addAll(((ClassOrInterfaceType) formalType).getSupertypesInclusive());
+          // This adds all the accessible supertypes, not just immediate ones.
+          for (Type supertype : ((ClassOrInterfaceType) formalType).getSupertypesInclusive()) {
+            if (addTypeArgumentCandidate(supertype)) {
+              typesChanged = true;
+            }
+          }
         } else {
-          typesAndSupertypes.add(formalType);
+          typesChanged = addTypeArgumentCandidate(formalType);
+        }
+        if (typesChanged) {
+          typesModificationCount++;
         }
         typeSet.add(formalType);
-        updateCompatibleMap(sequence, formalType);
+        if (updateCompatibleMap(sequence, formalType)) {
+          changed = true;
+        }
       }
     }
+    if (changed) {
+      numSequencesAdded++;
+    }
     checkRep();
+    return changed;
+  }
+
+  /**
+   * Adds {@code type} to {@link #typesAndSupertypes} if {@code type} is accessible and reflection
+   * can read its declaration.
+   *
+   * @param type a type
+   * @return true if {@link #typesAndSupertypes} changed
+   */
+  private boolean addTypeArgumentCandidate(Type type) {
+    // For efficiency, first test whether the set already contains the type, which is the common
+    // case.
+    return !typesAndSupertypes.contains(type)
+        && accessibility.isAccessible(type)
+        && UnreadableTypes.findReadError(type) == null
+        && typesAndSupertypes.add(type);
   }
 
   /**
@@ -239,21 +345,26 @@ public final class SequenceCollection {
   }
 
   /**
-   * Add the entry (type, sequence) to {@link #sequenceMap}. No deduplication is performed; that is,
-   * the entry is added even if an equal entry already exists.
+   * Add the entry (type, sequence) to {@link #sequenceMap}, if it is not already present.
    *
    * @param sequence the sequence
    * @param type the {@link Type}
+   * @return true if the entry was added; false if it was already present
    */
   @RequiresNonNull("this.sequenceMap")
-  private void updateCompatibleMap(Sequence sequence, Type type) {
-    List<Sequence> sequences = this.sequenceMap.computeIfAbsent(type, __ -> new ArrayList<>());
-    Log.logPrintf(
-        "Adding sequence #%d of type %s of length %d%n",
-        sequences.size() + 1, type, sequence.size());
+  private boolean updateCompatibleMap(Sequence sequence, Type type) {
+    Set<Sequence> sequences = this.sequenceMap.computeIfAbsent(type, __ -> new LinkedHashSet<>());
     boolean added = sequences.add(sequence);
-    assert added;
-    sequenceCount++;
+    if (added) {
+      sequenceCount++;
+      Log.logPrintf(
+          "Added sequence #%d of type %s of length %d%n", sequences.size(), type, sequence.size());
+    } else {
+      Log.logPrintf(
+          "Didn't add duplicate sequence of type %s of length %d (collection has %d sequences)%n",
+          type, sequence.size(), sequences.size());
+    }
+    return added;
   }
 
   /**
@@ -287,7 +398,7 @@ public final class SequenceCollection {
     List<SIList<Sequence>> resultList = new ArrayList<>();
 
     if (exactMatch) {
-      List<Sequence> l = this.sequenceMap.get(type);
+      Collection<Sequence> l = this.sequenceMap.get(type);
       if (l != null) {
         resultList.add(SIList.from(l));
       }
@@ -298,7 +409,7 @@ public final class SequenceCollection {
             compatibleType.isNonreceiverType(), compatibleType);
         if (!(onlyReceivers && compatibleType.isNonreceiverType())) {
           @SuppressWarnings("nullness:assignment") // map key
-          @NonNull List<Sequence> newMethods = this.sequenceMap.get(compatibleType);
+          @NonNull Set<Sequence> newMethods = this.sequenceMap.get(compatibleType);
           Log.logPrintf("  Adding %d methods.%n", newMethods.size());
           resultList.add(SIList.from(newMethods));
         }
@@ -321,7 +432,10 @@ public final class SequenceCollection {
 
       // We know that demand-driven input creation is enabled.
       // If the type is a SUT-parameter-only type, attempt to find a sequence for it.
-      if (sutParameterOnlyTypes.contains(type)) {
+      // A raw SUT-parameter-only type, such as that of the outer instance of an inner class of a
+      // generic class, stands for each of its instantiations.
+      if (sutParameterOnlyTypes.contains(type)
+          || sutParameterOnlyTypes.contains(type.getRawtype())) {
         Log.logPrintf("DemandDrivenInputCreator will try to find a sequence for type %s.%n", type);
         SIList<Sequence> sequencesForType;
         try {
@@ -330,6 +444,9 @@ public final class SequenceCollection {
           SIList<Sequence> sequencesForTypeTmp =
               demandDrivenInputCreator.createSequencesForType(type, exactMatch, onlyReceivers);
           sequencesForType = sequencesForTypeTmp;
+        } catch (RandoopInstantiationError e) {
+          // Thrown only if --fail-on-generation-error is set; GenTests reports it.
+          throw e;
         } catch (Exception e) {
           String msg =
               String.format(
@@ -380,10 +497,33 @@ public final class SequenceCollection {
    */
   public Set<Sequence> getAllSequences() {
     Set<Sequence> result = new LinkedHashSet<>();
-    for (List<Sequence> a : sequenceMap.values()) {
+    for (Collection<Sequence> a : sequenceMap.values()) {
       result.addAll(a);
     }
     return result;
+  }
+
+  /**
+   * Returns true if this collection contains a sequence that consists of a single initialization to
+   * the given value.
+   *
+   * @param value a primitive wrapper or a String
+   * @return true if this collection contains a sequence that consists of a single initialization to
+   *     the given value
+   */
+  public boolean containsPrimitiveValue(Object value) {
+    return primitiveValues.contains(value);
+  }
+
+  /**
+   * Returns the number of times that the types used by {@link #getTypeInstantiator} have changed.
+   * If two calls return the same number, then the type instantiator used the same types between
+   * them.
+   *
+   * @return the number of times that the types used by the type instantiator have changed
+   */
+  public int getTypesModificationCount() {
+    return typesModificationCount;
   }
 
   /**
@@ -415,11 +555,13 @@ public final class SequenceCollection {
       return;
     }
     for (Type t : sequenceMap.keySet()) {
-      List<Sequence> a = sequenceMap.get(t);
+      Collection<Sequence> a = sequenceMap.get(t);
       int asize = a.size();
       Log.logPrintf("Type %s: %d sequences%n", t, asize);
-      for (int i = 0; i < asize; i++) {
-        Log.logPrintf("  #%d: %s%n", i, a.get(i).toString().trim().replace("\n", "\n       "));
+      int index = 0;
+      for (Sequence s : a) {
+        Log.logPrintf("  #%d: %s%n", index, s.toString().trim().replace("\n", "\n       "));
+        index++;
       }
     }
   }

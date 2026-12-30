@@ -15,30 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if o is the instance of TabSet, has the same number of TabStops and they are all equal, false otherwise."
-        },
-        "description": "return true if o is the instance of TabSet, has the same number of TabStops and they are all equal, false otherwise.",
-        "guard": {
-          "condition": "oinstanceofTabSet",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if o is the instance of TabSet, has the same number of TabStops and they are all equal, false otherwise."
-        },
-        "description": "return true if o is the instance of TabSet, has the same number of TabStops and they are all equal, false otherwise.",
-        "guard": {
-          "condition": "oinstanceofTabSet",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

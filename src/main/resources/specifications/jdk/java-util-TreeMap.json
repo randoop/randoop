@@ -70,16 +70,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -98,16 +89,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -174,16 +156,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified map is null or the specified map contains a null key and this map does not permit null keys",
-        "guard": {
-          "condition": "map==null",
-          "description": "if the specified map is null or the specified map contains a null key and this map does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -202,16 +175,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -232,16 +196,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -260,16 +215,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -288,16 +234,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -316,16 +253,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -344,16 +272,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -372,16 +291,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -400,16 +310,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -428,16 +329,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -456,16 +348,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -484,16 +367,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "key==null",
-          "description": "if the specified key is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -518,16 +392,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromKey or toKey is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "fromKey==null || toKey==null",
-          "description": "if fromKey or toKey is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -548,16 +413,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if toKey is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "toKey==null",
-          "description": "if toKey is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -578,16 +434,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromKey is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "fromKey==null",
-          "description": "if fromKey is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -608,16 +455,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromKey or toKey is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "fromKey==null || toKey==null",
-          "description": "if fromKey or toKey is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -636,16 +474,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if toKey is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "toKey==null",
-          "description": "if toKey is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -664,16 +493,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fromKey is null and this map uses natural ordering, or its comparator does not permit null keys",
-        "guard": {
-          "condition": "fromKey==null",
-          "description": "if fromKey is null and this map uses natural ordering, or its comparator does not permit null keys"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

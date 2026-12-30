@@ -42,16 +42,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "javax.swing.UnsupportedLookAndFeelException",
-        "description": "throws UnsupportedLookAndFeelException if newLookAndFeel is non-null and newLookAndFeel.isSupportedLookAndFeel() returns false",
-        "guard": {
-          "condition": "newLookAndFeel!=null",
-          "description": "if newLookAndFeel is non-null and newLookAndFeel.isSupportedLookAndFeel() returns false"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -67,19 +58,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.toString())",
-          "description": "the String of the LookAndFeel class"
-        },
-        "description": "return the String of the LookAndFeel class",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -339,19 +318,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(javax.swing.UIManager.get())",
-          "description": "the String"
-        },
-        "description": "return the String",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -381,19 +348,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(javax.swing.UIManager.getString())",
-          "description": "the String"
-        },
-        "description": "return the String",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -423,19 +378,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(javax.swing.UIManager.getString())",
-          "description": "the String"
-        },
-        "description": "return the String",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -463,19 +406,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(javax.swing.UIManager.get())",
-          "description": "the int"
-        },
-        "description": "return the int",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -505,19 +436,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(javax.swing.UIManager.getInt())",
-          "description": "the int"
-        },
-        "description": "return the int",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -719,19 +638,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(key)",
-          "description": "the Object"
-        },
-        "description": "return the Object",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -761,19 +668,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(key)",
-          "description": "the Object"
-        },
-        "description": "return the Object",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -818,7 +713,7 @@
       "parameters": [
         "target"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [

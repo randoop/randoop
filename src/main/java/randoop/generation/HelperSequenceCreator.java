@@ -5,7 +5,10 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.SIList;
 import org.plumelib.util.StringsPlume;
 import randoop.main.GenInputsAbstract;
@@ -43,6 +46,13 @@ import randoop.util.Randomness;
  */
 final class HelperSequenceCreator {
 
+  /**
+   * The maximum number of elements in an array or collection that this class creates. Each element
+   * adds at least one statement to the sequence, and Randoop discards a sequence that is longer
+   * than {@link GenInputsAbstract#maxsize}.
+   */
+  /*package*/ static final int MAX_LENGTH = 6;
+
   /** Do not instantiate. */
   private HelperSequenceCreator() {
     throw new UnsupportedOperationException("Do not instantiate");
@@ -59,23 +69,28 @@ final class HelperSequenceCreator {
    * @param collectionType the query type
    * @return the singleton list containing the compatible sequence
    */
-  static SIList<Sequence> createArraySequence(ComponentManager components, Type collectionType) {
-
-    // The returned sequence has length less than this.
-    final int MAX_LENGTH = 7;
+  /*package*/ static SIList<Sequence> createArraySequence(
+      ComponentManager components, Type collectionType) {
 
     if (!collectionType.isArray()) {
       return SIList.empty();
     }
 
     ArrayType arrayType = (ArrayType) collectionType;
+    if (containsNullType(arrayType.getElementType())) {
+      // Java has no syntax for the null type, so no code can create such an array.
+      return SIList.empty();
+    }
     Type componentType = arrayType.getComponentType();
 
     SIList<Sequence> candidates;
     if (componentType.isArray()) {
       candidates = createArraySequence(components, componentType);
     } else {
-      if (componentType.isParameterized()) {
+      // Not `isParameterized()`:  a member class with no type parameters of its own, such as
+      // `Outer<String>.Inner`, is parameterized but is not an InstantiatedType; use it as the
+      // component type unchanged.
+      if (componentType instanceof InstantiatedType) {
         // XXX build elementType default construction sequence here, if cannot build one then stop
         InstantiatedType creationType =
             getImplementingTypeForCollection((InstantiatedType) componentType);
@@ -84,6 +99,10 @@ final class HelperSequenceCreator {
           // XXX being incautious, argument type might be parameterized
           componentType =
               ((ReferenceArgument) creationType.getTypeArguments().get(0)).getReferenceType();
+          if (containsNullType(componentType)) {
+            // Java has no syntax for the null type, so no code can create such an array.
+            return SIList.empty();
+          }
         }
       }
       candidates = components.getSequencesForType(componentType);
@@ -105,7 +124,7 @@ final class HelperSequenceCreator {
       length = seqList.size();
       candidates = seqList;
     } else {
-      length = Randomness.nextRandomInt(MAX_LENGTH);
+      length = Randomness.nextRandomInt(MAX_LENGTH + 1);
     }
 
     TupleSequence elementsSequence =
@@ -116,46 +135,112 @@ final class HelperSequenceCreator {
   }
 
   /**
-   * Returns the element type of the given collection type.
+   * Returns true if the given type is the null type or contains it as an array component, a type
+   * argument (including one of an enclosing type), or a wildcard bound. Java has no syntax for such
+   * a type.
    *
-   * @param collectionType the collection type
-   * @return the ReferenceType with the given collection type
+   * @param type the type to test
+   * @return true if {@code type} is or contains the null type
+   */
+  private static boolean containsNullType(Type type) {
+    return containsNullType(type, Collections.newSetFromMap(new IdentityHashMap<>()));
+  }
+
+  /**
+   * Returns true if the given type is the null type or contains it; see {@link
+   * #containsNullType(Type)}.
+   *
+   * @param type the type to test
+   * @param visited the types already examined, compared by identity, so that a type object that
+   *     occurs more than once, as in both an enclosing type and a type argument, is examined once;
+   *     modified by this method
+   * @return true if {@code type} is or contains the null type
+   */
+  private static boolean containsNullType(Type type, Set<Type> visited) {
+    if (!visited.add(type)) {
+      // The first visit determines the result, and it found no null type, or it would have
+      // returned true before visiting this type again.
+      return false;
+    }
+    if (type.equals(JavaTypes.NULL_TYPE)) {
+      return true;
+    }
+    if (type.isArray()) {
+      return containsNullType(((ArrayType) type).getComponentType(), visited);
+    }
+    if (type.isClassOrInterfaceType()) {
+      ClassOrInterfaceType classType = (ClassOrInterfaceType) type;
+      // The type arguments of the enclosing type of a member class, as in Outer<String>.Inner, are
+      // part of the type.
+      ClassOrInterfaceType enclosingType = classType.getEnclosingType();
+      if (enclosingType != null && containsNullType(enclosingType, visited)) {
+        return true;
+      }
+      for (TypeArgument argument : classType.getTypeArguments()) {
+        if (argument instanceof ReferenceArgument) {
+          if (containsNullType(((ReferenceArgument) argument).getReferenceType(), visited)) {
+            return true;
+          }
+        } else if (argument instanceof WildcardArgument) {
+          ParameterBound bound = ((WildcardArgument) argument).getTypeBound();
+          if (bound instanceof ReferenceBound
+              && containsNullType(((ReferenceBound) bound).getBoundType(), visited)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns the element type of the given collection type. It is the type argument of the {@code
+   * Collection} supertype of {@code collectionType}, which can differ from the type arguments of
+   * {@code collectionType}. For example, if {@code class Bag<K, V> extends AbstractCollection<V>},
+   * then the element type of {@code Bag<Integer, String>} is {@code String}.
+   *
+   * @param collectionType a subtype of {@code Collection}
+   * @return the element type of {@code collectionType}, which is {@code Object} if {@code
+   *     collectionType} inherits from {@code Collection} via a raw type
    */
   private static ReferenceType getElementType(InstantiatedType collectionType) {
-    List<TypeArgument> argumentList = collectionType.getTypeArguments();
-    assert argumentList.size() == 1
-        : String.format(
-            "Collection type %s should have one type argument, has %d",
-            collectionType, argumentList.size());
-    TypeArgument argumentType = argumentList.get(0);
+    InstantiatedType supertype = collectionType.getMatchingSupertype(JDKTypes.COLLECTION_TYPE);
+    if (supertype == null) {
+      return JavaTypes.OBJECT_TYPE;
+    }
+    TypeArgument argumentType = supertype.getTypeArguments().get(0);
     assert argumentType instanceof ReferenceArgument
         : "Type argument " + argumentType + " should be a reference type";
     return ((ReferenceArgument) argumentType).getReferenceType();
   }
 
   /**
-   * Generates a sequence that creates a Collection.
+   * Returns a sequence that creates a Collection. The collection is empty if no existing sequence
+   * creates an element or if a generated test cannot name the element type. For example, a test
+   * outside the package of {@code Entry} cannot name the element type of {@code public class
+   * Registry<T> extends ArrayList<Entry>} if {@code Entry} is package-private.
    *
    * @param componentManager the component manager for selecting values
    * @param collectionType the type for collection
-   * @return a sequence that creates a collection of type {@code collectionType}
+   * @return a sequence that creates a collection of type {@code collectionType}, or null if {@code
+   *     collectionType} contains the null type or has no public default constructor
    */
-  static Sequence createCollection(
+  /*package*/ static @Nullable Sequence createCollection(
       ComponentManager componentManager, InstantiatedType collectionType) {
 
+    if (containsNullType(collectionType)) {
+      // Java has no syntax for the null type, so no code can create such a collection.
+      return null;
+    }
     ReferenceType elementType = getElementType(collectionType);
 
     // select implementing Collection type and instantiate
     InstantiatedType implementingType = getImplementingTypeForCollection(collectionType);
 
     SIList<Sequence> candidates = componentManager.getSequencesForType(elementType);
-    // TODO: It seems this could create a very long list.
-    // TODO: Changing this to
-    //   int length = Randomness.nextRandomInt(candidates.size()) + 1;
-    // causes a system test failure due to changed coverage.
     int length = 0;
     if (!candidates.isEmpty()) {
-      length = Randomness.nextRandomInt(candidates.size()) + 1;
+      length = Randomness.nextRandomInt(Math.min(candidates.size(), MAX_LENGTH)) + 1;
     }
     assert !candidates.isEmpty() || length == 0 : "if there are no candidates, length must be zero";
     TupleSequence elementsSequence =
@@ -165,6 +250,11 @@ final class HelperSequenceCreator {
     Sequence creationSequence = createCollectionCreationSequence(implementingType, elementType);
     if (creationSequence == null) {
       return null;
+    }
+
+    if (!componentManager.getAccessibility().isAccessible(elementType)) {
+      // The code that adds an element mentions the element type, so it would not compile.
+      return creationSequence;
     }
 
     if (!elementType.isParameterized()
@@ -285,12 +375,17 @@ final class HelperSequenceCreator {
    * given list of candidates.
    *
    * @param elementsSequence the sequence creating element values
-   * @param elementType the type of elements for the array
+   * @param elementType the type of elements for the array; neither the null type nor an array whose
+   *     element type is the null type, which Java has no syntax for
    * @param length the length of the array
    * @return a sequence that creates an array with the given element type
    */
   private static Sequence createAnArray(
       TupleSequence elementsSequence, Type elementType, int length) {
+    assert !elementType.equals(JavaTypes.NULL_TYPE)
+            && !(elementType.isArray()
+                && ((ArrayType) elementType).getElementType().equals(JavaTypes.NULL_TYPE))
+        : "cannot create an array of the null type: " + elementType;
 
     ArrayType arrayType = ArrayType.ofComponentType(elementType);
     if (!elementType.isParameterized()

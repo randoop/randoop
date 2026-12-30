@@ -69,19 +69,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result<0",
-          "description": "the arrival phase number to which this registration applied. If this value is negative, then this phaser has terminated, in which case registration has no effect."
-        },
-        "description": "return the arrival phase number to which this registration applied. If this value is negative, then this phaser has terminated, in which case registration has no effect.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -109,19 +97,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result<0",
-          "description": "the arrival phase number to which this registration applied. If this value is negative, then this phaser has terminated, in which case registration has no effect."
-        },
-        "description": "return the arrival phase number to which this registration applied. If this value is negative, then this phaser has terminated, in which case registration has no effect.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

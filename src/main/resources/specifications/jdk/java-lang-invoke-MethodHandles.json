@@ -13,7 +13,7 @@
         "expected",
         "target"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -129,7 +129,7 @@
         "target",
         "newType"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -161,7 +161,7 @@
         "newType",
         "reorder"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -251,7 +251,7 @@
         "pos",
         "values"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -283,7 +283,7 @@
         "pos",
         "valueTypes"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -315,7 +315,7 @@
         "pos",
         "valueTypes"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -347,7 +347,7 @@
         "pos",
         "filters"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -379,7 +379,7 @@
         "pos",
         "filter"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -389,14 +389,6 @@
         "guard": {
           "condition": "target==null || filter==null",
           "description": "if either argument is null"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if the return type of filter is non-void and is not the same as the pos argument of the target, or if pos is not between 0 and the target's arity, inclusive, or if the resulting method handle's type would have too many parameters",
-        "guard": {
-          "condition": "(pos==0) == false",
-          "description": "if the return type of filter is non-void and is not the same as the pos argument of the target, or if pos is not between 0 and the target's arity, inclusive, or if the resulting method handle's type would have too many parameters"
         }
       }
     ],
@@ -417,7 +409,7 @@
         "target",
         "filter"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -447,7 +439,7 @@
         "target",
         "combiner"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -479,7 +471,7 @@
         "target",
         "fallback"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [
@@ -511,7 +503,7 @@
         "exType",
         "handler"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [

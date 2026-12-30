@@ -28,19 +28,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result<0",
-          "description": "baseline or a value < 0 indicating there is no reasonable baseline"
-        },
-        "description": "return baseline or a value < 0 indicating there is no reasonable baseline",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

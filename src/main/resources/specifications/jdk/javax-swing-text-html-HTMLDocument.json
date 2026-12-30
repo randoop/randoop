@@ -22,22 +22,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the offset into the paragraph (must be at least 0)",
-        "guard": {
-          "condition": "offset==0",
-          "description": "the offset into the paragraph (must be at least 0)"
-        }
-      },
-      {
-        "description": "the number of characters affected (must be at least 0)",
-        "guard": {
-          "condition": "length==0",
-          "description": "the number of characters affected (must be at least 0)"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -61,28 +46,8 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "the new element"
-        },
-        "description": "return the new element",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
-    "pre": [
-      {
-        "description": "the beginning of the range (must be at least 0)",
-        "guard": {
-          "condition": "p0==0",
-          "description": "the beginning of the range (must be at least 0)"
-        }
-      }
-    ]
+    "post": [],
+    "pre": []
   },
   {
     "operation": {
@@ -102,19 +67,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(parent)",
-          "description": "the element"
-        },
-        "description": "return the element",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

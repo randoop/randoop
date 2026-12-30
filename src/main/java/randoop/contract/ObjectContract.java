@@ -94,6 +94,21 @@ public abstract class ObjectContract {
    */
   public abstract String toCodeString();
 
+  /**
+   * Returns Java source code that evaluates this contract on {@code vars}. This implementation
+   * returns the code that {@link #toCodeString()} returns, with the name of {@code vars[N]} in
+   * place of each "xN", and with a cast of each receiver of {@code equals} that needs one. A
+   * subclass overrides this method if other parts of its code depend on the declared types of the
+   * variables.
+   *
+   * @param vars an array of variables, one for each input of this contract
+   * @return Java source code that evaluates this contract on {@code vars}
+   */
+  public String toCodeString(Variable... vars) {
+    return ObjectContractUtils.localizeContractCode(
+        ObjectContractUtils.castEqualsReceivers(toCodeString(), vars), vars);
+  }
+
   // TODO: how is this different than toString, in terms of contract and in
   // terms of intended use?
   /**
@@ -170,8 +185,7 @@ public abstract class ObjectContract {
 
           // This is wrong:  it attaches an expected exception to the method call that
           // created the object, not to the contract check that comes afterward.
-          // return new ExpectedExceptionCheck(
-          //     e, eseq.size(), ExpectedExceptionCheckGen.getCatchClassName(e.getClass()));
+          // return new ExpectedExceptionCheck(e, eseq.size(), e.getClass().getName());
 
           // Possible solutions:
           //  * Create a new type of ObjectCheck with an expected exception.
@@ -200,7 +214,7 @@ public abstract class ObjectContract {
    * @param values the input values
    * @return an ObjectCheck indicating that a contract failed
    */
-  ObjectCheck failedContract(ExecutableSequence eseq, Object[] values) {
+  /*package*/ ObjectCheck failedContract(ExecutableSequence eseq, Object[] values) {
     Variable[] varArray = new Variable[values.length];
     for (int i = 0; i < varArray.length; i++) {
       varArray[i] = eseq.getVariable(values[i]);

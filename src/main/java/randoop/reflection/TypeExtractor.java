@@ -6,9 +6,9 @@ import java.lang.reflect.Method;
 import java.util.Set;
 import randoop.condition.RandoopSpecificationError;
 import randoop.types.ClassOrInterfaceType;
-import randoop.types.ParameterizedType;
 import randoop.types.PrimitiveType;
 import randoop.types.Type;
+import randoop.types.UnreadableTypes;
 import randoop.util.Log;
 
 /**
@@ -18,7 +18,7 @@ import randoop.util.Log;
 class TypeExtractor extends DefaultClassVisitor {
 
   /** The set of concrete types. */
-  private Set<Type> inputTypes;
+  private final Set<Type> inputTypes;
 
   /** The accessibility predicate for checking whether a type is accessible in generated tests. */
   private final AccessibilityPredicate predicate;
@@ -31,7 +31,7 @@ class TypeExtractor extends DefaultClassVisitor {
    *     class populates the set, and the client reads the set it passed in.
    * @param predicate the accessibility predicate
    */
-  TypeExtractor(Set<Type> inputTypes, AccessibilityPredicate predicate) {
+  /*package*/ TypeExtractor(Set<Type> inputTypes, AccessibilityPredicate predicate) {
     super();
     this.inputTypes = inputTypes;
     this.predicate = predicate;
@@ -40,18 +40,31 @@ class TypeExtractor extends DefaultClassVisitor {
   @Override
   public void visit(Class<?> c, ReflectionManager reflectionManager)
       throws RandoopSpecificationError {
-    addIfConcrete(ClassOrInterfaceType.forClass(c));
-    reflectionManager.apply(this, c);
+    ClassOrInterfaceType type = ClassOrInterfaceType.forClass(c);
+    if (UnreadableTypes.findReadError(type) == null) {
+      addIfConcrete(type);
+      reflectionManager.apply(this, c);
+    } else {
+      reflectionManager.applyToUnreadable(this, c);
+    }
   }
 
   /**
    * {@inheritDoc}
    *
    * <p>Adds all concrete parameter types from the constructor to the input types set of this
-   * object.
+   * object. For the constructor of an inner class, also adds the raw type of the outer instance,
+   * which stands for every instantiation of the outer class.
    */
   @Override
   public void visit(Constructor<?> c) {
+    // getGenericParameterTypes() omits the outer instance if the class file has a generic signature
+    // for the constructor.
+    ClassOrInterfaceType enclosingType =
+        ClassOrInterfaceType.forClass(c.getDeclaringClass()).getEnclosingType();
+    if (enclosingType != null) {
+      addIfConcrete(enclosingType.getRawtype());
+    }
     for (java.lang.reflect.Type paramType : c.getGenericParameterTypes()) {
       addIfConcrete(Type.forType(paramType));
     }
@@ -93,10 +106,8 @@ class TypeExtractor extends DefaultClassVisitor {
    * @param type the general type
    */
   private void addIfConcrete(Type type) {
-    if (!type.isVoid()
-        && !type.isGeneric()
-        && !(type.isParameterized() && ((ParameterizedType) type).hasWildcard())) {
-      if (!predicate.isAccessible(type.getRuntimeClass())) {
+    if (!type.isVoid() && !type.isGeneric() && !(type.isParameterized() && type.hasWildcard())) {
+      if (!predicate.isAccessible(type)) {
         return;
       }
       if (type.isPrimitive()) {

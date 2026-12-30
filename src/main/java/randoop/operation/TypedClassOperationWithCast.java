@@ -1,19 +1,23 @@
 package randoop.operation;
 
+import java.util.List;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.ExceptionalExecution;
 import randoop.ExecutionOutcome;
 import randoop.NormalExecution;
 import randoop.condition.ExecutableSpecification;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.ParameterType;
+import randoop.types.ReferenceType;
 import randoop.types.Substitution;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
 
 /**
- * Represents a method with a return type that is a type variable that must be instantiated, and for
- * which execution performs a cast to the instantiating type to emulate handling of casts that are
- * not done in reflection.
+ * Represents a method with a return type that is a type variable that must be instantiated, or an
+ * array of such a type variable; or a read of a field with such a type. Execution performs a cast
+ * to the instantiated return type or field type, to emulate handling of casts that are not done in
+ * reflection.
  */
 public class TypedClassOperationWithCast extends TypedClassOperation {
   /**
@@ -24,7 +28,7 @@ public class TypedClassOperationWithCast extends TypedClassOperation {
    * @param inputTypes the input types of the operation
    * @param outputType the output type of the operation
    */
-  TypedClassOperationWithCast(
+  /*package*/ TypedClassOperationWithCast(
       CallableOperation op,
       ClassOrInterfaceType declaringType,
       TypeTuple inputTypes,
@@ -41,13 +45,34 @@ public class TypedClassOperationWithCast extends TypedClassOperation {
    * @param outputType the output type of the operation
    * @param execSpec the specification of the operation, or null
    */
-  TypedClassOperationWithCast(
+  /*package*/ TypedClassOperationWithCast(
       CallableOperation op,
       ClassOrInterfaceType declaringType,
       TypeTuple inputTypes,
       Type outputType,
-      ExecutableSpecification execSpec) {
+      @Nullable ExecutableSpecification execSpec) {
     super(op, declaringType, inputTypes, outputType, execSpec);
+  }
+
+  /**
+   * Creates a TypedClassOperationWithCast with the given type arguments for the method.
+   *
+   * @param op the operation
+   * @param declaringType the declaring type of the operation
+   * @param inputTypes the input types of the operation
+   * @param outputType the output type of the operation
+   * @param execSpec the specification of the operation, or null
+   * @param methodTypeArguments the type arguments for the type parameters of the method, in which a
+   *     type parameter that is not instantiated is represented by itself
+   */
+  private TypedClassOperationWithCast(
+      CallableOperation op,
+      ClassOrInterfaceType declaringType,
+      TypeTuple inputTypes,
+      Type outputType,
+      @Nullable ExecutableSpecification execSpec,
+      List<ReferenceType> methodTypeArguments) {
+    super(op, declaringType, inputTypes, outputType, execSpec, methodTypeArguments);
   }
 
   @Override
@@ -63,7 +88,30 @@ public class TypedClassOperationWithCast extends TypedClassOperation {
         declaringType,
         inputTypes,
         outputType,
-        this.getExecutableSpecification());
+        this.getExecutableSpecification(),
+        substituteMethodTypeArguments(substitution));
+  }
+
+  @Override
+  public TypedClassOperationWithCast withInputTypes(TypeTuple inputTypes) {
+    return new TypedClassOperationWithCast(
+        this.getOperation(),
+        this.getDeclaringType(),
+        inputTypes,
+        this.getOutputType(),
+        this.getExecutableSpecification(),
+        getPartialMethodTypeArguments());
+  }
+
+  @Override
+  public TypedClassOperationWithCast getOperationForType(ClassOrInterfaceType type) {
+    return new TypedClassOperationWithCast(
+        this.getOperation(),
+        type,
+        this.getInputTypes(),
+        this.getOutputType(),
+        this.getExecutableSpecification(),
+        getPartialMethodTypeArguments());
   }
 
   @Override
@@ -73,7 +121,8 @@ public class TypedClassOperationWithCast extends TypedClassOperation {
         this.getDeclaringType(),
         this.getInputTypes().applyCaptureConversion(),
         this.getOutputType(),
-        this.getExecutableSpecification());
+        this.getExecutableSpecification(),
+        getPartialMethodTypeArguments());
   }
 
   /**

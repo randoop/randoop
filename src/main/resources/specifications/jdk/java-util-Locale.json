@@ -219,19 +219,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.UK)",
-          "description": "Am array of ISO 639 two-letter language codes."
-        },
-        "description": "return Am array of ISO 639 two-letter language codes.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

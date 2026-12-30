@@ -20,16 +20,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "javax.swing.text.BadLocationException",
-        "description": "throws BadLocationException if pos is not within 0 and the length of the document.",
-        "guard": {
-          "condition": "(pos==0) == false",
-          "description": "if pos is not within 0 and the length of the document."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }
