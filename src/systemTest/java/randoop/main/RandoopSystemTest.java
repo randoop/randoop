@@ -2279,18 +2279,11 @@ public class RandoopSystemTest {
     options.addTestClass("misc.elephantbrain.ChildA");
     options.addTestClass("misc.elephantbrain.ChildB");
     options.setOption("cast_to_run_time_type", "true");
-    options.setOption("output_limit", "50");
-    options.setOption("generated_limit", "100");
+    options.setOption("output_limit", "500");
+    options.setOption("generated_limit", "1000");
 
     CoverageChecker coverageChecker =
-        new CoverageChecker(
-            options,
-            12,
-            // "include" is the default.
-            // "misc.elephantbrain.ElephantBrainTest.testA() include",
-            // "misc.elephantbrain.ElephantBrainTest.testB() include",
-            "misc.elephantbrain.ElephantBrainTest.testP() exclude",
-            "misc.elephantbrain.GrandParent.toString() ignore");
+        new CoverageChecker(options, 13, "misc.elephantbrain.GrandParent.toString() ignore");
     generateAndTest(
         testEnvironment, options, ExpectedTests.SOME, ExpectedTests.NONE, coverageChecker);
   }
