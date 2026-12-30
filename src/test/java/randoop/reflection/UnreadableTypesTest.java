@@ -55,7 +55,10 @@ public class UnreadableTypesTest {
           "Fields$Nested$ReadableInUnreadable",
           "Fields$NestedBound$ReadableInBound");
 
-  /** Omits the method {@code omitted()} of {@code Util} and of {@code GenericUtil}. */
+  /**
+   * Omits the method {@code omitted()} of {@code Util}, of {@code GenericUtil}, and of {@code
+   * ReturnUtil}.
+   */
   private static final OmitMethodsPredicate OMIT_UTIL =
       new OmitMethodsPredicate(Arrays.asList(Pattern.compile("Util\\.omitted\\(\\)")));
 
@@ -424,6 +427,44 @@ public class UnreadableTypesTest {
           OMIT_UTIL.omittingOverriddenMethods(extract(className).getOmittedOperations());
       assertTrue(className, predicate.shouldOmit(overridden));
       assertFalse(className, predicate.shouldOmit(notOverridden));
+    }
+  }
+
+  /**
+   * Tests that Randoop omits a method that an omitted, inaccessible method overrides, even if
+   * reflection cannot read the return type of the omitted method.
+   */
+  @Test
+  public void testOmittedMethodWithUnreadableReturnType() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "ReturnUtil",
+        "class AbsentOuter { static class Nested {} }",
+        "class ReturnBase {",
+        "  protected Object omitted() { return null; }",
+        "  protected Object notOmitted() { return null; }",
+        "}",
+        "public class ReturnUtil extends ReturnBase {",
+        "  protected AbsentOuter.Nested omitted() { return null; }",
+        "  protected AbsentOuter.Nested notOmitted() { return null; }",
+        "}");
+    Files.delete(dir.resolve("AbsentOuter.class"));
+    try (URLClassLoader returnLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              ClassOrInterfaceType.forClass(returnLoader.loadClass("ReturnUtil")),
+              new DefaultReflectionPredicate(),
+              OMIT_UTIL,
+              IS_PUBLIC,
+              null);
+      OmitMethodsPredicate predicate =
+          OMIT_UTIL.omittingOverriddenMethods(extractor.getOmittedOperations());
+      Class<?> base = returnLoader.loadClass("ReturnBase");
+      assertTrue(predicate.shouldOmit(TypedOperation.forMethod(base.getDeclaredMethod("omitted"))));
+      assertFalse(
+          predicate.shouldOmit(TypedOperation.forMethod(base.getDeclaredMethod("notOmitted"))));
     }
   }
 

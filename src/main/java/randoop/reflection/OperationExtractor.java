@@ -829,7 +829,8 @@ public class OperationExtractor extends DefaultClassVisitor {
     try {
       recordIfOmitted(method);
     } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
-      // For example, the class that encloses the return type is not on the classpath.
+      // For example, the class that encloses a parameter type is not on the classpath, so Randoop
+      // cannot determine the signature to compare to the omit patterns.
       Log.logPrintf("Will not test whether to omit unreadable method: %s: %s%n", method, e);
     }
   }

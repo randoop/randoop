@@ -7,6 +7,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
@@ -521,6 +522,10 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
    * is not on the classpath. The result is suitable for determining whether to omit {@code
    * executable}, but not for generating a test.
    *
+   * <p>If reflection cannot read even the erased return type of a method (for example, because the
+   * class that encloses it is not on the classpath), then the output type of the result is {@code
+   * Object}. The return type does not affect whether to omit the method.
+   *
    * @param executable a constructor or method
    * @return an operation for {@code executable} whose types are all erased
    */
@@ -536,7 +541,11 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
       if (!op.isStatic()) {
         inputTypes.add(declaringType);
       }
-      outputType = Type.forType(method.getReturnType());
+      try {
+        outputType = Type.forType(method.getReturnType());
+      } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+        outputType = JavaTypes.OBJECT_TYPE;
+      }
     } else {
       op = new ConstructorCall((Constructor<?>) executable);
       outputType = declaringType;
