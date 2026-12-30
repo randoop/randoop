@@ -203,7 +203,7 @@ public class ExpectedExceptionCheckGen {
   private static boolean isCatchable(Class<?> catchClass, Sequence sequence, int statementIndex) {
     return catchable.computeIfAbsent(
         catchClauseSource(catchClass, sequence, statementIndex),
-        source -> compiler.isCompilable(CATCH_CLAUSE_CLASS, source));
+        source -> compiler.getCompilationError(CATCH_CLAUSE_CLASS, source) == null);
   }
 
   /**

@@ -2,18 +2,21 @@ package randoop.test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import java.io.Serializable;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.StringJoiner;
 import org.junit.Test;
 import randoop.DummyVisitor;
 import randoop.compile.SequenceCompiler;
 import randoop.condition.RandoopSpecificationError;
+import randoop.main.GenInputsAbstract;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.OmitMethodsPredicate;
@@ -44,6 +47,37 @@ public class RegressionCaptureGeneratorTest {
      */
     public static Serializable asSerializable() {
       return new int[] {1, 2};
+    }
+
+    /**
+     * Returns an array that contains a string that is longer than {@code --string-maxlen}.
+     *
+     * @return an array that contains a long string
+     */
+    public static String[] longString() {
+      char[] chars = new char[GenInputsAbstract.string_maxlen + 1];
+      Arrays.fill(chars, 'a');
+      return new String[] {"short", new String(chars)};
+    }
+
+    /**
+     * Returns an array that contains a string that looks like the result of {@code
+     * Object.toString()}, which differs from run to run.
+     *
+     * @return an array that contains a string that looks like the result of {@code
+     *     Object.toString()}
+     */
+    public static String[] objectToString() {
+      return new String[] {"java.lang.Object@1b2c3d4e"};
+    }
+
+    /**
+     * Returns an array of strings, each of which can appear in an assertion.
+     *
+     * @return an array of short strings
+     */
+    public static String[] shortStrings() {
+      return new String[] {"short", null};
     }
   }
 
@@ -438,6 +472,21 @@ public class RegressionCaptureGeneratorTest {
     assertFalse(assertionCode("asSerializable").contains("assertArrayEquals"));
   }
 
+  /**
+   * Tests that no array-equality assertion is generated for an array that contains a string that
+   * cannot appear in an assertion. Other assertions about the array are generated.
+   */
+  @Test
+  public void testArrayWithUnassertableString()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    assertTrue(assertionCode("shortStrings").contains("assertArrayEquals"));
+    for (String methodName : Arrays.asList("longString", "objectToString")) {
+      String code = assertionCode(methodName);
+      assertFalse(code, code.contains("assertArrayEquals"));
+      assertTrue(code, code.contains("assertNotNull"));
+    }
+  }
+
   /** Tests an observer that source code can call only with a cast. */
   @Test
   public void testOverloadedObserver() throws NoSuchMethodException, RandoopSpecificationError {
@@ -493,7 +542,8 @@ public class RegressionCaptureGeneratorTest {
                 "public class %s { public static void test() { %s scalarObserved0 = %s.make(); %s }"
                     + " }",
                 testClassName, className, className, code);
-        assertTrue("does not compile: " + code, compiler.isCompilable(testClassName, source));
+        assertNull(
+            "does not compile: " + code, compiler.getCompilationError(testClassName, source));
         compiler.compileAndLoad(null, testClassName, source).getMethod("test").invoke(null);
       }
     }

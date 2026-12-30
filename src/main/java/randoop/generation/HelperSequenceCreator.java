@@ -46,6 +46,13 @@ import randoop.util.Randomness;
  */
 final class HelperSequenceCreator {
 
+  /**
+   * The maximum number of elements in an array or collection that this class creates. Each element
+   * adds at least one statement to the sequence, and Randoop discards a sequence that is longer
+   * than {@link GenInputsAbstract#maxsize}.
+   */
+  /*package*/ static final int MAX_LENGTH = 6;
+
   /** Do not instantiate. */
   private HelperSequenceCreator() {
     throw new UnsupportedOperationException("Do not instantiate");
@@ -64,9 +71,6 @@ final class HelperSequenceCreator {
    */
   /*package*/ static SIList<Sequence> createArraySequence(
       ComponentManager components, Type collectionType) {
-
-    // The returned sequence has length less than this.
-    final int MAX_LENGTH = 7;
 
     if (!collectionType.isArray()) {
       return SIList.empty();
@@ -120,7 +124,7 @@ final class HelperSequenceCreator {
       length = seqList.size();
       candidates = seqList;
     } else {
-      length = Randomness.nextRandomInt(MAX_LENGTH);
+      length = Randomness.nextRandomInt(MAX_LENGTH + 1);
     }
 
     TupleSequence elementsSequence =
@@ -190,51 +194,53 @@ final class HelperSequenceCreator {
   }
 
   /**
-   * Returns the element type of the given collection type.
+   * Returns the element type of the given collection type. It is the type argument of the {@code
+   * Collection} supertype of {@code collectionType}, which can differ from the type arguments of
+   * {@code collectionType}. For example, if {@code class Bag<K, V> extends AbstractCollection<V>},
+   * then the element type of {@code Bag<Integer, String>} is {@code String}.
    *
-   * @param collectionType the collection type
-   * @return the ReferenceType with the given collection type
+   * @param collectionType a subtype of {@code Collection}
+   * @return the element type of {@code collectionType}, which is {@code Object} if {@code
+   *     collectionType} inherits from {@code Collection} via a raw type
    */
   private static ReferenceType getElementType(InstantiatedType collectionType) {
-    List<TypeArgument> argumentList = collectionType.getTypeArguments();
-    assert argumentList.size() == 1
-        : String.format(
-            "Collection type %s should have one type argument, has %d",
-            collectionType, argumentList.size());
-    TypeArgument argumentType = argumentList.get(0);
+    InstantiatedType supertype = collectionType.getMatchingSupertype(JDKTypes.COLLECTION_TYPE);
+    if (supertype == null) {
+      return JavaTypes.OBJECT_TYPE;
+    }
+    TypeArgument argumentType = supertype.getTypeArguments().get(0);
     assert argumentType instanceof ReferenceArgument
         : "Type argument " + argumentType + " should be a reference type";
     return ((ReferenceArgument) argumentType).getReferenceType();
   }
 
   /**
-   * Generates a sequence that creates a Collection.
+   * Returns a sequence that creates a Collection. The collection is empty if no existing sequence
+   * creates an element or if a generated test cannot name the element type. For example, a test
+   * outside the package of {@code Entry} cannot name the element type of {@code public class
+   * Registry<T> extends ArrayList<Entry>} if {@code Entry} is package-private.
    *
    * @param componentManager the component manager for selecting values
    * @param collectionType the type for collection
-   * @return a sequence that creates a collection of type {@code collectionType}, or null if the
-   *     element type is the null type or an array of it
+   * @return a sequence that creates a collection of type {@code collectionType}, or null if {@code
+   *     collectionType} contains the null type or has no public default constructor
    */
   /*package*/ static @Nullable Sequence createCollection(
       ComponentManager componentManager, InstantiatedType collectionType) {
 
-    ReferenceType elementType = getElementType(collectionType);
-    if (containsNullType(elementType)) {
+    if (containsNullType(collectionType)) {
       // Java has no syntax for the null type, so no code can create such a collection.
       return null;
     }
+    ReferenceType elementType = getElementType(collectionType);
 
     // select implementing Collection type and instantiate
     InstantiatedType implementingType = getImplementingTypeForCollection(collectionType);
 
     SIList<Sequence> candidates = componentManager.getSequencesForType(elementType);
-    // TODO: It seems this could create a very long list.
-    // TODO: Changing this to
-    //   int length = Randomness.nextRandomInt(candidates.size()) + 1;
-    // causes a system test failure due to changed coverage.
     int length = 0;
     if (!candidates.isEmpty()) {
-      length = Randomness.nextRandomInt(candidates.size()) + 1;
+      length = Randomness.nextRandomInt(Math.min(candidates.size(), MAX_LENGTH)) + 1;
     }
     assert !candidates.isEmpty() || length == 0 : "if there are no candidates, length must be zero";
     TupleSequence elementsSequence =
@@ -244,6 +250,11 @@ final class HelperSequenceCreator {
     Sequence creationSequence = createCollectionCreationSequence(implementingType, elementType);
     if (creationSequence == null) {
       return null;
+    }
+
+    if (!componentManager.getAccessibility().isAccessible(elementType)) {
+      // The code that adds an element mentions the element type, so it would not compile.
+      return creationSequence;
     }
 
     if (!elementType.isParameterized()

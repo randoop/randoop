@@ -7,6 +7,8 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.IsEqual.equalTo;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Modifier;
@@ -120,6 +122,43 @@ public class SequenceCompilerTest {
         }
       }
     }
+  }
+
+  /** A compilation error describes the first error, not a later one. */
+  @Test
+  public void compilationErrorTest() {
+    SequenceCompiler compiler = getSequenceCompiler();
+    CompilationError error = compiler.getCompilationError("SimplyBad", createUncompilableClass());
+    assertTrue(error.code, error.code.startsWith("compiler.err."));
+    assertTrue(error.message, error.message.contains("String"));
+    assertEquals("int i = \"one\";", error.sourceLine.trim());
+  }
+
+  /** The compiler does not end a line of source code at a Unicode line separator. */
+  @Test
+  public void compilationErrorAfterUnicodeLineSeparatorTest() {
+    String source =
+        "class LineSeparator {\n  String s = \"a\u0085b\u2028c\u2029d\";\r\n  int i = \"one\";\r}\n";
+    CompilationError error = getSequenceCompiler().getCompilationError("LineSeparator", source);
+    assertEquals("  int i = \"one\";", error.sourceLine);
+  }
+
+  /** A compilation error that concerns no source line has no source line. */
+  @Test
+  public void compilationErrorWithoutSourceLineTest() {
+    List<String> compilerOptions = new ArrayList<>();
+    compilerOptions.add("-processor");
+    compilerOptions.add("NoSuchProcessor");
+    SequenceCompiler compiler = new SequenceCompiler(compilerOptions);
+    CompilationError error = compiler.getCompilationError("SimplyBad", createUncompilableClass());
+    assertTrue(error.message, error.message.contains("NoSuchProcessor"));
+    assertNull(error.sourceLine);
+  }
+
+  /** A class that compiles has no compilation error. */
+  @Test
+  public void noCompilationErrorTest() {
+    assertNull(getSequenceCompiler().getCompilationError("Good", "public class Good {}"));
   }
 
   /** Neither compiling a class nor loading it creates a file in the current directory. */

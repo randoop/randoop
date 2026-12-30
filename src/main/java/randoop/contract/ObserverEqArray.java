@@ -56,14 +56,15 @@ public final class ObserverEqArray extends ObjectContract {
    *
    * @param value an array
    * @param isAccessible the accessibility predicate
-   * @return true iff the array elements are primitives, boxed primitives, Strings, accessible
-   *     Classes, accessible Enums or if the array consists of only null values
+   * @return true iff the array elements are primitives, boxed primitives, accessible Classes,
+   *     accessible Enums, or Strings that an assertion can contain (see {@link
+   *     Value#isUnassertableString}), or if the array consists of only null values
    */
   public static boolean isLiteralType(Object value, AccessibilityPredicate isAccessible) {
     @SuppressWarnings("nullness:assignment") // `value` is an array
     @NonNull Class<?> cls = value.getClass().getComponentType();
     if (cls == String.class) {
-      return true;
+      return Arrays.stream((String[]) value).noneMatch(Value::isUnassertableString);
     }
     if (cls == Class.class) {
       return Arrays.stream((Class<?>[]) value)

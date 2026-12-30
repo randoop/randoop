@@ -18,7 +18,6 @@ import java.util.TreeSet;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.StringsPlume;
-import randoop.condition.ExecutableSpecification;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.SpecificationCollection;
 import randoop.main.GenInputsAbstract;
@@ -713,11 +712,8 @@ public class OperationExtractor extends DefaultClassVisitor {
     assertSubtypeOfDeclaringType(operation);
     if (!omitPredicate.shouldOmit(operation)) {
       if (operationSpecifications != null) {
-        ExecutableSpecification execSpec =
-            operationSpecifications.getExecutableSpecification(constructor);
-        if (!execSpec.isEmpty()) {
-          operation.setExecutableSpecification(execSpec);
-        }
+        operation.addExecutableSpecification(
+            operationSpecifications.getExecutableSpecification(constructor));
       }
       if (debug) {
         Log.logPrintln(
@@ -794,10 +790,8 @@ public class OperationExtractor extends DefaultClassVisitor {
     }
 
     if (operationSpecifications != null) {
-      ExecutableSpecification execSpec = operationSpecifications.getExecutableSpecification(method);
-      if (!execSpec.isEmpty()) {
-        operation.setExecutableSpecification(execSpec);
-      }
+      operation.addExecutableSpecification(
+          operationSpecifications.getExecutableSpecification(method));
     }
     if (debug) {
       Log.logPrintln("OperationExtractor.visit: add operation " + operation);
@@ -812,9 +806,10 @@ public class OperationExtractor extends DefaultClassVisitor {
    *
    * <p>Each created operation has the declaring class of {@code field} as the declaring type,
    * unless a test cannot name that class, in which case the declaring type is {@link #classType}
-   * (or, for a static field, possibly a supertype of {@link #classType}; see {@link
-   * #findFieldQualifier}). If {@link #classType} inherits the field from a raw type that a test can
-   * name, then the declaring type is that raw type; see {@link #instantiateTypes}.
+   * (or, for a static field, possibly a supertype of {@link #classType}, if the name of the field
+   * does not denote it in {@link #classType}; see {@link #findFieldQualifier}). If {@link
+   * #classType} inherits the field from a raw type that a test can name, then the declaring type is
+   * that raw type; see {@link #instantiateTypes}.
    *
    * <p>Creates no operation if the type of the field is inaccessible, or if source code in a test
    * cannot name the field, even by casting the receiver; see {@link ReceiverCaster#canDenoteField}.
