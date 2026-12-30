@@ -194,8 +194,8 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    *
    * @param m a method
    * @return the method that {@code m} exposes; or null if {@code m} is not a visibility bridge, or
-   *     if that is unknown because a method of a superclass mentions a class that is missing at run
-   *     time
+   *     if that is unknown because a method of the class that declares {@code m}, or of a
+   *     superclass, mentions a class that is missing at run time
    */
   public static @Nullable Method getExposedMethod(Method m) {
     Class<?> declaringClass = m.getDeclaringClass();
@@ -212,19 +212,21 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
         // overrides it, and isOverriddenIn returns true.
         continue;
       }
-      Method inherited;
       try {
-        inherited = getDeclaredMethodWithErasure(c, m);
+        Method inherited = getDeclaredMethodWithErasure(c, m);
+        if (inherited != null) {
+          // If the inherited method is itself a bridge method, then it delegates to a method that
+          // overrides the method that m would expose.
+          return inherited.isBridge() || isOverriddenIn(inherited, declaringClass)
+              ? null
+              : inherited;
+        }
       } catch (LinkageError | TypeNotPresentException e) {
-        // Some method of c mentions a class that is missing at run time, so whether m exposes a
-        // method of c is unknown. Discard only m, rather than all operations of declaringClass.
+        // Some method of c or of declaringClass mentions a class that is missing at run time, so
+        // whether m exposes a method of c is unknown. Discard only m, rather than all operations of
+        // the class that Randoop is examining.
         Log.logPrintf("Cannot determine whether %s is a visibility bridge: %s%n", m, e);
         return null;
-      }
-      if (inherited != null) {
-        // If the inherited method is itself a bridge method, then it delegates to a method that
-        // overrides the method that m would expose.
-        return inherited.isBridge() || isOverriddenIn(inherited, declaringClass) ? null : inherited;
       }
     }
     return null;

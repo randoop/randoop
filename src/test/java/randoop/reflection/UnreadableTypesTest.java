@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_NOT_PRIVATE;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -433,19 +434,26 @@ public class UnreadableTypesTest {
   }
 
   /**
-   * Tests that Randoop omits a method that an omitted method of an unreadable class overrides, but
-   * not the other methods of the superclass.
+   * Tests that {@link DefaultReflectionPredicate#getExposedMethod} returns null, rather than
+   * throwing an exception, if reflection cannot list the methods of the class that declares a
+   * visibility bridge.
    */
   @Test
-  public void testOmittedMethodOfUnreadableClass() throws Exception {
-    Class<?> base = loader.loadClass("Base");
-    TypedClassOperation overridden = TypedOperation.forMethod(base.getMethod("omitted"));
-    TypedClassOperation notOverridden = TypedOperation.forMethod(base.getMethod("inherited"));
-    for (String className : Arrays.asList("Util", "GenericUtil")) {
-      OmitMethodsPredicate predicate =
-          OMIT_UTIL.omittingOverriddenMethods(extract(className).getOmittedOperations());
-      assertTrue(className, predicate.shouldOmit(overridden));
-      assertFalse(className, predicate.shouldOmit(notOverridden));
+  public void testVisibilityBridgeOfUnreadableClass() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "BridgeChild",
+        "class AbsentArg {}",
+        "class BridgeBase { public void exposed() {} }",
+        "public class BridgeChild extends BridgeBase {",
+        "  private void privateMethod(AbsentArg a) {}",
+        "}");
+    Files.delete(dir.resolve("AbsentArg.class"));
+    try (URLClassLoader bridgeLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      Method bridge = bridgeLoader.loadClass("BridgeChild").getMethod("exposed");
+      assertTrue(bridge.isBridge());
+      assertNull(DefaultReflectionPredicate.getExposedMethod(bridge));
     }
   }
 
@@ -513,6 +521,23 @@ public class UnreadableTypesTest {
     OmitMethodsPredicate predicate =
         OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(Collections.singleton(omitted));
     assertTrue(superclass, predicate.shouldOmit(overridden));
+  }
+
+  /**
+   * Tests that Randoop omits a method that an omitted method of an unreadable class overrides, but
+   * not the other methods of the superclass.
+   */
+  @Test
+  public void testOmittedMethodOfUnreadableClass() throws Exception {
+    Class<?> base = loader.loadClass("Base");
+    TypedClassOperation overridden = TypedOperation.forMethod(base.getMethod("omitted"));
+    TypedClassOperation notOverridden = TypedOperation.forMethod(base.getMethod("inherited"));
+    for (String className : Arrays.asList("Util", "GenericUtil")) {
+      OmitMethodsPredicate predicate =
+          OMIT_UTIL.omittingOverriddenMethods(extract(className).getOmittedOperations());
+      assertTrue(className, predicate.shouldOmit(overridden));
+      assertFalse(className, predicate.shouldOmit(notOverridden));
+    }
   }
 
   /**
