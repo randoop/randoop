@@ -1,6 +1,7 @@
 package randoop.test;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
@@ -8,7 +9,10 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.Globals;
 import randoop.condition.ExecutableBooleanExpression;
 import randoop.contract.ObjectContractUtils;
+import randoop.reflection.AccessibilityPredicate;
+import randoop.sequence.DummyVariable;
 import randoop.sequence.Variable;
+import randoop.util.Util;
 
 /** Represents the observed failure of a post-condition. */
 public class PostConditionCheck implements Check {
@@ -78,8 +82,7 @@ public class PostConditionCheck implements Check {
     StringBuilder builder = new StringBuilder(128);
     for (ExecutableBooleanExpression postCondition : postConditions) {
       String conditionString =
-          ObjectContractUtils.localizeContractCode(
-              postCondition.getContractSource(), inputVariables);
+          ObjectContractUtils.localizeContractCode(castVariables(postCondition), inputVariables);
       builder
           .append("// Checks the post-condition: ")
           .append(postCondition.getComment())
@@ -94,6 +97,43 @@ public class PostConditionCheck implements Check {
           .append(Globals.lineSep);
     }
     return builder.toString();
+  }
+
+  /**
+   * Returns the source code of {@code postCondition}, with a cast of each dummy variable whose
+   * input variable has a different class than the one with which Randoop compiled and evaluated
+   * {@code postCondition}. Without the cast, the source code might have a different meaning in the
+   * test. For example, if {@code postCondition} is inherited from an overridden method, then {@code
+   * x0.f} might denote a field of the subclass that hides the field of the superclass.
+   *
+   * <p>Does not cast to a class that the test cannot name.
+   *
+   * @param postCondition a post-condition
+   * @return the source code of {@code postCondition}, in terms of dummy variables such as "x0"
+   */
+  private String castVariables(ExecutableBooleanExpression postCondition) {
+    String result = postCondition.getContractSource();
+    Class<?>[] parameterTypes = postCondition.getParameterTypes();
+    AccessibilityPredicate accessibility = AccessibilityPredicate.forGeneratedTests();
+    for (int i = 0; i < inputVariables.length; i++) {
+      Variable variable = inputVariables[i];
+      Class<?> parameterType = parameterTypes[i];
+      // The dummy variable represents the absent receiver of a static method.
+      if (variable.equals(DummyVariable.DUMMY)
+          || variable.getType().runtimeClassIs(parameterType)) {
+        continue;
+      }
+      String typeName = parameterType.getCanonicalName();
+      if (typeName == null || !accessibility.isAccessible(parameterType)) {
+        continue;
+      }
+      String dummyName = "x" + i;
+      result =
+          Util.replaceWords(
+              result,
+              Collections.singletonMap(dummyName, "((" + typeName + ") " + dummyName + ")"));
+    }
+    return result;
   }
 
   /**

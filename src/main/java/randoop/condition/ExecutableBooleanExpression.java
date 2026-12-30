@@ -232,6 +232,17 @@ public class ExecutableBooleanExpression {
   }
 
   /**
+   * Returns the types with which this expression was compiled, one for each variable {@code x0},
+   * ..., {@code xn} of {@link #getContractSource()}. If this expression is inherited, these are the
+   * types in the declaration of the overridden method, not the overriding one.
+   *
+   * @return the types of the variables of this expression
+   */
+  public Class<?>[] getParameterTypes() {
+    return expressionMethod.getParameterTypes();
+  }
+
+  /**
    * Creates a {@code java.lang.reflect.Method} to test the expression given by {@code
    * contractSource}.
    *
