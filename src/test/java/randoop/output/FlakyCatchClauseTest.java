@@ -125,6 +125,250 @@ public class FlakyCatchClauseTest {
   }
 
   /**
+   * Tests assertions whose messages contain a line that looks like the header that JUnit prints for
+   * a failure. The writer must comment out only the failing line of each test method.
+   */
+  @Test
+  public void messageLooksLikeFailureHeader() throws IOException {
+    String source =
+        String.join(
+            Globals.lineSep,
+            "@org.junit.FixMethodOrder(org.junit.runners.MethodSorters.NAME_ASCENDING)",
+            "public class FlakyMessage {",
+            "    @org.junit.Test",
+            "    public void test1() throws Throwable {",
+            "        int first = 1;",
+            "        org.junit.Assert.fail(\"one\\n2) test3(FlakyMessage)\\nend\");",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test2() throws Throwable {",
+            "        int second = 2;",
+            "        org.junit.Assert.fail(\"two\\n3) test3(FlakyMessage)\\nend\");",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test3() throws Throwable {",
+            "        int third = 3;",
+            "    }",
+            "}",
+            "");
+    FailingAssertionCommentWriter writer =
+        new FailingAssertionCommentWriter(
+            new TestEnvironment(System.getProperty("junit.classpath")),
+            new JavaFileWriter(outputDir.getRoot().toString()));
+
+    Path file = writer.writeClassCode(null, "FlakyMessage", source);
+
+    String output = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    assertEquals(new HashSet<>(Arrays.asList("test1", "test2")), writer.getFlakyTestNames());
+    assertTrue(output, output.contains(Globals.lineSep + "        int first = 1;"));
+    assertTrue(output, output.contains(Globals.lineSep + "        int second = 2;"));
+    assertTrue(output, output.contains(Globals.lineSep + "        int third = 3;"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*fail\\(\"one.*"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*fail\\(\"two.*"));
+  }
+
+  /**
+   * Tests an exception whose cause has a message that contains a line that looks like the header
+   * that JUnit prints for the next failure. JUnit prints the message of the cause after the stack
+   * frame of the test method. The writer must comment out only the failing line of each test
+   * method.
+   */
+  @Test
+  public void causeMessageLooksLikeFailureHeader() throws IOException {
+    String source =
+        String.join(
+            Globals.lineSep,
+            "@org.junit.FixMethodOrder(org.junit.runners.MethodSorters.NAME_ASCENDING)",
+            "public class FlakyCause {",
+            "    static void throwsCause() {",
+            "        Exception cause = new Exception(\"cause\\n2) test3(FlakyCause)\\nend\");",
+            "        throw new RuntimeException(\"one\", cause);",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test1() throws Throwable {",
+            "        int first = 1;",
+            "        throwsCause();",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test2() throws Throwable {",
+            "        int second = 2;",
+            "        org.junit.Assert.fail(\"two\");",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test3() throws Throwable {",
+            "        int third = 3;",
+            "    }",
+            "}",
+            "");
+    FailingAssertionCommentWriter writer =
+        new FailingAssertionCommentWriter(
+            new TestEnvironment(System.getProperty("junit.classpath")),
+            new JavaFileWriter(outputDir.getRoot().toString()));
+
+    Path file = writer.writeClassCode(null, "FlakyCause", source);
+
+    String output = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    assertEquals(new HashSet<>(Arrays.asList("test1", "test2")), writer.getFlakyTestNames());
+    assertTrue(output, output.contains(Globals.lineSep + "        int first = 1;"));
+    assertTrue(output, output.contains(Globals.lineSep + "        int second = 2;"));
+    assertTrue(output, output.contains(Globals.lineSep + "        int third = 3;"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*throwsCause\\(\\);.*"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*fail\\(\"two.*"));
+  }
+
+  /**
+   * Tests a failure whose stack trace is empty, followed by a failure whose message contains a line
+   * that looks like the header of the latter failure. The writer must not comment out any line of a
+   * test method that passes.
+   */
+  @Test
+  public void messageLooksLikeFailureHeaderAfterEmptyStackTrace() throws IOException {
+    String source =
+        String.join(
+            Globals.lineSep,
+            "@org.junit.FixMethodOrder(org.junit.runners.MethodSorters.NAME_ASCENDING)",
+            "public class FlakyEmptyTrace {",
+            "    static final RuntimeException CACHED = new RuntimeException(\"cached\");",
+            "",
+            "    static {",
+            "        CACHED.setStackTrace(new StackTraceElement[0]);",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test1() throws Throwable {",
+            "        int first = 1;",
+            "        throw CACHED;",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test2() throws Throwable {",
+            "        int second = 2;",
+            "        org.junit.Assert.fail(\"two\\n2) test3(FlakyEmptyTrace)\\nend\");",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test3() throws Throwable {",
+            "        int third = 3;",
+            "    }",
+            "}",
+            "");
+    FailingAssertionCommentWriter writer =
+        new FailingAssertionCommentWriter(
+            new TestEnvironment(System.getProperty("junit.classpath")),
+            new JavaFileWriter(outputDir.getRoot().toString()));
+
+    Path file = writer.writeClassCode(null, "FlakyEmptyTrace", source);
+
+    String output = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    assertEquals(new HashSet<>(Arrays.asList("test1", "test2")), writer.getFlakyTestNames());
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*throw CACHED;.*"));
+    assertTrue(output, output.contains(Globals.lineSep + "        int second = 2;"));
+    assertTrue(output, output.contains(Globals.lineSep + "        int third = 3;"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*fail\\(\"two.*"));
+  }
+
+  /**
+   * Tests a failure whose stack trace is empty and whose message contains lines that look like
+   * headers for other test methods that fail. The writer must not use the stack trace of a later
+   * failure for the former one.
+   */
+  @Test
+  public void emptyStackTraceMessageLooksLikeFailureHeader() throws IOException {
+    String source =
+        String.join(
+            Globals.lineSep,
+            "@org.junit.FixMethodOrder(org.junit.runners.MethodSorters.NAME_ASCENDING)",
+            "public class FlakyBorrowed {",
+            "    @org.junit.Test",
+            "    public void test1() throws Throwable {",
+            "        String message = \"1\\n1) test2(FlakyBorrowed)\\n2) test3(FlakyBorrowed)\";",
+            "        RuntimeException e = new RuntimeException(message);",
+            "        e.setStackTrace(new StackTraceElement[0]);",
+            "        throw e;",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test2() throws Throwable {",
+            "        int second = 2;",
+            "        org.junit.Assert.fail(\"two\");",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test3() throws Throwable {",
+            "        int third = 3;",
+            "        org.junit.Assert.fail(\"three\");",
+            "    }",
+            "}",
+            "");
+    FailingAssertionCommentWriter writer =
+        new FailingAssertionCommentWriter(
+            new TestEnvironment(System.getProperty("junit.classpath")),
+            new JavaFileWriter(outputDir.getRoot().toString()));
+
+    Path file = writer.writeClassCode(null, "FlakyBorrowed", source);
+
+    String output = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    assertEquals(
+        new HashSet<>(Arrays.asList("test1", "test2", "test3")), writer.getFlakyTestNames());
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*throw e;.*"));
+    assertTrue(output, output.contains(Globals.lineSep + "        int second = 2;"));
+    assertTrue(output, output.contains(Globals.lineSep + "        int third = 3;"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*fail\\(\"two.*"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*fail\\(\"three.*"));
+  }
+
+  /**
+   * Tests an exception whose stack trace mentions a different test method, but whose cause has a
+   * stack trace that mentions the failing test method. The writer must comment out only the failing
+   * line.
+   */
+  @Test
+  public void causeStackTraceMentionsTestMethod() throws IOException {
+    String source =
+        String.join(
+            Globals.lineSep,
+            "@org.junit.FixMethodOrder(org.junit.runners.MethodSorters.NAME_ASCENDING)",
+            "public class FlakyCachedCause {",
+            "    static int state = 0;",
+            "    static Throwable cached;",
+            "",
+            "    @org.junit.Test",
+            "    public void test1() throws Throwable {",
+            "        cached = new RuntimeException(\"cached\");",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test2() throws Throwable {",
+            "        state = 2;",
+            "        throw cached.initCause(new RuntimeException(\"cause\"));",
+            "    }",
+            "",
+            "    @org.junit.Test",
+            "    public void test3() throws Throwable {",
+            "        org.junit.Assert.assertEquals(2, state);",
+            "    }",
+            "}",
+            "");
+    FailingAssertionCommentWriter writer =
+        new FailingAssertionCommentWriter(
+            new TestEnvironment(System.getProperty("junit.classpath")),
+            new JavaFileWriter(outputDir.getRoot().toString()));
+
+    Path file = writer.writeClassCode(null, "FlakyCachedCause", source);
+
+    String output = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    assertEquals(Collections.singleton("test2"), writer.getFlakyTestNames());
+    assertTrue(output, output.contains(Globals.lineSep + "        state = 2;"));
+    assertTrue(output, output.matches("(?s).*// flaky [^\n]*throw cached.*"));
+    assertTrue(output, output.contains(Globals.lineSep + "        org.junit.Assert.assertEquals"));
+  }
+
+  /**
    * Tests a fixture method that throws an exception. Commenting out the body of the test method
    * does not prevent the failure, so the writer must fail rather than run the test again and again.
    */

@@ -46,6 +46,13 @@ import randoop.util.Randomness;
  */
 final class HelperSequenceCreator {
 
+  /**
+   * The maximum number of elements in an array or collection that this class creates. Each element
+   * adds at least one statement to the sequence, and Randoop discards a sequence that is longer
+   * than {@link GenInputsAbstract#maxsize}.
+   */
+  /*package*/ static final int MAX_LENGTH = 6;
+
   /** Do not instantiate. */
   private HelperSequenceCreator() {
     throw new UnsupportedOperationException("Do not instantiate");
@@ -64,9 +71,6 @@ final class HelperSequenceCreator {
    */
   /*package*/ static SIList<Sequence> createArraySequence(
       ComponentManager components, Type collectionType) {
-
-    // The returned sequence has length less than this.
-    final int MAX_LENGTH = 7;
 
     if (!collectionType.isArray()) {
       return SIList.empty();
@@ -120,7 +124,7 @@ final class HelperSequenceCreator {
       length = seqList.size();
       candidates = seqList;
     } else {
-      length = Randomness.nextRandomInt(MAX_LENGTH);
+      length = Randomness.nextRandomInt(MAX_LENGTH + 1);
     }
 
     TupleSequence elementsSequence =
@@ -234,13 +238,9 @@ final class HelperSequenceCreator {
     InstantiatedType implementingType = getImplementingTypeForCollection(collectionType);
 
     SIList<Sequence> candidates = componentManager.getSequencesForType(elementType);
-    // TODO: It seems this could create a very long list.
-    // TODO: Changing this to
-    //   int length = Randomness.nextRandomInt(candidates.size()) + 1;
-    // causes a system test failure due to changed coverage.
     int length = 0;
     if (!candidates.isEmpty()) {
-      length = Randomness.nextRandomInt(candidates.size()) + 1;
+      length = Randomness.nextRandomInt(Math.min(candidates.size(), MAX_LENGTH)) + 1;
     }
     assert !candidates.isEmpty() || length == 0 : "if there are no candidates, length must be zero";
     TupleSequence elementsSequence =

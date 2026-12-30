@@ -23,6 +23,10 @@ Randoop now uses its built-in specifications of JDK classes, as the manual says
 that it does by default.  Previously, Randoop never read those specifications.
 To disable them, use `--use-jdk-specifications=false`.
 
+Randoop now reports an error if a specification file gives a method the wrong
+number of parameter names.  Previously, Randoop dropped the class that declares
+the method.
+
 New command-line arguments:
 
 * `--call-non-sut-methods` calls methods outside the system under test to
@@ -73,6 +77,11 @@ message omits the exception's message, which can differ from run to run.
 With `--usethreads`, a bug in Randoop that is revealed while executing a test
 is reported (as it is without `--usethreads`).  Previously, Randoop treated it
 as a timeout, discarded the test, and continued generating tests.
+
+Randoop generates far fewer tests that do not compile.  By default, Randoop
+discards each such test, so Randoop now outputs tests for more code.  Randoop no
+longer calls a static method, nor uses a static field or an enum constant, of a
+class that the generated tests cannot name.
 
 If the declaration of a class mentions a type that is not on the classpath,
 Randoop ignores each member that depends on that type, and generates tests for

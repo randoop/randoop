@@ -14,7 +14,7 @@
 JAVA_VERSION=$(java -version 2>&1 | head -1 | cut -d'"' -f2 | sed '/^1\./s///' | cut -d'.' -f1 | sed 's/-ea//')
 if [[ "$JAVA_VERSION" != "8" ]]; then
   echo Must use Java version 8
-  exit
+  exit 1
 fi
 
 # Import helper subroutines and variables
@@ -88,7 +88,7 @@ expected_test_count=0
 
 for pid in "${projects[@]}"; do
   if ((all_bids == 1)); then
-    IFS=" " read -r -a bids <<< "$(defects4j bids -p "$pid")"
+    mapfile -t bids < <(defects4j bids -p "$pid")
   fi
 
   echo "Project: $pid"
