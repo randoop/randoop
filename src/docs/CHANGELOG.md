@@ -12,6 +12,14 @@ With `--progressdisplay=false`, Randoop now exits when a test runs for more
 than 10 seconds, as it already did by default (unless `--usethreads` is
 given).  Previously, `--progressdisplay=false` disabled that check.
 
+When Randoop discards a test because it does not compile, Randoop prints the
+compiler's error message and the source line, so that you can report the bug.
+
+When Randoop compiles a generated test or a specification, it ignores each
+source file on the classpath.  If fixture code (such as the file for
+`--junit-before-each`) or a specification uses a class, then the classpath must
+contain the class file.
+
 Randoop now checks the contract `!x.equals(null)`.  Previously, Randoop never
 reported a violation of that contract.
 
