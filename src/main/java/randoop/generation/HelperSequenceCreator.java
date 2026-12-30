@@ -194,39 +194,45 @@ final class HelperSequenceCreator {
   }
 
   /**
-   * Returns the element type of the given collection type.
+   * Returns the element type of the given collection type. It is the type argument of the {@code
+   * Collection} supertype of {@code collectionType}, which can differ from the type arguments of
+   * {@code collectionType}. For example, if {@code class Bag<K, V> extends AbstractCollection<V>},
+   * then the element type of {@code Bag<Integer, String>} is {@code String}.
    *
-   * @param collectionType the collection type
-   * @return the ReferenceType with the given collection type
+   * @param collectionType a subtype of {@code Collection}
+   * @return the element type of {@code collectionType}, which is {@code Object} if {@code
+   *     collectionType} inherits from {@code Collection} via a raw type
    */
   private static ReferenceType getElementType(InstantiatedType collectionType) {
-    List<TypeArgument> argumentList = collectionType.getTypeArguments();
-    assert argumentList.size() == 1
-        : String.format(
-            "Collection type %s should have one type argument, has %d",
-            collectionType, argumentList.size());
-    TypeArgument argumentType = argumentList.get(0);
+    InstantiatedType supertype = collectionType.getMatchingSupertype(JDKTypes.COLLECTION_TYPE);
+    if (supertype == null) {
+      return JavaTypes.OBJECT_TYPE;
+    }
+    TypeArgument argumentType = supertype.getTypeArguments().get(0);
     assert argumentType instanceof ReferenceArgument
         : "Type argument " + argumentType + " should be a reference type";
     return ((ReferenceArgument) argumentType).getReferenceType();
   }
 
   /**
-   * Generates a sequence that creates a Collection.
+   * Returns a sequence that creates a Collection. The collection is empty if no existing sequence
+   * creates an element or if a generated test cannot name the element type. For example, a test
+   * outside the package of {@code Entry} cannot name the element type of {@code public class
+   * Registry<T> extends ArrayList<Entry>} if {@code Entry} is package-private.
    *
    * @param componentManager the component manager for selecting values
    * @param collectionType the type for collection
-   * @return a sequence that creates a collection of type {@code collectionType}, or null if the
-   *     element type is the null type or an array of it
+   * @return a sequence that creates a collection of type {@code collectionType}, or null if {@code
+   *     collectionType} contains the null type or has no public default constructor
    */
   /*package*/ static @Nullable Sequence createCollection(
       ComponentManager componentManager, InstantiatedType collectionType) {
 
-    ReferenceType elementType = getElementType(collectionType);
-    if (containsNullType(elementType)) {
+    if (containsNullType(collectionType)) {
       // Java has no syntax for the null type, so no code can create such a collection.
       return null;
     }
+    ReferenceType elementType = getElementType(collectionType);
 
     // select implementing Collection type and instantiate
     InstantiatedType implementingType = getImplementingTypeForCollection(collectionType);
@@ -244,6 +250,11 @@ final class HelperSequenceCreator {
     Sequence creationSequence = createCollectionCreationSequence(implementingType, elementType);
     if (creationSequence == null) {
       return null;
+    }
+
+    if (!componentManager.getAccessibility().isAccessible(elementType)) {
+      // The code that adds an element mentions the element type, so it would not compile.
+      return creationSequence;
     }
 
     if (!elementType.isParameterized()
