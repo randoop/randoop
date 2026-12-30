@@ -3,7 +3,6 @@ package randoop.reflection;
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Array;
 import java.lang.reflect.GenericArrayType;
-import java.lang.reflect.GenericSignatureFormatError;
 import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -369,10 +368,10 @@ public class OmitMethodsPredicate {
     // The type arguments are computed lazily, because computing them is relatively expensive and
     // most supertypes declare no method with the same name and arity as a given method.
     boolean typeArgumentsComputed = false;
-    // Null if some generic signature is malformed or names a type that is not present.
+    // Null if some generic signature is malformed or names a type that cannot be loaded.
     Map<TypeVariable<?>, Type> typeArguments = null;
     for (Class<?> supertype : strictSupertypes(receiverClass)) {
-      for (Method candidate : supertype.getDeclaredMethods()) {
+      for (Method candidate : declaredMethods(supertype)) {
         List<Method> sameNameMethods = methodsByName.get(candidate.getName());
         if (sameNameMethods == null) {
           continue;
@@ -416,9 +415,9 @@ public class OmitMethodsPredicate {
    * [Foo]}.
    *
    * <p>If generic signature information is unavailable (because a generic signature is malformed or
-   * names a type that is not present), this method conservatively returns true if {@code candidate}
-   * might have the given parameter types: that is, if each of its erased parameter types is a
-   * supertype of the corresponding element of {@code paramTypes}.
+   * names a type that cannot be loaded), this method conservatively returns true if {@code
+   * candidate} might have the given parameter types: that is, if each of its erased parameter types
+   * is a supertype of the corresponding element of {@code paramTypes}.
    *
    * @param candidate a method declared in a supertype of the subclass
    * @param paramTypes parameter types
@@ -432,24 +431,22 @@ public class OmitMethodsPredicate {
     if (typeArguments == null) {
       return mightHaveParameterTypes(candidate, paramTypes);
     }
-    Type[] candidateParamTypes;
     try {
-      candidateParamTypes = candidate.getGenericParameterTypes();
-    } catch (TypeNotPresentException
-        | MalformedParameterizedTypeException
-        | GenericSignatureFormatError e) {
+      Type[] candidateParamTypes = candidate.getGenericParameterTypes();
+      if (candidateParamTypes.length != paramTypes.length) {
+        // The generic parameter types can omit synthetic parameters.
+        return Arrays.equals(candidate.getParameterTypes(), paramTypes);
+      }
+      for (int i = 0; i < paramTypes.length; i++) {
+        // This call can throw an exception, because it can read the bound of a type variable.
+        if (!erasure(candidateParamTypes[i], typeArguments).equals(paramTypes[i])) {
+          return false;
+        }
+      }
+      return true;
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
       return mightHaveParameterTypes(candidate, paramTypes);
     }
-    if (candidateParamTypes.length != paramTypes.length) {
-      // The generic parameter types can omit synthetic parameters.
-      return Arrays.equals(candidate.getParameterTypes(), paramTypes);
-    }
-    for (int i = 0; i < paramTypes.length; i++) {
-      if (!erasure(candidateParamTypes[i], typeArguments).equals(paramTypes[i])) {
-        return false;
-      }
-    }
-    return true;
   }
 
   /**
@@ -485,8 +482,8 @@ public class OmitMethodsPredicate {
    *
    * @param c a class
    * @return a map from type parameters of the strict supertypes of {@code c} to their type
-   *     arguments, or null if some generic signature is malformed or names a type that is not
-   *     present
+   *     arguments, or null if some generic signature is malformed or names a type that cannot be
+   *     loaded
    */
   private static @Nullable Map<TypeVariable<?>, Type> supertypeTypeArguments(Class<?> c) {
     Map<TypeVariable<?>, Type> result = new HashMap<>();
@@ -501,9 +498,7 @@ public class OmitMethodsPredicate {
       try {
         genericSuperclass = current.getGenericSuperclass();
         genericInterfaces = current.getGenericInterfaces();
-      } catch (TypeNotPresentException
-          | MalformedParameterizedTypeException
-          | GenericSignatureFormatError e) {
+      } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
         // The type arguments cannot be determined; the caller compares parameter types
         // conservatively.
         return null;
@@ -561,6 +556,37 @@ public class OmitMethodsPredicate {
     } else {
       throw new IllegalArgumentException("Unexpected type: " + t + " [" + t.getClass() + "]");
     }
+  }
+
+  /**
+   * Returns the methods that {@code c} declares. If reflection cannot list them all, because a
+   * method mentions a class that cannot be loaded, returns only the public ones; if reflection
+   * cannot list even those, returns no methods.
+   *
+   * @param c a class
+   * @return the methods that {@code c} declares and that reflection can list
+   */
+  private static List<Method> declaredMethods(Class<?> c) {
+    try {
+      return Arrays.asList(c.getDeclaredMethods());
+    } catch (LinkageError e) {
+      Log.logPrintf("Cannot list the non-public methods of %s: %s%n", c.getName(), e);
+    }
+    // Every method of c that Randoop might call is in the result of getMethods. Randoop finds a
+    // method of c via either c.getDeclaredMethods(), which fails, or the getMethods() method of c
+    // or of a subclass of c, which returns only public methods.
+    List<Method> result = new ArrayList<>();
+    try {
+      for (Method m : c.getMethods()) {
+        if (m.getDeclaringClass() == c) {
+          result.add(m);
+        }
+      }
+    } catch (LinkageError e) {
+      // The getMethods() method of each subclass of c also fails, so Randoop calls no method of c.
+      Log.logPrintf("Cannot list the public methods of %s: %s%n", c.getName(), e);
+    }
+    return result;
   }
 
   /**

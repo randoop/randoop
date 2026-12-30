@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_NOT_PRIVATE;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -117,6 +118,32 @@ public class UnreadableTypesTest {
             "class GenericUtil<T extends Absent> extends Base {",
             "  public static int declaredStatic() { return 9; }",
             "  public int omitted() { return 10; }",
+            "}",
+            "class ChildOfAbsent extends Absent {}",
+            "class AbsentInPrivate extends Base {",
+            "  public int omitted() { return 15; }",
+            "  private void privateMethod(Absent a) {}",
+            "}",
+            "class AbsentInPrivateChild extends AbsentInPrivate {",
+            "  public int omitted() { return 16; }",
+            "}",
+            "class AbsentInPublic extends Base {",
+            "  public int omitted() { return 17; }",
+            "  public void publicMethod(Absent a) {}",
+            "}",
+            "class AbsentInPublicChild extends AbsentInPublic {",
+            "  public int omitted() { return 18; }",
+            "}",
+            "class LinkageErrorArgument extends Base implements Tag<ChildOfAbsent> {",
+            "  public int omitted() { return 19; }",
+            "}",
+            "class Parameters {",
+            "  public <C extends Comparable<Absent>> void absentBound(C c) {}",
+            "  public void linkageErrorArgument(List<ChildOfAbsent> l) {}",
+            "}",
+            "class ParametersChild extends Parameters {",
+            "  public <C extends Comparable<Absent>> void absentBound(C c) {}",
+            "  public void linkageErrorArgument(List<ChildOfAbsent> l) {}",
             "}",
             "class MiddleUtil extends Middle implements Tag<Absent> {}",
             "enum EnumUtil implements Tag<Absent> { A; public static int inEnum() { return 11; } }",
@@ -411,6 +438,96 @@ public class UnreadableTypesTest {
     Files.write(source, Arrays.asList(lines));
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertEquals(0, compiler.run(null, null, null, "-d", dir.toString(), source.toString()));
+  }
+
+  /**
+   * Tests that {@link DefaultReflectionPredicate#getExposedMethod} returns null, rather than
+   * throwing an exception, if reflection cannot list the methods of the class that declares a
+   * visibility bridge.
+   */
+  @Test
+  public void testVisibilityBridgeOfUnreadableClass() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "BridgeChild",
+        "class AbsentArg {}",
+        "class BridgeBase { public void exposed() {} }",
+        "public class BridgeChild extends BridgeBase {",
+        "  private void privateMethod(AbsentArg a) {}",
+        "}");
+    Files.delete(dir.resolve("AbsentArg.class"));
+    try (URLClassLoader bridgeLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      Method bridge = bridgeLoader.loadClass("BridgeChild").getMethod("exposed");
+      assertTrue(bridge.isBridge());
+      assertNull(DefaultReflectionPredicate.getExposedMethod(bridge));
+    }
+  }
+
+  /**
+   * Tests that Randoop omits a public method that an omitted method overrides, even if reflection
+   * cannot list the methods of the superclass because a private method mentions an absent class.
+   */
+  @Test
+  public void testOverriddenMethodAbsentClassInPrivateMethod() throws Exception {
+    assertOmitsOverridden("AbsentInPrivateChild", "AbsentInPrivate", "omitted");
+    assertOmitsOverridden("AbsentInPrivateChild", "Base", "omitted");
+  }
+
+  /**
+   * Tests that Randoop omits an overridden method of one superclass, even if reflection cannot list
+   * even the public methods of another superclass.
+   */
+  @Test
+  public void testOverriddenMethodAbsentClassInPublicMethod() throws Exception {
+    assertOmitsOverridden("AbsentInPublicChild", "Base", "omitted");
+  }
+
+  /**
+   * Tests that Randoop omits an overridden method, even if a type argument of a supertype is a
+   * class whose superclass is absent.
+   */
+  @Test
+  public void testOverriddenMethodLinkageErrorInSupertype() throws Exception {
+    assertOmitsOverridden("LinkageErrorArgument", "Base", "omitted");
+  }
+
+  /** Tests that Randoop omits an overridden method whose parameter type has an unreadable bound. */
+  @Test
+  public void testOverriddenMethodAbsentClassInBound() throws Exception {
+    assertOmitsOverridden("ParametersChild", "Parameters", "absentBound", Comparable.class);
+  }
+
+  /**
+   * Tests that Randoop omits an overridden method, even if a type argument of a parameter type is a
+   * class whose superclass is absent.
+   */
+  @Test
+  public void testOverriddenMethodLinkageErrorInParameterType() throws Exception {
+    assertOmitsOverridden("ParametersChild", "Parameters", "linkageErrorArgument", List.class);
+  }
+
+  /**
+   * Asserts that omitting a method of {@code subclass} also omits the method of {@code superclass}
+   * that it overrides.
+   *
+   * @param subclass the name of a class
+   * @param superclass the name of a superclass of {@code subclass}
+   * @param methodName the name of a public method that both classes declare
+   * @param parameterTypes the erased parameter types of the method
+   */
+  private void assertOmitsOverridden(
+      String subclass, String superclass, String methodName, Class<?>... parameterTypes)
+      throws Exception {
+    TypedClassOperation omitted =
+        TypedOperation.forErasure(
+            loader.loadClass(subclass).getDeclaredMethod(methodName, parameterTypes));
+    TypedClassOperation overridden =
+        TypedOperation.forErasure(
+            loader.loadClass(superclass).getMethod(methodName, parameterTypes));
+    OmitMethodsPredicate predicate =
+        OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(Collections.singleton(omitted));
+    assertTrue(superclass, predicate.shouldOmit(overridden));
   }
 
   /**
