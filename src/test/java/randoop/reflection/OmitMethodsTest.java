@@ -24,8 +24,10 @@ import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.omitinputs.p.C;
 import randoop.reflection.omitinputs.p.G;
+import randoop.reflection.omitinputs.p.HBase;
 import randoop.reflection.omitinputs.p.M1Interface;
 import randoop.reflection.omitinputs.q.D;
+import randoop.reflection.omitinputs.q.HOtherPackage;
 import randoop.types.ClassOrInterfaceType;
 
 /**
@@ -52,6 +54,14 @@ import randoop.types.ClassOrInterfaceType;
  *
  * <p>Public class {@code p.SChild} extends non-public class {@code p.SBase}, which declares the
  * static method {@code s()}.
+ *
+ * <p>Class {@code p.HChild} extends {@code p.HBase}, which implements {@code p.HInterface}. Enum
+ * {@code p.HEnum} also implements {@code HInterface}. All four declare {@code h()}, but a test
+ * cannot call the declarations in {@code HChild} and {@code HEnum}, because their return type is
+ * not public.
+ *
+ * <p>Class {@code q.HOtherPackage} extends {@code HBase} and overrides its protected method {@code
+ * hProtected()}. A test in package {@code p} can call only the overridden method.
  */
 public class OmitMethodsTest {
 
@@ -230,6 +240,59 @@ public class OmitMethodsTest {
             .getOmitMethodsPredicate()
             .shouldOmit(
                 TypedOperation.forMethod(Comparable.class.getMethod("compareTo", Object.class))));
+  }
+
+  @Test
+  public void testOverrideWithInaccessibleReturnType() throws Exception {
+    List<@ClassGetName String> classnames =
+        Arrays.asList(
+            "randoop.reflection.omitinputs.p.HInterface",
+            "randoop.reflection.omitinputs.p.HBase",
+            "randoop.reflection.omitinputs.p.HChild",
+            "randoop.reflection.omitinputs.p.HEnum");
+
+    Collection<TypedOperation> operations = createModel(classnames, null).getOperations();
+    assertHasMethod("HInterface.h", operations);
+    assertHasMethod("HBase.h", operations);
+    assertDoesNotHaveMethod("HChild.h", operations);
+    assertDoesNotHaveMethod("HEnum.h", operations);
+
+    // A call to HBase.h or HInterface.h might dispatch to HChild.h.
+    operations = createModel(classnames, P + "HChild\\.h\\(\\)").getOperations();
+    assertDoesNotHaveMethod("HBase.h", operations);
+    assertDoesNotHaveMethod("HInterface.h", operations);
+
+    // A call to HInterface.h, but not to HBase.h, might dispatch to HEnum.h.
+    operations = createModel(classnames, P + "HEnum\\.h\\(\\)").getOperations();
+    assertHasMethod("HBase.h", operations);
+    assertDoesNotHaveMethod("HInterface.h", operations);
+  }
+
+  @Test
+  public void testProtectedOverrideInOtherPackage() throws Exception {
+    AccessibilityPredicate accessibility =
+        new AccessibilityPredicate.PackageAccessibilityPredicate("randoop.reflection.omitinputs.p");
+    OmitMethodsPredicate omitPredicate =
+        new OmitMethodsPredicate(
+            Collections.singletonList(
+                Pattern.compile(
+                    "^randoop\\.reflection\\.omitinputs\\.q\\.HOtherPackage\\.hProtected\\(\\)")));
+    OperationExtractor extractor =
+        OperationExtractor.extract(
+            new ReflectionManager(accessibility),
+            ClassOrInterfaceType.forClass(HOtherPackage.class),
+            new DefaultReflectionPredicate(),
+            omitPredicate,
+            accessibility,
+            null);
+    // A call to HBase.hProtected might dispatch to HOtherPackage.hProtected.
+    TypedClassOperation overridden =
+        TypedOperation.forMethod(HBase.class.getDeclaredMethod("hProtected"));
+    assertFalse(omitPredicate.shouldOmit(overridden));
+    assertTrue(
+        omitPredicate
+            .omittingOverriddenMethods(extractor.getOmittedOperations())
+            .shouldOmit(overridden));
   }
 
   @Test

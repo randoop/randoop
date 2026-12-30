@@ -54,6 +54,9 @@ import randoop.util.Log;
  *   <li>methods defined for enum constants that satisfy predicate.
  * </ul>
  *
+ * <p>Also calls {@link ClassVisitor#visitInaccessible} on each method that it does not visit
+ * because the method or a type in its signature is inaccessible.
+ *
  * <p>A visitor can have its own predicate, but it needs to check accessibility only for the type of
  * a field and for the types in the signature of an inherited instance method. Those types depend on
  * the class that inherits the member: they are instantiated if the superclass is parameterized, and
@@ -164,6 +167,7 @@ public class ReflectionManager {
           applyTo(visitor, m);
         } else {
           Log.logPrintln("ReflectionManager.apply: method " + m + " is not accessible");
+          visitor.visitInaccessible(m);
         }
       }
       Log.logPrintf("ReflectionManager.apply done with getMethods for class %s%n", c);
@@ -175,6 +179,7 @@ public class ReflectionManager {
             applyTo(visitor, m);
           } else {
             Log.logPrintln("ReflectionManager.apply: declared method " + m + " is not accessible");
+            visitor.visitInaccessible(m);
           }
         }
       }
@@ -329,6 +334,8 @@ public class ReflectionManager {
         if (!m.getName().equals("values") && !m.getName().equals("valueOf")) {
           applyTo(visitor, m);
         }
+      } else {
+        visitor.visitInaccessible(m);
       }
     }
     // Get any inherited methods also declared in anonymous class of some constant.

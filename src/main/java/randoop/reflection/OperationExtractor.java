@@ -552,7 +552,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    * omits it. The operation has erased types, so this method does not read the declaration of any
    * class.
    *
-   * @param method a method of {@link #classType} that is not usable
+   * @param method a method of {@link #classType} for which the extractor creates no operation,
+   *     because the method is not usable or is inaccessible
    */
   private void recordIfOmitted(Method method) {
     TypedClassOperation operation = TypedOperation.forErasure(method);
@@ -803,6 +804,20 @@ public class OperationExtractor extends DefaultClassVisitor {
       Log.logPrintln("OperationExtractor.visit: add operation " + operation);
     }
     addIfUsable(operation);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Creates no operation, but if {@link #omitPredicate} omits the method, then records that, so
+   * that {@link OmitMethodsPredicate#omittingOverriddenMethods} also omits each method that {@code
+   * method} overrides.
+   */
+  @Override
+  public void visitInaccessible(Method method) {
+    if (reflectionPredicate.test(method)) {
+      recordIfOmitted(method);
+    }
   }
 
   /**

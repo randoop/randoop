@@ -28,6 +28,11 @@ public class DefaultClassVisitor implements ClassVisitor {
   }
 
   @Override
+  public void visitInaccessible(Method m) {
+    // default is to do nothing
+  }
+
+  @Override
   public void visit(Field f) {
     // default is to do nothing
   }
