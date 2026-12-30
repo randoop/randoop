@@ -62,6 +62,9 @@ import randoop.types.ClassOrInterfaceType;
  *
  * <p>Class {@code q.HOtherPackage} extends {@code HBase} and overrides its protected method {@code
  * hProtected()}. A test in package {@code p} can call only the overridden method.
+ *
+ * <p>Class {@code p.HHidden}, and each class that {@code p.HOuter} encloses, declares {@code h()}
+ * and is a subtype of {@code HInterface}. A test cannot name any of those classes.
  */
 public class OmitMethodsTest {
 
@@ -266,6 +269,55 @@ public class OmitMethodsTest {
     operations = createModel(classnames, P + "HEnum\\.h\\(\\)").getOperations();
     assertHasMethod("HBase.h", operations);
     assertDoesNotHaveMethod("HInterface.h", operations);
+  }
+
+  @Test
+  public void testOverrideInInaccessibleClass() throws Exception {
+    // Both HHidden and HNested extend HBase.
+    checkOverrideInInaccessibleClass("HHidden", true);
+    checkOverrideInInaccessibleClass("HOuter$HNested", true);
+    checkOverrideInInaccessibleClass("HOuter$HNestedEnum", false);
+    checkOverrideInInaccessibleClass("HOuter$1", false);
+    checkOverrideInInaccessibleClass("HOuter$1HLocal", false);
+  }
+
+  /**
+   * Checks that if an omit pattern matches the method {@code h()} of an inaccessible class under
+   * test, then Randoop omits each method that it overrides, but uses nothing in the class.
+   *
+   * @param className the name of an inaccessible class, without its package
+   * @param extendsHBase true if the class extends {@code HBase}, false if it only implements {@code
+   *     HInterface}
+   */
+  private static void checkOverrideInInaccessibleClass(String className, boolean extendsHBase)
+      throws Exception {
+    @SuppressWarnings("signature:assignment") // string concatenation
+    @ClassGetName String fullName = "randoop.reflection.omitinputs.p." + className;
+    List<@ClassGetName String> classnames =
+        Arrays.asList(
+            "randoop.reflection.omitinputs.p.HInterface",
+            "randoop.reflection.omitinputs.p.HBase",
+            fullName);
+
+    OperationModel model = createModel(classnames, null);
+    assertHasMethod("HInterface.h", model.getOperations());
+    assertHasMethod("HBase.h", model.getOperations());
+
+    model = createModel(classnames, "^" + Pattern.quote(fullName + ".h()") + "$");
+    assertDoesNotHaveMethod("HInterface.h", model.getOperations());
+    if (extendsHBase) {
+      assertDoesNotHaveMethod("HBase.h", model.getOperations());
+    } else {
+      assertHasMethod("HBase.h", model.getOperations());
+    }
+    Class<?> inaccessibleClass = Class.forName(fullName);
+    for (ClassOrInterfaceType type : model.getClassTypes()) {
+      assertFalse(type.runtimeClassIs(inaccessibleClass));
+    }
+    for (TypedOperation operation : model.getOperations()) {
+      assertFalse(
+          ((TypedClassOperation) operation).getDeclaringType().runtimeClassIs(inaccessibleClass));
+    }
   }
 
   @Test

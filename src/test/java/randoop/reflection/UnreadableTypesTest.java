@@ -469,6 +469,52 @@ public class UnreadableTypesTest {
   }
 
   /**
+   * Tests that {@link OperationExtractor} examines an inaccessible class whose declaration
+   * reflection cannot read, and ignores one whose methods reflection cannot read.
+   */
+  @Test
+  public void testInaccessibleClass() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "HiddenUtil",
+        "class AbsentArg {}",
+        "interface OmittedInterface { void omitted(); }",
+        "class HiddenUtil<T extends AbsentArg>",
+        "    implements OmittedInterface, java.util.function.Supplier<AbsentArg> {",
+        "  public void omitted() {}",
+        "  public AbsentArg get() { return null; }",
+        "}",
+        "class ReadableHiddenUtil<T extends AbsentArg> implements OmittedInterface {",
+        "  public void omitted() {}",
+        "}");
+    Files.delete(dir.resolve("AbsentArg.class"));
+    try (URLClassLoader hiddenLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      TypedClassOperation overridden =
+          TypedOperation.forMethod(
+              hiddenLoader.loadClass("OmittedInterface").getDeclaredMethod("omitted"));
+      for (String className : Arrays.asList("HiddenUtil", "ReadableHiddenUtil")) {
+        OperationExtractor extractor =
+            OperationExtractor.extract(
+                new ReflectionManager(IS_PUBLIC),
+                ClassOrInterfaceType.forType(hiddenLoader.loadClass(className)),
+                new DefaultReflectionPredicate(),
+                OMIT_UTIL,
+                IS_PUBLIC,
+                null);
+        assertTrue(extractor.getOperations().isEmpty());
+        // Reflection cannot read the methods of HiddenUtil, because one returns an AbsentArg.
+        assertEquals(
+            className,
+            className.equals("ReadableHiddenUtil"),
+            OMIT_UTIL
+                .omittingOverriddenMethods(extractor.getOmittedOperations())
+                .shouldOmit(overridden));
+      }
+    }
+  }
+
+  /**
    * Returns an extractor that has visited an unreadable class and that omits the methods that match
    * {@link #OMIT_UTIL}. The extractor ignores private members, such as the field {@code
    * $jacocoData} that JaCoCo adds to a class when these tests run under Java 8.

@@ -439,10 +439,10 @@ public class TypedClassOperation extends TypedOperation {
     if (rawSignature == null) {
       Package classPackage = this.declaringType.getPackage();
       String packageName = RawSignature.getPackageName(classPackage);
-      // There should be a way to do this without calling getUnqualifiedBinaryName.
-      String classname =
-          RawSignature.classNameToIdentifier(
-              this.getDeclaringType().getRawtype().getUnqualifiedBinaryName());
+      // Do not use getUnqualifiedBinaryName(), which differs from the binary name for a local or
+      // anonymous class.
+      String fullClassname = this.declaringType.getRuntimeClass().getName();
+      String classname = fullClassname.substring(fullClassname.lastIndexOf('.') + 1);
       String name =
           this.getUnqualifiedBinaryName().equals("<init>")
               ? classname

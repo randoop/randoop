@@ -93,6 +93,13 @@ public final class OperationModel {
    */
   private final Set<Type> inputTypes = new TreeSet<>();
 
+  /**
+   * The inaccessible classes that the user specified as classes under test. Randoop does not test
+   * them, but a call to a method that a test can access might dispatch to a method of one of them.
+   * See {@link #addOmissionsFromInaccessibleClasses}.
+   */
+  private final Set<Class<?>> inaccessibleClasses = new LinkedHashSet<>();
+
   /** The set of classes used as goals in the covered-class test filter. */
   private final LinkedHashSet<Class<?>> coveredClassesGoal = new LinkedHashSet<>();
 
@@ -210,6 +217,7 @@ public final class OperationModel {
         Collections.emptyList(),
         Collections.emptyList(),
         classnames,
+        Collections.emptySet(),
         coveredClassesGoalNames,
         errorHandler,
         literalsFileList,
@@ -228,7 +236,11 @@ public final class OperationModel {
    *     match {@code exemptPatterns}; typically, the default omit patterns
    * @param exemptPatterns the patterns for signatures of operations that {@code
    *     exemptibleOmitMethods} does not omit
-   * @param classnames the names of classes under test
+   * @param classnames the names of classes under test; the model ignores an inaccessible class,
+   *     except as described for {@code inaccessibleClassnames}, and prints a message about it
+   * @param inaccessibleClassnames the names of inaccessible classes. The model has no operations
+   *     for them, but if it omits a method of one of them, then it also omits each method that the
+   *     omitted method overrides.
    * @param coveredClassesGoalNames the coverage goal: the names of classes to be tested by the
    *     covered class heuristic
    * @param errorHandler the handler for bad file name errors
@@ -248,6 +260,7 @@ public final class OperationModel {
       List<Pattern> exemptibleOmitMethods,
       List<Pattern> exemptPatterns,
       Set<@ClassGetName String> classnames,
+      Set<@ClassGetName String> inaccessibleClassnames,
       Set<@ClassGetName String> coveredClassesGoalNames,
       ClassNameErrorHandler errorHandler,
       List<String> literalsFileList,
@@ -261,9 +274,16 @@ public final class OperationModel {
 
     model.addClassTypes(
         accessibility, reflectionPredicate, classnames, coveredClassesGoalNames, errorHandler);
+    for (String classname : inaccessibleClassnames) {
+      Class<?> c = getClass(classname, errorHandler);
+      if (c != null) {
+        model.inaccessibleClasses.add(c);
+      }
+    }
 
     // Add methods from the classes.
     model.addOperationsFromClasses(accessibility, reflectionPredicate, operationSpecifications);
+    model.addOmissionsFromInaccessibleClasses(accessibility, reflectionPredicate);
     // Add methods from the --methodlist command-line argument.
     model.operations.addAll(
         model.getOperationsFromFile(
@@ -720,7 +740,8 @@ public final class OperationModel {
    * OperationModel}. Specifically, collects types for classes-under-test, objects for covered-class
    * heuristic, concrete input types, annotated test values, and literal values. It operates by
    * converting from strings to {@code Class} objects. Also collects annotated test values, and
-   * class literal values used in test generation.
+   * class literal values used in test generation. Adds each inaccessible class only to {@link
+   * #inaccessibleClasses}, and prints a message about it.
    *
    * @param accessibility the accessibility predicate
    * @param reflectionPredicate the predicate to determine which reflection objects are used
@@ -770,6 +791,7 @@ public final class OperationModel {
         if (!accessibility.isAccessible(c)) {
           System.out.printf(
               "Ignoring non-accessible %s specified via --testclass or --classlist.%n", c);
+          inaccessibleClasses.add(c);
         } else {
           try {
             mgr.apply(c);
@@ -873,6 +895,37 @@ public final class OperationModel {
             "Removing %s from the classes under test due to problem extracting operations:%n%s%n",
             classType, UtilPlume.stackTraceToString(e));
         itor.remove();
+      }
+    }
+  }
+
+  /**
+   * Adds to {@link #omittedOperations} each omitted method of each class in {@link
+   * #inaccessibleClasses}, so that {@link #omitOverriddenMethods} omits the methods that it
+   * overrides. Adds no operation to {@link #operations}.
+   *
+   * @param accessibility the accessibility predicate
+   * @param reflectionPredicate the reflection predicate
+   */
+  private void addOmissionsFromInaccessibleClasses(
+      AccessibilityPredicate accessibility, ReflectionPredicate reflectionPredicate) {
+    ReflectionManager mgr = new ReflectionManager(accessibility);
+    for (Class<?> c : inaccessibleClasses) {
+      try {
+        OperationExtractor extractor =
+            OperationExtractor.extract(
+                mgr,
+                // Use the raw type, because reflection might be unable to read the type parameters.
+                ClassOrInterfaceType.forType(c),
+                reflectionPredicate,
+                omitMethodsPredicate,
+                accessibility,
+                null);
+        omittedOperations.addAll(extractor.getOmittedOperations());
+      } catch (Throwable e) {
+        // For example, RawSignature rejects a method name that is not a Java identifier, such as
+        // the name "foo-impl" that the Kotlin compiler creates.
+        System.out.printf("Cannot determine which methods of %s to omit: %s%n", c.getName(), e);
       }
     }
   }

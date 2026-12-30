@@ -167,12 +167,19 @@ public abstract class GenInputsAbstract extends CommandHandler {
    *
    * <p>Suppose that the <a
    * href="https://randoop.github.io/randoop/manual/#fully-qualified-signature">fully-qualified
-   * signature</a> of method M matches the regular expression. Randoop will not directly call M, nor
-   * any method that M overrides (because such a call might dispatch to M at run time), even if M
-   * itself is not accessible from the tests. Randoop might call a method that overrides M. The
-   * signature names the class that declares M, not a class that inherits M. Randoop considers only
-   * the omitted methods of the classes under test and the omitted methods listed in the {@code
-   * --methodlist} file, so a call can still dispatch to an omitted method of any other class.
+   * signature</a> of method M matches the regular expression. The signature names the class that
+   * declares M, not a class that inherits M. Randoop will not directly call M. Randoop might call a
+   * method that overrides M.
+   *
+   * <p>If Randoop knows about M, then Randoop also will not directly call any method that M
+   * overrides, because such a call might dispatch to M at run time. Randoop knows about M if {@code
+   * --testjar}, {@code --test-package}, {@code --classlist}, or {@code --testclass} specifies the
+   * class that declares M, even if M or that class is not accessible from the tests. Randoop also
+   * knows about M if M is accessible from the tests and is listed in the {@code --methodlist} file.
+   * A call can still dispatch to any other omitted method. An example is an omitted method of a
+   * non-public class that implements an interface under test, if no command-line argument specifies
+   * the non-public class. Specifying a class does not specify an inaccessible class that is nested
+   * in it.
    *
    * <p>If the regular expression contains anchors "{@code ^}" or "{@code $}", they refer to the
    * beginning and the end of the signature string.
@@ -1293,21 +1300,27 @@ public abstract class GenInputsAbstract extends CommandHandler {
   }
 
   /**
-   * Read names of classes under test, as provided with the {@code --classlist} or {@code --testjar}
-   * command-line argument.
+   * Returns the names of the classes under test, as provided with the {@code --classlist}, {@code
+   * --testjar}, {@code --test-package}, and {@code --testclass} command-line arguments.
    *
    * @param accessibility the accessibility predicate
-   * @return the classes provided via the --classlist or --testjar command-line argument
+   * @param inaccessibleClassnames the set to which to add the name of each non-accessible class
+   *     that is provided via {@code --testjar} or {@code --test-package}; is side-effected
+   * @return the names of the accessible classes provided via {@code --testjar} or {@code
+   *     --test-package}, and of all the classes provided via {@code --classlist} or {@code
+   *     --testclass}
    * @throws RandoopClassNameError if a class named by an argument cannot be loaded
    */
   public static Set<@ClassGetName String> getClassnamesFromArgs(
-      AccessibilityPredicate accessibility) throws RandoopClassNameError {
+      AccessibilityPredicate accessibility, Set<@ClassGetName String> inaccessibleClassnames)
+      throws RandoopClassNameError {
     Set<@ClassGetName String> classnames = getClassNamesFromFile(classlist);
     for (Path jarFile : testjar) {
-      classnames.addAll(getClassnamesFromJarFile(jarFile, accessibility));
+      classnames.addAll(getClassnamesFromJarFile(jarFile, accessibility, inaccessibleClassnames));
     }
     for (String packageName : test_package) {
-      classnames.addAll(getClassnamesFromPackage(packageName, accessibility));
+      classnames.addAll(
+          getClassnamesFromPackage(packageName, accessibility, inaccessibleClassnames));
     }
     for (String classname : testclass) {
       if (!Signatures.isClassGetName(classname)) {
@@ -1325,20 +1338,25 @@ public abstract class GenInputsAbstract extends CommandHandler {
         itor.remove();
       }
     }
+    inaccessibleClassnames.removeIf(GenInputsAbstract::shouldOmitClass);
 
     return classnames;
   }
 
   /**
-   * Read names of classes from a jar file. Ignores interfaces, non-accessible classes, and those
-   * that cannot be loaded.
+   * Returns the names of the accessible classes in a jar file. Ignores classes that cannot be
+   * loaded.
    *
    * @param jarFile the jar file from which to read classes
    * @param accessibility the accessibility predicate
-   * @return the names of classes in the jar file
+   * @param inaccessibleClassnames the set to which to add the name of each non-accessible class; is
+   *     side-effected
+   * @return the names of the accessible classes in the jar file
    */
   public static Set<@ClassGetName String> getClassnamesFromJarFile(
-      Path jarFile, AccessibilityPredicate accessibility) {
+      Path jarFile,
+      AccessibilityPredicate accessibility,
+      Set<@ClassGetName String> inaccessibleClassnames) {
     try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(jarFile))) {
       Set<@ClassGetName String> classNames = new TreeSet<>();
       for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
@@ -1403,9 +1421,7 @@ public abstract class GenInputsAbstract extends CommandHandler {
                 className, jarFile, e);
             continue;
           }
-          if (accessibility.isAccessible(c)) {
-            classNames.add(className);
-          }
+          (accessibility.isAccessible(c) ? classNames : inaccessibleClassnames).add(className);
         }
       }
       return classNames;
@@ -1419,24 +1435,33 @@ public abstract class GenInputsAbstract extends CommandHandler {
   }
 
   /**
-   * Returns classes from the classpath that are in the given package. Does not include classes in
-   * sub-packages. Ignores non-accessible classes and those that cannot be initialized.
+   * Returns the accessible classes from the classpath that are in the given package. Does not
+   * include classes in sub-packages. Ignores classes that cannot be initialized.
    *
-   * @param packageName a package name; may be the empty string
+   * @param packageName a package name; can be the empty string
    * @param accessibility the accessibility predicate
-   * @return classes in package {@code packageName}
+   * @param inaccessibleClassnames the set to which to add the name of each non-accessible class; is
+   *     side-effected
+   * @return accessible classes in package {@code packageName}
    * @throws RandoopClassNameError if a class in the package cannot be loaded
    */
   private static List<@ClassGetName String> getClassnamesFromPackage(
-      String packageName, AccessibilityPredicate accessibility) throws RandoopClassNameError {
+      String packageName,
+      AccessibilityPredicate accessibility,
+      Set<@ClassGetName String> inaccessibleClassnames)
+      throws RandoopClassNameError {
     List<@ClassGetName String> classnames = new ArrayList<>();
 
     for (String path : Globals.getClassPath().split(File.pathSeparator)) {
       File location = new File(path);
       if (location.isFile() && location.getName().endsWith(".jar")) {
-        classnames.addAll(getClassesWithPackageFromJar(location, packageName, accessibility));
+        classnames.addAll(
+            getClassesWithPackageFromJar(
+                location, packageName, accessibility, inaccessibleClassnames));
       } else if (location.isDirectory()) {
-        classnames.addAll(getClassesWithPackageFromDirectory(location, packageName, accessibility));
+        classnames.addAll(
+            getClassesWithPackageFromDirectory(
+                location, packageName, accessibility, inaccessibleClassnames));
       }
     }
 
@@ -1444,18 +1469,23 @@ public abstract class GenInputsAbstract extends CommandHandler {
   }
 
   /**
-   * Given a directory on the CLASSPATH, returns classes in the given package. These classes are
-   * found in a subdirectory of the given directory, whose name depends on the given package.
-   * Ignores non-accessible classes and those that cannot be initialized.
+   * Given a directory on the CLASSPATH, returns the accessible classes in the given package. These
+   * classes are found in a subdirectory of the given directory, whose name depends on the given
+   * package. Ignores classes that cannot be initialized.
    *
    * @param directory a directory on the CLASSPATH
    * @param packageName a package name
    * @param accessibility the accessibility predicate
-   * @return classes with the given package
+   * @param inaccessibleClassnames the set to which to add the name of each non-accessible class; is
+   *     side-effected
+   * @return accessible classes with the given package
    * @throws RandoopClassNameError if a class in the directory cannot be loaded
    */
   private static List<@ClassGetName String> getClassesWithPackageFromDirectory(
-      File directory, String packageName, AccessibilityPredicate accessibility)
+      File directory,
+      String packageName,
+      AccessibilityPredicate accessibility,
+      Set<@ClassGetName String> inaccessibleClassnames)
       throws RandoopClassNameError {
     String packageNameAsFile = packageName.replace(".", File.separator);
     // This directory contains the .class files.
@@ -1469,8 +1499,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
         String classname = Signatures.classfilenameToBinaryName(relativePath);
         try {
           Class<?> classFromPackage = initializeClass(classname, directory);
-          if (classFromPackage != null && accessibility.isAccessible(classFromPackage)) {
-            classnames.add(classname);
+          if (classFromPackage != null) {
+            (accessibility.isAccessible(classFromPackage) ? classnames : inaccessibleClassnames)
+                .add(classname);
           }
         } catch (ClassNotFoundException | NoClassDefFoundError e) {
           throw new RandoopClassNameError(
@@ -1485,17 +1516,22 @@ public abstract class GenInputsAbstract extends CommandHandler {
   }
 
   /**
-   * Returns classes with the given package in the given jar file. Ignores non-accessible classes
-   * and those that cannot be initialized.
+   * Returns the accessible classes with the given package in the given jar file. Ignores classes
+   * that cannot be initialized.
    *
    * @param jarFile a jar file containing classes
    * @param packageName a package name
    * @param accessibility the accessibility predicate
-   * @return classes in package {@code packageName} in the given jar file
+   * @param inaccessibleClassnames the set to which to add the name of each non-accessible class; is
+   *     side-effected
+   * @return accessible classes in package {@code packageName} in the given jar file
    * @throws RandoopClassNameError if a class in the jar file cannot be loaded
    */
   private static List<@ClassGetName String> getClassesWithPackageFromJar(
-      File jarFile, String packageName, AccessibilityPredicate accessibility)
+      File jarFile,
+      String packageName,
+      AccessibilityPredicate accessibility,
+      Set<@ClassGetName String> inaccessibleClassnames)
       throws RandoopClassNameError {
     List<@ClassGetName String> classnames = new ArrayList<>();
     String classname = ""; // Declared here to be able to use variable in catch block
@@ -1509,8 +1545,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
               // no following "." means the class is not in a subpackage.
               && !classname.substring(packageName.length() + 1).contains(".")) {
             Class<?> classFromPackage = initializeClass(classname, jarFile);
-            if (classFromPackage != null && accessibility.isAccessible(classFromPackage)) {
-              classnames.add(classname);
+            if (classFromPackage != null) {
+              (accessibility.isAccessible(classFromPackage) ? classnames : inaccessibleClassnames)
+                  .add(classname);
             }
           }
         }

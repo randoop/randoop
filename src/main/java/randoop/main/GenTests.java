@@ -336,8 +336,11 @@ public class GenTests extends GenInputsAbstract {
               + " since --only-test-public-members is set");
     }
 
-    // Get names of classes under test
-    Set<@ClassGetName String> classnames = GenInputsAbstract.getClassnamesFromArgs(accessibility);
+    // Get names of classes under test, and of inaccessible classes, which Randoop does not test but
+    // which can affect the methods that it omits
+    Set<@ClassGetName String> inaccessibleClassnames = new LinkedHashSet<>();
+    Set<@ClassGetName String> classnames =
+        GenInputsAbstract.getClassnamesFromArgs(accessibility, inaccessibleClassnames);
 
     // Get names of classes that must be covered by output tests
     Set<@ClassGetName String> coveredClassnames =
@@ -415,6 +418,7 @@ public class GenTests extends GenInputsAbstract {
                 defaultOmitMethods,
                 exemptFromDefaultOmitMethods,
                 classnames,
+                inaccessibleClassnames,
                 coveredClassnames,
                 classNameErrorHandler,
                 GenInputsAbstract.literals_file,

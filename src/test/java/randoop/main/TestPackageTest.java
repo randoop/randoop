@@ -9,8 +9,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
+import org.checkerframework.checker.signature.qual.ClassGetName;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -18,7 +21,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import randoop.main.uninitializable.GoodInitializer;
 
-/** Tests the {@code --test-package} command-line option. */
+/** Tests the {@code --test-package} and {@code --testjar} command-line options. */
 public class TestPackageTest {
 
   /** The package to test, some of whose classes cannot be initialized. */
@@ -42,6 +45,7 @@ public class TestPackageTest {
   public void tearDown() {
     System.setProperty("java.class.path", savedClassPath);
     GenInputsAbstract.test_package.clear();
+    GenInputsAbstract.testjar.clear();
   }
 
   /** Randoop ignores a class in a directory if the class cannot be initialized. */
@@ -56,16 +60,27 @@ public class TestPackageTest {
     checkClassnames(createJar());
   }
 
+  /** {@code --testjar} treats each class as {@code --test-package} does. */
+  @Test
+  public void testjar() throws Exception {
+    GenInputsAbstract.test_package.clear();
+    GenInputsAbstract.testjar.add(createJar());
+    checkClassnames(classDirectory());
+  }
+
   /**
-   * Checks that {@code --test-package} selects only the class that can be initialized.
+   * Checks that the command-line options select only the accessible class that can be initialized,
+   * and that they report the inaccessible class.
    *
    * @param classPath the directory or jar file that contains the package
    */
   private static void checkClassnames(Path classPath) throws RandoopClassNameError {
     System.setProperty("java.class.path", classPath.toString());
+    Set<@ClassGetName String> inaccessibleClassnames = new LinkedHashSet<>();
     assertEquals(
         Collections.singleton(GoodInitializer.class.getName()),
-        GenInputsAbstract.getClassnamesFromArgs(IS_PUBLIC));
+        GenInputsAbstract.getClassnamesFromArgs(IS_PUBLIC, inaccessibleClassnames));
+    assertEquals(Collections.singleton(PACKAGE_NAME + ".PackagePrivate"), inaccessibleClassnames);
   }
 
   /**
@@ -89,7 +104,13 @@ public class TestPackageTest {
     try (OutputStream out = Files.newOutputStream(jar);
         JarOutputStream jarOut = new JarOutputStream(out)) {
       for (String simpleName :
-          new String[] {"BadInitializer", "GoodInitializer", "ThrowsError", "UsesBadInitializer"}) {
+          new String[] {
+            "BadInitializer",
+            "GoodInitializer",
+            "PackagePrivate",
+            "ThrowsError",
+            "UsesBadInitializer"
+          }) {
         String entryName = directory + "/" + simpleName + ".class";
         jarOut.putNextEntry(new JarEntry(entryName));
         jarOut.write(Files.readAllBytes(classDirectory().resolve(entryName)));

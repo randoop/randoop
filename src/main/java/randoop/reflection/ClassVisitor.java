@@ -49,9 +49,9 @@ public interface ClassVisitor {
   void visit(Method m) throws RandoopSpecificationError;
 
   /**
-   * Perform an action on a method that a test cannot call, because the method or a type in its
-   * signature is inaccessible. A visitor might need to know about such a method, because a call to
-   * a method that it overrides can dispatch to it.
+   * Perform an action on a method that a test cannot call, because the method, a type in its
+   * signature, or the visited class is inaccessible. A visitor might need to know about such a
+   * method, because a call to a method that it overrides can dispatch to it.
    *
    * @param m the method
    */

@@ -31,9 +31,10 @@ import randoop.util.Log;
  * ReflectionManager contains a set of visitors and an accessibility predicate. It applies each
  * visitor to each declaration (class, method, field) that satisfies the predicate.
  *
- * <p>Visits nothing if the class does not satisfy the predicate, because source code cannot name
- * the class. Source code can use a member of such a class through an accessible subclass that
- * inherits the member; visiting the subclass visits the member.
+ * <p>If the class does not satisfy the predicate, then source code cannot name the class, so the
+ * only visits are calls of {@link ClassVisitor#visitInaccessible} on its methods. Source code can
+ * use a member of such a class through an accessible subclass that inherits the member; visiting
+ * the subclass visits the member.
  *
  * <p>For a non-enum class, visits:
  *
@@ -55,7 +56,7 @@ import randoop.util.Log;
  * </ul>
  *
  * <p>Also calls {@link ClassVisitor#visitInaccessible} on each method that it does not visit
- * because the method or a type in its signature is inaccessible.
+ * because the method, a type in its signature, or the visited class is inaccessible.
  *
  * <p>A visitor can have its own predicate, but it needs to check accessibility only for the type of
  * a field and for the types in the signature of an inherited instance method. Those types depend on
@@ -114,8 +115,8 @@ public class ReflectionManager {
 
   /**
    * Applies the given {@link ClassVisitor} visitor to the class object and its members that satisfy
-   * the predicate of this reflection manager. Does nothing if the class does not satisfy the
-   * predicate.
+   * the predicate of this reflection manager. If the class does not satisfy the predicate, then
+   * only calls {@link ClassVisitor#visitInaccessible} on its methods.
    *
    * <p>Sorts class members to ensure a canonical order for visits.
    *
@@ -126,6 +127,7 @@ public class ReflectionManager {
   public void apply(ClassVisitor visitor, Class<?> c) throws RandoopSpecificationError {
     if (!predicate.isAccessible(c)) {
       Log.logPrintf("Will not use non-accessible class: %s%n", c);
+      applyToInaccessible(visitor, c);
       return;
     }
     Log.logPrintf("Applying visitor %s to class %s%n", visitor, c.getName());
@@ -215,6 +217,27 @@ public class ReflectionManager {
     }
 
     visitAfter(visitor, c);
+  }
+
+  /**
+   * Calls {@link ClassVisitor#visitInaccessible} on each method that {@code c} declares and on each
+   * public method that {@code c} inherits. Does nothing if reflection cannot read the methods.
+   *
+   * @param visitor the {@link ClassVisitor} to apply to the methods
+   * @param c a class that does not satisfy the predicate of this reflection manager
+   */
+  private void applyToInaccessible(ClassVisitor visitor, Class<?> c) {
+    Set<Method> methods;
+    try {
+      methods = new LinkedHashSet<>(Arrays.asList(ClassDeterministic.getMethods(c)));
+      Collections.addAll(methods, ClassDeterministic.getDeclaredMethods(c));
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Cannot read the methods of non-accessible class %s: %s%n", c.getName(), e);
+      return;
+    }
+    for (Method m : methods) {
+      visitor.visitInaccessible(m);
+    }
   }
 
   /**
