@@ -198,10 +198,11 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
     if (additionalSpec.isEmpty()) {
       return;
     }
+    ExecutableSpecification oldSpec = execSpec;
     execSpec =
-        (execSpec == null || execSpec.isEmpty())
+        (oldSpec == null || oldSpec.isEmpty())
             ? additionalSpec
-            : ExecutableSpecification.merge(execSpec, additionalSpec);
+            : ExecutableSpecification.merge(oldSpec, additionalSpec);
   }
 
   /**
