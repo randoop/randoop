@@ -400,13 +400,68 @@ public class OmitMethodsPredicate {
             typeArguments = supertypeTypeArguments(receiverClass);
             typeArgumentsComputed = true;
           }
-          if (hasParameterTypes(candidate, m.getParameterTypes(), typeArguments)) {
+          if (hasParameterTypes(
+              withGenericSignature(candidate),
+              memberParameterTypes(m, typeArguments),
+              typeArguments)) {
             result.add(candidate);
           }
         }
       }
     }
     return result;
+  }
+
+  /**
+   * Returns a method whose generic signature gives the source-level types of {@code method}. A
+   * visibility bridge has only erased types, so for a visibility bridge, the result is the method
+   * that the bridge exposes. For example, if public class {@code Sub} extends non-public class
+   * {@code Base<String>}, then the visibility bridge {@code Sub.put(Object)} exposes {@code
+   * Base.put(T)}.
+   *
+   * @param method a method
+   * @return the method that {@code method} exposes if {@code method} is a visibility bridge;
+   *     otherwise, {@code method} itself
+   */
+  private static Method withGenericSignature(Method method) {
+    Method exposedMethod = DefaultReflectionPredicate.getExposedMethod(method);
+    return exposedMethod == null ? method : exposedMethod;
+  }
+
+  /**
+   * Returns the erasures of the source-level parameter types of {@code method}, as seen from a
+   * subclass. For example, if class {@code Sub} extends {@code Base<String>}, then from {@code
+   * Sub}, the parameter types of {@code Base.put(T)} erase to {@code [String]}.
+   *
+   * <p>If generic signature information is unavailable (because a generic signature is malformed or
+   * names a type that is not present), this method returns the parameter types that {@code method}
+   * has at run time, such as {@code [Object]} for {@code Base.put(T)}.
+   *
+   * @param method a method declared in the subclass or in a supertype of it
+   * @param typeArguments the type arguments of the subclass's supertypes, as returned by {@link
+   *     #supertypeTypeArguments}; null if they could not be determined
+   * @return the erased parameter types of {@code method}, as seen from the subclass
+   */
+  private static Class<?>[] memberParameterTypes(
+      Method method, @Nullable Map<TypeVariable<?>, Type> typeArguments) {
+    Class<?>[] runtimeParamTypes = method.getParameterTypes();
+    if (typeArguments == null) {
+      return runtimeParamTypes;
+    }
+    try {
+      Type[] genericParamTypes = withGenericSignature(method).getGenericParameterTypes();
+      if (genericParamTypes.length != runtimeParamTypes.length) {
+        // The generic parameter types can omit synthetic parameters.
+        return runtimeParamTypes;
+      }
+      Class<?>[] result = new Class<?>[genericParamTypes.length];
+      for (int i = 0; i < result.length; i++) {
+        result[i] = erasure(genericParamTypes[i], typeArguments);
+      }
+      return result;
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      return runtimeParamTypes;
+    }
   }
 
   /**

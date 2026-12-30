@@ -25,6 +25,7 @@ import randoop.operation.TypedOperation;
 import randoop.reflection.omitinputs.p.C;
 import randoop.reflection.omitinputs.p.G;
 import randoop.reflection.omitinputs.p.M1Interface;
+import randoop.reflection.omitinputs.p.VGrandchild;
 import randoop.reflection.omitinputs.q.D;
 import randoop.types.ClassOrInterfaceType;
 
@@ -52,6 +53,15 @@ import randoop.types.ClassOrInterfaceType;
  *
  * <p>Public class {@code p.SChild} extends non-public class {@code p.SBase}, which declares the
  * static method {@code s()}.
+ *
+ * <p>Class {@code p.TChild} extends {@code p.TBase<String>} and implements {@code
+ * p.TInterface<String>}. {@code TBase<T>} declares {@code t(T)} but does not implement {@code
+ * TInterface<T>}, which declares {@code t(T)}.
+ *
+ * <p>Public class {@code p.VChild} extends non-public class {@code p.VBase<String>}, which
+ * implements {@code v(T)} of {@code p.VInterface<T>}. {@code VChild} has a visibility bridge,
+ * {@code v(Object)}. {@code p.VGrandchild} extends {@code VChild} and declares {@code v(String)}
+ * and {@code v(Integer)}.
  */
 public class OmitMethodsTest {
 
@@ -64,6 +74,13 @@ public class OmitMethodsTest {
           "randoop.reflection.omitinputs.p.P",
           "randoop.reflection.omitinputs.p.C",
           "randoop.reflection.omitinputs.q.D");
+
+  /** The names of {@code p.VInterface} and of the public classes that implement it. */
+  private static final List<@ClassGetName String> V_CLASSNAMES =
+      Arrays.asList(
+          "randoop.reflection.omitinputs.p.VInterface",
+          "randoop.reflection.omitinputs.p.VChild",
+          "randoop.reflection.omitinputs.p.VGrandchild");
 
   /** Matches the package of the classes under test, at the beginning of a signature. */
   private static final String P = "^randoop\\.reflection\\.omitinputs\\.p\\.";
@@ -173,6 +190,56 @@ public class OmitMethodsTest {
             .getOperations();
     assertDoesNotHaveMethod("NBase.n", operations);
     assertDoesNotHaveMethod("NInterface.n", operations);
+  }
+
+  @Test
+  public void testGenericMethodImplementedViaInheritedMethod() throws Exception {
+    // TChild implements TInterface<String>.t via TBase<String>.t.
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.TInterface",
+                    "randoop.reflection.omitinputs.p.TBase",
+                    "randoop.reflection.omitinputs.p.TChild"),
+                P + "TBase\\.t\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("TBase<T>.t", operations);
+    assertDoesNotHaveMethod("TInterface<T>.t", operations);
+  }
+
+  @Test
+  public void testOverriddenVisibilityBridge() throws Exception {
+    // A call to VChild.v or VInterface.v might dispatch to VGrandchild.v(String).
+    for (String regex :
+        Arrays.asList("VGrandchild\\.v\\(", "VGrandchild\\.v\\(java\\.lang\\.String\\)")) {
+      Collection<TypedOperation> operations = createModel(V_CLASSNAMES, P + regex).getOperations();
+      assertDoesNotHaveMethod("VChild.v", operations);
+      assertDoesNotHaveMethod("VInterface<T>.v", operations);
+    }
+  }
+
+  @Test
+  public void testOverloadOfVisibilityBridge() throws Exception {
+    // VGrandchild.v(Integer) does not override the method that VChild exposes.
+    Collection<TypedOperation> operations =
+        createModel(V_CLASSNAMES, P + "VGrandchild\\.v\\(java\\.lang\\.Integer\\)").getOperations();
+    assertHasMethod("VGrandchild.v", operations);
+    assertHasMethod("VChild.v", operations);
+    assertHasMethod("VInterface<T>.v", operations);
+  }
+
+  @Test
+  public void testOmittedVisibilityBridge() throws Exception {
+    // A call to VInterface.v might dispatch to VChild's visibility bridge.
+    OperationModel model = createModel(V_CLASSNAMES, P + "VChild\\.v\\(");
+    Collection<TypedOperation> operations = model.getOperations();
+    assertDoesNotHaveMethod("VChild.v", operations);
+    assertDoesNotHaveMethod("VInterface<T>.v", operations);
+    // VGrandchild.v(String) overrides VChild.v, so it is not omitted.
+    assertFalse(
+        model
+            .getOmitMethodsPredicate()
+            .shouldOmit(TypedOperation.forMethod(VGrandchild.class.getMethod("v", String.class))));
   }
 
   @Test
