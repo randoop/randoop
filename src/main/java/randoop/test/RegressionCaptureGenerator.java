@@ -347,9 +347,8 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
         return false;
       }
       // A hash code might depend on an identity hash code (for example, that of an enum constant)
-      // or
-      // on the environment (for example, that of a URL), so it might differ across executions.
-      if (method.getName().equals("hashCode") && method.getParameterCount() == 0) {
+      // or on the environment (for example, that of a URL), so it might differ across executions.
+      if (method.getName().equals("hashCode")) {
         return false;
       }
     } else if (executable instanceof Constructor) {
