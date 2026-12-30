@@ -125,7 +125,9 @@ public final class SpecificationTranslator {
     String prestateExpressionDeclarations =
         prestateExpressionSignature.getDeclarationArguments(parameterNames);
 
-    parameterNames.add(identifiers.getReturnName());
+    if (getResultType(executable) != null) {
+      parameterNames.add(identifiers.getReturnName());
+    }
     String poststateExpressionDeclarations =
         poststateExpressionSignature.getDeclarationArguments(parameterNames);
 
@@ -163,11 +165,25 @@ public final class SpecificationTranslator {
     // TODO: A constructor for an inner class has a receiver (which is not the declaring class).
     Class<?> receiverAType = isMethod ? declaringClass : null;
     Class<?>[] parameterTypes = executable.getParameterTypes();
-    Class<?> returnType =
-        (!postState ? null : (isMethod ? ((Method) executable).getReturnType() : declaringClass));
+    Class<?> returnType = postState ? getResultType(executable) : null;
     String packageName = renamedPackage(declaringClass.getPackage());
     RawSignature result = getRawSignature(packageName, receiverAType, parameterTypes, returnType);
     return result;
+  }
+
+  /**
+   * Returns the type of the value that a call to {@code executable} yields.
+   *
+   * @param executable a method or constructor
+   * @return the return type of a method or the declaring class of a constructor, or null if {@code
+   *     executable} is a void method
+   */
+  private static @Nullable Class<?> getResultType(Executable executable) {
+    if (executable instanceof Method) {
+      Class<?> returnType = ((Method) executable).getReturnType();
+      return returnType == void.class ? null : returnType;
+    }
+    return executable.getDeclaringClass();
   }
 
   /**
@@ -182,14 +198,15 @@ public final class SpecificationTranslator {
    *     parameter types if non-null
    * @param parameterTypes the parameter types for the original method or constructor
    * @param returnType the return type for the method, or the declaring class for a constructor,
-   *     included last in parameter types if non-null
+   *     included last in parameter types if non-null; null for a prestate expression or a void
+   *     method
    * @return the constructed post-expression method signature
    */
   private static RawSignature getRawSignature(
       @Nullable @DotSeparatedIdentifiers String packageName,
       @Nullable Class<?> receiverAType,
       Class<?>[] parameterTypes,
-      Class<?> returnType) {
+      @Nullable Class<?> returnType) {
     final int shift = (receiverAType != null) ? 1 : 0;
     final int length = parameterTypes.length + shift + (returnType != null ? 1 : 0);
     Class<?>[] expressionParameterTypes = new Class<?>[length];
