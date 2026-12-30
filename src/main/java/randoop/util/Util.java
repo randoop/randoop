@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.StringJoiner;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.lang.model.SourceVersion;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.regex.qual.Regex;
@@ -45,21 +46,16 @@ public final class Util {
   }
 
   /**
-   * Returns true if the string is a legal Java identifier.
+   * Returns true if the string is a legal Java identifier. A class file can contain a name that is
+   * not, such as {@code foo-impl} (which the Kotlin compiler creates) or the keyword {@code goto}.
+   * Source code cannot use a member that has such a name.
    *
    * @param s string to test
    * @return true if the string is a legal Java identifier
    */
   public static boolean isJavaIdentifier(String s) {
-    if (s == null || s.length() == 0 || !Character.isJavaIdentifierStart(s.charAt(0))) {
-      return false;
-    }
-    for (int i = 1; i < s.length(); i++) {
-      if (!Character.isJavaIdentifierPart(s.charAt(i))) {
-        return false;
-      }
-    }
-    return true;
+    // SourceVersion.isIdentifier returns true for a keyword.
+    return SourceVersion.isIdentifier(s) && !SourceVersion.isKeyword(s);
   }
 
   /**

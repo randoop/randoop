@@ -43,6 +43,7 @@ import randoop.types.Type;
 import randoop.types.TypeVariable;
 import randoop.util.Log;
 import randoop.util.MultiMap;
+import randoop.util.Util;
 
 /**
  * A {@code TestCheckGenerator} that records regression checks on the values created by the
@@ -287,7 +288,8 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
    */
   private boolean isNameable(Enum<?> constant) {
     // For a constant that has a body, `getClass()` returns an anonymous class.
-    return isAccessible.isAccessible(constant.getDeclaringClass());
+    return isAccessible.isAccessible(constant.getDeclaringClass())
+        && Util.isJavaIdentifier(constant.name());
   }
 
   /**

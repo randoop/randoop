@@ -6,13 +6,14 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+import javax.lang.model.SourceVersion;
 import org.checkerframework.checker.initialization.qual.UnknownInitialization;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.signature.qual.DotSeparatedIdentifiers;
-import org.plumelib.reflection.Signatures;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.StringsPlume;
+import randoop.util.Util;
 
 /**
  * Represents the raw type signature for an {@code java.lang.reflect.AccessibleObject}. This
@@ -70,13 +71,13 @@ public class RawSignature {
       throw new Error(
           "Represent the default package by `null`, not the empty string: " + toStringDebug());
     }
-    if (packageName != null && !Signatures.isDotSeparatedIdentifiers(packageName)) {
+    if (packageName != null && !SourceVersion.isName(packageName)) {
       throw new Error("Bad package name: " + toStringDebug());
     }
-    if (classname == null || !Signatures.isIdentifier(classname)) {
+    if (classname == null || !Util.isJavaIdentifier(classname)) {
       throw new Error("Bad class name: " + toStringDebug());
     }
-    if (name == null || !Signatures.isIdentifier(name)) {
+    if (name == null || !Util.isJavaIdentifier(name)) {
       throw new Error("Bad name: " + toStringDebug());
     }
   }

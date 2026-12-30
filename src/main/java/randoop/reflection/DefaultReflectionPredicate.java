@@ -22,6 +22,7 @@ import randoop.types.ReferenceType;
 import randoop.types.Substitution;
 import randoop.types.Type;
 import randoop.util.Log;
+import randoop.util.Util;
 
 /**
  * Default implementations of methods that indicate what is "under test": whether a class, method,
@@ -64,8 +65,8 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * {@inheritDoc}
    *
    * <p>Does checks for the several cases, including main methods, bridge methods (see {@link
-   * #discardBridge(Method)}, non-bridge synthetic methods, non-accessible methods, or methods with
-   * non-accessible return types.
+   * #discardBridge(Method)}, non-bridge synthetic methods, methods whose name is not a Java
+   * identifier, non-accessible methods, or methods with non-accessible return types.
    *
    * <p>See the code for the full list.
    */
@@ -73,6 +74,11 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   public boolean test(Method m) {
 
     if (isRandoopInstrumentation(m)) {
+      return false;
+    }
+
+    if (!Util.isJavaIdentifier(m.getName())) {
+      Log.logPrintf("Will not use method that source code cannot name: %s%n", m);
       return false;
     }
 
@@ -443,9 +449,10 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
 
   /**
    * Returns true if a test can use the given field. Returns false if the name of the field is among
-   * the omitted field names, if the covered-class instrumentation agent created the field, or if
-   * the field is synthetic. An example of a synthetic field is {@code this$0}, which holds the
-   * outer instance of an inner class. Source code cannot refer to a synthetic field.
+   * the omitted field names, if the covered-class instrumentation agent created the field, if the
+   * name of the field is not a Java identifier, or if the field is synthetic. An example of a
+   * synthetic field is {@code this$0}, which holds the outer instance of an inner class. Source
+   * code cannot refer to a synthetic field.
    *
    * @param f a field
    * @return true if a test can use {@code f}
@@ -454,6 +461,11 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   public boolean test(Field f) {
 
     if (isRandoopInstrumentation(f)) {
+      return false;
+    }
+
+    if (!Util.isJavaIdentifier(f.getName())) {
+      Log.logPrintf("Will not use field that source code cannot name: %s%n", f);
       return false;
     }
 
