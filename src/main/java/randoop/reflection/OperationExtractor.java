@@ -16,6 +16,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.TreeSet;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.plumelib.reflection.Signatures;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.StringsPlume;
 import randoop.condition.RandoopSpecificationError;
@@ -815,6 +816,12 @@ public class OperationExtractor extends DefaultClassVisitor {
       return;
     }
     if (!reflectionPredicate.test(method)) {
+      return;
+    }
+    if (!Signatures.isIdentifier(method.getName())) {
+      // RawSignature cannot represent the method, so no omit pattern can match it.  An example of
+      // such a name is "foo-impl", which the Kotlin compiler creates.
+      Log.logPrintf("Will not test whether to omit method with non-Java name: %s%n", method);
       return;
     }
     try {

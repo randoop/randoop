@@ -1,10 +1,13 @@
 package randoop.reflection;
 
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -14,6 +17,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import org.apache.commons.io.IOUtils;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.signature.qual.ClassGetName;
 import org.junit.Test;
@@ -65,6 +69,9 @@ import randoop.types.ClassOrInterfaceType;
  *
  * <p>Class {@code p.HHidden}, and each class that {@code p.HOuter} encloses, declares {@code h()}
  * and is a subtype of {@code HInterface}. A test cannot name any of those classes.
+ *
+ * <p>Class {@code p.HHyphen} and its non-public member class {@code Nested} extend {@code HBase}.
+ * Each declares {@code h()} and {@code hyphen_name()}.
  */
 public class OmitMethodsTest {
 
@@ -345,6 +352,66 @@ public class OmitMethodsTest {
         omitPredicate
             .omittingOverriddenMethods(extractor.getOmittedOperations())
             .shouldOmit(overridden));
+  }
+
+  /**
+   * Tests that a method whose name is not a Java identifier, and that a test cannot call, does not
+   * affect the other methods of its class.
+   */
+  @Test
+  public void testInaccessibleMethodWithNonJavaName() throws Exception {
+    String className = "randoop.reflection.omitinputs.p.HHyphen";
+    for (String name : Arrays.asList(className, className + "$Nested")) {
+      Class<?> c = loadWithHyphenatedMethod(name);
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              ClassOrInterfaceType.forClass(c),
+              new DefaultReflectionPredicate(),
+              new OmitMethodsPredicate(
+                  Collections.singletonList(
+                      Pattern.compile("^" + Pattern.quote(name + ".h()") + "$"))),
+              IS_PUBLIC,
+              null);
+      assertEquals(name, 1, extractor.getOmittedOperations().size());
+      assertHasMethod("h", extractor.getOmittedOperations());
+      if (name.equals(className)) {
+        assertHasMethod("usable", extractor.getOperations());
+      }
+    }
+  }
+
+  /**
+   * Loads {@code p.HHyphen} or its member class, after renaming its method {@code hyphen_name} to
+   * {@code hyphen-name}. A Java compiler cannot create such a method, but the Kotlin compiler can.
+   *
+   * @param className the name of the class to load
+   * @return the class
+   * @throws ClassNotFoundException if the class cannot be loaded
+   */
+  private static Class<?> loadWithHyphenatedMethod(String className) throws ClassNotFoundException {
+    ClassLoader loader =
+        new ClassLoader(OmitMethodsTest.class.getClassLoader()) {
+          @Override
+          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (!name.contains(".HHyphen")) {
+              return super.loadClass(name, resolve);
+            }
+            Class<?> loaded = findLoadedClass(name);
+            if (loaded != null) {
+              return loaded;
+            }
+            try (InputStream in = getResourceAsStream(name.replace('.', '/') + ".class")) {
+              // ISO_8859_1 maps each byte to one character and back.
+              String contents = new String(IOUtils.toByteArray(in), ISO_8859_1);
+              byte[] bytes = contents.replace("hyphen_name", "hyphen-name").getBytes(ISO_8859_1);
+              return defineClass(name, bytes, 0, bytes.length);
+            } catch (IOException e) {
+              throw new ClassNotFoundException(name, e);
+            }
+          }
+        };
+    return loader.loadClass(className);
   }
 
   @Test

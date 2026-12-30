@@ -923,8 +923,7 @@ public final class OperationModel {
                 null);
         omittedOperations.addAll(extractor.getOmittedOperations());
       } catch (Throwable e) {
-        // For example, RawSignature rejects a method name that is not a Java identifier, such as
-        // the name "foo-impl" that the Kotlin compiler creates.
+        // For example, RawSignature rejects a class name that is not a Java identifier.
         System.out.printf("Cannot determine which methods of %s to omit: %s%n", c.getName(), e);
       }
     }

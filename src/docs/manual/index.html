@@ -1022,7 +1022,8 @@ knows about M if M is accessible from the tests and is listed in the <code>--met
 A call can still dispatch to any other omitted method. An example is an omitted method of a
 non-public class that implements an interface under test, if no command-line argument specifies
 the non-public class. Specifying a class does not specify an inaccessible class that is nested
-in it.
+in it. Another example is an inaccessible method in a module that does not open its package to
+Randoop, such as a method of a non-public JDK class.
 
 <p>If the regular expression contains anchors "<code>^</code>" or "<code>$</code>", they refer to the
 beginning and the end of the signature string.
