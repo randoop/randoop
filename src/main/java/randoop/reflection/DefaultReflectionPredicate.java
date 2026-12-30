@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.plumelib.util.ClassDeterministic;
 import randoop.CheckRep;
 import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
@@ -263,21 +264,73 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    */
   private static boolean isOverriddenIn(Method method, Class<?> subclass) {
     for (Method candidate : subclass.getDeclaredMethods()) {
-      if (candidate.isBridge()
-          || !candidate.getName().equals(method.getName())
-          || candidate.getParameterCount() != method.getParameterCount()) {
-        continue;
-      }
-      if (Arrays.equals(candidate.getParameterTypes(), method.getParameterTypes())) {
-        // The return types differ.
-        return true;
-      }
-      List<Type> memberTypes = getMemberTypes(method, subclass);
-      if (memberTypes != null && hasErasedParameterTypes(candidate, memberTypes)) {
+      if (overrides(candidate, method)) {
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * Returns true if {@code candidate} is not a bridge method and it overrides {@code method}. For a
+   * static method, returns true if {@code candidate} hides {@code method}.
+   *
+   * @param candidate a method
+   * @param method a public method of a superclass or superinterface of the class that declares
+   *     {@code candidate}
+   * @return true if {@code candidate} is not a bridge method and it overrides or hides {@code
+   *     method}
+   */
+  private static boolean overrides(Method candidate, Method method) {
+    if (candidate.isBridge()
+        || !candidate.getName().equals(method.getName())
+        || candidate.getParameterCount() != method.getParameterCount()) {
+      return false;
+    }
+    if (Arrays.equals(candidate.getParameterTypes(), method.getParameterTypes())) {
+      return true;
+    }
+    List<Type> memberTypes = getMemberTypes(method, candidate.getDeclaringClass());
+    return memberTypes != null && hasErasedParameterTypes(candidate, memberTypes);
+  }
+
+  /**
+   * Returns the public method of {@code enumClass} that {@code method} overrides. The enum might
+   * declare the result, or might inherit the result from {@code Enum} or from an interface. For
+   * example, given
+   *
+   * <pre>{@code
+   * enum Op implements Comparator<String> {
+   *   PLUS {
+   *     public int compare(String s1, String s2) { ... }
+   *     int compare(int i1, int i2) { ... }
+   *   }
+   * }
+   * }</pre>
+   *
+   * the result for the first method is {@code Comparator.compare(T, T)}, and the result for the
+   * second method is null.
+   *
+   * <p>If {@code method} overrides multiple methods of the enum, then the result is one with the
+   * most specific return type. Therefore, the result is not a bridge method, which has a less
+   * specific return type than the method to which it delegates.
+   *
+   * @param method a method that the body of a constant of {@code enumClass} declares
+   * @param enumClass an enum
+   * @return the public method of {@code enumClass} that {@code method} overrides; or null if {@code
+   *     method} overrides none or is a bridge method
+   */
+  public static @Nullable Method getOverriddenEnumMethod(Method method, Class<?> enumClass) {
+    Method result = null;
+    for (Method enumMethod : ClassDeterministic.getMethods(enumClass)) {
+      if (overrides(method, enumMethod)
+          && (result == null
+              || (!enumMethod.getReturnType().equals(result.getReturnType())
+                  && result.getReturnType().isAssignableFrom(enumMethod.getReturnType())))) {
+        result = enumMethod;
+      }
+    }
+    return result;
   }
 
   /**
