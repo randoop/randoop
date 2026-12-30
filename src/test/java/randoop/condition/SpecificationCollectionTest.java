@@ -109,6 +109,25 @@ public class SpecificationCollectionTest {
     assertTrue(e.getMessage(), e.getMessage().contains("2 parameter names"));
   }
 
+  /** A merged specification retains the specifications that its second argument inherits. */
+  @Test
+  public void mergeRetainsInheritedSpecification() throws Exception {
+    List<Path> localFiles = specificationFile("merge-local.json", "m", "x > 5", "");
+    List<Path> inheritedFiles = specificationFile("merge-inherited.json", "m", "x > 0", "");
+    Executable m = Target.class.getDeclaredMethod("m", int.class);
+
+    try (SpecificationCollection local = SpecificationCollection.create(localFiles);
+        SpecificationCollection inherited = SpecificationCollection.create(inheritedFiles)) {
+      ExecutableSpecification inheriting = local.getExecutableSpecification(m);
+      inheriting.addParent(inherited.getExecutableSpecification(m));
+      ExecutableSpecification merged =
+          ExecutableSpecification.merge(new ExecutableSpecification(), inheriting);
+      assertTrue(merged.checkPrestate(new Object[] {new Target(), 0}).isInvalidCall());
+      // This call violates the local precondition, so only the inherited one makes it valid.
+      assertFalse(merged.checkPrestate(new Object[] {new Target(), 1}).isInvalidCall());
+    }
+  }
+
   /** A user specification replaces the built-in specification of the same method. */
   @Test
   public void userSpecificationOverridesBuiltIn() throws Exception {
