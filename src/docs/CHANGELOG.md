@@ -23,6 +23,11 @@ Randoop now uses its built-in specifications of JDK classes, as the manual says
 that it does by default.  Previously, Randoop never read those specifications.
 To disable them, use `--use-jdk-specifications=false`.
 
+Randoop now applies a specification from `--specifications` to a method or
+constructor that is listed in a `--methodlist` file.  Randoop also now obeys both
+that specification and any `@NonNull` annotations on the method.  Previously,
+Randoop ignored the annotations if there was such a specification.
+
 Randoop now reports an error if a specification file gives a method the wrong
 number of parameter names.  Previously, Randoop dropped the class that declares
 the method.
