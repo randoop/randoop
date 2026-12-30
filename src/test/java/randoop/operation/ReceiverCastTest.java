@@ -224,6 +224,39 @@ public class ReceiverCastTest {
     check("rawConverterFactory0.choose(obj1)", choose.substitute(toObject), rawFactory);
   }
 
+  /**
+   * A class that implements a raw type can override a method that mentions a type variable only in
+   * its return type. A call needs a cast if the return type of the override is not specific enough.
+   */
+  @Test
+  public void testOverrideOfMethodOfRawSupertype() throws Exception {
+    TypedClassOperation convert = method(HiddenMembers.Converter.class, "convert", String.class);
+    TypedOperation convertToString =
+        convert.substitute(substitution(HiddenMembers.Converter.class, JavaTypes.STRING_TYPE));
+    checkCast(
+        "((compileerr.HiddenMembers.Converter<java.lang.String>) rawConverter0).convert(\"\")",
+        convertToString,
+        Type.forClass(HiddenMembers.RawConverter.class));
+
+    // The return type of the override is the output type of the operation.
+    TypedOperation convertToObject =
+        convert.substitute(substitution(HiddenMembers.Converter.class, JavaTypes.OBJECT_TYPE));
+    check(
+        "rawConverter0.convert(\"\")",
+        convertToObject,
+        Type.forClass(HiddenMembers.RawConverter.class));
+    check(
+        "rawStringConverter0.convert(\"\")",
+        convertToString,
+        Type.forClass(HiddenMembers.RawStringConverter.class));
+
+    // Not raw.
+    check(
+        "stringConverter0.convert(\"\")",
+        convertToString,
+        Type.forClass(HiddenMembers.StringConverter.class));
+  }
+
   /** If a test cannot name the declaring class, the cast is to an accessible subtype of it. */
   @Test
   public void testInaccessibleDeclaringClass() throws Exception {

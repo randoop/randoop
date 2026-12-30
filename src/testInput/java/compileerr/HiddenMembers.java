@@ -98,6 +98,27 @@ public class HiddenMembers {
     }
   }
 
+  /**
+   * Implements a raw type, so {@code convert} can return a type that is not the type argument of
+   * the {@code Converter} to which an instance is assigned.
+   */
+  @SuppressWarnings({"rawtypes"})
+  public static class RawConverter implements Converter {
+    @Override
+    public Object convert(String s) {
+      return s;
+    }
+  }
+
+  /** Implements a raw type, but {@code convert} returns a specific type. */
+  @SuppressWarnings({"rawtypes"})
+  public static class RawStringConverter implements Converter {
+    @Override
+    public String convert(String s) {
+      return s;
+    }
+  }
+
   /** An interface that has generic methods. */
   public interface ConverterFactory {
     <T> Class<? extends Converter<T>> getConverter(Class<T> forType);

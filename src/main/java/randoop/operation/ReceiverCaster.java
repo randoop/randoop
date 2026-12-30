@@ -434,17 +434,28 @@ public final class ReceiverCaster {
   }
 
   /**
-   * Returns true if the signature of {@code overrider} is the erasure of the signature of {@code
-   * method} but is not the same as it. For example, {@code Object m(Object)} can override {@code
-   * <T> T m(T)}. Only for such an override does Java permit a return type that is not assignable to
-   * the return type of the overridden method.
+   * Returns true if {@code overrider} overrides the erasure of {@code method} rather than {@code
+   * method} itself. Only for such an override does Java permit a return type that is not assignable
+   * to the return type of the overridden method. There are two cases:
+   *
+   * <ul>
+   *   <li>The signature of {@code overrider} is the erasure of the signature of {@code method} but
+   *       is not the same as it. For example, {@code Object m(Object)} can override {@code <T> T
+   *       m(T)}.
+   *   <li>The class that declares {@code overrider} extends or implements a raw type. For example,
+   *       in {@code class C implements Supplier}, {@code Object get()} can override {@code T
+   *       get()}, even though the signatures (which do not include the return type) are the same.
+   * </ul>
    *
    * @param overrider a method that overrides {@code method} and has the same erased parameter types
    * @param method a method
-   * @return true if the signature of {@code overrider} is the erasure of that of {@code method}
+   * @return true if {@code overrider} overrides the erasure of {@code method}
    */
   private static boolean isErasedOverride(Method overrider, Method method) {
-    return !hasGenericSignature(overrider) && hasGenericSignature(method);
+    return (!hasGenericSignature(overrider) && hasGenericSignature(method))
+        || isRawSupertype(
+            method.getDeclaringClass(),
+            ClassOrInterfaceType.forClass(overrider.getDeclaringClass()));
   }
 
   /**
