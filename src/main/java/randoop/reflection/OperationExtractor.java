@@ -826,7 +826,12 @@ public class OperationExtractor extends DefaultClassVisitor {
       Log.logPrintf("Will not test whether to omit inaccessible method: %s: %s%n", method, e);
       return;
     }
-    recordIfOmitted(method);
+    try {
+      recordIfOmitted(method);
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      // For example, the class that encloses the return type is not on the classpath.
+      Log.logPrintf("Will not test whether to omit unreadable method: %s: %s%n", method, e);
+    }
   }
 
   /**

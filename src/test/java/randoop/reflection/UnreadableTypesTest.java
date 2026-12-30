@@ -172,6 +172,7 @@ public class UnreadableTypesTest {
             "  public static class ReadableNested {}",
             "  public static Nested readsAbsent() { return null; }",
             "  public static String doesNotReadAbsent() { return null; }",
+            "  protected AbsentOuter.Nested inaccessible() { return null; }",
             "}"));
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertEquals(0, compiler.run(null, null, null, "-d", dir.toString(), source.toString()));
@@ -336,7 +337,10 @@ public class UnreadableTypesTest {
     }
   }
 
-  /** Tests that {@link OperationExtractor} omits only an operation that has an unreadable type. */
+  /**
+   * Tests that {@link OperationExtractor} omits only an operation that has an unreadable type, even
+   * if reflection cannot read the return type of an inaccessible method.
+   */
   @Test
   public void testOperationExtractor() throws Exception {
     List<String> names =
