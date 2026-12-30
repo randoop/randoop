@@ -71,10 +71,52 @@ public class InheritedPostconditionTest {
     }
   }
 
+  /** A class whose name is the same as that of a dummy variable. */
+  @SuppressWarnings("IdentifierName") // the purpose of this class
+  public static class x1 {
+    /** Do not instantiate. */
+    private x1() {
+      throw new Error("Do not instantiate");
+    }
+
+    /** A class whose method has a specification. */
+    public static class Base {
+      /** A field that {@link Derived} hides. */
+      public int limit = 1;
+
+      /** Creates a Base. */
+      public Base() {}
+
+      /**
+       * Returns the limit.
+       *
+       * @return the limit
+       */
+      public int m() {
+        return limit;
+      }
+    }
+
+    /** A class that hides a field and overrides the method of its superclass. */
+    public static class Derived extends Base {
+      /** Hides {@link Base#limit}. */
+      @SuppressWarnings("HidingField") // the purpose of this class
+      public int limit = 2;
+
+      /** Creates a Derived. */
+      public Derived() {}
+
+      @Override
+      public int m() {
+        return limit;
+      }
+    }
+  }
+
   /** The assertion accesses the field of the receiver that the inherited postcondition denotes. */
   @Test
   public void receiverHidesField() throws Exception {
-    ExecutableSequence es = execute(Child.class, "m", "result == target.limit");
+    ExecutableSequence es = execute(Parent.class, Child.class, "m", "result == target.limit");
     assertTrue(es.hasFailure());
     assertAssertion(es, "int1 == ((" + Parent.class.getCanonicalName() + ") child0).limit");
   }
@@ -82,15 +124,23 @@ public class InheritedPostconditionTest {
   /** The assertion accesses the field of the result that the inherited postcondition denotes. */
   @Test
   public void resultHidesField() throws Exception {
-    ExecutableSequence es = execute(Child.class, "self", "result.limit == 2");
+    ExecutableSequence es = execute(Parent.class, Child.class, "self", "result.limit == 2");
     assertTrue(es.hasFailure());
     assertAssertion(es, "((" + Parent.class.getCanonicalName() + ") child1).limit == 2");
+  }
+
+  /** The type name in a cast is unchanged, even if it contains the name of a dummy variable. */
+  @Test
+  public void typeNameContainsDummyName() throws Exception {
+    ExecutableSequence es = execute(x1.Base.class, x1.Derived.class, "m", "result == target.limit");
+    assertTrue(es.hasFailure());
+    assertAssertion(es, "int1 == ((" + x1.Base.class.getCanonicalName() + ") derived0).limit");
   }
 
   /** The assertion contains no cast if the postcondition is not inherited. */
   @Test
   public void noUnnecessaryCast() throws Exception {
-    ExecutableSequence es = execute(Parent.class, "m", "result != target.limit");
+    ExecutableSequence es = execute(Parent.class, Parent.class, "m", "result != target.limit");
     assertTrue(es.hasFailure());
     assertAssertion(es, "int1 != parent0.limit");
   }
@@ -107,14 +157,16 @@ public class InheritedPostconditionTest {
   }
 
   /**
-   * Executes a call to a method, given a postcondition of the method of {@link Parent}.
+   * Executes a call to a method, given a postcondition of the method of {@code specifiedClass}.
    *
-   * @param receiverClass the class whose method to call
+   * @param specifiedClass the class whose method has the postcondition
+   * @param receiverClass the class whose method to call; is {@code specifiedClass} or a subclass
    * @param methodName the name of a method that has no formal parameters
-   * @param property a postcondition of the method of {@link Parent}
+   * @param property a postcondition of the method of {@code specifiedClass}
    * @return the result of executing a sequence whose last statement calls the method
    */
-  private ExecutableSequence execute(Class<?> receiverClass, String methodName, String property)
+  private ExecutableSequence execute(
+      Class<?> specifiedClass, Class<?> receiverClass, String methodName, String property)
       throws Exception {
     String json =
         String.format(
@@ -125,7 +177,7 @@ public class InheritedPostconditionTest {
                 + " \"pre\": [], \"throws\": [], \"post\": [{\"description\": \"d\","
                 + " \"guard\": {\"condition\": \"true\", \"description\": \"always\"},"
                 + " \"property\": {\"condition\": \"%s\", \"description\": \"d\"}}]}]",
-            Parent.class.getName(), methodName, property);
+            specifiedClass.getName(), methodName, property);
     Path file = tempFolder.getRoot().toPath().resolve("spec.json");
     Files.write(file, json.getBytes(UTF_8));
 

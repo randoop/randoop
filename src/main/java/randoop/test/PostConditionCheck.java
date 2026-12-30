@@ -1,14 +1,14 @@
 package randoop.test;
 
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.Globals;
 import randoop.condition.ExecutableBooleanExpression;
-import randoop.contract.ObjectContractUtils;
 import randoop.reflection.AccessibilityPredicate;
 import randoop.sequence.DummyVariable;
 import randoop.sequence.Variable;
@@ -81,8 +81,7 @@ public class PostConditionCheck implements Check {
   public String toCodeStringPostStatement() {
     StringBuilder builder = new StringBuilder(128);
     for (ExecutableBooleanExpression postCondition : postConditions) {
-      String conditionString =
-          ObjectContractUtils.localizeContractCode(castVariables(postCondition), inputVariables);
+      String conditionString = localize(postCondition);
       builder
           .append("// Checks the post-condition: ")
           .append(postCondition.getComment())
@@ -100,40 +99,41 @@ public class PostConditionCheck implements Check {
   }
 
   /**
-   * Returns the source code of {@code postCondition}, with a cast of each dummy variable whose
-   * input variable has a different class than the one with which Randoop compiled and evaluated
-   * {@code postCondition}. Without the cast, the source code might have a different meaning in the
-   * test. For example, if {@code postCondition} is inherited from an overridden method, then {@code
-   * x0.f} might denote a field of the subclass that hides the field of the superclass.
+   * Returns the source code of {@code postCondition}, with each dummy variable such as "x0"
+   * replaced by the name of its input variable. Casts each input variable that has a different
+   * class than the one with which Randoop compiled and evaluated {@code postCondition}. Without the
+   * cast, the source code might have a different meaning in the test. For example, if {@code
+   * postCondition} is inherited from an overridden method, then {@code x0.f} might denote a field
+   * of the subclass that hides the field of the superclass.
    *
    * <p>Does not cast to a class that the test cannot name.
    *
    * @param postCondition a post-condition
-   * @return the source code of {@code postCondition}, in terms of dummy variables such as "x0"
+   * @return the source code of {@code postCondition}, in terms of the input variables
    */
-  private String castVariables(ExecutableBooleanExpression postCondition) {
-    String result = postCondition.getContractSource();
+  private String localize(ExecutableBooleanExpression postCondition) {
     Class<?>[] parameterTypes = postCondition.getParameterTypes();
     AccessibilityPredicate accessibility = AccessibilityPredicate.forGeneratedTests();
+    // Maps from a dummy variable name to the expression that replaces it.
+    Map<String, String> replacements = new HashMap<>();
     for (int i = 0; i < inputVariables.length; i++) {
       Variable variable = inputVariables[i];
       Class<?> parameterType = parameterTypes[i];
-      // The dummy variable represents the absent receiver of a static method.
-      if (variable.equals(DummyVariable.DUMMY)
-          || variable.getType().runtimeClassIs(parameterType)) {
-        continue;
+      String replacement = variable.getName();
+      // A DummyVariable represents the absent receiver of a static method, and has no type. Do not
+      // test for it using Variable.equals, which compares only indices.
+      if (!(variable instanceof DummyVariable)
+          && !variable.getType().runtimeClassIs(parameterType)) {
+        String typeName = parameterType.getCanonicalName();
+        if (typeName != null && accessibility.isAccessible(parameterType)) {
+          replacement = "((" + typeName + ") " + replacement + ")";
+        }
       }
-      String typeName = parameterType.getCanonicalName();
-      if (typeName == null || !accessibility.isAccessible(parameterType)) {
-        continue;
-      }
-      String dummyName = "x" + i;
-      result =
-          Util.replaceWords(
-              result,
-              Collections.singletonMap(dummyName, "((" + typeName + ") " + dummyName + ")"));
+      replacements.put("x" + i, replacement);
     }
-    return result;
+    // Replace all the dummy variables in one pass, because a replacement might contain the name of
+    // a dummy variable, as in the type name "x1.Parent".
+    return Util.replaceWords(postCondition.getContractSource(), replacements);
   }
 
   /**
