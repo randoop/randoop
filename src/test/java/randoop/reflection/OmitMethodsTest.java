@@ -51,9 +51,6 @@ import randoop.types.ClassOrInterfaceType;
  * NBase} declares {@code n()} but does not implement {@code NInterface}, which declares {@code
  * n()}.
  *
- * <p>Public class {@code p.SChild} extends non-public class {@code p.SBase}, which declares the
- * static method {@code s()}.
- *
  * <p>Class {@code p.TChild} extends {@code p.TBase<String>} and implements {@code
  * p.TInterface<String>}. {@code TBase<T>} declares {@code t(T)} but does not implement {@code
  * TInterface<T>}, which declares {@code t(T)}.
@@ -62,6 +59,9 @@ import randoop.types.ClassOrInterfaceType;
  * implements {@code v(T)} of {@code p.VInterface<T>}. {@code VChild} has a visibility bridge,
  * {@code v(Object)}. {@code p.VGrandchild} extends {@code VChild} and declares {@code v(String)}
  * and {@code v(Integer)}.
+ *
+ * <p>Public class {@code p.SChild} extends non-public class {@code p.SBase}, which declares the
+ * static method {@code s()}.
  */
 public class OmitMethodsTest {
 
