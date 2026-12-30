@@ -809,9 +809,24 @@ public class OperationExtractor extends DefaultClassVisitor {
    */
   @Override
   public void visitInaccessible(Method method) {
-    if (reflectionPredicate.test(method)) {
-      recordIfOmitted(method);
+    int mods = method.getModifiers();
+    if (Modifier.isPrivate(mods) || Modifier.isStatic(mods)) {
+      // The method overrides no method.
+      return;
     }
+    if (!reflectionPredicate.test(method)) {
+      return;
+    }
+    try {
+      // Creating an operation requires this call.
+      method.setAccessible(true);
+    } catch (RuntimeException e) {
+      // Under Java 9 and later, this is an InaccessibleObjectException if the module of the
+      // declaring class does not open its package, as for a protected method of a JDK class.
+      Log.logPrintf("Will not test whether to omit inaccessible method: %s: %s%n", method, e);
+      return;
+    }
+    recordIfOmitted(method);
   }
 
   /**
