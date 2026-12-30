@@ -37,6 +37,7 @@ import org.checkerframework.checker.mustcall.qual.MustCall;
 import org.checkerframework.checker.mustcall.qual.Owning;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.signature.qual.ClassGetName;
+import org.plumelib.util.StringsPlume;
 import randoop.compile.SequenceCompiler;
 import randoop.condition.specification.OperationSignature;
 import randoop.condition.specification.OperationSpecification;
@@ -352,6 +353,16 @@ import randoop.util.Util;
         if (duplicateName != null) {
           throw new RandoopSpecificationError(
               "Duplicate name \"" + duplicateName + "\" in specification: " + specification);
+        }
+        int numNames = specification.getIdentifiers().getParameterNames().size();
+        int numTypes = operation.getParameterTypeNames().size();
+        if (numNames != numTypes) {
+          throw new RandoopSpecificationError(
+              String.format(
+                  "Mismatch between %s and %s in specification: %s",
+                  StringsPlume.nPlural(numNames, "parameter name"),
+                  StringsPlume.nPlural(numTypes, "parameter type"),
+                  specification));
         }
 
         AccessibleObject accessibleObject;

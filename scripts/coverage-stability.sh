@@ -15,10 +15,6 @@
 #   SEED ...           the random seeds to use; default: 0 1 2 3 4
 #                      (0 is Randoop's default seed)
 #
-# Randoop and the tests that it generates run under the "java" command on PATH,
-# so the coverage is that of the JDK on PATH.  If --jdk is given, the "java"
-# command on PATH must be that JDK version.
-#
 # Each seed requires a separate run of the system test.  The test fails when
 # its coverage differs from its coverage goals, and this script ignores such
 # failures.  If a run fails before checking coverage (for example, because
@@ -33,7 +29,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
 
 TEST_METHOD=runJDKTest
-JDK_VERSION=
 GRADLE_ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -50,7 +45,6 @@ while [ $# -gt 0 ]; do
         echo "$0: $1 requires an argument" >&2
         exit 2
       fi
-      JDK_VERSION="$2"
       GRADLE_ARGS+=("-PjdkTestVersion=$2")
       shift 2
       ;;
@@ -75,18 +69,6 @@ for seed in "$@"; do
     exit 2
   fi
 done
-
-if [ -n "${JDK_VERSION}" ]; then
-  # The major version of the "java" command on PATH, such as 8 for "1.8.0_392".
-  path_java_version="$(java -version 2>&1 | sed -n 's/.* version "\([^"]*\)".*/\1/p' | head -n 1)" || true
-  path_java_version="${path_java_version#1.}"
-  path_java_version="${path_java_version%%[^0-9]*}"
-  if [ "${path_java_version}" != "${JDK_VERSION}" ]; then
-    echo "$0: --jdk is ${JDK_VERSION}, but the java command on PATH is version ${path_java_version:-unknown}." >&2
-    echo "Randoop runs under the java command on PATH, so put JDK ${JDK_VERSION} first on PATH." >&2
-    exit 2
-  fi
-fi
 
 OUT_DIR="${ROOT_DIR}/build/coverage-stability/${TEST_METHOD}"
 mkdir -p "${OUT_DIR}"
