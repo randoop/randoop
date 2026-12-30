@@ -287,9 +287,7 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
    */
   private boolean isNameable(Enum<?> constant) {
     // For a constant that has a body, `getClass()` returns an anonymous class.
-    Class<?> enumClass = constant.getDeclaringClass();
-    // A local enum has no canonical name.
-    return enumClass.getCanonicalName() != null && isAccessible.isAccessible(enumClass);
+    return isAccessible.isAccessible(constant.getDeclaringClass());
   }
 
   /**

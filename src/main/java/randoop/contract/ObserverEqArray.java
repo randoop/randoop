@@ -73,7 +73,7 @@ public final class ObserverEqArray extends ObjectContract {
     if (PrimitiveTypes.isBoxedPrimitive(cls) || cls.isPrimitive()) {
       return true;
     }
-    if (!isClassLiteral(cls, isAccessible)) {
+    if (!isAccessible.isAccessible(cls)) {
       return false;
     }
     return cls.isEnum() || Arrays.stream((Object[]) value).allMatch(element -> element == null);
