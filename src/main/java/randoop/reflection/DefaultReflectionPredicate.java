@@ -194,8 +194,8 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    *
    * @param m a method
    * @return the method that {@code m} exposes; or null if {@code m} is not a visibility bridge, or
-   *     if that is unknown because a method of the class that declares {@code m}, or of a
-   *     superclass, mentions a class that is missing at run time
+   *     if that is unknown because reflection cannot list the public methods of the class that
+   *     declares {@code m} or of a superclass
    */
   public static @Nullable Method getExposedMethod(Method m) {
     Class<?> declaringClass = m.getDeclaringClass();
@@ -205,11 +205,10 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
     for (Class<?> c = declaringClass.getSuperclass(); c != null; c = c.getSuperclass()) {
       if (isPublic(c)) {
         // Skip c, because m does not expose a method of a public class. Do not examine the methods
-        // of c, because Class.getDeclaredMethods throws an exception if any of them mentions a
-        // class that is missing at run time. Do not stop at c, because m can expose a method from
-        // above c: not every compiler creates each visibility bridge in c. If a method of c
-        // overrides that method, then m is a bridge only because a method of declaringClass also
-        // overrides it, and isOverriddenIn returns true.
+        // of c, because reflection might be unable to list them. Do not stop at c, because m can
+        // expose a method from above c: not every compiler creates each visibility bridge in c. If
+        // a method of c overrides that method, then m is a bridge only because a method of
+        // declaringClass also overrides it, and isOverriddenIn returns true.
         continue;
       }
       try {
@@ -222,9 +221,9 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
               : inherited;
         }
       } catch (LinkageError | TypeNotPresentException e) {
-        // Some method of c or of declaringClass mentions a class that is missing at run time, so
-        // whether m exposes a method of c is unknown. Discard only m, rather than all operations of
-        // the class that Randoop is examining.
+        // Reflection cannot list even the public methods of c or of declaringClass, so whether m
+        // exposes a method of c is unknown. Discard only m, rather than all operations of the class
+        // that Randoop is examining.
         Log.logPrintf("Cannot determine whether %s is a visibility bridge: %s%n", m, e);
         return null;
       }
@@ -233,17 +232,40 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   }
 
   /**
+   * Returns the methods that {@code c} declares. If reflection cannot list them all, because a
+   * method mentions a class that is missing at run time, returns only the public ones.
+   *
+   * @param c a class
+   * @return all the methods that {@code c} declares, or only the public ones
+   * @throws LinkageError if reflection cannot list even the public methods
+   */
+  /*package*/ static List<Method> getDeclaredMethods(Class<?> c) {
+    try {
+      return Arrays.asList(c.getDeclaredMethods());
+    } catch (LinkageError e) {
+      Log.logPrintf("Cannot list the non-public methods of %s: %s%n", c.getName(), e);
+    }
+    List<Method> result = new ArrayList<>();
+    for (Method m : c.getMethods()) {
+      if (m.getDeclaringClass() == c) {
+        result.add(m);
+      }
+    }
+    return result;
+  }
+
+  /**
    * Returns the method that {@code c} declares and that has the same name, erased parameter types,
    * and erased return type as {@code goalMethod}. Ignores inheritance of methods.
    *
    * @param c the class whose methods to search
-   * @param goalMethod the method to search for
+   * @param goalMethod the method to search for; it is public
    * @return the matching method that {@code c} declares, or null if there is none
    */
   private static @Nullable Method getDeclaredMethodWithErasure(Class<?> c, Method goalMethod) {
     // Class.getDeclaredMethod ignores the return type, but a class can declare several methods that
     // differ only in the return type, all but one of which are bridge methods.
-    for (Method candidate : c.getDeclaredMethods()) {
+    for (Method candidate : getDeclaredMethods(c)) {
       if (candidate.getName().equals(goalMethod.getName())
           && candidate.getReturnType().equals(goalMethod.getReturnType())
           && Arrays.equals(candidate.getParameterTypes(), goalMethod.getParameterTypes())) {
@@ -264,7 +286,9 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * @return true if {@code subclass} overrides {@code method}
    */
   private static boolean isOverriddenIn(Method method, Class<?> subclass) {
-    for (Method candidate : subclass.getDeclaredMethods()) {
+    // If getDeclaredMethods returns only the public methods, they suffice, because every method
+    // that overrides a public method is public.
+    for (Method candidate : getDeclaredMethods(subclass)) {
       if (candidate.isBridge()
           || !candidate.getName().equals(method.getName())
           || candidate.getParameterCount() != method.getParameterCount()) {
