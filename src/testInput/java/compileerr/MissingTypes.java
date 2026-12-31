@@ -35,6 +35,27 @@ public class MissingTypes {
   /** Has a bridge method that exposes {@code count(List<Missing>)}. */
   public static class MissingArgumentChild extends MissingArgumentBase {}
 
+  /** A class that cannot be loaded, because its superclass is missing. */
+  public static class MissingSub extends Missing {}
+
+  /** A package-private class, some of whose methods have a type argument that cannot be loaded. */
+  static class UnloadableArgumentBase {
+    public int count(List<MissingSub> list) {
+      return 0;
+    }
+
+    public List<MissingSub> list() {
+      return null;
+    }
+  }
+
+  /** Has bridge methods that expose the methods of {@code UnloadableArgumentBase}. */
+  public static class UnloadableArgumentChild extends UnloadableArgumentBase {
+    public String own() {
+      return "own";
+    }
+  }
+
   /** A package-private class, one of whose methods has a missing parameter type. */
   static class HiddenBase {
     public String inherited() {

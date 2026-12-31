@@ -325,6 +325,21 @@ public class VisibilityBridgeTest {
   }
 
   /**
+   * Tests that Randoop calls a visibility bridge with its erased types, and uses the other methods
+   * of its class, if the exposed method has a type argument whose superclass is missing at run time.
+   * Reading such a type argument throws NoClassDefFoundError rather than TypeNotPresentException.
+   */
+  @Test
+  public void testUnloadableTypeArgument()
+      throws ClassNotFoundException, RandoopSpecificationError {
+    assertMethods(
+        loadWithoutMissing(MissingTypes.UnloadableArgumentChild.class.getName()),
+        "count(java.util.List) -> int",
+        "list() -> java.util.List",
+        "own() -> java.lang.String");
+  }
+
+  /**
    * Tests that Randoop uses a visibility bridge, and the other methods of its class, even if a
    * private method of the package-private superclass mentions a class that is missing at run time.
    */
