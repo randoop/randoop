@@ -7,11 +7,14 @@ import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import java.awt.image.BandedSampleModel;
 import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferByte;
+import java.awt.image.Raster;
 import java.awt.image.SampleModel;
+import java.awt.image.WritableRaster;
 import java.io.BufferedWriter;
 import java.io.ByteArrayInputStream;
 import java.io.CharArrayReader;
@@ -313,22 +316,51 @@ public class JdkSpecificationsTest {
         new ComponentSampleModel(DataBuffer.TYPE_BYTE, 1, 1, 1, 1, new int[] {0});
     for (Class<?> c : Arrays.asList(SampleModel.class, ComponentSampleModel.class)) {
       for (Method method : c.getDeclaredMethods()) {
-        List<Class<?>> parameterTypes = Arrays.asList(method.getParameterTypes());
         if (!Modifier.isPublic(method.getModifiers())
-            || !parameterTypes.contains(DataBuffer.class)) {
+            || !Arrays.asList(method.getParameterTypes()).contains(DataBuffer.class)) {
           continue;
         }
         for (int number : new int[] {-1, 0}) {
-          Object[] args = new Object[parameterTypes.size()];
-          for (int i = 0; i < args.length; i++) {
-            Class<?> parameterType = parameterTypes.get(i);
-            // Reflection converts an Integer to float or double.
-            args[i] = parameterType.isPrimitive() ? number : null;
-          }
-          assertConsistent(method, model, args);
+          assertConsistent(method, model, numberOrNullArguments(method, number));
         }
       }
     }
+  }
+
+  /**
+   * A method of {@code WritableRaster} need not throw {@code NullPointerException} for a null
+   * argument, if the coordinates are out of bounds or the region is empty.
+   */
+  @Test
+  public void writableRasterNullArguments() throws Exception {
+    WritableRaster raster =
+        Raster.createWritableRaster(new BandedSampleModel(DataBuffer.TYPE_FLOAT, 1, 1, 1), null);
+    for (Method method : WritableRaster.class.getDeclaredMethods()) {
+      if (!Modifier.isPublic(method.getModifiers()) || !method.getName().startsWith("set")) {
+        continue;
+      }
+      for (int number : new int[] {-1, 0}) {
+        assertConsistent(method, raster, numberOrNullArguments(method, number));
+      }
+    }
+  }
+
+  /**
+   * Returns arguments for {@code method}: {@code number} for each parameter of primitive type, and
+   * null for each other parameter.
+   *
+   * @param method a method, each of whose primitive parameter types is int, long, float, or double
+   * @param number the argument for each parameter of primitive type
+   * @return arguments for {@code method}
+   */
+  private static Object[] numberOrNullArguments(Method method, int number) {
+    Class<?>[] parameterTypes = method.getParameterTypes();
+    Object[] result = new Object[parameterTypes.length];
+    for (int i = 0; i < result.length; i++) {
+      // Reflection converts an Integer to long, float, or double.
+      result[i] = parameterTypes[i].isPrimitive() ? number : null;
+    }
+    return result;
   }
 
   /**
