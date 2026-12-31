@@ -26,6 +26,12 @@ import randoop.reflection.omitinputs.p.C;
 import randoop.reflection.omitinputs.p.G;
 import randoop.reflection.omitinputs.p.M1Interface;
 import randoop.reflection.omitinputs.p.RInterface;
+import randoop.reflection.omitinputs.p.UBase;
+import randoop.reflection.omitinputs.p.UChild;
+import randoop.reflection.omitinputs.p.UGenericChild;
+import randoop.reflection.omitinputs.p.UGenericInterface;
+import randoop.reflection.omitinputs.p.UInterface;
+import randoop.reflection.omitinputs.p.UOverride;
 import randoop.reflection.omitinputs.p.VGrandchild;
 import randoop.reflection.omitinputs.q.D;
 import randoop.types.ClassOrInterfaceType;
@@ -77,6 +83,12 @@ import randoop.types.ClassOrInterfaceType;
  * RInterface<T>}. Its inner classes {@code Same}, {@code Swapped}, and {@code Plain} extend {@code
  * COuter}. Class {@code p.CChild} extends {@code COuter<String, Integer>.Plain} and implements
  * {@code RInterface<String>}.
+ *
+ * <p>Class {@code p.UBase<T>} declares the generic method {@code <U extends T> u(U)}. Classes
+ * {@code p.UChild}, {@code p.UGenericChild}, and {@code p.UOverride} extend {@code UBase<String>}.
+ * {@code UChild} implements {@code p.UInterface}, which declares {@code u(String)}. {@code
+ * UGenericChild} implements {@code p.UGenericInterface}, which declares {@code <V extends String>
+ * u(V)}. {@code UOverride} declares {@code u(String)}.
  *
  * <p>Public class {@code p.VChild} extends non-public class {@code p.VBase<String>}, which
  * implements {@code v(T)} of {@code p.VInterface<T>}. {@code VChild} has a visibility bridge,
@@ -323,6 +335,44 @@ public class OmitMethodsTest {
               .getOmitMethodsPredicate()
               .shouldOmit(TypedOperation.forMethod(RInterface.class.getMethod("r", Object.class))));
     }
+  }
+
+  @Test
+  public void testInheritedGenericMethod() throws Exception {
+    TypedClassOperation baseU = TypedOperation.forMethod(UBase.class.getMethod("u", Object.class));
+    // UBase.u is generic and UInterface.u is not, so UBase.u does not implement UInterface.u.
+    assertFalse(
+        omittingOverriddenMethods(baseU, UChild.class)
+            .shouldOmit(TypedOperation.forMethod(UInterface.class.getMethod("u", String.class))));
+    // UGenericChild implements UGenericInterface.u via UBase.u.
+    assertTrue(
+        omittingOverriddenMethods(baseU, UGenericChild.class)
+            .shouldOmit(
+                TypedOperation.forMethod(UGenericInterface.class.getMethod("u", String.class))));
+  }
+
+  @Test
+  public void testGenericMethodOverriddenByNonGenericMethod() throws Exception {
+    TypedClassOperation overrideU =
+        TypedOperation.forMethod(UOverride.class.getMethod("u", String.class));
+    assertTrue(
+        omittingOverriddenMethods(overrideU, UOverride.class)
+            .shouldOmit(TypedOperation.forMethod(UBase.class.getMethod("u", Object.class))));
+  }
+
+  /**
+   * Returns a predicate that omits only the methods that {@code operation} overrides as a member of
+   * {@code receiverClass}.
+   *
+   * @param operation a method call
+   * @param receiverClass the class that declares or inherits the method
+   * @return a predicate that omits the methods that {@code operation} overrides
+   */
+  private static OmitMethodsPredicate omittingOverriddenMethods(
+      TypedClassOperation operation, Class<?> receiverClass) {
+    return OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(
+        Collections.singletonList(
+            operation.getOperationForType(ClassOrInterfaceType.forClass(receiverClass))));
   }
 
   @Test

@@ -497,6 +497,57 @@ public class UnreadableTypesTest {
   }
 
   /**
+   * Tests that Randoop omits a method that an omitted method overrides, if an overload of the
+   * overridden method has a generic signature that mentions a class nested in a class that is not
+   * present. Reading the parameter types of {@code f} fails, and so does reading the bound of the
+   * type parameter of {@code g}. The supertypes of {@code OverloadUtil} are unreadable, but those
+   * of its superclass are readable.
+   */
+  @Test
+  public void testUnreadableOverload() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "OverloadUtil",
+        "class Missing {}",
+        "interface OverloadTag<T> {}",
+        "class Enclosing { public static class Nested<T> {} }",
+        "class Ancestor {",
+        "  public void f(String s) {}",
+        "  public void f(Enclosing.Nested<String> n) {}",
+        "  public void g(String s) {}",
+        "  public <U extends Enclosing.Nested<String>> void g(U u) {}",
+        "}",
+        "class Parent extends Ancestor {",
+        "  @Override public void f(String s) {}",
+        "  @Override public void g(String s) {}",
+        "}",
+        "public class OverloadUtil extends Parent implements OverloadTag<Missing> {",
+        "  @Override public void f(String s) {}",
+        "  @Override public void g(String s) {}",
+        "}");
+    Files.delete(dir.resolve("Missing.class"));
+    Files.delete(dir.resolve("Enclosing.class"));
+    try (URLClassLoader overloadLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      for (String methodName : Arrays.asList("f", "g")) {
+        TypedClassOperation omitted =
+            TypedOperation.forMethod(
+                overloadLoader
+                    .loadClass("OverloadUtil")
+                    .getDeclaredMethod(methodName, String.class));
+        OmitMethodsPredicate predicate =
+            OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(Arrays.asList(omitted));
+        for (String className : Arrays.asList("Parent", "Ancestor")) {
+          TypedClassOperation overridden =
+              TypedOperation.forMethod(
+                  overloadLoader.loadClass(className).getDeclaredMethod(methodName, String.class));
+          assertTrue(className + "." + methodName, predicate.shouldOmit(overridden));
+        }
+      }
+    }
+  }
+
+  /**
    * Returns an extractor that has visited an unreadable class and that omits the methods that match
    * {@link #OMIT_UTIL}. The extractor ignores private members, such as the field {@code
    * $jacocoData} that JaCoCo adds to a class when these tests run under Java 8.

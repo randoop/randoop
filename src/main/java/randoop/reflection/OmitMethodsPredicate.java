@@ -3,7 +3,6 @@ package randoop.reflection;
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Array;
 import java.lang.reflect.GenericArrayType;
-import java.lang.reflect.GenericSignatureFormatError;
 import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -434,9 +433,10 @@ public class OmitMethodsPredicate {
             typeArgumentsComputed = true;
           }
           if (hasParameterTypes(
-              withGenericSignature(candidate),
-              memberParameterTypes(m, typeArguments),
-              typeArguments)) {
+                  withGenericSignature(candidate),
+                  memberParameterTypes(m, typeArguments),
+                  typeArguments)
+              && typeParametersPermitOverride(m, candidate, receiverClass, typeArguments)) {
             result.add(candidate);
           }
         }
@@ -507,9 +507,10 @@ public class OmitMethodsPredicate {
    * [Foo]}.
    *
    * <p>If generic signature information is unavailable (because a generic signature is malformed or
-   * names a type that is not present), this method conservatively returns true if {@code candidate}
-   * might have the given parameter types: that is, if each of its erased parameter types is a
-   * supertype of the corresponding element of {@code paramTypes}.
+   * names a type that is not present or that is nested in a class that is not present), this method
+   * conservatively returns true if {@code candidate} might have the given parameter types: that is,
+   * if each of its erased parameter types is a supertype of the corresponding element of {@code
+   * paramTypes}.
    *
    * @param candidate a method declared in a supertype of the subclass
    * @param paramTypes parameter types
@@ -525,26 +526,99 @@ public class OmitMethodsPredicate {
     if (typeArguments == null) {
       return mightHaveParameterTypes(candidate, paramTypes);
     }
-    Type[] candidateParamTypes;
     try {
-      candidateParamTypes = candidate.getGenericParameterTypes();
-    } catch (TypeNotPresentException
-        | MalformedParameterizedTypeException
-        | GenericSignatureFormatError e) {
+      Type[] candidateParamTypes = candidate.getGenericParameterTypes();
+      if (candidateParamTypes.length != paramTypes.length) {
+        // The generic parameter types can omit synthetic parameters.
+        return Arrays.equals(candidate.getParameterTypes(), paramTypes);
+      }
+      Map<TypeVariable<?>, Class<?>> classTypeArguments =
+          typeArguments.get(candidate.getDeclaringClass());
+      for (int i = 0; i < paramTypes.length; i++) {
+        // This can throw an exception, because reflection reads type variables' bounds lazily.
+        if (!erasure(candidateParamTypes[i], classTypeArguments).equals(paramTypes[i])) {
+          return false;
+        }
+      }
+      return true;
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
       return mightHaveParameterTypes(candidate, paramTypes);
     }
-    if (candidateParamTypes.length != paramTypes.length) {
-      // The generic parameter types can omit synthetic parameters.
-      return Arrays.equals(candidate.getParameterTypes(), paramTypes);
+  }
+
+  /**
+   * Returns true if the type parameters of the two methods permit {@code method} to override {@code
+   * candidate}, given that the methods have the same erased parameter types as members of {@code
+   * receiverClass}. A non-generic method can override a generic method, but a generic method can
+   * override only a method that has the same type parameters (JLS section 8.4.2). For example, if
+   * {@code Base<T>} declares {@code <U extends T> void m(U)}, then in a subclass of {@code
+   * Base<String>}, that method does not implement an interface method {@code void m(String)}.
+   *
+   * <p>This method compares only the erasures of the bounds of the type parameters. It
+   * conservatively returns true if generic signature information is unavailable.
+   *
+   * @param method a method declared in {@code receiverClass} or in a supertype of it
+   * @param candidate a method declared in a strict supertype of {@code receiverClass}
+   * @param receiverClass a class
+   * @param typeArguments the type arguments of the supertypes of {@code receiverClass}, as returned
+   *     by {@link #supertypeTypeArguments}; null if they could not be determined
+   * @return true if the type parameters of the methods permit {@code method} to override {@code
+   *     candidate}
+   */
+  private static boolean typeParametersPermitOverride(
+      Method method,
+      Method candidate,
+      Class<?> receiverClass,
+      @Nullable Map<Class<?>, Map<TypeVariable<?>, Class<?>>> typeArguments) {
+    if (typeArguments == null) {
+      return true;
     }
-    Map<TypeVariable<?>, Class<?>> classTypeArguments =
-        typeArguments.get(candidate.getDeclaringClass());
-    for (int i = 0; i < paramTypes.length; i++) {
-      if (!erasure(candidateParamTypes[i], classTypeArguments).equals(paramTypes[i])) {
-        return false;
+    if (Arrays.equals(method.getParameterTypes(), candidate.getParameterTypes())) {
+      // Run-time dispatch uses only erased types.
+      return true;
+    }
+    try {
+      List<Set<Class<?>>> methodBounds =
+          typeParameterBounds(withGenericSignature(method), receiverClass, typeArguments);
+      return methodBounds.isEmpty()
+          || methodBounds.equals(
+              typeParameterBounds(withGenericSignature(candidate), receiverClass, typeArguments));
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      return true;
+    }
+  }
+
+  /**
+   * Returns the erased bounds of each type parameter that {@code method} has as a member of {@code
+   * receiverClass}. A method that {@code receiverClass} inherits from a raw type has no type
+   * parameters, because its signature is erased.
+   *
+   * @param method a method declared in {@code receiverClass} or in a supertype of it
+   * @param receiverClass a class
+   * @param typeArguments the type arguments of the supertypes of {@code receiverClass}, as returned
+   *     by {@link #supertypeTypeArguments}
+   * @return for each type parameter of {@code method}, the erasures of its bounds
+   */
+  private static List<Set<Class<?>>> typeParameterBounds(
+      Method method,
+      Class<?> receiverClass,
+      Map<Class<?>, Map<TypeVariable<?>, Class<?>>> typeArguments) {
+    List<Set<Class<?>>> result = new ArrayList<>();
+    Class<?> declaringClass = method.getDeclaringClass();
+    Map<TypeVariable<?>, Class<?>> classTypeArguments = typeArguments.get(declaringClass);
+    if (declaringClass != receiverClass
+        && classTypeArguments.isEmpty()
+        && isGeneric(declaringClass)) {
+      return result;
+    }
+    for (TypeVariable<?> typeParameter : method.getTypeParameters()) {
+      Set<Class<?>> bounds = new HashSet<>();
+      for (Type bound : typeParameter.getBounds()) {
+        bounds.add(erasure(bound, classTypeArguments));
       }
+      result.add(bounds);
     }
-    return true;
+    return result;
   }
 
   /**
