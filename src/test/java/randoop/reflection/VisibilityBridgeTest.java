@@ -326,8 +326,9 @@ public class VisibilityBridgeTest {
 
   /**
    * Tests that Randoop calls a visibility bridge with its erased types, and uses the other methods
-   * of its class, if the exposed method has a type argument whose superclass is missing at run time.
-   * Reading such a type argument throws NoClassDefFoundError rather than TypeNotPresentException.
+   * of its class, if the exposed method has a type argument whose superclass is missing at run
+   * time. Reading such a type argument throws NoClassDefFoundError rather than
+   * TypeNotPresentException.
    */
   @Test
   public void testUnloadableTypeArgument()
