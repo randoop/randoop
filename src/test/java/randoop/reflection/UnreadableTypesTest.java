@@ -548,6 +548,40 @@ public class UnreadableTypesTest {
   }
 
   /**
+   * Tests that Randoop omits a visibility bridge that an omitted method overrides, but not an
+   * overload of the omitted method, if the visibility bridge exposes a method of a class that is
+   * nested in a class that is not present.
+   */
+  @Test
+  public void testVisibilityBridgeNestedInAbsentClass() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "BridgeMiddle",
+        "class Enclosing { static class Base<K> { public void remove(K k) {} } }",
+        "public class BridgeMiddle extends Enclosing.Base<String> {",
+        "  public void remove(Integer i) {}",
+        "}",
+        "class BridgeUtil extends BridgeMiddle { @Override public void remove(String s) {} }");
+    Files.delete(dir.resolve("Enclosing.class"));
+    try (URLClassLoader bridgeLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      Class<?> middle = bridgeLoader.loadClass("BridgeMiddle");
+      assertTrue(middle.getDeclaredMethod("remove", Object.class).isBridge());
+      TypedClassOperation omitted =
+          TypedOperation.forMethod(
+              bridgeLoader.loadClass("BridgeUtil").getDeclaredMethod("remove", String.class));
+      OmitMethodsPredicate predicate =
+          OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(Arrays.asList(omitted));
+      assertTrue(
+          predicate.shouldOmit(
+              TypedOperation.forErasure(middle.getDeclaredMethod("remove", Object.class))));
+      assertFalse(
+          predicate.shouldOmit(
+              TypedOperation.forErasure(middle.getDeclaredMethod("remove", Integer.class))));
+    }
+  }
+
+  /**
    * Returns an extractor that has visited an unreadable class and that omits the methods that match
    * {@link #OMIT_UTIL}. The extractor ignores private members, such as the field {@code
    * $jacocoData} that JaCoCo adds to a class when these tests run under Java 8.

@@ -432,10 +432,7 @@ public class OmitMethodsPredicate {
             typeArguments = supertypeTypeArguments(receiverClass);
             typeArgumentsComputed = true;
           }
-          if (hasParameterTypes(
-                  withGenericSignature(candidate),
-                  memberParameterTypes(m, typeArguments),
-                  typeArguments)
+          if (hasParameterTypes(candidate, memberParameterTypes(m, typeArguments), typeArguments)
               && typeParametersPermitOverride(m, candidate, receiverClass, typeArguments)) {
             result.add(candidate);
           }
@@ -527,13 +524,14 @@ public class OmitMethodsPredicate {
       return mightHaveParameterTypes(candidate, paramTypes);
     }
     try {
-      Type[] candidateParamTypes = candidate.getGenericParameterTypes();
+      Method genericCandidate = withGenericSignature(candidate);
+      Type[] candidateParamTypes = genericCandidate.getGenericParameterTypes();
       if (candidateParamTypes.length != paramTypes.length) {
         // The generic parameter types can omit synthetic parameters.
         return Arrays.equals(candidate.getParameterTypes(), paramTypes);
       }
       Map<TypeVariable<?>, Class<?>> classTypeArguments =
-          typeArguments.get(candidate.getDeclaringClass());
+          typeArguments.get(genericCandidate.getDeclaringClass());
       for (int i = 0; i < paramTypes.length; i++) {
         // This can throw an exception, because reflection reads type variables' bounds lazily.
         if (!erasure(candidateParamTypes[i], classTypeArguments).equals(paramTypes[i])) {
