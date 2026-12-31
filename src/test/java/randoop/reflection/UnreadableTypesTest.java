@@ -542,6 +542,8 @@ public class UnreadableTypesTest {
         "  @Override public List<ChildOfAbsent> inReturn(String x) { return null; }",
         "  @Override public void inParameter(String x, List<ChildOfAbsent> l) {}",
         "  public void exposed(int overload, List<ChildOfAbsent> l) {}",
+        "  private void exposed(Integer overload, List<ChildOfAbsent> l) {}",
+        "  public static void exposed(Long overload, List<ChildOfAbsent> l) {}",
         "}");
     Files.delete(dir.resolve("AbsentSuper.class"));
     try (URLClassLoader signatureLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {

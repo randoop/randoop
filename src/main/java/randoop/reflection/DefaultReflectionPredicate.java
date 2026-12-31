@@ -294,6 +294,8 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
     // that overrides a public method is public.
     for (Method candidate : getDeclaredMethods(subclass)) {
       if (candidate.isBridge()
+          || !Modifier.isPublic(candidate.getModifiers())
+          || Modifier.isStatic(candidate.getModifiers())
           || !candidate.getName().equals(method.getName())
           || candidate.getParameterCount() != method.getParameterCount()) {
         continue;
