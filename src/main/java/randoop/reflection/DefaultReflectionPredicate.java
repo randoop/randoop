@@ -3,7 +3,6 @@ package randoop.reflection;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.GenericSignatureFormatError;
 import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -355,7 +354,7 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * @param subclass a subclass of the class that declares {@code method}
    * @return the types of {@code method} as a member of {@code subclass}; or null if they are the
    *     erased types because {@code subclass} extends a raw type, or if a generic signature is
-   *     malformed or names a class that is missing at run time
+   *     malformed or names a class that cannot be loaded
    */
   public static @Nullable List<Type> getMemberTypes(Method method, Class<?> subclass) {
     try {
@@ -372,9 +371,8 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
       }
       result.add(Type.forType(method.getGenericReturnType()).substitute(substitution));
       return result;
-    } catch (TypeNotPresentException
-        | MalformedParameterizedTypeException
-        | GenericSignatureFormatError e) {
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      // GenericSignatureFormatError is a LinkageError.
       return null;
     }
   }
