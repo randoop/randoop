@@ -561,7 +561,7 @@ public class OmitMethodsPredicate {
         current = (Class<?>) ((ParameterizedType) currentType).getRawType();
       } else {
         current = (Class<?>) currentType;
-        if (current != c && current.getTypeParameters().length > 0) {
+        if (current != c && isGeneric(current)) {
           // It is a raw type, so its supertypes are erased.
           for (Class<?> supertype : directSupertypes(current)) {
             if (visited.add(supertype)) {
@@ -604,6 +604,32 @@ public class OmitMethodsPredicate {
       }
     }
     return result;
+  }
+
+  /**
+   * Returns true if the given class has type parameters or is an inner member class of a class for
+   * which this method returns true. A use of such a class as a supertype is a raw type if reflection
+   * represents it as a {@code Class} rather than as a {@code ParameterizedType}. For example, if
+   * {@code Inner} is a non-static member class of {@code Outer<T>}, then {@code Outer.Inner} is a
+   * raw type, even if {@code Inner} has no type parameters.
+   *
+   * <p>This method ignores the classes that enclose a local or anonymous class, because reflection
+   * represents a use of a local class that has no type parameters as a {@code Class}, even though
+   * the use is not a raw type.
+   *
+   * @param c a class
+   * @return true if {@code c}, or a class of which it is transitively an inner member class, has
+   *     type parameters
+   */
+  private static boolean isGeneric(Class<?> c) {
+    Class<?> current = c;
+    while (current.getTypeParameters().length == 0) {
+      if (!current.isMemberClass() || Modifier.isStatic(current.getModifiers())) {
+        return false;
+      }
+      current = current.getDeclaringClass();
+    }
+    return true;
   }
 
   /**

@@ -64,6 +64,10 @@ import randoop.types.ClassOrInterfaceType;
  * extends the non-generic class {@code p.RString}, which implements {@code RInterface<String>}.
  * {@code RString} and {@code RGenericChild} declare {@code r(String)}.
  *
+ * <p>Class {@code p.RInnerChild} extends the raw type {@code p.ROuter.Inner} and implements {@code
+ * RInterface<Object>}. {@code Inner} is an inner class of {@code ROuter<T>}; it has no type
+ * parameters and extends {@code RBase<String>}.
+ *
  * <p>Public class {@code p.VChild} extends non-public class {@code p.VBase<String>}, which
  * implements {@code v(T)} of {@code p.VInterface<T>}. {@code VChild} has a visibility bridge,
  * {@code v(Object)}. {@code p.VGrandchild} extends {@code VChild} and declares {@code v(String)}
@@ -246,6 +250,22 @@ public class OmitMethodsTest {
             .getOperations();
     assertDoesNotHaveMethod("RGenericChild.r", operations);
     assertDoesNotHaveMethod("RString.r", operations);
+    assertDoesNotHaveMethod("RInterface<T>.r", operations);
+  }
+
+  @Test
+  public void testMethodInheritedViaRawInnerClass() throws Exception {
+    // RInnerChild implements RInterface<Object>.r via RBase.r.  ROuter.Inner has no type
+    // parameters, but it is a raw type because ROuter is raw, so its supertypes are erased.
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.RInterface",
+                    "randoop.reflection.omitinputs.p.RBase",
+                    "randoop.reflection.omitinputs.p.RInnerChild"),
+                P + "RBase\\.r\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("RBase<T>.r", operations);
     assertDoesNotHaveMethod("RInterface<T>.r", operations);
   }
 
