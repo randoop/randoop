@@ -383,6 +383,18 @@ public class EnumReflectionTest {
   }
 
   /**
+   * The body of a constant overrides 2 inherited methods whose return types have the same erasure.
+   * The operation has the more specific return type.
+   */
+  @Test
+  public void constantBodyOverridesTwoInheritedMethods() throws RandoopSpecificationError {
+    assertOperations(
+        EnumConstantBodies.TwoInterfaces.class,
+        "TwoInterfaces.A : () -> TwoInterfaces",
+        "TwoInterfaces.get : (TwoInterfaces) -> java.lang.String");
+  }
+
+  /**
    * {@link TypedOperation#forMethod} accepts a method that overrides no method of the enum. A user
    * can name such a method in the file for {@code --side-effect-free-methods}.
    */

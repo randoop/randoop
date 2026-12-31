@@ -210,4 +210,30 @@ public class EnumConstantBodies {
 
     public abstract Number value();
   }
+
+  /** An interface that {@link TwoInterfaces} implements. */
+  public interface ObjectGetter {
+    Object get();
+  }
+
+  /**
+   * An interface that {@link TwoInterfaces} implements. The erasure of the return type of {@code
+   * get} is {@code Object}.
+   *
+   * @param <E> the type of the result of {@code get}
+   */
+  public interface TypedGetter<E> {
+    E get();
+  }
+
+  /** The body of a constant overrides 2 methods that the enum inherits. */
+  public enum TwoInterfaces implements ObjectGetter, TypedGetter<String> {
+    /** The constant that overrides the methods. */
+    A {
+      @Override
+      public String get() {
+        return "A";
+      }
+    }
+  }
 }

@@ -311,9 +311,11 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * the result for the first method is {@code Comparator.compare(T, T)}, and the result for the
    * second method is null.
    *
-   * <p>If {@code method} overrides multiple methods of the enum, then the result is one with the
-   * most specific return type. Therefore, the result is not a bridge method, which has a less
-   * specific return type than the method to which it delegates.
+   * <p>If {@code method} overrides multiple methods of the enum, then the result is one whose
+   * return type, as a member of the enum, has the most specific erasure. For example, if the enum
+   * implements {@code Supplier<String>}, then the return type of {@code Supplier.get()} is {@code
+   * String}. Therefore, the result is not a bridge method, which has a less specific return type
+   * than the method to which it delegates.
    *
    * @param method a method that the body of a constant of {@code enumClass} declares
    * @param enumClass an enum
@@ -322,15 +324,38 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    */
   public static @Nullable Method getOverriddenEnumMethod(Method method, Class<?> enumClass) {
     Method result = null;
+    Class<?> resultReturnType = null;
     for (Method enumMethod : ClassDeterministic.getMethods(enumClass)) {
-      if (overrides(method, enumMethod)
-          && (result == null
-              || (!enumMethod.getReturnType().equals(result.getReturnType())
-                  && result.getReturnType().isAssignableFrom(enumMethod.getReturnType())))) {
+      if (!overrides(method, enumMethod)) {
+        continue;
+      }
+      Class<?> returnType = getErasedMemberReturnType(enumMethod, enumClass);
+      if (resultReturnType == null
+          || (!returnType.equals(resultReturnType)
+              && resultReturnType.isAssignableFrom(returnType))) {
         result = enumMethod;
+        resultReturnType = returnType;
       }
     }
     return result;
+  }
+
+  /**
+   * Returns the erasure of the return type of {@code method} as a member of {@code subclass}. For
+   * example, if {@code Sub} implements {@code Supplier<String>}, then as a member of {@code Sub},
+   * the method {@code Supplier.get()} has the return type {@code String}.
+   *
+   * @param method an instance method
+   * @param subclass a subclass of the class that declares {@code method}, or that class itself
+   * @return the erasure of the return type of {@code method} as a member of {@code subclass}; or
+   *     the erased return type that {@code method} declares, if {@link #getMemberTypes} returns
+   *     null
+   */
+  private static Class<?> getErasedMemberReturnType(Method method, Class<?> subclass) {
+    List<Type> memberTypes = getMemberTypes(method, subclass);
+    return memberTypes == null
+        ? method.getReturnType()
+        : erasure(memberTypes.get(memberTypes.size() - 1));
   }
 
   /**
