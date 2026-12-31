@@ -180,7 +180,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * non-public class that implements an interface under test, if no command-line argument specifies
    * the non-public class. Specifying a class does not specify an inaccessible class that is nested
    * in it. Another example is an inaccessible method in a module that does not open its package to
-   * Randoop, such as a method of a non-public JDK class.
+   * Randoop, such as a method of a non-public JDK class. A third example is a method that
+   * reflection cannot list, because a method of the same class mentions a class that is not on the
+   * classpath.
    *
    * <p>If the regular expression contains anchors "{@code ^}" or "{@code $}", they refer to the
    * beginning and the end of the signature string.

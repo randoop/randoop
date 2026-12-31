@@ -586,6 +586,92 @@ public class UnreadableTypesTest {
   }
 
   /**
+   * Tests that Randoop omits a method that an omitted method of an inaccessible class overrides,
+   * even if reflection cannot read a parameter type of the omitted method. An omit pattern
+   * distinguishes overloads by the names of such types.
+   */
+  @Test
+  public void testOmittedMethodWithUnreadableParameterType() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "ParameterUtil",
+        "class AbsentOuter { static class A {} static class B {} static class C {} }",
+        "interface TakesA<T> { void m(T x); }",
+        "interface TakesB<T> { void m(T[] x); }",
+        "interface TakesC<T> { void m(T x, int i); }",
+        "class ParameterUtil implements",
+        "    TakesA<AbsentOuter.A>, TakesB<AbsentOuter.B>, TakesC<AbsentOuter.C> {",
+        "  public void m(AbsentOuter.A x) {}",
+        "  public void m(AbsentOuter.B x) {}",
+        "  public void m(AbsentOuter.B[] x) {}",
+        "  public void m(AbsentOuter.C x, int i) {}",
+        "}");
+    Files.delete(dir.resolve("AbsentOuter.class"));
+    OmitMethodsPredicate omitAAndB =
+        new OmitMethodsPredicate(
+            Arrays.asList(
+                Pattern.compile("^ParameterUtil\\.m\\(AbsentOuter\\.A\\)$"),
+                Pattern.compile("^ParameterUtil\\.m\\(AbsentOuter\\.B(\\[\\])?\\)$")));
+    try (URLClassLoader parameterLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              ClassOrInterfaceType.forType(parameterLoader.loadClass("ParameterUtil")),
+              new DefaultReflectionPredicate(),
+              omitAAndB,
+              IS_PUBLIC,
+              null);
+      // The overloads for A, B, and B[], whose operations all have the same types.
+      assertEquals(3, extractor.getOmittedOperations().size());
+      OmitMethodsPredicate predicate =
+          omitAAndB.omittingOverriddenMethods(extractor.getOmittedOperations());
+      for (String className : Arrays.asList("TakesA", "TakesB", "TakesC")) {
+        Method overridden = parameterLoader.loadClass(className).getMethods()[0];
+        assertEquals(
+            className,
+            !className.equals("TakesC"),
+            predicate.shouldOmit(TypedOperation.forMethod(overridden)));
+      }
+    }
+  }
+
+  /**
+   * Tests that {@link OperationExtractor} examines the declared methods of an inaccessible class,
+   * even if reflection cannot read the methods that the class inherits.
+   */
+  @Test
+  public void testInaccessibleClassWithUnreadableInheritedMethod() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "InheritingUtil",
+        "class AbsentArg {}",
+        "interface OmittedInterface { void omitted(); }",
+        "class UnreadableBase { public AbsentArg get() { return null; } }",
+        "class InheritingUtil extends UnreadableBase implements OmittedInterface {",
+        "  public void omitted() {}",
+        "}");
+    Files.delete(dir.resolve("AbsentArg.class"));
+    try (URLClassLoader inheritingLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              ClassOrInterfaceType.forType(inheritingLoader.loadClass("InheritingUtil")),
+              new DefaultReflectionPredicate(),
+              OMIT_UTIL,
+              IS_PUBLIC,
+              null);
+      Method overridden =
+          inheritingLoader.loadClass("OmittedInterface").getDeclaredMethod("omitted");
+      assertTrue(
+          OMIT_UTIL
+              .omittingOverriddenMethods(extractor.getOmittedOperations())
+              .shouldOmit(TypedOperation.forMethod(overridden)));
+    }
+  }
+
+  /**
    * Tests that {@link OperationExtractor} examines an inaccessible class whose declaration
    * reflection cannot read, and ignores one whose methods reflection cannot read.
    */

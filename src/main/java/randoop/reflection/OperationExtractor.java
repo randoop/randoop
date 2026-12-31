@@ -10,6 +10,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Queue;
@@ -51,6 +52,15 @@ import randoop.util.Log;
  */
 public class OperationExtractor extends DefaultClassVisitor {
 
+  /**
+   * Orders omitted operations, each of which is a method or constructor call. Unlike the natural
+   * ordering, distinguishes overloads whose operations have the same types because {@link
+   * TypedOperation#forErasure} could not read their parameter types.
+   */
+  /*package*/ static final Comparator<TypedOperation> OMITTED_OPERATION_COMPARATOR =
+      Comparator.<TypedOperation>naturalOrder()
+          .thenComparing(op -> ((TypedClassOperation) op).getRawSignature().toString());
+
   /** If true, produce debugging output to the Randoop log. */
   private static boolean debug = false;
 
@@ -68,7 +78,8 @@ public class OperationExtractor extends DefaultClassVisitor {
   private final Collection<TypedOperation> operations = new TreeSet<>();
 
   /** The operations that the extractor omitted because {@link #omitPredicate} matched them. */
-  private final Collection<TypedOperation> omittedOperations = new TreeSet<>();
+  private final Collection<TypedOperation> omittedOperations =
+      new TreeSet<>(OMITTED_OPERATION_COMPARATOR);
 
   /** The reflection policy for collecting operations. */
   private final ReflectionPredicate reflectionPredicate;
@@ -836,8 +847,7 @@ public class OperationExtractor extends DefaultClassVisitor {
     try {
       recordIfOmitted(method);
     } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
-      // For example, the class that encloses a parameter type is not on the classpath, so Randoop
-      // cannot determine the signature to compare to the omit patterns.
+      // For example, the class that encloses the declaring class is not on the classpath.
       Log.logPrintf("Will not test whether to omit unreadable method: %s: %s%n", method, e);
     }
   }

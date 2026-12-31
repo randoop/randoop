@@ -147,12 +147,32 @@ public class RawSignature {
   @Override
   public String toString() {
     List<@NonNull String> typeNames =
-        CollectionsPlume.mapList(Class::getCanonicalName, parameterTypes);
+        CollectionsPlume.mapList(RawSignature::getTypeName, parameterTypes);
     return ((packageName == null) ? "" : packageName + ".")
         + (classname.equals(name) ? name : classname + "." + name)
         + "("
         + StringsPlume.join(",", typeNames)
         + ")";
+  }
+
+  /**
+   * Returns the canonical name of {@code type}. If reflection cannot determine the canonical name,
+   * because a class that encloses {@code type} is not on the classpath, then returns the binary
+   * name with each "$" replaced by ".". For a member class, that is the canonical name, unless an
+   * identifier contains "$".
+   *
+   * @param type a type
+   * @return the canonical name of {@code type}, or null if it has none
+   */
+  private static @Nullable String getTypeName(Class<?> type) {
+    try {
+      return type.getCanonicalName();
+    } catch (LinkageError e) {
+      Class<?> componentType = type.getComponentType();
+      return componentType != null
+          ? getTypeName(componentType) + "[]"
+          : type.getName().replace('$', '.');
+    }
   }
 
   /**

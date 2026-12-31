@@ -116,7 +116,8 @@ public final class OperationModel {
   private final Set<TypedOperation> operations = new TreeSet<>();
 
   /** Set of operations that {@link #omitMethodsPredicate} excluded from {@link #operations}. */
-  private final Set<TypedOperation> omittedOperations = new TreeSet<>();
+  private final Set<TypedOperation> omittedOperations =
+      new TreeSet<>(OperationExtractor.OMITTED_OPERATION_COMPARATOR);
 
   /** For debugging only. */
   private final List<Pattern> omitMethods;
@@ -294,7 +295,13 @@ public final class OperationModel {
     // Add the constructor "Object()".
     model.addObjectConstructor();
     // An operation that is omitted in one place but added in another is not omitted.
-    model.omittedOperations.removeAll(model.operations);
+    // Do not use removeAll, which might use the ordering of model.operations.  That ordering does
+    // not distinguish some overloads.
+    for (TypedOperation operation : model.operations) {
+      if (operation.isMethodCall() || operation.isConstructorCall()) {
+        model.omittedOperations.remove(operation);
+      }
+    }
     model.omitOverriddenMethods();
 
     if (GenInputsAbstract.call_non_sut_methods) {

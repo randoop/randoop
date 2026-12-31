@@ -221,19 +221,28 @@ public class ReflectionManager {
 
   /**
    * Calls {@link ClassVisitor#visitInaccessible} on each method that {@code c} declares and on each
-   * public method that {@code c} inherits. Does nothing if reflection cannot read the methods.
+   * public method that {@code c} inherits. If reflection cannot list the public methods or cannot
+   * list the declared methods, then uses only the other list.
    *
    * @param visitor the {@link ClassVisitor} to apply to the methods
    * @param c a class that does not satisfy the predicate of this reflection manager
    */
   private void applyToInaccessible(ClassVisitor visitor, Class<?> c) {
-    Set<Method> methods;
+    Set<Method> methods = new LinkedHashSet<>();
+    // Use two try blocks, because reflection might be able to read only one of the lists. For
+    // example, only getMethods fails if a public method of a superclass mentions a class that is
+    // not on the classpath.
     try {
-      methods = new LinkedHashSet<>(Arrays.asList(ClassDeterministic.getMethods(c)));
+      Collections.addAll(methods, ClassDeterministic.getMethods(c));
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf(
+          "Cannot read the public methods of non-accessible class %s: %s%n", c.getName(), e);
+    }
+    try {
       Collections.addAll(methods, ClassDeterministic.getDeclaredMethods(c));
     } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
-      Log.logPrintf("Cannot read the methods of non-accessible class %s: %s%n", c.getName(), e);
-      return;
+      Log.logPrintf(
+          "Cannot read the declared methods of non-accessible class %s: %s%n", c.getName(), e);
     }
     for (Method m : methods) {
       visitor.visitInaccessible(m);
