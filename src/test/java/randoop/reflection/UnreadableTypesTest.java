@@ -445,26 +445,107 @@ public class UnreadableTypesTest {
   }
 
   /**
-   * Tests that {@link DefaultReflectionPredicate#getExposedMethod} returns null, rather than
-   * throwing an exception, if reflection cannot list the methods of the class that declares a
-   * visibility bridge.
+   * Compiles the class {@code Bridges}, deletes the class file of {@code Bridges.AbsentArg}, and
+   * returns a class loader for the other classes. Each member class of {@code Bridges} whose name
+   * ends with "Child" contains a visibility bridge {@code exposed()}. The name of the class tells
+   * whether a private or a public method mentions {@code AbsentArg}, and whether the class or its
+   * superclass declares that method.
+   *
+   * @return a class loader for the compiled classes
    */
-  @Test
-  public void testVisibilityBridgeOfUnreadableClass() throws Exception {
+  private URLClassLoader bridgeLoader() throws Exception {
     Path dir = temporaryFolder.newFolder().toPath();
     compile(
         dir,
-        "BridgeChild",
-        "class AbsentArg {}",
-        "class BridgeBase { public void exposed() {} }",
-        "public class BridgeChild extends BridgeBase {",
-        "  private void privateMethod(AbsentArg a) {}",
+        "Bridges",
+        "public class Bridges {",
+        "  static class AbsentArg {}",
+        "  public interface Exposed { void exposed(); }",
+        "  static class Base { public void exposed() {} }",
+        "  static class PrivateBase {",
+        "    public void exposed() {}",
+        "    private void privateMethod(AbsentArg a) {}",
+        "  }",
+        "  static class PublicBase {",
+        "    public void exposed() {}",
+        "    public static void publicMethod(AbsentArg a) {}",
+        "  }",
+        "  public static class PrivateInChild extends Base implements Exposed {",
+        "    private void privateMethod(AbsentArg a) {}",
+        "  }",
+        "  public static class PrivateInBaseChild extends PrivateBase implements Exposed {}",
+        "  public static class PublicInBaseChild extends PublicBase {}",
+        "  public static class PrivateInChildSub extends PrivateInChild {}",
+        "  public static class PrivateInBaseChildSub extends PrivateInBaseChild {}",
         "}");
-    Files.delete(dir.resolve("AbsentArg.class"));
-    try (URLClassLoader bridgeLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
-      Method bridge = bridgeLoader.loadClass("BridgeChild").getMethod("exposed");
+    Files.delete(dir.resolve("Bridges$AbsentArg.class"));
+    return new URLClassLoader(new URL[] {dir.toUri().toURL()});
+  }
+
+  /**
+   * Tests that {@link DefaultReflectionPredicate#getExposedMethod} recognizes a visibility bridge
+   * even if reflection cannot list the non-public methods of the class that declares the bridge, or
+   * of the superclass that declares the exposed method.
+   */
+  @Test
+  public void testVisibilityBridgeAbsentClassInPrivateMethod() throws Exception {
+    try (URLClassLoader bridgeLoader = bridgeLoader()) {
+      Method inChild = bridgeLoader.loadClass("Bridges$PrivateInChild").getMethod("exposed");
+      assertTrue(inChild.isBridge());
+      assertEquals(
+          bridgeLoader.loadClass("Bridges$Base").getMethod("exposed"),
+          DefaultReflectionPredicate.getExposedMethod(inChild));
+
+      Method inBase = bridgeLoader.loadClass("Bridges$PrivateInBaseChild").getMethod("exposed");
+      assertTrue(inBase.isBridge());
+      assertEquals(
+          bridgeLoader.loadClass("Bridges$PrivateBase").getMethod("exposed"),
+          DefaultReflectionPredicate.getExposedMethod(inBase));
+    }
+  }
+
+  /**
+   * Tests that {@link DefaultReflectionPredicate#getExposedMethod} returns null, rather than
+   * throwing an exception, if reflection cannot list even the public methods of a superclass.
+   */
+  @Test
+  public void testVisibilityBridgeAbsentClassInPublicMethod() throws Exception {
+    try (URLClassLoader bridgeLoader = bridgeLoader()) {
+      Method bridge =
+          bridgeLoader.loadClass("Bridges$PublicInBaseChild").getDeclaredMethod("exposed");
       assertTrue(bridge.isBridge());
       assertNull(DefaultReflectionPredicate.getExposedMethod(bridge));
+    }
+  }
+
+  /**
+   * Tests that Randoop omits an interface method that an omitted visibility bridge implements, even
+   * if reflection cannot list the non-public methods of the class that declares the bridge, or of
+   * its superclass.
+   */
+  @Test
+  public void testOmittedVisibilityBridgeAbsentClassInPrivateMethod() throws Exception {
+    try (URLClassLoader bridgeLoader = bridgeLoader()) {
+      TypedClassOperation implemented =
+          TypedOperation.forMethod(bridgeLoader.loadClass("Bridges$Exposed").getMethod("exposed"));
+      for (String className : Arrays.asList("PrivateInChild", "PrivateInBaseChild")) {
+        OmitMethodsPredicate omitBridge =
+            new OmitMethodsPredicate(
+                Arrays.asList(Pattern.compile("\\$" + className + "\\.exposed\\(\\)")));
+        // The subclass inherits the bridge.
+        OperationExtractor extractor =
+            OperationExtractor.extract(
+                new ReflectionManager(IS_PUBLIC),
+                ClassOrInterfaceType.forClass(
+                    bridgeLoader.loadClass("Bridges$" + className + "Sub")),
+                new DefaultReflectionPredicate(),
+                omitBridge,
+                IS_PUBLIC,
+                null);
+        OmitMethodsPredicate predicate =
+            omitBridge.omittingOverriddenMethods(extractor.getOmittedOperations());
+        assertTrue(className, predicate.shouldOmit(implemented));
+      }
     }
   }
 

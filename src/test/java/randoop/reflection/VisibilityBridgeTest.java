@@ -325,15 +325,15 @@ public class VisibilityBridgeTest {
   }
 
   /**
-   * Tests that Randoop uses the other methods of a class if it cannot determine whether a bridge
-   * method is a visibility bridge, because a method of the package-private superclass mentions a
-   * class that is missing at run time.
+   * Tests that Randoop uses a visibility bridge, and the other methods of its class, even if a
+   * private method of the package-private superclass mentions a class that is missing at run time.
    */
   @Test
   public void testMissingClassInHiddenSuperclass()
       throws ClassNotFoundException, RandoopSpecificationError {
     assertMethods(
         loadWithoutMissing(MissingTypes.HiddenBaseChild.class.getName()),
+        "inherited() -> java.lang.String",
         "own() -> java.lang.String");
   }
 

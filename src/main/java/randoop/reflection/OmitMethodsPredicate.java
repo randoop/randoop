@@ -567,26 +567,17 @@ public class OmitMethodsPredicate {
    * @return the methods that {@code c} declares and that reflection can list
    */
   private static List<Method> declaredMethods(Class<?> c) {
+    // Every method of c that Randoop might call is in the result of getDeclaredMethods, even if the
+    // result contains only public methods. Randoop finds a method of c via either
+    // c.getDeclaredMethods(), which fails in that case, or the getMethods() method of c or of a
+    // subclass of c, which returns only public methods.
     try {
-      return Arrays.asList(c.getDeclaredMethods());
-    } catch (LinkageError e) {
-      Log.logPrintf("Cannot list the non-public methods of %s: %s%n", c.getName(), e);
-    }
-    // Every method of c that Randoop might call is in the result of getMethods. Randoop finds a
-    // method of c via either c.getDeclaredMethods(), which fails, or the getMethods() method of c
-    // or of a subclass of c, which returns only public methods.
-    List<Method> result = new ArrayList<>();
-    try {
-      for (Method m : c.getMethods()) {
-        if (m.getDeclaringClass() == c) {
-          result.add(m);
-        }
-      }
+      return DefaultReflectionPredicate.getDeclaredMethods(c);
     } catch (LinkageError e) {
       // The getMethods() method of each subclass of c also fails, so Randoop calls no method of c.
       Log.logPrintf("Cannot list the public methods of %s: %s%n", c.getName(), e);
+      return Collections.emptyList();
     }
-    return result;
   }
 
   /**
