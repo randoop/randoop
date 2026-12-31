@@ -46,15 +46,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the least value, unless greater than bound",
-        "guard": {
-          "condition": "origin>bound",
-          "description": "the least value, unless greater than bound"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -75,15 +67,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the least value, unless greater than bound",
-        "guard": {
-          "condition": "origin>bound",
-          "description": "the least value, unless greater than bound"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -104,15 +88,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the least value, unless greater than bound",
-        "guard": {
-          "condition": "origin>bound",
-          "description": "the least value, unless greater than bound"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

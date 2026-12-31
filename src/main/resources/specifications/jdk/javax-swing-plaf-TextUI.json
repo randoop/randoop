@@ -17,19 +17,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the offset from the start of the document >= 0"
-        },
-        "description": "return the offset from the start of the document >= 0",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -52,19 +40,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result>=0",
-          "description": "the location within the model that best represents the given point in the view >= 0"
-        },
-        "description": "return the location within the model that best represents the given point in the view >= 0",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -118,19 +94,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the view"
-        },
-        "description": "return the view",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

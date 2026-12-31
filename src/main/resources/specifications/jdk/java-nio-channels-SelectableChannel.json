@@ -20,19 +20,11 @@
     },
     "throws": [
       {
-        "exception": "IllegalBlockingModeException",
+        "exception": "java.nio.channels.IllegalBlockingModeException",
         "description": "throws IllegalBlockingModeException If this channel is in blocking mode",
         "guard": {
           "condition": "target.isBlocking()",
           "description": "If this channel is in blocking mode"
-        }
-      },
-      {
-        "exception": "CancelledKeyException",
-        "description": "throws CancelledKeyException If this channel is currently registered with the given selector but the corresponding key has already been cancelled",
-        "guard": {
-          "condition": "target.isRegistered()",
-          "description": "If this channel is currently registered with the given selector but the corresponding key has already been cancelled"
         }
       }
     ],
@@ -58,19 +50,11 @@
     },
     "throws": [
       {
-        "exception": "IllegalBlockingModeException",
+        "exception": "java.nio.channels.IllegalBlockingModeException",
         "description": "throws IllegalBlockingModeException If this channel is in blocking mode",
         "guard": {
           "condition": "target.isBlocking()",
           "description": "If this channel is in blocking mode"
-        }
-      },
-      {
-        "exception": "CancelledKeyException",
-        "description": "throws CancelledKeyException If this channel is currently registered with the given selector but the corresponding key has already been cancelled",
-        "guard": {
-          "condition": "target.isRegistered()",
-          "description": "If this channel is currently registered with the given selector but the corresponding key has already been cancelled"
         }
       }
     ],
@@ -94,7 +78,7 @@
     },
     "throws": [
       {
-        "exception": "IllegalBlockingModeException",
+        "exception": "java.nio.channels.IllegalBlockingModeException",
         "description": "throws IllegalBlockingModeException If block is true and this channel is registered with one or more selectors",
         "guard": {
           "condition": "block==true && target.isRegistered()",

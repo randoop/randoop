@@ -24,19 +24,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "This channel"
-        },
-        "description": "return This channel",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -64,19 +52,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "This channel"
-        },
-        "description": "return This channel",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

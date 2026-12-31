@@ -32,10 +32,13 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 public class Postcondition extends SpecificationClause {
 
   // NOTE: changing field names or @SerializedName annotations could affect integration with other
-  // tools
+  // tools.
+
+  // The fields that Gson sets are not `final`, because Java 26 and later issue a warning when
+  // reflection sets a final field.
 
   /** The post-condition. */
-  private final Property property;
+  private Property property;
 
   /** Gson serialization requires a default constructor. */
   @SuppressWarnings({"unused", "nullness:assignment"}) // dummy constructor for Gson serialization

@@ -35,14 +35,6 @@
       },
       {
         "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if miterlimit is less than 1 and join is JOIN_MITER",
-        "guard": {
-          "condition": "miterlimit<1",
-          "description": "if miterlimit is less than 1 and join is JOIN_MITER"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if dash_phase is negative and dash is not null",
         "guard": {
           "condition": "dash_phase<0 && (dash==null) == false",
@@ -96,14 +88,6 @@
         "guard": {
           "condition": "width<0",
           "description": "if width is negative"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if miterlimit is less than 1 and join is JOIN_MITER",
-        "guard": {
-          "condition": "miterlimit<1",
-          "description": "if miterlimit is less than 1 and join is JOIN_MITER"
         }
       }
     ],
@@ -186,19 +170,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(s)",
-          "description": "the Shape of the stroked outline."
-        },
-        "description": "return the Shape of the stroked outline.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

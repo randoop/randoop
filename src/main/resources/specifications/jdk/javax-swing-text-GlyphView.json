@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.TOP)",
-          "description": "the copy"
-        },
-        "description": "return the copy",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -45,22 +33,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the starting document offset >= 0",
-        "guard": {
-          "condition": "target.getDocument()>=0",
-          "description": "the starting document offset >= 0"
-        }
-      },
-      {
-        "description": "the ending document offset >= p0",
-        "guard": {
-          "condition": "target.getDocument()>=p0",
-          "description": "the ending document offset >= p0"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -80,19 +53,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result>=0",
-          "description": "the desired span >= 0"
-        },
-        "description": "return the desired span >= 0",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -114,22 +75,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the starting document offset >= 0",
-        "guard": {
-          "condition": "target.getDocument()>=0",
-          "description": "the starting document offset >= 0"
-        }
-      },
-      {
-        "description": "the ending document offset >= p0",
-        "guard": {
-          "condition": "target.getDocument()>=p0",
-          "description": "the ending document offset >= p0"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -184,19 +130,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result>=0",
-          "description": "the location within the model that best represents the given point of view >= 0"
-        },
-        "description": "return the location within the model that best represents the given point of view >= 0",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": [
       {
         "description": "the X coordinate >= 0",
@@ -266,14 +200,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the ending offset > p0. This should be a value less than or equal to the elements end offset and greater than the elements starting offset.",
-        "guard": {
-          "condition": "target.LEADING>p0",
-          "description": "the ending offset > p0. This should be a value less than or equal to the elements end offset and greater than the elements starting offset."
-        }
-      }
-    ]
+    "pre": []
   }
 ]

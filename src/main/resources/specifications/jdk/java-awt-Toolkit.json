@@ -96,16 +96,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if keyCode is not one of the valid key codes",
-        "guard": {
-          "condition": "(keyCode==1) == false",
-          "description": "if keyCode is not one of the valid key codes"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -126,16 +117,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if keyCode is not one of the valid key codes",
-        "guard": {
-          "condition": "(keyCode==1) == false",
-          "description": "if keyCode is not one of the valid key codes"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

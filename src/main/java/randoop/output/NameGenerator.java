@@ -1,10 +1,12 @@
 package randoop.output;
 
+import java.util.Locale;
 import org.checkerframework.checker.signature.qual.Identifier;
 
 /**
  * A NameGenerator generates a sequence of names as strings in the form "prefix"+i for integer i.
- * Pads the counter with zeros to ensure a minimum number of digits determined by field digits.
+ * Pads the counter with zeros to ensure a minimum number of digits determined by field digits. Each
+ * digit is an ASCII digit, regardless of the default locale.
  */
 public class NameGenerator {
 
@@ -44,7 +46,7 @@ public class NameGenerator {
    */
   public @Identifier String next() {
     @SuppressWarnings("signature") // string formatting
-    @Identifier String name = String.format(format, counter);
+    @Identifier String name = String.format(Locale.ROOT, format, counter);
     counter++;
     return name;
   }

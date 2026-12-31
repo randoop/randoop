@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the caret is visible else false"
-        },
-        "description": "return true if the caret is visible else false",
-        "guard": {
-          "condition": "target.isAccessible()",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -43,15 +31,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the delay in milliseconds >=0. If this is zero the caret will not blink.",
-        "guard": {
-          "condition": "target==0",
-          "description": "the delay in milliseconds >=0. If this is zero the caret will not blink."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -65,19 +45,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==0",
-          "description": "the delay in milliseconds >=0. If this is zero the caret will not blink."
-        },
-        "description": "return the delay in milliseconds >=0. If this is zero the caret will not blink.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

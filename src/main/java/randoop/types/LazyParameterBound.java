@@ -142,7 +142,7 @@ class LazyParameterBound extends ParameterBound {
    * @return a reference bound equivalent to this bound, or null if this bound is or contains a kind
    *     of type that {@link #substitute(Substitution)} does not handle, such as a wildcard
    */
-  @Nullable ReferenceBound toReferenceBound() {
+  /*package*/ @Nullable ReferenceBound toReferenceBound() {
     if (!isSubstitutable()) {
       return null;
     }

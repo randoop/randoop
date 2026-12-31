@@ -2,6 +2,7 @@ package randoop.instrument;
 
 import java.util.AbstractMap;
 import java.util.Map;
+import java.util.Random;
 
 /** Replacement methods for the replacement files used by {@link ReplacementFileTest}. */
 public final class SampleReplacements {
@@ -55,5 +56,15 @@ public final class SampleReplacements {
    */
   public static AbstractMap.SimpleEntry<Object, Object> newSimpleEntry(Map.Entry<?, ?> entry) {
     return new AbstractMap.SimpleEntry<>(entry);
+  }
+
+  /**
+   * Replacement for {@code new Random(seed)}.
+   *
+   * @param seed the seed that was passed to the original constructor
+   * @return a new Random whose seed is {@code -seed}
+   */
+  public static Random newRandomWithNegatedSeed(long seed) {
+    return new Random(-seed);
   }
 }

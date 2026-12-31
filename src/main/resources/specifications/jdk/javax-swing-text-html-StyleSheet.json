@@ -18,15 +18,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the stream to read the CSS grammar from",
-        "guard": {
-          "condition": "in.ready()",
-          "description": "the stream to read the CSS grammar from"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -44,19 +36,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "the color"
-        },
-        "description": "return the color",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -75,19 +55,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "the color"
-        },
-        "description": "return the color",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "false"
-        },
-        "description": "return false",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -55,19 +43,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result<0",
-          "description": "the baseline or < 0 indicating there is no reasonable baseline"
-        },
-        "description": "return the baseline or < 0 indicating there is no reasonable baseline",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

@@ -17,19 +17,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(t)",
-          "description": "the new TransferableProxy instance."
-        },
-        "description": "return the new TransferableProxy instance.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

@@ -60,7 +60,7 @@ public class GetClassCastTest {
     boolean savedCastToRunTimeType = GenInputsAbstract.cast_to_run_time_type;
     GenInputsAbstract.cast_to_run_time_type = true;
     try {
-      assertTrue(es.castToRunTimeType());
+      assertTrue(es.castToRunTimeType(IS_PUBLIC));
     } finally {
       GenInputsAbstract.cast_to_run_time_type = savedCastToRunTimeType;
     }
@@ -195,7 +195,7 @@ public class GetClassCastTest {
     boolean savedCastToRunTimeType = GenInputsAbstract.cast_to_run_time_type;
     GenInputsAbstract.cast_to_run_time_type = true;
     try {
-      assertTrue(es.castToRunTimeType());
+      assertTrue(es.castToRunTimeType(IS_PUBLIC));
     } finally {
       GenInputsAbstract.cast_to_run_time_type = savedCastToRunTimeType;
     }

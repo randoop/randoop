@@ -86,15 +86,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The DataBuffer that contains the image data",
-        "guard": {
-          "condition": "aRegion.contains(aRegion)",
-          "description": "The DataBuffer that contains the image data"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -166,14 +158,6 @@
         "guard": {
           "condition": "w<=0 || h<=0",
           "description": "if w or h is less than or equal to zero, or computing either location.x + w or location.y + h results in integer overflow"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, or DataBuffer.TYPE_USHORT.",
-        "guard": {
-          "condition": "(dataType==1) == false",
-          "description": "if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, or DataBuffer.TYPE_USHORT."
         }
       }
     ],
@@ -261,14 +245,6 @@
         }
       },
       {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT",
-        "guard": {
-          "condition": "(dataType==1) == false",
-          "description": "if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT"
-        }
-      },
-      {
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if bankIndices or bandOffsets is null",
         "guard": {
@@ -310,14 +286,6 @@
         "guard": {
           "condition": "w<=0 || h<=0",
           "description": "if w or h is less than or equal to zero, or computing either location.x + w or location.y + h results in integer overflow"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT",
-        "guard": {
-          "condition": "(dataType==1) == false",
-          "description": "if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT"
         }
       }
     ],
@@ -365,14 +333,6 @@
           "condition": "(bitsPerBand>0) == false || (bands>0) == false",
           "description": "if bitsPerBand or bands is not greater than zero"
         }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT",
-        "guard": {
-          "condition": "(dataType==1) == false",
-          "description": "if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT"
-        }
       }
     ],
     "post": [],
@@ -412,14 +372,6 @@
         "guard": {
           "condition": "w<=0 || h<=0",
           "description": "if w or h is less than or equal to zero, or computing either location.x + w or location.y + h results in integer overflow"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT",
-        "guard": {
-          "condition": "(w==1) == false",
-          "description": "if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT"
         }
       },
       {
@@ -471,14 +423,6 @@
         }
       },
       {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT",
-        "guard": {
-          "condition": "(w==1) == false",
-          "description": "if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT"
-        }
-      },
-      {
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException if dataBuffer is null",
         "guard": {
@@ -525,14 +469,6 @@
         }
       },
       {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT",
-        "guard": {
-          "condition": "(w==1) == false",
-          "description": "if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT"
-        }
-      },
-      {
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException if dataBuffer is null",
         "guard": {
@@ -574,14 +510,6 @@
         "guard": {
           "condition": "w<=0 || h<=0",
           "description": "if w or h is less than or equal to zero, or computing either location.x + w or location.y + h results in integer overflow"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT",
-        "guard": {
-          "condition": "(w==1) == false",
-          "description": "if dataType is not one of the supported data types, which are DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT or DataBuffer.TYPE_INT"
         }
       },
       {
@@ -770,19 +698,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(childMinX)",
-          "description": "a new Raster with the same size, SampleModel, and DataBuffer as this Raster, but with the specified location."
-        },
-        "description": "return a new Raster with the same size, SampleModel, and DataBuffer as this Raster, but with the specified location.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -822,19 +738,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(parentX)",
-          "description": "a new Raster."
-        },
-        "description": "return a new Raster.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

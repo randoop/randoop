@@ -21,19 +21,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(v)",
-          "description": "the maximum model location possible for a break."
-        },
-        "description": "return the maximum model location possible for a break.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

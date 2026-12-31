@@ -1,3 +1,7 @@
+^\Qjava.io.BufferedReader.ready()\E$
+^\Qjava.io.File.isDirectory()\E$
+^\Qjava.io.File.isFile()\E$
+^\Qjava.io.File.isHidden()\E$
 ^\Qjava.io.File.list()\E$
 ^\Qjava.io.File.list(java.io.FilenameFilter)\E$
 ^\Qjava.io.File.listFiles()\E$
@@ -42,6 +46,9 @@
 ^\Qjava.lang.System.mapLibraryName(java.lang.String)\E$
 ^\Qjava.lang.System.nanoTime()\E$
 ^\Qjava.lang.System.setProperty(java.lang.String,java.lang.String)\E$
+^\Qjava.lang.Thread.isAlive()\E$
+^\Qjava.lang.Thread.isInterrupted()\E$
+^\Qjava.lang.ThreadGroup.isDestroyed()\E$
 ^\Qjava.lang.reflect.Field.getDeclaringClass()\E$
 ^\Qjava.lang.reflect.Field.getType()\E$
 ^\Qjava.lang.reflect.Method.getDeclaringClass()\E$
@@ -115,3 +122,7 @@
 ^\Qjava.util.TreeMap$SubMap.comparator()\E$
 ^\Qjava.util.TreeMap.comparator()\E$
 ^\Qjava.util.TreeSet.comparator()\E$
+^\Qjava.util.WeakHashMap.isEmpty()\E$
+^\Qjava.util.WeakHashMap.size()\E$
+^\Qjava.util.concurrent.Future.isCancelled()\E$
+^\Qjava.util.concurrent.Future.isDone()\E$

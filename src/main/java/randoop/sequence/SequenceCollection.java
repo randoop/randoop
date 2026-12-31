@@ -20,11 +20,13 @@ import randoop.SubTypeSet;
 import randoop.generation.DemandDrivenInputCreator;
 import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
+import randoop.reflection.AccessibilityPredicate;
 import randoop.reflection.RandoopInstantiationError;
 import randoop.reflection.TypeInstantiator;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.JavaTypes;
 import randoop.types.Type;
+import randoop.types.UnreadableTypes;
 import randoop.util.Log;
 
 /**
@@ -54,7 +56,10 @@ public final class SequenceCollection {
 
   /**
    * A set of all the types that can be created with the sequences in this, and all their
-   * supertypes. Thus, this may be larger than {@link #typeSet}.
+   * supertypes, except each type that {@link #accessibility} considers inaccessible and each type
+   * whose declaration reflection cannot read. {@link #typeInstantiator} chooses type arguments from
+   * this set. A generated test must be able to name each type argument, and {@link
+   * TypeInstantiator} rejects an instantiation that uses an unreadable type.
    */
   private final Set<Type> typesAndSupertypes = new TreeSet<>();
 
@@ -70,6 +75,9 @@ public final class SequenceCollection {
    * types.
    */
   private int typesModificationCount = 0;
+
+  /** Determines which types {@link #typesAndSupertypes} contains. */
+  private final AccessibilityPredicate accessibility;
 
   /** Instantiates generic operations using the types in {@link #typesAndSupertypes}. */
   private final TypeInstantiator typeInstantiator = new TypeInstantiator(typesAndSupertypes);
@@ -96,8 +104,8 @@ public final class SequenceCollection {
 
   /**
    * SUT-parameter types that are not SUT-returned types. {@link
-   * randoop.generation.DemandDrivenInputCreator} will create sequences for these types when no
-   * existing instances are available.
+   * randoop.generation.DemandDrivenInputCreator} will create sequences for these types, and for
+   * each instantiation of a raw type in this set, when no existing instances are available.
    */
   private final Set<Type> sutParameterOnlyTypes = new HashSet<>();
 
@@ -159,24 +167,35 @@ public final class SequenceCollection {
     checkRep();
   }
 
-  /** Create a new, empty collection. */
+  /** Create a new, empty collection that considers every type to be accessible. */
   public SequenceCollection() {
     this(new ArrayList<>(0));
+  }
+
+  /**
+   * Create a new collection that considers every type to be accessible, and add the given initial
+   * sequences.
+   *
+   * @param initialSequences the initial collection of sequences
+   */
+  public SequenceCollection(Collection<Sequence> initialSequences) {
+    this(initialSequences, AccessibilityPredicate.IS_ANY);
   }
 
   /**
    * Create a new collection and add the given initial sequences.
    *
    * @param initialSequences the initial collection of sequences
+   * @param accessibility determines which types {@link #getTypeInstantiator} can use as type
+   *     arguments
    */
-  @SuppressWarnings({
-    "this-escape", // checkRep does not leak this
-    "nullness:method.invocation" // sufficiently initialized for addAll()
-  })
-  public SequenceCollection(Collection<Sequence> initialSequences) {
+  @SuppressWarnings("this-escape") // checkRep does not leak this
+  public SequenceCollection(
+      Collection<Sequence> initialSequences, AccessibilityPredicate accessibility) {
     if (initialSequences == null) {
       throw new IllegalArgumentException("initialSequences is null.");
     }
+    this.accessibility = accessibility;
     this.sequenceMap = new LinkedHashMap<>();
     this.typeSet = new SubTypeSet(false);
     this.sequenceCount = 0;
@@ -260,14 +279,16 @@ public final class SequenceCollection {
               + " should be assignable from "
               + argument.getType().getBinaryName();
       if (sequence.isActive(argument.getDeclIndex())) {
-        boolean typesChanged;
+        boolean typesChanged = false;
         if (formalType.isClassOrInterfaceType()) {
-          // This adds all the supertypes, not just immediate ones.
-          typesChanged =
-              typesAndSupertypes.addAll(
-                  ((ClassOrInterfaceType) formalType).getSupertypesInclusive());
+          // This adds all the accessible supertypes, not just immediate ones.
+          for (Type supertype : ((ClassOrInterfaceType) formalType).getSupertypesInclusive()) {
+            if (addTypeArgumentCandidate(supertype)) {
+              typesChanged = true;
+            }
+          }
         } else {
-          typesChanged = typesAndSupertypes.add(formalType);
+          typesChanged = addTypeArgumentCandidate(formalType);
         }
         if (typesChanged) {
           typesModificationCount++;
@@ -283,6 +304,22 @@ public final class SequenceCollection {
     }
     checkRep();
     return changed;
+  }
+
+  /**
+   * Adds {@code type} to {@link #typesAndSupertypes} if {@code type} is accessible and reflection
+   * can read its declaration.
+   *
+   * @param type a type
+   * @return true if {@link #typesAndSupertypes} changed
+   */
+  private boolean addTypeArgumentCandidate(Type type) {
+    // For efficiency, first test whether the set already contains the type, which is the common
+    // case.
+    return !typesAndSupertypes.contains(type)
+        && accessibility.isAccessible(type)
+        && UnreadableTypes.findReadError(type) == null
+        && typesAndSupertypes.add(type);
   }
 
   /**
@@ -395,7 +432,10 @@ public final class SequenceCollection {
 
       // We know that demand-driven input creation is enabled.
       // If the type is a SUT-parameter-only type, attempt to find a sequence for it.
-      if (sutParameterOnlyTypes.contains(type)) {
+      // A raw SUT-parameter-only type, such as that of the outer instance of an inner class of a
+      // generic class, stands for each of its instantiations.
+      if (sutParameterOnlyTypes.contains(type)
+          || sutParameterOnlyTypes.contains(type.getRawtype())) {
         Log.logPrintf("DemandDrivenInputCreator will try to find a sequence for type %s.%n", type);
         SIList<Sequence> sequencesForType;
         try {

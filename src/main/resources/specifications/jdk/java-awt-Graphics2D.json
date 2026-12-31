@@ -180,15 +180,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "flag used to choose between testing the stroked or the filled shape. If the flag is true, the Stroke outline is tested. If the flag is false, the filled Shape is tested.",
-        "guard": {
-          "condition": "(target==true) || (target==false)",
-          "description": "flag used to choose between testing the stroked or the filled shape. If the flag is true, the Stroke outline is tested. If the flag is false, the filled Shape is tested."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -202,19 +194,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the device configuration of this Graphics2D."
-        },
-        "description": "return the device configuration of this Graphics2D.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -229,19 +209,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the current AffineTransform in the Graphics2D context."
-        },
-        "description": "return the current AffineTransform in the Graphics2D context.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -261,15 +229,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the Shape to be intersected with the current Clip. If s is null, this method clears the current Clip.",
-        "guard": {
-          "condition": "s==null",
-          "description": "the Shape to be intersected with the current Clip. If s is null, this method clears the current Clip."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -283,19 +243,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "a reference to an instance of FontRenderContext."
-        },
-        "description": "return a reference to an instance of FontRenderContext.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

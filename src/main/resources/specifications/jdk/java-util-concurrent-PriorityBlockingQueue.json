@@ -110,19 +110,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(e)",
-          "description": "true (as specified by Collection.add(E))"
-        },
-        "description": "return true (as specified by Collection.add(E))",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -150,19 +138,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(e)",
-          "description": "true (as specified by Queue.offer(E))"
-        },
-        "description": "return true (as specified by Queue.offer(E))",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -222,19 +198,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(e)",
-          "description": "true (as specified by BlockingQueue.offer)"
-        },
-        "description": "return true (as specified by BlockingQueue.offer)",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

@@ -28,11 +28,14 @@ import org.checkerframework.checker.signature.qual.ClassGetName;
 public class ThrowsCondition extends SpecificationClause {
 
   // NOTE: changing field names or @SerializedName annotations could affect integration with other
-  // tools
+  // tools.
+
+  // The fields that Gson sets are not `final`, because Java 26 and later issue a warning when
+  // reflection sets a final field.
 
   /** The fully-qualified binary name of the type of the expected exception. */
   @SerializedName("exception")
-  private final @ClassGetName String exceptionType;
+  private @ClassGetName String exceptionType;
 
   /** Gson serialization requires a default constructor. */
   @SuppressWarnings({"unused", "signature"}) // dummy constructor for Gson serialization

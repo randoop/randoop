@@ -1,0 +1,2 @@
+// replacement file for testing: a constructor that takes an argument
+java.util.Random(long) randoop.instrument.SampleReplacements.newRandomWithNegatedSeed(long)

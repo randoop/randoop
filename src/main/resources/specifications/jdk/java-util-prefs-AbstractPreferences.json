@@ -16,16 +16,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if name contains a slash ('/'), or parent is null and name isn't \"\".",
-        "guard": {
-          "condition": "name.contains(java.lang.CharSequence) || parent==null",
-          "description": "if name contains a slash ('/'), or parent is null and name isn't \"\"."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

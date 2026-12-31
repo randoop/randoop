@@ -16,15 +16,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the GraphicsConfiguration of the target screen device. If gc is null, the system default GraphicsConfiguration is assumed.",
-        "guard": {
-          "condition": "gc==null",
-          "description": "the GraphicsConfiguration of the target screen device. If gc is null, the system default GraphicsConfiguration is assumed."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -45,15 +37,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the GraphicsConfiguration of the target screen device. If gc is null, the system default GraphicsConfiguration is assumed.",
-        "guard": {
-          "condition": "gc==null",
-          "description": "the GraphicsConfiguration of the target screen device. If gc is null, the system default GraphicsConfiguration is assumed."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -72,15 +56,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the menu bar being set. If this parameter is null then any existing menu bar on this frame is removed.",
-        "guard": {
-          "condition": "mb==null",
-          "description": "the menu bar being set. If this parameter is null then any existing menu bar on this frame is removed."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -99,15 +75,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "true if this frame is resizable; false otherwise.",
-        "guard": {
-          "condition": "target.isResizable()",
-          "description": "true if this frame is resizable; false otherwise."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -121,19 +89,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==null",
-          "description": "maximized bounds for this frame; may be null"
-        },
-        "description": "return maximized bounds for this frame; may be null",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -159,30 +115,6 @@
           "condition": "target.isDisplayable()",
           "description": "if the frame is displayable"
         }
-      },
-      {
-        "exception": "java.awt.IllegalComponentStateException",
-        "description": "throws IllegalComponentStateException if undecorated is false, and this frame does not have the default shape",
-        "guard": {
-          "condition": "undecorated==false",
-          "description": "if undecorated is false, and this frame does not have the default shape"
-        }
-      },
-      {
-        "exception": "java.awt.IllegalComponentStateException",
-        "description": "throws IllegalComponentStateException if undecorated is false, and this frame opacity is less than 1.0f",
-        "guard": {
-          "condition": "undecorated==false && target<1.0",
-          "description": "if undecorated is false, and this frame opacity is less than 1.0f"
-        }
-      },
-      {
-        "exception": "java.awt.IllegalComponentStateException",
-        "description": "throws IllegalComponentStateException if undecorated is false, and the alpha value of this frame background color is less than 1.0f",
-        "guard": {
-          "condition": "undecorated==false",
-          "description": "if undecorated is false, and the alpha value of this frame background color is less than 1.0f"
-        }
       }
     ],
     "post": [],
@@ -205,15 +137,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the menu component to remove. If m is null, then no action is taken",
-        "guard": {
-          "condition": "m==null",
-          "description": "the menu component to remove. If m is null, then no action is taken"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -227,19 +151,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the parameter string of this frame"
-        },
-        "description": "return the parameter string of this frame",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

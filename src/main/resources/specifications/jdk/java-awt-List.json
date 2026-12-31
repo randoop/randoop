@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the number of items in the list"
-        },
-        "description": "return the number of items in the list",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -41,16 +29,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.ArrayIndexOutOfBoundsException",
-        "description": "throws ArrayIndexOutOfBoundsException if the position is less than 0 or greater than getItemCount()-1",
-        "guard": {
-          "condition": "position<0 || position>target.getX()",
-          "description": "if the position is less than 0 or greater than getItemCount()-1"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -66,19 +45,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the number of visible lines in this scrolling list"
-        },
-        "description": "return the number of visible lines in this scrolling list",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

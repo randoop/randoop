@@ -20,15 +20,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "Spliterator characteristics of the supplied Spliterator. The characteristics must be equal to supplier.get().characteristics(), otherwise undefined behavior may occur when terminal operation commences.",
-        "guard": {
-          "condition": "characteristics==supplier.get()",
-          "description": "Spliterator characteristics of the supplied Spliterator. The characteristics must be equal to supplier.get().characteristics(), otherwise undefined behavior may occur when terminal operation commences."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -51,15 +43,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "Spliterator characteristics of the supplied Spliterator.OfInt. The characteristics must be equal to supplier.get().characteristics(), otherwise undefined behavior may occur when terminal operation commences.",
-        "guard": {
-          "condition": "characteristics==supplier.get()",
-          "description": "Spliterator characteristics of the supplied Spliterator.OfInt. The characteristics must be equal to supplier.get().characteristics(), otherwise undefined behavior may occur when terminal operation commences."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -82,15 +66,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "Spliterator characteristics of the supplied Spliterator.OfLong. The characteristics must be equal to supplier.get().characteristics(), otherwise undefined behavior may occur when terminal operation commences.",
-        "guard": {
-          "condition": "characteristics==supplier.get()",
-          "description": "Spliterator characteristics of the supplied Spliterator.OfLong. The characteristics must be equal to supplier.get().characteristics(), otherwise undefined behavior may occur when terminal operation commences."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -113,14 +89,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "Spliterator characteristics of the supplied Spliterator.OfDouble. The characteristics must be equal to supplier.get().characteristics(), otherwise undefined behavior may occur when terminal operation commences.",
-        "guard": {
-          "condition": "characteristics==supplier.get()",
-          "description": "Spliterator characteristics of the supplied Spliterator.OfDouble. The characteristics must be equal to supplier.get().characteristics(), otherwise undefined behavior may occur when terminal operation commences."
-        }
-      }
-    ]
+    "pre": []
   }
 ]

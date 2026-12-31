@@ -42,16 +42,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null",
-        "guard": {
-          "condition": "target.element()==null",
-          "description": "if the specified element is null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -74,29 +65,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null",
-        "guard": {
-          "condition": "target.element()==null",
-          "description": "if the specified element is null"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(e)",
-          "description": "true (as specified by BlockingQueue.offer)"
-        },
-        "description": "return true (as specified by BlockingQueue.offer)",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {
@@ -114,29 +84,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null",
-        "guard": {
-          "condition": "target.element()==null",
-          "description": "if the specified element is null"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(e)",
-          "description": "true (as specified by Queue.offer(E))"
-        },
-        "description": "return true (as specified by Queue.offer(E))",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {
@@ -154,29 +103,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null",
-        "guard": {
-          "condition": "target.element()==null",
-          "description": "if the specified element is null"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(e)",
-          "description": "true (as specified by Collection.add(E))"
-        },
-        "description": "return true (as specified by Collection.add(E))",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {
@@ -194,16 +122,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null",
-        "guard": {
-          "condition": "target.element()==null",
-          "description": "if the specified element is null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -222,16 +141,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null",
-        "guard": {
-          "condition": "target.element()==null",
-          "description": "if the specified element is null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -254,16 +164,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null",
-        "guard": {
-          "condition": "target.element()==null",
-          "description": "if the specified element is null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -337,19 +238,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this queue contains no elements"
-        },
-        "description": "return true if this queue contains no elements",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

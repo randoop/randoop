@@ -59,6 +59,12 @@ public final class SpecificationTranslator {
   private final SequenceCompiler compiler;
 
   /**
+   * True if the specification is built into Randoop. If so, an expression has no effect if it does
+   * not compile or if its evaluation throws an exception.
+   */
+  private final boolean isBuiltIn;
+
+  /**
    * Creates a {@link SpecificationTranslator} object in the given package with the signature
    * strings and variable replacementMap.
    *
@@ -70,6 +76,7 @@ public final class SpecificationTranslator {
    *     poststate expression method
    * @param replacementMap the map of expression identifiers to dummy variables
    * @param compiler the {@link SequenceCompiler} for creating expression methods
+   * @param isBuiltIn true if the specification is built into Randoop
    */
   private SpecificationTranslator(
       RawSignature prestateExpressionSignature,
@@ -77,13 +84,15 @@ public final class SpecificationTranslator {
       RawSignature poststateExpressionSignature,
       String poststateExpressionDeclaration,
       Map<String, String> replacementMap,
-      SequenceCompiler compiler) {
+      SequenceCompiler compiler,
+      boolean isBuiltIn) {
     this.prestateExpressionSignature = prestateExpressionSignature;
     this.prestateExpressionDeclaration = prestateExpressionDeclaration;
     this.poststateExpressionSignature = poststateExpressionSignature;
     this.poststateExpressionDeclarations = poststateExpressionDeclaration;
     this.replacementMap = replacementMap;
     this.compiler = compiler;
+    this.isBuiltIn = isBuiltIn;
   }
 
   /**
@@ -116,7 +125,9 @@ public final class SpecificationTranslator {
     String prestateExpressionDeclarations =
         prestateExpressionSignature.getDeclarationArguments(parameterNames);
 
-    parameterNames.add(identifiers.getReturnName());
+    if (getResultType(executable) != null) {
+      parameterNames.add(identifiers.getReturnName());
+    }
     String poststateExpressionDeclarations =
         poststateExpressionSignature.getDeclarationArguments(parameterNames);
 
@@ -127,7 +138,8 @@ public final class SpecificationTranslator {
         poststateExpressionSignature,
         poststateExpressionDeclarations,
         replacementMap,
-        compiler);
+        compiler,
+        specification.isBuiltIn());
   }
 
   /**
@@ -153,11 +165,25 @@ public final class SpecificationTranslator {
     // TODO: A constructor for an inner class has a receiver (which is not the declaring class).
     Class<?> receiverAType = isMethod ? declaringClass : null;
     Class<?>[] parameterTypes = executable.getParameterTypes();
-    Class<?> returnType =
-        (!postState ? null : (isMethod ? ((Method) executable).getReturnType() : declaringClass));
+    Class<?> returnType = postState ? getResultType(executable) : null;
     String packageName = renamedPackage(declaringClass.getPackage());
     RawSignature result = getRawSignature(packageName, receiverAType, parameterTypes, returnType);
     return result;
+  }
+
+  /**
+   * Returns the type of the value that a call to {@code executable} yields.
+   *
+   * @param executable a method or constructor
+   * @return the return type of a method or the declaring class of a constructor, or null if {@code
+   *     executable} is a void method
+   */
+  private static @Nullable Class<?> getResultType(Executable executable) {
+    if (executable instanceof Method) {
+      Class<?> returnType = ((Method) executable).getReturnType();
+      return returnType == void.class ? null : returnType;
+    }
+    return executable.getDeclaringClass();
   }
 
   /**
@@ -172,14 +198,15 @@ public final class SpecificationTranslator {
    *     parameter types if non-null
    * @param parameterTypes the parameter types for the original method or constructor
    * @param returnType the return type for the method, or the declaring class for a constructor,
-   *     included last in parameter types if non-null
+   *     included last in parameter types if non-null; null for a prestate expression or a void
+   *     method
    * @return the constructed post-expression method signature
    */
   private static RawSignature getRawSignature(
-      @DotSeparatedIdentifiers String packageName,
+      @Nullable @DotSeparatedIdentifiers String packageName,
       @Nullable Class<?> receiverAType,
       Class<?>[] parameterTypes,
-      Class<?> returnType) {
+      @Nullable Class<?> returnType) {
     final int shift = (receiverAType != null) ? 1 : 0;
     final int length = parameterTypes.length + shift + (returnType != null ? 1 : 0);
     Class<?>[] expressionParameterTypes = new Class<?>[length];
@@ -209,20 +236,22 @@ public final class SpecificationTranslator {
   }
 
   /**
-   * Gets the name of the package. If the package name begins with {@code "java."}, prefixes it by
-   * {@code "randoop."}, since user classes cannot be added to the {@code java} package.
+   * Gets the name of the package. If the package name begins with {@code "java."} or {@code
+   * "javax."}, prefixes it by {@code "randoop."}, since user classes cannot be added to a package
+   * of the JDK.
    *
    * @param aPackage the package to get the name of, may be null
    * @return the name of the package, updated to start with "randoop." if the original begins with
-   *     "java."; null if {@code aPackage} is null
+   *     "java." or "javax."; null if {@code aPackage} is null
    */
   @SuppressWarnings("signature") // string concatenation
-  private static @DotSeparatedIdentifiers String renamedPackage(Package aPackage) {
+  private static @Nullable @DotSeparatedIdentifiers String renamedPackage(
+      @Nullable Package aPackage) {
     String packageName = RawSignature.getPackageName(aPackage);
     if (packageName == null) {
       return null;
     }
-    if (packageName.startsWith("java.")) {
+    if (packageName.startsWith("java.") || packageName.startsWith("javax.")) {
       packageName = "randoop." + packageName;
     }
     return packageName;
@@ -278,13 +307,9 @@ public final class SpecificationTranslator {
     List<ExecutableBooleanExpression> guardExpressions = new ArrayList<>(preconditions.size());
     for (Precondition precondition : preconditions) {
       try {
-        guardExpressions.add(create(precondition.getGuard()));
+        guardExpressions.add(create(precondition.getGuard(), true));
       } catch (RandoopSpecificationError e) {
-        if (GenInputsAbstract.ignore_condition_compilation_error) {
-          System.out.println("Warning: discarded uncompilable guard expression: " + e.getMessage());
-        } else {
-          throw e;
-        }
+        handleUncompilable("Warning: discarded uncompilable guard expression", e);
       }
     }
     return guardExpressions;
@@ -305,16 +330,11 @@ public final class SpecificationTranslator {
     List<GuardPropertyPair> returnConditions = new ArrayList<>(postconditions.size());
     for (Postcondition postcondition : postconditions) {
       try {
-        ExecutableBooleanExpression guard = create(postcondition.getGuard());
+        ExecutableBooleanExpression guard = create(postcondition.getGuard(), false);
         ExecutableBooleanExpression property = create(postcondition.getProperty());
         returnConditions.add(new GuardPropertyPair(guard, property));
       } catch (RandoopSpecificationError e) {
-        if (GenInputsAbstract.ignore_condition_compilation_error) {
-          System.out.println(
-              "Warning: discarding uncompilable poststate expression: " + e.getMessage());
-        } else {
-          throw e;
-        }
+        handleUncompilable("Warning: discarding uncompilable poststate expression", e);
       }
     }
     return returnConditions;
@@ -346,27 +366,42 @@ public final class SpecificationTranslator {
                 + ". Cannot find exception type: "
                 + e.getMessage();
         Log.logPrintf("%s%n", msg);
-        if (GenInputsAbstract.ignore_condition_compilation_error) {
+        if (isBuiltIn || GenInputsAbstract.ignore_condition_compilation_error) {
           continue;
         } else {
           throw new RandoopSpecificationError(msg, e);
         }
       }
       try {
-        ExecutableBooleanExpression guard = create(throwsCondition.getGuard());
+        ExecutableBooleanExpression guard = create(throwsCondition.getGuard(), false);
         ThrowsClause throwsClause =
             new ThrowsClause(exceptionType, throwsCondition.getDescription());
         throwsPairs.add(new GuardThrowsPair(guard, throwsClause));
       } catch (RandoopSpecificationError e) {
-        if (GenInputsAbstract.ignore_condition_compilation_error) {
-          System.out.println(
-              "Warning: discarding uncompilable throws-expression: " + e.getMessage());
-        } else {
-          throw e;
-        }
+        handleUncompilable("Warning: discarding uncompilable throws-expression", e);
       }
     }
     return throwsPairs;
+  }
+
+  /**
+   * Handles an expression that does not compile. If the specification is built into Randoop, logs a
+   * message. Otherwise, prints a warning or throws {@code error}, depending on the command-line
+   * option {@code --ignore-condition-compilation-error}.
+   *
+   * @param message a message that describes the expression
+   * @param error the error that resulted from compiling the expression
+   * @throws RandoopSpecificationError if the user must fix the expression
+   */
+  private void handleUncompilable(String message, RandoopSpecificationError error)
+      throws RandoopSpecificationError {
+    if (isBuiltIn) {
+      Log.logPrintf("%s: %s%n", message, error.getMessage());
+    } else if (GenInputsAbstract.ignore_condition_compilation_error) {
+      System.out.println(message + ": " + error.getMessage());
+    } else {
+      throw error;
+    }
   }
 
   /**
@@ -376,10 +411,12 @@ public final class SpecificationTranslator {
    *
    * @param expression the {@link randoop.condition.specification.AbstractBooleanExpression} to be
    *     converted
+   * @param valueIfIgnored the value of a built-in expression if its evaluation throws an exception
    * @return the {@link ExecutableBooleanExpression} object for {@code expression}
    * @throws RandoopSpecificationError if the expression does not compile
    */
-  private ExecutableBooleanExpression create(Guard expression) throws RandoopSpecificationError {
+  private ExecutableBooleanExpression create(Guard expression, boolean valueIfIgnored)
+      throws RandoopSpecificationError {
     String contractText = Util.replaceWords(expression.getConditionSource(), replacementMap);
     return new ExecutableBooleanExpression(
         prestateExpressionSignature,
@@ -387,6 +424,7 @@ public final class SpecificationTranslator {
         expression.getConditionSource(),
         contractText,
         expression.getDescription(),
+        isBuiltIn ? valueIfIgnored : null,
         compiler);
   }
 
@@ -408,6 +446,7 @@ public final class SpecificationTranslator {
         expression.getConditionSource(),
         contractText,
         expression.getDescription(),
+        isBuiltIn ? true : null,
         compiler);
   }
 

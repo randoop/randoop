@@ -12,6 +12,39 @@ With `--progressdisplay=false`, Randoop now exits when a test runs for more
 than 10 seconds, as it already did by default (unless `--usethreads` is
 given).  Previously, `--progressdisplay=false` disabled that check.
 
+When Randoop discards a test because it does not compile, Randoop prints the
+compiler's error message and the source line, so that you can report the bug.
+
+When Randoop compiles a generated test or a specification, it ignores each
+source file on the classpath.  If fixture code (such as the file for
+`--junit-before-each`) or a specification uses a class, then the classpath must
+contain the class file.
+
+Randoop now checks the contract `!x.equals(null)`.  Previously, Randoop never
+reported a violation of that contract.
+
+Randoop now asserts the result of a side-effect-free method that returns a
+primitive, except for `hashCode()`, whose result might differ in each execution.
+Previously, a regression test asserted only a result that was a boxed primitive,
+a string, or an enum.
+
+Randoop now tests a class that extends or implements a raw type, such as `class
+C implements Iterator`.  Previously, Randoop dropped such a class if it inherited
+a method from the raw type.
+
+Randoop now uses its built-in specifications of JDK classes, as the manual says
+that it does by default.  Previously, Randoop never read those specifications.
+To disable them, use `--use-jdk-specifications=false`.
+
+Randoop now applies a specification from `--specifications` to a method or
+constructor that is listed in a `--methodlist` file.  Randoop also now obeys both
+that specification and any `@NonNull` annotations on the method.  Previously,
+Randoop ignored the annotations if there was such a specification.
+
+Randoop now reports an error if a specification file gives a method the wrong
+number of parameter names.  Previously, Randoop dropped the class that declares
+the method.
+
 New command-line arguments:
 
 * `--call-non-sut-methods` calls methods outside the system under test to
@@ -62,6 +95,16 @@ message omits the exception's message, which can differ from run to run.
 With `--usethreads`, a bug in Randoop that is revealed while executing a test
 is reported (as it is without `--usethreads`).  Previously, Randoop treated it
 as a timeout, discarded the test, and continued generating tests.
+
+Randoop generates far fewer tests that do not compile.  By default, Randoop
+discards each such test, so Randoop now outputs tests for more code.  Randoop no
+longer calls a static method, nor uses a static field or an enum constant, of a
+class that the generated tests cannot name.
+
+If the declaration of a class mentions a type that is not on the classpath,
+Randoop ignores each member that depends on that type, and generates tests for
+the other members and the other classes.
+Previously, Randoop sometimes aborted without generating any tests.
 
 ## Version 4.3.4 (June 6, 2025)
 

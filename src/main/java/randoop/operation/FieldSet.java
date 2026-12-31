@@ -44,6 +44,15 @@ public class FieldSet extends CallableOperation {
   }
 
   /**
+   * Returns the field that this operation accesses.
+   *
+   * @return the field that this operation accesses
+   */
+  public AccessibleField getField() {
+    return field;
+  }
+
+  /**
    * Sets the value of the field given the inputs. Should the action raise an exception, those are
    * captured and returned as an {@link ExecutionOutcome}. Exceptions should only be {@link
    * NullPointerException}, which happens when input is null but field is an instance field. {@link
@@ -102,7 +111,7 @@ public class FieldSet extends CallableOperation {
       List<Variable> inputVars,
       StringBuilder b) {
 
-    b.append(field.toCode(declaringType, inputVars));
+    b.append(field.toCode(declaringType, inputTypes, outputType, inputVars));
     b.append(" = ");
 
     // variable/value to be assigned is either only or second entry in list
@@ -118,7 +127,7 @@ public class FieldSet extends CallableOperation {
    */
   @Override
   public String toParsableString(Type declaringType, TypeTuple inputTypes, Type outputType) {
-    return declaringType.getBinaryName() + ".<set>(" + field.getName() + ")";
+    return declaringType.getBinaryName() + ".<set>(" + field.getParsableName(declaringType) + ")";
   }
 
   /**
@@ -153,7 +162,7 @@ public class FieldSet extends CallableOperation {
 
     AccessibleField accessibleField = FieldParser.parse(descr, classname, fieldname);
     ClassOrInterfaceType classType = accessibleField.getDeclaringType();
-    Type fieldType = Type.forType(accessibleField.getRawField().getGenericType());
+    Type fieldType = FieldParser.getFieldType(accessibleField);
 
     if (accessibleField.isFinal()) {
       throw new OperationParseException(

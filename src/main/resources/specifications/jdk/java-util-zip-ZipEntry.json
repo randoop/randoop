@@ -67,19 +67,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getTime())",
-          "description": "the name of the entry"
-        },
-        "description": "return the name of the entry",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -181,16 +169,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if the specified CRC-32 value is less than 0 or greater than 0xFFFFFFFF",
-        "guard": {
-          "condition": "crc<0 || crc>0",
-          "description": "if the specified CRC-32 value is less than 0 or greater than 0xFFFFFFFF"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

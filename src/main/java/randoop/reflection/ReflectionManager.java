@@ -3,6 +3,8 @@ package randoop.reflection;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
+import java.lang.reflect.MalformedParameterizedTypeException;
+import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
@@ -10,6 +12,8 @@ import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -20,11 +24,16 @@ import java.util.TreeSet;
 import org.plumelib.util.ClassDeterministic;
 import org.plumelib.util.MapsP;
 import randoop.condition.RandoopSpecificationError;
+import randoop.types.ClassOrInterfaceType;
 import randoop.util.Log;
 
 /**
  * ReflectionManager contains a set of visitors and an accessibility predicate. It applies each
  * visitor to each declaration (class, method, field) that satisfies the predicate.
+ *
+ * <p>Visits nothing if the class does not satisfy the predicate, because source code cannot name
+ * the class. Source code can use a member of such a class through an accessible subclass that
+ * inherits the member; visiting the subclass visits the member.
  *
  * <p>For a non-enum class, visits:
  *
@@ -45,7 +54,12 @@ import randoop.util.Log;
  *   <li>methods defined for enum constants that satisfy predicate.
  * </ul>
  *
- * <p>Note that visitors may have their own predicates, but need not check accessibility.
+ * <p>A visitor can have its own predicate, but it needs to check accessibility only for the type of
+ * a field and for the types in the signature of an inherited instance method. Those types depend on
+ * the class that inherits the member: they are instantiated if the superclass is parameterized, and
+ * erased if the superclass is raw (JLS section 4.8). This class does not check the type of a field.
+ * It visits an inherited instance method if, for each type in its signature, either the declared
+ * type or its erasure is accessible.
  */
 public class ReflectionManager {
 
@@ -97,7 +111,8 @@ public class ReflectionManager {
 
   /**
    * Applies the given {@link ClassVisitor} visitor to the class object and its members that satisfy
-   * the predicate of this reflection manager.
+   * the predicate of this reflection manager. Does nothing if the class does not satisfy the
+   * predicate.
    *
    * <p>Sorts class members to ensure a canonical order for visits.
    *
@@ -106,13 +121,11 @@ public class ReflectionManager {
    * @throws RandoopSpecificationError if a specification for a member is malformed
    */
   public void apply(ClassVisitor visitor, Class<?> c) throws RandoopSpecificationError {
-    Log.logPrintf("Applying visitor %s to class %s%n", visitor, c.getName());
-
-    boolean classIsAccessible = predicate.isAccessible(c);
-    // Continue even if the class is not accessible; it might contain public static methods.
-    if (!classIsAccessible) {
-      Log.logPrintf("Continuing even though class is not accessible: %s%n", c);
+    if (!predicate.isAccessible(c)) {
+      Log.logPrintf("Will not use non-accessible class: %s%n", c);
+      return;
     }
+    Log.logPrintf("Applying visitor %s to class %s%n", visitor, c.getName());
 
     visitBefore(visitor, c); // perform any previsit steps
 
@@ -146,13 +159,9 @@ public class ReflectionManager {
       for (Method m : deterministicMethods) {
         Log.logPrintf("ReflectionManager.apply considering method %s%n", m);
         methods.add(m);
-        if (isAccessible(m)) {
-          if (classIsAccessible || Modifier.isStatic(m.getModifiers())) {
-            Log.logPrintf("ReflectionManager applying %s to method %s%n", visitor, m);
-            applyTo(visitor, m);
-          } else {
-            Log.logPrintln("ReflectionManager.apply: method " + m + " is in an inaccessible class");
-          }
+        if (isAccessible(m, c)) {
+          Log.logPrintf("ReflectionManager applying %s to method %s%n", visitor, m);
+          applyTo(visitor, m);
         } else {
           Log.logPrintln("ReflectionManager.apply: method " + m + " is not accessible");
         }
@@ -162,7 +171,7 @@ public class ReflectionManager {
       for (Method m : ClassDeterministic.getDeclaredMethods(c)) {
         // if not duplicate and satisfies predicate
         if (!methods.contains(m)) {
-          if (isAccessible(m)) {
+          if (isAccessible(m, c)) {
             applyTo(visitor, m);
           } else {
             Log.logPrintln("ReflectionManager.apply: declared method " + m + " is not accessible");
@@ -172,20 +181,14 @@ public class ReflectionManager {
       Log.logPrintf("ReflectionManager.apply done with getDeclaredMethods for class %s%n", c);
 
       // Constructors
-      if (classIsAccessible) {
-        for (Constructor<?> co : ClassDeterministic.getDeclaredConstructors(c)) {
-          if (isAccessible(co)) {
-            applyTo(visitor, co);
-          }
+      for (Constructor<?> co : ClassDeterministic.getDeclaredConstructors(c)) {
+        if (isAccessible(co)) {
+          applyTo(visitor, co);
         }
       }
 
       // member types
-      for (Class<?> ic : ClassDeterministic.getDeclaredClasses(c)) {
-        if (isAccessible(ic) && (classIsAccessible || Modifier.isStatic(ic.getModifiers()))) {
-          applyTo(visitor, ic);
-        }
-      }
+      applyToMemberClasses(visitor, ClassDeterministic.getDeclaredClasses(c));
 
       // Fields
       // The set of fields declared in class c is needed to ensure we don't
@@ -193,23 +196,101 @@ public class ReflectionManager {
       Set<String> declaredNames = new TreeSet<>();
       for (Field f : ClassDeterministic.getDeclaredFields(c)) { // for fields declared by c
         declaredNames.add(f.getName());
-        if (predicate.isAccessible(f)
-            && (classIsAccessible || Modifier.isStatic(f.getModifiers()))) {
+        if (predicate.isAccessible(f)) {
           applyTo(visitor, f);
         }
       }
       for (Field f : ClassDeterministic.getFields(c)) { // for all public fields of c
         // keep a field that satisfies filter, and is not inherited and shadowed by
         // local declaration
-        if (predicate.isAccessible(f)
-            && (classIsAccessible || Modifier.isStatic(f.getModifiers()))
-            && !declaredNames.contains(f.getName())) {
+        if (!declaredNames.contains(f.getName()) && predicate.isAccessible(f)) {
           applyTo(visitor, f);
         }
       }
     }
 
     visitAfter(visitor, c);
+  }
+
+  /**
+   * Applies the given visitor to some of the members that {@link #apply(ClassVisitor, Class)} would
+   * visit: the member classes, and the methods and fields that satisfy {@link
+   * #isUsableMemberOfUnreadable}. A visitor calls this method instead of {@code apply} if
+   * reflection cannot read the declaration of {@code c}, because Randoop can use those members
+   * nonetheless. If reflection cannot read the methods and fields, this method still visits the
+   * member classes.
+   *
+   * @param visitor the {@link ClassVisitor} to apply to the members
+   * @param c a class whose declaration reflection cannot read
+   * @throws RandoopSpecificationError if a specification for a member is malformed
+   */
+  void applyToUnreadable(ClassVisitor visitor, Class<?> c) throws RandoopSpecificationError {
+    try {
+      Set<Method> methods = new LinkedHashSet<>(Arrays.asList(ClassDeterministic.getMethods(c)));
+      Collections.addAll(methods, ClassDeterministic.getDeclaredMethods(c));
+      for (Method m : methods) {
+        // `apply` does not visit the implicitly declared methods of an enum.
+        boolean isImplicit =
+            c.isEnum() && (m.getName().equals("values") || m.getName().equals("valueOf"));
+        if (!isImplicit && isUsableMemberOfUnreadable(m) && isAccessible(m, c)) {
+          applyTo(visitor, m);
+        }
+      }
+      Set<Field> fields = new LinkedHashSet<>(Arrays.asList(ClassDeterministic.getFields(c)));
+      Collections.addAll(fields, ClassDeterministic.getDeclaredFields(c));
+      for (Field f : fields) {
+        if (isUsableMemberOfUnreadable(f) && predicate.isAccessible(f)) {
+          applyTo(visitor, f);
+        }
+      }
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Will not use methods and fields of %s: %s%n", c.getName(), e);
+    }
+
+    if (c.isEnum()) {
+      // `apply` does not visit the member classes of an enum.
+      return;
+    }
+    Class<?>[] memberClasses;
+    try {
+      memberClasses = ClassDeterministic.getDeclaredClasses(c);
+    } catch (LinkageError e) {
+      Log.logPrintf("Will not use member classes of %s: %s%n", c.getName(), e);
+      return;
+    }
+    applyToMemberClasses(visitor, memberClasses);
+  }
+
+  /**
+   * Returns true if Randoop can use {@code member} even though reflection cannot read the
+   * declaration of the class under test. That is so for a static member that no generic class
+   * declares. A use of an instance member needs a receiver, but Randoop does not create a value
+   * whose type is unreadable. A use of a member of a generic class needs the type arguments of a
+   * supertype of the class under test, or the type parameters of the class under test.
+   *
+   * @param member a method, constructor, or field of a class whose declaration reflection cannot
+   *     read
+   * @return true if Randoop can use {@code member}
+   */
+  static boolean isUsableMemberOfUnreadable(Member member) {
+    return Modifier.isStatic(member.getModifiers())
+        && !ClassOrInterfaceType.forClass(member.getDeclaringClass()).isGeneric();
+  }
+
+  /**
+   * Applies the given visitor to each accessible class in {@code memberClasses}.
+   *
+   * @param visitor the {@link ClassVisitor} to apply to the member classes
+   * @param memberClasses the member classes of some class
+   * @throws RandoopSpecificationError if a specification for a member is malformed
+   */
+  private void applyToMemberClasses(ClassVisitor visitor, Class<?>[] memberClasses)
+      throws RandoopSpecificationError {
+    for (Class<?> memberClass : memberClasses) {
+      if (predicate.isAccessible(memberClass)) {
+        applyTo(visitor, memberClass);
+      }
+    }
   }
 
   /**
@@ -244,7 +325,7 @@ public class ReflectionManager {
     }
     // get methods that are explicitly declared in the enum
     for (Method m : ClassDeterministic.getDeclaredMethods(c)) {
-      if (isAccessible(m)) {
+      if (isAccessible(m, c)) {
         if (!m.getName().equals("values") && !m.getName().equals("valueOf")) {
           applyTo(visitor, m);
         }
@@ -252,7 +333,7 @@ public class ReflectionManager {
     }
     // Get any inherited methods also declared in anonymous class of some constant.
     for (Method m : ClassDeterministic.getMethods(c)) {
-      if (isAccessible(m)) {
+      if (isAccessible(m, c)) {
         Set<Method> methodSet = overrideMethods.get(m.getName());
         if (methodSet != null) {
           for (Method method : methodSet) {
@@ -264,13 +345,23 @@ public class ReflectionManager {
   }
 
   /**
-   * Apply a visitor to a field.
+   * Apply a visitor to a field. Does nothing if reflection cannot read the type of the field, such
+   * as {@code List<Absent>} where {@code Absent} is not on the classpath.
    *
    * @param v the {@link ClassVisitor}
    * @param f the field to be visited
    */
   private void applyTo(ClassVisitor v, Field f) {
-    Log.logPrintf("Visiting field %s%n", f.toGenericString());
+    String fieldString;
+    try {
+      // This reads the whole generic type of the field, as the visitors do, including each type
+      // argument and each wildcard bound.
+      fieldString = f.toGenericString();
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Will not use field whose type Randoop cannot read: %s: %s%n", f, e);
+      return;
+    }
+    Log.logPrintf("Visiting field %s%n", fieldString);
     v.visit(f);
   }
 
@@ -310,7 +401,8 @@ public class ReflectionManager {
    * @throws RandoopSpecificationError if a specification for the method is malformed
    */
   private void applyTo(ClassVisitor v, Method m) throws RandoopSpecificationError {
-    Log.logPrintf("ReflectionManager visiting method %s, visitor=%s%n", m.toGenericString(), v);
+    // Do not call toGenericString(), which throws an error if the JVM cannot load a type argument.
+    Log.logPrintf("ReflectionManager visiting method %s, visitor=%s%n", m, v);
     v.visit(m);
   }
 
@@ -346,24 +438,34 @@ public class ReflectionManager {
   }
 
   /**
-   * Returns true if a method, its parameter types, and its return type are all accessible.
+   * Returns true if a method, its parameter types, and its return type are all accessible. If
+   * {@code c} inherits {@code m} and {@code m} is an instance method, then a type also counts as
+   * accessible if its erasure is, because {@code c} might inherit {@code m} from a raw type.
    *
    * @param m the method to check for accessibility
+   * @param c the class being visited, which declares or inherits {@code m}
    * @return true if the method, each parameter type, and the return type are all accessible; and
    *     false otherwise
    */
-  private boolean isAccessible(Method m) {
+  private boolean isAccessible(Method m, Class<?> c) {
     if (!predicate.isAccessible(m)) {
       Log.logPrintf("Will not use non-accessible method: %s%n", m.toGenericString());
       return false;
     }
-    if (!isAccessible(m.getGenericReturnType())) {
+    // The signature of a static method is not erased in a raw type.
+    boolean mightBeErased =
+        !Modifier.isStatic(m.getModifiers()) && !m.getDeclaringClass().equals(c);
+    if (!isAccessible(m.getGenericReturnType())
+        && !(mightBeErased && isAccessible(m.getReturnType()))) {
       Log.logPrintf(
           "Will not use method with non-accessible return type: %s%n", m.toGenericString());
       return false;
     }
-    for (Type p : m.getGenericParameterTypes()) {
-      if (!isAccessible(p)) {
+    Type[] parameterTypes = m.getGenericParameterTypes();
+    Class<?>[] erasedParameterTypes = m.getParameterTypes();
+    for (int i = 0; i < parameterTypes.length; i++) {
+      Type p = parameterTypes[i];
+      if (!isAccessible(p) && !(mightBeErased && isAccessible(erasedParameterTypes[i]))) {
         Log.logPrintf(
             "Will not use method with non-accessible parameter %s: %s%n", p, m.toGenericString());
         return false;
@@ -395,7 +497,10 @@ public class ReflectionManager {
   }
 
   /**
-   * Returns true if a {@code java.lang.reflect.Type} is a type accessible to the generated tests.
+   * Returns true if a {@code java.lang.reflect.Type} is a type accessible to the generated tests:
+   * every class that the type mentions is accessible. A type variable is accessible even if its
+   * bound mentions an inaccessible class; see {@link
+   * AccessibilityPredicate#isAccessible(randoop.types.Type)}.
    *
    * @param type the type to check
    * @return true if the type is accessible, false otherwise
@@ -407,6 +512,10 @@ public class ReflectionManager {
       if (!isAccessible(((ParameterizedType) type).getRawType())) {
         return false;
       }
+      Type ownerType = ((ParameterizedType) type).getOwnerType();
+      if (ownerType != null && !isAccessible(ownerType)) {
+        return false;
+      }
       for (Type argType : ((ParameterizedType) type).getActualTypeArguments()) {
         if (!isAccessible(argType)) {
           return false;
@@ -416,10 +525,19 @@ public class ReflectionManager {
     } else if (type instanceof TypeVariable) {
       return true;
     } else if (type instanceof WildcardType) {
+      for (Type bound : ((WildcardType) type).getUpperBounds()) {
+        if (!isAccessible(bound)) {
+          return false;
+        }
+      }
+      for (Type bound : ((WildcardType) type).getLowerBounds()) {
+        if (!isAccessible(bound)) {
+          return false;
+        }
+      }
       return true;
     }
-    // if type is none of the types above then must be Class<?>, which predicate can handle
-    Class<?> rawType = (Class<?>) type;
-    return predicate.isAccessible(rawType);
+    // If type is none of the types above, then it is a Class<?>.
+    return predicate.isAccessible((Class<?>) type);
   }
 }

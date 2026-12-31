@@ -24,14 +24,6 @@
           "condition": "src==null",
           "description": "if src is null"
         }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if src equals dst",
-        "guard": {
-          "condition": "src.equals(java.lang.Object)",
-          "description": "if src equals dst"
-        }
       }
     ],
     "post": [],
@@ -61,14 +53,6 @@
         "guard": {
           "condition": "src==null",
           "description": "if src is null"
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if src equals dst",
-        "guard": {
-          "condition": "src.equals(java.lang.Object)",
-          "description": "if src equals dst"
         }
       }
     ],

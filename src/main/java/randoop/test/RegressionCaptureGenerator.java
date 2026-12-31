@@ -8,6 +8,7 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -36,6 +37,8 @@ import randoop.sequence.Value;
 import randoop.sequence.Variable;
 import randoop.types.ExplicitTypeVariable;
 import randoop.types.PrimitiveTypes;
+import randoop.types.ReferenceType;
+import randoop.types.Substitution;
 import randoop.types.Type;
 import randoop.types.TypeVariable;
 import randoop.util.Log;
@@ -221,12 +224,17 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
                   continue;
                 }
 
-                // Avoid making a call that will fail looksLikeObjectToString.
-                if (isObjectToString(m) && runtimeValue.getClass() == Object.class) {
+                TypedClassOperation observer = instantiateObserver(m, var0.getType());
+                if (observer == null || !observer.isExpressible(Collections.singletonList(var0))) {
                   continue;
                 }
 
-                ExecutionOutcome outcome = m.execute(new Object[] {runtimeValue});
+                // Avoid making a call that will fail looksLikeObjectToString.
+                if (isObjectToString(observer) && runtimeValue.getClass() == Object.class) {
+                  continue;
+                }
+
+                ExecutionOutcome outcome = observer.execute(new Object[] {runtimeValue});
                 if (outcome instanceof ExceptionalExecution) {
                   // The program under test threw an exception.  Don't call this method in the test.
                   continue;
@@ -238,7 +246,7 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
                   continue;
                 }
 
-                ObjectContract observerEqValue = new ObserverEqValue(m, value);
+                ObjectContract observerEqValue = new ObserverEqValue(observer, value);
                 ObjectCheck observerCheck = new ObjectCheck(observerEqValue, var);
                 Log.logPrintf("Adding observer check %s%n", observerCheck);
                 checks.add(observerCheck);
@@ -268,6 +276,29 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
   }
 
   /**
+   * Returns {@code observer}, with its type parameters instantiated so that it accepts an argument
+   * of type {@code argumentType}. For example, if {@code observer} is {@code <T extends Foo> int
+   * size(T)} and {@code argumentType} is {@code Foo}, returns {@code int size(Foo)}. Source code
+   * for a call to an uninstantiated operation might contain a cast to {@code T}, which does not
+   * compile.
+   *
+   * @param observer a method or constructor that has one input
+   * @param argumentType the type of the value that an assertion would pass to {@code observer}
+   * @return the instantiated observer, or null if {@code argumentType} does not satisfy the bounds
+   *     of a type parameter
+   */
+  private static @Nullable TypedClassOperation instantiateObserver(
+      TypedClassOperation observer, Type argumentType) {
+    Type inputType = observer.getInputTypes().get(0);
+    if (!inputType.isGeneric()) {
+      return observer;
+    }
+    Substitution substitution =
+        ((ReferenceType) argumentType).getInstantiatingSubstitution((ReferenceType) inputType);
+    return substitution == null ? null : observer.substitute(substitution);
+  }
+
+  /**
    * Returns true if the method is {@code Object.toString} (which is nondeterministic for classes
    * that have not overridden it).
    *
@@ -294,16 +325,15 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
    *     should not be called
    * @param accessibility the predicate used to check whether a method or constructor is accessible
    *     to call
-   * @param receiverClass the run-time class of the value that the assertion would pass to {@code
-   *     m}, or null if it is unknown
+   * @param receiverClass the run-time class of the value that the assertion would pass to {@code m}
    * @return true if we can use this method or constructor in a side-effect-free assertion
    * @throws IllegalArgumentException if m is not either a Method or a Constructor
    */
-  public static boolean isAssertableMethod(
+  private static boolean isAssertableMethod(
       TypedClassOperation m,
       OmitMethodsPredicate omitMethodsPredicate,
       AccessibilityPredicate accessibility,
-      @Nullable Class<?> receiverClass) {
+      Class<?> receiverClass) {
 
     if (omitMethodsPredicate.shouldOmit(m, receiverClass)) {
       return false;
@@ -312,7 +342,13 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
     // Must be accessible.
     AccessibleObject executable = m.getOperation().getReflectionObject();
     if (executable instanceof Method) {
-      if (!accessibility.isAccessible((Method) executable)) {
+      Method method = (Method) executable;
+      if (!accessibility.isAccessible(method)) {
+        return false;
+      }
+      // A hash code might depend on an identity hash code (for example, that of an enum constant)
+      // or on the environment (for example, that of a URL), so it might differ across executions.
+      if (method.getName().equals("hashCode")) {
         return false;
       }
     } else if (executable instanceof Constructor) {
@@ -357,8 +393,10 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
       return false;
     }
 
-    // Don't create assertions over types that are not primitives, strings, or enums.
-    if (!PrimitiveTypes.isBoxedPrimitive(outputClass)
+    // Don't create assertions over types that are not primitives, boxed primitives, strings, or
+    // enums.
+    if (!outputClass.isPrimitive()
+        && !PrimitiveTypes.isBoxedPrimitive(outputClass)
         && !outputClass.equals(String.class)
         && !outputClass.isEnum()) {
       return false;

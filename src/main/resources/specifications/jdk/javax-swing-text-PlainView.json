@@ -70,19 +70,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(g)",
-          "description": "the X location of the end of the range >= 0"
-        },
-        "description": "return the X location of the end of the range >= 0",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": [
       {
         "description": "the starting X coordinate >= 0",
@@ -124,19 +112,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(g)",
-          "description": "the location of the end of the range"
-        },
-        "description": "return the location of the end of the range",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": [
       {
         "description": "the starting X coordinate >= 0",
@@ -207,19 +183,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result>=0",
-          "description": "the location within the model that best represents the given point in the view >= 0"
-        },
-        "description": "return the location within the model that best represents the given point in the view >= 0",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": [
       {
         "description": "the X coordinate >= 0",
@@ -291,19 +255,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result>=0",
-          "description": "the tab stop, measured in points >= 0"
-        },
-        "description": "return the tab stop, measured in points >= 0",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": [
       {
         "description": "the position within the text stream that the tab occurred at >= 0.",

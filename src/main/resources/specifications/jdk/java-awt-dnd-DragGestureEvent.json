@@ -20,16 +20,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if any parameter equals null",
-        "guard": {
-          "condition": "dgr.equals(null) || ori.equals(null) || evs.equals(null)",
-          "description": "if any parameter equals null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -45,19 +36,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getSource())",
-          "description": "the source as a DragGestureRecognizer"
-        },
-        "description": "return the source as a DragGestureRecognizer",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

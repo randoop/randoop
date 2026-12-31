@@ -79,6 +79,35 @@ public class DemandDrivenInputCreatorGenericProducerTest {
   }
 
   /**
+   * A subclass of {@link Box}.
+   *
+   * @param <T> the type parameter, which is not used
+   */
+  public static class SubBox<T> extends Box<T> {
+    /** Creates a SubBox. */
+    public SubBox() {}
+  }
+
+  /** A class for which source code cannot call one producer. */
+  @SuppressWarnings("rawtypes")
+  public static class Ambiguous {
+    /**
+     * Creates an Ambiguous. The compiler rejects each call as ambiguous.
+     *
+     * @param box a SubBox, which is ignored
+     */
+    public Ambiguous(SubBox box) {}
+
+    /**
+     * Creates an Ambiguous.
+     *
+     * @param <T> the type argument of the Box
+     * @param box a Box, which is ignored
+     */
+    public <T> Ambiguous(Box<T> box) {}
+  }
+
+  /**
    * Returns a sequence collection that contains only a sequence that creates a {@link MarkerImpl}.
    *
    * @return a sequence collection that contains only a sequence that creates a {@link MarkerImpl}
@@ -159,6 +188,28 @@ public class DemandDrivenInputCreatorGenericProducerTest {
     assertFalse(sequences.isEmpty());
     for (Sequence sequence : sequences) {
       assertEquals(barType, sequence.getLastStatement().getOperation().getOutputType());
+    }
+  }
+
+  /** Tests that a producer that source code cannot call is skipped. */
+  @Test
+  public void testInexpressibleProducer() throws Exception {
+    SequenceCollection sequenceCollection = markerImplCollection();
+    TypeVariable boxParameter = GenericClassType.forClass(SubBox.class).getTypeParameters().get(0);
+    TypedClassOperation boxConstructor =
+        TypedOperation.forConstructor(SubBox.class.getConstructor())
+            .substitute(
+                new Substitution(boxParameter, ClassOrInterfaceType.forClass(MarkerImpl.class)));
+    sequenceCollection.add(new Sequence().extend(boxConstructor, new ArrayList<Variable>()));
+    DemandDrivenInputCreator creator = new DemandDrivenInputCreator(sequenceCollection, IS_PUBLIC);
+    Type ambiguousType = ClassOrInterfaceType.forClass(Ambiguous.class);
+
+    SIList<Sequence> sequences = creator.createSequencesForType(ambiguousType, false, false);
+    assertFalse(sequences.isEmpty());
+    for (Sequence sequence : sequences) {
+      TypedOperation operation = sequence.getLastStatement().getOperation();
+      assertFalse(
+          operation.toString(), operation.getInputTypes().get(0).runtimeClassIs(SubBox.class));
     }
   }
 }

@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -42,29 +33,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get(java.lang.Object))",
-          "description": "the value of the boolean field"
-        },
-        "description": "return the value of the boolean field",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {
@@ -82,29 +52,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get(java.lang.Object))",
-          "description": "the value of the byte field"
-        },
-        "description": "return the value of the byte field",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {
@@ -122,16 +71,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -150,16 +90,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -178,16 +109,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -206,16 +128,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -234,16 +147,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -262,16 +166,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -292,16 +187,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -322,16 +208,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -352,16 +229,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -382,16 +250,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -412,16 +271,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -442,16 +292,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -472,16 +313,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -502,16 +334,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -532,16 +355,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null and the field is an instance field.",
-        "guard": {
-          "condition": "obj==null",
-          "description": "if the specified object is null and the field is an instance field."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

@@ -14,16 +14,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if the selection mode isn't one of those allowed",
-        "guard": {
-          "condition": "(selectionMode==1) == false",
-          "description": "if the selection mode isn't one of those allowed"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

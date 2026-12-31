@@ -1,7 +1,5 @@
 package randoop.main;
 
-import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
-
 import com.github.javaparser.ParseException;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.stmt.BlockStmt;
@@ -21,7 +19,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -55,8 +52,11 @@ import org.plumelib.util.UtilPlume;
 import randoop.ExecutionVisitor;
 import randoop.Globals;
 import randoop.MethodReplacements;
+import randoop.compile.CompilationError;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.SpecificationCollection;
+import randoop.contract.ObjectContract;
+import randoop.contract.ObserverEqValue;
 import randoop.execution.TestEnvironment;
 import randoop.generation.AbstractGenerator;
 import randoop.generation.ComponentManager;
@@ -94,6 +94,7 @@ import randoop.sequence.Sequence;
 import randoop.sequence.SequenceExceptionError;
 import randoop.sequence.SequenceExecutionException;
 import randoop.sequence.Statement;
+import randoop.test.Check;
 import randoop.test.CompilableTestPredicate;
 import randoop.test.ContractCheckingGenerator;
 import randoop.test.ContractSet;
@@ -103,6 +104,7 @@ import randoop.test.ExpectedExceptionCheckGen;
 import randoop.test.ExtendGenerator;
 import randoop.test.IncludeIfCoversPredicate;
 import randoop.test.IncludeTestPredicate;
+import randoop.test.ObjectCheck;
 import randoop.test.RegressionCaptureGenerator;
 import randoop.test.RegressionTestPredicate;
 import randoop.test.TestCheckGenerator;
@@ -237,8 +239,8 @@ public class GenTests extends GenInputsAbstract {
           ForwardGenerator.class,
           AbstractGenerator.class);
 
-  /** The count of sequences that failed to compile. */
-  private int sequenceCompileFailureCount = 0;
+  /** The sequences that failed to compile. */
+  private final UncompilableSequences uncompilableSequences = new UncompilableSequences();
 
   /** GenTests constructor that uses default messages. */
   public GenTests() {
@@ -329,21 +331,13 @@ public class GenTests extends GenInputsAbstract {
      * Setup model of classes under test
      */
 
-    AccessibilityPredicate accessibility;
-    if (GenInputsAbstract.junit_package_name == null) {
-      accessibility = IS_PUBLIC;
-    } else if (GenInputsAbstract.only_test_public_members) {
-      accessibility = IS_PUBLIC;
-      if (GenInputsAbstract.junit_package_name != null) {
-        System.out.println(
-            "Not using package "
-                + GenInputsAbstract.junit_package_name
-                + " since --only-test-public-members is set");
-      }
-    } else {
-      accessibility =
-          new AccessibilityPredicate.PackageAccessibilityPredicate(
-              GenInputsAbstract.junit_package_name);
+    AccessibilityPredicate accessibility = AccessibilityPredicate.forGeneratedTests();
+    if (GenInputsAbstract.junit_package_name != null
+        && GenInputsAbstract.only_test_public_members) {
+      System.out.println(
+          "Not using package "
+              + GenInputsAbstract.junit_package_name
+              + " since --only-test-public-members is set");
     }
 
     // Get names of classes under test
@@ -408,16 +402,13 @@ public class GenTests extends GenInputsAbstract {
     /*
      * Setup pre/post/throws-conditions for operations.
      */
-    if (GenInputsAbstract.use_jdk_specifications) {
-      if (GenInputsAbstract.specifications == null) {
-        GenInputsAbstract.specifications = new ArrayList<>(getJDKSpecificationFiles());
-      } else {
-        GenInputsAbstract.specifications.addAll(getJDKSpecificationFiles());
-      }
-    }
+    List<Path> jdkSpecifications =
+        GenInputsAbstract.use_jdk_specifications
+            ? getJDKSpecificationFiles()
+            : Collections.emptyList();
     OperationModel operationModel = null;
     try (SpecificationCollection operationSpecifications =
-        SpecificationCollection.create(GenInputsAbstract.specifications)) {
+        SpecificationCollection.create(GenInputsAbstract.specifications, jdkSpecifications)) {
 
       try {
         operationModel =
@@ -698,6 +689,10 @@ public class GenTests extends GenInputsAbstract {
       throw e;
     }
 
+    // Print this even if --progressdisplay=false, because it reports an error. Print it before
+    // writing tests, so that a crash while writing tests does not hide it.
+    System.out.print(uncompilableSequences.report(hasFixtureCode()));
+
     // post generation
     if (GenInputsAbstract.dont_output_tests) {
       return true;
@@ -759,10 +754,7 @@ public class GenTests extends GenInputsAbstract {
       }
       processAndOutputFlakyMethods(
           testNamesToSequences(codeWriter.getFlakyTestNames(), regressionSequences),
-          regressionSequences,
-          sideEffectFreeMethodsByType,
-          operationModel.getOmitMethodsPredicate(),
-          accessibility);
+          regressionSequences);
       if (GenInputsAbstract.progressdisplay) {
         System.out.printf("Done looking for flaky methods.%n");
         System.out.flush();
@@ -806,16 +798,6 @@ public class GenTests extends GenInputsAbstract {
     if (explorer.invalidSequenceCount > 0) {
       System.out.printf("%nInvalid tests generated: %d%n", explorer.invalidSequenceCount);
       System.out.flush();
-    }
-
-    if (this.sequenceCompileFailureCount > 0) {
-      System.out.printf(
-          "%nUncompilable sequences generated (count: %d).%n", this.sequenceCompileFailureCount);
-      System.out.println(
-          "Please report uncompilable sequences at https://github.com/randoop/randoop/issues ,");
-      System.out.println(
-          "providing the information requested at"
-              + " https://randoop.github.io/randoop/manual/index.html#bug-reporting .");
     }
 
     // Operation history includes counts determined by getting regression sequences from explorer,
@@ -928,35 +910,12 @@ public class GenTests extends GenInputsAbstract {
    *
    * @param flakySequences the flaky test sequences
    * @param sequences all the sequences (flaky and non-flaky)
-   * @param sideEffectFreeMethodsByType side-effect-free methods; will use the unary ones in
-   *     assertions
-   * @param omitMethodsPredicate the user-supplied predicate for which methods should not be used
-   *     during test generation
-   * @param accessibilityPredicate accessibility predicate for side-effect-free methods
    */
   private void processAndOutputFlakyMethods(
-      List<ExecutableSequence> flakySequences,
-      List<ExecutableSequence> sequences,
-      MultiMap<Type, TypedClassOperation> sideEffectFreeMethodsByType,
-      OmitMethodsPredicate omitMethodsPredicate,
-      AccessibilityPredicate accessibilityPredicate) {
+      List<ExecutableSequence> flakySequences, List<ExecutableSequence> sequences) {
 
     if (flakySequences.isEmpty()) {
       return;
-    }
-
-    // Exclude methods that were omitted during test generation.
-    MultiMap<Type, TypedClassOperation> assertableSideEffectFreeMethods = new MultiMap<>();
-    for (Type t : sideEffectFreeMethodsByType.keySet()) {
-      Set<TypedClassOperation> typeOperations = sideEffectFreeMethodsByType.getValues(t);
-      for (TypedClassOperation tco : typeOperations) {
-        if (!RegressionCaptureGenerator.isAssertableMethod(
-            tco, omitMethodsPredicate, accessibilityPredicate, null)) {
-          continue;
-        }
-
-        assertableSideEffectFreeMethods.add(t, tco);
-      }
     }
 
     System.out.println();
@@ -966,13 +925,12 @@ public class GenTests extends GenInputsAbstract {
     if (GenInputsAbstract.nondeterministic_methods_to_output > 0) {
       // How many flaky tests an operation occurs in (regardless of how many times it appears in
       // that test).
-      Map<TypedClassOperation, Integer> testOccurrences =
-          countSequencesPerOperation(sequences, assertableSideEffectFreeMethods);
+      Map<TypedClassOperation, Integer> testOccurrences = countSequencesPerOperation(sequences);
 
       // How many tests an operation occurs in (regardless of how many times it appears in that
       // flaky test).
       Map<TypedClassOperation, Integer> flakyOccurrences =
-          countSequencesPerOperation(flakySequences, assertableSideEffectFreeMethods);
+          countSequencesPerOperation(flakySequences);
 
       // TODO: This isn't exactly tf-idf, though it may be a useful metric nonetheless.
       // Priority queue of methods ordered by tf-idf heuristic, highest first.
@@ -1026,47 +984,33 @@ public class GenTests extends GenInputsAbstract {
   }
 
   /**
-   * Counts the number of sequences each operation occurs in.
+   * Counts the number of sequences each operation occurs in. An operation occurs in a sequence if a
+   * statement or an assertion of the sequence calls the operation.
    *
    * @param sequences a list of sequences
-   * @param assertableSideEffectFreeMethods a map from a type to all its side-effect-free methods
-   *     that can be used in assertions
    * @return a map from operation to the number of sequences in which the operation occurs at least
    *     once
    */
   private Map<TypedClassOperation, Integer> countSequencesPerOperation(
-      List<ExecutableSequence> sequences,
-      MultiMap<Type, TypedClassOperation> assertableSideEffectFreeMethods) {
+      List<ExecutableSequence> sequences) {
     // Map from method call operations to number of sequences it occurs in.
     Map<TypedClassOperation, Integer> numSequencesUsedIn = new HashMap<>();
 
     for (ExecutableSequence es : sequences) {
-      Set<TypedClassOperation> ops = getOperationsInSequence(es);
-
-      // The test case consists of a sequence of calls, then assertions over the value produced by
-      // the final call.
-      // 1. Count up calls in the main sequence of calls.
-      for (TypedClassOperation to : ops) {
+      for (TypedClassOperation to : getOperationsInSequence(es)) {
         numSequencesUsedIn.merge(to, 1, Integer::sum); // increment value associated with key `to`
-      }
-
-      // 2. Count up calls that appear in assertions over the final value.
-      SIList<Statement> statements = es.sequence.statements;
-      Statement lastStatement = statements.get(statements.size() - 1);
-      Type lastValueType = lastStatement.getOutputType();
-      for (TypedClassOperation tco : assertableSideEffectFreeMethods.getValues(lastValueType)) {
-        numSequencesUsedIn.merge(tco, 1, Integer::sum);
       }
     }
     return numSequencesUsedIn;
   }
 
   /**
-   * Constructs a set of method-call operations appearing in an Executable Sequence. Non-method-call
-   * operations are excluded.
+   * Returns the operations that the statements and the assertions of an ExecutableSequence call.
+   * The result excludes each statement's operation that is not a method call.
    *
-   * @param es an ExecutableSequence
-   * @return the set of method call operations in {@code es}
+   * @param es an ExecutableSequence that has been executed
+   * @return the method-call operations in the statements of {@code es}, and the operations that the
+   *     assertions of {@code es} call
    */
   private Set<TypedClassOperation> getOperationsInSequence(ExecutableSequence es) {
     Set<TypedClassOperation> ops = new HashSet<>();
@@ -1076,6 +1020,14 @@ public class GenTests extends GenInputsAbstract {
       TypedOperation to = s.getOperation();
       if (to.isMethodCall()) {
         ops.add((TypedClassOperation) to);
+      }
+    }
+    for (Check check : es.getChecks().checks()) {
+      if (check instanceof ObjectCheck) {
+        ObjectContract contract = ((ObjectCheck) check).getContract();
+        if (contract instanceof ObserverEqValue) {
+          ops.add((TypedClassOperation) ((ObserverEqValue) contract).observer);
+        }
       }
     }
     return ops;
@@ -1559,24 +1511,30 @@ public class GenTests extends GenInputsAbstract {
   }
 
   /**
-   * Returns the list of JDK specification files from the {@code specifications/jdk} resources
-   * directory in the Randoop jar file.
+   * Returns the JDK specification files from the {@code specifications/jdk} resources directory,
+   * sorted by name.
    *
-   * @throws randoop.main.RandoopBug if there is an error locating the specification files
+   * @throws randoop.main.RandoopBug if there is an error locating the specification files, or if
+   *     there are none
    * @return the list of JDK specification files
    */
-  private Collection<? extends Path> getJDKSpecificationFiles() {
+  /*package*/ List<Path> getJDKSpecificationFiles() {
     List<Path> fileList = new ArrayList<>();
     final String specificationDirectory = "/specifications/jdk/";
     Path directoryPath = getResourceDirectoryPath(specificationDirectory);
 
-    try (DirectoryStream<Path> stream = Files.newDirectoryStream(directoryPath, "json")) {
+    try (DirectoryStream<Path> stream = Files.newDirectoryStream(directoryPath, "*.json")) {
       for (Path entry : stream) {
         fileList.add(entry);
       }
     } catch (IOException e) {
       throw new RandoopBug("Error reading JDK specification directory", e);
     }
+    if (fileList.isEmpty()) {
+      throw new RandoopBug("No JDK specification files in " + directoryPath);
+    }
+    // The iteration order of a DirectoryStream is unspecified.
+    Collections.sort(fileList);
 
     return fileList;
   }
@@ -1588,10 +1546,11 @@ public class GenTests extends GenInputsAbstract {
   private final Map<URI, FileSystem> fileSystemCache = new HashMap<>();
 
   /**
-   * Returns the path for the resource directory in the jar file.
+   * Returns the path for the resource directory, which is in a jar file or, if Randoop is run from
+   * its build directory, in the file system.
    *
-   * @param resourceDirectory the resource directory relative to the root of the jar file, should
-   *     start with "/"
+   * @param resourceDirectory the resource directory relative to the root of the classpath element
+   *     that contains it, should start with "/"
    * @throws randoop.main.RandoopBug if an error occurs when locating the directory
    * @return the {@code Path} for the resource directory
    */
@@ -1601,6 +1560,10 @@ public class GenTests extends GenInputsAbstract {
       directoryURI = GenTests.class.getResource(resourceDirectory).toURI();
     } catch (URISyntaxException e) {
       throw new RandoopBug("Error locating directory " + resourceDirectory, e);
+    }
+
+    if (directoryURI.getScheme().equals("file")) {
+      return Paths.get(directoryURI);
     }
 
     FileSystem fileSystem = fileSystemCache.get(directoryURI);
@@ -1617,8 +1580,24 @@ public class GenTests extends GenInputsAbstract {
     return fileSystem.getPath(resourceDirectory);
   }
 
-  /** Increments the count of sequence compilation failures. */
-  public void incrementSequenceCompileFailureCount() {
-    this.sequenceCompileFailureCount++;
+  /**
+   * Returns true if the user supplied fixture code, which each generated test class contains.
+   *
+   * @return true if a command-line option such as {@code --junit-before-each} is set
+   */
+  private static boolean hasFixtureCode() {
+    return GenInputsAbstract.junit_before_all != null
+        || GenInputsAbstract.junit_after_all != null
+        || GenInputsAbstract.junit_before_each != null
+        || GenInputsAbstract.junit_after_each != null;
+  }
+
+  /**
+   * Records that a sequence failed to compile.
+   *
+   * @param error the reason that the sequence does not compile
+   */
+  public void recordSequenceCompileFailure(CompilationError error) {
+    uncompilableSequences.add(error);
   }
 }

@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this list contains no elements"
-        },
-        "description": "return true if this list contains no elements",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -41,16 +29,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this list does not permit null elements (optional)",
-        "guard": {
-          "condition": "o==null",
-          "description": "if the specified element is null and this list does not permit null elements (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -97,29 +76,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this list does not permit null elements",
-        "guard": {
-          "condition": "e==null",
-          "description": "if the specified element is null and this list does not permit null elements"
-        }
-      }
-    ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(e)",
-          "description": "true (as specified by Collection.add(E))"
-        },
-        "description": "return true (as specified by Collection.add(E))",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "throws": [],
+    "post": [],
     "pre": []
   },
   {
@@ -137,16 +95,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this list does not permit null elements (optional)",
-        "guard": {
-          "condition": "o==null",
-          "description": "if the specified element is null and this list does not permit null elements (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -166,19 +115,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this list contains all of the elements of the specified collection"
-        },
-        "description": "return true if this list contains all of the elements of the specified collection",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -196,16 +133,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified operator is null or if the operator result is a null value and this list does not permit null elements (optional)",
-        "guard": {
-          "condition": "operator==null",
-          "description": "if the specified operator is null or if the operator result is a null value and this list does not permit null elements (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -224,16 +152,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.ClassCastException",
-        "description": "throws ClassCastException if the list contains elements that are not mutually comparable using the specified comparator",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": "if the list contains elements that are not mutually comparable using the specified comparator"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -254,16 +173,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this list does not permit null elements",
-        "guard": {
-          "condition": "element==null",
-          "description": "if the specified element is null and this list does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -284,16 +194,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this list does not permit null elements",
-        "guard": {
-          "condition": "element==null",
-          "description": "if the specified element is null and this list does not permit null elements"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -312,16 +213,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this list does not permit null elements (optional)",
-        "guard": {
-          "condition": "o==null",
-          "description": "if the specified element is null and this list does not permit null elements (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -340,16 +232,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified element is null and this list does not permit null elements (optional)",
-        "guard": {
-          "condition": "o==null",
-          "description": "if the specified element is null and this list does not permit null elements (optional)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

@@ -2,22 +2,31 @@ package randoop.reflection;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.MalformedParameterizedTypeException;
+import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Queue;
+import java.util.Set;
 import java.util.TreeSet;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.StringsPlume;
-import randoop.condition.ExecutableSpecification;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.SpecificationCollection;
+import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
 import randoop.operation.ConstructorCall;
 import randoop.operation.EnumConstant;
 import randoop.operation.MethodCall;
 import randoop.operation.Operation;
+import randoop.operation.ReceiverCaster;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.types.ClassOrInterfaceType;
@@ -25,6 +34,7 @@ import randoop.types.NonParameterizedType;
 import randoop.types.Substitution;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
+import randoop.types.UnreadableTypes;
 import randoop.util.Log;
 
 /**
@@ -45,6 +55,13 @@ public class OperationExtractor extends DefaultClassVisitor {
 
   /** The type of the declaring class for the collected operations. */
   private ClassOrInterfaceType classType;
+
+  /**
+   * True if reflection can read the declaration of the class of {@link #classType} and those of the
+   * types on which it depends. If false, the extractor uses only some static members; see {@link
+   * #isUsable}.
+   */
+  private final boolean isClassReadable;
 
   /** The operations collected by the extractor. This is the product of applying the visitor. */
   private final Collection<TypedOperation> operations = new TreeSet<>();
@@ -339,7 +356,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @return an extractor that has visited {@code classType}
    * @throws RandoopSpecificationError if an expression in a specification does not compile
    */
-  static OperationExtractor extract(
+  /*package*/ static OperationExtractor extract(
       ReflectionManager mgr,
       ClassOrInterfaceType classType,
       ReflectionPredicate reflectionPredicate,
@@ -400,6 +417,10 @@ public class OperationExtractor extends DefaultClassVisitor {
       SpecificationCollection operationSpecifications) {
     super();
     this.classType = classType;
+    // Test the class rather than classType, which is a raw type if the class is not readable.
+    this.isClassReadable =
+        UnreadableTypes.findReadError(ClassOrInterfaceType.forClass(classType.getRuntimeClass()))
+            == null;
     this.reflectionPredicate = reflectionPredicate;
     this.omitPredicate = omitPredicate;
     this.accessibilityPredicate = accessibilityPredicate;
@@ -444,46 +465,57 @@ public class OperationExtractor extends DefaultClassVisitor {
   }
 
   /**
-   * Updates the operation types in the case that {@code operation.getDeclaringType()} is generic,
-   * but {@code classType} is not. Constructs a {@link Substitution} that unifies the generic
-   * declaring type with {@code classType} or a superType.
+   * Returns {@code operation} with its types updated to match {@link #classType}, if {@code
+   * operation.getDeclaringType()} is generic. Otherwise, returns {@code operation}.
+   *
+   * <ul>
+   *   <li>If {@link #classType} inherits the member from a raw type, then returns the operation
+   *       with erased types; see {@link TypedClassOperation#asInheritedFromRawType}.
+   *   <li>Otherwise, if {@link #classType} is not generic, constructs a {@link Substitution} that
+   *       unifies the generic declaring type with {@link #classType} or a supertype, and returns
+   *       the result of applying the substitution to {@code operation}.
+   *   <li>Otherwise, returns {@code operation}.
+   * </ul>
    *
    * @param operation the operation to instantiate
-   * @return operation instantiated to match {@code classType} if the declaring type is generic and
-   *     {@code classType} is not; the unmodified operation otherwise
-   * @throws RandoopBug if there is no substitution that unifies the declaring type with {@code
-   *     classType} or a supertype
+   * @return {@code operation}, with its types updated to match {@link #classType}
    */
   private TypedClassOperation instantiateTypes(TypedClassOperation operation) {
-    if (!classType.isGeneric() && operation.getDeclaringType().isGeneric()) {
-      Substitution substitution =
-          classType.getInstantiatingSubstitution(operation.getDeclaringType());
-      if (substitution == null) { // No unifying substitution found
-        throw new RandoopBug(
-            String.format(
-                "Type %s for operation %s is not a subtype of an instantiation of declaring class"
-                    + " of method %s",
-                classType, operation, operation.getDeclaringType()));
+    ClassOrInterfaceType declaringType = operation.getDeclaringType();
+    if (!declaringType.isGeneric()) {
+      return operation;
+    }
+    Substitution substitution = classType.getInstantiatingSubstitution(declaringType);
+    if (substitution != null) {
+      if (classType.isGeneric()) {
+        return operation;
       }
-      operation = operation.substitute(substitution);
-      if (operation == null) {
-        // No more details available because formal parameter {@code operation} was overwritten.
-        throw new RandoopBug("Instantiation of operation failed");
+      TypedClassOperation instantiated = operation.substitute(substitution);
+      // The substitution does not map every type parameter if classType extends a member class of a
+      // raw type, as in `class Sub extends Outer.Inner` where Outer is generic.
+      if (!instantiated.getDeclaringType().isGeneric()) {
+        return instantiated;
       }
     }
-
-    return operation;
+    // No supertype of classType supplies type arguments for declaringType, so classType inherits
+    // the member from a raw type.
+    return operation.asInheritedFromRawType(classType);
   }
 
   /**
    * Checks that field {@code classType} of this object is a subtype of (or equal to) {@code
-   * operation.getDeclaringType()}; throws an exception if not.
+   * operation.getDeclaringType()}; throws an exception if not. Does nothing if reflection cannot
+   * read the supertypes of {@code classType}.
    *
    * @param operation the operation for which types are to be checked
    * @throws RandoopBug if field {@code classType} of this is neither a subtype of nor equal to
    *     {@code operation.getDeclaringType()}
    */
   private void assertSubtypeOfDeclaringType(TypedClassOperation operation) {
+    if (!isClassReadable) {
+      // The test would read the supertypes of classType.
+      return;
+    }
     ClassOrInterfaceType declaringType = operation.getDeclaringType();
     if (!classType.isSubtypeOfOrEqualTo(declaringType)) {
       throw new RandoopBug(
@@ -494,6 +526,161 @@ public class OperationExtractor extends DefaultClassVisitor {
               StringsPlume.toStringAndClass(classType),
               StringsPlume.toStringAndClass(declaringType)));
     }
+  }
+
+  /**
+   * Returns true if the extractor can use {@code member}. That is so if reflection can read the
+   * class of {@link #classType}, or if {@code member} satisfies {@link
+   * ReflectionManager#isUsableMemberOfUnreadable}.
+   *
+   * @param member a member of {@link #classType}
+   * @return true if the extractor can use {@code member}
+   */
+  private boolean isUsable(Member member) {
+    if (isClassReadable || ReflectionManager.isUsableMemberOfUnreadable(member)) {
+      return true;
+    }
+    Log.logPrintf(
+        "Will not use %s because Randoop cannot read the declaration of %s%n",
+        member.getName(), classType.getRuntimeClass().getName());
+    return false;
+  }
+
+  /**
+   * Adds an operation for {@code method} to {@link #omittedOperations} if {@link #omitPredicate}
+   * omits it. The operation has erased types, so this method does not read the declaration of any
+   * class.
+   *
+   * @param method a method of {@link #classType} that is not usable
+   */
+  private void recordIfOmitted(Method method) {
+    TypedClassOperation operation = TypedOperation.forErasure(method);
+    TypedClassOperation operationForType = operation.getOperationForType(classType);
+    // As in visit(Method), an omit pattern can name classType if a test cannot name the declaring
+    // class.
+    if (omitPredicate.shouldOmit(operation)
+        || (!accessibilityPredicate.isAccessible(method.getDeclaringClass())
+            && omitPredicate.shouldOmit(operationForType))) {
+      omittedOperations.add(operationForType);
+    }
+  }
+
+  /**
+   * Adds {@code operation} to {@link #operations} if reflection can read each of its types and if
+   * each of its input and output types is accessible. Reflection cannot read a type if, for
+   * example, the declaration of a class mentions a type that is not on the classpath. Instantiating
+   * the types of an inherited member can introduce an inaccessible type.
+   *
+   * @param operation the operation to add
+   */
+  private void addIfUsable(TypedClassOperation operation) {
+    // Test this first, because testing whether a type is accessible, or printing the type, can read
+    // its type parameters.
+    String readError = findReadError(operation);
+    if (readError != null) {
+      Log.logPrintf(
+          "Will not use operation %s because Randoop cannot read a type that it uses: %s%n",
+          operation.getOperation(), readError);
+    } else if (!typesAreAccessible(operation, accessibilityPredicate)) {
+      Log.logPrintf("Will not use operation with non-accessible type: %s%n", operation);
+    } else {
+      operations.add(operation);
+    }
+  }
+
+  /**
+   * Returns a description of the failure if reflection cannot read an input type or the output type
+   * of {@code operation}, or its declaring type if that type is generic. The declaring type matters
+   * for a static method, because printing a generic declaring type reads its type parameters.
+   *
+   * @param operation an operation
+   * @return a description of why reflection cannot read a type of {@code operation}, or null if
+   *     reflection can read them all
+   * @see UnreadableTypes#findReadError
+   */
+  static @Nullable String findReadError(TypedOperation operation) {
+    if (operation instanceof TypedClassOperation) {
+      ClassOrInterfaceType declaringType = ((TypedClassOperation) operation).getDeclaringType();
+      if (declaringType.isGeneric()) {
+        String readError = UnreadableTypes.findReadError(declaringType);
+        if (readError != null) {
+          return readError;
+        }
+      }
+    }
+    for (Type inputType : operation.getInputTypes()) {
+      String readError = UnreadableTypes.findReadError(inputType);
+      if (readError != null) {
+        return readError;
+      }
+    }
+    return UnreadableTypes.findReadError(operation.getOutputType());
+  }
+
+  /**
+   * Returns an operation that uses the same member as {@code operation}, but that a test can call
+   * even if the test cannot name the declaring type of {@code operation}. If {@link #classType}
+   * inherits the member from an inaccessible type, then the result uses {@link #classType} as the
+   * declaring type and as the receiver type. For example, if the public class {@code Sub} extends
+   * the package-private class {@code Base<String>}, then for the method {@code T Base<T>.get()},
+   * the result is {@code String Sub.get()}.
+   *
+   * <p>A supertype of {@link #classType} can be inaccessible though its class is accessible, as
+   * {@code HashMap<Hidden, Hidden>} is.
+   *
+   * @param operation an operation for a member of {@link #classType}, whose types were instantiated
+   *     by {@link #instantiateTypes}
+   * @return an operation for the same member that does not use an inaccessible declaring type; or
+   *     {@code operation} itself, if its declaring type is accessible
+   */
+  private TypedClassOperation useAccessibleDeclaringType(TypedClassOperation operation) {
+    ClassOrInterfaceType declaringType = operation.getDeclaringType();
+    if (operation.isStatic()) {
+      // Source code names only the class, not its type arguments, to use a static member.
+      return accessibilityPredicate.isAccessible(declaringType.getRuntimeClass())
+          ? operation
+          : operation.getOperationForType(classType);
+    }
+
+    TypedClassOperation instantiated = operation;
+    if (declaringType.isGeneric() && !declaringType.runtimeClassIs(classType.getRuntimeClass())) {
+      // instantiateTypes does not change the operation if classType is generic.  Express the types
+      // of the operation in terms of the type parameters of classType.
+      Substitution substitution = classType.getInstantiatingSubstitution(declaringType);
+      if (substitution == null) {
+        // If classType inherits from a raw type, then instantiateTypes makes declaringType raw.
+        throw new RandoopBug(
+            String.format(
+                "%s does not instantiate the declaring type of %s", classType, operation));
+      }
+      instantiated = operation.substitute(substitution);
+    }
+    if (accessibilityPredicate.isAccessible(instantiated.getDeclaringType())) {
+      return operation;
+    }
+    List<Type> inputTypes = new ArrayList<>(instantiated.getInputTypes().size());
+    for (Type inputType : instantiated.getInputTypes()) {
+      inputTypes.add(inputType);
+    }
+    inputTypes.set(0, classType);
+    return instantiated.withInputTypes(new TypeTuple(inputTypes)).getOperationForType(classType);
+  }
+
+  /**
+   * Returns true if each input type and the output type of {@code operation} are accessible.
+   *
+   * @param operation an operation
+   * @param accessibilityPredicate the predicate to test accessibility
+   * @return true if each input type and the output type of {@code operation} are accessible
+   */
+  static boolean typesAreAccessible(
+      TypedOperation operation, AccessibilityPredicate accessibilityPredicate) {
+    for (Type inputType : operation.getInputTypes()) {
+      if (!accessibilityPredicate.isAccessible(inputType)) {
+        return false;
+      }
+    }
+    return accessibilityPredicate.isAccessible(operation.getOutputType());
   }
 
   /**
@@ -513,7 +700,7 @@ public class OperationExtractor extends DefaultClassVisitor {
             + " and declaring class "
             + constructor.getDeclaringClass().getName()
             + " should be same";
-    if (!reflectionPredicate.test(constructor)) {
+    if (!reflectionPredicate.test(constructor) || !isUsable(constructor)) {
       return;
     }
     TypedClassOperation operation = instantiateTypes(TypedOperation.forConstructor(constructor));
@@ -525,17 +712,14 @@ public class OperationExtractor extends DefaultClassVisitor {
     assertSubtypeOfDeclaringType(operation);
     if (!omitPredicate.shouldOmit(operation)) {
       if (operationSpecifications != null) {
-        ExecutableSpecification execSpec =
-            operationSpecifications.getExecutableSpecification(constructor);
-        if (!execSpec.isEmpty()) {
-          operation.setExecutableSpecification(execSpec);
-        }
+        operation.addExecutableSpecification(
+            operationSpecifications.getExecutableSpecification(constructor));
       }
       if (debug) {
         Log.logPrintln(
             "OperationExtractor.visit: add operation " + StringsPlume.toStringAndClass(operation));
       }
-      operations.add(operation);
+      addIfUsable(operation);
     } else {
       if (debug) {
         Log.logPrintf(
@@ -549,9 +733,11 @@ public class OperationExtractor extends DefaultClassVisitor {
   /**
    * Creates a {@link MethodCall} object for the {@link Method}.
    *
-   * <p>The created operation has the declaring class of {@code method} as the declaring type. An
-   * exception is a static method for which the declaring class is not public, in which case {@link
-   * #classType} is used as the declaring class.
+   * <p>The created operation has the declaring class of {@code method} as the declaring type,
+   * unless a test cannot name that type; see {@link #useAccessibleDeclaringType}. Creates no
+   * operation if some other type in the signature of the method is inaccessible, or if {@link
+   * #omitPredicate} omits the method. Also creates no operation for a static method if the class
+   * through which it is called is local or anonymous, because source code cannot name the class.
    *
    * @param method a {@link Method} object to be represented as an {@link Operation}
    * @throws RandoopSpecificationError if a specification for the method is malformed
@@ -564,6 +750,10 @@ public class OperationExtractor extends DefaultClassVisitor {
     if (!reflectionPredicate.test(method)) {
       return;
     }
+    if (!isUsable(method)) {
+      recordIfOmitted(method);
+      return;
+    }
     TypedClassOperation operation = instantiateTypes(TypedOperation.forMethod(method));
     if (debug) {
       Log.logPrintln("OperationExtractor.visit: operation=" + operation);
@@ -574,9 +764,11 @@ public class OperationExtractor extends DefaultClassVisitor {
       Log.logPrintf("  omitPredicate=%s%n", StringsPlume.toStringAndClass(omitPredicate));
     }
 
-    // Test the operation for the method's declaring class, because an omit pattern names the class
-    // that declares a method.
-    if (omitPredicate.shouldOmit(operation)) {
+    TypedClassOperation accessibleOperation = useAccessibleDeclaringType(operation);
+
+    // An omit pattern can name the class that declares the method.  It can also name the class that
+    // Randoop's output names, which is classType if a test cannot name the declaring class.
+    if (omitPredicate.shouldOmit(operation) || omitPredicate.shouldOmit(accessibleOperation)) {
       // Record the operation for classType, which might inherit the method, so that
       // OmitMethodsPredicate.omittingOverriddenMethods also omits the methods that classType
       // implements via the method.
@@ -586,34 +778,43 @@ public class OperationExtractor extends DefaultClassVisitor {
       return;
     }
 
-    if (operation.isStatic()) {
-      // If this classType inherits this static method, but declaring class is not public, then
-      // consider method to have classType as declaring class.
-      int declaringClassMods =
-          method.getDeclaringClass().getModifiers() & Modifier.classModifiers();
-      if (!Modifier.isPublic(declaringClassMods)) {
-        operation = operation.getOperationForType(classType);
-        if (debug) {
-          Log.logPrintln("OperationExtractor.visit: operation changed to " + operation);
-        }
-      }
+    operation = accessibleOperation;
+    if (debug) {
+      Log.logPrintln("OperationExtractor.visit: operation is now " + operation);
+    }
+    // A call to a static method names the declaring class, but source code cannot name a local or
+    // anonymous class.
+    if (operation.isStatic() && operation.getDeclaringType().getCanonicalName() == null) {
+      Log.logPrintf("Will not use static method of class without canonical name: %s%n", method);
+      return;
     }
 
     if (operationSpecifications != null) {
-      ExecutableSpecification execSpec = operationSpecifications.getExecutableSpecification(method);
-      if (!execSpec.isEmpty()) {
-        operation.setExecutableSpecification(execSpec);
-      }
+      operation.addExecutableSpecification(
+          operationSpecifications.getExecutableSpecification(method));
     }
     if (debug) {
       Log.logPrintln("OperationExtractor.visit: add operation " + operation);
     }
-    operations.add(operation);
+    addIfUsable(operation);
   }
 
   /**
    * Adds the {@link Operation} objects corresponding to getters and setters appropriate to the kind
-   * of field.
+   * of field. Creates no operation for a static field if the class through which it is accessed is
+   * local or anonymous, because source code cannot name the class.
+   *
+   * <p>Each created operation has the declaring class of {@code field} as the declaring type,
+   * unless a test cannot name that class, in which case the declaring type is {@link #classType}
+   * (or, for a static field, possibly a supertype of {@link #classType}, if the name of the field
+   * does not denote it in {@link #classType}; see {@link #findFieldQualifier}). If {@link
+   * #classType} inherits the field from a raw type that a test can name, then the declaring type is
+   * that raw type; see {@link #instantiateTypes}.
+   *
+   * <p>Creates no operation if the type of the field is inaccessible, or if source code in a test
+   * cannot name the field, even by casting the receiver; see {@link ReceiverCaster#canDenoteField}.
+   * Also creates no operation if the declaring class is inaccessible and reflection cannot make the
+   * field accessible.
    *
    * @param field a {@link Field} object to be represented as an {@link Operation}
    */
@@ -624,40 +825,188 @@ public class OperationExtractor extends DefaultClassVisitor {
             + classType
             + " should be assignable from "
             + field.getDeclaringClass().getName();
-    if (!reflectionPredicate.test(field)) {
+    if (!reflectionPredicate.test(field) || !isUsable(field)) {
       return;
     }
 
-    ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
-
     int mods = field.getModifiers() & Modifier.fieldModifiers();
+    ClassOrInterfaceType declaringType = ClassOrInterfaceType.forClass(field.getDeclaringClass());
     if (!accessibilityPredicate.isAccessible(field.getDeclaringClass())) {
-      if (Modifier.isStatic(mods) && Modifier.isFinal(mods)) {
-        // XXX This is a stop-gap to handle potentially ambiguous inherited constants.
-        // A static final field of a non-public class may be accessible via a subclass, but only
-        // if the field is not ambiguously inherited in the subclass. Without knowing for sure
-        // whether there are two inherited fields with the same name, we cannot decide which case
-        // is presented. So, assuming that there is an ambiguity and bailing on type.
+      ClassOrInterfaceType qualifier = findFieldQualifier(field);
+      if (qualifier == null) {
+        Log.logPrintf("Will not use field that a test cannot name: %s%n", field);
         return;
       }
-      if (!(declaringType.isGeneric() && classType.isInstantiationOf(declaringType))) {
-        declaringType = classType;
+      try {
+        // Randoop reads and writes the field reflectively, which requires this call because the
+        // declaring class is inaccessible.
+        field.setAccessible(true);
+      } catch (RuntimeException e) {
+        // Under Java 9 and later, this is an InaccessibleObjectException if the module of the
+        // declaring class does not open its package, as for java.util.zip.ZipConstants.
+        Log.logPrintf("Will not use field that reflection cannot access: %s: %s%n", field, e);
+        return;
+      }
+      if (Modifier.isStatic(mods)) {
+        declaringType = qualifier;
       }
     }
 
-    TypedClassOperation getter =
-        instantiateTypes(TypedOperation.createGetterForField(field, declaringType));
-    assertSubtypeOfDeclaringType(getter);
-    if (getter != null) {
-      operations.add(getter);
+    // An access to a static field names the class of declaringType, but source code cannot name a
+    // local or anonymous class.  Test this before creating an operation, because creating it makes
+    // the field accessible, which can throw an exception.
+    if (Modifier.isStatic(mods) && declaringType.getCanonicalName() == null) {
+      Log.logPrintf("Will not use static field of class without canonical name: %s%n", field);
+      return;
     }
+
+    Type fieldType = Type.forType(field.getGenericType());
+    addFieldOperation(TypedOperation.createGetterForField(field, declaringType, fieldType));
     if (!Modifier.isFinal(mods)) {
-      TypedClassOperation operation =
-          instantiateTypes(TypedOperation.createSetterForField(field, declaringType));
-      if (operation != null) {
-        operations.add(operation);
+      addFieldOperation(TypedOperation.createSetterForField(field, declaringType, fieldType));
+    }
+  }
+
+  /**
+   * Returns a type through which source code in a test can name {@code field}. For a static field,
+   * the result is an accessible type {@code T} such that {@code T.name} denotes {@code field}:
+   * {@link #classType} if possible, and otherwise a supertype of it. For a non-static field, the
+   * result is {@link #classType} if {@code x.name} denotes {@code field}, where the type of {@code
+   * x} is {@link #classType}, possibly after {@link ReceiverCaster} casts {@code x} to a supertype.
+   *
+   * <p>For example, if {@code class Sub extends Base implements Constants}, and both {@code Base}
+   * and {@code Constants} have a field named {@code f}, then {@code Sub.f} is ambiguous.
+   *
+   * @param field a field that {@link #classType} inherits or declares
+   * @return a type through which a test can name {@code field}, or null if there is none
+   */
+  private @Nullable ClassOrInterfaceType findFieldQualifier(Field field) {
+    if (denotes(classType, field)) {
+      return classType;
+    }
+    if (!Modifier.isStatic(field.getModifiers())) {
+      // The generated code can cast the receiver to a supertype that does not hide the field.
+      return ReceiverCaster.canDenoteField(
+              field, classType.getRuntimeClass(), accessibilityPredicate)
+          ? classType
+          : null;
+    }
+    // Do not use getSupertypesStrict(), which fails if reflection cannot read any one supertype.
+    // Record classes rather than types, because comparing types can also read declarations.
+    Set<Class<?>> visited = new HashSet<>();
+    Queue<ClassOrInterfaceType> worklist = new ArrayDeque<>(readableDirectSupertypes(classType));
+    while (!worklist.isEmpty()) {
+      ClassOrInterfaceType supertype = worklist.remove();
+      if (!visited.add(supertype.getRuntimeClass())) {
+        continue;
+      }
+      if (denotes(supertype, field)) {
+        return supertype;
+      }
+      worklist.addAll(readableDirectSupertypes(supertype));
+    }
+    return null;
+  }
+
+  /**
+   * Returns the direct superinterfaces and the direct superclass of {@code type}. If reflection
+   * cannot read the generic superinterfaces, then the result contains their raw types instead, and
+   * likewise for the superclass. That happens if a type argument is absent at run time, or if a
+   * supertype has the wrong number of type arguments. A raw type suffices to name a static field.
+   *
+   * @param type a type
+   * @return the direct supertypes of {@code type}, except any whose raw type reflection cannot read
+   */
+  private static List<ClassOrInterfaceType> readableDirectSupertypes(ClassOrInterfaceType type) {
+    Class<?> c = type.getRuntimeClass();
+    List<ClassOrInterfaceType> result = new ArrayList<>();
+    try {
+      result.addAll(type.getInterfaces());
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Using raw types for the interfaces of %s: %s%n", c, e);
+      for (Class<?> superinterface : c.getInterfaces()) {
+        addRawType(superinterface, result);
       }
     }
+    try {
+      ClassOrInterfaceType superclass = type.getSuperclass();
+      if (superclass != null) {
+        result.add(superclass);
+      }
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Using a raw type for the superclass of %s: %s%n", c, e);
+      Class<?> superclass = c.getSuperclass();
+      if (superclass != null) {
+        addRawType(superclass, result);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Adds the raw type of {@code c} to {@code types}, or the type of {@code c} if it is not generic.
+   * Does nothing if reflection cannot read the type.
+   *
+   * @param c a class or interface
+   * @param types the list to add to
+   */
+  private static void addRawType(Class<?> c, List<ClassOrInterfaceType> types) {
+    try {
+      // Do not use ClassOrInterfaceType.forClass. For a generic class, it returns the generic form,
+      // and instantiating that requires reading the declaration that reflection cannot read.
+      types.add(NonParameterizedType.forClass(c).getRawtype());
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Cannot read %s: %s%n", c, e);
+    }
+  }
+
+  /**
+   * Returns true if a test can name {@code type}, and the simple name of {@code field} denotes
+   * {@code field} in {@code type}. Returns false if reflection cannot determine what the name
+   * denotes, because the type of some field is absent at run time.
+   *
+   * @param type {@link #classType} or one of its supertypes
+   * @param field a field
+   * @return true if source code in a test can name {@code field} through {@code type}
+   */
+  private boolean denotes(ClassOrInterfaceType type, Field field) {
+    Class<?> c = type.getRuntimeClass();
+    try {
+      if (!accessibilityPredicate.isAccessible(c)) {
+        return false;
+      }
+      Set<Field> fields = ReceiverCaster.findFields(c, field.getName());
+      // A field that source code in the test's package cannot access does not make the name
+      // ambiguous. accessibilityPredicate alone does not determine that: under
+      // --only-test-public-members, it rejects a non-public field that the source code can access.
+      // A package-private field also does not make the name ambiguous if `c` does not inherit it,
+      // because a class in another package is between `c` and the class that declares the field.
+      String testPackage = GenInputsAbstract.junit_package_name;
+      AccessibilityPredicate sourceAccessibility =
+          new AccessibilityPredicate.PackageAccessibilityPredicate(
+              testPackage == null ? "" : testPackage);
+      fields.removeIf(
+          f ->
+              !ReceiverCaster.isInherited(f, c)
+                  || (!accessibilityPredicate.isAccessible(f)
+                      && !sourceAccessibility.isAccessible(f)));
+      return fields.equals(Collections.singleton(field));
+    } catch (LinkageError | TypeNotPresentException e) {
+      Log.logPrintf("Cannot determine what %s denotes in %s: %s%n", field.getName(), c, e);
+      return false;
+    }
+  }
+
+  /**
+   * Instantiates the types of a getter or setter to match {@link #classType}, and adds the result
+   * to {@link #operations} if a test can call it.
+   *
+   * @param operation a getter or setter for a field of {@link #classType}
+   */
+  private void addFieldOperation(TypedClassOperation operation) {
+    operation = instantiateTypes(operation);
+    assertSubtypeOfDeclaringType(operation);
+    addIfUsable(useAccessibleDeclaringType(operation));
   }
 
   /**
@@ -672,7 +1021,7 @@ public class OperationExtractor extends DefaultClassVisitor {
     EnumConstant op = new EnumConstant(e);
     TypedClassOperation operation =
         new TypedClassOperation(op, enumType, new TypeTuple(), enumType);
-    operations.add(operation);
+    addIfUsable(operation);
   }
 
   /**

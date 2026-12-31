@@ -14,26 +14,9 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException If cspace is not one of the predefined color space types.",
-        "guard": {
-          "condition": "(cspace==1) == false",
-          "description": "If cspace is not one of the predefined color space types."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the type of color space to create a profile for. The specified type is one of the color space constants defined in the ColorSpace class.",
-        "guard": {
-          "condition": "cspace==1",
-          "description": "the type of color space to create a profile for. The specified type is one of the color space constants defined in the ColorSpace class."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -50,16 +33,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException If the file does not contain valid ICC Profile data.",
-        "guard": {
-          "condition": "(fileName.contains(java.lang.CharSequence)) == false",
-          "description": "If the file does not contain valid ICC Profile data."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -75,19 +49,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getMinorVersion())",
-          "description": "The major version of the profile."
-        },
-        "description": "return The major version of the profile.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -102,19 +64,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getMajorVersion())",
-          "description": "The minor version of the profile."
-        },
-        "description": "return The minor version of the profile.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

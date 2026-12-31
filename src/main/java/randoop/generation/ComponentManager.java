@@ -69,6 +69,9 @@ public class ComponentManager {
    */
   private final Collection<Sequence> gralSeeds;
 
+  /** Decides which classes and members the generated test code can use. */
+  private final AccessibilityPredicate accessibility;
+
   /**
    * Create an empty component manager, with an immutable empty seed sequence set.
    *
@@ -91,15 +94,25 @@ public class ComponentManager {
     if (accessibility == null) {
       throw new IllegalArgumentException("accessibility must be non-null");
     }
+    this.accessibility = accessibility;
     Set<Sequence> seedSequences = new LinkedHashSet<>(MapsP.mapCapacity(generalSeeds));
     seedSequences.addAll(generalSeeds);
     this.gralSeeds = Collections.unmodifiableSet(seedSequences);
-    gralComponents = new SequenceCollection(seedSequences);
+    gralComponents = new SequenceCollection(seedSequences, accessibility);
     numSeedSequencesAdded = gralComponents.numSequencesAdded();
     if (GenInputsAbstract.call_non_sut_methods) {
       DemandDrivenInputCreator ddic = new DemandDrivenInputCreator(gralComponents, accessibility);
       gralComponents.setDemandDrivenInputCreator(ddic);
     }
+  }
+
+  /**
+   * Returns the predicate that decides which classes and members the generated test code can use.
+   *
+   * @return the predicate that decides which classes and members the generated test code can use
+   */
+  AccessibilityPredicate getAccessibility() {
+    return accessibility;
   }
 
   /**
@@ -113,20 +126,6 @@ public class ComponentManager {
    */
   public int numGeneratedSequences() {
     return gralComponents.numSequencesAdded() - numSeedSequencesAdded;
-  }
-
-  /**
-   * Returns the number of sequences in the demand-driven input creator's secondary sequence
-   * collection, or 0 if demand-driven input creation is disabled. The secondary collection is empty
-   * immediately after {@link #clearGeneratedSequences}.
-   *
-   * @return the number of sequences in the secondary sequence collection
-   */
-  int numSecondarySequences() {
-    if (!GenInputsAbstract.call_non_sut_methods) {
-      return 0;
-    }
-    return gralComponents.getDemandDrivenInputCreator().numSecondarySequences();
   }
 
   /**
@@ -330,7 +329,7 @@ public class ComponentManager {
     }
     // For all levels, we call getLiteralStatistics(declaringType) which internally uses
     // getScope() to resolve the appropriate scope based on literals_level:
-    //  - CLASS: getScope() returns the declaringType itself
+    //  - CLASS: getScope() returns the raw type of declaringType
     //  - PACKAGE: getScope() returns the package of declaringType (all classes in the package
     //    share the same LiteralStatistics instance)
     //  - ALL: getScope() returns the shared ALL_SCOPE key (all types map to global statistics)

@@ -194,19 +194,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result==null",
-          "description": "the value to which the specified key is mapped, or null if this map contains no mapping for the key"
-        },
-        "description": "return the value to which the specified key is mapped, or null if this map contains no mapping for the key",
-        "guard": {
-          "condition": "target.contains(key)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

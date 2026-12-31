@@ -34,7 +34,7 @@ public abstract class ReferenceBound extends ParameterBound {
    * @param boundType a reference type
    * @return a bound whose type is {@code boundType}
    */
-  static EagerReferenceBound forTypeLazyIfGeneric(ReferenceType boundType) {
+  /*package*/ static EagerReferenceBound forTypeLazyIfGeneric(ReferenceType boundType) {
     if (boundType.isGeneric()) {
       return new LazyReferenceBound(boundType);
     }
@@ -153,6 +153,7 @@ public abstract class ReferenceBound extends ParameterBound {
    * either case, an intersection, such as {@code List<T> & Serializable}, is a lower bound if one
    * of its components is.
    */
+  /*package*/
   @Override
   boolean hasLowerBound(ParameterBound lowerBound, Substitution substitution) {
     if (lowerBound instanceof IntersectionTypeBound) {
@@ -584,7 +585,7 @@ public abstract class ReferenceBound extends ParameterBound {
    * @param bound a bound
    * @return the type of {@code bound}, or null
    */
-  /*package*/ static @Nullable ReferenceType asReferenceType(ParameterBound bound) {
+  public static @Nullable ReferenceType asReferenceType(ParameterBound bound) {
     if (bound instanceof LazyParameterBound) {
       ReferenceBound converted = ((LazyParameterBound) bound).toReferenceBound();
       return converted == null ? null : converted.getBoundType();
