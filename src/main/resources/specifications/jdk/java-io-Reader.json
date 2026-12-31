@@ -14,16 +14,7 @@
       "receiverName": "receiver",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if target is null",
-        "guard": {
-          "condition": "target==null",
-          "description": "if target is null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

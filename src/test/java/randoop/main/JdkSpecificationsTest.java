@@ -1,5 +1,6 @@
 package randoop.main;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -12,7 +13,14 @@ import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferByte;
 import java.awt.image.SampleModel;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
+import java.io.CharArrayReader;
+import java.io.DataInputStream;
+import java.io.FilterInputStream;
+import java.io.InputStream;
+import java.io.PushbackInputStream;
 import java.io.Reader;
+import java.io.SequenceInputStream;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.io.Writer;
@@ -21,6 +29,7 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,7 +37,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Dictionary;
 import java.util.HashSet;
+import java.util.Hashtable;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
@@ -36,6 +47,7 @@ import java.util.Vector;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
+import javax.swing.UIDefaults;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.MutableTreeNode;
 import org.junit.AfterClass;
@@ -232,6 +244,63 @@ public class JdkSpecificationsTest {
     Method removeIf = Collection.class.getMethod("removeIf", Predicate.class);
     List<String> list = Collections.unmodifiableList(new ArrayList<>(Arrays.asList("a")));
     assertConsistent(removeIf, list, (Object) null);
+  }
+
+  /** {@code UIDefaults.put} permits a null value, but not a null key. */
+  @Test
+  public void putNull() throws Exception {
+    for (Class<?> c : Arrays.asList(Dictionary.class, Hashtable.class, UIDefaults.class)) {
+      Method put = c.getMethod("put", Object.class, Object.class);
+      UIDefaults defaults = new UIDefaults();
+      assertConsistent(put, defaults, "key", null);
+      assertConsistent(put, defaults, null, "value");
+      assertConsistent(put, defaults, null, null);
+    }
+  }
+
+  /** A reader that has no more characters can ignore a null buffer. */
+  @Test
+  public void readNullCharBuffer() throws Exception {
+    for (Class<?> c : Arrays.asList(Readable.class, Reader.class, CharArrayReader.class)) {
+      Method read = c.getMethod("read", CharBuffer.class);
+      assertConsistent(read, new CharArrayReader(new char[0]), (Object) null);
+    }
+  }
+
+  /** An input stream that is exhausted or closed can ignore a null array. */
+  @Test
+  public void readNullByteArray() throws Exception {
+    PushbackInputStream closed = new PushbackInputStream(new ByteArrayInputStream(new byte[1]));
+    closed.close();
+    for (InputStream stream :
+        Arrays.asList(exhaustedStream(), new DataInputStream(exhaustedStream()), closed)) {
+      for (Class<?> c :
+          Arrays.asList(
+              InputStream.class,
+              FilterInputStream.class,
+              SequenceInputStream.class,
+              DataInputStream.class,
+              PushbackInputStream.class)) {
+        if (c.isInstance(stream)) {
+          assertConsistent(
+              c.getMethod("read", byte[].class, int.class, int.class), stream, null, 0, 1);
+          assertConsistent(c.getMethod("read", byte[].class), stream, (Object) null);
+        }
+      }
+    }
+  }
+
+  /**
+   * Returns a {@code SequenceInputStream} that has no more bytes.
+   *
+   * @return a {@code SequenceInputStream} that has no more bytes
+   */
+  private static InputStream exhaustedStream() throws Exception {
+    InputStream result =
+        new SequenceInputStream(
+            new ByteArrayInputStream(new byte[0]), new ByteArrayInputStream(new byte[0]));
+    assertEquals(-1, result.read());
+    return result;
   }
 
   /**

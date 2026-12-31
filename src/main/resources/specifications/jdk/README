@@ -23,7 +23,8 @@ Toradocu's output as follows:
   skip().  Randoop applies a specification to each overriding method, so a throws
   clause must hold for every override.  For example, an unmodifiable collection's
   removeIf(null) can throw UnsupportedOperationException, not
-  NullPointerException.
+  NullPointerException.  As another example, UIDefaults.put() permits a null
+  value, so the specification of Hashtable.put() mentions only a null key.
 * No two specifications are for the same method.  Toradocu's output gives the
   same parameter types to overloads that differ only in an array's element type,
   such as Arrays.sort(int[], int, int) and Arrays.sort(long[], int, int).
