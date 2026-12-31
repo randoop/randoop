@@ -401,7 +401,8 @@ public class ReflectionManager {
    * @throws RandoopSpecificationError if a specification for the method is malformed
    */
   private void applyTo(ClassVisitor v, Method m) throws RandoopSpecificationError {
-    Log.logPrintf("ReflectionManager visiting method %s, visitor=%s%n", m.toGenericString(), v);
+    // Do not call toGenericString(), which throws an error if the JVM cannot load a type argument.
+    Log.logPrintf("ReflectionManager visiting method %s, visitor=%s%n", m, v);
     v.visit(m);
   }
 
