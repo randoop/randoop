@@ -10,6 +10,7 @@ import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferByte;
+import java.awt.image.SampleModel;
 import java.io.BufferedWriter;
 import java.io.Reader;
 import java.io.StringReader;
@@ -19,12 +20,14 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
@@ -32,6 +35,7 @@ import java.util.Set;
 import java.util.Vector;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.MutableTreeNode;
 import org.junit.AfterClass;
@@ -218,6 +222,44 @@ public class JdkSpecificationsTest {
     ComponentSampleModel model =
         new ComponentSampleModel(DataBuffer.TYPE_BYTE, 1, 1, 1, 1, new int[] {0});
     assertConsistent(getDataElements, model, 0, 0, null, new DataBufferByte(1));
+  }
+
+  /**
+   * An unmodifiable collection can ignore the argument of an operation that it does not support.
+   */
+  @Test
+  public void unsupportedRemoveIf() throws Exception {
+    Method removeIf = Collection.class.getMethod("removeIf", Predicate.class);
+    List<String> list = Collections.unmodifiableList(new ArrayList<>(Arrays.asList("a")));
+    assertConsistent(removeIf, list, (Object) null);
+  }
+
+  /**
+   * A method of {@code SampleModel} need not throw {@code NullPointerException} for a null
+   * argument, if the coordinates are out of bounds or the region is empty.
+   */
+  @Test
+  public void sampleModelNullArguments() throws Exception {
+    ComponentSampleModel model =
+        new ComponentSampleModel(DataBuffer.TYPE_BYTE, 1, 1, 1, 1, new int[] {0});
+    for (Class<?> c : Arrays.asList(SampleModel.class, ComponentSampleModel.class)) {
+      for (Method method : c.getDeclaredMethods()) {
+        List<Class<?>> parameterTypes = Arrays.asList(method.getParameterTypes());
+        if (!Modifier.isPublic(method.getModifiers())
+            || !parameterTypes.contains(DataBuffer.class)) {
+          continue;
+        }
+        for (int number : new int[] {-1, 0}) {
+          Object[] args = new Object[parameterTypes.size()];
+          for (int i = 0; i < args.length; i++) {
+            Class<?> parameterType = parameterTypes.get(i);
+            // Reflection converts an Integer to float or double.
+            args[i] = parameterType.isPrimitive() ? number : null;
+          }
+          assertConsistent(method, model, args);
+        }
+      }
+    }
   }
 
   /**

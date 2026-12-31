@@ -20,7 +20,10 @@ Toradocu's output as follows:
   example, LinkedList.addAll(int, Collection) throws IndexOutOfBoundsException,
   not NullPointerException, if both of its arguments are illegal.  Another
   example is that some subclasses of Reader permit a negative argument to
-  skip().
+  skip().  Randoop applies a specification to each overriding method, so a throws
+  clause must hold for every override.  For example, an unmodifiable collection's
+  removeIf(null) can throw UnsupportedOperationException, not
+  NullPointerException.
 * No two specifications are for the same method.  Toradocu's output gives the
   same parameter types to overloads that differ only in an array's element type,
   such as Arrays.sort(int[], int, int) and Arrays.sort(long[], int, int).

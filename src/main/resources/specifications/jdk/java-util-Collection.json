@@ -133,16 +133,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified filter is null",
-        "guard": {
-          "condition": "filter==null",
-          "description": "if the specified filter is null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

@@ -365,6 +365,52 @@ public class SpecificationCollectionTest {
     }
   }
 
+  /**
+   * An overriding method that weakens a precondition need not throw the exception that the
+   * overridden method throws for a call that violates the overridden method's precondition.
+   */
+  @Test
+  public void weakenedPreconditionPermitsNormalReturn() throws Exception {
+    List<Path> inherited = specificationFile("inherited.json", "m", "x > 0", "x <= 0");
+    try (SpecificationCollection collection = SpecificationCollection.create(inherited)) {
+      // `Overriding.m` has no specification of its own, so it does not weaken the precondition.
+      assertTrue(expectsException(collection, Overriding.class, 0));
+    }
+
+    List<Path> local =
+        specificationFile("local.json", Overriding.class.getName(), "m", "x >= 0", "");
+    try (SpecificationCollection collection = SpecificationCollection.create(local, inherited)) {
+      assertFalse(expectsException(collection, Overriding.class, 0));
+      assertFalse(isInvalidCall(collection, Overriding.class, 0));
+      // This call violates both preconditions.
+      assertTrue(expectsException(collection, Overriding.class, -1));
+    }
+  }
+
+  /** The guard of a throws clause can depend on the precondition of the same specification. */
+  @Test
+  public void throwsGuardDependsOnPrecondition() throws Exception {
+    List<Path> files = specificationFile("guard.json", "m", "x != 0", "1 / x > 0");
+    try (SpecificationCollection collection = SpecificationCollection.create(files)) {
+      for (Class<?> declaringClass : Arrays.asList(Target.class, Overriding.class)) {
+        assertTrue(isInvalidCall(collection, declaringClass, 0));
+        assertTrue(expectsException(collection, declaringClass, 1));
+      }
+    }
+
+    List<Path> local = specificationFile("local.json", Overriding.class.getName(), "m", "true", "");
+    try (SpecificationCollection collection = SpecificationCollection.create(local, files)) {
+      assertFalse(isInvalidCall(collection, Overriding.class, 0));
+      assertFalse(expectsException(collection, Overriding.class, 0));
+    }
+
+    // If the precondition is satisfied, then a guard that throws an exception is an error.
+    List<Path> badGuard = specificationFile("bad-guard.json", "m", "x >= 0", "1 / x > 0");
+    try (SpecificationCollection collection = SpecificationCollection.create(badGuard)) {
+      assertThrows(RandoopSpecificationError.class, () -> isInvalidCall(collection, 0));
+    }
+  }
+
   /** An expression about a class in a {@code javax} package of the JDK compiles. */
   @Test
   public void specificationOfJavaxClassCompiles() throws Exception {

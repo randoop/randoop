@@ -111,13 +111,14 @@ public class ExecutableSpecification {
    *   <li>Whether the {@link #preExpressions} fail or are satisfied. See {@link
    *       randoop.condition.ExecutableSpecification#checkPreExpressions(List, Object[])}.
    *   <li>A set of {@link ThrowsClause} objects for expected exceptions. See {@link
-   *       randoop.condition.ExecutableSpecification#checkGuardThrowsPairs(java.lang.Object[])}.
+   *       randoop.condition.ExecutableSpecification#checkGuardThrowsPairs(Object[], boolean)}.
    *   <li>The expected {@link ExecutableBooleanExpression}s, if any. See {@link
    *       randoop.condition.ExecutableSpecification#checkGuardPropertyPairs(java.lang.Object[])}.
    * </ol>
    *
-   * <p>If the {@link #preExpressions} fail, this method does not evaluate the guards of the
-   * postconditions, because a guard can depend on the precondition.
+   * <p>A guard can depend on the precondition. Therefore, if the {@link #preExpressions} fail, this
+   * method does not evaluate the guards of the postconditions, and it treats a throws guard whose
+   * evaluation throws an exception as unsatisfied.
    *
    * @param args the argument values; always includes a receiver (null for static methods)
    * @param table the table to which the created entry is to be added
@@ -126,7 +127,7 @@ public class ExecutableSpecification {
   private void checkPrestate(@Nullable Object[] args, ExpectedOutcomeTable table)
       throws RandoopSpecificationError {
     boolean preconditionCheck = checkPreExpressions(preExpressions, args);
-    List<ThrowsClause> throwsClauses = checkGuardThrowsPairs(args);
+    List<ThrowsClause> throwsClauses = checkGuardThrowsPairs(args, preconditionCheck);
     List<ExecutableBooleanExpression> postConditions =
         preconditionCheck ? checkGuardPropertyPairs(args) : Collections.emptyList();
     table.add(!preExpressions.isEmpty(), preconditionCheck, postConditions, throwsClauses);
@@ -156,15 +157,26 @@ public class ExecutableSpecification {
    * {@link ThrowsClause} to the set of expected exceptions.
    *
    * @param args the argument values
+   * @param preconditionIsSatisfied true if {@code args} satisfy the {@link #preExpressions}. If
+   *     false, a guard expression that cannot be evaluated is treated as unsatisfied.
    * @return the list of exceptions for which the guard expression evaluated to true
-   * @throws RandoopSpecificationError if a guard expression cannot be evaluated
+   * @throws RandoopSpecificationError if {@code preconditionIsSatisfied} is true and a guard
+   *     expression cannot be evaluated
    */
-  private List<ThrowsClause> checkGuardThrowsPairs(@Nullable Object[] args)
-      throws RandoopSpecificationError {
+  private List<ThrowsClause> checkGuardThrowsPairs(
+      @Nullable Object[] args, boolean preconditionIsSatisfied) throws RandoopSpecificationError {
     List<ThrowsClause> throwsClauses = new ArrayList<>();
     for (GuardThrowsPair pair : guardThrowsPairs) {
-      ExecutableBooleanExpression guard = pair.guard;
-      if (guard.check(args)) {
+      boolean guardIsSatisfied;
+      try {
+        guardIsSatisfied = pair.guard.check(args);
+      } catch (RandoopSpecificationError e) {
+        if (preconditionIsSatisfied) {
+          throw e;
+        }
+        guardIsSatisfied = false;
+      }
+      if (guardIsSatisfied) {
         throwsClauses.add(pair.throwsClause);
       }
     }

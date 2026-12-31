@@ -33,7 +33,9 @@ import randoop.test.TestCheckGenerator;
  *       fails, or all are satisfied.
  *   <li>The set of {@link randoop.condition.specification.ThrowsCondition} objects for expected
  *       exceptions. An exception is expected if the guard of a {@link GuardThrowsPair} is
- *       satisfied.
+ *       satisfied, unless the call violates the preconditions of the specification that contains
+ *       the pair and satisfies those of another specification. In that case, an overriding method
+ *       has weakened the precondition, so the call need not throw the exception.
  *   <li>The expected postconditions (each an {@link ExecutableBooleanExpression}), if any.
  * </ol>
  *
@@ -81,9 +83,16 @@ public class ExpectedOutcomeTable {
 
   /**
    * The list of lists of throws clauses for which the guard expression was satisfied. Each list of
-   * throwsclauses represents one specification, and each such list must be satisfied.
+   * throwsclauses represents one specification whose preconditions did not fail, and each such list
+   * must be satisfied.
    */
   private final List<List<ThrowsClause>> exceptionSets = new ArrayList<>();
+
+  /**
+   * Like {@link #exceptionSets}, but each list represents one specification whose preconditions
+   * failed. These lists have no effect if {@link #hasSatisfiedPrecondition} is true.
+   */
+  private final List<List<ThrowsClause>> violatedExceptionSets = new ArrayList<>();
 
   /** Creates an empty {@link ExpectedOutcomeTable}. */
   public ExpectedOutcomeTable() {}
@@ -114,8 +123,24 @@ public class ExpectedOutcomeTable {
       hasFailedPrecondition = true;
     }
     if (!throwsClauses.isEmpty()) {
-      exceptionSets.add(throwsClauses);
+      (guardIsSatisfied ? exceptionSets : violatedExceptionSets).add(throwsClauses);
     }
+  }
+
+  /**
+   * Returns the throws clauses that the call must satisfy.
+   *
+   * <p>This method should be called after all entries are added.
+   *
+   * @return a list of lists of throws clauses, each of which must be satisfied
+   */
+  private List<List<ThrowsClause>> expectedExceptionSets() {
+    if (hasSatisfiedPrecondition) {
+      return exceptionSets;
+    }
+    List<List<ThrowsClause>> result = new ArrayList<>(exceptionSets);
+    result.addAll(violatedExceptionSets);
+    return result;
   }
 
   /**
@@ -133,7 +158,7 @@ public class ExpectedOutcomeTable {
    *     exceptions
    */
   public boolean isInvalidCall() {
-    return violatesPreconditions() && exceptionSets.isEmpty();
+    return violatesPreconditions() && expectedExceptionSets().isEmpty();
   }
 
   /**
@@ -170,8 +195,9 @@ public class ExpectedOutcomeTable {
     }
 
     // If there are expected exceptions, then don't check guard expressions.
-    if (!exceptionSets.isEmpty()) {
-      return new ExpectedExceptionGenerator(exceptionSets);
+    List<List<ThrowsClause>> expectedExceptionSets = expectedExceptionSets();
+    if (!expectedExceptionSets.isEmpty()) {
+      return new ExpectedExceptionGenerator(expectedExceptionSets);
     }
 
     // had conflict with throws guard expressions
@@ -193,10 +219,11 @@ public class ExpectedOutcomeTable {
     }
     return String.format(
         "ExpectedOutcomeTable(hasSatisfiedPrecondition=%s, hasFailedPrecondition=%s,%n"
-            + "  postConditions=%s, exceptionSets=%s)",
+            + "  postConditions=%s, exceptionSets=%s, violatedExceptionSets=%s)",
         hasSatisfiedPrecondition,
         hasFailedPrecondition,
         StringsPlume.joinLines(postConditions),
-        StringsPlume.joinLines(exceptionSets));
+        StringsPlume.joinLines(exceptionSets),
+        StringsPlume.joinLines(violatedExceptionSets));
   }
 }
