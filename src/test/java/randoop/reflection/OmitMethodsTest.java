@@ -25,6 +25,7 @@ import randoop.operation.TypedOperation;
 import randoop.reflection.omitinputs.p.C;
 import randoop.reflection.omitinputs.p.G;
 import randoop.reflection.omitinputs.p.M1Interface;
+import randoop.reflection.omitinputs.p.RInterface;
 import randoop.reflection.omitinputs.p.VGrandchild;
 import randoop.reflection.omitinputs.q.D;
 import randoop.types.ClassOrInterfaceType;
@@ -67,6 +68,11 @@ import randoop.types.ClassOrInterfaceType;
  * <p>Class {@code p.RInnerChild} extends the raw type {@code p.ROuter.Inner} and implements {@code
  * RInterface<Object>}. {@code Inner} is an inner class of {@code ROuter<T>}; it has no type
  * parameters and extends {@code RBase<String>}.
+ *
+ * <p>Class {@code p.COuter<T, U>} declares {@code r(T)} but does not implement {@code
+ * RInterface<T>}. Its inner classes {@code Same}, {@code Swapped}, and {@code Plain} extend {@code
+ * COuter}. Class {@code p.CChild} extends {@code COuter<String, Integer>.Plain} and implements
+ * {@code RInterface<String>}.
  *
  * <p>Public class {@code p.VChild} extends non-public class {@code p.VBase<String>}, which
  * implements {@code v(T)} of {@code p.VInterface<T>}. {@code VChild} has a visibility bridge,
@@ -267,6 +273,23 @@ public class OmitMethodsTest {
             .getOperations();
     assertDoesNotHaveMethod("RBase<T>.r", operations);
     assertDoesNotHaveMethod("RInterface<T>.r", operations);
+  }
+
+  @Test
+  public void testMethodInheritedFromEnclosingClass() throws Exception {
+    // Each class implements RInterface.r via COuter.r.
+    for (@ClassGetName String classname :
+        Arrays.asList(
+            "randoop.reflection.omitinputs.p.COuter$Same",
+            "randoop.reflection.omitinputs.p.COuter$Swapped",
+            "randoop.reflection.omitinputs.p.CChild")) {
+      OperationModel model = createModel(Collections.singletonList(classname), P + "COuter\\.r\\(");
+      assertTrue(
+          classname,
+          model
+              .getOmitMethodsPredicate()
+              .shouldOmit(TypedOperation.forMethod(RInterface.class.getMethod("r", Object.class))));
+    }
   }
 
   @Test

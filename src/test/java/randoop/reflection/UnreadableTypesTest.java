@@ -4,12 +4,15 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_NOT_PRIVATE;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.lang.reflect.GenericSignatureFormatError;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -420,6 +423,42 @@ public class UnreadableTypesTest {
           OMIT_UTIL.omittingOverriddenMethods(extract(className).getOmittedOperations());
       assertTrue(className, predicate.shouldOmit(overridden));
       assertFalse(className, predicate.shouldOmit(notOverridden));
+    }
+  }
+
+  /**
+   * Tests that Randoop omits a method that an omitted method overrides, if the omitted method's
+   * class extends a raw type whose generic signature is malformed.
+   */
+  @Test
+  public void testMalformedSignatureOfRawSupertype() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "RawUtil",
+        "class RawBase { public void m(String s) {} }",
+        "class Malformed<T> extends RawBase {}",
+        "@SuppressWarnings(\"rawtypes\")",
+        "public class RawUtil extends Malformed { @Override public void m(String s) {} }");
+    // Corrupt the Signature attribute.  ISO_8859_1 maps each byte to one character.
+    Path classFile = dir.resolve("Malformed.class");
+    String contents = new String(Files.readAllBytes(classFile), StandardCharsets.ISO_8859_1);
+    String corrupted = contents.replace("<T:Ljava/lang/Object;>", "<T;Ljava/lang/Object;>");
+    assertFalse(contents.equals(corrupted));
+    Files.write(classFile, corrupted.getBytes(StandardCharsets.ISO_8859_1));
+    try (URLClassLoader malformedLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      assertThrows(
+          GenericSignatureFormatError.class,
+          () -> malformedLoader.loadClass("Malformed").getTypeParameters());
+      TypedClassOperation omitted =
+          TypedOperation.forMethod(
+              malformedLoader.loadClass("RawUtil").getDeclaredMethod("m", String.class));
+      TypedClassOperation overridden =
+          TypedOperation.forMethod(
+              malformedLoader.loadClass("RawBase").getDeclaredMethod("m", String.class));
+      OmitMethodsPredicate predicate =
+          OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(Arrays.asList(omitted));
+      assertTrue(predicate.shouldOmit(overridden));
     }
   }
 
