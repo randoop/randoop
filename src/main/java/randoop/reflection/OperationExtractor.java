@@ -8,6 +8,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -59,7 +60,12 @@ public class OperationExtractor extends DefaultClassVisitor {
    */
   /*package*/ static final Comparator<TypedOperation> OMITTED_OPERATION_COMPARATOR =
       Comparator.<TypedOperation>naturalOrder()
-          .thenComparing(op -> ((TypedClassOperation) op).getRawSignature().toString());
+          // The string representation of a class contains its binary name, which is unique.  The
+          // string representation of a RawSignature is not unique.
+          .thenComparing(
+              op ->
+                  Arrays.toString(
+                      ((TypedClassOperation) op).getRawSignature().getParameterTypes()));
 
   /** If true, produce debugging output to the Randoop log. */
   private static boolean debug = false;

@@ -427,7 +427,8 @@ public class UnreadableTypesTest {
   }
 
   /**
-   * Compiles a source file, and writes its class files under the directory that contains it.
+   * Compiles a source file, and writes its class files under the directory that contains it. The
+   * source file can use a class that a previous call wrote in that directory.
    *
    * @param dir the directory in which to write the source file and the class files
    * @param className the simple name of a class, which determines the name of the source file
@@ -437,7 +438,10 @@ public class UnreadableTypesTest {
     Path source = dir.resolve(className + ".java");
     Files.write(source, Arrays.asList(lines));
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-    assertEquals(0, compiler.run(null, null, null, "-d", dir.toString(), source.toString()));
+    assertEquals(
+        0,
+        compiler.run(
+            null, null, null, "-cp", dir.toString(), "-d", dir.toString(), source.toString()));
   }
 
   /**
@@ -632,6 +636,57 @@ public class UnreadableTypesTest {
             className,
             !className.equals("TakesC"),
             predicate.shouldOmit(TypedOperation.forMethod(overridden)));
+      }
+    }
+  }
+
+  /**
+   * Tests that Randoop distinguishes two omitted overloads whose signatures print identically,
+   * because reflection cannot read their parameter types {@code p$X.Outer.A} and {@code
+   * p.X.Outer.A}.
+   */
+  @Test
+  public void testOmittedOverloadsWithSameSignatureString() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(dir, "Outer", "package p$X;", "public class Outer { public static class A {} }");
+    compile(
+        dir,
+        "X",
+        "package p;",
+        "public class X {",
+        "  public static class Outer {",
+        "    public static class A implements java.io.Serializable {}",
+        "  }",
+        "}");
+    compile(
+        dir,
+        "OverloadUtil",
+        "interface Takes1<T> { void m(T x); }",
+        "interface Takes2<T extends java.io.Serializable> { void m(T x); }",
+        "class OverloadUtil implements Takes1<p$X.Outer.A>, Takes2<p.X.Outer.A> {",
+        "  public void m(p$X.Outer.A x) {}",
+        "  public void m(p.X.Outer.A x) {}",
+        "}");
+    Files.delete(dir.resolve("p$X").resolve("Outer.class"));
+    Files.delete(dir.resolve("p").resolve("X$Outer.class"));
+    OmitMethodsPredicate omitBoth =
+        new OmitMethodsPredicate(
+            Collections.singletonList(
+                Pattern.compile("^OverloadUtil\\.m\\(p\\.X\\.Outer\\.A\\)$")));
+    try (URLClassLoader overloadLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              ClassOrInterfaceType.forType(overloadLoader.loadClass("OverloadUtil")),
+              new DefaultReflectionPredicate(),
+              omitBoth,
+              IS_PUBLIC,
+              null);
+      OmitMethodsPredicate predicate =
+          omitBoth.omittingOverriddenMethods(extractor.getOmittedOperations());
+      for (String className : Arrays.asList("Takes1", "Takes2")) {
+        Method overridden = overloadLoader.loadClass(className).getMethods()[0];
+        assertTrue(className, predicate.shouldOmit(TypedOperation.forMethod(overridden)));
       }
     }
   }
