@@ -608,10 +608,10 @@ public class OmitMethodsPredicate {
 
   /**
    * Returns true if the given class has type parameters or is an inner member class of a class for
-   * which this method returns true. A use of such a class as a supertype is a raw type if reflection
-   * represents it as a {@code Class} rather than as a {@code ParameterizedType}. For example, if
-   * {@code Inner} is a non-static member class of {@code Outer<T>}, then {@code Outer.Inner} is a
-   * raw type, even if {@code Inner} has no type parameters.
+   * which this method returns true. A use of such a class as a supertype is a raw type if
+   * reflection represents it as a {@code Class} rather than as a {@code ParameterizedType}. For
+   * example, if {@code Inner} is a non-static member class of {@code Outer<T>}, then {@code
+   * Outer.Inner} is a raw type, even if {@code Inner} has no type parameters.
    *
    * <p>This method ignores the classes that enclose a local or anonymous class, because reflection
    * represents a use of a local class that has no type parameters as a {@code Class}, even though
