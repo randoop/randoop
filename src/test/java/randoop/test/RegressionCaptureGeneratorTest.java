@@ -432,7 +432,7 @@ public class RegressionCaptureGeneratorTest {
             TypedOperation.forMethod(EnumObserved.class.getMethod("makeWithBody")),
             new MultiMap<>());
     String enumName = EnumObserved.PublicEnum.class.getCanonicalName();
-    assertTrue(code, code.contains(".equals(" + enumName + ".WITH_BODY)"));
+    assertTrue(code, code.contains("assertSame(" + enumName + ".WITH_BODY, "));
   }
 
   /** Tests an observer that source code can call only with a cast. */

@@ -3,6 +3,7 @@ package randoop.contract;
 import java.util.Collections;
 import java.util.Objects;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import randoop.sequence.Variable;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
 
@@ -83,16 +84,29 @@ public final class EnumValue extends ObjectContract {
 
   @Override
   public String toCodeString() {
-    String valueName = getValueName();
-    StringBuilder b = new StringBuilder(128);
-    b.append("org.junit.Assert.assertTrue(");
-    b.append("\"'\" + " + "x0" + " + \"' != '\" + ").append(valueName).append(" + \"'\", ");
-    b.append("x0");
-    b.append(".equals(");
-    b.append(valueName);
-    b.append(')');
-    b.append(");");
-    return b.toString();
+    return codeWithActual("x0");
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>This implementation does not replace "x0" in the result of {@link #toCodeString()}, because
+   * "x0" can also be the name of the enum constant.
+   */
+  @Override
+  public String toCodeString(Variable... vars) {
+    return codeWithActual(vars[0].getName());
+  }
+
+  /**
+   * Returns the code of this contract, given the code for the checked value.
+   *
+   * @param actual the code for the checked value, such as the name of a variable
+   * @return the code of this contract
+   */
+  private String codeWithActual(String actual) {
+    // Do not call `equals`, because the declared type of the checked value might overload `equals`.
+    return String.format("org.junit.Assert.assertSame(%s, %s);", getValueName(), actual);
   }
 
   @Override

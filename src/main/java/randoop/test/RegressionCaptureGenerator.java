@@ -173,7 +173,7 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
             ObjectCheck oc = new ObjectCheck(new PrimValue(runtimeValue, equalityMode), var);
             checks.add(oc);
           } else if (runtimeValue instanceof Enum
-              // The assertion will be "foo == EnumClass.ENUM" and the rhs must be accessible.
+              // The assertion will be "assertSame(EnumClass.ENUM, foo)", which names the enum.
               && isNameable((Enum<?>) runtimeValue)) {
             ObjectCheck oc = new ObjectCheck(new EnumValue((Enum<?>) runtimeValue), var);
             checks.add(oc);
