@@ -18,6 +18,7 @@ import randoop.DummyVisitor;
 import randoop.ExecutionOutcome;
 import randoop.NormalExecution;
 import randoop.condition.RandoopSpecificationError;
+import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopBug;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
@@ -745,8 +746,10 @@ public class DemandDrivenInputCreator {
   }
 
   /**
-   * Executes a sequence and adds any non-null normal execution result to the secondary sequence
-   * collection.
+   * Executes a sequence. If it terminates normally and its output is non-null, adds it to the
+   * secondary sequence collection. If {@link GenInputsAbstract#cast_to_run_time_type} is true, the
+   * added sequence also casts the output to its run-time type, when {@link
+   * ExecutableSequence#castToRunTimeType} can do so.
    *
    * @param sequence the sequence to execute
    */
@@ -764,7 +767,12 @@ public class DemandDrivenInputCreator {
     if (outcome instanceof NormalExecution) {
       Object generatedObjectValue = ((NormalExecution) outcome).getRuntimeValue();
       if (generatedObjectValue != null) {
-        secondarySequenceCollection.add(sequence);
+        if (GenInputsAbstract.cast_to_run_time_type) {
+          // There is no need to re-execute the sequence, because a cast to the run-time type
+          // succeeds and does not change the value.
+          executableSequence.castToRunTimeType(accessibility);
+        }
+        secondarySequenceCollection.add(executableSequence.sequence);
       }
     }
   }
