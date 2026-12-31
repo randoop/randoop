@@ -308,7 +308,7 @@ public class ReflectionManager {
    * @param c the enum class object from which constants and methods are extracted
    * @throws RandoopSpecificationError if a specification for a member is malformed
    */
-  @SuppressWarnings({"GetClassOnEnum"}) // c is an enum class
+  @SuppressWarnings({"GetClassOnEnum", "nullness:iterating.over.nullable"}) // c is an enum class
   private void applyToEnum(ClassVisitor visitor, Class<?> c) throws RandoopSpecificationError {
     // The methods that the bodies of the constants declare.
     List<Method> bodyMethods = new ArrayList<>();
