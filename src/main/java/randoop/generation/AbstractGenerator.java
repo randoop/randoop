@@ -166,7 +166,7 @@ public abstract class AbstractGenerator {
       List<TypedOperation> operations,
       GenInputsAbstract.Limits limits,
       @Nullable ComponentManager componentManager,
-      IStopper stopper) {
+      @Nullable IStopper stopper) {
     assert operations != null;
 
     this.limits = limits;

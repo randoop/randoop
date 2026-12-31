@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "false"
-        },
-        "description": "return false",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -38,19 +26,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true"
-        },
-        "description": "return true",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -69,19 +45,11 @@
         "uis",
         "target"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the ComponentUI object that represents the complete UI for the target component; this should be an instance of one of the MultiXxxxUI classes",
-        "guard": {
-          "condition": "mui instanceof one",
-          "description": "the ComponentUI object that represents the complete UI for the target component; this should be an instance of one of the MultiXxxxUI classes"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

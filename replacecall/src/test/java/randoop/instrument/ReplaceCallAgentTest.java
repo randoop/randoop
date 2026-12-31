@@ -203,6 +203,17 @@ public class ReplaceCallAgentTest {
         ReplaceCallAgent.loadExclusions(new StringReader(contents), "exclusions.txt"));
   }
 
+  /** Tests that the default exclusions include a proxy class. */
+  @Test
+  public void defaultExclusionsProxyTest() throws IOException {
+    String filename = "/default-load-exclusions.txt";
+    Set<String> prefixes =
+        ReplaceCallAgent.loadExclusions(
+            new InputStreamReader(ReplaceCallAgent.class.getResourceAsStream(filename), UTF_8),
+            filename);
+    assertTrue(prefixes.stream().anyMatch("com.sun.proxy.$Proxy12"::startsWith));
+  }
+
   @Test
   public void loadExclusionsInvalidEncodingTest() throws IOException {
     byte[] latin1Bytes = "java.lang\norg.café\n".getBytes(ISO_8859_1);

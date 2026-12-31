@@ -1,18 +1,16 @@
 package randoop.test;
 
 import com.github.javaparser.ast.CompilationUnit;
-import com.github.javaparser.ast.PackageDeclaration;
 import java.io.Closeable;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Predicate;
 import org.checkerframework.checker.calledmethods.qual.EnsuresCalledMethods;
 import org.checkerframework.checker.mustcall.qual.MustCall;
 import org.checkerframework.checker.mustcall.qual.Owning;
-import org.checkerframework.checker.nullness.qual.Nullable;
+import randoop.compile.CompilationError;
 import randoop.compile.SequenceCompiler;
 import randoop.main.GenTests;
 import randoop.output.JUnitCreator;
@@ -89,17 +87,13 @@ import randoop.util.Log;
     List<ExecutableSequence> sequences = Collections.singletonList(eseq);
     CompilationUnit source =
         junitCreator.createTestClass(testClassName, methodNameGenerator, sequences);
-    Optional<PackageDeclaration> oPkg = source.getPackageDeclaration();
-    String packageName = oPkg.isPresent() ? oPkg.get().getName().toString() : null;
-    boolean result = testSource(testClassName, source, packageName);
+    boolean result = testSource(testClassName, source);
     if (!result) {
-      genTests.incrementSequenceCompileFailureCount();
       Log.logPrintf(
           "%nCompilableTestPredicate => false for%n%nsequence =%n%s%nsource =%n%s%n", eseq, source);
       if (SequenceCompiler.debugCompilationFailure != null
           && eseq.toCodeString().contains(SequenceCompiler.debugCompilationFailure)) {
         System.out.println("Compilation failure for:");
-        System.out.println("package: " + packageName);
         System.out.println("test class: " + testClassName);
         System.out.println(source);
         System.out.println("sequence =");
@@ -112,18 +106,22 @@ import randoop.util.Log;
   }
 
   /**
-   * Returns true if the given source code compiles without error. This is here to allow the
-   * mechanics of the predicate to be tested directly. Otherwise, we have to create a broken {@link
+   * Returns true if the given source code compiles without error. If it does not, records the first
+   * compilation error in the {@link GenTests} instance. This is here to allow the mechanics of the
+   * predicate to be tested directly. Otherwise, we have to create a broken {@link
    * ExecutableSequence}, which may not always be possible.
    *
    * @param testClassName the name of the test class
    * @param source the source text for the class
-   * @param packageName the package name for the test, null if no package
    * @return true if the code compiles (without error), false otherwise
    */
-  /*package*/ boolean testSource(
-      String testClassName, CompilationUnit source, @Nullable String packageName) {
+  /*package*/ boolean testSource(String testClassName, CompilationUnit source) {
     String sourceText = source.toString();
-    return compiler.isCompilable(packageName, testClassName, sourceText);
+    CompilationError error = compiler.getCompilationError(testClassName, sourceText);
+    if (error == null) {
+      return true;
+    }
+    genTests.recordSequenceCompileFailure(error);
+    return false;
   }
 }

@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getDescent())",
-          "description": "the ascent of this TextLayout."
-        },
-        "description": "return the ascent of this TextLayout.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -38,19 +26,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getAscent())",
-          "description": "the descent of this TextLayout."
-        },
-        "description": "return the descent of this TextLayout.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -184,15 +160,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the other endpoint of the visual range. This endpoint can be less than firstEndpoint.",
-        "guard": {
-          "condition": "target<firstEndpoint",
-          "description": "the other endpoint of the visual range. This endpoint can be less than firstEndpoint."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -210,30 +178,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the specified Object equals this TextLayout; false otherwise."
-        },
-        "description": "return true if the specified Object equals this TextLayout; false otherwise.",
-        "guard": {
-          "condition": "obj.equals(obj)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the specified Object equals this TextLayout; false otherwise."
-        },
-        "description": "return true if the specified Object equals this TextLayout; false otherwise.",
-        "guard": {
-          "condition": "obj.equals(obj)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -252,19 +197,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the specified TextLayout equals this TextLayout."
-        },
-        "description": "return true if the specified TextLayout equals this TextLayout.",
-        "guard": {
-          "condition": "rhs.equals(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -279,19 +212,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the layout path"
-        },
-        "description": "return the layout path",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

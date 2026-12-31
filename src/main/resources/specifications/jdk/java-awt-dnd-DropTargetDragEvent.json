@@ -31,14 +31,6 @@
       },
       {
         "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if dropAction is not one of DnDConstants.",
-        "guard": {
-          "condition": "(dropAction==1) == false",
-          "description": "if dropAction is not one of DnDConstants."
-        }
-      },
-      {
-        "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if dtc is null.",
         "guard": {
           "condition": "dtc==null",

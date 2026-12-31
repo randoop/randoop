@@ -196,16 +196,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if objectArgCount is negative or greater than 255 (or 254, if finalArray is true)",
-        "guard": {
-          "condition": "objectArgCount<0 || objectArgCount>255 || finalArray==true",
-          "description": "if objectArgCount is negative or greater than 255 (or 254, if finalArray is true)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

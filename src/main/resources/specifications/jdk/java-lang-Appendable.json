@@ -16,15 +16,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The character sequence to append. If csq is null, then the four characters \"null\" are appended to this Appendable.",
-        "guard": {
-          "condition": "csq==null",
-          "description": "The character sequence to append. If csq is null, then the four characters \"null\" are appended to this Appendable."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -56,15 +48,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "The character sequence from which a subsequence will be appended. If csq is null, then characters will be appended as if csq contained the four characters \"null\".",
-        "guard": {
-          "condition": "csq==null",
-          "description": "The character sequence from which a subsequence will be appended. If csq is null, then characters will be appended as if csq contained the four characters \"null\"."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -82,19 +66,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(c)",
-          "description": "A reference to this Appendable"
-        },
-        "description": "return A reference to this Appendable",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

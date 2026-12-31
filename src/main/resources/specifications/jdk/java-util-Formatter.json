@@ -16,15 +16,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "Destination for the formatted output. If a is null then a StringBuilder will be created.",
-        "guard": {
-          "condition": "a==null",
-          "description": "Destination for the formatted output. If a is null then a StringBuilder will be created."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -43,15 +35,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The locale to apply during formatting. If l is null then no localization is applied.",
-        "guard": {
-          "condition": "l==null",
-          "description": "The locale to apply during formatting. If l is null then no localization is applied."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -72,22 +56,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "Destination for the formatted output. If a is null then a StringBuilder will be created.",
-        "guard": {
-          "condition": "a==null",
-          "description": "Destination for the formatted output. If a is null then a StringBuilder will be created."
-        }
-      },
-      {
-        "description": "The locale to apply during formatting. If l is null then no localization is applied.",
-        "guard": {
-          "condition": "l==null",
-          "description": "The locale to apply during formatting. If l is null then no localization is applied."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -110,15 +79,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The locale to apply during formatting. If l is null then no localization is applied.",
-        "guard": {
-          "condition": "l==null",
-          "description": "The locale to apply during formatting. If l is null then no localization is applied."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -141,15 +102,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The locale to apply during formatting. If l is null then no localization is applied.",
-        "guard": {
-          "condition": "l==null",
-          "description": "The locale to apply during formatting. If l is null then no localization is applied."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -172,15 +125,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The locale to apply during formatting. If l is null then no localization is applied.",
-        "guard": {
-          "condition": "l==null",
-          "description": "The locale to apply during formatting. If l is null then no localization is applied."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -199,16 +144,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.util.IllegalFormatException",
-        "description": "throws IllegalFormatException If a format string contains an illegal syntax, a format specifier that is incompatible with the given arguments, insufficient arguments given the format string, or other illegal conditions. For specification of all possible formatting errors, see the Details section of the formatter class specification.",
-        "guard": {
-          "condition": "format.contains(java.lang.CharSequence)",
-          "description": "If a format string contains an illegal syntax, a format specifier that is incompatible with the given arguments, insufficient arguments given the format string, or other illegal conditions. For specification of all possible formatting errors, see the Details section of the formatter class specification."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -231,25 +167,8 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.util.IllegalFormatException",
-        "description": "throws IllegalFormatException If a format string contains an illegal syntax, a format specifier that is incompatible with the given arguments, insufficient arguments given the format string, or other illegal conditions. For specification of all possible formatting errors, see the Details section of the formatter class specification.",
-        "guard": {
-          "condition": "format.contains(java.lang.CharSequence)",
-          "description": "If a format string contains an illegal syntax, a format specifier that is incompatible with the given arguments, insufficient arguments given the format string, or other illegal conditions. For specification of all possible formatting errors, see the Details section of the formatter class specification."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The locale to apply during formatting. If l is null then no localization is applied. This does not change this object's locale that was set during construction.",
-        "guard": {
-          "condition": "l==null",
-          "description": "The locale to apply during formatting. If l is null then no localization is applied. This does not change this object's locale that was set during construction."
-        }
-      }
-    ]
+    "pre": []
   }
 ]

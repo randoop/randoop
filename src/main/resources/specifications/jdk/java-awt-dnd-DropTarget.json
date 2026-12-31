@@ -98,16 +98,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if dtde is null and at least one of the following is true: this DropTarget is not active, or there is no a DropTargetListener registered.",
-        "guard": {
-          "condition": "dtde==null",
-          "description": "if dtde is null and at least one of the following is true: this DropTarget is not active, or there is no a DropTargetListener registered."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

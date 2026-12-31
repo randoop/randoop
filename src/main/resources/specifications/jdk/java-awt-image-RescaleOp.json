@@ -15,19 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(scaleFactors)",
-          "description": "the scale factors of this RescaleOp."
-        },
-        "description": "return the scale factors of this RescaleOp.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -46,19 +34,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(offsets)",
-          "description": "the offsets of this RescaleOp."
-        },
-        "description": "return the offsets of this RescaleOp.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

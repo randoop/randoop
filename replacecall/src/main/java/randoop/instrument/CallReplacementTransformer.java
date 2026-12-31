@@ -8,13 +8,22 @@ import java.lang.instrument.IllegalClassFormatException;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.ClassParser;
 import org.apache.bcel.classfile.JavaClass;
 import org.apache.bcel.classfile.Method;
+import org.apache.bcel.classfile.StackMapEntry;
+import org.apache.bcel.classfile.StackMapType;
+import org.apache.bcel.generic.BranchInstruction;
 import org.apache.bcel.generic.CPInstruction;
 import org.apache.bcel.generic.ClassGen;
 import org.apache.bcel.generic.Instruction;
@@ -22,9 +31,16 @@ import org.apache.bcel.generic.InstructionFactory;
 import org.apache.bcel.generic.InstructionHandle;
 import org.apache.bcel.generic.InstructionList;
 import org.apache.bcel.generic.InvokeInstruction;
+import org.apache.bcel.generic.JsrInstruction;
+import org.apache.bcel.generic.LocalVariableGen;
 import org.apache.bcel.generic.MethodGen;
 import org.apache.bcel.generic.NEW;
+import org.apache.bcel.generic.RET;
+import org.apache.bcel.generic.ReturnInstruction;
+import org.apache.bcel.generic.Select;
 import org.apache.bcel.generic.Type;
+import org.apache.bcel.generic.UnconditionalBranch;
+import org.apache.bcel.verifier.structurals.UninitializedObjectType;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.bcelutil.InstructionListUtils;
 import org.plumelib.bcelutil.SimpleLog;
@@ -247,6 +263,18 @@ public class CallReplacementTransformer extends InstructionListUtils
   private Deque<NewInstInfo> new_inst_stack = new ArrayDeque<>();
 
   /**
+   * Map from each uninitialized object in {@link #stackMapTable} to the NEW instruction that
+   * created the object. The class file represents the NEW instruction by its offset, which changes
+   * when this class edits the method.
+   *
+   * <p>This class does not use {@link #updateUninitializedNewOffsets}, which updates one NEW
+   * instruction at a time. If the new offset of one NEW instruction is the old offset of another,
+   * that method can conflate the two instructions.
+   */
+  private final IdentityHashMap<StackMapType, InstructionHandle> uninitializedObjects =
+      new IdentityHashMap<>();
+
+  /**
    * Processes each method in the given class replacing any specified calls. The replacements are
    * static methods.
    *
@@ -291,8 +319,15 @@ public class CallReplacementTransformer extends InstructionListUtils
 
           // Prepare method for instrumentation.
           setCurrentStackMapTable(mg, cg.getMajor());
-          buildUninitializedNewMap(il);
+          recordUninitializedObjects(il);
           fixLocalVariableTable(mg);
+          // fixLocalVariableTable() creates an entry for each local variable that lacks one.  BCEL
+          // cannot write an entry whose type is an uninitialized object.
+          for (LocalVariableGen local : mg.getLocalVariables()) {
+            if (local.getType() instanceof UninitializedObjectType) {
+              local.setType(((UninitializedObjectType) local.getType()).getInitialized());
+            }
+          }
           debugInstrument.enabled = save_debug;
 
           if (transformMethod(cg, mg, ifact)) {
@@ -302,7 +337,7 @@ public class CallReplacementTransformer extends InstructionListUtils
           }
 
           // Clean up method after instrumentation.
-          updateUninitializedNewOffsets(il);
+          updateUninitializedObjects(il);
           createNewStackMapAttribute(mg);
           remove_local_variable_type_table(mg);
 
@@ -415,7 +450,6 @@ public class CallReplacementTransformer extends InstructionListUtils
     MethodSignature origSig = MethodSignature.of(origInvocation, pool);
     MethodSignature newSig = replacementMap.get(origSig);
 
-    String super_class_name = cg.getSuperclassName();
     String class_name = cg.getClassName();
     String method_name = mg.getName();
     String invoke_class = origSig.getClassname();
@@ -423,30 +457,16 @@ public class CallReplacementTransformer extends InstructionListUtils
 
     // debug_transform.log("invoke_target: %s, invoke_class: %s, invoke_method: %s%n",
     //    invoke_target, invoke_class, invoke_method);
-    // debug_transform.log("super: %s, host: %s.%s, target: %s%n", super_class_name, class_name,
-    // method_name, invoke_target);
+    // debug_transform.log("super: %s, host: %s.%s, target: %s%n", cg.getSuperclassName(),
+    // class_name, method_name, invoke_target);
+
+    // The NEW instruction that matches this call, or null if the call is not part of a `new`
+    // expression.
+    NewInstInfo newInstInfo =
+        invoke_method.equals("<init>") ? popMatchingNew(cg, mg, invoke_class) : null;
 
     if (newSig == null) {
       debug_transform.log("%s.%s: No replacement for %s%n", class_name, method_name, origSig);
-      // if this is an invoke of an <init> method, we need to pop the top entry of the
-      // new_inst_stack
-      if (invoke_method.equals("<init>")) {
-        if (method_name.equals("<init>")) {
-          if (invoke_class.equals(class_name)) {
-            // There is no matching NEW for a call to this().<init>.
-            return null;
-          }
-          if (invoke_class.equals(super_class_name)) {
-            // There is no matching NEW for a call to super().<init>.
-            return null;
-          }
-        }
-        NewInstInfo top = new_inst_stack.pop();
-        if (!invoke_class.equals(top.new_class)) {
-          throw new IllegalClassFormatException(
-              "Type of NEW object and <init> method do not match.");
-        }
-      }
       // no replacement instruction
       return null;
     }
@@ -466,39 +486,33 @@ public class CallReplacementTransformer extends InstructionListUtils
     // instructions and have the replacement constructor supply a new object
     // reference.
     //
-    // The following code first checks to see if the user code is calling either
-    // this().<init> or super().<init>.  If so, there is no matching new/dup
-    // pair and we will not modify the instruction.  Otherwise, we pop the top
-    // entry off the new_inst_stack, verify the class types match, and use the
-    // instruction handle to delete the new/dup pair.
-    // It is a fatal error if the class types do not match.
+    // A call to this().<init> or super().<init> has no matching new/dup pair, and
+    // we do not modify the instruction.
 
     boolean new_dup_removed = false;
     if (invoke_method.equals("<init>")) {
-      if (method_name.equals("<init>")) {
-        if (invoke_class.equals(class_name)) {
-          debug_transform.log(
-              "%s.%s: Do not modify call to this().<init>%n", class_name, method_name);
-          return null;
-        }
-        if (invoke_class.equals(super_class_name)) {
-          debug_transform.log(
-              "%s.%s: Do not modify call to super().<init>%n", class_name, method_name);
-          return null;
-        }
+      if (newInstInfo == null) {
+        debug_transform.log(
+            "%s.%s: Do not modify call to this().<init> or super().<init>%n",
+            class_name, method_name);
+        return null;
       }
-
-      // get the matching new instruction information
-      NewInstInfo top = new_inst_stack.pop();
-      if (!invoke_class.equals(top.new_class)) {
-        throw new IllegalClassFormatException("Type of NEW object and <init> method do not match.");
+      // The Java compiler always generates DUP after NEW, but another tool might not.  For example,
+      // a bytecode optimizer might omit DUP if the program does not use the new object.
+      if (newInstInfo.new_inst.getNext().getInstruction().getOpcode() != Const.DUP) {
+        debug_transform.log(
+            "%s.%s: Do not modify call to %s, whose NEW is not followed by DUP%n",
+            class_name, method_name, origSig);
+        return null;
       }
-      // verify the next instruction after the new is a dup
-      if (top.new_inst.getNext().getInstruction().getOpcode() != Const.DUP) {
-        // oops; we expect NEW to be immediately followed by DUP
-        throw new IllegalClassFormatException("Unable to find NEW DUP pair.");
+      if (!isConsumedOnlyByCall(newInstInfo.new_inst.getNext(), ih)) {
+        debug_transform.log(
+            "%s.%s: Do not modify call to %s, which is not the only use of the result of DUP%n",
+            class_name, method_name, origSig);
+        return null;
       }
-      delete_instructions(mg, top.new_inst, top.new_inst.getNext());
+      removeFromStackMaps(newInstInfo.new_inst);
+      delete_instructions(mg, newInstInfo.new_inst, newInstInfo.new_inst.getNext());
       new_dup_removed = true;
     }
 
@@ -549,6 +563,174 @@ public class CallReplacementTransformer extends InstructionListUtils
             Const.INVOKESTATIC);
     // debug_transform.log("new invoke: %s%n", newInvocation);
     return build_il(newInvocation);
+  }
+
+  /**
+   * Returns the NEW instruction that created the object that a call to {@code <init>} initializes,
+   * after removing the instruction from {@link #new_inst_stack}. Returns null, without changing
+   * {@link #new_inst_stack}, if the call is {@code this()} or {@code super()}, which has no such
+   * instruction.
+   *
+   * @param cg the BCEL representation of the class being transformed
+   * @param mg the BCEL representation of a method in the class; the method contains the call
+   * @param invokeClass the name of the class whose {@code <init>} method is called
+   * @return the matching NEW instruction, or null if the call is {@code this()} or {@code super()}
+   * @throws IllegalClassFormatException if the call is not {@code this()} or {@code super()}, and
+   *     the most recent unmatched NEW instruction does not instantiate {@code invokeClass}
+   */
+  private @Nullable NewInstInfo popMatchingNew(ClassGen cg, MethodGen mg, String invokeClass)
+      throws IllegalClassFormatException {
+    NewInstInfo top = new_inst_stack.peek();
+    if (top != null && invokeClass.equals(top.new_class)) {
+      return new_inst_stack.pop();
+    }
+    // The class name alone does not identify a call to `this()` or `super()`, because a constructor
+    // can also contain a `new` expression for the class or its superclass.
+    if (mg.getName().equals("<init>")
+        && (invokeClass.equals(cg.getClassName()) || invokeClass.equals(cg.getSuperclassName()))) {
+      return null;
+    }
+    throw new IllegalClassFormatException("Type of NEW object and <init> method do not match.");
+  }
+
+  /**
+   * Returns true if, on every path from {@code dup} to {@code call}, no instruction accesses the
+   * operand stack items that NEW and DUP pushed, and {@code call} uses the result of DUP as its
+   * receiver. If so, the NEW and DUP instructions can be deleted when {@code call} is replaced.
+   *
+   * <p>The result is usually true for code that the Java compiler generates. The result is false if
+   * the code stores the uninitialized object in a local variable, as the Java compiler does when an
+   * argument to the constructor is a {@code switch} expression that contains a {@code try}
+   * statement.
+   *
+   * @param dup a DUP instruction that follows a NEW instruction
+   * @param call a call to {@code <init>}
+   * @return true if {@code call} is the only instruction that accesses the results of NEW and DUP
+   *     before the object is initialized
+   */
+  private boolean isConsumedOnlyByCall(InstructionHandle dup, InstructionHandle call) {
+    // Maps an instruction to the number of words, just before the instruction executes, that are on
+    // the operand stack above the result of DUP.
+    Map<InstructionHandle, Integer> depths = new HashMap<>();
+    Deque<InstructionHandle> worklist = new ArrayDeque<>();
+    depths.put(dup.getNext(), 0);
+    worklist.push(dup.getNext());
+    boolean reachesCall = false;
+    while (!worklist.isEmpty()) {
+      InstructionHandle ih = worklist.pop();
+      Instruction inst = ih.getInstruction();
+      @SuppressWarnings("nullness:unboxing.of.nullable") // each worklist element is a key in depths
+      int depth = depths.get(ih) - inst.consumeStack(pool);
+      if (ih.equals(call)) {
+        if (depth != -1) {
+          // The receiver is not the result of DUP.
+          return false;
+        }
+        reachesCall = true;
+        continue;
+      }
+      if (depth < 0) {
+        // The instruction accesses the result of DUP.
+        return false;
+      }
+      if (inst instanceof JsrInstruction || inst instanceof RET) {
+        // Be conservative about subroutines, which modern compilers do not generate.
+        return false;
+      }
+      depth += inst.produceStack(pool);
+      for (InstructionHandle successor : successors(ih)) {
+        Integer oldDepth = depths.putIfAbsent(successor, depth);
+        if (oldDepth == null) {
+          worklist.push(successor);
+        } else if (oldDepth != depth) {
+          return false;
+        }
+      }
+    }
+    return reachesCall;
+  }
+
+  /**
+   * Returns the instructions that can execute immediately after {@code ih}, if {@code ih} does not
+   * throw an exception.
+   *
+   * @param ih an instruction other than JSR and RET
+   * @return the instructions that can execute immediately after {@code ih}
+   */
+  private static List<InstructionHandle> successors(InstructionHandle ih) {
+    Instruction inst = ih.getInstruction();
+    List<InstructionHandle> result = new ArrayList<>();
+    if (inst instanceof BranchInstruction) {
+      result.add(((BranchInstruction) inst).getTarget());
+    }
+    if (inst instanceof Select) {
+      Collections.addAll(result, ((Select) inst).getTargets());
+    } else if (!(inst instanceof UnconditionalBranch || inst instanceof ReturnInstruction)) {
+      result.add(ih.getNext());
+    }
+    return result;
+  }
+
+  /**
+   * Sets {@link #uninitializedObjects} according to {@link #stackMapTable}. Must be called before
+   * any change to the instructions of the method.
+   *
+   * @param il the instructions of the method being transformed
+   */
+  @SuppressWarnings({
+    "nullness:iterating.over.nullable", // transformClass() set stackMapTable
+    "nullness:argument" // the index of an ITEM_NewObject is the offset of a NEW instruction
+  })
+  private void recordUninitializedObjects(InstructionList il) {
+    uninitializedObjects.clear();
+    il.setPositions();
+    for (StackMapEntry frame : stackMapTable) {
+      for (StackMapType[] types :
+          Arrays.asList(frame.getTypesOfLocals(), frame.getTypesOfStackItems())) {
+        for (StackMapType type : types) {
+          if (type.getType() == Const.ITEM_NewObject) {
+            uninitializedObjects.put(type, il.findHandle(type.getIndex()));
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Makes each uninitialized object in {@link #stackMapTable} refer to the current offset of the
+   * NEW instruction that created the object.
+   *
+   * @param il the instructions of the method being transformed
+   */
+  private void updateUninitializedObjects(InstructionList il) {
+    il.setPositions();
+    uninitializedObjects.forEach((type, newInst) -> type.setIndex(newInst.getPosition()));
+  }
+
+  /**
+   * Removes, from the operand stack of each stack map frame, each uninitialized object that {@code
+   * newInst} created. Such a frame exists if an argument to the constructor contains a branch, as
+   * in {@code new Random(b ? 1 : 2)}. The JVM rejects a class with a frame that refers to a deleted
+   * NEW instruction.
+   *
+   * @param newInst a NEW instruction that is about to be deleted, along with the DUP instruction
+   *     that follows it
+   */
+  @SuppressWarnings("nullness:iterating.over.nullable") // transformClass() set stackMapTable
+  private void removeFromStackMaps(InstructionHandle newInst) {
+    for (StackMapEntry frame : stackMapTable) {
+      StackMapType[] original = frame.getTypesOfStackItems();
+      StackMapType[] retained =
+          Arrays.stream(original)
+              .filter(t -> !newInst.equals(uninitializedObjects.get(t)))
+              .toArray(StackMapType[]::new);
+      if (retained.length != original.length) {
+        // The frame is a full_frame, which permits a stack of any size, because its stack contains
+        // at least 2 items:  the results of NEW and DUP.
+        frame.setTypesOfStackItems(retained);
+      }
+    }
+    uninitializedObjects.values().removeIf(handle -> handle.equals(newInst));
   }
 
   /**

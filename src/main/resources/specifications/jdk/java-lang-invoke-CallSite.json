@@ -39,7 +39,7 @@
       "parameters": [
         "target"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [

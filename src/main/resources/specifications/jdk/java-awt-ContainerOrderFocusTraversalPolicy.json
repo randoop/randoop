@@ -99,30 +99,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if aComponent is visible, displayable, enabled, and focusable; false otherwise"
-        },
-        "description": "return true if aComponent is visible, displayable, enabled, and focusable; false otherwise",
-        "guard": {
-          "condition": "aComponent.isAccessible()",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if aComponent is visible, displayable, enabled, and focusable; false otherwise"
-        },
-        "description": "return true if aComponent is visible, displayable, enabled, and focusable; false otherwise",
-        "guard": {
-          "condition": "aComponent.isAccessible()",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

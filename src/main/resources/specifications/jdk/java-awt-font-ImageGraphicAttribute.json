@@ -11,19 +11,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getDescent())",
-          "description": "the ascent of this ImageGraphicAttribute."
-        },
-        "description": "return the ascent of this ImageGraphicAttribute.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -38,19 +26,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getAscent())",
-          "description": "the descent of this ImageGraphicAttribute."
-        },
-        "description": "return the descent of this ImageGraphicAttribute.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -69,30 +45,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this ImageGraphicAttribute equals rhs; false otherwise."
-        },
-        "description": "return true if this ImageGraphicAttribute equals rhs; false otherwise.",
-        "guard": {
-          "condition": "target.equals(java.awt.font.ImageGraphicAttribute)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if this ImageGraphicAttribute equals rhs; false otherwise."
-        },
-        "description": "return true if this ImageGraphicAttribute equals rhs; false otherwise.",
-        "guard": {
-          "condition": "target.equals(java.awt.font.ImageGraphicAttribute)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -111,30 +64,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this ImageGraphicAttribute equals rhs; false otherwise."
-        },
-        "description": "return true if this ImageGraphicAttribute equals rhs; false otherwise.",
-        "guard": {
-          "condition": "target.equals(java.lang.Object)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if this ImageGraphicAttribute equals rhs; false otherwise."
-        },
-        "description": "return true if this ImageGraphicAttribute equals rhs; false otherwise.",
-        "guard": {
-          "condition": "target.equals(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

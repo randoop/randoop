@@ -17,19 +17,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getMinimumSize())",
-          "description": "the minimum size of a textarea"
-        },
-        "description": "return the minimum size of a textarea",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

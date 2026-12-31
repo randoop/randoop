@@ -2,12 +2,14 @@ package randoop.reflection;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.util.Set;
 import randoop.condition.RandoopSpecificationError;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.PrimitiveType;
 import randoop.types.Type;
+import randoop.types.UnreadableTypes;
 import randoop.util.Log;
 
 /**
@@ -39,18 +41,31 @@ class TypeExtractor extends DefaultClassVisitor {
   @Override
   public void visit(Class<?> c, ReflectionManager reflectionManager)
       throws RandoopSpecificationError {
-    addIfConcrete(ClassOrInterfaceType.forClass(c));
-    reflectionManager.apply(this, c);
+    ClassOrInterfaceType type = ClassOrInterfaceType.forClass(c);
+    if (UnreadableTypes.findReadError(type) == null) {
+      addIfConcrete(type);
+      reflectionManager.apply(this, c);
+    } else {
+      reflectionManager.applyToUnreadable(this, c);
+    }
   }
 
   /**
    * {@inheritDoc}
    *
    * <p>Adds all concrete parameter types from the constructor to the input types set of this
-   * object.
+   * object. For the constructor of an inner class, also adds the raw type of the outer instance,
+   * which stands for every instantiation of the outer class.
    */
   @Override
   public void visit(Constructor<?> c) {
+    // getGenericParameterTypes() omits the outer instance if the class file has a generic signature
+    // for the constructor.
+    ClassOrInterfaceType enclosingType =
+        ClassOrInterfaceType.forClass(c.getDeclaringClass()).getEnclosingType();
+    if (enclosingType != null) {
+      addIfConcrete(enclosingType.getRawtype());
+    }
     for (java.lang.reflect.Type paramType : c.getGenericParameterTypes()) {
       addIfConcrete(Type.forType(paramType));
     }
@@ -61,17 +76,26 @@ class TypeExtractor extends DefaultClassVisitor {
    *
    * <p>Adds any concrete type among parameter and return types to the input types set of this
    * object. Avoids bridge methods, because may have rawtypes not useful in building tests.
+   *
+   * <p>Ignores a type that reflection cannot read, because Randoop might use {@code m} nonetheless.
+   * For example, suppose that {@code Absent} is not on the classpath, and that a method in the body
+   * of an enum constant overrides {@code List<?> get()} with {@code List<Absent> get()}. {@link
+   * OperationExtractor} creates an operation that calls the enum's method.
    */
   @Override
   public void visit(Method m) {
     if (m.isBridge()) {
       return;
     }
-    for (java.lang.reflect.Type paramType : m.getGenericParameterTypes()) {
-      addIfConcrete(Type.forType(paramType));
+    try {
+      for (java.lang.reflect.Type paramType : m.getGenericParameterTypes()) {
+        addIfConcrete(Type.forType(paramType));
+      }
+      java.lang.reflect.Type returnType = m.getGenericReturnType();
+      addIfConcrete(Type.forType(returnType));
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Will not use types of method whose types Randoop cannot read: %s: %s%n", m, e);
     }
-    java.lang.reflect.Type returnType = m.getGenericReturnType();
-    addIfConcrete(Type.forType(returnType));
   }
 
   /**
@@ -93,7 +117,7 @@ class TypeExtractor extends DefaultClassVisitor {
    */
   private void addIfConcrete(Type type) {
     if (!type.isVoid() && !type.isGeneric() && !(type.isParameterized() && type.hasWildcard())) {
-      if (!predicate.isAccessible(type.getRuntimeClass())) {
+      if (!predicate.isAccessible(type)) {
         return;
       }
       if (type.isPrimitive()) {

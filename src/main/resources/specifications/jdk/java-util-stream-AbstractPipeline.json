@@ -20,15 +20,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "True if the pipeline is parallel",
-        "guard": {
-          "condition": "target.isParallel()",
-          "description": "True if the pipeline is parallel"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -51,14 +43,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "true if the pipeline is parallel",
-        "guard": {
-          "condition": "target.isParallel()",
-          "description": "true if the pipeline is parallel"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

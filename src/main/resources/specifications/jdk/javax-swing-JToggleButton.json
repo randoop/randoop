@@ -18,15 +18,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "if true, the button is initially selected; otherwise, the button is initially unselected",
-        "guard": {
-          "condition": "target.isSelected()",
-          "description": "if true, the button is initially selected; otherwise, the button is initially unselected"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -47,15 +39,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "if true, the button is initially selected; otherwise, the button is initially unselected",
-        "guard": {
-          "condition": "target.isSelected()",
-          "description": "if true, the button is initially selected; otherwise, the button is initially unselected"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -78,15 +62,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "if true, the button is initially selected; otherwise, the button is initially unselected",
-        "guard": {
-          "condition": "target.isSelected()",
-          "description": "if true, the button is initially selected; otherwise, the button is initially unselected"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -100,19 +76,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "a string representation of this JToggleButton."
-        },
-        "description": "return a string representation of this JToggleButton.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

@@ -16,16 +16,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.UnsupportedOperationException",
-        "description": "throws UnsupportedOperationException if canRetransform is true and the current configuration of the JVM does not allow retransformation (isRetransformClassesSupported() is false)",
-        "guard": {
-          "condition": "canRetransform==true",
-          "description": "if canRetransform is true and the current configuration of the JVM does not allow retransformation (isRetransformClassesSupported() is false)"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -216,14 +207,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "The prefix to apply to wrapped native methods when retrying a failed native method resolution. If prefix is either null or the empty string, then failed native method resolutions are not retried for this transformer.",
-        "guard": {
-          "condition": "prefix==null",
-          "description": "The prefix to apply to wrapped native methods when retrying a failed native method resolution. If prefix is either null or the empty string, then failed native method resolutions are not retried for this transformer."
-        }
-      }
-    ]
+    "pre": []
   }
 ]

@@ -239,19 +239,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(e)",
-          "description": "true (as specified by Collection.add(E))"
-        },
-        "description": "return true (as specified by Collection.add(E))",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -279,19 +267,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this Vector contains all of the elements in the specified collection"
-        },
-        "description": "return true if this Vector contains all of the elements in the specified collection",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -339,16 +315,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified collection is null",
-        "guard": {
-          "condition": "c==null",
-          "description": "if the specified collection is null"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

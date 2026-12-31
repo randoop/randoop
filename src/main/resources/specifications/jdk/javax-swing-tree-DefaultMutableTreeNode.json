@@ -121,7 +121,7 @@
         "exception": "java.lang.IllegalStateException",
         "description": "throws IllegalStateException if this node does not allow children",
         "guard": {
-          "condition": "(newChild.getAllowsChildren()) == false",
+          "condition": "(target.getAllowsChildren()) == false",
           "description": "if this node does not allow children"
         }
       }

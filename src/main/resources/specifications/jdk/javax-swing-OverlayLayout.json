@@ -11,23 +11,11 @@
       "parameters": [
         "target"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result>=0.0",
-          "description": "the alignment >= 0.0f && <= 1.0f"
-        },
-        "description": "return the alignment >= 0.0f && <= 1.0f",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -42,23 +30,11 @@
       "parameters": [
         "target"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result>=0.0",
-          "description": "the alignment >= 0.0f && <= 1.0f"
-        },
-        "description": "return the alignment >= 0.0f && <= 1.0f",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

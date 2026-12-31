@@ -258,6 +258,8 @@ configurations {
 
   create("junit")
 
+  create("requireJavadoc")
+
   named("implementation") {
     extendsFrom(configurations["plumelib"], configurations["junit"])
   }
@@ -284,7 +286,7 @@ dependencies {
   /* This works with Java 8, but not with Java 11. */
   implementation(files("${System.getProperty("java.home")}/../lib/tools.jar"))
 
-  compileOnly(libs.require.javadoc)
+  "requireJavadoc"(libs.require.javadoc)
 
   /* Jacoco measures coverage of classes and methods under test. */
   implementation(libs.org.jacoco.core)
@@ -389,9 +391,9 @@ val installPrekGitHooks =
           environment.keys.removeAll(setOf("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"))
           // The hook types must match `default_install_hook_types` in prek.toml.  `--scope repo`
           // installs into the shared hooks directory.  Without it, `prek install` in a worktree
-          // installs hooks for that worktree only, which requires Git 2.54 or later.  The second
-          // `prek install`, without `--scope`, is for a version of prek that does not support
-          // `--scope`.
+          // installs hooks for that worktree only, which requires Git 2.54 or later.  The script
+          // passes `--scope` only to a version of prek that supports it, because another version
+          // rejects it with an error message.
           commandLine(
             "sh",
             "-c",
@@ -399,7 +401,11 @@ val installPrekGitHooks =
             command -v prek > /dev/null || exit 0
             hooks=${'$'}(git rev-parse --git-path hooks) || exit 0
             [ -f "${'$'}hooks/pre-commit" ] && [ -f "${'$'}hooks/pre-merge-commit" ] && exit 0
-            prek install --scope repo || prek install
+            if prek install --help | grep -q -e --scope; then
+              prek install --scope repo
+            else
+              prek install
+            fi
             """
               .trimIndent(),
           )
@@ -764,7 +770,7 @@ val extractJacocoAgent =
     into(layout.buildDirectory.dir("jacocoagent"))
   }
 
-/** The JaCoCo javaagent jar file, which distributionZip includes. */
+/** The JaCoCo javaagent jar file, which distributionZip includes and the system tests use. */
 val jacocoAgentJar = extractJacocoAgent.map { it.destinationDir.resolve("jacocoagent.jar") }
 
 /*
@@ -778,13 +784,18 @@ val coveredClassAgentJar =
   project(":covered-class").tasks.named<ShadowJar>("shadowJar").flatMap { it.archiveFile }
 
 /*
+ * Randoop reads git.properties only to report its version.  The file's contents change at every
+ * commit, which should not make Gradle rerun a test task.
+ */
+normalization { runtimeClasspath { ignore("git.properties") } }
+
+/*
  * Runs JUnit over all classes in systemTest sourceSet.
  * JUnit tests assume that working directories can be found in the build directory.
  */
 val systemTest =
   tasks.register<Test>("systemTest") {
     dependsOn(
-      "extractJacocoAgent",
       "generateWorkingDirs",
       "assemble",
     )
@@ -792,7 +803,18 @@ val systemTest =
     description = "Run system tests"
 
     /*
-     * Set system properties for jar paths, used by randoop.main.SystemTestEnvironment
+     * The system tests run these jar files in other processes, so the jar files are not on this
+     * task's classpath.  Without this declaration, a change to only Randoop's main code would leave
+     * this task UP-TO-DATE.  The declaration also makes this task depend on the tasks that create
+     * the jar files.
+     */
+    inputs
+      .files(randoopJar, replacecallAgentJar, coveredClassAgentJar, jacocoAgentJar)
+      .withPropertyName("systemTestJars")
+      .withNormalizer(ClasspathNormalizer::class)
+
+    /*
+     * Set system properties for jar paths, used by randoop.main.SystemTestEnvironmentManager
      */
     doFirst {
       systemProperty("jar.randoop", randoopJar.get())
@@ -817,8 +839,6 @@ val systemTest =
     /* Turn off HTML reports -- handled by testReport task */
     reports.html.required = false
   }
-
-systemTest { dependsOn(tasks.shadowJar) }
 
 /*
  * Checks the system tests' coverage goals for every JDK that CI tests.  Unlike the systemTest
@@ -1149,27 +1169,34 @@ tasks.register<Javadoc>("javadocPrivate") {
 
 tasks.check { dependsOn(tasks.javadoc) }
 
-allprojects {
-  tasks.register<JavaExec>("requireJavadoc") {
-    description = "Ensures that Javadoc documentation exists."
-    group = "Documentation"
-    mainClass = "org.plumelib.javadoc.RequireJavadoc"
-    classpath = sourceSets["test"].compileClasspath
-    args("agent", "src/main/java", "--exclude=replacecall/src/main/java/randoop/mock")
-    jvmArgs(
-      "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
-      "--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
-      "--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
-      "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
-      "--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
-    )
-  }
-  // This doesn't yet pass.  TODO: make it pass.  (We are incrementally approaching that goal.)
-  // tasks.named("check") { dependsOn(tasks.named("requireJavadoc")) }
+// This is one task for all the projects, rather than one task for each project, for two reasons.
+// Gradle does not run the task of another project after one fails, and the filenames in the output
+// must be relative to the root directory, as they are in the output of `git diff`.
+tasks.register<JavaExec>("requireJavadoc") {
+  description = "Ensures that Javadoc documentation exists."
+  group = "Documentation"
+  mainClass = "org.plumelib.javadoc.RequireJavadoc"
+  classpath = configurations["requireJavadoc"]
+  args(
+    "--exclude=replacecall/src/main/java/randoop/mock",
+    "src/main/java",
+    "replacecall/src/main/java",
+    "covered-class/src/main/java",
+  )
+  jvmArgs(
+    "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
+    "--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
+  )
 }
+
+// This doesn't yet pass.  TODO: make it pass.  (We are incrementally approaching that goal.)
+// tasks.check { dependsOn(tasks.named("requireJavadoc")) }
 
 // needed for javadoc.doLast
 tasks.javadoc { dependsOn(cloneLibs) }

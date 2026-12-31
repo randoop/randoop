@@ -19,6 +19,9 @@ import static randoop.types.ExampleClassesForTests.G;
 import static randoop.types.ExampleClassesForTests.GenericWithInnerClass;
 import static randoop.types.ExampleClassesForTests.H;
 
+import compileerr.GenericOuterSubclass;
+import compileerr.OuterGeneric;
+import compileerr.OuterSubclass;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -124,6 +127,79 @@ public class ParameterizedTypeTest {
                 NonParameterizedType.forClass(String.class),
                 NonParameterizedType.forClass(Integer.class));
     assertFalse(strIntEType.isAssignableFrom(strIntFType));
+  }
+
+  /** A non-generic class whose superclass is raw. */
+  @SuppressWarnings("rawtypes")
+  static class RawListSubclass extends ArrayList {
+    /** The serial version UID. */
+    private static final long serialVersionUID = 1L;
+  }
+
+  /** An unchecked conversion can follow a widening reference conversion (JLS section 5.2). */
+  @Test
+  public void testAssignabilityFromRawSupertype() {
+    InstantiatedType stringList =
+        GenericClassType.forClass(List.class).instantiate(JavaTypes.STRING_TYPE);
+    Type rawSubclass = NonParameterizedType.forClass(RawListSubclass.class);
+    Type rawArrayList = NonParameterizedType.forClass(ArrayList.class);
+
+    assertTrue(stringList.isAssignableFrom(rawSubclass));
+    assertTrue(stringList.isAssignableFrom(rawArrayList));
+    // Unchecked conversion is not subtyping.
+    assertFalse(rawSubclass.isSubtypeOfOrEqualTo(stringList));
+
+    InstantiatedType stringSet =
+        GenericClassType.forClass(Set.class).instantiate(JavaTypes.STRING_TYPE);
+    assertFalse(stringSet.isAssignableFrom(rawSubclass));
+  }
+
+  /** A subclass of the raw type {@code OuterGeneric.Inner}. */
+  @SuppressWarnings("rawtypes")
+  static class RawInnerSubclass extends OuterGeneric.Inner {
+    /**
+     * Creates a RawInnerSubclass.
+     *
+     * @param outer the outer instance of the superclass
+     */
+    RawInnerSubclass(OuterGeneric outer) {
+      outer.super();
+    }
+  }
+
+  /**
+   * An unchecked conversion applies to an inner class that declares no type parameters, if its
+   * enclosing class is generic.
+   */
+  @Test
+  public void testAssignabilityFromRawInnerClass() {
+    ClassOrInterfaceType inner = ClassOrInterfaceType.forClass(OuterGeneric.Inner.class);
+    List<TypeVariable> typeParameters = inner.getTypeParameters();
+    Type innerOfString = inner.substitute(new Substitution(typeParameters, JavaTypes.STRING_TYPE));
+    Type innerOfInteger =
+        inner.substitute(
+            new Substitution(typeParameters, NonParameterizedType.forClass(Integer.class)));
+    Type rawInner = inner.getRawtype();
+    Type rawInnerSubclass = ClassOrInterfaceType.forClass(RawInnerSubclass.class);
+
+    assertTrue(innerOfString.isAssignableFrom(rawInner));
+    assertTrue(innerOfString.isAssignableFrom(rawInnerSubclass));
+    assertFalse(innerOfString.isAssignableFrom(innerOfInteger));
+    // Unchecked conversion is not subtyping.
+    assertFalse(rawInnerSubclass.isSubtypeOfOrEqualTo(innerOfString));
+  }
+
+  /** Every supertype of a raw type is erased, even a supertype of a non-generic supertype. */
+  @Test
+  public void testAssignabilityFromRawSubclassOfNonGenericClass() {
+    Type outerOfInteger =
+        GenericClassType.forClass(OuterGeneric.class)
+            .instantiate(NonParameterizedType.forClass(Integer.class));
+    Type rawSubclass = GenericClassType.forClass(GenericOuterSubclass.class).getRawtype();
+
+    assertTrue(outerOfInteger.isAssignableFrom(rawSubclass));
+    assertFalse(
+        outerOfInteger.isAssignableFrom(ClassOrInterfaceType.forClass(OuterSubclass.class)));
   }
 
   @Test

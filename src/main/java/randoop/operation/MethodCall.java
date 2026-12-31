@@ -120,6 +120,18 @@ public final class MethodCall extends CallableOperation {
       Type outputType,
       List<Variable> inputVars,
       StringBuilder sb) {
+    appendCode(declaringType, inputTypes, outputType, inputVars, CallForm.PLAIN, sb);
+  }
+
+  @Override
+  /*package*/ void appendCode(
+      Type declaringType,
+      TypeTuple inputTypes,
+      Type outputType,
+      List<Variable> inputVars,
+      CallForm form,
+      StringBuilder sb) {
+    sb.append(form.resultCast);
 
     // The name of the method.
     String methodName = getMethod().getName();
@@ -127,23 +139,28 @@ public final class MethodCall extends CallableOperation {
     if (isStatic()) {
       // In the generated Java code, the "receiver" (before the method name) for a static method
       // call is the class name.
-      sb.append(declaringType.getCanonicalName().replace('$', '.'));
+      sb.append(declaringType.getCanonicalName());
     } else {
       // In the generated Java code, the receiver is an expression.
-      String receiverVar = isStatic() ? null : inputVars.get(0).getName();
+      Variable receiverVar = inputVars.get(0);
       Type receiverFormalType = inputTypes.get(0);
       if (receiverFormalType.isPrimitive()) {
         sb.append("((")
             .append(receiverFormalType.getFqName())
             .append(')')
-            .append(receiverVar)
+            .append(receiverVar.getName())
             .append(')');
       } else {
-        sb.append(receiverVar);
+        String receiverCast = form.getInputCast(0);
+        sb.append(
+            receiverCast.isEmpty()
+                ? ReceiverCaster.toCode(method, receiverFormalType, outputType, receiverVar)
+                : "(" + receiverCast + receiverVar.getName() + ")");
       }
     }
 
     sb.append('.');
+    sb.append(form.typeArguments);
     sb.append(methodName);
 
     StringJoiner arguments = new StringJoiner(", ", "(", ")");
@@ -158,7 +175,7 @@ public final class MethodCall extends CallableOperation {
         cast = "(" + inputTypes.get(i).getFqName() + ") ";
       }
       String param = getArgumentString(inputVars.get(i));
-      arguments.add(cast + param);
+      arguments.add(form.getInputCast(i) + cast + param);
     }
     sb.append(arguments.toString());
   }

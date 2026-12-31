@@ -147,10 +147,28 @@ public class TypeInstantiator {
    * Instantiate the given operation by choosing type arguments for its type parameters.
    *
    * @param operation the generic operation to instantiate
-   * @return an instantiated version of the operation, or null
+   * @return an instantiated version of the operation, or null if none was found or if reflection
+   *     cannot read one of its types
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation) {
-    return instantiateWithin(operation, Substitution.EMPTY);
+    return nullIfUnreadable(instantiateWithin(operation, Substitution.EMPTY));
+  }
+
+  /**
+   * Returns {@code operation}, or null if reflection cannot read one of its types. An operation
+   * whose types are readable can have an instantiation whose types are not. For example, if
+   * reflection cannot read the declaration of {@code C}, then {@code class Sub extends Box<C>}
+   * supplies the type argument {@code C} for {@code Box<T>}.
+   *
+   * @param operation an instantiated operation, or null
+   * @return {@code operation}, or null if reflection cannot read one of its types
+   * @see randoop.types.UnreadableTypes#findReadError
+   */
+  private static @Nullable TypedClassOperation nullIfUnreadable(
+      @Nullable TypedClassOperation operation) {
+    return operation == null || OperationExtractor.findReadError(operation) != null
+        ? null
+        : operation;
   }
 
   /**
@@ -176,11 +194,62 @@ public class TypeInstantiator {
     assert operation.isGeneric() || operation.hasWildcardTypes()
         : "operation " + operation + " must be generic or have wildcards";
 
+    ClassOrInterfaceType enclosingType =
+        operation.isConstructorCall() ? operation.getDeclaringType().getEnclosingType() : null;
+    if (enclosingType != null && enclosingType.isGeneric()) {
+      // The outer instance of an inner class is an input to the constructor, so prefer an
+      // instantiation of the outer class that the pool can supply.  Try them in random order,
+      // because the bounds of the other type parameters might rule out some of them.  For example,
+      // for `Outer<T>.Inner<U extends Comparable<T>>`, the pool might contain an Outer<Thread> but
+      // no Comparable<Thread>.
+      Map<ReferenceType, Substitution> outerMatches = matchingInputTypes(enclosingType);
+      while (true) {
+        Substitution outerSubstitution = selectSubstitution(enclosingType, outerMatches, fixed);
+        if (outerSubstitution == null) {
+          break;
+        }
+        TypedClassOperation result =
+            instantiateWithinOuter(operation.substitute(outerSubstitution), outerSubstitution);
+        if (result != null) {
+          return result;
+        }
+        // Discard every input type that yields the outer type that failed.
+        ClassOrInterfaceType failedOuterType = enclosingType.substitute(outerSubstitution);
+        boolean removed =
+            outerMatches
+                .values()
+                .removeIf(s -> enclosingType.substitute(s).equals(failedOuterType));
+        if (!removed) {
+          // Do not select the same outer type forever.
+          break;
+        }
+      }
+      // No outer type that the pool can supply works.  The code below chooses the type arguments of
+      // the outer class, because the outer instance might have a raw type, or demand-driven input
+      // creation might create the outer instance.
+    }
+
+    return instantiateWithinOuter(operation, fixed);
+  }
+
+  /**
+   * Returns an instantiation of {@code operation}, as {@link #instantiateWithin} does, but without
+   * preferring an outer type that the pool can supply if {@code operation} is the constructor of an
+   * inner class.
+   *
+   * @param operation the operation to instantiate; it need not be generic
+   * @param fixed a substitution that was already applied to {@code operation}, whose type variables
+   *     can have bounds that mention type variables of {@code operation}
+   * @return an instantiated version of the operation, or null
+   */
+  private @Nullable TypedClassOperation instantiateWithinOuter(
+      TypedClassOperation operation, Substitution fixed) {
     // if declaring type of operation is generic, select instantiation
     ClassOrInterfaceType declaringType = operation.getDeclaringType();
     if (debug) {
       Log.logPrintf("instantiate(%s), isgeneric=%s%n", operation, declaringType.isGeneric());
     }
+
     if (declaringType.isGeneric()) {
       Substitution substitution;
 
@@ -292,9 +361,23 @@ public class TypeInstantiator {
    * @param operation a generic operation
    * @param goalType a type
    * @return an instantiated version of {@code operation} whose output type is assignable to {@code
-   *     goalType}, or null if none was found
+   *     goalType}, or null if none was found or if reflection cannot read one of its types
    */
   public @Nullable TypedClassOperation instantiate(TypedClassOperation operation, Type goalType) {
+    return nullIfUnreadable(instantiateWithGoal(operation, goalType));
+  }
+
+  /**
+   * Like {@link #instantiate(TypedClassOperation, Type)}, but reflection might be unable to read a
+   * type of the result.
+   *
+   * @param operation a generic operation
+   * @param goalType a type
+   * @return an instantiated version of {@code operation} whose output type is assignable to {@code
+   *     goalType}, or null if none was found
+   */
+  private @Nullable TypedClassOperation instantiateWithGoal(
+      TypedClassOperation operation, Type goalType) {
     assert operation.isGeneric() || operation.hasWildcardTypes()
         : "operation " + operation + " must be generic or have wildcards";
 
@@ -470,26 +553,7 @@ public class TypeInstantiator {
           result = instantiate(operation);
         }
       } else {
-        // This check is partial when the bound of a type variable that the substitution maps
-        // mentions a type variable that it does not map, such as U in `<T extends Comparable<U>,
-        // U>`.  Instantiating the substituted operation checks such a bound again, once it chooses
-        // U.
-        if (!satisfiesBounds(substitution)) {
-          return null;
-        }
-        TypedClassOperation substituted = operation.substitute(substitution);
-        if (substituted.isGeneric() || substituted.hasWildcardTypes()) {
-          result = instantiateWithin(substituted, substitution);
-        } else if (selectOperationSubstitution(substituted, substituted, substitution) != null) {
-          // The signature is concrete, but a type variable can remain in the bounds of the type
-          // variables that the substitution maps, such as U in
-          // `<T extends Comparable<U>, S extends Comparable<U>, U> Map<T, S> make()`.  Choosing a
-          // single type for each such type variable checks that the bounds are consistent with
-          // one another.  The choice does not change the signature.
-          result = substituted;
-        } else {
-          return null;
-        }
+        result = instantiateAfterSubstituting(operation, substitution);
       }
     } else if (goalType.isAssignableFrom(outputType)) {
       result = instantiate(operation);
@@ -500,6 +564,170 @@ public class TypeInstantiator {
       return null;
     }
     return result;
+  }
+
+  /**
+   * Returns the result of applying {@code substitution} to {@code operation} and then choosing type
+   * arguments for the remaining type variables, as {@link #instantiate(TypedClassOperation)} does.
+   *
+   * @param operation an operation
+   * @param substitution a substitution for some of the type variables of {@code operation}
+   * @return an instantiated version of {@code operation} that is consistent with {@code
+   *     substitution}, or null if {@code substitution} violates the bounds of a type variable or no
+   *     instantiation was found
+   */
+  private @Nullable TypedClassOperation instantiateAfterSubstituting(
+      TypedClassOperation operation, Substitution substitution) {
+    // This check is partial when the bound of a type variable that the substitution maps
+    // mentions a type variable that it does not map, such as U in `<T extends Comparable<U>,
+    // U>`.  Instantiating the substituted operation checks such a bound again, once it chooses
+    // U.
+    if (!satisfiesBounds(substitution)) {
+      return null;
+    }
+    TypedClassOperation substituted = operation.substitute(substitution);
+    if (substituted.isGeneric() || substituted.hasWildcardTypes()) {
+      return instantiateWithin(substituted, substitution);
+    }
+    // The signature is concrete, but a type variable can remain in the bounds of the type
+    // variables that the substitution maps, such as U in
+    // `<T extends Comparable<U>, S extends Comparable<U>, U> Map<T, S> make()`.  Choosing a
+    // single type for each such type variable checks that the bounds are consistent with
+    // one another.  The choice does not change the signature.
+    return selectOperationSubstitution(substituted, substituted, substitution) != null
+        ? substituted
+        : null;
+  }
+
+  /**
+   * Instantiate {@code operation} so that its parameter at index {@code parameterIndex} accepts an
+   * argument of type {@code argumentType}.
+   *
+   * <p>For example, if {@code operation} is {@code Box<E>.clear()}, {@code parameterIndex} is 0
+   * (the receiver), and {@code argumentType} is {@code Box<Object>} or a subtype of it, this method
+   * returns {@code Box<Object>.clear()}. If {@code operation} is {@code static <T> void drain(Box<?
+   * super T>)}, this method returns {@code static void drain(Box<Object>)}.
+   *
+   * <p>This method chooses type arguments for the type parameters that {@code argumentType} does
+   * not determine, as {@link #instantiate(TypedClassOperation)} does.
+   *
+   * @param operation a generic operation
+   * @param parameterIndex an index into the input types of {@code operation}; the receiver, if any,
+   *     has index 0
+   * @param argumentType the type of an argument
+   * @return an instantiated version of {@code operation} whose parameter at index {@code
+   *     parameterIndex} accepts {@code argumentType}, or null if none was found
+   */
+  public @Nullable TypedClassOperation instantiateForArgument(
+      TypedClassOperation operation, int parameterIndex, ReferenceType argumentType) {
+    if (argumentType.hasWildcard()) {
+      TypedClassOperation result =
+          instantiateForWildcardArgument(operation, parameterIndex, argumentType);
+      if (result != null) {
+        return result;
+      }
+    }
+    // Capture conversion replaces each wildcard by a type variable, which the argument type then
+    // determines.  Otherwise, instantiation would choose an arbitrary input type for the parameter
+    // type, such as Box<String> for Box<?>.  Do not convert the other parameter types, because
+    // instantiation also matches them, before capture conversion, against input types that have
+    // wildcards.
+    Type parameterType = operation.getInputTypes().get(parameterIndex).applyCaptureConversion();
+    Substitution substitution =
+        parameterType.isGeneric()
+            ? argumentType.getInstantiatingSubstitution((ReferenceType) parameterType)
+            : null;
+    TypedClassOperation result;
+    if (substitution == null) {
+      // The argument type determines no type variable:  the parameter type is not generic, or no
+      // substitution makes it a supertype of the argument type.  In the latter case, the parameter
+      // can still accept the argument, as when the argument type is a raw type.
+      result = instantiate(operation);
+    } else {
+      result =
+          instantiateAfterSubstituting(
+              withInputType(operation, parameterIndex, parameterType), substitution);
+    }
+    if (result == null
+        || !result.getInputTypes().get(parameterIndex).isAssignableFrom(argumentType)) {
+      return null;
+    }
+    return result;
+  }
+
+  /**
+   * Returns an instantiation of {@code operation} whose parameter at index {@code parameterIndex}
+   * accepts an argument whose type has a wildcard. A substitution maps a type variable to a capture
+   * variable rather than to a wildcard, and a test cannot name a capture variable. So this method
+   * instead uses a parameter type that has a wildcard. For example, if {@code operation} is {@code
+   * Box<E>.clear()}, {@code parameterIndex} is 0 (the receiver), and {@code argumentType} is {@code
+   * Box<?>}, this method returns {@code Box<?>.clear()}.
+   *
+   * <p>This method returns null if the parameter type mentions a type variable, unless the
+   * parameter is a receiver and the rest of the signature does not mention the type parameters of
+   * its class. For example, it returns null for {@code E Box<E>.get()} and {@code Box<?>}, because
+   * a test cannot name the return type.
+   *
+   * @param operation a generic operation
+   * @param parameterIndex an index into the input types of {@code operation}; the receiver, if any,
+   *     has index 0
+   * @param argumentType the type of an argument, which has a wildcard
+   * @return an instantiated version of {@code operation} whose parameter at index {@code
+   *     parameterIndex} accepts {@code argumentType}, or null if none was found
+   */
+  private @Nullable TypedClassOperation instantiateForWildcardArgument(
+      TypedClassOperation operation, int parameterIndex, ReferenceType argumentType) {
+    Type parameterType = operation.getInputTypes().get(parameterIndex);
+    // Hide the parameter type, because instantiation would replace its wildcards.
+    TypedClassOperation rest = withInputType(operation, parameterIndex, JavaTypes.OBJECT_TYPE);
+    if (parameterType.isGeneric()) {
+      boolean isReceiver =
+          parameterIndex == 0 && !operation.isStatic() && !operation.isConstructorCall();
+      if (!isReceiver
+          || !(parameterType instanceof GenericClassType)
+          || !(argumentType instanceof ClassOrInterfaceType)) {
+        return null;
+      }
+      GenericClassType receiverClass = (GenericClassType) parameterType;
+      InstantiatedType receiverType =
+          ((ClassOrInterfaceType) argumentType).getMatchingSupertype(receiverClass);
+      if (receiverType == null
+          || receiverType.isGeneric()
+          || !Collections.disjoint(rest.getTypeParameters(), receiverClass.getTypeParameters())) {
+        return null;
+      }
+      parameterType = receiverType;
+      rest = rest.getOperationForType(receiverType);
+    }
+    if (!parameterType.isAssignableFrom(argumentType)) {
+      return null;
+    }
+    if (rest.isGeneric() || rest.hasWildcardTypes()) {
+      rest = instantiate(rest);
+      if (rest == null) {
+        return null;
+      }
+    }
+    return withInputType(rest, parameterIndex, parameterType);
+  }
+
+  /**
+   * Returns a copy of {@code operation} in which the input type at index {@code index} is {@code
+   * inputType}.
+   *
+   * @param operation an operation
+   * @param index an index into the input types of {@code operation}
+   * @param inputType the new input type
+   * @return a copy of {@code operation} with one input type replaced
+   */
+  private static TypedClassOperation withInputType(
+      TypedClassOperation operation, int index, Type inputType) {
+    List<Type> inputTypes = new ArrayList<>(operation.getInputTypes().size());
+    for (Type type : operation.getInputTypes()) {
+      inputTypes.add(type);
+    }
+    inputTypes.set(index, inputType);
+    return operation.withInputTypes(new TypeTuple(inputTypes));
   }
 
   /**
@@ -3691,7 +3919,7 @@ public class TypeInstantiator {
      * @param maxChecks the maximum number of partial substitutions that the search checks
      * @param accept a test that a complete substitution must pass to be the result
      */
-    BoundsSearch(
+    /*package*/ BoundsSearch(
         Map<TypeVariable, List<ReferenceType>> candidatesByVariable,
         List<List<TypeVariable>> checkAfter,
         int maxChecks,
@@ -3716,7 +3944,7 @@ public class TypeInstantiator {
      * @return an extending substitution that satisfies the bounds and passes {@link #accept}, or
      *     null if none was found
      */
-    @Nullable Substitution search(int index, Substitution substitution) {
+    /*package*/ @Nullable Substitution search(int index, Substitution substitution) {
       if (index == parameters.size()) {
         return accept.test(substitution) ? substitution : null;
       }

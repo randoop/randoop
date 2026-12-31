@@ -21,19 +21,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(x)",
-          "description": "a new graphics context."
-        },
-        "description": "return a new graphics context.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -188,19 +176,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(r)",
-          "description": "the bounding rectangle of the current clipping area."
-        },
-        "description": "return the bounding rectangle of the current clipping area.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

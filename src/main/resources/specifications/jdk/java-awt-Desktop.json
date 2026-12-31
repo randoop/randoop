@@ -10,16 +10,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.UnsupportedOperationException",
-        "description": "throws UnsupportedOperationException if this class is not supported on the current platform",
-        "guard": {
-          "condition": "(target.isSupported(java.awt.Desktop$Action)) == false",
-          "description": "if this class is not supported on the current platform"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -35,30 +26,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this class is supported on the current platform; false otherwise"
-        },
-        "description": "return true if this class is supported on the current platform; false otherwise",
-        "guard": {
-          "condition": "target.isSupported(java.awt.Desktop$Action)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if this class is supported on the current platform; false otherwise"
-        },
-        "description": "return true if this class is supported on the current platform; false otherwise",
-        "guard": {
-          "condition": "target.isSupported(java.awt.Desktop$Action)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

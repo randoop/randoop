@@ -168,19 +168,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(index)",
-          "description": "the index within this sequence"
-        },
-        "description": "return the index within this sequence",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -414,16 +402,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.StringIndexOutOfBoundsException",
-        "description": "throws StringIndexOutOfBoundsException if index is negative or greater than length(), or offset or len are negative, or (offset+len) is greater than str.length.",
-        "guard": {
-          "condition": "index<0 || index>target.length() || index>str.length",
-          "description": "if index is negative or greater than length(), or offset or len are negative, or (offset+len) is greater than str.length."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -448,16 +427,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IndexOutOfBoundsException",
-        "description": "throws IndexOutOfBoundsException if dstOffset is negative or greater than this.length(), or start or end are negative, or start is greater than end or end is greater than s.length()",
-        "guard": {
-          "condition": "dstOffset<0 || start>s.length()d",
-          "description": "if dstOffset is negative or greater than this.length(), or start or end are negative, or start is greater than end or end is greater than s.length()"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

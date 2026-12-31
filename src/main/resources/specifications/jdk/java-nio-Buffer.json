@@ -10,16 +10,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "InvalidMarkException",
-        "description": "throws InvalidMarkException If the mark has not been set",
-        "guard": {
-          "condition": "(target.mark()!=null) == false",
-          "description": "If the mark has not been set"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

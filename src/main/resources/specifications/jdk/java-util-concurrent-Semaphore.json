@@ -16,15 +16,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the initial number of permits available. This value may be negative, in which case releases must occur before any acquires will be granted.",
-        "guard": {
-          "condition": "target<0",
-          "description": "the initial number of permits available. This value may be negative, in which case releases must occur before any acquires will be granted."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -45,15 +37,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the initial number of permits available. This value may be negative, in which case releases must occur before any acquires will be granted.",
-        "guard": {
-          "condition": "target<0",
-          "description": "the initial number of permits available. This value may be negative, in which case releases must occur before any acquires will be granted."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

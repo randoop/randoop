@@ -29,8 +29,15 @@ import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
 import randoop.sequence.SequenceCollection;
 import randoop.test.DummyCheckGenerator;
+import randoop.types.ArrayType;
+import randoop.types.ClassOrInterfaceType;
+import randoop.types.ParameterBound;
+import randoop.types.ReferenceArgument;
+import randoop.types.ReferenceBound;
 import randoop.types.Type;
+import randoop.types.TypeArgument;
 import randoop.types.TypeTuple;
+import randoop.types.WildcardArgument;
 import randoop.util.DemandDrivenLog;
 import randoop.util.Log;
 import randoop.util.Randomness;
@@ -163,6 +170,35 @@ public class DemandDrivenInputCreator {
   private final Map<Type, List<TypedOperation>> candidateProducersCache = new HashMap<>();
 
   /**
+   * A limit on the growth of types in a chain of types, each of which is a parameter type of a
+   * producer of the previous one. Producer discovery does not seek producers of a type if the chain
+   * that led to the type contains this many types that have the same runtime class as the type and
+   * a smaller nesting depth, as {@code Box<String>} has a smaller nesting depth than {@code
+   * Box<List<String>>}. Without a limit, producer discovery would not terminate for a constructor
+   * such as {@code Box(Box<List<T>>)}, each of whose instantiations has a new parameter type.
+   *
+   * <p>The limit does not apply to types that do not grow, such as {@code Box<A>}, {@code Box<B>},
+   * and {@code Box<C>}. There are only finitely many types of each nesting depth, so a chain of
+   * them ends without a limit. However, there can be very many of them, so {@link
+   * #MAX_PROCESSED_PER_CLASS} limits how many of them producer discovery processes.
+   *
+   * <p>The limit applies to each chain separately. If one chain reaches the limit, producer
+   * discovery can seek producers of the type via another chain.
+   */
+  private static final int MAX_SMALLER_CHAINED_TYPES = 3;
+
+  /**
+   * The maximum number of times that one call to {@link #getProducers} processes a type that has a
+   * given runtime class. Without this limit, producer discovery could take factorial time for a
+   * constructor such as {@code P(P<B, A, C, D>, P<B, C, D, A>)} of class {@code P<A, B, C, D>},
+   * because all the permutations of the type arguments have the same nesting depth.
+   *
+   * <p>The limit is per class, so that seeking many instantiations of one class does not prevent
+   * producer discovery from seeking producers of other classes.
+   */
+  /*package*/ static final int MAX_PROCESSED_PER_CLASS = 50;
+
+  /**
    * A predicate that determines what constructors/methods are accessible (e.g., {@code public}) to
    * be used during demand-driven input creation.
    */
@@ -193,15 +229,6 @@ public class DemandDrivenInputCreator {
    */
   public void clear() {
     secondarySequenceCollection.clear();
-  }
-
-  /**
-   * Returns the number of sequences in the secondary sequence collection.
-   *
-   * @return the number of sequences in the secondary sequence collection
-   */
-  public int numSecondarySequences() {
-    return secondarySequenceCollection.size();
   }
 
   /**
@@ -317,7 +344,8 @@ public class DemandDrivenInputCreator {
 
   /**
    * Returns constructors and methods within the target type that return objects of the target type.
-   * May also return producers for their parameter types, recursively.
+   * May also return producers for their parameter types, recursively, up to the limits {@link
+   * #MAX_SMALLER_CHAINED_TYPES} and {@link #MAX_PROCESSED_PER_CLASS}.
    *
    * @param targetType the return type of the operations to find. This type is a SUT-parameter-only
    *     type.
@@ -331,36 +359,74 @@ public class DemandDrivenInputCreator {
   private List<TypedOperation> getProducers(Type targetType) {
     List<TypedOperation> result = new ArrayList<>();
     // The worklist is used as a stack, not a queue.
-    Deque<Type> worklist = new ArrayDeque<>();
-    Set<Type> processed = new HashSet<>();
-    worklist.add(targetType);
+    Deque<ChainedType> worklist = new ArrayDeque<>();
+    // Maps each processed type to its producers.
+    Map<Type, List<TypedOperation>> processed = new HashMap<>();
+    // Maps each processed type to a map from a class to the least number of instantiations of the
+    // class in any chain via which the type was processed.  A class that is not a key is absent
+    // from at least one of those chains.
+    Map<Type, Map<Class<?>, Integer>> leastCounts = new HashMap<>();
+    // Maps a runtime class to the number of times that a type with that class was processed.
+    Map<Class<?>, Integer> numProcessed = new HashMap<>();
+    worklist.add(new ChainedType(targetType, null));
 
     while (!worklist.isEmpty()) {
-      Type currentType = worklist.remove();
+      ChainedType current = worklist.remove();
+      Type currentType = current.type;
 
       if (currentType.isNonreceiverType()) {
         continue;
       }
-      if (!processed.add(currentType)) {
-        // `currentType` was already a member of `processed`.
+
+      List<TypedOperation> producers = processed.get(currentType);
+      // `processed` and `leastCounts` have the same keys.
+      Map<Class<?>, Integer> currentLeastCounts = leastCounts.get(currentType);
+      if (producers != null
+          && currentLeastCounts != null
+          && !reduceCounts(currentLeastCounts, current.consumerCounts())) {
+        // This chain is not less restrictive than those via which `currentType` was processed.
         continue;
       }
 
-      // Add to `result` all constructors and methods that return an instance of the current type
-      // and are accessible to Randoop.
+      Class<?> currentClass = currentType.getRuntimeClass();
+      int numProcessedOfClass = numProcessed.getOrDefault(currentClass, 0);
+      if (numProcessedOfClass >= MAX_PROCESSED_PER_CLASS) {
+        DemandDrivenLog.logPrintf(
+            "Not seeking producers of type %s, because of the limit for its class%n", currentType);
+        continue;
+      }
+      numProcessed.put(currentClass, numProcessedOfClass + 1);
 
-      for (TypedOperation op : getCandidateProducers(currentType)) {
-        TypedOperation producer = instantiateToProduce((TypedClassOperation) op, currentType);
-        if (producer == null) {
-          continue;
+      if (producers == null) {
+        // Find all constructors and methods that return an instance of the current type and are
+        // accessible to Randoop.
+        producers = new ArrayList<>();
+        for (TypedOperation op : getCandidateProducers(currentType)) {
+          TypedOperation producer = instantiateToProduce((TypedClassOperation) op, currentType);
+          if (producer != null) {
+            producers.add(producer);
+          }
         }
+        processed.put(currentType, producers);
+        leastCounts.put(currentType, current.consumerCounts());
+        result.addAll(producers);
+      }
 
-        // Add this operation as a producer of the type.
-        result.add(producer);
-
-        // Add each of its parameter types for further processing.
+      // Add each parameter type of each producer for further processing.  If `currentType` was
+      // already processed, then this chain might permit a parameter type that the others did not.
+      for (TypedOperation producer : producers) {
         for (Type paramType : producer.getInputTypes()) {
-          worklist.addFirst(paramType);
+          ChainedType param = new ChainedType(paramType, current);
+          if (param.numSmallerConsumers() >= MAX_SMALLER_CHAINED_TYPES) {
+            // Do not seek producers of `paramType` via this chain.  The operation is nonetheless
+            // usable if a sequence collection contains a value of type `paramType`.
+            if (!processed.containsKey(paramType)) {
+              DemandDrivenLog.logPrintf(
+                  "Not seeking producers of type %s as an input to %s%n", paramType, producer);
+            }
+            continue;
+          }
+          worklist.addFirst(param);
         }
       }
     }
@@ -373,8 +439,131 @@ public class DemandDrivenInputCreator {
     // be on the classpath when running Randoop), which violates Randoop's invariant that only SUT
     // operations are used in test generation. Here, we log the classes (types) declaring each such
     // operation to notify users about dependencies on non-SUT classes.
-    visitedTypes.addAll(processed);
+    visitedTypes.addAll(processed.keySet());
 
+    return result;
+  }
+
+  /**
+   * Reduces each value in {@code leastCounts} to the corresponding value in {@code counts}, if that
+   * is less. A class that is not a key in a map has the count 0.
+   *
+   * <p>Producer discovery processes a type again only if this method returns true. That happens
+   * finitely many times for each type, because each time reduces a count. It does not happen for a
+   * type that is already in its own chain, because the counts do not decrease along a chain.
+   *
+   * @param leastCounts the least counts so far; is side-effected by this method
+   * @param counts the counts for a chain
+   * @return true if this method reduced any count
+   */
+  private static boolean reduceCounts(
+      Map<Class<?>, Integer> leastCounts, Map<Class<?>, Integer> counts) {
+    boolean result = false;
+    for (Map.Entry<Class<?>, Integer> entry : leastCounts.entrySet()) {
+      int count = counts.getOrDefault(entry.getKey(), 0);
+      if (count < entry.getValue()) {
+        entry.setValue(count);
+        result = true;
+      }
+    }
+    return result;
+  }
+
+  /**
+   * A type together with the chain of types that led producer discovery to it. A type can be in
+   * multiple chains, because producers of multiple types can need it.
+   */
+  private static class ChainedType {
+
+    /** The type. */
+    final Type type;
+
+    /**
+     * The type that has a producer that needs {@link #type}, or null if {@link #type} is the target
+     * type of producer discovery.
+     */
+    final @Nullable ChainedType consumer;
+
+    /** The nesting depth of {@link #type}. */
+    final int depth;
+
+    /**
+     * Creates a ChainedType.
+     *
+     * @param type a type
+     * @param consumer the type that has a producer that needs {@code type}, or null if {@code type}
+     *     is the target type of producer discovery
+     */
+    ChainedType(Type type, @Nullable ChainedType consumer) {
+      this.type = type;
+      this.consumer = consumer;
+      this.depth = nestingDepth(type);
+    }
+
+    /**
+     * Returns the number of types in the chain that led to this type that have the same runtime
+     * class as this type and a smaller nesting depth.
+     *
+     * @return the number of smaller types of the same class in the chain that led to this type
+     */
+    int numSmallerConsumers() {
+      Class<?> runtimeClass = type.getRuntimeClass();
+      int result = 0;
+      for (ChainedType t = consumer; t != null; t = t.consumer) {
+        if (t.depth < depth && t.type.runtimeClassIs(runtimeClass)) {
+          result++;
+        }
+      }
+      return result;
+    }
+
+    /**
+     * Returns the number of types of each runtime class in the chain that led to this type. Ignores
+     * types whose nesting depth is 0, most of which are not generic and thus cannot grow.
+     *
+     * @return a new map from a runtime class to the number of types in the chain that led to this
+     *     type that have that runtime class
+     */
+    Map<Class<?>, Integer> consumerCounts() {
+      Map<Class<?>, Integer> result = new HashMap<>();
+      for (ChainedType t = consumer; t != null; t = t.consumer) {
+        if (t.depth > 0) {
+          result.merge(t.type.getRuntimeClass(), 1, Integer::sum);
+        }
+      }
+      return result;
+    }
+  }
+
+  /**
+   * Returns the nesting depth of {@code type}: the maximum number of type argument lists and array
+   * dimensions that enclose any part of the type. For example, the nesting depth is 0 for {@code
+   * String}, 1 for {@code List<String>} and {@code String[]}, and 2 for {@code List<String[]>} and
+   * {@code List<? extends List<String>>}.
+   *
+   * @param type a type
+   * @return the nesting depth of {@code type}
+   */
+  private static int nestingDepth(Type type) {
+    if (type instanceof ArrayType) {
+      return 1 + nestingDepth(((ArrayType) type).getComponentType());
+    }
+    if (!(type instanceof ClassOrInterfaceType)) {
+      return 0;
+    }
+    int result = 0;
+    for (TypeArgument argument : ((ClassOrInterfaceType) type).getTypeArgumentsWithEnclosing()) {
+      int argumentDepth = 0;
+      if (argument instanceof ReferenceArgument) {
+        argumentDepth = nestingDepth(((ReferenceArgument) argument).getReferenceType());
+      } else if (argument instanceof WildcardArgument) {
+        ParameterBound bound = ((WildcardArgument) argument).getTypeBound();
+        if (bound instanceof ReferenceBound) {
+          argumentDepth = nestingDepth(((ReferenceBound) bound).getBoundType());
+        }
+      }
+      result = Math.max(result, 1 + argumentDepth);
+    }
     return result;
   }
 
@@ -480,7 +669,8 @@ public class DemandDrivenInputCreator {
    * collections. For each input type, randomly selects a compatible sequence from those available.
    *
    * @param typedOperation the producer for which to generate inputs and create a sequence
-   * @return a sequence for the given operation, or {@code null} if some input cannot be found
+   * @return a sequence for the given operation, or {@code null} if some input cannot be found or
+   *     source code cannot express the call
    */
   private @Nullable Sequence getInputsAndGenSeq(TypedOperation typedOperation) {
     TypeTuple inputTypes = typedOperation.getInputTypes();
@@ -512,7 +702,8 @@ public class DemandDrivenInputCreator {
     }
 
     // Create a sequence that calls `typedOperation` on the given inputs.
-    return Sequence.createSequence(typedOperation, inputSequences, inputIndices);
+    Sequence result = Sequence.createSequence(typedOperation, inputSequences, inputIndices);
+    return typedOperation.isExpressible(result.getInputs(result.size() - 1)) ? result : null;
   }
 
   /**

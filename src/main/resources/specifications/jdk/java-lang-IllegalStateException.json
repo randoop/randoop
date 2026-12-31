@@ -16,14 +16,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the String that contains a detailed message",
-        "guard": {
-          "condition": "s.contains(java.lang.CharSequence)",
-          "description": "the String that contains a detailed message"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

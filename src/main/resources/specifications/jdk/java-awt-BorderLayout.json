@@ -13,7 +13,7 @@
         "target",
         "constraints"
       ],
-      "receiverName": "target",
+      "receiverName": "receiver",
       "returnName": "result"
     },
     "throws": [

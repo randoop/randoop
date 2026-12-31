@@ -26,15 +26,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the month in the given date. Month is 0-based. e.g., 0 for January.",
-        "guard": {
-          "condition": "month==0",
-          "description": "the month in the given date. Month is 0-based. e.g., 0 for January."
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -48,19 +40,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "the ID of this time zone."
-        },
-        "description": "return the ID of this time zone.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -167,19 +147,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the other zone is not null and is the same as this one, with the possible exception of the ID"
-        },
-        "description": "return true if the other zone is not null and is the same as this one, with the possible exception of the ID",
-        "guard": {
-          "condition": "(other==null)==false",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -194,19 +162,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target)",
-          "description": "a clone of this TimeZone"
-        },
-        "description": "return a clone of this TimeZone",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

@@ -24,14 +24,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "true if row is expanded, false otherwise",
-        "guard": {
-          "condition": "row==false",
-          "description": "true if row is expanded, false otherwise"
-        }
-      }
-    ]
+    "pre": []
   }
 ]

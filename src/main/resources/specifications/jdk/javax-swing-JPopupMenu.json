@@ -16,15 +16,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "true if popups can be lightweight, otherwise false",
-        "guard": {
-          "condition": "aFlag==false || target.getX()==false || target.getY()==false",
-          "description": "true if popups can be lightweight, otherwise false"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -38,19 +30,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the value of the defaultLightWeightPopupEnabled property"
-        },
-        "description": "return the value of the defaultLightWeightPopupEnabled property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -65,19 +45,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the selectionModel property"
-        },
-        "description": "return the selectionModel property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -96,19 +64,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "the new menu item"
-        },
-        "description": "return the new menu item",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -127,19 +83,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(a)",
-          "description": "the new menu item"
-        },
-        "description": "return the new menu item",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -182,19 +126,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "the value of the lightWeightPopupEnabled property"
-        },
-        "description": "return the value of the lightWeightPopupEnabled property",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -269,19 +201,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true"
-        },
-        "description": "return true",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -300,19 +220,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(i)",
-          "description": "the Component at that index"
-        },
-        "description": "return the Component at that index",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -327,19 +235,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "a string representation of this JPopupMenu."
-        },
-        "description": "return a string representation of this JPopupMenu.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -359,15 +255,7 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "true if this menu is active, false if it is not",
-        "guard": {
-          "condition": "target==false",
-          "description": "true if this menu is active, false if it is not"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {
@@ -381,19 +269,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getX())",
-          "description": "an array of MenuElement objects"
-        },
-        "description": "return an array of MenuElement objects",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

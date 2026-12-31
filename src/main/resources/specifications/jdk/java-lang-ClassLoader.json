@@ -15,19 +15,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.loadClass(java.lang.String))",
-          "description": "the lock for class loading operations"
-        },
-        "description": "return the lock for class loading operations",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -191,14 +179,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "If not null, then this package is sealed with respect to the given code source URL object. Otherwise, the package is not sealed.",
-        "guard": {
-          "condition": "(sealBase==null) == false",
-          "description": "If not null, then this package is sealed with respect to the given code source URL object. Otherwise, the package is not sealed."
-        }
-      }
-    ]
+    "pre": []
   }
 ]

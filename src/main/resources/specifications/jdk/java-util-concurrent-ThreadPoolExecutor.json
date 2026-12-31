@@ -278,16 +278,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if value is true and the current keep-alive time is not greater than zero",
-        "guard": {
-          "condition": "value==true",
-          "description": "if value is true and the current keep-alive time is not greater than zero"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -336,16 +327,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.IllegalArgumentException",
-        "description": "throws IllegalArgumentException if time less than zero or if time is zero and allowsCoreThreadTimeOut",
-        "guard": {
-          "condition": "time<0 || time==0",
-          "description": "if time less than zero or if time is zero and allowsCoreThreadTimeOut"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

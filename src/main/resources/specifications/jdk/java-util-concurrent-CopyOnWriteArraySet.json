@@ -39,19 +39,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this set contains no elements"
-        },
-        "description": "return true if this set contains no elements",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -98,19 +86,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this set did not already contain the specified element"
-        },
-        "description": "return true if this set did not already contain the specified element",
-        "guard": {
-          "condition": "(target.contains(java.lang.Object))==false",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -138,19 +114,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if this set contains all of the elements of the specified collection"
-        },
-        "description": "return true if this set contains all of the elements of the specified collection",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

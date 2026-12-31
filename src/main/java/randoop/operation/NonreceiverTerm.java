@@ -33,7 +33,7 @@ public final class NonreceiverTerm extends CallableOperation {
 
   /**
    * The value of this non-receiver term. Must be null, a String, a boxed primitive, or a Class. Is
-   * null only if {@link #type} is not String, primitive, or {@code JavaTypes.CLASS_TYPE}.
+   * null only if {@link #type} is not primitive.
    */
   private final @Nullable Object value;
 
@@ -41,9 +41,9 @@ public final class NonreceiverTerm extends CallableOperation {
    * Constructs a NonreceiverTerm.
    *
    * @param type the type of the term
-   * @param value the value of the term
+   * @param value the value of the term; is null only if {@code type} is not primitive
    */
-  public NonreceiverTerm(Type type, Object value) {
+  public NonreceiverTerm(Type type, @Nullable Object value) {
     super();
     if (type == null || type.isVoid()) {
       throw new RandoopBug("type should not be null or void: " + type);
@@ -73,7 +73,7 @@ public final class NonreceiverTerm extends CallableOperation {
       }
     } else if (type.isString()) {
       String s = (String) value;
-      if (value != null && !Value.escapedStringLengthOk(s)) {
+      if (s != null && !Value.escapedStringLengthOk(s)) {
         throw new StringTooLongException(s);
       }
     } else if (!type.equals(JavaTypes.CLASS_TYPE)) {
@@ -84,7 +84,12 @@ public final class NonreceiverTerm extends CallableOperation {
     }
 
     this.type = type;
-    this.value = (type.isPrimitive() ? convertToBoxedPrimitive(value, type) : value);
+    if (type.isPrimitive()) {
+      assert value != null : "@AssumeAssertion(nullness): checked above for a primitive type";
+      this.value = convertToBoxedPrimitive(value, type);
+    } else {
+      this.value = value;
+    }
   }
 
   /**

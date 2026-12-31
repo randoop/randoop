@@ -46,16 +46,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.io.IOException",
-        "description": "throws IOException if n is negative, if the stream does not support seek, or if an I/O error occurs.",
-        "guard": {
-          "condition": "n<0",
-          "description": "if n is negative, if the stream does not support seek, or if an I/O error occurs."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

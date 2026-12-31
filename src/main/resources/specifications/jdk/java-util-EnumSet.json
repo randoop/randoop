@@ -327,15 +327,7 @@
       }
     ],
     "post": [],
-    "pre": [
-      {
-        "description": "an element that the set is to contain initially",
-        "guard": {
-          "condition": "target.contains(java.lang.Object)",
-          "description": "an element that the set is to contain initially"
-        }
-      }
-    ]
+    "pre": []
   },
   {
     "operation": {

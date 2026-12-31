@@ -51,19 +51,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.getBounds())",
-          "description": "the bounds of this Polygon."
-        },
-        "description": "return the bounds of this Polygon.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -82,30 +70,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result==true",
-          "description": "true if the Polygon contains the Point; false otherwise."
-        },
-        "description": "return true if the Polygon contains the Point; false otherwise.",
-        "guard": {
-          "condition": "target.contains(java.awt.geom.Rectangle2D)",
-          "description": ""
-        }
-      },
-      {
-        "property": {
-          "condition": "result==false",
-          "description": "true if the Polygon contains the Point; false otherwise."
-        },
-        "description": "return true if the Polygon contains the Point; false otherwise.",
-        "guard": {
-          "condition": "target.contains(java.awt.geom.Rectangle2D)",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   }
 ]

@@ -16,16 +16,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if an argument is null and this comparator does not permit null arguments",
-        "guard": {
-          "condition": "o1==null",
-          "description": "if an argument is null and this comparator does not permit null arguments"
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -215,19 +206,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result!=null",
-          "description": "a comparator that considers null to be less than non-null, and compares non-null objects with the supplied Comparator."
-        },
-        "description": "return a comparator that considers null to be less than non-null, and compares non-null objects with the supplied Comparator.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -246,19 +225,7 @@
       "returnName": "result"
     },
     "throws": [],
-    "post": [
-      {
-        "property": {
-          "condition": "result!=null",
-          "description": "a comparator that considers null to be greater than non-null, and compares non-null objects with the supplied Comparator."
-        },
-        "description": "return a comparator that considers null to be greater than non-null, and compares non-null objects with the supplied Comparator.",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {

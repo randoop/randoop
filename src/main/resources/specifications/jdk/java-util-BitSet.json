@@ -290,19 +290,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get(int))",
-          "description": "a new BitSet from a range of this BitSet"
-        },
-        "description": "return a new BitSet from a range of this BitSet",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -358,19 +346,7 @@
         }
       }
     ],
-    "post": [
-      {
-        "property": {
-          "condition": "result.equals(target.get(int))",
-          "description": "the index of the next clear bit"
-        },
-        "description": "return the index of the next clear bit",
-        "guard": {
-          "condition": "true",
-          "description": ""
-        }
-      }
-    ],
+    "post": [],
     "pre": []
   },
   {
@@ -446,14 +422,6 @@
     },
     "throws": [],
     "post": [],
-    "pre": [
-      {
-        "description": "the object to compare with",
-        "guard": {
-          "condition": "target.get(int)",
-          "description": "the object to compare with"
-        }
-      }
-    ]
+    "pre": []
   }
 ]
