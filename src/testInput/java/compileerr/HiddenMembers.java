@@ -110,6 +110,18 @@ public class HiddenMembers {
     }
   }
 
+  /** Is itself generic, and implements a raw type. */
+  @SuppressWarnings({"rawtypes"})
+  public static class GenericRawConverter<E> implements Converter {
+    @Override
+    public Object convert(String s) {
+      return s;
+    }
+  }
+
+  /** Inherits from a parameterized type that implements a raw type. */
+  public static class SubGenericRawConverter extends GenericRawConverter<String> {}
+
   /** Implements a raw type, but {@code convert} returns a specific type. */
   @SuppressWarnings({"rawtypes"})
   public static class RawStringConverter implements Converter {

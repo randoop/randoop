@@ -238,6 +238,11 @@ public class ReceiverCastTest {
         convertToString,
         Type.forClass(HiddenMembers.RawConverter.class));
 
+    checkCast(
+        "((compileerr.HiddenMembers.Converter<java.lang.String>) subGenericRawConverter0).convert(\"\")",
+        convertToString,
+        Type.forClass(HiddenMembers.SubGenericRawConverter.class));
+
     // The return type of the override is the output type of the operation.
     TypedOperation convertToObject =
         convert.substitute(substitution(HiddenMembers.Converter.class, JavaTypes.OBJECT_TYPE));

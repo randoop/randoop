@@ -182,7 +182,7 @@ public final class ReceiverCaster {
     Field field = (Field) member;
     return denotesField(receiverClass, field)
         && (isErasureAssignable(field.getType(), outputType)
-            || !isRawSupertype(field.getDeclaringClass(), receiverType));
+            || !receiverType.hasRawSupertype(field.getDeclaringClass()));
   }
 
   /**
@@ -377,7 +377,7 @@ public final class ReceiverCaster {
           return false;
         }
         boolean isAssignable =
-            isRawSupertype(c, receiverType)
+            receiverType.hasRawSupertype(c)
                 ? isErasureAssignable(m.getReturnType(), outputType)
                 : !isErasedOverride(m, method) || isResultAssignable(receiverType, m, outputType);
         if (!isAssignable) {
@@ -392,31 +392,6 @@ public final class ReceiverCaster {
     return isImplemented
         || !declaringClass.isInterface()
         || Modifier.isAbstract(receiverClass.getModifiers());
-  }
-
-  /**
-   * Returns true if the supertype of {@code type} whose class is {@code c} is a raw type. Then, for
-   * a receiver of type {@code type}, the type of each member that {@code c} declares is the erasure
-   * of its declared type. For example, for {@code class Sub extends Box}, where {@code Box} is
-   * generic, this returns true if {@code c} is {@code Box} and {@code type} is {@code Sub}.
-   *
-   * @param c the class of {@code type}, or a superclass or superinterface of it
-   * @param type a type
-   * @return true if the supertype of {@code type} whose class is {@code c} is a raw type
-   */
-  private static boolean isRawSupertype(Class<?> c, ClassOrInterfaceType type) {
-    // For an inner class of a generic class, `isGeneric()` returns true.
-    if (!ClassOrInterfaceType.forClass(c).isGeneric()) {
-      return false;
-    }
-    // Every supertype of a raw type is erased, even a supertype of a non-generic supertype.
-    // `getSupertypesInclusive()` erases only up to the first non-generic supertype.
-    for (ClassOrInterfaceType supertype : type.getSupertypesInclusive()) {
-      if (supertype.isRawtype() && c.isAssignableFrom(supertype.getRuntimeClass())) {
-        return true;
-      }
-    }
-    return false;
   }
 
   /**
@@ -453,9 +428,8 @@ public final class ReceiverCaster {
    */
   private static boolean isErasedOverride(Method overrider, Method method) {
     return (!hasGenericSignature(overrider) && hasGenericSignature(method))
-        || isRawSupertype(
-            method.getDeclaringClass(),
-            ClassOrInterfaceType.forClass(overrider.getDeclaringClass()));
+        || ClassOrInterfaceType.forClass(overrider.getDeclaringClass())
+            .hasRawSupertype(method.getDeclaringClass());
   }
 
   /**
