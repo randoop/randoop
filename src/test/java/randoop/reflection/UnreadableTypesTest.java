@@ -463,6 +463,40 @@ public class UnreadableTypesTest {
   }
 
   /**
+   * Tests that Randoop omits a method that an omitted method overrides, if a superclass of the
+   * omitted method's class is nested in a class that is not present.
+   */
+  @Test
+  public void testSupertypeNestedInAbsentClass() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "NestedUtil",
+        "interface Top { void m(String s); }",
+        "class Enclosing {",
+        "  public static class Nested implements Top { @Override public void m(String s) {} }",
+        "}",
+        "public class NestedUtil extends Enclosing.Nested {",
+        "  @Override public void m(String s) {}",
+        "}");
+    Files.delete(dir.resolve("Enclosing.class"));
+    try (URLClassLoader nestedLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      assertThrows(
+          NoClassDefFoundError.class,
+          () -> nestedLoader.loadClass("Enclosing$Nested").isMemberClass());
+      TypedClassOperation omitted =
+          TypedOperation.forMethod(
+              nestedLoader.loadClass("NestedUtil").getDeclaredMethod("m", String.class));
+      TypedClassOperation overridden =
+          TypedOperation.forMethod(
+              nestedLoader.loadClass("Top").getDeclaredMethod("m", String.class));
+      OmitMethodsPredicate predicate =
+          OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(Arrays.asList(omitted));
+      assertTrue(predicate.shouldOmit(overridden));
+    }
+  }
+
+  /**
    * Returns an extractor that has visited an unreadable class and that omits the methods that match
    * {@link #OMIT_UTIL}. The extractor ignores private members, such as the field {@code
    * $jacocoData} that JaCoCo adds to a class when these tests run under Java 8.

@@ -337,9 +337,16 @@ public class OmitMethodsPredicate {
 
   /**
    * Returns the methods whose calls, on an instance of {@code receiverClass}, might dispatch to one
-   * of the given methods: the methods that they override or implement as members of {@code
-   * receiverClass}, plus each of the given methods that {@code receiverClass} inherits rather than
-   * declares.
+   * of the given methods: the methods that they override or implement, directly or transitively,
+   * plus each of the given methods that {@code receiverClass} inherits rather than declares.
+   *
+   * <p>A method can override another method only transitively. For example, suppose that {@code
+   * Base<T>} declares {@code m(T)}, that {@code Sub<U extends Number>} extends {@code Base<U>} and
+   * declares {@code m(U)}, and that {@code RawSub} extends the raw type {@code Sub} and declares
+   * {@code m(Number)}. As a member of {@code RawSub}, {@code Base.m} has parameter type {@code
+   * Object}, so {@code RawSub.m} does not override it directly. However, {@code RawSub.m} overrides
+   * {@code Sub.m}, which overrides {@code Base.m}. A call to {@code Base.m} on a {@code RawSub}
+   * dispatches to the bridge method {@code Sub.m(Object)}, which calls {@code RawSub.m}.
    *
    * @param methods methods of {@code receiverClass}, each declared in it or inherited by it
    * @param receiverClass a class
@@ -347,6 +354,32 @@ public class OmitMethodsPredicate {
    *     of {@code methods}
    */
   private static Set<Method> overriddenMethods(Collection<Method> methods, Class<?> receiverClass) {
+    Set<Method> result = new HashSet<>();
+    List<Method> worklist = new ArrayList<>(overriddenMethodsAsMembers(methods, receiverClass));
+    while (!worklist.isEmpty()) {
+      Method m = worklist.remove(worklist.size() - 1);
+      if (result.add(m)) {
+        worklist.addAll(
+            overriddenMethodsAsMembers(Collections.singleton(m), m.getDeclaringClass()));
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns the methods that the given methods override or implement as members of {@code
+   * receiverClass}, plus each of the given methods that {@code receiverClass} inherits rather than
+   * declares. Two methods are compared by their parameter types as seen from {@code receiverClass},
+   * so the result can lack a method that is overridden only transitively; see {@link
+   * #overriddenMethods}.
+   *
+   * @param methods methods of {@code receiverClass}, each declared in it or inherited by it
+   * @param receiverClass a class
+   * @return the methods that {@code methods} override as members of {@code receiverClass}, plus the
+   *     elements of {@code methods} that {@code receiverClass} inherits
+   */
+  private static Set<Method> overriddenMethodsAsMembers(
+      Collection<Method> methods, Class<?> receiverClass) {
     Set<Method> result = new HashSet<>();
     // The given methods that can override another method, indexed by name.
     Map<String, List<Method>> methodsByName = new HashMap<>();
@@ -369,7 +402,7 @@ public class OmitMethodsPredicate {
     // The type arguments are computed lazily, because computing them is relatively expensive and
     // most supertypes declare no method with the same name and arity as a given method.
     boolean typeArgumentsComputed = false;
-    // Null if some generic signature is malformed or names a type that is not present.
+    // Null if the type arguments cannot be determined.
     Map<Class<?>, Map<TypeVariable<?>, Class<?>>> typeArguments = null;
     for (Class<?> supertype : strictSupertypes(receiverClass)) {
       for (Method candidate : supertype.getDeclaredMethods()) {
@@ -557,7 +590,7 @@ public class OmitMethodsPredicate {
    * @return a map from {@code c} and each of its strict supertypes to the erased type arguments for
    *     the type parameters that are in scope in that class; a type parameter that has no type
    *     argument is not a key. Returns null if some generic signature is malformed or names a type
-   *     that is not present.
+   *     that is not present, or if a class that encloses a supertype is not present.
    */
   private static @Nullable Map<Class<?>, Map<TypeVariable<?>, Class<?>>> supertypeTypeArguments(
       Class<?> c) {
@@ -593,9 +626,7 @@ public class OmitMethodsPredicate {
           }
         }
       }
-    } catch (TypeNotPresentException
-        | MalformedParameterizedTypeException
-        | GenericSignatureFormatError e) {
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
       // The type arguments cannot be determined; the caller compares parameter types
       // conservatively.
       return null;

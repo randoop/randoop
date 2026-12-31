@@ -65,6 +65,10 @@ import randoop.types.ClassOrInterfaceType;
  * extends the non-generic class {@code p.RString}, which implements {@code RInterface<String>}.
  * {@code RString} and {@code RGenericChild} declare {@code r(String)}.
  *
+ * <p>Classes {@code p.RRawOverride} and {@code p.RRawInherit} extend the raw type {@code
+ * p.ROverride}. {@code ROverride<U extends Number>} extends {@code RBase<U>} and declares {@code
+ * r(U)}. {@code RRawOverride} declares {@code r(Number)}.
+ *
  * <p>Class {@code p.RInnerChild} extends the raw type {@code p.ROuter.Inner} and implements {@code
  * RInterface<Object>}. {@code Inner} is an inner class of {@code ROuter<T>}; it has no type
  * parameters and extends {@code RBase<String>}.
@@ -257,6 +261,35 @@ public class OmitMethodsTest {
     assertDoesNotHaveMethod("RGenericChild.r", operations);
     assertDoesNotHaveMethod("RString.r", operations);
     assertDoesNotHaveMethod("RInterface<T>.r", operations);
+  }
+
+  @Test
+  public void testMethodOverriddenViaBridgeOfRawType() throws Exception {
+    // A call to RBase.r dispatches to the bridge method ROverride.r(Object), which calls
+    // RRawOverride.r(Number).
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.RBase",
+                    "randoop.reflection.omitinputs.p.RRawOverride"),
+                P + "RRawOverride\\.r\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("RRawOverride.r", operations);
+    assertDoesNotHaveMethod("RBase<T>.r", operations);
+  }
+
+  @Test
+  public void testOverridingMethodInheritedViaRawType() throws Exception {
+    // RRawInherit inherits ROverride.r, which overrides RBase.r.  ROverride is not under test.
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.RBase",
+                    "randoop.reflection.omitinputs.p.RRawInherit"),
+                P + "ROverride\\.r\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("RRawInherit.r", operations);
+    assertDoesNotHaveMethod("RBase<T>.r", operations);
   }
 
   @Test
