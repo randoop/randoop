@@ -280,9 +280,14 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * in {@code Base<K>}. By contrast, {@code put(String)} overloads {@code put(Object)}, and it
    * overloads {@code put(K)} if the subclass extends the raw type {@code Base}.
    *
+   * <p>If reflection cannot read the parameter types of {@code method} as a member of {@code
+   * subclass}, this method conservatively returns true if a method of {@code subclass} might
+   * override {@code method}: that is, if each erased parameter type of {@code method} is a
+   * supertype of the corresponding one of the method of {@code subclass}.
+   *
    * @param method a public instance method
    * @param subclass a subclass of the class that declares {@code method}
-   * @return true if {@code subclass} overrides {@code method}
+   * @return true if {@code subclass} overrides (or might override) {@code method}
    */
   private static boolean isOverriddenIn(Method method, Class<?> subclass) {
     // If getDeclaredMethods returns only the public methods, they suffice, because every method
@@ -297,8 +302,18 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
         // The return types differ.
         return true;
       }
-      List<Type> memberTypes = getMemberTypes(method, subclass);
-      if (memberTypes != null && hasErasedParameterTypes(candidate, memberTypes)) {
+      boolean isOverridden;
+      try {
+        // Do not use getMemberTypes, which also reads the return type.
+        Substitution substitution = getMemberSubstitution(method, subclass);
+        isOverridden =
+            substitution != null
+                && hasErasedParameterTypes(
+                    candidate, getMemberParameterTypes(method, substitution));
+      } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+        isOverridden = mightHaveParameterTypes(method, candidate.getParameterTypes());
+      }
+      if (isOverridden) {
         return true;
       }
     }
@@ -306,13 +321,29 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   }
 
   /**
-   * Returns true if the erased parameter types of {@code method} are the erasures of the leading
-   * elements of {@code types}.
+   * Returns true if each erased parameter type of {@code method} is a supertype of the
+   * corresponding element of {@code subtypes}.
    *
    * @param method a method
-   * @param types types, at least as many as the parameters of {@code method}
-   * @return true if the parameter types of {@code method} have the same erasures as the leading
-   *     elements of {@code types}
+   * @param subtypes types, as many as the parameters of {@code method}
+   * @return true if the erased parameter types of {@code method} are supertypes of {@code subtypes}
+   */
+  private static boolean mightHaveParameterTypes(Method method, Class<?>[] subtypes) {
+    Class<?>[] parameterTypes = method.getParameterTypes();
+    for (int i = 0; i < parameterTypes.length; i++) {
+      if (!parameterTypes[i].isAssignableFrom(subtypes[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns true if the erased parameter types of {@code method} are the erasures of {@code types}.
+   *
+   * @param method a method
+   * @param types types, as many as the parameters of {@code method}
+   * @return true if the parameter types of {@code method} have the same erasures as {@code types}
    */
   private static boolean hasErasedParameterTypes(Method method, List<Type> types) {
     Class<?>[] parameterTypes = method.getParameterTypes();
@@ -358,23 +389,47 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    */
   public static @Nullable List<Type> getMemberTypes(Method method, Class<?> subclass) {
     try {
-      Substitution substitution =
-          ClassOrInterfaceType.forClass(subclass)
-              .getInstantiatingSubstitution(
-                  ClassOrInterfaceType.forClass(method.getDeclaringClass()));
+      Substitution substitution = getMemberSubstitution(method, subclass);
       if (substitution == null) {
         return null;
       }
-      List<Type> result = new ArrayList<>(method.getParameterCount() + 1);
-      for (java.lang.reflect.Type parameterType : method.getGenericParameterTypes()) {
-        result.add(Type.forType(parameterType).substitute(substitution));
-      }
+      List<Type> result = getMemberParameterTypes(method, substitution);
       result.add(Type.forType(method.getGenericReturnType()).substitute(substitution));
       return result;
     } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
       // GenericSignatureFormatError is a LinkageError.
       return null;
     }
+  }
+
+  /**
+   * Returns the type arguments that {@code subclass} supplies to the type parameters of the class
+   * that declares {@code method}.
+   *
+   * @param method a method
+   * @param subclass a subclass of the class that declares {@code method}
+   * @return the substitution for the type parameters of the class that declares {@code method}, or
+   *     null if {@code subclass} extends a raw type
+   */
+  private static @Nullable Substitution getMemberSubstitution(Method method, Class<?> subclass) {
+    return ClassOrInterfaceType.forClass(subclass)
+        .getInstantiatingSubstitution(ClassOrInterfaceType.forClass(method.getDeclaringClass()));
+  }
+
+  /**
+   * Returns the parameter types of {@code method} after applying {@code substitution}.
+   *
+   * @param method a method
+   * @param substitution a substitution for the type parameters of the class that declares {@code
+   *     method}
+   * @return a new, modifiable list of the parameter types of {@code method}
+   */
+  private static List<Type> getMemberParameterTypes(Method method, Substitution substitution) {
+    List<Type> result = new ArrayList<>(method.getParameterCount() + 1);
+    for (java.lang.reflect.Type parameterType : method.getGenericParameterTypes()) {
+      result.add(Type.forType(parameterType).substitute(substitution));
+    }
+    return result;
   }
 
   /**

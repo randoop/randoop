@@ -508,6 +508,52 @@ public class UnreadableTypesTest {
   }
 
   /**
+   * Tests that {@link DefaultReflectionPredicate#getExposedMethod} distinguishes a visibility
+   * bridge from the bridge of an overriding method, even if reflection cannot read the return type
+   * or a parameter type of the superclass method, because a type argument is a class whose
+   * superclass is absent.
+   */
+  @Test
+  public void testVisibilityBridgeLinkageErrorInSignature() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "SignatureChild",
+        "import java.util.List;",
+        "class AbsentSuper {}",
+        "class ChildOfAbsent extends AbsentSuper {}",
+        "class SignatureBase<T> {",
+        "  public List<ChildOfAbsent> inReturn(T x) { return null; }",
+        "  public void inParameter(T x, List<ChildOfAbsent> l) {}",
+        "  public void exposed(T x, List<ChildOfAbsent> l) {}",
+        "}",
+        "public class SignatureChild extends SignatureBase<String> {",
+        "  @Override public List<ChildOfAbsent> inReturn(String x) { return null; }",
+        "  @Override public void inParameter(String x, List<ChildOfAbsent> l) {}",
+        "  public void exposed(int overload, List<ChildOfAbsent> l) {}",
+        "}");
+    Files.delete(dir.resolve("AbsentSuper.class"));
+    try (URLClassLoader signatureLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      Class<?> child = signatureLoader.loadClass("SignatureChild");
+      Method inReturn = child.getDeclaredMethod("inReturn", Object.class);
+      assertTrue(inReturn.isBridge());
+      assertNull(DefaultReflectionPredicate.getExposedMethod(inReturn));
+
+      Method inParameter = child.getDeclaredMethod("inParameter", Object.class, List.class);
+      assertTrue(inParameter.isBridge());
+      assertNull(DefaultReflectionPredicate.getExposedMethod(inParameter));
+
+      Method exposed = child.getDeclaredMethod("exposed", Object.class, List.class);
+      assertTrue(exposed.isBridge());
+      assertEquals(
+          signatureLoader
+              .loadClass("SignatureBase")
+              .getDeclaredMethod("exposed", Object.class, List.class),
+          DefaultReflectionPredicate.getExposedMethod(exposed));
+    }
+  }
+
+  /**
    * Tests that Randoop omits an interface method that an omitted visibility bridge implements, even
    * if reflection cannot list the non-public methods of the class that declares the bridge, or of
    * its superclass.
