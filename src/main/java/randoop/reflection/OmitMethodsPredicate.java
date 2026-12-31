@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
@@ -485,7 +486,8 @@ public class OmitMethodsPredicate {
         // The generic parameter types can omit synthetic parameters.
         return runtimeParamTypes;
       }
-      Map<TypeVariable<?>, Class<?>> classTypeArguments =
+      @SuppressWarnings("nullness:assignment") // the class and each supertype is a map key
+      @NonNull Map<TypeVariable<?>, Class<?>> classTypeArguments =
           typeArguments.get(genericMethod.getDeclaringClass());
       Class<?>[] result = new Class<?>[genericParamTypes.length];
       for (int i = 0; i < result.length; i++) {
@@ -530,7 +532,8 @@ public class OmitMethodsPredicate {
         // The generic parameter types can omit synthetic parameters.
         return Arrays.equals(candidate.getParameterTypes(), paramTypes);
       }
-      Map<TypeVariable<?>, Class<?>> classTypeArguments =
+      @SuppressWarnings("nullness:assignment") // the class and each supertype is a map key
+      @NonNull Map<TypeVariable<?>, Class<?>> classTypeArguments =
           typeArguments.get(genericCandidate.getDeclaringClass());
       for (int i = 0; i < paramTypes.length; i++) {
         // This can throw an exception, because reflection reads type variables' bounds lazily.
@@ -603,7 +606,8 @@ public class OmitMethodsPredicate {
       Map<Class<?>, Map<TypeVariable<?>, Class<?>>> typeArguments) {
     List<Set<Class<?>>> result = new ArrayList<>();
     Class<?> declaringClass = method.getDeclaringClass();
-    Map<TypeVariable<?>, Class<?>> classTypeArguments = typeArguments.get(declaringClass);
+    @SuppressWarnings("nullness:assignment") // the class and each supertype is a map key
+    @NonNull Map<TypeVariable<?>, Class<?>> classTypeArguments = typeArguments.get(declaringClass);
     if (declaringClass != receiverClass
         && classTypeArguments.isEmpty()
         && isGeneric(declaringClass)) {
@@ -673,7 +677,8 @@ public class OmitMethodsPredicate {
     try {
       while (!worklist.isEmpty()) {
         Class<?> current = worklist.remove(worklist.size() - 1);
-        Map<TypeVariable<?>, Class<?>> currentTypeArguments = result.get(current);
+        @SuppressWarnings("nullness:assignment") // each worklist element is a map key
+        @NonNull Map<TypeVariable<?>, Class<?>> currentTypeArguments = result.get(current);
         List<Type> supertypes = new ArrayList<>();
         if (current != c && currentTypeArguments.isEmpty() && isGeneric(current)) {
           // It is a raw type, so its supertypes are erased.
@@ -754,7 +759,9 @@ public class OmitMethodsPredicate {
       if (!current.isMemberClass() || Modifier.isStatic(current.getModifiers())) {
         return false;
       }
-      current = current.getDeclaringClass();
+      @SuppressWarnings("nullness:assignment") // a member class has a declaring class
+      @NonNull Class<?> declaringClass = current.getDeclaringClass();
+      current = declaringClass;
     }
     return true;
   }
