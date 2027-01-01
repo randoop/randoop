@@ -238,7 +238,7 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * @return all the methods that {@code c} declares, or only the public ones
    * @throws LinkageError if reflection cannot list even the public methods
    */
-  /*package*/ static List<Method> getDeclaredMethods(Class<?> c) {
+  public static List<Method> getDeclaredMethods(Class<?> c) {
     try {
       return Arrays.asList(c.getDeclaredMethods());
     } catch (LinkageError e) {
@@ -282,8 +282,7 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    *
    * <p>If reflection cannot read the parameter types of {@code method} as a member of {@code
    * subclass}, this method conservatively returns true if a method of {@code subclass} might
-   * override {@code method}: that is, if each erased parameter type of {@code method} is a
-   * supertype of the corresponding one of the method of {@code subclass}.
+   * override {@code method}; see {@link #mightHaveParameterTypes}.
    *
    * @param method a public instance method
    * @param subclass a subclass of the class that declares {@code method}
@@ -323,21 +322,46 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   }
 
   /**
-   * Returns true if each erased parameter type of {@code method} is a supertype of the
-   * corresponding element of {@code subtypes}.
+   * Returns true if {@code method}, as a member of some subclass of the class that declares it,
+   * might have parameter types whose erasures are {@code subtypes}. That requires each erased
+   * parameter type of {@code method} to be a supertype of the corresponding element of {@code
+   * subtypes}. If no type parameter of a class is in scope in {@code method}, then the parameter
+   * types are the same in every subclass, so the types must be equal.
    *
    * @param method a method
    * @param subtypes types, as many as the parameters of {@code method}
-   * @return true if the erased parameter types of {@code method} are supertypes of {@code subtypes}
+   * @return true if {@code method} might have the erased parameter types {@code subtypes}
    */
   private static boolean mightHaveParameterTypes(Method method, Class<?>[] subtypes) {
     Class<?>[] parameterTypes = method.getParameterTypes();
+    if (!isInGenericClass(method)) {
+      return Arrays.equals(parameterTypes, subtypes);
+    }
     for (int i = 0; i < parameterTypes.length; i++) {
       if (!parameterTypes[i].isAssignableFrom(subtypes[i])) {
         return false;
       }
     }
     return true;
+  }
+
+  /**
+   * Returns true if a type parameter of a class is in scope in the declaration of {@code method}:
+   * the class that declares {@code method} is generic, or it is an inner class of a generic class.
+   *
+   * @param method an instance method
+   * @return true if the signature of {@code method} can mention a type parameter of a class
+   */
+  private static boolean isInGenericClass(Method method) {
+    for (Class<?> c = method.getDeclaringClass(); c != null; c = c.getEnclosingClass()) {
+      if (c.getTypeParameters().length != 0) {
+        return true;
+      }
+      if (Modifier.isStatic(c.getModifiers())) {
+        return false;
+      }
+    }
+    return false;
   }
 
   /**

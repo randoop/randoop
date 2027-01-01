@@ -19,6 +19,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.main.GenInputsAbstract;
 import randoop.reflection.AccessibilityPredicate;
 import randoop.reflection.AccessibilityPredicate.PackageAccessibilityPredicate;
+import randoop.reflection.DefaultReflectionPredicate;
 import randoop.reflection.RawSignature;
 import randoop.sequence.Variable;
 import randoop.types.ClassOrInterfaceType;
@@ -359,7 +360,7 @@ public final class ReceiverCaster {
     for (Class<?> c : getSupertypesInclusive(receiverClass)) {
       boolean isOverridden =
           overriders.stream().anyMatch(o -> !o.equals(c) && c.isAssignableFrom(o));
-      for (Method m : c.getDeclaredMethods()) {
+      for (Method m : DefaultReflectionPredicate.getDeclaredMethods(c)) {
         if (!m.getName().equals(method.getName())
             || !Arrays.equals(m.getParameterTypes(), method.getParameterTypes())) {
           continue;

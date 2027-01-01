@@ -72,6 +72,44 @@ public class MissingTypes {
     }
   }
 
+  /**
+   * A package-private class that declares overloaded methods, and one of whose methods has a missing
+   * parameter type.
+   */
+  static class OverloadedBase {
+    public <T> String overloaded(T x) {
+      return "generic";
+    }
+
+    public String overloaded(Integer x) {
+      return "integer";
+    }
+
+    private void privateMethod(Missing m) {}
+  }
+
+  /** Has bridge methods that expose the methods named {@code overloaded}. */
+  public static class OverloadedBaseChild extends OverloadedBase {}
+
+  /** A generic class, one of whose methods has a missing parameter type. */
+  public static class Generic<T> {
+    public T get() {
+      return null;
+    }
+
+    private void privateMethod(Missing m) {}
+  }
+
+  /** A package-private class, one of whose methods has a missing type argument. */
+  static class AddBase {
+    public void add(Object x, List<Missing> list) {}
+  }
+
+  /** Has a bridge method that exposes {@code add(Object, List)}, which this class overloads. */
+  public static class AddChild extends AddBase {
+    public void add(String x, List<Missing> list) {}
+  }
+
   /** The return type of an enum constant's method has a missing type argument. */
   public enum MissingOverride {
     CONSTANT {

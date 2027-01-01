@@ -215,10 +215,12 @@ final class CallForm {
     try {
       if (callee instanceof Constructor) {
         return competes(
-            callee.getDeclaringClass().getDeclaredConstructors(), callee, argumentClasses);
+            Arrays.asList(callee.getDeclaringClass().getDeclaredConstructors()),
+            callee,
+            argumentClasses);
       }
       for (Class<?> c : ClassUtils.hierarchy(receiverClass, ClassUtils.Interfaces.INCLUDE)) {
-        if (competes(c.getDeclaredMethods(), callee, argumentClasses)) {
+        if (competes(DefaultReflectionPredicate.getDeclaredMethods(c), callee, argumentClasses)) {
           return true;
         }
       }
@@ -254,7 +256,7 @@ final class CallForm {
    * @return true if the compiler might choose some member of {@code others}
    */
   private static boolean competes(
-      Executable[] others, Executable callee, Class<?>[] argumentClasses) {
+      List<? extends Executable> others, Executable callee, Class<?>[] argumentClasses) {
     for (Executable other : others) {
       if (!other.getName().equals(callee.getName())
           || other.getParameterCount() != argumentClasses.length
