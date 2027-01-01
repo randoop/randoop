@@ -45,6 +45,9 @@ Randoop now applies the specification of a method to each method that overrides
 or implements it, as the manual says that it does.  Previously, Randoop never
 used an inherited specification.
 
+Randoop can now evaluate a specification that uses a member of a package-private
+class.  Previously, evaluating it failed with an `IllegalAccessError`.
+
 Randoop now reports an error if a specification file gives a method the wrong
 number of parameter names.  Previously, Randoop dropped the class that declares
 the method.

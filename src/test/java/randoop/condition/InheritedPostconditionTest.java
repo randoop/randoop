@@ -19,6 +19,7 @@ import org.junit.rules.TemporaryFolder;
 import randoop.DummyVisitor;
 import randoop.compile.SequenceCompiler;
 import randoop.condition.inherited.PublicMiddle;
+import randoop.main.GenInputsAbstract;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.sequence.ExecutableSequence;
@@ -410,6 +411,48 @@ public class InheritedPostconditionTest {
 
     es = execute(hiddenBase, ChildInOtherPackage.class, "m", "PublicMiddle.yes()");
     assertFalse(es.hasFailure());
+  }
+
+  /** A postcondition of a method of a package-private class can use a member of that class. */
+  @Test
+  public void packagePrivateReceiver() throws Exception {
+    Class<?> hiddenBase = PublicMiddle.class.getSuperclass();
+    String packageName = hiddenBase.getPackage().getName();
+    Class<?> hiddenChild = Class.forName(packageName + ".HiddenChild");
+    // The called class itself declares the specification.
+    ExecutableSequence es = execute(hiddenChild, hiddenChild, "m", "target.limit == 2");
+    assertFalse(es.hasFailure());
+    // The specification is inherited, and a test in another package cannot name the superclass.
+    es = execute(hiddenBase, hiddenChild, "m", "target.limit == 2");
+    assertFalse(es.hasFailure());
+
+    // A test in the same package can name the superclass, whose field the postcondition denotes.
+    String oldPackageName = GenInputsAbstract.junit_package_name;
+    boolean oldOnlyPublic = GenInputsAbstract.only_test_public_members;
+    GenInputsAbstract.junit_package_name = packageName;
+    GenInputsAbstract.only_test_public_members = false;
+    try {
+      es = execute(hiddenBase, hiddenChild, "m", "target.limit == 1");
+      assertFalse(es.hasFailure());
+      String receiver = "((" + hiddenBase.getCanonicalName() + ") " + name(es, 0) + ")";
+      assertAssertion(es, receiver + ".limit == 1");
+    } finally {
+      GenInputsAbstract.junit_package_name = oldPackageName;
+      GenInputsAbstract.only_test_public_members = oldOnlyPublic;
+    }
+  }
+
+  /**
+   * A postcondition can use the simple name of a class in the package of the overridden method,
+   * even if the overriding method's class is in the unnamed package.
+   */
+  @Test
+  public void overriderInUnnamedPackage() throws Exception {
+    Class<?> hiddenBase = PublicMiddle.class.getSuperclass();
+    Class<?> child = Class.forName("ChildInUnnamedPackage");
+    for (String property : Arrays.asList("PublicMiddle.yes()", "target.limit == 1")) {
+      assertFalse(property, execute(hiddenBase, child, "m", property).hasFailure());
+    }
   }
 
   /** The result has the type that the overridden method declares, even in an inaccessible class. */

@@ -2,6 +2,7 @@ package randoop.condition;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Objects;
 import javax.tools.Diagnostic;
@@ -275,7 +276,12 @@ public class ExecutableBooleanExpression {
 
     Class<?> expressionClass;
     try {
-      expressionClass = compiler.compileAndLoad(packageName, classname, classText);
+      expressionClass =
+          compiler.compileAndLoad(
+              packageName,
+              classname,
+              classText,
+              findNonPublicClass(packageName, signature.getParameterTypes()));
     } catch (SequenceCompilerException e) {
       String msg = getCompilerErrorMessage(e.getDiagnostics().getDiagnostics(), classText);
       throw new RandoopSpecificationError(msg, e);
@@ -286,6 +292,29 @@ public class ExecutableBooleanExpression {
     } catch (NoSuchMethodException e) {
       throw new RandoopBug("Condition class does not contain expression method", e);
     }
+  }
+
+  /**
+   * Returns a non-public class that is in the given package and that {@code types} mentions. An
+   * expression class can access such a class only if both are in the same run-time package.
+   *
+   * @param packageName the name of a package, or null for the default package
+   * @param types the parameter types of an expression method
+   * @return a non-public class in the package, or null if {@code types} mentions none
+   */
+  private static @Nullable Class<?> findNonPublicClass(
+      @Nullable String packageName, Class<?>[] types) {
+    for (Class<?> type : types) {
+      Class<?> c = type;
+      while (c.isArray()) {
+        c = c.getComponentType();
+      }
+      if (!Modifier.isPublic(c.getModifiers())
+          && Objects.equals(packageName, RawSignature.getPackageName(c.getPackage()))) {
+        return c;
+      }
+    }
+    return null;
   }
 
   /**

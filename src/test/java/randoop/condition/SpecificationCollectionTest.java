@@ -104,6 +104,48 @@ public class SpecificationCollectionTest {
     }
   }
 
+  /** A non-public class whose method has a precondition. */
+  static class HiddenTarget {
+    /** A field that {@link HidingTarget} hides. */
+    public int limit = 1;
+
+    /**
+     * Returns its argument.
+     *
+     * @param x a number
+     * @return {@code x}
+     */
+    public int m(int x) {
+      return x;
+    }
+  }
+
+  /** A public class that hides a field of its non-public superclass. */
+  public static class HidingTarget extends HiddenTarget {
+    /** Hides {@link HiddenTarget#limit}. */
+    @SuppressWarnings("HidingField") // The purpose of this class is to hide a field.
+    public int limit = 2;
+
+    /** Creates a HidingTarget. */
+    public HidingTarget() {}
+
+    @Override
+    public int m(int x) {
+      return x;
+    }
+  }
+
+  /** A precondition inherited from a non-public class uses the field of that class. */
+  @Test
+  public void inheritedPreconditionUsesHiddenField() throws Exception {
+    String hidden = HiddenTarget.class.getName();
+    List<Path> files = specificationFile("hidden.json", hidden, "m", "x == target.limit", "");
+    try (SpecificationCollection collection = SpecificationCollection.create(files)) {
+      assertFalse(isInvalidCall(collection, HidingTarget.class, 1));
+      assertTrue(isInvalidCall(collection, HidingTarget.class, 2));
+    }
+  }
+
   /** A call is valid if it satisfies either the local precondition or an inherited one. */
   @Test
   public void localAndInheritedPreconditions() throws Exception {

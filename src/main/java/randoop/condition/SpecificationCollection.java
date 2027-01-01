@@ -222,8 +222,7 @@ import randoop.util.Util;
   /**
    * Returns true if the given class is not public or is nested in a class that is not public.
    *
-   * <p>An expression method cannot access a member of a package-private class via that class, even
-   * if they are in the same package, because different class loaders load them.
+   * <p>A generated test in another package cannot access a member of such a class via that class.
    *
    * @param type a class or interface
    * @return true if {@code type} or a class that encloses it is non-public
@@ -518,9 +517,8 @@ import randoop.util.Util;
     if (executable instanceof Method) {
       for (Method parent : findOverridden((Method) executable)) {
         if (isInaccessible(parent.getDeclaringClass())) {
-          // Neither an expression method nor a generated test can access a member of `parent`'s
-          // class via that class.  Compile the expressions so that they access the member via
-          // `executable`'s class.
+          // A generated test might be unable to access a member of `parent`'s class via that class.
+          // If so, it accesses the member via `executable`'s class.
           execSpec.addParent(
               SpecificationTranslator.createInheritedSpecification(
                   (Method) executable, parent, specificationMap.get(parent), compiler));

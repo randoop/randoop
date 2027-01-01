@@ -10,6 +10,7 @@ import java.util.StringJoiner;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.signature.qual.DotSeparatedIdentifiers;
 import org.plumelib.util.MapsP;
+import randoop.compile.PackageClassDefiner;
 import randoop.compile.SequenceCompiler;
 import randoop.condition.specification.Guard;
 import randoop.condition.specification.Identifiers;
@@ -109,10 +110,12 @@ public final class SpecificationTranslator {
   /*package*/ static SpecificationTranslator createTranslator(
       Executable executable, OperationSpecification specification, SequenceCompiler compiler) {
     Class<?> declaringClass = executable.getDeclaringClass();
+    // TODO: A constructor for an inner class has a receiver (which is not the declaring class).
+    Class<?> receiverType = executable instanceof Method ? declaringClass : null;
     return createTranslator(
         renamedPackage(declaringClass.getPackage()),
-        // TODO: A constructor for an inner class has a receiver (which is not the declaring class).
-        executable instanceof Method ? declaringClass : null,
+        receiverType,
+        receiverType,
         executable.getParameterTypes(),
         getResultType(executable),
         specification,
@@ -132,7 +135,10 @@ public final class SpecificationTranslator {
    * SequenceCompiler)}.
    *
    * @param packageName the package name for the expression classes, or null for the default package
-   * @param receiverType the type of the receiver, or null if the operation is a constructor
+   * @param guardReceiverType the type of the receiver in a prestate expression, or null if the
+   *     operation is a constructor
+   * @param propertyReceiverType the type of the receiver in a poststate expression; null if and
+   *     only if {@code guardReceiverType} is null
    * @param parameterTypes the parameter types of the operation
    * @param resultType the type of the operation's result, or null if it is a void method
    * @param specification the specification to be translated
@@ -141,7 +147,8 @@ public final class SpecificationTranslator {
    */
   private static SpecificationTranslator createTranslator(
       @Nullable @DotSeparatedIdentifiers String packageName,
-      @Nullable Class<?> receiverType,
+      @Nullable Class<?> guardReceiverType,
+      @Nullable Class<?> propertyReceiverType,
       Class<?>[] parameterTypes,
       @Nullable Class<?> resultType,
       OperationSpecification specification,
@@ -150,16 +157,16 @@ public final class SpecificationTranslator {
 
     // Get expression method signatures.
     RawSignature prestateExpressionSignature =
-        getRawSignature(packageName, receiverType, parameterTypes, null);
+        getRawSignature(packageName, guardReceiverType, parameterTypes, null);
     RawSignature poststateExpressionSignature =
-        getRawSignature(packageName, receiverType, parameterTypes, resultType);
+        getRawSignature(packageName, propertyReceiverType, parameterTypes, resultType);
 
     // parameterNames is side-effected, then used for the precondition, then side-effected and used
     // for the postcondition.
     List<String> parameterNames = new ArrayList<>(identifiers.getParameterNames().size() + 2);
 
     // Get expression method parameter declaration strings.
-    if (receiverType != null) {
+    if (guardReceiverType != null) {
       parameterNames.add(identifiers.getReceiverName());
     }
     parameterNames.addAll(identifiers.getParameterNames());
@@ -305,9 +312,15 @@ public final class SpecificationTranslator {
    * Create the {@link ExecutableSpecification} object for the specification of a method whose
    * declaring class is not public, for use when checking a call to a method that overrides it.
    *
-   * <p>Neither an expression method nor a generated test can access a member of {@code
-   * overridden}'s class via that class. Therefore, the receiver type is {@code overrider}'s class.
-   * The result type is the one that {@code overridden} declares, if it is accessible.
+   * <p>A guard appears only in an expression method, so its receiver type is {@code overridden}'s
+   * class if an expression method can access that class. A property also appears in the generated
+   * test. If the test cannot name {@code overridden}'s class, then the receiver type of a property
+   * is {@code overrider}'s class if possible, so that evaluating the property yields the same value
+   * as the assertion in the test. The property's meaning then differs from its meaning in {@code
+   * overridden}'s class if {@code overrider}'s class hides a field that the property uses, or if
+   * the receiver type affects overload resolution.
+   *
+   * <p>The result type is the one that {@code overridden} declares, if it is accessible.
    *
    * @param overrider a method that overrides or implements {@code overridden}, with the same erased
    *     parameter types
@@ -323,20 +336,36 @@ public final class SpecificationTranslator {
       OperationSpecification specification,
       SequenceCompiler compiler)
       throws RandoopSpecificationError {
-    Class<?> receiverType = overrider.getDeclaringClass();
+    Class<?> overriderClass = overrider.getDeclaringClass();
+    Class<?> overriddenClass = overridden.getDeclaringClass();
     // Prefer the package of `overridden`, because an expression might use the simple name of a
-    // class in that package.  Source code there might be unable to name `receiverType`.
-    String packageName = renamedPackage(overridden.getDeclaringClass().getPackage());
-    if (!isPublicFrom(packageName, receiverType)) {
-      packageName = renamedPackage(receiverType.getPackage());
+    // class in that package.
+    String packageName = renamedPackage(overriddenClass.getPackage());
+    Class<?> guardReceiverType = overriderClass;
+    Class<?> propertyReceiverType = overriderClass;
+    if (isNameableFrom(packageName, overriddenClass)
+        && PackageClassDefiner.canDefine(overriddenClass)) {
+      guardReceiverType = overriddenClass;
+      // Source code in the package might be unable to name `overriderClass`, for example if that
+      // class is in the unnamed package.
+      if (isUsableInTest(packageName, overriddenClass)
+          || !isNameableFrom(packageName, overriderClass)) {
+        propertyReceiverType = overriddenClass;
+      }
+    } else if (!isPublicFrom(packageName, overriderClass)) {
+      packageName = renamedPackage(overriderClass.getPackage());
     }
     Class<?> resultType = getResultType(overridden);
-    if (resultType != null && !isPublicFrom(packageName, resultType)) {
-      resultType = getResultType(overrider);
+    if (resultType != null && !isUsableInTest(packageName, resultType)) {
+      Class<?> overriderResultType = getResultType(overrider);
+      if (overriderResultType != null && isNameableFrom(packageName, overriderResultType)) {
+        resultType = overriderResultType;
+      }
     }
     return createTranslator(
             packageName,
-            receiverType,
+            guardReceiverType,
+            propertyReceiverType,
             overridden.getParameterTypes(),
             resultType,
             specification,
@@ -354,6 +383,34 @@ public final class SpecificationTranslator {
   private static boolean isPublicFrom(@Nullable String packageName, Class<?> c) {
     return AccessibilityPredicate.isPublicFrom(packageName == null ? "" : packageName)
         .isAccessible(c);
+  }
+
+  /**
+   * Returns true if source code in the given package can name a class, which might be non-public.
+   *
+   * @param packageName the name of a package, or null for the default package
+   * @param c a class
+   * @return true if source code in the given package can name {@code c}
+   */
+  private static boolean isNameableFrom(@Nullable String packageName, Class<?> c) {
+    return new AccessibilityPredicate.PackageAccessibilityPredicate(
+            packageName == null ? "" : packageName)
+        .isAccessible(c);
+  }
+
+  /**
+   * Returns true if source code in the given package can name a class, and the class is public or
+   * the generated tests can name it.
+   *
+   * @param packageName the name of the package of an expression method, or null for the default
+   *     package
+   * @param c a class
+   * @return true if {@code c} is suitable as the type of a variable in a property
+   */
+  private static boolean isUsableInTest(@Nullable String packageName, Class<?> c) {
+    return isPublicFrom(packageName, c)
+        || (isNameableFrom(packageName, c)
+            && AccessibilityPredicate.forGeneratedTests().isAccessible(c));
   }
 
   /**
