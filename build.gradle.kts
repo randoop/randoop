@@ -700,7 +700,7 @@ tasks.test {
    * Show as much as possible to console.
    */
   testLogging {
-    events("started", "passed")
+    events("started", "passed", "skipped")
     showStandardStreams = true
     exceptionFormat = TestExceptionFormat.FULL
   }
@@ -829,6 +829,7 @@ val systemTest =
      * Show as much as possible to console.
      */
     testLogging {
+      events("started", "passed", "skipped")
       showStandardStreams = true
       exceptionFormat = TestExceptionFormat.FULL
     }

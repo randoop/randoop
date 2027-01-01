@@ -18,6 +18,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -929,6 +931,133 @@ public class AccessibilityTest {
     }
     assertFalse(IS_PUBLIC.isAccessible(PackagePrivateOuter.Member[][].class));
     assertFalse(AccessibilityPredicate.IS_NOT_PRIVATE.isAccessible(PrivateOuter.Member[][].class));
+  }
+
+  /** The package of this class. */
+  private static final String THIS_PACKAGE = AccessibilityTest.class.getPackage().getName();
+
+  /** The predicates that determine whether a test in some package can name a class. */
+  private static final AccessibilityPredicate[] NAMING_PREDICATES = {
+    IS_PUBLIC,
+    AccessibilityPredicate.isPublicFrom(THIS_PACKAGE),
+    AccessibilityPredicate.IS_NOT_PRIVATE,
+    new AccessibilityPredicate.PackageAccessibilityPredicate(THIS_PACKAGE)
+  };
+
+  /** An enum, one of whose constants has a class body. The class body is an anonymous class. */
+  enum EnumWithConstantBody {
+    /** A constant that has a class body. */
+    BODY {
+      @Override
+      int method() {
+        return 1;
+      }
+    },
+    /** A constant that has no class body. */
+    PLAIN;
+
+    /**
+     * Returns an integer.
+     *
+     * @return an integer
+     */
+    int method() {
+      return 0;
+    }
+  }
+
+  /**
+   * A test cannot name a local class, an anonymous class, a member of such a class, or the class of
+   * a lambda, even if the test is in the package of the class.
+   */
+  @Test
+  public void unnameableClasses() throws NoSuchFieldException {
+    class Local {
+      class Member {}
+
+      @SuppressWarnings("unused") // used via reflection
+      List<Local> list;
+    }
+    Object anonymous =
+        new Object() {
+          class Member {}
+
+          @Override
+          public String toString() {
+            return Member.class.getName();
+          }
+        };
+    Runnable lambda = () -> {};
+    Class<?>[] unnameable = {
+      Local.class,
+      Local.Member.class,
+      anonymous.getClass(),
+      anonymous.getClass().getDeclaredClasses()[0],
+      EnumWithConstantBody.BODY.getClass(),
+      lambda.getClass()
+    };
+    Type listOfLocal = Type.forType(Local.class.getDeclaredField("list").getGenericType());
+
+    for (AccessibilityPredicate predicate : NAMING_PREDICATES) {
+      for (Class<?> c : unnameable) {
+        String message = predicate + " " + c;
+        assertFalse(message, predicate.isAccessible(c));
+        assertFalse(message, predicate.isAccessible(Array.newInstance(c, 0, 0).getClass()));
+        assertFalse(message, predicate.isAccessible(Type.forClass(c)));
+      }
+      assertFalse(predicate.toString(), predicate.isAccessible(listOfLocal));
+    }
+    for (Class<?> c : unnameable) {
+      assertTrue(c.toString(), AccessibilityPredicate.IS_ANY.isAccessible(c));
+    }
+  }
+
+  /**
+   * Randoop uses the constants and the methods of an enum even though a test cannot name the
+   * anonymous class of one of the constants.
+   */
+  @Test
+  public void enumWithConstantBody() throws RandoopSpecificationError {
+    AccessibilityPredicate accessibility =
+        new AccessibilityPredicate.PackageAccessibilityPredicate(THIS_PACKAGE);
+    assertTrue(accessibility.isAccessible(EnumWithConstantBody.class));
+    String enumName = EnumWithConstantBody.class.getName();
+    Set<String> expected = new TreeSet<>();
+    expected.add("BODY() -> " + enumName);
+    expected.add("PLAIN() -> " + enumName);
+    expected.add("method(" + enumName + ") -> int");
+    assertEquals(expected, signatures(EnumWithConstantBody.class, accessibility));
+  }
+
+  /** A test cannot name a class if a class that encloses it is absent at run time. */
+  @Test
+  public void absentEnclosingClass() throws IOException, ClassNotFoundException {
+    Path source = temporaryFolder.newFile("Outer.java").toPath();
+    String code =
+        "package p; public class Outer { public static class Member { public static class Inner {} }"
+            + " static void m() { class Local { class Inner {} } } }";
+    Files.write(source, code.getBytes(StandardCharsets.UTF_8));
+    Path classDir = temporaryFolder.newFolder("classes").toPath();
+    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    assertEquals(0, compiler.run(null, null, null, "-d", classDir.toString(), source.toString()));
+    Files.delete(classDir.resolve("p").resolve("Outer.class"));
+
+    AccessibilityPredicate[] predicates = {
+      IS_PUBLIC,
+      AccessibilityPredicate.IS_NOT_PRIVATE,
+      new AccessibilityPredicate.PackageAccessibilityPredicate("p")
+    };
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {classDir.toUri().toURL()})) {
+      for (String name :
+          new String[] {
+            "p.Outer$Member", "p.Outer$Member$Inner", "p.Outer$1Local", "p.Outer$1Local$Inner"
+          }) {
+        Class<?> c = loader.loadClass(name);
+        for (AccessibilityPredicate predicate : predicates) {
+          assertFalse(predicate + " " + name, predicate.isAccessible(c));
+        }
+      }
+    }
   }
 
   /** A private class with a public member class. */
