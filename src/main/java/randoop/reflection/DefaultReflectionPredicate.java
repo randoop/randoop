@@ -329,7 +329,8 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    *
    * <p>If the erased parameter types of the two methods differ and {@link #getMemberTypes} cannot
    * read the types of {@code method}, this method returns false. By contrast, {@link
-   * #isOverriddenIn} conservatively returns true if {@code candidate} might override {@code method}.
+   * #isOverriddenIn} conservatively returns true if {@code candidate} might override {@code
+   * method}.
    *
    * @param candidate a method
    * @param method a public method of a superclass or superinterface of the class that declares
