@@ -309,8 +309,8 @@ public final class SpecificationTranslator {
    * overridden}'s class via that class. Therefore, the receiver type is {@code overrider}'s class.
    * The result type is the one that {@code overridden} declares, if it is accessible.
    *
-   * @param overrider a method that overrides or implements {@code overridden}, with the same
-   *     erased parameter types
+   * @param overrider a method that overrides or implements {@code overridden}, with the same erased
+   *     parameter types
    * @param overridden the method that {@code specification} describes
    * @param specification the specification to translate
    * @param compiler the sequence compiler to use to create expression methods
