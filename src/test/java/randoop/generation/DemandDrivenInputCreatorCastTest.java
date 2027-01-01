@@ -14,6 +14,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.plumelib.util.SIList;
 import randoop.DummyVisitor;
+import randoop.condition.RandoopSpecificationError;
 import randoop.main.GenInputsAbstract;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
@@ -157,7 +158,7 @@ public class DemandDrivenInputCreatorCastTest {
    * executes normally when it is executed again.
    */
   @Test
-  public void usableIfRunTimeTypeVaries() {
+  public void usableIfRunTimeTypeVaries() throws RandoopSpecificationError {
     Type varyingIfaceType = ClassOrInterfaceType.forClass(VaryingIface.class);
     SequenceCollection sc = collectionFor(varyingIfaceType);
     boolean someNormalExecution = false;
