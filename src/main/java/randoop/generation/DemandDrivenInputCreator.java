@@ -750,36 +750,50 @@ public class DemandDrivenInputCreator {
    * Executes a sequence. If it terminates normally and its output is non-null, adds it to the
    * secondary sequence collection. If {@link GenInputsAbstract#cast_to_run_time_type} is true and
    * {@link ExecutableSequence#castToRunTimeType} can cast the output to its run-time type, also
-   * adds a second sequence that performs the cast, and adds the run-time type to {@code
-   * visitedTypes}.
+   * executes a second sequence that performs the cast. If the second sequence terminates normally
+   * and its output is non-null, adds it to the secondary sequence collection and adds the run-time
+   * type to {@code visitedTypes}.
    *
    * @param sequence the sequence to execute
    */
   @RequiresNonNull("this.secondarySequenceCollection.sequenceMap")
   private void executeAndAddToSecondaryPool(Sequence sequence) {
     ExecutableSequence executableSequence = new ExecutableSequence(sequence);
+    if (!producesNonNull(executableSequence)) {
+      return;
+    }
+    // Add the sequence without a cast even if the cast is possible.  A later execution of the
+    // sequence might produce a value of a different run-time type, for which the cast fails.
+    secondarySequenceCollection.add(sequence);
+    // Execute the sequence that performs the cast before adding it, because the cast fails if the
+    // run-time type of the value differs from one execution to the next.
+    if (GenInputsAbstract.cast_to_run_time_type
+        && executableSequence.castToRunTimeType(accessibility)
+        && producesNonNull(executableSequence)) {
+      secondarySequenceCollection.add(executableSequence.sequence);
+      // The sequence names the run-time type, which might be a non-SUT class.
+      visitedTypes.add(executableSequence.sequence.getLastVariable().getType());
+    }
+  }
+
+  /**
+   * Executes a sequence. Returns true if it terminates normally and its output is non-null.
+   *
+   * @param executableSequence the sequence to execute; is side-effected by this method
+   * @return true if the sequence terminates normally and its output is non-null
+   */
+  private static boolean producesNonNull(ExecutableSequence executableSequence) {
     try {
       executableSequence.execute(new DummyVisitor(), new DummyCheckGenerator());
     } catch (Throwable e) {
-      DemandDrivenLog.logPrintf("Error executing the following sequence: %s%n", sequence);
+      DemandDrivenLog.logPrintf(
+          "Error executing the following sequence: %s%n", executableSequence.sequence);
       DemandDrivenLog.logStackTrace(e);
-      return; // Skip this sequence if execution fails.
+      return false;
     }
     ExecutionOutcome outcome = executableSequence.getResult(executableSequence.sequence.size() - 1);
-    if (outcome instanceof NormalExecution) {
-      Object generatedObjectValue = ((NormalExecution) outcome).getRuntimeValue();
-      if (generatedObjectValue != null) {
-        // Add the sequence without a cast even if the cast is possible.  A later execution of the
-        // sequence might produce a value of a different run-time type, for which the cast fails.
-        secondarySequenceCollection.add(sequence);
-        if (GenInputsAbstract.cast_to_run_time_type
-            && executableSequence.castToRunTimeType(accessibility)) {
-          secondarySequenceCollection.add(executableSequence.sequence);
-          // The sequence names the run-time type, which might be a non-SUT class.
-          visitedTypes.add(executableSequence.sequence.getLastVariable().getType());
-        }
-      }
-    }
+    return outcome instanceof NormalExecution
+        && ((NormalExecution) outcome).getRuntimeValue() != null;
   }
 
   /**

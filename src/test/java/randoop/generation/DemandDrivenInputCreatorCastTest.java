@@ -154,20 +154,21 @@ public class DemandDrivenInputCreatorCastTest {
   }
 
   /**
-   * If the run-time type of a producer's result varies, some sequence for the declared type still
-   * executes normally when it is executed again.
+   * If the run-time type of a producer's result varies, each sequence for the declared type still
+   * executes normally when it is executed again. In particular, no sequence casts the result to
+   * {@link FirstImpl}.
    */
   @Test
   public void usableIfRunTimeTypeVaries() throws RandoopSpecificationError {
     Type varyingIfaceType = ClassOrInterfaceType.forClass(VaryingIface.class);
     SequenceCollection sc = collectionFor(varyingIfaceType);
-    boolean someNormalExecution = false;
-    for (Sequence sequence : sc.getSequencesForType(varyingIfaceType, false, false)) {
+    SIList<Sequence> sequences = sc.getSequencesForType(varyingIfaceType, false, false);
+    assertFalse(sequences.isEmpty());
+    for (Sequence sequence : sequences) {
       ExecutableSequence es = new ExecutableSequence(sequence);
       es.execute(new DummyVisitor(), new DummyCheckGenerator());
-      someNormalExecution |= es.isNormalExecution();
+      assertTrue(sequence.toString(), es.isNormalExecution());
     }
-    assertTrue(someNormalExecution);
   }
 
   /** The run-time type that a cast names is a visited type, so Randoop reports it to the user. */
