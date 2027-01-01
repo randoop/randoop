@@ -3,6 +3,7 @@ package randoop.instrument;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 
 import com.beust.jcommander.internal.Console;
 import java.io.IOException;
@@ -14,12 +15,15 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.JavaClass;
+import org.apache.bcel.generic.ASTORE;
 import org.apache.bcel.generic.ClassGen;
 import org.apache.bcel.generic.InstructionConst;
 import org.apache.bcel.generic.InstructionFactory;
 import org.apache.bcel.generic.InstructionList;
+import org.apache.bcel.generic.InvokeInstruction;
 import org.apache.bcel.generic.MethodGen;
 import org.apache.bcel.generic.ObjectType;
 import org.apache.bcel.generic.Type;
@@ -28,6 +32,9 @@ import randoop.instrument.ReplacementFileReader.ReplacementException;
 
 /** Tests for {@link CallReplacementTransformer}. */
 public class CallReplacementTransformerTest {
+
+  /** The type {@code java.util.Random}. */
+  private static final ObjectType RANDOM_TYPE = new ObjectType("java.util.Random");
 
   /** Calls {@code readPassword} through the {@code Console} interface, as JCommander does. */
   public static class PasswordReader {
@@ -153,6 +160,19 @@ public class CallReplacementTransformerTest {
     public static AtomicReference<Random> withinUnreplaced(boolean b) {
       return new AtomicReference<>(new Random(b ? 1L : 2L));
     }
+
+    /**
+     * Returns the result of nested {@code new} expressions that should not be replaced, but that
+     * follow one that should be. The distance between the two {@code NEW} instructions equals the
+     * length of the code that the transformer deletes for the first {@code new} expression.
+     *
+     * @param b determines the contents of the inner reference: a Random if true, null if false
+     * @return a reference to a reference to a Random or null
+     */
+    public static AtomicReference<AtomicReference<Random>> nestedUnreplaced(boolean b) {
+      Random random = new Random(1L);
+      return new AtomicReference<>(new AtomicReference<>(b ? random : null));
+    }
   }
 
   /** A class loader that defines a class from given bytes. */
@@ -265,39 +285,44 @@ public class CallReplacementTransformerTest {
   }
 
   /**
-   * Tests a {@code NEW} instruction that is not followed by {@code DUP}. The transformer does not
-   * replace that constructor call, but does replace another call in the same method.
+   * Tests a method that contains a {@code new} expression that the transformer cannot replace,
+   * followed by {@code return new Random()}. The transformer replaces only the latter.
+   *
+   * @param simpleName the simple name of the class to generate
+   * @param unreplaced appends, to an instruction list, a {@code new} expression for Random that the
+   *     transformer cannot replace; the instructions leave the operand stack empty
+   * @throws IOException if there is an error reading the replacement file
+   * @throws ReplacementFileException if there is an error in the replacement file
+   * @throws IllegalClassFormatException if the class cannot be transformed
+   * @throws ReflectiveOperationException if the transformed method cannot be run
    */
-  @Test
-  public void newWithoutDupTest() throws Exception {
+  private static void checkUnreplacedNew(
+      String simpleName, BiConsumer<InstructionFactory, InstructionList> unreplaced)
+      throws IOException,
+          ReplacementFileException,
+          IllegalClassFormatException,
+          ReflectiveOperationException {
     ClassGen cg =
         new ClassGen(
-            "randoop.instrument.NewWithoutDup",
+            "randoop.instrument." + simpleName,
             "java.lang.Object",
-            "NewWithoutDup.java",
+            simpleName + ".java",
             Const.ACC_PUBLIC | Const.ACC_SUPER,
             new String[0]);
     cg.setMajor(Const.MAJOR_1_8);
     cg.setMinor(Const.MINOR_1_8);
     InstructionFactory ifact = new InstructionFactory(cg);
-    ObjectType randomType = new ObjectType("java.util.Random");
     InstructionList il = new InstructionList();
-    // `new Random();`, as a bytecode optimizer might compile it.  Javac generates DUP and POP.
-    il.append(ifact.createNew(randomType));
-    il.append(
-        ifact.createInvoke(
-            "java.util.Random", "<init>", Type.VOID, Type.NO_ARGS, Const.INVOKESPECIAL));
+    unreplaced.accept(ifact, il);
     // `return new Random();`
-    il.append(ifact.createNew(randomType));
+    il.append(ifact.createNew(RANDOM_TYPE));
     il.append(InstructionConst.DUP);
-    il.append(
-        ifact.createInvoke(
-            "java.util.Random", "<init>", Type.VOID, Type.NO_ARGS, Const.INVOKESPECIAL));
+    il.append(invokeRandomInit(ifact));
     il.append(InstructionConst.ARETURN);
     MethodGen mg =
         new MethodGen(
             Const.ACC_PUBLIC | Const.ACC_STATIC,
-            randomType,
+            RANDOM_TYPE,
             Type.NO_ARGS,
             new String[0],
             "create",
@@ -312,6 +337,59 @@ public class CallReplacementTransformerTest {
     Random random = (Random) c.getMethod("create").invoke(null);
     // The replacement for `new Random()` uses the seed 0.
     assertEquals(new Random(0).nextLong(), random.nextLong());
+  }
+
+  /**
+   * Returns a call to the constructor {@code Random()}.
+   *
+   * @param ifact an instruction factory
+   * @return a call to the constructor {@code Random()}
+   */
+  private static InvokeInstruction invokeRandomInit(InstructionFactory ifact) {
+    return ifact.createInvoke(
+        "java.util.Random", "<init>", Type.VOID, Type.NO_ARGS, Const.INVOKESPECIAL);
+  }
+
+  /**
+   * Tests a {@code NEW} instruction that is not followed by {@code DUP}. The transformer does not
+   * replace that constructor call, but does replace another call in the same method.
+   */
+  @Test
+  public void newWithoutDupTest() throws Exception {
+    checkUnreplacedNew(
+        "NewWithoutDup",
+        (ifact, il) -> {
+          // `new Random();`, as a bytecode optimizer might compile it.  Javac generates DUP and
+          // POP.
+          il.append(ifact.createNew(RANDOM_TYPE));
+          il.append(invokeRandomInit(ifact));
+        });
+  }
+
+  /** Tests a constructor call whose uninitialized receiver is also stored in a local variable. */
+  @Test
+  public void newStoredInLocalTest() throws Exception {
+    checkUnreplacedNew(
+        "NewStoredInLocal",
+        (ifact, il) -> {
+          il.append(ifact.createNew(RANDOM_TYPE));
+          il.append(InstructionConst.DUP);
+          il.append(new ASTORE(0));
+          il.append(invokeRandomInit(ifact));
+        });
+  }
+
+  /** Tests a constructor call whose receiver is the result of {@code NEW}, not of {@code DUP}. */
+  @Test
+  public void dupPoppedTest() throws Exception {
+    checkUnreplacedNew(
+        "DupPopped",
+        (ifact, il) -> {
+          il.append(ifact.createNew(RANDOM_TYPE));
+          il.append(InstructionConst.DUP);
+          il.append(InstructionConst.POP);
+          il.append(invokeRandomInit(ifact));
+        });
   }
 
   /**
@@ -344,6 +422,29 @@ public class CallReplacementTransformerTest {
       AtomicReference<?> ref =
           (AtomicReference<?>) c.getMethod("withinUnreplaced", boolean.class).invoke(null, b);
       assertEquals(inner, ((Random) ref.get()).nextLong());
+    }
+  }
+
+  /**
+   * Tests stack map frames that refer to multiple {@code NEW} instructions, when the transformer
+   * moves one of them to the original offset of another.
+   */
+  @Test
+  public void nestedUnreplacedNewTest() throws Exception {
+    // Repeat, because an incorrect implementation might fail only for some hash codes.
+    for (int i = 0; i < 20; i++) {
+      Class<?> c = transformAndLoad(BranchInArgument.class, "randomseedreplacement.txt");
+      for (boolean b : new boolean[] {true, false}) {
+        AtomicReference<?> outer =
+            (AtomicReference<?>) c.getMethod("nestedUnreplaced", boolean.class).invoke(null, b);
+        Random random = (Random) ((AtomicReference<?>) outer.get()).get();
+        if (b) {
+          // The replacement for `new Random(seed)` negates the seed.
+          assertEquals(new Random(-1L).nextLong(), random.nextLong());
+        } else {
+          assertNull(random);
+        }
+      }
     }
   }
 }

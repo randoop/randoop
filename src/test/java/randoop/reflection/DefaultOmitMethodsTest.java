@@ -175,6 +175,28 @@ public class DefaultOmitMethodsTest {
         "randoop.reflection.DefaultOmitMethodsTest$GenericComparator.compare(java.lang.Object,java.lang.Object)");
   }
 
+  /**
+   * The default patterns omit a side-effect-free method whose result depends on timing, on the file
+   * system, or on garbage collection. Otherwise, a regression test might assert the result.
+   */
+  @Test
+  public void testEnvironmentDependentObservers() throws IOException, NoSuchMethodException {
+    assertOmitted(RawSignature.of(BufferedReader.class.getMethod("ready")));
+    for (String name : new String[] {"isDirectory", "isFile", "isHidden"}) {
+      assertOmitted(RawSignature.of(java.io.File.class.getMethod(name)));
+    }
+    for (String name : new String[] {"isAlive", "isInterrupted"}) {
+      assertOmitted(RawSignature.of(Thread.class.getMethod(name)));
+    }
+    assertOmitted(RawSignature.of(ThreadGroup.class.getMethod("isDestroyed")));
+    for (String name : new String[] {"isEmpty", "size"}) {
+      assertOmitted(RawSignature.of(java.util.WeakHashMap.class.getMethod(name)));
+    }
+    for (String name : new String[] {"isCancelled", "isDone"}) {
+      assertOmitted(RawSignature.of(java.util.concurrent.Future.class.getMethod(name)));
+    }
+  }
+
   @Test
   public void testJavaTimeNow() throws RandoopSpecificationError {
     assertOmitted(java.time.LocalDate.class, "java.time.LocalDate.now()");

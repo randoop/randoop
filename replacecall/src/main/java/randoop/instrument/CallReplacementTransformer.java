@@ -8,8 +8,13 @@ import java.lang.instrument.IllegalClassFormatException;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.bcel.Const;
@@ -18,6 +23,7 @@ import org.apache.bcel.classfile.JavaClass;
 import org.apache.bcel.classfile.Method;
 import org.apache.bcel.classfile.StackMapEntry;
 import org.apache.bcel.classfile.StackMapType;
+import org.apache.bcel.generic.BranchInstruction;
 import org.apache.bcel.generic.CPInstruction;
 import org.apache.bcel.generic.ClassGen;
 import org.apache.bcel.generic.Instruction;
@@ -25,9 +31,16 @@ import org.apache.bcel.generic.InstructionFactory;
 import org.apache.bcel.generic.InstructionHandle;
 import org.apache.bcel.generic.InstructionList;
 import org.apache.bcel.generic.InvokeInstruction;
+import org.apache.bcel.generic.JsrInstruction;
+import org.apache.bcel.generic.LocalVariableGen;
 import org.apache.bcel.generic.MethodGen;
 import org.apache.bcel.generic.NEW;
+import org.apache.bcel.generic.RET;
+import org.apache.bcel.generic.ReturnInstruction;
+import org.apache.bcel.generic.Select;
 import org.apache.bcel.generic.Type;
+import org.apache.bcel.generic.UnconditionalBranch;
+import org.apache.bcel.verifier.structurals.UninitializedObjectType;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.bcelutil.InstructionListUtils;
 import org.plumelib.bcelutil.SimpleLog;
@@ -250,6 +263,18 @@ public class CallReplacementTransformer extends InstructionListUtils
   private Deque<NewInstInfo> new_inst_stack = new ArrayDeque<>();
 
   /**
+   * Map from each uninitialized object in {@link #stackMapTable} to the NEW instruction that
+   * created the object. The class file represents the NEW instruction by its offset, which changes
+   * when this class edits the method.
+   *
+   * <p>This class does not use {@link #updateUninitializedNewOffsets}, which updates one NEW
+   * instruction at a time. If the new offset of one NEW instruction is the old offset of another,
+   * that method can conflate the two instructions.
+   */
+  private final IdentityHashMap<StackMapType, InstructionHandle> uninitializedObjects =
+      new IdentityHashMap<>();
+
+  /**
    * Processes each method in the given class replacing any specified calls. The replacements are
    * static methods.
    *
@@ -294,8 +319,15 @@ public class CallReplacementTransformer extends InstructionListUtils
 
           // Prepare method for instrumentation.
           setCurrentStackMapTable(mg, cg.getMajor());
-          buildUninitializedNewMap(il);
+          recordUninitializedObjects(il);
           fixLocalVariableTable(mg);
+          // fixLocalVariableTable() creates an entry for each local variable that lacks one.  BCEL
+          // cannot write an entry whose type is an uninitialized object.
+          for (LocalVariableGen local : mg.getLocalVariables()) {
+            if (local.getType() instanceof UninitializedObjectType) {
+              local.setType(((UninitializedObjectType) local.getType()).getInitialized());
+            }
+          }
           debugInstrument.enabled = save_debug;
 
           if (transformMethod(cg, mg, ifact)) {
@@ -305,7 +337,7 @@ public class CallReplacementTransformer extends InstructionListUtils
           }
 
           // Clean up method after instrumentation.
-          updateUninitializedNewOffsets(il);
+          updateUninitializedObjects(il);
           createNewStackMapAttribute(mg);
           remove_local_variable_type_table(mg);
 
@@ -473,7 +505,13 @@ public class CallReplacementTransformer extends InstructionListUtils
             class_name, method_name, origSig);
         return null;
       }
-      removeFromStackMaps(mg.getInstructionList(), newInstInfo.new_inst);
+      if (!isConsumedOnlyByCall(newInstInfo.new_inst.getNext(), ih)) {
+        debug_transform.log(
+            "%s.%s: Do not modify call to %s, which is not the only use of the result of DUP%n",
+            class_name, method_name, origSig);
+        return null;
+      }
+      removeFromStackMaps(newInstInfo.new_inst);
       delete_instructions(mg, newInstInfo.new_inst, newInstInfo.new_inst.getNext());
       new_dup_removed = true;
     }
@@ -556,25 +594,135 @@ public class CallReplacementTransformer extends InstructionListUtils
   }
 
   /**
+   * Returns true if, on every path from {@code dup} to {@code call}, no instruction accesses the
+   * operand stack items that NEW and DUP pushed, and {@code call} uses the result of DUP as its
+   * receiver. If so, the NEW and DUP instructions can be deleted when {@code call} is replaced.
+   *
+   * <p>The result is usually true for code that the Java compiler generates. The result is false if
+   * the code stores the uninitialized object in a local variable, as the Java compiler does when an
+   * argument to the constructor is a {@code switch} expression that contains a {@code try}
+   * statement.
+   *
+   * @param dup a DUP instruction that follows a NEW instruction
+   * @param call a call to {@code <init>}
+   * @return true if {@code call} is the only instruction that accesses the results of NEW and DUP
+   *     before the object is initialized
+   */
+  private boolean isConsumedOnlyByCall(InstructionHandle dup, InstructionHandle call) {
+    // Maps an instruction to the number of words, just before the instruction executes, that are on
+    // the operand stack above the result of DUP.
+    Map<InstructionHandle, Integer> depths = new HashMap<>();
+    Deque<InstructionHandle> worklist = new ArrayDeque<>();
+    depths.put(dup.getNext(), 0);
+    worklist.push(dup.getNext());
+    boolean reachesCall = false;
+    while (!worklist.isEmpty()) {
+      InstructionHandle ih = worklist.pop();
+      Instruction inst = ih.getInstruction();
+      @SuppressWarnings("nullness:unboxing.of.nullable") // each worklist element is a key in depths
+      int depth = depths.get(ih) - inst.consumeStack(pool);
+      if (ih.equals(call)) {
+        if (depth != -1) {
+          // The receiver is not the result of DUP.
+          return false;
+        }
+        reachesCall = true;
+        continue;
+      }
+      if (depth < 0) {
+        // The instruction accesses the result of DUP.
+        return false;
+      }
+      if (inst instanceof JsrInstruction || inst instanceof RET) {
+        // Be conservative about subroutines, which modern compilers do not generate.
+        return false;
+      }
+      depth += inst.produceStack(pool);
+      for (InstructionHandle successor : successors(ih)) {
+        Integer oldDepth = depths.putIfAbsent(successor, depth);
+        if (oldDepth == null) {
+          worklist.push(successor);
+        } else if (oldDepth != depth) {
+          return false;
+        }
+      }
+    }
+    return reachesCall;
+  }
+
+  /**
+   * Returns the instructions that can execute immediately after {@code ih}, if {@code ih} does not
+   * throw an exception.
+   *
+   * @param ih an instruction other than JSR and RET
+   * @return the instructions that can execute immediately after {@code ih}
+   */
+  private static List<InstructionHandle> successors(InstructionHandle ih) {
+    Instruction inst = ih.getInstruction();
+    List<InstructionHandle> result = new ArrayList<>();
+    if (inst instanceof BranchInstruction) {
+      result.add(((BranchInstruction) inst).getTarget());
+    }
+    if (inst instanceof Select) {
+      Collections.addAll(result, ((Select) inst).getTargets());
+    } else if (!(inst instanceof UnconditionalBranch || inst instanceof ReturnInstruction)) {
+      result.add(ih.getNext());
+    }
+    return result;
+  }
+
+  /**
+   * Sets {@link #uninitializedObjects} according to {@link #stackMapTable}. Must be called before
+   * any change to the instructions of the method.
+   *
+   * @param il the instructions of the method being transformed
+   */
+  @SuppressWarnings({
+    "nullness:iterating.over.nullable", // transformClass() set stackMapTable
+    "nullness:argument" // the index of an ITEM_NewObject is the offset of a NEW instruction
+  })
+  private void recordUninitializedObjects(InstructionList il) {
+    uninitializedObjects.clear();
+    il.setPositions();
+    for (StackMapEntry frame : stackMapTable) {
+      for (StackMapType[] types :
+          Arrays.asList(frame.getTypesOfLocals(), frame.getTypesOfStackItems())) {
+        for (StackMapType type : types) {
+          if (type.getType() == Const.ITEM_NewObject) {
+            uninitializedObjects.put(type, il.findHandle(type.getIndex()));
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Makes each uninitialized object in {@link #stackMapTable} refer to the current offset of the
+   * NEW instruction that created the object.
+   *
+   * @param il the instructions of the method being transformed
+   */
+  private void updateUninitializedObjects(InstructionList il) {
+    il.setPositions();
+    uninitializedObjects.forEach((type, newInst) -> type.setIndex(newInst.getPosition()));
+  }
+
+  /**
    * Removes, from the operand stack of each stack map frame, each uninitialized object that {@code
    * newInst} created. Such a frame exists if an argument to the constructor contains a branch, as
    * in {@code new Random(b ? 1 : 2)}. The JVM rejects a class with a frame that refers to a deleted
    * NEW instruction.
    *
-   * @param il the instructions of the method being transformed
-   * @param newInst a NEW instruction in {@code il} that is about to be deleted, along with the DUP
-   *     instruction that follows it
+   * @param newInst a NEW instruction that is about to be deleted, along with the DUP instruction
+   *     that follows it
    */
   @SuppressWarnings("nullness:iterating.over.nullable") // transformClass() set stackMapTable
-  private void removeFromStackMaps(InstructionList il, InstructionHandle newInst) {
-    // A frame identifies a NEW instruction by its offset.  Make each frame use current offsets.
-    updateUninitializedNewOffsets(il);
-    int newOffset = newInst.getPosition();
+  private void removeFromStackMaps(InstructionHandle newInst) {
     for (StackMapEntry frame : stackMapTable) {
       StackMapType[] original = frame.getTypesOfStackItems();
       StackMapType[] retained =
           Arrays.stream(original)
-              .filter(t -> t.getType() != Const.ITEM_NewObject || t.getIndex() != newOffset)
+              .filter(t -> !newInst.equals(uninitializedObjects.get(t)))
               .toArray(StackMapType[]::new);
       if (retained.length != original.length) {
         // The frame is a full_frame, which permits a stack of any size, because its stack contains
@@ -582,8 +730,7 @@ public class CallReplacementTransformer extends InstructionListUtils
         frame.setTypesOfStackItems(retained);
       }
     }
-    // Forget `newInst`, and record the current offset of each other NEW instruction.
-    buildUninitializedNewMap(il);
+    uninitializedObjects.values().removeIf(handle -> handle.equals(newInst));
   }
 
   /**

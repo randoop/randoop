@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
+import compileerr.BridgeMethods;
+import compileerr.BridgeSub;
 import compileerr.GenericOuter;
 import compileerr.HiddenMembers;
 import compileerr.InaccessibleSupertype;
@@ -224,6 +226,44 @@ public class ReceiverCastTest {
     check("rawConverterFactory0.choose(obj1)", choose.substitute(toObject), rawFactory);
   }
 
+  /**
+   * A class that implements a raw type can override a method that mentions a type variable only in
+   * its return type. A call needs a cast if the return type of the override is not specific enough.
+   */
+  @Test
+  public void testOverrideOfMethodOfRawSupertype() throws Exception {
+    TypedClassOperation convert = method(HiddenMembers.Converter.class, "convert", String.class);
+    TypedOperation convertToString =
+        convert.substitute(substitution(HiddenMembers.Converter.class, JavaTypes.STRING_TYPE));
+    checkCast(
+        "((compileerr.HiddenMembers.Converter<java.lang.String>) rawConverter0).convert(\"\")",
+        convertToString,
+        Type.forClass(HiddenMembers.RawConverter.class));
+
+    checkCast(
+        "((compileerr.HiddenMembers.Converter<java.lang.String>) subGenericRawConverter0).convert(\"\")",
+        convertToString,
+        Type.forClass(HiddenMembers.SubGenericRawConverter.class));
+
+    // The return type of the override is the output type of the operation.
+    TypedOperation convertToObject =
+        convert.substitute(substitution(HiddenMembers.Converter.class, JavaTypes.OBJECT_TYPE));
+    check(
+        "rawConverter0.convert(\"\")",
+        convertToObject,
+        Type.forClass(HiddenMembers.RawConverter.class));
+    check(
+        "rawStringConverter0.convert(\"\")",
+        convertToString,
+        Type.forClass(HiddenMembers.RawStringConverter.class));
+
+    // Not raw.
+    check(
+        "stringConverter0.convert(\"\")",
+        convertToString,
+        Type.forClass(HiddenMembers.StringConverter.class));
+  }
+
   /** If a test cannot name the declaring class, the cast is to an accessible subtype of it. */
   @Test
   public void testInaccessibleDeclaringClass() throws Exception {
@@ -360,6 +400,64 @@ public class ReceiverCastTest {
           implementationType);
       check("implementation0.oldMethod()", method(evolving, "oldMethod"), implementationType);
     }
+  }
+
+  /**
+   * The compiler ignores a visibility bridge, so a call needs a cast if the receiver's type makes
+   * the class of the exposed method raw. The cast is to the class of the bridge, because the class
+   * of the exposed method is inaccessible.
+   */
+  @Test
+  public void testRawReceiverOfVisibilityBridge() throws Exception {
+    Type rawLevels = new NonParameterizedType(BridgeMethods.Levels.class);
+    checkCast(
+        "((compileerr.BridgeMethods.Levels<java.lang.String>) levels0).only(strList1)",
+        method(BridgeMethods.Levels.class, "only", Object.class)
+            .substitute(substitution(BridgeMethods.Levels.class, JavaTypes.STRING_TYPE)),
+        rawLevels);
+  }
+
+  /**
+   * A raw subclass of the class of a visibility bridge makes the class of the exposed method raw,
+   * even if the class of the bridge is not generic.
+   */
+  @Test
+  public void testRawSubclassOfVisibilityBridge() throws Exception {
+    TypedOperation only = method(BridgeSub.class, "only", Object.class);
+    checkCast(
+        "((compileerr.BridgeSub) genericBridgeSubChild0).only(\"\")",
+        only,
+        new NonParameterizedType(BridgeMethods.GenericBridgeSubChild.class));
+
+    // Not raw.
+    ClassOrInterfaceType childOfString =
+        GenericClassType.forClass(BridgeMethods.GenericBridgeSubChild.class)
+            .substitute(
+                substitution(BridgeMethods.GenericBridgeSubChild.class, JavaTypes.STRING_TYPE));
+    check("strGenericBridgeSubChild0.only(\"\")", only, childOfString);
+  }
+
+  /** A raw override of a generic method that a visibility bridge exposes needs a cast. */
+  @Test
+  public void testRawOverrideOfVisibilityBridge() throws Exception {
+    TypedClassOperation sole =
+        method(BridgeMethods.GenericOverloadingChild.class, "sole", CharSequence.class);
+    checkCast(
+        "((compileerr.BridgeMethods.GenericOverloadingChild) erasedOverrideChild0).sole(\"\")",
+        forString(sole),
+        Type.forClass(BridgeMethods.ErasedOverrideChild.class));
+  }
+
+  /**
+   * Regression guard: if the exposed method of a visibility bridge has no usable generic signature,
+   * the operation has the erased types of the bridge, so a call needs no cast.
+   */
+  @Test
+  public void testVisibilityBridgeWithErasedTypes() throws Exception {
+    check(
+        "rawGrandchild0.only(obj1)",
+        method(BridgeMethods.RawChild.class, "only", Object.class),
+        new NonParameterizedType(BridgeMethods.RawGrandchild.class));
   }
 
   // ///////////////////////////////////////////////////////////////////////////
