@@ -46,6 +46,7 @@ public final class PackageClassDefiner {
    * @param neighbor a class that is not an array class or a primitive type
    * @return true if Randoop can define a class in the run-time package of {@code neighbor}
    */
+  @SuppressWarnings("nullness:argument") // a static method's receiver is null
   public static boolean canDefine(Class<?> neighbor) {
     if (neighbor.getClassLoader() == null) {
       return false;
