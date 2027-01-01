@@ -46,6 +46,17 @@ public class EnumValueTest {
     x1
   }
 
+  /** An enum whose {@code toString} method always throws an exception. */
+  public enum Unprintable {
+    /** A constant. */
+    CONSTANT;
+
+    @Override
+    public String toString() {
+      throw new UnsupportedOperationException();
+    }
+  }
+
   /**
    * Returns a constant, as an interface that overloads {@code equals}.
    *
@@ -65,6 +76,15 @@ public class EnumValueTest {
   }
 
   /**
+   * Returns a constant whose {@code toString} method throws an exception.
+   *
+   * @return {@link Unprintable#CONSTANT}
+   */
+  public static Unprintable makeUnprintable() {
+    return Unprintable.CONSTANT;
+  }
+
+  /**
    * Tests a variable whose declared type overloads {@code equals}. The assertion must not call the
    * overload.
    */
@@ -79,6 +99,15 @@ public class EnumValueTest {
   public void testConstantNamedLikeDummyVariable() throws Throwable {
     runAssertion("makeRegister", Register.x0);
     assertThrows(AssertionError.class, () -> runAssertion("makeRegister", Register.x1));
+  }
+
+  /**
+   * Tests a constant whose {@code toString} method throws an exception. An assertion that holds
+   * must not call {@code toString}.
+   */
+  @Test
+  public void testToStringThrows() throws Throwable {
+    runAssertion("makeUnprintable", Unprintable.CONSTANT);
   }
 
   /**
