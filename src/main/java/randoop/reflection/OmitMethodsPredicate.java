@@ -423,7 +423,7 @@ public class OmitMethodsPredicate {
     // Null if the type arguments cannot be determined.
     Map<Class<?>, Map<TypeVariable<?>, TypeArgument>> typeArguments = null;
     for (Class<?> supertype : strictSupertypes(receiverClass)) {
-      for (Method candidate : supertype.getDeclaredMethods()) {
+      for (Method candidate : declaredMethods(supertype)) {
         List<Method> sameNameMethods = methodsByName.get(candidate.getName());
         if (sameNameMethods == null) {
           continue;
@@ -524,10 +524,10 @@ public class OmitMethodsPredicate {
    * [Foo]}.
    *
    * <p>If generic signature information is unavailable (because a generic signature is malformed or
-   * names a type that is not present or that is nested in a class that is not present), this method
-   * conservatively returns true if {@code candidate} might have the given parameter types: that is,
-   * if each of its erased parameter types is a supertype of the corresponding element of {@code
-   * paramTypes}.
+   * names a type that cannot be loaded or that is nested in a class that cannot be loaded), this
+   * method conservatively returns true if {@code candidate} might have the given parameter types:
+   * that is, if each of its erased parameter types is a supertype of the corresponding element of
+   * {@code paramTypes}.
    *
    * @param candidate a method declared in a supertype of the subclass
    * @param paramTypes parameter types
@@ -742,8 +742,8 @@ public class OmitMethodsPredicate {
    * @param c a class
    * @return a map from {@code c} and each of its strict supertypes to the type arguments for the
    *     type parameters that are in scope in that class; a type parameter that has no type argument
-   *     is not a key. Returns null if some generic signature is malformed or names a type that is
-   *     not present, or if a class that encloses a supertype is not present.
+   *     is not a key. Returns null if some generic signature is malformed or names a type that
+   *     cannot be loaded, or if a class that encloses a supertype cannot be loaded.
    */
   private static @Nullable Map<Class<?>, Map<TypeVariable<?>, TypeArgument>> supertypeTypeArguments(
       Class<?> c) {
@@ -979,6 +979,28 @@ public class OmitMethodsPredicate {
     TypeArgument(Class<?> erasure, String description) {
       this.erasure = erasure;
       this.description = description;
+    }
+  }
+
+  /**
+   * Returns the methods that {@code c} declares. If reflection cannot list them all, because a
+   * method mentions a class that cannot be loaded, returns only the public ones; if reflection
+   * cannot list even those, returns no methods.
+   *
+   * @param c a class
+   * @return the methods that {@code c} declares and that reflection can list
+   */
+  private static List<Method> declaredMethods(Class<?> c) {
+    // Every method of c that Randoop might call is in the result of getDeclaredMethods, even if the
+    // result contains only public methods. Randoop finds a method of c via either
+    // c.getDeclaredMethods(), which fails in that case, or the getMethods() method of c or of a
+    // subclass of c, which returns only public methods.
+    try {
+      return DefaultReflectionPredicate.getDeclaredMethods(c);
+    } catch (LinkageError e) {
+      // The getMethods() method of each subclass of c also fails, so Randoop calls no method of c.
+      Log.logPrintf("Cannot list the public methods of %s: %s%n", c.getName(), e);
+      return Collections.emptyList();
     }
   }
 
