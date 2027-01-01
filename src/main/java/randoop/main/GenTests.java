@@ -55,6 +55,8 @@ import randoop.MethodReplacements;
 import randoop.compile.CompilationError;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.SpecificationCollection;
+import randoop.contract.ObjectContract;
+import randoop.contract.ObserverEqValue;
 import randoop.execution.TestEnvironment;
 import randoop.generation.AbstractGenerator;
 import randoop.generation.ComponentManager;
@@ -92,6 +94,7 @@ import randoop.sequence.Sequence;
 import randoop.sequence.SequenceExceptionError;
 import randoop.sequence.SequenceExecutionException;
 import randoop.sequence.Statement;
+import randoop.test.Check;
 import randoop.test.CompilableTestPredicate;
 import randoop.test.ContractCheckingGenerator;
 import randoop.test.ContractSet;
@@ -101,6 +104,7 @@ import randoop.test.ExpectedExceptionCheckGen;
 import randoop.test.ExtendGenerator;
 import randoop.test.IncludeIfCoversPredicate;
 import randoop.test.IncludeTestPredicate;
+import randoop.test.ObjectCheck;
 import randoop.test.RegressionCaptureGenerator;
 import randoop.test.RegressionTestPredicate;
 import randoop.test.TestCheckGenerator;
@@ -750,10 +754,7 @@ public class GenTests extends GenInputsAbstract {
       }
       processAndOutputFlakyMethods(
           testNamesToSequences(codeWriter.getFlakyTestNames(), regressionSequences),
-          regressionSequences,
-          sideEffectFreeMethodsByType,
-          operationModel.getOmitMethodsPredicate(),
-          accessibility);
+          regressionSequences);
       if (GenInputsAbstract.progressdisplay) {
         System.out.printf("Done looking for flaky methods.%n");
         System.out.flush();
@@ -909,35 +910,12 @@ public class GenTests extends GenInputsAbstract {
    *
    * @param flakySequences the flaky test sequences
    * @param sequences all the sequences (flaky and non-flaky)
-   * @param sideEffectFreeMethodsByType side-effect-free methods; will use the unary ones in
-   *     assertions
-   * @param omitMethodsPredicate the user-supplied predicate for which methods should not be used
-   *     during test generation
-   * @param accessibilityPredicate accessibility predicate for side-effect-free methods
    */
   private void processAndOutputFlakyMethods(
-      List<ExecutableSequence> flakySequences,
-      List<ExecutableSequence> sequences,
-      MultiMap<Type, TypedClassOperation> sideEffectFreeMethodsByType,
-      OmitMethodsPredicate omitMethodsPredicate,
-      AccessibilityPredicate accessibilityPredicate) {
+      List<ExecutableSequence> flakySequences, List<ExecutableSequence> sequences) {
 
     if (flakySequences.isEmpty()) {
       return;
-    }
-
-    // Exclude methods that were omitted during test generation.
-    MultiMap<Type, TypedClassOperation> assertableSideEffectFreeMethods = new MultiMap<>();
-    for (Type t : sideEffectFreeMethodsByType.keySet()) {
-      Set<TypedClassOperation> typeOperations = sideEffectFreeMethodsByType.getValues(t);
-      for (TypedClassOperation tco : typeOperations) {
-        if (!RegressionCaptureGenerator.isAssertableMethod(
-            tco, omitMethodsPredicate, accessibilityPredicate, null)) {
-          continue;
-        }
-
-        assertableSideEffectFreeMethods.add(t, tco);
-      }
     }
 
     System.out.println();
@@ -947,13 +925,12 @@ public class GenTests extends GenInputsAbstract {
     if (GenInputsAbstract.nondeterministic_methods_to_output > 0) {
       // How many flaky tests an operation occurs in (regardless of how many times it appears in
       // that test).
-      Map<TypedClassOperation, Integer> testOccurrences =
-          countSequencesPerOperation(sequences, assertableSideEffectFreeMethods);
+      Map<TypedClassOperation, Integer> testOccurrences = countSequencesPerOperation(sequences);
 
       // How many tests an operation occurs in (regardless of how many times it appears in that
       // flaky test).
       Map<TypedClassOperation, Integer> flakyOccurrences =
-          countSequencesPerOperation(flakySequences, assertableSideEffectFreeMethods);
+          countSequencesPerOperation(flakySequences);
 
       // TODO: This isn't exactly tf-idf, though it may be a useful metric nonetheless.
       // Priority queue of methods ordered by tf-idf heuristic, highest first.
@@ -1007,47 +984,33 @@ public class GenTests extends GenInputsAbstract {
   }
 
   /**
-   * Counts the number of sequences each operation occurs in.
+   * Counts the number of sequences each operation occurs in. An operation occurs in a sequence if a
+   * statement or an assertion of the sequence calls the operation.
    *
    * @param sequences a list of sequences
-   * @param assertableSideEffectFreeMethods a map from a type to all its side-effect-free methods
-   *     that can be used in assertions
    * @return a map from operation to the number of sequences in which the operation occurs at least
    *     once
    */
   private Map<TypedClassOperation, Integer> countSequencesPerOperation(
-      List<ExecutableSequence> sequences,
-      MultiMap<Type, TypedClassOperation> assertableSideEffectFreeMethods) {
+      List<ExecutableSequence> sequences) {
     // Map from method call operations to number of sequences it occurs in.
     Map<TypedClassOperation, Integer> numSequencesUsedIn = new HashMap<>();
 
     for (ExecutableSequence es : sequences) {
-      Set<TypedClassOperation> ops = getOperationsInSequence(es);
-
-      // The test case consists of a sequence of calls, then assertions over the value produced by
-      // the final call.
-      // 1. Count up calls in the main sequence of calls.
-      for (TypedClassOperation to : ops) {
+      for (TypedClassOperation to : getOperationsInSequence(es)) {
         numSequencesUsedIn.merge(to, 1, Integer::sum); // increment value associated with key `to`
-      }
-
-      // 2. Count up calls that appear in assertions over the final value.
-      SIList<Statement> statements = es.sequence.statements;
-      Statement lastStatement = statements.get(statements.size() - 1);
-      Type lastValueType = lastStatement.getOutputType();
-      for (TypedClassOperation tco : assertableSideEffectFreeMethods.getValues(lastValueType)) {
-        numSequencesUsedIn.merge(tco, 1, Integer::sum);
       }
     }
     return numSequencesUsedIn;
   }
 
   /**
-   * Constructs a set of method-call operations appearing in an Executable Sequence. Non-method-call
-   * operations are excluded.
+   * Returns the operations that the statements and the assertions of an ExecutableSequence call.
+   * The result excludes each statement's operation that is not a method call.
    *
-   * @param es an ExecutableSequence
-   * @return the set of method call operations in {@code es}
+   * @param es an ExecutableSequence that has been executed
+   * @return the method-call operations in the statements of {@code es}, and the operations that the
+   *     assertions of {@code es} call
    */
   private Set<TypedClassOperation> getOperationsInSequence(ExecutableSequence es) {
     Set<TypedClassOperation> ops = new HashSet<>();
@@ -1057,6 +1020,14 @@ public class GenTests extends GenInputsAbstract {
       TypedOperation to = s.getOperation();
       if (to.isMethodCall()) {
         ops.add((TypedClassOperation) to);
+      }
+    }
+    for (Check check : es.getChecks().checks()) {
+      if (check instanceof ObjectCheck) {
+        ObjectContract contract = ((ObjectCheck) check).getContract();
+        if (contract instanceof ObserverEqValue) {
+          ops.add((TypedClassOperation) ((ObserverEqValue) contract).observer);
+        }
       }
     }
     return ops;

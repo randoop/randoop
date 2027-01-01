@@ -116,6 +116,11 @@ public class MinimizerTests {
   }
 
   @Test
+  public void testInnerClassOfParameterizedType() throws IOException {
+    testWithInput("TestInputInnerClassOfParameterizedType.java");
+  }
+
+  @Test
   public void testWithInputInSubDirectory() throws IOException {
     testWithInput(
         "testrootdir" + File.separator + "testsubdir" + File.separator + "TestInputSubDir1.java");

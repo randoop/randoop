@@ -757,7 +757,7 @@ public class OperationExtractorTest {
 
   /**
    * A static field is not extracted if its declaring class has a name but is inaccessible, and the
-   * class that inherits it is accessible but is local or anonymous.
+   * class that inherits it is local or anonymous.
    */
   @Test
   public void staticFieldInheritedByUnnameableClassTest() throws RandoopSpecificationError {
@@ -765,12 +765,12 @@ public class OperationExtractorTest {
     class Local extends InaccessibleTypesInput.Sub {}
     Object anonymous = new InaccessibleTypesInput.Sub() {};
 
-    // Local and anonymous classes are not public, but this package can access them.
+    // Source code in this package cannot name a local or anonymous class.
     AccessibilityPredicate accessibility =
         new AccessibilityPredicate.PackageAccessibilityPredicate(
             this.getClass().getPackage().getName());
-    assertTrue(accessibility.isAccessible(Local.class));
-    assertTrue(accessibility.isAccessible(anonymous.getClass()));
+    assertFalse(accessibility.isAccessible(Local.class));
+    assertFalse(accessibility.isAccessible(anonymous.getClass()));
 
     // Each non-final field has a getter and a setter.
     assertEquals(
@@ -791,12 +791,12 @@ public class OperationExtractorTest {
     @SuppressWarnings("rawtypes")
     class RawSub extends GenericLocal {}
 
-    // Local classes are not public, but this package can access them.
+    // Source code in this package cannot name a local class.
     AccessibilityPredicate accessibility =
         new AccessibilityPredicate.PackageAccessibilityPredicate(
             this.getClass().getPackage().getName());
-    assertTrue(accessibility.isAccessible(GenericLocal.class));
-    assertTrue(accessibility.isAccessible(RawSub.class));
+    assertFalse(accessibility.isAccessible(GenericLocal.class));
+    assertFalse(accessibility.isAccessible(RawSub.class));
 
     assertEquals(0, numFieldOperations(RawSub.class, "CONSTANT", accessibility));
   }

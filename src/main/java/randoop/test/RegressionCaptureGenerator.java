@@ -172,9 +172,9 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
 
             ObjectCheck oc = new ObjectCheck(new PrimValue(runtimeValue, equalityMode), var);
             checks.add(oc);
-          } else if (runtimeValue.getClass().isEnum()
+          } else if (runtimeValue instanceof Enum
               // The assertion will be "foo == EnumClass.ENUM" and the rhs must be accessible.
-              && isAccessible.isAccessible(runtimeValue.getClass())) {
+              && isNameable((Enum<?>) runtimeValue)) {
             ObjectCheck oc = new ObjectCheck(new EnumValue((Enum<?>) runtimeValue), var);
             checks.add(oc);
           } else if (runtimeValue.getClass().isArray()
@@ -245,6 +245,10 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
                 if (Value.isUnassertableString(value)) {
                   continue;
                 }
+                // The assertion would name the enum constant.
+                if (value instanceof Enum && !isNameable((Enum<?>) value)) {
+                  continue;
+                }
 
                 ObjectContract observerEqValue = new ObserverEqValue(observer, value);
                 ObjectCheck observerCheck = new ObjectCheck(observerEqValue, var);
@@ -273,6 +277,17 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
       }
     }
     return new RegressionChecks(checks, exceptionCheck);
+  }
+
+  /**
+   * Returns true if source code in a generated test can name an enum constant.
+   *
+   * @param constant an enum constant, which can have a body
+   * @return true if source code in a generated test can name {@code constant}
+   */
+  private boolean isNameable(Enum<?> constant) {
+    // For a constant that has a body, `getClass()` returns an anonymous class.
+    return isAccessible.isAccessible(constant.getDeclaringClass());
   }
 
   /**
@@ -325,16 +340,15 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
    *     should not be called
    * @param accessibility the predicate used to check whether a method or constructor is accessible
    *     to call
-   * @param receiverClass the run-time class of the value that the assertion would pass to {@code
-   *     m}, or null if it is unknown
+   * @param receiverClass the run-time class of the value that the assertion would pass to {@code m}
    * @return true if we can use this method or constructor in a side-effect-free assertion
    * @throws IllegalArgumentException if m is not either a Method or a Constructor
    */
-  public static boolean isAssertableMethod(
+  private static boolean isAssertableMethod(
       TypedClassOperation m,
       OmitMethodsPredicate omitMethodsPredicate,
       AccessibilityPredicate accessibility,
-      @Nullable Class<?> receiverClass) {
+      Class<?> receiverClass) {
 
     if (omitMethodsPredicate.shouldOmit(m, receiverClass)) {
       return false;
@@ -343,7 +357,13 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
     // Must be accessible.
     AccessibleObject executable = m.getOperation().getReflectionObject();
     if (executable instanceof Method) {
-      if (!accessibility.isAccessible((Method) executable)) {
+      Method method = (Method) executable;
+      if (!accessibility.isAccessible(method)) {
+        return false;
+      }
+      // A hash code might depend on an identity hash code (for example, that of an enum constant)
+      // or on the environment (for example, that of a URL), so it might differ across executions.
+      if (method.getName().equals("hashCode")) {
         return false;
       }
     } else if (executable instanceof Constructor) {
@@ -388,8 +408,10 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
       return false;
     }
 
-    // Don't create assertions over types that are not primitives, strings, or enums.
-    if (!PrimitiveTypes.isBoxedPrimitive(outputClass)
+    // Don't create assertions over types that are not primitives, boxed primitives, strings, or
+    // enums.
+    if (!outputClass.isPrimitive()
+        && !PrimitiveTypes.isBoxedPrimitive(outputClass)
         && !outputClass.equals(String.class)
         && !outputClass.isEnum()) {
       return false;

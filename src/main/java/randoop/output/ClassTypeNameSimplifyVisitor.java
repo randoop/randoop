@@ -33,6 +33,12 @@ public class ClassTypeNameSimplifyVisitor extends VoidVisitorAdapter<ClassOrInte
       classType.setScope(null);
     }
 
+    // Simplify within a scope such as `p.Outer<java.lang.String>`. ClassTypeVisitor collects types
+    // from exactly the same scopes.
+    if (ClassTypeVisitor.hasParameterizedScope(classType)) {
+      this.visit(classType.getScope().get(), type);
+    }
+
     // If the class type is a generic type, visit each type argument.
 
     Optional<NodeList<Type>> oTypes = classType.getTypeArguments();
