@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import compileerr.BridgeMethods;
 import compileerr.BridgeSub;
@@ -450,6 +451,22 @@ public class VisibilityBridgeTest {
     assertEquals(
         Type.forType(enumClass.getMethod("get").getGenericReturnType()).toString(),
         operation.getOutputType().toString());
+  }
+
+  /**
+   * Tests that Randoop uses an enum even if the return type of a method of an enum constant's
+   * anonymous class has a type argument that is missing at run time, or that the JVM cannot load.
+   */
+  @Test
+  public void testEnumWithMissingType() throws ClassNotFoundException, RandoopSpecificationError {
+    for (Class<?> c :
+        Arrays.asList(MissingTypes.MissingOverride.class, MissingTypes.UnloadableOverride.class)) {
+      Class<?> enumClass = loadWithoutMissing(c.getName());
+      Set<Type> types = new LinkedHashSet<>();
+      new ReflectionManager(IS_PUBLIC).apply(new TypeExtractor(types, IS_PUBLIC), enumClass);
+      assertEquals(Collections.singleton(Type.forClass(enumClass)), types);
+      assertMethods(enumClass, "get() -> java.util.List<?>");
+    }
   }
 
   /**

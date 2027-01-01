@@ -2,6 +2,7 @@ package randoop.reflection;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.util.Set;
 import randoop.condition.RandoopSpecificationError;
@@ -75,17 +76,26 @@ class TypeExtractor extends DefaultClassVisitor {
    *
    * <p>Adds any concrete type among parameter and return types to the input types set of this
    * object. Avoids bridge methods, because may have rawtypes not useful in building tests.
+   *
+   * <p>Ignores a type that reflection cannot read, because Randoop might use {@code m} nonetheless.
+   * For example, suppose that {@code Absent} is not on the classpath, and that a method in the body
+   * of an enum constant overrides {@code List<?> get()} with {@code List<Absent> get()}. {@link
+   * OperationExtractor} creates an operation that calls the enum's method.
    */
   @Override
   public void visit(Method m) {
     if (m.isBridge()) {
       return;
     }
-    for (java.lang.reflect.Type paramType : m.getGenericParameterTypes()) {
-      addIfConcrete(Type.forType(paramType));
+    try {
+      for (java.lang.reflect.Type paramType : m.getGenericParameterTypes()) {
+        addIfConcrete(Type.forType(paramType));
+      }
+      java.lang.reflect.Type returnType = m.getGenericReturnType();
+      addIfConcrete(Type.forType(returnType));
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      Log.logPrintf("Will not use types of method whose types Randoop cannot read: %s: %s%n", m, e);
     }
-    java.lang.reflect.Type returnType = m.getGenericReturnType();
-    addIfConcrete(Type.forType(returnType));
   }
 
   /**

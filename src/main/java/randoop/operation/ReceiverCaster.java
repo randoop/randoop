@@ -178,7 +178,10 @@ public final class ReceiverCaster {
       return false;
     }
     if (member instanceof Method) {
-      return denotesMethod(receiverType, (Method) member, outputType);
+      // The compiler ignores a visibility bridge, so the exposed method determines the type of the
+      // call.
+      Method sourceMethod = CallForm.getSourceDeclaration((Method) member);
+      return denotesMethod(receiverType, sourceMethod, outputType);
     }
     Field field = (Field) member;
     return denotesField(receiverClass, field)

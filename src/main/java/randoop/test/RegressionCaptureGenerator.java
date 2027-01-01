@@ -325,16 +325,15 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
    *     should not be called
    * @param accessibility the predicate used to check whether a method or constructor is accessible
    *     to call
-   * @param receiverClass the run-time class of the value that the assertion would pass to {@code
-   *     m}, or null if it is unknown
+   * @param receiverClass the run-time class of the value that the assertion would pass to {@code m}
    * @return true if we can use this method or constructor in a side-effect-free assertion
    * @throws IllegalArgumentException if m is not either a Method or a Constructor
    */
-  public static boolean isAssertableMethod(
+  private static boolean isAssertableMethod(
       TypedClassOperation m,
       OmitMethodsPredicate omitMethodsPredicate,
       AccessibilityPredicate accessibility,
-      @Nullable Class<?> receiverClass) {
+      Class<?> receiverClass) {
 
     if (omitMethodsPredicate.shouldOmit(m, receiverClass)) {
       return false;
@@ -343,7 +342,13 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
     // Must be accessible.
     AccessibleObject executable = m.getOperation().getReflectionObject();
     if (executable instanceof Method) {
-      if (!accessibility.isAccessible((Method) executable)) {
+      Method method = (Method) executable;
+      if (!accessibility.isAccessible(method)) {
+        return false;
+      }
+      // A hash code might depend on an identity hash code (for example, that of an enum constant)
+      // or on the environment (for example, that of a URL), so it might differ across executions.
+      if (method.getName().equals("hashCode")) {
         return false;
       }
     } else if (executable instanceof Constructor) {
@@ -388,8 +393,10 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
       return false;
     }
 
-    // Don't create assertions over types that are not primitives, strings, or enums.
-    if (!PrimitiveTypes.isBoxedPrimitive(outputClass)
+    // Don't create assertions over types that are not primitives, boxed primitives, strings, or
+    // enums.
+    if (!outputClass.isPrimitive()
+        && !PrimitiveTypes.isBoxedPrimitive(outputClass)
         && !outputClass.equals(String.class)
         && !outputClass.isEnum()) {
       return false;
