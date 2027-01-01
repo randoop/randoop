@@ -772,12 +772,12 @@ public class UnreadableTypesTest {
   }
 
   /**
-   * Tests that Randoop distinguishes two omitted overloads whose signatures print identically,
-   * because reflection cannot read their parameter types {@code p$X.Outer.A} and {@code
-   * p.X.Outer.A}.
+   * Tests that an omit pattern distinguishes two overloads whose parameter types are {@code
+   * p$X.Outer.A} and {@code p.X.Outer.A}, where {@code p$X} is a package, even though reflection
+   * cannot read those types.
    */
   @Test
-  public void testOmittedOverloadsWithSameSignatureString() throws Exception {
+  public void testOmittedOverloadsWithDollarSignInPackageName() throws Exception {
     Path dir = temporaryFolder.newFolder().toPath();
     compile(dir, "Outer", "package p$X;", "public class Outer { public static class A {} }");
     compile(
@@ -800,26 +800,43 @@ public class UnreadableTypesTest {
         "}");
     Files.delete(dir.resolve("p$X").resolve("Outer.class"));
     Files.delete(dir.resolve("p").resolve("X$Outer.class"));
-    OmitMethodsPredicate omitBoth =
+    try (URLClassLoader overloadLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      assertOmittedOverloads(overloadLoader, "p\\$X", true, false);
+      assertOmittedOverloads(overloadLoader, "p\\.X", false, true);
+      assertOmittedOverloads(overloadLoader, "p[$.]X", true, true);
+    }
+  }
+
+  /**
+   * Asserts which interface methods Randoop omits, given an omit pattern that matches overloads of
+   * {@code OverloadUtil.m}.
+   *
+   * @param overloadLoader the class loader for {@code OverloadUtil}
+   * @param prefixRegex matches the part of the parameter type that precedes {@code .Outer.A}
+   * @param omits1 true if Randoop should omit {@code Takes1.m}, which takes a {@code p$X.Outer.A}
+   * @param omits2 true if Randoop should omit {@code Takes2.m}, which takes a {@code p.X.Outer.A}
+   */
+  private static void assertOmittedOverloads(
+      ClassLoader overloadLoader, String prefixRegex, boolean omits1, boolean omits2)
+      throws Exception {
+    OmitMethodsPredicate omitOverloads =
         new OmitMethodsPredicate(
             Collections.singletonList(
-                Pattern.compile("^OverloadUtil\\.m\\(p\\.X\\.Outer\\.A\\)$")));
-    try (URLClassLoader overloadLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
-      OperationExtractor extractor =
-          OperationExtractor.extract(
-              new ReflectionManager(IS_PUBLIC),
-              ClassOrInterfaceType.forType(overloadLoader.loadClass("OverloadUtil")),
-              new DefaultReflectionPredicate(),
-              omitBoth,
-              IS_PUBLIC,
-              null);
-      OmitMethodsPredicate predicate =
-          omitBoth.omittingOverriddenMethods(extractor.getOmittedOperations());
-      for (String className : Arrays.asList("Takes1", "Takes2")) {
-        Method overridden = overloadLoader.loadClass(className).getMethods()[0];
-        assertTrue(className, predicate.shouldOmit(TypedOperation.forMethod(overridden)));
-      }
-    }
+                Pattern.compile("^OverloadUtil\\.m\\(" + prefixRegex + "\\.Outer\\.A\\)$")));
+    OperationExtractor extractor =
+        OperationExtractor.extract(
+            new ReflectionManager(IS_PUBLIC),
+            ClassOrInterfaceType.forType(overloadLoader.loadClass("OverloadUtil")),
+            new DefaultReflectionPredicate(),
+            omitOverloads,
+            IS_PUBLIC,
+            null);
+    OmitMethodsPredicate predicate =
+        omitOverloads.omittingOverriddenMethods(extractor.getOmittedOperations());
+    Method m1 = overloadLoader.loadClass("Takes1").getMethods()[0];
+    Method m2 = overloadLoader.loadClass("Takes2").getMethods()[0];
+    assertEquals(prefixRegex, omits1, predicate.shouldOmit(TypedOperation.forMethod(m1)));
+    assertEquals(prefixRegex, omits2, predicate.shouldOmit(TypedOperation.forMethod(m2)));
   }
 
   /**

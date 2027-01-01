@@ -340,6 +340,15 @@ public class GenTests extends GenInputsAbstract {
               + " since --only-test-public-members is set");
     }
 
+    // Do this before calling getClassnamesFromArgs, which excludes the classes that match
+    // omit_classes.
+    for (Path omitClassesFile : GenInputsAbstract.omit_classes_file) {
+      omit_classes.addAll(readPatterns(omitClassesFile));
+    }
+    if (!GenInputsAbstract.omit_classes_no_defaults) {
+      omit_classes.addAll(readPatternsFromResource("/omit-classes-defaults.txt"));
+    }
+
     // Get names of classes under test, and of inaccessible classes, which Randoop does not test but
     // which can affect the methods that it omits
     Set<@ClassGetName String> inaccessibleClassnames = new LinkedHashSet<>();
@@ -360,10 +369,6 @@ public class GenTests extends GenInputsAbstract {
       omit_methods.addAll(readPatterns(omitMethodsFile));
     }
 
-    for (Path omitClassesFile : GenInputsAbstract.omit_classes_file) {
-      omit_classes.addAll(readPatterns(omitClassesFile));
-    }
-
     // Patterns for the default omissions.  They do not omit an operation whose signature matches a
     // pattern in `exemptFromDefaultOmitMethods`.
     List<Pattern> defaultOmitMethods = new ArrayList<>();
@@ -381,16 +386,6 @@ public class GenTests extends GenInputsAbstract {
     if (!GenInputsAbstract.omit_methods_no_defaults) {
       defaultOmitMethods.addAll(readPatternsFromResource("/omitmethods-defaults.txt"));
       defaultOmitMethods.addAll(readPatternsFromResource("/JDK-nondet-methods.txt"));
-    }
-
-    if (!GenInputsAbstract.omit_classes_no_defaults) {
-      String omitClassesDefaultsFileName = "/omit-classes-defaults.txt";
-      try (InputStream inputStream =
-          GenTests.class.getResourceAsStream(omitClassesDefaultsFileName)) {
-        omit_classes.addAll(readPatterns(inputStream, omitClassesDefaultsFileName));
-      } catch (IOException e) {
-        throw new RandoopBug(e);
-      }
     }
 
     ReflectionPredicate reflectionPredicate = new DefaultReflectionPredicate(omitFields);

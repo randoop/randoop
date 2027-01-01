@@ -72,6 +72,9 @@ import randoop.types.ClassOrInterfaceType;
  *
  * <p>Class {@code p.HHyphen} and its non-public member class {@code Nested} extend {@code HBase}.
  * Each declares {@code h()} and {@code hyphen_name()}.
+ *
+ * <p>Non-public class {@code p.RHidden} implements {@code p.RInterface}, which declares {@code
+ * r()}. The implementation of {@code r()} is annotated as {@code @CheckRep}.
  */
 public class OmitMethodsTest {
 
@@ -325,6 +328,23 @@ public class OmitMethodsTest {
       assertFalse(
           ((TypedClassOperation) operation).getDeclaringType().runtimeClassIs(inaccessibleClass));
     }
+  }
+
+  @Test
+  public void testCheckRepOverrideInInaccessibleClass() throws Exception {
+    List<@ClassGetName String> classnames =
+        Arrays.asList(
+            "randoop.reflection.omitinputs.p.RInterface",
+            "randoop.reflection.omitinputs.p.RHidden");
+
+    Collection<TypedOperation> operations = createModel(classnames, null).getOperations();
+    assertHasMethod("RInterface.r", operations);
+    assertDoesNotHaveMethod("RHidden.r", operations);
+
+    // A call to RInterface.r might dispatch to RHidden.r.
+    operations = createModel(classnames, P + "RHidden\\.r\\(\\)").getOperations();
+    assertDoesNotHaveMethod("RInterface.r", operations);
+    assertDoesNotHaveMethod("RHidden.r", operations);
   }
 
   @Test

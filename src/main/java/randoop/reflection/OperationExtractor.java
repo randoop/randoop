@@ -21,6 +21,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.plumelib.reflection.Signatures;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.StringsPlume;
+import randoop.CheckRep;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.SpecificationCollection;
 import randoop.main.GenInputsAbstract;
@@ -832,7 +833,11 @@ public class OperationExtractor extends DefaultClassVisitor {
       // The method overrides no method.
       return;
     }
-    if (!reflectionPredicate.test(method)) {
+    // DefaultReflectionPredicate rejects a @CheckRep method, because such a method is a contract
+    // rather than a method under test. Nonetheless, a call to a method that it overrides might
+    // dispatch to it. Test for synthetic methods because a compiler copies annotations to bridges.
+    boolean isCheckRep = method.isAnnotationPresent(CheckRep.class) && !method.isSynthetic();
+    if (!isCheckRep && !reflectionPredicate.test(method)) {
       return;
     }
     if (!Signatures.isIdentifier(method.getName())) {

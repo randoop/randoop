@@ -157,8 +157,8 @@ public class RawSignature {
   /**
    * Returns the canonical name of {@code type}. If reflection cannot determine the canonical name,
    * because a class that encloses {@code type} is not on the classpath, then returns the binary
-   * name with each "$" replaced by ".". For a member class, that is the canonical name, unless an
-   * identifier contains "$".
+   * name with each "$" after the package name replaced by ".". For a member class, that is the
+   * canonical name, unless the simple name of a class contains "$".
    *
    * @param type a type
    * @return the canonical name of {@code type}, or null if it has none
@@ -168,9 +168,14 @@ public class RawSignature {
       return type.getCanonicalName();
     } catch (LinkageError e) {
       Class<?> componentType = type.getComponentType();
-      return componentType != null
-          ? getTypeName(componentType) + "[]"
-          : type.getName().replace('$', '.');
+      if (componentType != null) {
+        return getTypeName(componentType) + "[]";
+      }
+      String binaryName = type.getName();
+      // The length of the package name and the "." that follows it, or 0 for the unnamed package.
+      int prefixLength = binaryName.lastIndexOf('.') + 1;
+      return binaryName.substring(0, prefixLength)
+          + binaryName.substring(prefixLength).replace('$', '.');
     }
   }
 
