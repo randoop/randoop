@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -68,6 +70,15 @@ public class OmitMethodsPredicate {
 
   /** Set to true to produce voluminous debugging regarding omission. */
   private static boolean logOmit = false;
+
+  /**
+   * Maps the text of a parameterized type to a short, unique identifier for the type. See {@link
+   * #describe}.
+   */
+  private static final Map<String, String> parameterizedTypeIds = new ConcurrentHashMap<>();
+
+  /** The number of identifiers that have been created for {@link #parameterizedTypeIds}. */
+  private static final AtomicInteger numParameterizedTypeIds = new AtomicInteger();
 
   /** An OmitMethodsPredicate that does no omission. */
   public static final OmitMethodsPredicate NO_OMISSION =
@@ -888,6 +899,11 @@ public class OmitMethodsPredicate {
    * of the methods' type parameters. The bounds of a type parameter are not part of its
    * description.
    *
+   * <p>A parameterized type is described by a short identifier rather than by its full text.
+   * Otherwise, the length of a description could be exponential in the depth of a class hierarchy.
+   * For example, if each class {@code Ci<T>} in a chain extends {@code Cj<Map<T, T>>}, then each
+   * class doubles the length of the text of the type argument.
+   *
    * @param t a type
    * @param typeArguments a map from type parameters to their type arguments
    * @param method the method whose signature contains {@code t}, or null if {@code t} is not in a
@@ -914,7 +930,10 @@ public class OmitMethodsPredicate {
       for (Type argument : parameterized.getActualTypeArguments()) {
         result.append(describe(argument, typeArguments, method)).append(',');
       }
-      return result.append('>').toString();
+      result.append('>');
+      // "@" cannot appear in a Java identifier, so the result differs from every other description.
+      return parameterizedTypeIds.computeIfAbsent(
+          result.toString(), k -> "@" + numParameterizedTypeIds.getAndIncrement());
     } else if (t instanceof GenericArrayType) {
       Type componentType = ((GenericArrayType) t).getGenericComponentType();
       return describe(componentType, typeArguments, method) + "[]";

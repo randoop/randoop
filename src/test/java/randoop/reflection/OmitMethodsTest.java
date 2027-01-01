@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -23,6 +24,7 @@ import randoop.main.ThrowClassNameError;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.omitinputs.p.C;
+import randoop.reflection.omitinputs.p.DeepHierarchy;
 import randoop.reflection.omitinputs.p.G;
 import randoop.reflection.omitinputs.p.LBase;
 import randoop.reflection.omitinputs.p.LChild;
@@ -104,6 +106,9 @@ import randoop.types.ClassOrInterfaceType;
  * and {@code p.LOverloadChild} extend {@code LBase<List<String>>}, {@code LBase<List>}, and {@code
  * LBase<List<Integer>>}, respectively. Each implements {@code p.LInterface}, which declares {@code
  * l(List<String>)}.
+ *
+ * <p>Class {@code p.DeepHierarchy.Leaf} overrides {@code d(int)} and {@code d(T)} of {@code
+ * p.DeepHierarchy.D0<T>}, from which it is separated by many generic classes.
  *
  * <p>Public class {@code p.VChild} extends non-public class {@code p.VBase<String>}, which
  * implements {@code v(T)} of {@code p.VInterface<T>}. {@code VChild} has a visibility bridge,
@@ -412,6 +417,27 @@ public class OmitMethodsTest {
     assertTrue(
         omittingOverriddenMethods(overrideU, UOverride.class)
             .shouldOmit(TypedOperation.forMethod(UBase.class.getMethod("u", Object.class))));
+  }
+
+  @Test
+  public void testDeepHierarchy() throws Exception {
+    // Writing out the type argument of D0 in full would exhaust memory.
+    TypedClassOperation baseInt =
+        TypedOperation.forMethod(DeepHierarchy.D0.class.getMethod("d", int.class));
+    TypedClassOperation baseT =
+        TypedOperation.forMethod(DeepHierarchy.D0.class.getMethod("d", Object.class));
+    OmitMethodsPredicate omitInt =
+        omittingOverriddenMethods(
+            TypedOperation.forMethod(DeepHierarchy.Leaf.class.getMethod("d", int.class)),
+            DeepHierarchy.Leaf.class);
+    assertTrue(omitInt.shouldOmit(baseInt));
+    assertFalse(omitInt.shouldOmit(baseT));
+    OmitMethodsPredicate omitMap =
+        omittingOverriddenMethods(
+            TypedOperation.forMethod(DeepHierarchy.Leaf.class.getMethod("d", Map.class)),
+            DeepHierarchy.Leaf.class);
+    assertTrue(omitMap.shouldOmit(baseT));
+    assertFalse(omitMap.shouldOmit(baseInt));
   }
 
   /**
