@@ -130,13 +130,14 @@ public class DemandDrivenInputCreator {
    * All reference types visited during demand-driven producer discovery (per instance, cumulative).
    *
    * <p>A type is considered "visited" if its constructors or static methods were inspected as
-   * potential producers, or if it appeared as a parameter type of such a producer. Being visited
-   * does not imply the class is SUT-returned or SUT-parameter; it may be either, both, or neither.
-   * (TODO: Currently, visited classes are equivalent to SUT-parameter-only-closure classes, but
-   * this will no longer hold after optimizing to skip exploring methods whose parameter values are
-   * already available from the main sequence collection.) Non-receiver types (primitive/void) are
-   * excluded. This set is therefore a superset of all non-SUT classes referenced during
-   * demand-driven input creation.
+   * potential producers, if it appeared as a parameter type of such a producer, or if a
+   * demand-driven sequence casts a value to it. Being visited does not imply the class is
+   * SUT-returned or SUT-parameter; it may be either, both, or neither. (TODO: Currently, visited
+   * classes, other than those visited only because of a cast, are equivalent to
+   * SUT-parameter-only-closure classes, but this will no longer hold after optimizing to skip
+   * exploring methods whose parameter values are already available from the main sequence
+   * collection.) Non-receiver types (primitive/void) are excluded. This set is therefore a superset
+   * of all non-SUT classes referenced during demand-driven input creation.
    *
    * <p><strong>Purpose:</strong> Log the <em>non-SUT</em> subset of visited types to inform users
    * about external dependencies introduced by demand-driven input creation, which is an exception
@@ -749,7 +750,8 @@ public class DemandDrivenInputCreator {
    * Executes a sequence. If it terminates normally and its output is non-null, adds it to the
    * secondary sequence collection. If {@link GenInputsAbstract#cast_to_run_time_type} is true and
    * {@link ExecutableSequence#castToRunTimeType} can cast the output to its run-time type, also
-   * adds a second sequence that performs the cast.
+   * adds a second sequence that performs the cast, and adds the run-time type to {@code
+   * visitedTypes}.
    *
    * @param sequence the sequence to execute
    */
@@ -773,6 +775,8 @@ public class DemandDrivenInputCreator {
         if (GenInputsAbstract.cast_to_run_time_type
             && executableSequence.castToRunTimeType(accessibility)) {
           secondarySequenceCollection.add(executableSequence.sequence);
+          // The sequence names the run-time type, which might be a non-SUT class.
+          visitedTypes.add(executableSequence.sequence.getLastVariable().getType());
         }
       }
     }

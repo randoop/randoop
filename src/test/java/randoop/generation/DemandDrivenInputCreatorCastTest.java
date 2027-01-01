@@ -169,6 +169,17 @@ public class DemandDrivenInputCreatorCastTest {
     assertTrue(someNormalExecution);
   }
 
+  /** The run-time type that a cast names is a visited type, so Randoop reports it to the user. */
+  @Test
+  public void castTypeIsVisited() {
+    SequenceCollection sc = new SequenceCollection();
+    DemandDrivenInputCreator creator = new DemandDrivenInputCreator(sc, IS_PUBLIC);
+    sc.setDemandDrivenInputCreator(creator);
+    sc.addSutParameterOnlyTypes(Collections.singleton(IFACE_TYPE));
+    assertFalse(sc.getSequencesForType(IFACE_TYPE, false, false).isEmpty());
+    assertEquals(new HashSet<>(Arrays.asList(IFACE_TYPE, IMPL_TYPE)), creator.getVisitedTypes());
+  }
+
   /** There is no cast if {@code --cast-to-run-time-type} is false. */
   @Test
   public void noCastIfOptionIsFalse() {
