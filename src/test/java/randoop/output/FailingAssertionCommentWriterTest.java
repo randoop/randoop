@@ -23,8 +23,8 @@ import randoop.execution.TestEnvironment;
 import randoop.main.RandoopBug;
 
 /**
- * Tests how {@link FailingAssertionCommentWriter} handles a test class that does not compile or
- * that times out.
+ * Tests how {@link FailingAssertionCommentWriter} handles a test class that does not compile, that
+ * times out, or that contains a flaky statement.
  */
 public class FailingAssertionCommentWriterTest {
 
@@ -64,6 +64,85 @@ public class FailingAssertionCommentWriterTest {
     String output = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
     assertTrue(output, output.contains("// flaky (is never thrown in body"));
     assertEquals(Collections.singleton("test1"), writer.getFlakyTestNames());
+  }
+
+  /**
+   * If a flaky statement declares a variable, then the writer retains the declaration, because a
+   * later statement might use the variable. The writer replaces only the initializer.
+   */
+  @Test
+  public void flakyDeclaration() throws IOException {
+    assertFlakyDeclaration("int", "0");
+    assertFlakyDeclaration("double[][]", "null");
+    assertFlakyDeclaration("java.util.Map<String,? extends int[]>[]", "null");
+    assertFlakyDeclaration("Outer<String>.Inner", "null");
+    assertFlakyDeclaration("Outer<String>.Inner[][]", "null");
+    assertFlakyDeclaration("Outer<? super Integer>.Inner.Innermost", "null");
+    assertFlakyDeclaration("Outer<String>.Generic<Integer>", "null");
+    assertFlakyDeclaration("Outer<String>.Generic<Integer>.Innermost", "null");
+    assertFlakyDeclaration("Outer<Outer<String>.Inner>.Inner", "null");
+    assertFlakyDeclaration("java.util.List<Outer<String>.Inner>", "null");
+  }
+
+  /** If a flaky statement is not a declaration, then the writer comments out the statement. */
+  @Test
+  public void flakyAssignment() throws IOException {
+    String statement = "Outer.field = Outer.fail(\"Outer<String>.Inner x = y;\");";
+    String output = writeFlakyClass(statement);
+    assertTrue(output, output.contains("// flaky \"1) test1(Flaky)\":         " + statement));
+  }
+
+  /**
+   * Asserts that the writer replaces the initializer of a flaky declaration.
+   *
+   * @param type the type of the variable that the declaration declares
+   * @param newInitializer the initializer that the writer should create
+   * @throws IOException if the output of the writer cannot be read
+   */
+  private void assertFlakyDeclaration(String type, String newInitializer) throws IOException {
+    String initializer = "Outer.fail(\"a<b>.c d = e; '>'\");";
+    String output =
+        writeFlakyClass(
+            type + " x = " + initializer, "java.util.Objects.requireNonNull(\"\" + x);");
+    String expected =
+        type + " x = " + newInitializer + "; // flaky \"1) test1(Flaky)\": " + initializer;
+    assertTrue(output, output.contains(expected));
+  }
+
+  /**
+   * Returns the output of the writer for a JUnit test class whose only test executes {@code
+   * statements}. The statements can use the generic class {@code Outer}, whose method {@code fail}
+   * throws an exception.
+   *
+   * @param statements statements, each of which fits on one line
+   * @return the source code that the writer writes
+   * @throws IOException if the output of the writer cannot be read
+   */
+  private String writeFlakyClass(String... statements) throws IOException {
+    String source =
+        String.join(
+            Globals.lineSep,
+            "public class Flaky {",
+            "    @org.junit.Test",
+            "    public void test1() throws Throwable {",
+            "        " + String.join(Globals.lineSep + "        ", statements),
+            "    }",
+            "}",
+            "class Outer<T> {",
+            "    static Object field;",
+            "    static <R> R fail(String message) {",
+            "        throw new IllegalStateException(message);",
+            "    }",
+            "    class Inner {",
+            "        class Innermost {}",
+            "    }",
+            "    class Generic<U> {",
+            "        class Innermost {}",
+            "    }",
+            "}",
+            "");
+    Path file = newWriter().writeClassCode(null, "Flaky", source);
+    return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
   }
 
   /**

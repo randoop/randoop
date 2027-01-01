@@ -27,11 +27,13 @@ import java.io.SequenceInputStream;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.io.Writer;
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -133,11 +135,75 @@ public class JdkSpecificationsTest {
             Object[].class)) {
       Method sort = Arrays.class.getMethod("sort", arrayType, int.class, int.class);
       assertFalse(sort.toString(), specifications.getExecutableSpecification(sort).isEmpty());
-      Object array = java.lang.reflect.Array.newInstance(arrayType.getComponentType(), 3);
+      Object array = Array.newInstance(arrayType.getComponentType(), 3);
       assertConsistent(sort, null, array, -1, -2);
       assertConsistent(sort, null, array, -1, 2);
       assertConsistent(sort, null, array, 2, 1);
       assertConsistent(sort, null, null, 2, 1);
+    }
+  }
+
+  /**
+   * Any combination of the arguments to a method that operates on a range of an array can be
+   * illegal.
+   */
+  @Test
+  public void arrayRange() throws Exception {
+    for (Method method : Arrays.class.getMethods()) {
+      if (!Modifier.isStatic(method.getModifiers())
+          || !Arrays.asList(method.getParameterTypes()).contains(int.class)) {
+        continue;
+      }
+      List<List<Object>> argumentLists = new ArrayList<>();
+      argumentLists.add(Collections.emptyList());
+      for (Class<?> parameterType : method.getParameterTypes()) {
+        List<List<Object>> longerLists = new ArrayList<>();
+        for (List<Object> arguments : argumentLists) {
+          for (Object value : sampleValues(parameterType)) {
+            List<Object> longerList = new ArrayList<>(arguments);
+            longerList.add(value);
+            longerLists.add(longerList);
+          }
+        }
+        argumentLists = longerLists;
+      }
+      for (List<Object> arguments : argumentLists) {
+        assertConsistent(method, null, arguments.toArray());
+      }
+    }
+  }
+
+  /**
+   * Returns arguments for a parameter of a method of {@code Arrays}.
+   *
+   * @param type the type of a parameter
+   * @return values of type {@code type}, including null if {@code type} is a reference type
+   */
+  private static List<Object> sampleValues(Class<?> type) {
+    if (type == int.class) {
+      return Arrays.asList(-2, -1, 0, 2, 9);
+    } else if (type.isPrimitive()) {
+      // The default value of the type.
+      return Arrays.asList(Array.get(Array.newInstance(type, 1), 0));
+    } else if (type.isArray()) {
+      return Arrays.asList(null, Array.newInstance(type.getComponentType(), 3));
+    } else if (type == Class.class) {
+      return Arrays.asList(null, Object[].class);
+    } else if (type.isInterface()) {
+      // A Comparator or a binary operator.
+      Object function =
+          Proxy.newProxyInstance(
+              JdkSpecificationsTest.class.getClassLoader(),
+              new Class<?>[] {type},
+              (proxy, method, args) -> {
+                if (method.getName().equals("toString")) {
+                  return type.getSimpleName();
+                }
+                return method.getReturnType() == int.class ? 0 : args[0];
+              });
+      return Arrays.asList(null, function);
+    } else {
+      return Arrays.asList(null, "a");
     }
   }
 
