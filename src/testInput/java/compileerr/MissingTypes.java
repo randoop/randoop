@@ -64,4 +64,25 @@ public class MissingTypes {
       return null;
     }
   }
+
+  /** The return type of an enum constant's method has a type argument that the JVM cannot load. */
+  public enum UnloadableOverride {
+    CONSTANT {
+      @Override
+      public List<MissingTypesChild> get() {
+        return null;
+      }
+    };
+
+    public List<?> get() {
+      return null;
+    }
+  }
 }
+
+/**
+ * A class whose superclass is missing, so the JVM cannot load the class. If this class were nested
+ * in {@link MissingTypes}, then Java 8 and Java 11 could not determine the declaring class of any
+ * other nested class.
+ */
+class MissingTypesChild extends MissingTypes.Missing {}
