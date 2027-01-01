@@ -3,7 +3,6 @@ package randoop.reflection;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.GenericSignatureFormatError;
 import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -195,8 +194,8 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    *
    * @param m a method
    * @return the method that {@code m} exposes; or null if {@code m} is not a visibility bridge, or
-   *     if that is unknown because a method of a superclass mentions a class that is missing at run
-   *     time
+   *     if that is unknown because reflection cannot list the public methods of the class that
+   *     declares {@code m} or of a superclass
    */
   public static @Nullable Method getExposedMethod(Method m) {
     Class<?> declaringClass = m.getDeclaringClass();
@@ -206,29 +205,53 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
     for (Class<?> c = declaringClass.getSuperclass(); c != null; c = c.getSuperclass()) {
       if (isPublic(c)) {
         // Skip c, because m does not expose a method of a public class. Do not examine the methods
-        // of c, because Class.getDeclaredMethods throws an exception if any of them mentions a
-        // class that is missing at run time. Do not stop at c, because m can expose a method from
-        // above c: not every compiler creates each visibility bridge in c. If a method of c
-        // overrides that method, then m is a bridge only because a method of declaringClass also
-        // overrides it, and isOverriddenIn returns true.
+        // of c, because reflection might be unable to list them. Do not stop at c, because m can
+        // expose a method from above c: not every compiler creates each visibility bridge in c. If
+        // a method of c overrides that method, then m is a bridge only because a method of
+        // declaringClass also overrides it, and isOverriddenIn returns true.
         continue;
       }
-      Method inherited;
       try {
-        inherited = getDeclaredMethodWithErasure(c, m);
+        Method inherited = getDeclaredMethodWithErasure(c, m);
+        if (inherited != null) {
+          // If the inherited method is itself a bridge method, then it delegates to a method that
+          // overrides the method that m would expose.
+          return inherited.isBridge() || isOverriddenIn(inherited, declaringClass)
+              ? null
+              : inherited;
+        }
       } catch (LinkageError | TypeNotPresentException e) {
-        // Some method of c mentions a class that is missing at run time, so whether m exposes a
-        // method of c is unknown. Discard only m, rather than all operations of declaringClass.
+        // Reflection cannot list even the public methods of c or of declaringClass, so whether m
+        // exposes a method of c is unknown. Discard only m, rather than all operations of the class
+        // that Randoop is examining.
         Log.logPrintf("Cannot determine whether %s is a visibility bridge: %s%n", m, e);
         return null;
       }
-      if (inherited != null) {
-        // If the inherited method is itself a bridge method, then it delegates to a method that
-        // overrides the method that m would expose.
-        return inherited.isBridge() || isOverriddenIn(inherited, declaringClass) ? null : inherited;
-      }
     }
     return null;
+  }
+
+  /**
+   * Returns the methods that {@code c} declares. If reflection cannot list them all, because a
+   * method mentions a class that is missing at run time, returns only the public ones.
+   *
+   * @param c a class
+   * @return all the methods that {@code c} declares, or only the public ones
+   * @throws LinkageError if reflection cannot list even the public methods
+   */
+  public static List<Method> getDeclaredMethods(Class<?> c) {
+    try {
+      return Arrays.asList(c.getDeclaredMethods());
+    } catch (LinkageError e) {
+      Log.logPrintf("Cannot list the non-public methods of %s: %s%n", c.getName(), e);
+    }
+    List<Method> result = new ArrayList<>();
+    for (Method m : c.getMethods()) {
+      if (m.getDeclaringClass() == c) {
+        result.add(m);
+      }
+    }
+    return result;
   }
 
   /**
@@ -236,13 +259,13 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * and erased return type as {@code goalMethod}. Ignores inheritance of methods.
    *
    * @param c the class whose methods to search
-   * @param goalMethod the method to search for
+   * @param goalMethod the method to search for; it is public
    * @return the matching method that {@code c} declares, or null if there is none
    */
   private static @Nullable Method getDeclaredMethodWithErasure(Class<?> c, Method goalMethod) {
     // Class.getDeclaredMethod ignores the return type, but a class can declare several methods that
     // differ only in the return type, all but one of which are bridge methods.
-    for (Method candidate : c.getDeclaredMethods()) {
+    for (Method candidate : getDeclaredMethods(c)) {
       if (candidate.getName().equals(goalMethod.getName())
           && candidate.getReturnType().equals(goalMethod.getReturnType())
           && Arrays.equals(candidate.getParameterTypes(), goalMethod.getParameterTypes())) {
@@ -258,13 +281,42 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * in {@code Base<K>}. By contrast, {@code put(String)} overloads {@code put(Object)}, and it
    * overloads {@code put(K)} if the subclass extends the raw type {@code Base}.
    *
+   * <p>If reflection cannot read the parameter types of {@code method} as a member of {@code
+   * subclass}, this method conservatively returns true if a method of {@code subclass} might
+   * override {@code method}; see {@link #mightHaveParameterTypes}.
+   *
    * @param method a public instance method
    * @param subclass a subclass of the class that declares {@code method}
-   * @return true if {@code subclass} overrides {@code method}
+   * @return true if {@code subclass} overrides (or might override) {@code method}
    */
   private static boolean isOverriddenIn(Method method, Class<?> subclass) {
-    for (Method candidate : subclass.getDeclaredMethods()) {
-      if (overrides(candidate, method)) {
+    // If getDeclaredMethods returns only the public methods, they suffice, because every method
+    // that overrides a public method is public. Do not call `overrides`, which returns false if
+    // reflection cannot read the types of `method`.
+    for (Method candidate : getDeclaredMethods(subclass)) {
+      if (candidate.isBridge()
+          || !Modifier.isPublic(candidate.getModifiers())
+          || Modifier.isStatic(candidate.getModifiers())
+          || !candidate.getName().equals(method.getName())
+          || candidate.getParameterCount() != method.getParameterCount()) {
+        continue;
+      }
+      if (Arrays.equals(candidate.getParameterTypes(), method.getParameterTypes())) {
+        // The return types differ.
+        return true;
+      }
+      boolean isOverridden;
+      try {
+        // Do not use getMemberTypes, which also reads the return type.
+        Substitution substitution = getMemberSubstitution(method, subclass);
+        isOverridden =
+            substitution != null
+                && hasErasedParameterTypes(
+                    candidate, getMemberParameterTypes(method, substitution));
+      } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+        isOverridden = mightHaveParameterTypes(method, candidate.getParameterTypes());
+      }
+      if (isOverridden) {
         return true;
       }
     }
@@ -274,6 +326,11 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   /**
    * Returns true if {@code candidate} is not a bridge method and it overrides {@code method}. For a
    * static method, returns true if {@code candidate} hides {@code method}.
+   *
+   * <p>If the erased parameter types of the two methods differ and {@link #getMemberTypes} cannot
+   * read the types of {@code method}, this method returns false. By contrast, {@link
+   * #isOverriddenIn} conservatively returns true if {@code candidate} might override {@code
+   * method}.
    *
    * @param candidate a method
    * @param method a public method of a superclass or superinterface of the class that declares
@@ -359,6 +416,49 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   }
 
   /**
+   * Returns true if {@code method}, as a member of some subclass of the class that declares it,
+   * might have parameter types whose erasures are {@code subtypes}. That requires each erased
+   * parameter type of {@code method} to be a supertype of the corresponding element of {@code
+   * subtypes}. If no type parameter of a class is in scope in {@code method}, then the parameter
+   * types are the same in every subclass, so the types must be equal.
+   *
+   * @param method a method
+   * @param subtypes types, as many as the parameters of {@code method}
+   * @return true if {@code method} might have the erased parameter types {@code subtypes}
+   */
+  private static boolean mightHaveParameterTypes(Method method, Class<?>[] subtypes) {
+    Class<?>[] parameterTypes = method.getParameterTypes();
+    if (!isInGenericClass(method)) {
+      return Arrays.equals(parameterTypes, subtypes);
+    }
+    for (int i = 0; i < parameterTypes.length; i++) {
+      if (!parameterTypes[i].isAssignableFrom(subtypes[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns true if a type parameter of a class is in scope in the declaration of {@code method}:
+   * the class that declares {@code method} is generic, or it is an inner class of a generic class.
+   *
+   * @param method an instance method
+   * @return true if the signature of {@code method} can mention a type parameter of a class
+   */
+  private static boolean isInGenericClass(Method method) {
+    for (Class<?> c = method.getDeclaringClass(); c != null; c = c.getEnclosingClass()) {
+      if (c.getTypeParameters().length != 0) {
+        return true;
+      }
+      if (Modifier.isStatic(c.getModifiers())) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Returns true if the erased parameter types of {@code method} are the erasures of the leading
    * elements of {@code types}.
    *
@@ -407,28 +507,51 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * @param subclass a subclass of the class that declares {@code method}
    * @return the types of {@code method} as a member of {@code subclass}; or null if they are the
    *     erased types because {@code subclass} extends a raw type, or if a generic signature is
-   *     malformed or names a class that is missing at run time
+   *     malformed or names a class that cannot be loaded
    */
   public static @Nullable List<Type> getMemberTypes(Method method, Class<?> subclass) {
     try {
-      Substitution substitution =
-          ClassOrInterfaceType.forClass(subclass)
-              .getInstantiatingSubstitution(
-                  ClassOrInterfaceType.forClass(method.getDeclaringClass()));
+      Substitution substitution = getMemberSubstitution(method, subclass);
       if (substitution == null) {
         return null;
       }
-      List<Type> result = new ArrayList<>(method.getParameterCount() + 1);
-      for (java.lang.reflect.Type parameterType : method.getGenericParameterTypes()) {
-        result.add(Type.forType(parameterType).substitute(substitution));
-      }
+      List<Type> result = getMemberParameterTypes(method, substitution);
       result.add(Type.forType(method.getGenericReturnType()).substitute(substitution));
       return result;
-    } catch (TypeNotPresentException
-        | MalformedParameterizedTypeException
-        | GenericSignatureFormatError e) {
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      // GenericSignatureFormatError is a LinkageError.
       return null;
     }
+  }
+
+  /**
+   * Returns the type arguments that {@code subclass} supplies to the type parameters of the class
+   * that declares {@code method}.
+   *
+   * @param method a method
+   * @param subclass a subclass of the class that declares {@code method}
+   * @return the substitution for the type parameters of the class that declares {@code method}, or
+   *     null if {@code subclass} extends a raw type
+   */
+  private static @Nullable Substitution getMemberSubstitution(Method method, Class<?> subclass) {
+    return ClassOrInterfaceType.forClass(subclass)
+        .getInstantiatingSubstitution(ClassOrInterfaceType.forClass(method.getDeclaringClass()));
+  }
+
+  /**
+   * Returns the parameter types of {@code method} after applying {@code substitution}.
+   *
+   * @param method a method
+   * @param substitution a substitution for the type parameters of the class that declares {@code
+   *     method}
+   * @return a new, modifiable list of the parameter types of {@code method}
+   */
+  private static List<Type> getMemberParameterTypes(Method method, Substitution substitution) {
+    List<Type> result = new ArrayList<>(method.getParameterCount() + 1);
+    for (java.lang.reflect.Type parameterType : method.getGenericParameterTypes()) {
+      result.add(Type.forType(parameterType).substitute(substitution));
+    }
+    return result;
   }
 
   /**

@@ -43,4 +43,6 @@ sleep 3 # give xvfb some time to start
 
 # `gradle build` == `gradle check assemble`.
 # The coverageGoalsTest task is not run here, because the systemTest task depends on it.
-./gradlew --info test replacecallAgentTest
+# Do not pass `--info`.  It makes Gradle ignore the `events` of each `testLogging` block in the
+# build files, and then the log does not show when each test starts, passes, or is skipped.
+./gradlew test replacecallAgentTest
