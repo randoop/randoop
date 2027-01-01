@@ -63,7 +63,7 @@ tasks.jar {
 
 tasks.test {
   testLogging {
-    events("started", "passed")
+    events("started", "passed", "skipped")
     showStandardStreams = true
     exceptionFormat = TestExceptionFormat.FULL
   }
@@ -90,6 +90,7 @@ val replacecallAgentTest =
     )
     jvmArgs("-Xbootclasspath/a:${layout.buildDirectory.get()}/libs/replacecall-$version.jar")
     testLogging {
+      events("started", "passed", "skipped")
       showStandardStreams = true
       exceptionFormat = TestExceptionFormat.FULL
     }

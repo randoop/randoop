@@ -50,4 +50,6 @@ trap '/sbin/start-stop-daemon --stop --quiet --oknodo --pidfile "$PIDFILE" || tr
 /sbin/start-stop-daemon --start --quiet --pidfile "$PIDFILE" --make-pidfile --background --exec "$XVFB" -- "${XVFBARGS[@]}"
 sleep 3 # give xvfb some time to start
 
-./gradlew --info systemTest -Dorg.gradle.java.home="${JAVA_GRADLE_HOME}"
+# Do not pass `--info`.  It makes Gradle ignore the `events` of each `testLogging` block in the
+# build files, and then the log does not show when each test starts, passes, or is skipped.
+./gradlew systemTest -Dorg.gradle.java.home="${JAVA_GRADLE_HOME}"
