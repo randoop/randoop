@@ -197,7 +197,7 @@ public class DemandDrivenInputCreatorCastTest {
     Type hiddenIfaceType = ClassOrInterfaceType.forClass(HiddenIface.class);
     SequenceCollection sc = collectionFor(hiddenIfaceType);
     SIList<Sequence> sequences = sc.getSequencesForType(hiddenIfaceType, false, false);
-    assertFalse(sequences.isEmpty());
+    assertEquals(1, sequences.size());
     assertEquals(hiddenIfaceType, sequences.get(0).getLastVariable().getType());
   }
 }
