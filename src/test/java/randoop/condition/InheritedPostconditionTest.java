@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.junit.Rule;
@@ -138,6 +139,9 @@ public class InheritedPostconditionTest {
 
   /** A class, which a generated test cannot name, whose method has a postcondition. */
   static class HiddenParent {
+    /** A field that each subclass inherits. */
+    public int limit = 1;
+
     /**
      * Returns a number.
      *
@@ -157,6 +161,35 @@ public class InheritedPostconditionTest {
     public Integer m() {
       return 2;
     }
+  }
+
+  /**
+   * An accessible class that does not override the method of its inaccessible superclass. The
+   * compiler creates a bridge method in this class.
+   */
+  public static class BridgeToHidden extends HiddenParent {
+    /** Creates a BridgeToHidden. */
+    public BridgeToHidden() {}
+  }
+
+  /**
+   * Returns false. Is overloaded.
+   *
+   * @param o ignored
+   * @return false
+   */
+  public static boolean isChildOfHidden(Object o) {
+    return false;
+  }
+
+  /**
+   * Returns true. Is overloaded.
+   *
+   * @param c ignored
+   * @return true
+   */
+  public static boolean isChildOfHidden(ChildOfHidden c) {
+    return true;
   }
 
   /** A class whose name is the same as that of a dummy variable. */
@@ -286,6 +319,29 @@ public class InheritedPostconditionTest {
     assertFalse(es.hasFailure());
     String receiver = name(es, 0);
     assertAssertion(es, receiver + ".equals(" + receiver + ")");
+  }
+
+  /** A postcondition can use a member of an inaccessible class that declares the method. */
+  @Test
+  public void memberOfInaccessibleClass() throws Exception {
+    for (Class<?> calledClass : Arrays.asList(ChildOfHidden.class, BridgeToHidden.class)) {
+      ExecutableSequence es = execute(HiddenParent.class, calledClass, "m", "target.limit == 1");
+      assertFalse(es.hasFailure());
+      assertAssertion(es, name(es, 0) + ".limit == 1");
+    }
+  }
+
+  /**
+   * If the declaring class is inaccessible, the evaluation of a postcondition calls the same
+   * overload as the assertion does.
+   */
+  @Test
+  public void overloadForInaccessibleClass() throws Exception {
+    String method = InheritedPostconditionTest.class.getName() + ".isChildOfHidden";
+    ExecutableSequence es =
+        execute(HiddenParent.class, ChildOfHidden.class, "m", method + "(target)");
+    assertFalse(es.hasFailure());
+    assertAssertion(es, method + "(" + name(es, 0) + ")");
   }
 
   /**

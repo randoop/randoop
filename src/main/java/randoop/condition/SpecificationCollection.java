@@ -35,6 +35,7 @@ import java.util.StringJoiner;
 import org.checkerframework.checker.calledmethods.qual.EnsuresCalledMethods;
 import org.checkerframework.checker.mustcall.qual.MustCall;
 import org.checkerframework.checker.mustcall.qual.Owning;
+import org.checkerframework.checker.nullness.qual.KeyFor;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.signature.qual.ClassGetName;
 import org.plumelib.util.StringsPlume;
@@ -159,8 +160,8 @@ import randoop.util.Util;
    * @param method a method
    * @return the methods in {@link #specificationMap} that {@code method} overrides or implements
    */
-  private List<Method> findOverridden(Method method) {
-    List<Method> result = new ArrayList<>(0);
+  private List<@KeyFor("this.specificationMap") Method> findOverridden(Method method) {
+    List<@KeyFor("this.specificationMap") Method> result = new ArrayList<>(0);
     if (Modifier.isStatic(method.getModifiers()) || Modifier.isPrivate(method.getModifiers())) {
       return result;
     }
@@ -216,6 +217,31 @@ import randoop.util.Util;
     return Modifier.isPublic(modifiers)
         || Modifier.isProtected(modifiers)
         || Objects.equals(method.getDeclaringClass().getPackage(), subtype.getPackage());
+  }
+
+  /**
+   * Returns true if {@code supertype} is in the same package as {@code subtype} and is not public
+   * or is nested in a class that is not public.
+   *
+   * <p>An expression method cannot access a member of a package-private class via that class, even
+   * if they are in the same package, because different class loaders load them.
+   *
+   * @param supertype a class or interface
+   * @param subtype a strict subtype of {@code supertype}
+   * @return true if {@code supertype} is non-public and is in the package of {@code subtype}
+   */
+  private static boolean isInaccessible(Class<?> supertype, Class<?> subtype) {
+    if (!Objects.equals(supertype.getPackage(), subtype.getPackage())) {
+      // `supertype` is protected or public, so the JVM permits an expression method to access its
+      // members.  An expression about `supertype` might not compile in the package of `subtype`.
+      return false;
+    }
+    for (Class<?> c = supertype; c != null; c = c.getEnclosingClass()) {
+      if (!Modifier.isPublic(c.getModifiers())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -498,7 +524,16 @@ import randoop.util.Util;
 
     if (executable instanceof Method) {
       for (Method parent : findOverridden((Method) executable)) {
-        execSpec.addParent(getExecutableSpecification(parent));
+        if (isInaccessible(parent.getDeclaringClass(), executable.getDeclaringClass())) {
+          // Neither an expression method nor a generated test can access a member of `parent`'s
+          // class via that class.  Compile the expressions as if they were about `executable`, so
+          // that they access the member via `executable`'s class.
+          execSpec.addParent(
+              SpecificationTranslator.createExecutableSpecification(
+                  executable, specificationMap.get(parent), compiler));
+        } else {
+          execSpec.addParent(getExecutableSpecification(parent));
+        }
       }
     }
 
