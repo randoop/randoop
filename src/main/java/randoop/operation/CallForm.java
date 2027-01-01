@@ -137,7 +137,10 @@ final class CallForm {
     if (!(reflectionObject instanceof Executable)) {
       return PLAIN;
     }
-    Executable callee = getSourceDeclaration((Executable) reflectionObject);
+    Executable callee =
+        reflectionObject instanceof java.lang.reflect.Method
+            ? getSourceDeclaration((java.lang.reflect.Method) reflectionObject)
+            : (Executable) reflectionObject;
     TypeTuple inputTypes = operation.getInputTypes();
     for (Type inputType : inputTypes) {
       if (inputType.isGeneric(/* ignoreWildcards= */ true) || inputType.hasCaptureVariable()) {
@@ -177,16 +180,12 @@ final class CallForm {
    * <p>Returns the bridge itself if {@link TypedOperation#forMethod} uses the erased types of the
    * bridge, because the exposed method has no usable generic signature.
    *
-   * @param callee a method or constructor
+   * @param callee a method
    * @return the method that {@code callee} exposes if it is a visibility bridge, or else {@code
    *     callee}
    */
-  private static Executable getSourceDeclaration(Executable callee) {
-    if (!(callee instanceof java.lang.reflect.Method)) {
-      return callee;
-    }
-    java.lang.reflect.Method exposedMethod =
-        DefaultReflectionPredicate.getExposedMethod((java.lang.reflect.Method) callee);
+  static java.lang.reflect.Method getSourceDeclaration(java.lang.reflect.Method callee) {
+    java.lang.reflect.Method exposedMethod = DefaultReflectionPredicate.getExposedMethod(callee);
     if (exposedMethod == null
         || DefaultReflectionPredicate.getMemberTypes(exposedMethod, callee.getDeclaringClass())
             == null) {
@@ -215,10 +214,12 @@ final class CallForm {
     try {
       if (callee instanceof Constructor) {
         return competes(
-            callee.getDeclaringClass().getDeclaredConstructors(), callee, argumentClasses);
+            Arrays.asList(callee.getDeclaringClass().getDeclaredConstructors()),
+            callee,
+            argumentClasses);
       }
       for (Class<?> c : ClassUtils.hierarchy(receiverClass, ClassUtils.Interfaces.INCLUDE)) {
-        if (competes(c.getDeclaredMethods(), callee, argumentClasses)) {
+        if (competes(DefaultReflectionPredicate.getDeclaredMethods(c), callee, argumentClasses)) {
           return true;
         }
       }
@@ -254,7 +255,7 @@ final class CallForm {
    * @return true if the compiler might choose some member of {@code others}
    */
   private static boolean competes(
-      Executable[] others, Executable callee, Class<?>[] argumentClasses) {
+      List<? extends Executable> others, Executable callee, Class<?>[] argumentClasses) {
     for (Executable other : others) {
       if (!other.getName().equals(callee.getName())
           || other.getParameterCount() != argumentClasses.length

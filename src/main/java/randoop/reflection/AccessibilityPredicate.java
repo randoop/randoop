@@ -117,24 +117,48 @@ public abstract class AccessibilityPredicate {
 
   /**
    * Returns true if source code in the package {@code packageName} of the unnamed module can name a
-   * class that is neither a member class nor an array class, ignoring the access modifiers of the
-   * class. Each generated test is in the unnamed module. Returns false in these cases:
+   * class that is not an array class, ignoring the access modifiers of the class itself. Each
+   * generated test is in the unnamed module. For a member class, returns true if this predicate
+   * considers the declaring class accessible. For any other class, returns false in these cases:
    *
    * <ul>
+   *   <li>The class is a local class or an anonymous class.
+   *   <li>The class is hidden, such as the class of a lambda. A hidden class exists only at run
+   *       time.
    *   <li>The module of the class does not export the package of the class to every module. For
    *       example, {@code sun.nio.cs.UTF_8} is public, but its module does not export its package.
    *   <li>The compiler hides the class. This occurs only under Java 8.
    *   <li>The class is in the unnamed package, but {@code packageName} is a named package.
    * </ul>
    *
-   * @param c a class that is neither a member class nor an array class
+   * <p>Also returns false if a class that encloses the class is absent at run time.
+   *
+   * @param c a class that is not an array class
    * @param packageName the name of the package that contains the source code; the empty string for
    *     the unnamed package
    * @return true if source code in {@code packageName} can name {@code c}
    */
-  private static boolean isNameableFrom(Class<?> c, String packageName) {
+  final boolean isNameableFrom(Class<?> c, String packageName) {
     if (c.isPrimitive()) {
       return true;
+    }
+    try {
+      Class<?> declaringClass = c.getDeclaringClass();
+      if (declaringClass != null) {
+        return isAccessible(declaringClass);
+      }
+      if (c.getEnclosingClass() != null) {
+        // The class is local or anonymous, because it has an enclosing class but is not a member.
+        return false;
+      }
+    } catch (LinkageError e) {
+      // A class that encloses c is absent at run time.
+      return false;
+    }
+    if (c.getName().indexOf('/') != -1) {
+      // The class is hidden.  Java 8 lacks method Class.isHidden(), but in every version of Java,
+      // the name of such a class contains a slash, as in "p.C$$Lambda/0x00007f1234567890".
+      return false;
     }
     if (c.getName().indexOf('.') == -1) {
       return packageName.isEmpty();
@@ -270,7 +294,8 @@ public abstract class AccessibilityPredicate {
   /**
    * Returns true if this AccessibilityPredicate considers a {@link Class} accessible. Except for
    * {@link #IS_ANY}, no predicate considers a class accessible if a generated test cannot name the
-   * class because of its module or package.
+   * class because of its module or package, or because the class is a local class, an anonymous
+   * class, a hidden class, or a member of such a class.
    *
    * <p>An array class is accessible if and only if its element class is accessible. (Reflection
    * reports that an array class has no declaring class and no package.)
@@ -436,10 +461,7 @@ public abstract class AccessibilityPredicate {
       if (c.isArray()) {
         return isAccessible(c.getComponentType());
       }
-      Class<?> declaringClass = c.getDeclaringClass();
-      return (declaringClass == null
-              ? isNameableFrom(c, packageName)
-              : isAccessible(declaringClass))
+      return isNameableFrom(c, packageName)
           && isAccessible(c.getModifiers() & Modifier.classModifiers());
     }
 
@@ -520,10 +542,7 @@ public abstract class AccessibilityPredicate {
       if (c.isArray()) {
         return isAccessible(c.getComponentType());
       }
-      Class<?> declaringClass = c.getDeclaringClass();
-      return (declaringClass == null
-              ? isNameableFrom(c, packageName)
-              : isAccessible(declaringClass))
+      return isNameableFrom(c, packageName)
           && isAccessible(c.getModifiers() & Modifier.classModifiers(), c.getPackage());
     }
 
@@ -593,9 +612,7 @@ public abstract class AccessibilityPredicate {
       if (c.isArray()) {
         return isAccessible(c.getComponentType());
       }
-      Class<?> declaringClass = c.getDeclaringClass();
-      return (declaringClass == null ? isNameableFrom(c, "") : isAccessible(declaringClass))
-          && isAccessible(c.getModifiers() & Modifier.classModifiers());
+      return isNameableFrom(c, "") && isAccessible(c.getModifiers() & Modifier.classModifiers());
     }
 
     /**

@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.plumelib.util.ClassDeterministic;
 import randoop.CheckRep;
 import randoop.types.ArrayType;
 import randoop.types.ClassOrInterfaceType;
@@ -238,7 +239,7 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    * @return all the methods that {@code c} declares, or only the public ones
    * @throws LinkageError if reflection cannot list even the public methods
    */
-  /*package*/ static List<Method> getDeclaredMethods(Class<?> c) {
+  public static List<Method> getDeclaredMethods(Class<?> c) {
     try {
       return Arrays.asList(c.getDeclaredMethods());
     } catch (LinkageError e) {
@@ -282,8 +283,7 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    *
    * <p>If reflection cannot read the parameter types of {@code method} as a member of {@code
    * subclass}, this method conservatively returns true if a method of {@code subclass} might
-   * override {@code method}: that is, if each erased parameter type of {@code method} is a
-   * supertype of the corresponding one of the method of {@code subclass}.
+   * override {@code method}; see {@link #mightHaveParameterTypes}.
    *
    * @param method a public instance method
    * @param subclass a subclass of the class that declares {@code method}
@@ -291,7 +291,8 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
    */
   private static boolean isOverriddenIn(Method method, Class<?> subclass) {
     // If getDeclaredMethods returns only the public methods, they suffice, because every method
-    // that overrides a public method is public.
+    // that overrides a public method is public. Do not call `overrides`, which returns false if
+    // reflection cannot read the types of `method`.
     for (Method candidate : getDeclaredMethods(subclass)) {
       if (candidate.isBridge()
           || !Modifier.isPublic(candidate.getModifiers())
@@ -323,15 +324,113 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   }
 
   /**
-   * Returns true if each erased parameter type of {@code method} is a supertype of the
-   * corresponding element of {@code subtypes}.
+   * Returns true if {@code candidate} is not a bridge method and it overrides {@code method}. For a
+   * static method, returns true if {@code candidate} hides {@code method}.
+   *
+   * <p>If the erased parameter types of the two methods differ and {@link #getMemberTypes} cannot
+   * read the types of {@code method}, this method returns false. By contrast, {@link
+   * #isOverriddenIn} conservatively returns true if {@code candidate} might override {@code
+   * method}.
+   *
+   * @param candidate a method
+   * @param method a public method of a superclass or superinterface of the class that declares
+   *     {@code candidate}
+   * @return true if {@code candidate} is not a bridge method and it overrides or hides {@code
+   *     method}
+   */
+  private static boolean overrides(Method candidate, Method method) {
+    if (candidate.isBridge()
+        || !candidate.getName().equals(method.getName())
+        || candidate.getParameterCount() != method.getParameterCount()) {
+      return false;
+    }
+    if (Arrays.equals(candidate.getParameterTypes(), method.getParameterTypes())) {
+      return true;
+    }
+    List<Type> memberTypes = getMemberTypes(method, candidate.getDeclaringClass());
+    return memberTypes != null && hasErasedParameterTypes(candidate, memberTypes);
+  }
+
+  /**
+   * Returns the public method of {@code enumClass} that {@code method} overrides. The enum might
+   * declare the result, or might inherit the result from {@code Enum} or from an interface. For
+   * example, given
+   *
+   * <pre>{@code
+   * enum Op implements Comparator<String> {
+   *   PLUS {
+   *     public int compare(String s1, String s2) { ... }
+   *     int compare(int i1, int i2) { ... }
+   *   }
+   * }
+   * }</pre>
+   *
+   * the result for the first method is {@code Comparator.compare(T, T)}, and the result for the
+   * second method is null.
+   *
+   * <p>If {@code method} overrides multiple methods of the enum, then the result is one whose
+   * return type, as a member of the enum, has the most specific erasure. For example, if the enum
+   * implements {@code Supplier<String>}, then the return type of {@code Supplier.get()} is {@code
+   * String}. Therefore, the result is not a bridge method, which has a less specific return type
+   * than the method to which it delegates.
+   *
+   * @param method a method that the body of a constant of {@code enumClass} declares
+   * @param enumClass an enum
+   * @return the public method of {@code enumClass} that {@code method} overrides; or null if {@code
+   *     method} overrides none or is a bridge method
+   */
+  public static @Nullable Method getOverriddenEnumMethod(Method method, Class<?> enumClass) {
+    Method result = null;
+    Class<?> resultReturnType = null;
+    for (Method enumMethod : ClassDeterministic.getMethods(enumClass)) {
+      if (!overrides(method, enumMethod)) {
+        continue;
+      }
+      Class<?> returnType = getErasedMemberReturnType(enumMethod, enumClass);
+      if (resultReturnType == null
+          || (!returnType.equals(resultReturnType)
+              && resultReturnType.isAssignableFrom(returnType))) {
+        result = enumMethod;
+        resultReturnType = returnType;
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns the erasure of the return type of {@code method} as a member of {@code subclass}. For
+   * example, if {@code Sub} implements {@code Supplier<String>}, then as a member of {@code Sub},
+   * the method {@code Supplier.get()} has the return type {@code String}.
+   *
+   * @param method an instance method
+   * @param subclass a subclass of the class that declares {@code method}, or that class itself
+   * @return the erasure of the return type of {@code method} as a member of {@code subclass}; or
+   *     the erased return type that {@code method} declares, if {@link #getMemberTypes} returns
+   *     null
+   */
+  private static Class<?> getErasedMemberReturnType(Method method, Class<?> subclass) {
+    List<Type> memberTypes = getMemberTypes(method, subclass);
+    return memberTypes == null
+        ? method.getReturnType()
+        : erasure(memberTypes.get(memberTypes.size() - 1));
+  }
+
+  /**
+   * Returns true if {@code method}, as a member of some subclass of the class that declares it,
+   * might have parameter types whose erasures are {@code subtypes}. That requires each erased
+   * parameter type of {@code method} to be a supertype of the corresponding element of {@code
+   * subtypes}. If no type parameter of a class is in scope in {@code method}, then the parameter
+   * types are the same in every subclass, so the types must be equal.
    *
    * @param method a method
    * @param subtypes types, as many as the parameters of {@code method}
-   * @return true if the erased parameter types of {@code method} are supertypes of {@code subtypes}
+   * @return true if {@code method} might have the erased parameter types {@code subtypes}
    */
   private static boolean mightHaveParameterTypes(Method method, Class<?>[] subtypes) {
     Class<?>[] parameterTypes = method.getParameterTypes();
+    if (!isInGenericClass(method)) {
+      return Arrays.equals(parameterTypes, subtypes);
+    }
     for (int i = 0; i < parameterTypes.length; i++) {
       if (!parameterTypes[i].isAssignableFrom(subtypes[i])) {
         return false;
@@ -341,11 +440,32 @@ public class DefaultReflectionPredicate implements ReflectionPredicate {
   }
 
   /**
-   * Returns true if the erased parameter types of {@code method} are the erasures of {@code types}.
+   * Returns true if a type parameter of a class is in scope in the declaration of {@code method}:
+   * the class that declares {@code method} is generic, or it is an inner class of a generic class.
+   *
+   * @param method an instance method
+   * @return true if the signature of {@code method} can mention a type parameter of a class
+   */
+  private static boolean isInGenericClass(Method method) {
+    for (Class<?> c = method.getDeclaringClass(); c != null; c = c.getEnclosingClass()) {
+      if (c.getTypeParameters().length != 0) {
+        return true;
+      }
+      if (Modifier.isStatic(c.getModifiers())) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns true if the erased parameter types of {@code method} are the erasures of the leading
+   * elements of {@code types}.
    *
    * @param method a method
-   * @param types types, as many as the parameters of {@code method}
-   * @return true if the parameter types of {@code method} have the same erasures as {@code types}
+   * @param types types, at least as many as the parameters of {@code method}
+   * @return true if the parameter types of {@code method} have the same erasures as the leading
+   *     elements of {@code types}
    */
   private static boolean hasErasedParameterTypes(Method method, List<Type> types) {
     Class<?>[] parameterTypes = method.getParameterTypes();

@@ -14,11 +14,9 @@ import java.lang.reflect.WildcardType;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.plumelib.util.ClassDeterministic;
@@ -52,7 +50,8 @@ import randoop.util.Log;
  * <ul>
  *   <li>all enum constants.
  *   <li>methods of the enum satisfying predicate other than {@code values} and {@code valueOf}.
- *   <li>methods defined for enum constants that satisfy predicate.
+ *   <li>methods in the body of an enum constant that override a method of the enum satisfying
+ *       predicate.
  * </ul>
  *
  * <p>Also calls {@link ClassVisitor#visitInaccessible} on each method that it does not visit
@@ -332,11 +331,12 @@ public class ReflectionManager {
 
   /**
    * Applies the visitors to the constants and methods of the given enum. A method is included if it
-   * satisfies the predicate, and either is declared in the enum, or in the anonymous class of some
-   * constant. Note that methods will either belong to the enum itself, or to an anonymous class
-   * attached to a constant. Ordinarily, the type of the constant is the enum, but when there is an
-   * anonymous class for constant e, e.getClass() returns the anonymous class. This is used to check
-   * for method overrides (that could include Object methods) within the constant.
+   * is declared in the enum and satisfies the predicate, or if it is declared in the anonymous
+   * class of some constant and overrides a method of the enum that satisfies the predicate. Note
+   * that methods will either belong to the enum itself, or to an anonymous class attached to a
+   * constant. Ordinarily, the type of the constant is the enum, but when there is an anonymous
+   * class for constant e, e.getClass() returns the anonymous class. This is used to check for
+   * method overrides (that could include Object methods) within the constant.
    *
    * <p>Heuristically exclude methods {@code values} and {@code valueOf} since their definition is
    * implicit, and we aren't testing Java enum implementation.
@@ -345,19 +345,15 @@ public class ReflectionManager {
    * @param c the enum class object from which constants and methods are extracted
    * @throws RandoopSpecificationError if a specification for a member is malformed
    */
-  @SuppressWarnings({"GetClassOnEnum"}) // c is an enum class
+  @SuppressWarnings({"GetClassOnEnum", "nullness:iterating.over.nullable"}) // c is an enum class
   private void applyToEnum(ClassVisitor visitor, Class<?> c) throws RandoopSpecificationError {
-    // Maps from a name to a set of methods.
-    Map<String, Set<Method>> overrideMethods = new HashMap<>();
+    // The methods that the bodies of the constants declare.
+    List<Method> bodyMethods = new ArrayList<>();
     for (Object obj : c.getEnumConstants()) {
       Enum<?> e = (Enum<?>) obj;
       applyTo(visitor, e);
       if (!e.getClass().equals(c)) { // does constant have an anonymous class?
-        for (Method m : e.getClass().getDeclaredMethods()) {
-          Set<Method> methodSet =
-              overrideMethods.computeIfAbsent(m.getName(), __ -> new LinkedHashSet<>());
-          methodSet.add(m);
-        }
+        Collections.addAll(bodyMethods, ClassDeterministic.getDeclaredMethods(e.getClass()));
       }
     }
     // get methods that are explicitly declared in the enum
@@ -370,15 +366,13 @@ public class ReflectionManager {
         visitor.visitInaccessible(m);
       }
     }
-    // Get any inherited methods also declared in anonymous class of some constant.
-    for (Method m : ClassDeterministic.getMethods(c)) {
-      if (isAccessible(m, c)) {
-        Set<Method> methodSet = overrideMethods.get(m.getName());
-        if (methodSet != null) {
-          for (Method method : methodSet) {
-            applyTo(visitor, method);
-          }
-        }
+    // Get any method in the body of a constant that overrides a method of the enum. The enum might
+    // inherit the overridden method, which the loop above does not visit. Source code cannot call
+    // any other method in the body of a constant.
+    for (Method m : bodyMethods) {
+      Method enumMethod = DefaultReflectionPredicate.getOverriddenEnumMethod(m, c);
+      if (enumMethod != null && isAccessible(enumMethod, c)) {
+        applyTo(visitor, m);
       }
     }
   }
@@ -440,7 +434,8 @@ public class ReflectionManager {
    * @throws RandoopSpecificationError if a specification for the method is malformed
    */
   private void applyTo(ClassVisitor v, Method m) throws RandoopSpecificationError {
-    Log.logPrintf("ReflectionManager visiting method %s, visitor=%s%n", m.toGenericString(), v);
+    // Do not call toGenericString(), which throws an error if the JVM cannot load a type argument.
+    Log.logPrintf("ReflectionManager visiting method %s, visitor=%s%n", m, v);
     v.visit(m);
   }
 

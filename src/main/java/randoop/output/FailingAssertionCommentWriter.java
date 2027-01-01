@@ -76,9 +76,18 @@ public class FailingAssertionCommentWriter implements CodeWriter {
   /** Matches the start of a {@code catch} clause in a generated test. */
   private static final Pattern CATCH_CLAUSE = Pattern.compile("catch \\([^ ()]+ e\\)");
 
-  /** Matches a type: a class name, optional generics, optional array brackets. */
+  /**
+   * Matches a type: a class name, optional generics, optional array brackets. The generics can be
+   * followed by the name of an inner class, as in {@code Outer<String>.Inner}. The part from the
+   * first {@code <} through the last {@code >} matches loosely, so it can contain an inner class
+   * that is itself generic, as in {@code Outer<String>.Generic<Integer>.Inner}.
+   */
   private static final String TYPE_REGEX =
-      randoop.instrument.ReplacementFileReader.DOT_DELIMITED_IDS + "(?:<[^=;]*>)?" + "(?:\\[\\])*";
+      randoop.instrument.ReplacementFileReader.DOT_DELIMITED_IDS
+          + ("(?:<[^=;]*>(?:\\."
+              + randoop.instrument.ReplacementFileReader.DOT_DELIMITED_IDS
+              + ")?)?")
+          + "(?:\\[\\])*";
 
   /**
    * Matches a variable declaration. Capturing group 1 is through the "=", 2 is the type, 3 is the

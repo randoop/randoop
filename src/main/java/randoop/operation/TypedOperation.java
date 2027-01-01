@@ -582,6 +582,10 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
    * erased types: if {@code Sub} extends {@code Base<String>}, then {@code Sub}'s bridge for {@code
    * Base.remove(K)} is {@code remove(Object)}, but source code calls it as {@code remove(String)}.
    *
+   * <p>If the body of an enum constant declares {@code method}, and {@code method} overrides a
+   * public method of the enum, then the operation calls the enum's method, because source code
+   * cannot name the class of the constant.
+   *
    * @param method the reflective method object
    * @return the typed operation for the given method
    * @throws RandoopSpecificationError if a specification derived from the method's annotations does
@@ -590,22 +594,22 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   public static TypedClassOperation forMethod(Method method) throws RandoopSpecificationError {
 
     Class<?> declaringClass = method.getDeclaringClass();
-    List<Type> methodParamTypes =
-        CollectionsPlume.mapList(Type::forType, method.getGenericParameterTypes());
 
-    // Do this before reading the return type of the method, which might mention a type that is not
-    // on the classpath. The operation uses the return type of the enum's method instead.
-    if (declaringClass.isAnonymousClass()) {
-      Class<?> enclosingClass = declaringClass.getEnclosingClass();
-      if (enclosingClass != null && enclosingClass.isEnum()) {
-        // is a method in anonymous class for enum constant
-        TypedClassOperation anonEnumOperation =
-            getAnonEnumOperation(method, methodParamTypes, enclosingClass);
-        setSpecificationFromAnnotations(anonEnumOperation);
-        return anonEnumOperation;
+    // The class of an enum constant that has a body is a subclass of the enum.
+    Class<?> superclass = declaringClass.getSuperclass();
+    if (superclass != null && superclass.isEnum()) {
+      // Do this before reading the types of the method, which might mention a type that is not on
+      // the classpath. The operation uses the types of the enum's method instead.
+      Method enumMethod = DefaultReflectionPredicate.getOverriddenEnumMethod(method, superclass);
+      if (enumMethod != null) {
+        TypedClassOperation enumOperation = forEnumMethod(enumMethod, superclass);
+        setSpecificationFromAnnotations(enumOperation);
+        return enumOperation;
       }
     }
 
+    List<Type> methodParamTypes =
+        CollectionsPlume.mapList(Type::forType, method.getGenericParameterTypes());
     Type outputType = Type.forType(method.getGenericReturnType());
     // True if a call contains an implicit cast of the result.
     boolean needsCast = isVariableOrArrayOfVariable(method.getGenericReturnType());
@@ -718,86 +722,51 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
   }
 
   /**
-   * Constructs a {@link TypedOperation} for an enum from a method object that is a member of an
-   * anonymous class for an enum constant. Will return null if no matching method is found in the
-   * enum.
+   * Returns an operation that calls {@code method} on a value of type {@code enumClass}. The
+   * declaring type of the operation is {@code enumClass}, even if the enum inherits {@code method}.
+   * For example, if {@code Op} implements {@code Comparator<String>}, then the operation for {@code
+   * Comparator.compare(T, T)} is {@code Op.compare(String, String)}.
    *
-   * @param method the method of the anonymous class
-   * @param methodParamTypes the parameter types of the method
-   * @param enumClass the declaring class
-   * @return the typed operation for the given method, null if no matching method is found in {@code
+   * @param method a public method that {@code enumClass} declares or inherits
+   * @param enumClass an enum
+   * @return an operation, with no specification, that calls {@code method} as a member of {@code
    *     enumClass}
    */
-  private static @Nullable TypedClassOperation getAnonEnumOperation(
-      Method method, List<Type> methodParamTypes, Class<?> enumClass) {
+  private static TypedClassOperation forEnumMethod(Method method, Class<?> enumClass) {
     ClassOrInterfaceType enumType = ClassOrInterfaceType.forClass(enumClass);
+    java.lang.reflect.Type[] genericParamTypes = method.getGenericParameterTypes();
+    List<Type> paramTypes = new ArrayList<>(genericParamTypes.length + 1);
+    MethodCall op = new MethodCall(method);
+    if (!op.isStatic()) {
+      paramTypes.add(enumType);
+    }
+    for (java.lang.reflect.Type t : genericParamTypes) {
+      paramTypes.add(Type.forType(t));
+    }
+    TypeTuple inputTypes = new TypeTuple(paramTypes);
+    Type outputType = Type.forType(method.getGenericReturnType());
 
-    /*
-     * Have to determine whether parameter types match.
-     * If the method comes from a generic type, the parameters for the method will be instantiated
-     * and it is necessary to build the instantiated parameter list.
-     */
-    // TODO verify that subsignature conditions on erasure met (JLS 8.4.2)
-    for (Method publicMethod : enumClass.getMethods()) {
-      if (!publicMethod.getName().equals(method.getName())) {
-        continue;
-      }
-      java.lang.reflect.Type[] mGenericParamTypes = publicMethod.getGenericParameterTypes();
-      if (mGenericParamTypes.length != method.getGenericParameterTypes().length) {
-        continue;
-      }
-      List<Type> paramTypes = new ArrayList<>(mGenericParamTypes.length + 1);
-      MethodCall op = new MethodCall(publicMethod);
-      if (!op.isStatic()) {
-        paramTypes.add(enumType);
-      }
-      for (java.lang.reflect.Type t : mGenericParamTypes) {
-        paramTypes.add(Type.forType(t));
-      }
-      TypeTuple inputTypes = new TypeTuple(paramTypes);
-      Type outputType = Type.forType(publicMethod.getGenericReturnType());
-
-      ClassOrInterfaceType methodDeclaringType =
-          ClassOrInterfaceType.forClass(publicMethod.getDeclaringClass());
-      if (methodDeclaringType.isGeneric()) {
-        GenericClassType genDeclaringType = (GenericClassType) methodDeclaringType;
-        InstantiatedType superType = enumType.getMatchingSupertype(genDeclaringType);
-        Substitution substitution = superType == null ? null : superType.getTypeSubstitution();
-        if (substitution == null) {
-          // The enum inherits the method from a raw type.
-          TypedClassOperation rawOperation =
-              new TypedClassOperation(op, methodDeclaringType, inputTypes, outputType)
-                  .asInheritedFromRawType(enumType);
-          inputTypes = rawOperation.getInputTypes();
-          outputType = rawOperation.getOutputType();
-        } else {
-          inputTypes = inputTypes.substitute(substitution);
-          outputType = outputType.substitute(substitution);
-        }
-      }
-
-      // check if param types match
-      int d = op.isStatic() ? 0 : 1;
-      int i = 0;
-      while (i < methodParamTypes.size() && methodParamTypes.get(i).equals(inputTypes.get(i + d))) {
-        i++;
-      }
-      if (i == methodParamTypes.size()) {
-        return new TypedClassOperation(op, enumType, inputTypes, outputType);
+    ClassOrInterfaceType methodDeclaringType =
+        ClassOrInterfaceType.forClass(method.getDeclaringClass());
+    if (methodDeclaringType.isGeneric()) {
+      GenericClassType genDeclaringType = (GenericClassType) methodDeclaringType;
+      InstantiatedType superType = enumType.getMatchingSupertype(genDeclaringType);
+      Substitution substitution = superType == null ? null : superType.getTypeSubstitution();
+      if (substitution == null) {
+        // The enum inherits the method from a raw type.
+        TypedClassOperation rawOperation =
+            new TypedClassOperation(op, methodDeclaringType, inputTypes, outputType)
+                .asInheritedFromRawType(enumType);
+        inputTypes = rawOperation.getInputTypes();
+        outputType = rawOperation.getOutputType();
+      } else {
+        inputTypes = inputTypes.substitute(substitution);
+        outputType = outputType.substitute(substitution);
       }
     }
-    /*
-     * When dredging methods from anonymous classes, end up with methods that have Object instead
-     * of generic type parameter. These just cause pain when generating code, and this code
-     * assumes that the current method is one of these if we cannot find a match.
-     */
-    String msg =
-        method.getName()
-            + " is bridge? "
-            + method.isBridge()
-            + " is synthetic? "
-            + method.isSynthetic();
-    throw new RandoopBug(msg);
+    return isVariableOrArrayOfVariable(method.getGenericReturnType())
+        ? new TypedClassOperationWithCast(op, enumType, inputTypes, outputType)
+        : new TypedClassOperation(op, enumType, inputTypes, outputType);
   }
 
   /**

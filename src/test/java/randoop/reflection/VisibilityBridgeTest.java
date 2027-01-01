@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import compileerr.BridgeMethods;
 import compileerr.BridgeSub;
@@ -29,10 +30,16 @@ import randoop.ExecutionOutcome;
 import randoop.NormalExecution;
 import randoop.condition.RandoopSpecificationError;
 import randoop.operation.MethodCall;
+import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.accessibilitytest.PackageSubclass;
+import randoop.sequence.Sequence;
+import randoop.sequence.Variable;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.JavaTypes;
 import randoop.types.NonParameterizedType;
+import randoop.types.ReferenceType;
+import randoop.types.Substitution;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
 
@@ -354,6 +361,82 @@ public class VisibilityBridgeTest {
   }
 
   /**
+   * Tests that Randoop uses a visibility bridge that its class overloads with a more specific
+   * method, even if the exposed method has a type argument that is missing at run time. The
+   * superclass is not generic, so the more specific method does not override the exposed method.
+   */
+  @Test
+  public void testMissingTypeArgumentInOverload() throws ReflectiveOperationException {
+    Class<?> child = loadWithoutMissing(MissingTypes.AddChild.class.getName());
+    Method bridge = child.getMethod("add", Object.class, List.class);
+    assertTrue(bridge.isBridge());
+    assertEquals(
+        child.getSuperclass().getMethod("add", Object.class, List.class),
+        DefaultReflectionPredicate.getExposedMethod(bridge));
+  }
+
+  /**
+   * Tests that the code for a call chooses the right overload, even if a private method of the
+   * class that declares the overloads mentions a class that is missing at run time.
+   */
+  @Test
+  public void testMissingClassInOverloadedClass()
+      throws ReflectiveOperationException, RandoopSpecificationError {
+    Class<?> child = loadWithoutMissing(MissingTypes.OverloadedBaseChild.class.getName());
+    assertEquals(
+        "(java.lang.String) (java.lang.Object) "
+            + "overloadedBaseChild0.overloaded((java.lang.Object) (java.lang.Integer) 0)",
+        callCode(
+            child.getMethod("overloaded", Object.class), ReferenceType.forClass(Integer.class)));
+  }
+
+  /**
+   * Tests that the code for a call casts a receiver of raw type, even if a private method of the
+   * class of the receiver mentions a class that is missing at run time.
+   */
+  @Test
+  public void testMissingClassInRawReceiver()
+      throws ReflectiveOperationException, RandoopSpecificationError {
+    Class<?> generic = loadWithoutMissing(MissingTypes.Generic.class.getName());
+    assertEquals(
+        "((compileerr.MissingTypes.Generic<java.lang.String>) generic0).get()",
+        callCode(generic.getMethod("get"), JavaTypes.STRING_TYPE));
+  }
+
+  /**
+   * Returns the code for a call to {@code method} whose arguments are null or zero. The type of the
+   * receiver variable is the class that declares {@code method}, as a raw type if the class is
+   * generic.
+   *
+   * @param method an instance method; it or its class has exactly one type parameter
+   * @param typeArgument the type argument for the type parameter
+   * @return the code for the call
+   */
+  private static String callCode(Method method, ReferenceType typeArgument)
+      throws RandoopSpecificationError {
+    TypedClassOperation operation = TypedOperation.forMethod(method);
+    operation = operation.substitute(new Substitution(operation.getTypeParameters(), typeArgument));
+    Sequence sequence = new Sequence();
+    List<Variable> inputs = new ArrayList<>();
+    for (int i = 0; i < operation.getInputTypes().size(); i++) {
+      Type type =
+          i == 0
+              ? new NonParameterizedType(method.getDeclaringClass())
+              : operation.getInputTypes().get(i);
+      sequence =
+          sequence.extend(
+              TypedOperation.createNullOrZeroInitializationForType(type),
+              Collections.<Variable>emptyList());
+    }
+    for (int i = 0; i < sequence.size(); i++) {
+      inputs.add(sequence.getVariable(i));
+    }
+    StringBuilder code = new StringBuilder();
+    operation.appendCode(inputs, code);
+    return code.toString();
+  }
+
+  /**
    * Tests that the operation for a method of an enum constant's anonymous class calls the enum's
    * method, even if the return type of the former has a type argument that is missing at run time.
    */
@@ -368,6 +451,22 @@ public class VisibilityBridgeTest {
     assertEquals(
         Type.forType(enumClass.getMethod("get").getGenericReturnType()).toString(),
         operation.getOutputType().toString());
+  }
+
+  /**
+   * Tests that Randoop uses an enum even if the return type of a method of an enum constant's
+   * anonymous class has a type argument that is missing at run time, or that the JVM cannot load.
+   */
+  @Test
+  public void testEnumWithMissingType() throws ClassNotFoundException, RandoopSpecificationError {
+    for (Class<?> c :
+        Arrays.asList(MissingTypes.MissingOverride.class, MissingTypes.UnloadableOverride.class)) {
+      Class<?> enumClass = loadWithoutMissing(c.getName());
+      Set<Type> types = new LinkedHashSet<>();
+      new ReflectionManager(IS_PUBLIC).apply(new TypeExtractor(types, IS_PUBLIC), enumClass);
+      assertEquals(Collections.singleton(Type.forClass(enumClass)), types);
+      assertMethods(enumClass, "get() -> java.util.List<?>");
+    }
   }
 
   /**
