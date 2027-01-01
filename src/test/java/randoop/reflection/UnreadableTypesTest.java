@@ -555,14 +555,18 @@ public class UnreadableTypesTest {
   @Test
   public void testVisibilityBridgeNestedInAbsentClass() throws Exception {
     Path dir = temporaryFolder.newFolder().toPath();
+    // BridgeMiddle is generic because if it extended Enclosing.Base<String>, then the Java 8
+    // compiler would not create a visibility bridge for remove(K).
     compile(
         dir,
         "BridgeMiddle",
         "class Enclosing { static class Base<K> { public void remove(K k) {} } }",
-        "public class BridgeMiddle extends Enclosing.Base<String> {",
+        "public class BridgeMiddle<T> extends Enclosing.Base<T> {",
         "  public void remove(Integer i) {}",
         "}",
-        "class BridgeUtil extends BridgeMiddle { @Override public void remove(String s) {} }");
+        "class BridgeUtil extends BridgeMiddle<String> {",
+        "  @Override public void remove(String s) {}",
+        "}");
     Files.delete(dir.resolve("Enclosing.class"));
     try (URLClassLoader bridgeLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
       Class<?> middle = bridgeLoader.loadClass("BridgeMiddle");
