@@ -4,13 +4,16 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_NOT_PRIVATE;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.lang.reflect.GenericSignatureFormatError;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -426,7 +429,7 @@ public class UnreadableTypesTest {
    * @param className the simple name of a class, which determines the name of the source file
    * @param lines the lines of the source file
    */
-  private static void compile(Path dir, String className, String... lines) throws Exception {
+  static void compile(Path dir, String className, String... lines) throws Exception {
     Path source = dir.resolve(className + ".java");
     Files.write(source, Arrays.asList(lines));
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
@@ -668,6 +671,165 @@ public class UnreadableTypesTest {
           OMIT_UTIL.omittingOverriddenMethods(extract(className).getOmittedOperations());
       assertTrue(className, predicate.shouldOmit(overridden));
       assertFalse(className, predicate.shouldOmit(notOverridden));
+    }
+  }
+
+  /**
+   * Tests that Randoop omits a method that an omitted method overrides, if the omitted method's
+   * class extends a raw type whose generic signature is malformed.
+   */
+  @Test
+  public void testMalformedSignatureOfRawSupertype() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "RawUtil",
+        "class RawBase { public void m(String s) {} }",
+        "class Malformed<T> extends RawBase {}",
+        "@SuppressWarnings(\"rawtypes\")",
+        "public class RawUtil extends Malformed { @Override public void m(String s) {} }");
+    // Corrupt the Signature attribute.  ISO_8859_1 maps each byte to one character.
+    Path classFile = dir.resolve("Malformed.class");
+    String contents = new String(Files.readAllBytes(classFile), StandardCharsets.ISO_8859_1);
+    String corrupted = contents.replace("<T:Ljava/lang/Object;>", "<T;Ljava/lang/Object;>");
+    assertFalse(contents.equals(corrupted));
+    Files.write(classFile, corrupted.getBytes(StandardCharsets.ISO_8859_1));
+    try (URLClassLoader malformedLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      assertThrows(
+          GenericSignatureFormatError.class,
+          () -> malformedLoader.loadClass("Malformed").getTypeParameters());
+      TypedClassOperation omitted =
+          TypedOperation.forMethod(
+              malformedLoader.loadClass("RawUtil").getDeclaredMethod("m", String.class));
+      TypedClassOperation overridden =
+          TypedOperation.forMethod(
+              malformedLoader.loadClass("RawBase").getDeclaredMethod("m", String.class));
+      OmitMethodsPredicate predicate =
+          OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(Arrays.asList(omitted));
+      assertTrue(predicate.shouldOmit(overridden));
+    }
+  }
+
+  /**
+   * Tests that Randoop omits a method that an omitted method overrides, if a superclass of the
+   * omitted method's class is nested in a class that is not present.
+   */
+  @Test
+  public void testSupertypeNestedInAbsentClass() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "NestedUtil",
+        "interface Top { void m(String s); }",
+        "class Enclosing {",
+        "  public static class Nested implements Top { @Override public void m(String s) {} }",
+        "}",
+        "public class NestedUtil extends Enclosing.Nested {",
+        "  @Override public void m(String s) {}",
+        "}");
+    Files.delete(dir.resolve("Enclosing.class"));
+    try (URLClassLoader nestedLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      assertThrows(
+          NoClassDefFoundError.class,
+          () -> nestedLoader.loadClass("Enclosing$Nested").isMemberClass());
+      TypedClassOperation omitted =
+          TypedOperation.forMethod(
+              nestedLoader.loadClass("NestedUtil").getDeclaredMethod("m", String.class));
+      TypedClassOperation overridden =
+          TypedOperation.forMethod(
+              nestedLoader.loadClass("Top").getDeclaredMethod("m", String.class));
+      OmitMethodsPredicate predicate =
+          OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(Arrays.asList(omitted));
+      assertTrue(predicate.shouldOmit(overridden));
+    }
+  }
+
+  /**
+   * Tests that Randoop omits a method that an omitted method overrides, if an overload of the
+   * overridden method has a generic signature that mentions a class nested in a class that is not
+   * present. Reading the parameter types of {@code f} fails, and so does reading the bound of the
+   * type parameter of {@code g}. The supertypes of {@code OverloadUtil} are unreadable, but those
+   * of its superclass are readable.
+   */
+  @Test
+  public void testUnreadableOverload() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "OverloadUtil",
+        "class Missing {}",
+        "interface OverloadTag<T> {}",
+        "class Enclosing { public static class Nested<T> {} }",
+        "class Ancestor {",
+        "  public void f(String s) {}",
+        "  public void f(Enclosing.Nested<String> n) {}",
+        "  public void g(String s) {}",
+        "  public <U extends Enclosing.Nested<String>> void g(U u) {}",
+        "}",
+        "class Parent extends Ancestor {",
+        "  @Override public void f(String s) {}",
+        "  @Override public void g(String s) {}",
+        "}",
+        "public class OverloadUtil extends Parent implements OverloadTag<Missing> {",
+        "  @Override public void f(String s) {}",
+        "  @Override public void g(String s) {}",
+        "}");
+    Files.delete(dir.resolve("Missing.class"));
+    Files.delete(dir.resolve("Enclosing.class"));
+    try (URLClassLoader overloadLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      for (String methodName : Arrays.asList("f", "g")) {
+        TypedClassOperation omitted =
+            TypedOperation.forMethod(
+                overloadLoader
+                    .loadClass("OverloadUtil")
+                    .getDeclaredMethod(methodName, String.class));
+        OmitMethodsPredicate predicate =
+            OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(Arrays.asList(omitted));
+        for (String className : Arrays.asList("Parent", "Ancestor")) {
+          TypedClassOperation overridden =
+              TypedOperation.forMethod(
+                  overloadLoader.loadClass(className).getDeclaredMethod(methodName, String.class));
+          assertTrue(className + "." + methodName, predicate.shouldOmit(overridden));
+        }
+      }
+    }
+  }
+
+  /**
+   * Tests that Randoop omits a visibility bridge that an omitted method overrides, but not an
+   * overload of the omitted method, if the visibility bridge exposes a method of a class that is
+   * nested in a class that is not present.
+   */
+  @Test
+  public void testVisibilityBridgeNestedInAbsentClass() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    // BridgeMiddle is generic because if it extended Enclosing.Base<String>, then the Java 8
+    // compiler would not create a visibility bridge for remove(K).
+    compile(
+        dir,
+        "BridgeMiddle",
+        "class Enclosing { static class Base<K> { public void remove(K k) {} } }",
+        "public class BridgeMiddle<T> extends Enclosing.Base<T> {",
+        "  public void remove(Integer i) {}",
+        "}",
+        "class BridgeUtil extends BridgeMiddle<String> {",
+        "  @Override public void remove(String s) {}",
+        "}");
+    Files.delete(dir.resolve("Enclosing.class"));
+    try (URLClassLoader bridgeLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      Class<?> middle = bridgeLoader.loadClass("BridgeMiddle");
+      assertTrue(middle.getDeclaredMethod("remove", Object.class).isBridge());
+      TypedClassOperation omitted =
+          TypedOperation.forMethod(
+              bridgeLoader.loadClass("BridgeUtil").getDeclaredMethod("remove", String.class));
+      OmitMethodsPredicate predicate =
+          OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(Arrays.asList(omitted));
+      assertTrue(
+          predicate.shouldOmit(
+              TypedOperation.forErasure(middle.getDeclaredMethod("remove", Object.class))));
+      assertFalse(
+          predicate.shouldOmit(
+              TypedOperation.forErasure(middle.getDeclaredMethod("remove", Integer.class))));
     }
   }
 

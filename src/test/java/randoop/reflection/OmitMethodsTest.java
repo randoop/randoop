@@ -5,18 +5,24 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.signature.qual.ClassGetName;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import randoop.condition.RandoopSpecificationError;
 import randoop.main.RandoopClassNameError;
 import randoop.main.ThrowClassNameError;
@@ -24,7 +30,23 @@ import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.omitinputs.p.C;
 import randoop.reflection.omitinputs.p.G;
+import randoop.reflection.omitinputs.p.LBase;
+import randoop.reflection.omitinputs.p.LChild;
+import randoop.reflection.omitinputs.p.LInterface;
+import randoop.reflection.omitinputs.p.LOverloadChild;
+import randoop.reflection.omitinputs.p.LRawChild;
 import randoop.reflection.omitinputs.p.M1Interface;
+import randoop.reflection.omitinputs.p.RInterface;
+import randoop.reflection.omitinputs.p.ROverride;
+import randoop.reflection.omitinputs.p.RRawInheritInterface;
+import randoop.reflection.omitinputs.p.RRawOverrideInterface;
+import randoop.reflection.omitinputs.p.UBase;
+import randoop.reflection.omitinputs.p.UChild;
+import randoop.reflection.omitinputs.p.UGenericChild;
+import randoop.reflection.omitinputs.p.UGenericInterface;
+import randoop.reflection.omitinputs.p.UInterface;
+import randoop.reflection.omitinputs.p.UOverride;
+import randoop.reflection.omitinputs.p.VGrandchild;
 import randoop.reflection.omitinputs.q.D;
 import randoop.types.ClassOrInterfaceType;
 
@@ -50,10 +72,57 @@ import randoop.types.ClassOrInterfaceType;
  * NBase} declares {@code n()} but does not implement {@code NInterface}, which declares {@code
  * n()}.
  *
+ * <p>Class {@code p.TChild} extends {@code p.TBase<String>} and implements {@code
+ * p.TInterface<String>}. {@code TBase<T>} declares {@code t(T)} but does not implement {@code
+ * TInterface<T>}, which declares {@code t(T)}.
+ *
+ * <p>Class {@code p.RChild} extends the raw type {@code p.RBounded} and implements {@code
+ * p.RInterface<Object>}. {@code RBounded<U extends Number>} extends {@code p.RBase<U>}. {@code
+ * RBase<T>} declares {@code r(T)} but does not implement {@code RInterface<T>}, which declares
+ * {@code r(T)}.
+ *
+ * <p>Class {@code p.RGenericChild} extends the raw type {@code p.RGeneric}. {@code RGeneric<T>}
+ * extends the non-generic class {@code p.RString}, which implements {@code RInterface<String>}.
+ * {@code RString} and {@code RGenericChild} declare {@code r(String)}.
+ *
+ * <p>Classes {@code p.RRawOverride} and {@code p.RRawInherit} extend the raw type {@code
+ * p.ROverride}. {@code ROverride<U extends Number>} extends {@code RBase<U>} and declares {@code
+ * r(U)}. {@code RRawOverride} declares {@code r(Number)}. Classes {@code p.RRawOverrideInterface}
+ * and {@code p.RRawInheritInterface} are similar, but also implement {@code RInterface<Object>}.
+ * {@code RRawOverrideInterface} also declares {@code r(Integer)}.
+ *
+ * <p>Class {@code p.RInnerChild} extends the raw type {@code p.ROuter.Inner} and implements {@code
+ * RInterface<Object>}. {@code Inner} is an inner class of {@code ROuter<T>}; it has no type
+ * parameters and extends {@code RBase<String>}.
+ *
+ * <p>Class {@code p.COuter<T, U>} declares {@code r(T)} but does not implement {@code
+ * RInterface<T>}. Its inner classes {@code Same}, {@code Swapped}, and {@code Plain} extend {@code
+ * COuter}. Class {@code p.CChild} extends {@code COuter<String, Integer>.Plain} and implements
+ * {@code RInterface<String>}.
+ *
+ * <p>Class {@code p.UBase<T>} declares the generic method {@code <U extends T> u(U)}. Classes
+ * {@code p.UChild}, {@code p.UGenericChild}, and {@code p.UOverride} extend {@code UBase<String>}.
+ * {@code UChild} implements {@code p.UInterface}, which declares {@code u(String)}. {@code
+ * UGenericChild} implements {@code p.UGenericInterface}, which declares {@code <V extends String>
+ * u(V)}. {@code UOverride} declares {@code u(String)}.
+ *
+ * <p>Class {@code p.LBase<T>} declares {@code l(T)}. Classes {@code p.LChild}, {@code p.LRawChild},
+ * and {@code p.LOverloadChild} extend {@code LBase<List<String>>}, {@code LBase<List>}, and {@code
+ * LBase<List<Integer>>}, respectively. Each implements {@code p.LInterface}, which declares {@code
+ * l(List<String>)}.
+ *
+ * <p>Public class {@code p.VChild} extends non-public class {@code p.VBase<String>}, which
+ * implements {@code v(T)} of {@code p.VInterface<T>}. {@code VChild} has a visibility bridge,
+ * {@code v(Object)}. {@code p.VGrandchild} extends {@code VChild} and declares {@code v(String)}
+ * and {@code v(Integer)}.
+ *
  * <p>Public class {@code p.SChild} extends non-public class {@code p.SBase}, which declares the
  * static method {@code s()}.
  */
 public class OmitMethodsTest {
+
+  /** The directory for the class files that a test compiles. */
+  @Rule public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
   /** The names of the classes under test. */
   private static final List<@ClassGetName String> CLASSNAMES =
@@ -64,6 +133,13 @@ public class OmitMethodsTest {
           "randoop.reflection.omitinputs.p.P",
           "randoop.reflection.omitinputs.p.C",
           "randoop.reflection.omitinputs.q.D");
+
+  /** The names of {@code p.VInterface} and of the public classes that implement it. */
+  private static final List<@ClassGetName String> V_CLASSNAMES =
+      Arrays.asList(
+          "randoop.reflection.omitinputs.p.VInterface",
+          "randoop.reflection.omitinputs.p.VChild",
+          "randoop.reflection.omitinputs.p.VGrandchild");
 
   /** Matches the package of the classes under test, at the beginning of a signature. */
   private static final String P = "^randoop\\.reflection\\.omitinputs\\.p\\.";
@@ -173,6 +249,290 @@ public class OmitMethodsTest {
             .getOperations();
     assertDoesNotHaveMethod("NBase.n", operations);
     assertDoesNotHaveMethod("NInterface.n", operations);
+  }
+
+  @Test
+  public void testGenericMethodImplementedViaInheritedMethod() throws Exception {
+    // TChild implements TInterface<String>.t via TBase<String>.t.
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.TInterface",
+                    "randoop.reflection.omitinputs.p.TBase",
+                    "randoop.reflection.omitinputs.p.TChild"),
+                P + "TBase\\.t\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("TBase<T>.t", operations);
+    assertDoesNotHaveMethod("TInterface<T>.t", operations);
+  }
+
+  @Test
+  public void testMethodInheritedViaRawType() throws Exception {
+    // RChild implements RInterface<Object>.r via RBase.r, because the supertypes of a raw type are
+    // erased.
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.RInterface",
+                    "randoop.reflection.omitinputs.p.RBase",
+                    "randoop.reflection.omitinputs.p.RChild"),
+                P + "RBase\\.r\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("RBase<T>.r", operations);
+    assertDoesNotHaveMethod("RInterface<T>.r", operations);
+  }
+
+  @Test
+  public void testMethodOverriddenViaRawType() throws Exception {
+    // The raw type RGeneric extends the non-generic class RString, which implements
+    // RInterface<String>.
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.RInterface",
+                    "randoop.reflection.omitinputs.p.RString",
+                    "randoop.reflection.omitinputs.p.RGenericChild"),
+                P + "RGenericChild\\.r\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("RGenericChild.r", operations);
+    assertDoesNotHaveMethod("RString.r", operations);
+    assertDoesNotHaveMethod("RInterface<T>.r", operations);
+  }
+
+  @Test
+  public void testMethodOverriddenViaBridgeOfRawType() throws Exception {
+    // A call to RBase.r dispatches to the bridge method ROverride.r(Object), which calls
+    // RRawOverride.r(Number).
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.RBase",
+                    "randoop.reflection.omitinputs.p.RRawOverride"),
+                P + "RRawOverride\\.r\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("RRawOverride.r", operations);
+    assertDoesNotHaveMethod("RBase<T>.r", operations);
+  }
+
+  @Test
+  public void testOverridingMethodInheritedViaRawType() throws Exception {
+    // RRawInherit inherits ROverride.r, which overrides RBase.r.  ROverride is not under test.
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.RBase",
+                    "randoop.reflection.omitinputs.p.RRawInherit"),
+                P + "ROverride\\.r\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("RRawInherit.r", operations);
+    assertDoesNotHaveMethod("RBase<T>.r", operations);
+  }
+
+  @Test
+  public void testInterfaceOfReceiverImplementedViaRawType() throws Exception {
+    // A call to RInterface.r dispatches to the bridge method ROverride.r(Object), which calls
+    // RRawOverrideInterface.r(Number) or ROverride.r(Number).  Only the receiver class implements
+    // RInterface.
+    TypedClassOperation interfaceR =
+        TypedOperation.forMethod(RInterface.class.getMethod("r", Object.class));
+    assertTrue(
+        omittingOverriddenMethods(
+                TypedOperation.forMethod(
+                    RRawOverrideInterface.class.getDeclaredMethod("r", Number.class)),
+                RRawOverrideInterface.class)
+            .shouldOmit(interfaceR));
+    assertTrue(
+        omittingOverriddenMethods(
+                TypedOperation.forMethod(ROverride.class.getDeclaredMethod("r", Number.class)),
+                RRawInheritInterface.class)
+            .shouldOmit(interfaceR));
+    // r(Integer) is an overload that overrides nothing.
+    assertFalse(
+        omittingOverriddenMethods(
+                TypedOperation.forMethod(
+                    RRawOverrideInterface.class.getDeclaredMethod("r", Integer.class)),
+                RRawOverrideInterface.class)
+            .shouldOmit(interfaceR));
+  }
+
+  @Test
+  public void testMethodInheritedViaRawInnerClass() throws Exception {
+    // RInnerChild implements RInterface<Object>.r via RBase.r.  ROuter.Inner has no type
+    // parameters, but it is a raw type because ROuter is raw, so its supertypes are erased.
+    Collection<TypedOperation> operations =
+        createModel(
+                Arrays.asList(
+                    "randoop.reflection.omitinputs.p.RInterface",
+                    "randoop.reflection.omitinputs.p.RBase",
+                    "randoop.reflection.omitinputs.p.RInnerChild"),
+                P + "RBase\\.r\\(")
+            .getOperations();
+    assertDoesNotHaveMethod("RBase<T>.r", operations);
+    assertDoesNotHaveMethod("RInterface<T>.r", operations);
+  }
+
+  @Test
+  public void testMethodInheritedFromEnclosingClass() throws Exception {
+    // Each class implements RInterface.r via COuter.r.
+    for (@ClassGetName String classname :
+        Arrays.asList(
+            "randoop.reflection.omitinputs.p.COuter$Same",
+            "randoop.reflection.omitinputs.p.COuter$Swapped",
+            "randoop.reflection.omitinputs.p.CChild")) {
+      OperationModel model = createModel(Collections.singletonList(classname), P + "COuter\\.r\\(");
+      assertTrue(
+          classname,
+          model
+              .getOmitMethodsPredicate()
+              .shouldOmit(TypedOperation.forMethod(RInterface.class.getMethod("r", Object.class))));
+    }
+  }
+
+  @Test
+  public void testInheritedGenericMethod() throws Exception {
+    TypedClassOperation baseU = TypedOperation.forMethod(UBase.class.getMethod("u", Object.class));
+    // UBase.u is generic and UInterface.u is not, so UBase.u does not implement UInterface.u.
+    assertFalse(
+        omittingOverriddenMethods(baseU, UChild.class)
+            .shouldOmit(TypedOperation.forMethod(UInterface.class.getMethod("u", String.class))));
+    // UGenericChild implements UGenericInterface.u via UBase.u.
+    assertTrue(
+        omittingOverriddenMethods(baseU, UGenericChild.class)
+            .shouldOmit(
+                TypedOperation.forMethod(UGenericInterface.class.getMethod("u", String.class))));
+  }
+
+  @Test
+  public void testParameterizedParameterType() throws Exception {
+    TypedClassOperation baseL = TypedOperation.forMethod(LBase.class.getMethod("l", Object.class));
+    TypedClassOperation interfaceL =
+        TypedOperation.forMethod(LInterface.class.getMethod("l", List.class));
+    assertTrue(omittingOverriddenMethods(baseL, LChild.class).shouldOmit(interfaceL));
+    assertTrue(omittingOverriddenMethods(baseL, LRawChild.class).shouldOmit(interfaceL));
+    // LBase.l(List<Integer>) does not implement LInterface.l(List<String>).
+    assertEquals("LInterface", ((LInterface) new LOverloadChild()).l(Collections.emptyList()));
+    assertFalse(omittingOverriddenMethods(baseL, LOverloadChild.class).shouldOmit(interfaceL));
+  }
+
+  @Test
+  public void testGenericMethodOverriddenByNonGenericMethod() throws Exception {
+    TypedClassOperation overrideU =
+        TypedOperation.forMethod(UOverride.class.getMethod("u", String.class));
+    assertTrue(
+        omittingOverriddenMethods(overrideU, UOverride.class)
+            .shouldOmit(TypedOperation.forMethod(UBase.class.getMethod("u", Object.class))));
+  }
+
+  /**
+   * Tests a class hierarchy in which the full text of a type argument would exhaust memory. Each of
+   * the classes {@code D1} through {@code D11} uses its type parameter 8 times in the type argument
+   * that it passes to its superclass, so the full text of the type argument of {@code D0} has more
+   * than 8<sup>11</sup> characters.
+   */
+  @Test
+  public void testDeepHierarchy() throws Exception {
+    Path dir = temporaryFolder.getRoot().toPath();
+    String d0 = "class D0<T> { public void d(int i) {} public void d(T t) {} }";
+    // The running time of javac is exponential in the depth of the hierarchy. Therefore, compile
+    // the lower half of the hierarchy against a placeholder for D5, whose class file the second
+    // compilation overwrites.
+    UnreadableTypesTest.compile(
+        dir,
+        "LowerHalf",
+        "import java.util.Map;",
+        d0,
+        "class D5<T> extends D0<Map<T, T>> {}",
+        deepClasses(6, 11),
+        "class Leaf extends D11<String> {",
+        "  @Override public void d(int i) {}",
+        "  @Override public void d(Map m) {}",
+        "}");
+    UnreadableTypesTest.compile(dir, "UpperHalf", "import java.util.Map;", d0, deepClasses(1, 5));
+
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      Class<?> base = loader.loadClass("D0");
+      Class<?> leaf = loader.loadClass("Leaf");
+      TypedClassOperation baseInt = TypedOperation.forMethod(base.getMethod("d", int.class));
+      TypedClassOperation baseT = TypedOperation.forMethod(base.getMethod("d", Object.class));
+      OmitMethodsPredicate omitInt =
+          omittingOverriddenMethods(TypedOperation.forMethod(leaf.getMethod("d", int.class)), leaf);
+      assertTrue(omitInt.shouldOmit(baseInt));
+      assertFalse(omitInt.shouldOmit(baseT));
+      OmitMethodsPredicate omitMap =
+          omittingOverriddenMethods(TypedOperation.forMethod(leaf.getMethod("d", Map.class)), leaf);
+      assertTrue(omitMap.shouldOmit(baseT));
+      assertFalse(omitMap.shouldOmit(baseInt));
+    }
+  }
+
+  /**
+   * Returns the declarations of classes {@code D<first>} through {@code D<last>}. Each class {@code
+   * Di<T>} extends class {@code Dj}, where j = i-1, and uses {@code T} 8 times in the type argument
+   * of {@code Dj}.
+   *
+   * @param first the number of the first class to declare
+   * @param last the number of the last class to declare
+   * @return Java source code for the classes
+   */
+  private static String deepClasses(int first, int last) {
+    String map2 = "Map<T, T>";
+    String map4 = "Map<" + map2 + ", " + map2 + ">";
+    String map8 = "Map<" + map4 + ", " + map4 + ">";
+    StringBuilder result = new StringBuilder();
+    for (int i = first; i <= last; i++) {
+      result.append(String.format("class D%d<T> extends D%d<%s> {}%n", i, i - 1, map8));
+    }
+    return result.toString();
+  }
+
+  /**
+   * Returns a predicate that omits only the methods that {@code operation} overrides as a member of
+   * {@code receiverClass}.
+   *
+   * @param operation a method call
+   * @param receiverClass the class that declares or inherits the method
+   * @return a predicate that omits the methods that {@code operation} overrides
+   */
+  private static OmitMethodsPredicate omittingOverriddenMethods(
+      TypedClassOperation operation, Class<?> receiverClass) {
+    return OmitMethodsPredicate.NO_OMISSION.omittingOverriddenMethods(
+        Collections.singletonList(
+            operation.getOperationForType(ClassOrInterfaceType.forClass(receiverClass))));
+  }
+
+  @Test
+  public void testOverriddenVisibilityBridge() throws Exception {
+    // A call to VChild.v or VInterface.v might dispatch to VGrandchild.v(String).
+    for (String regex :
+        Arrays.asList("VGrandchild\\.v\\(", "VGrandchild\\.v\\(java\\.lang\\.String\\)")) {
+      Collection<TypedOperation> operations = createModel(V_CLASSNAMES, P + regex).getOperations();
+      assertDoesNotHaveMethod("VChild.v", operations);
+      assertDoesNotHaveMethod("VInterface<T>.v", operations);
+    }
+  }
+
+  @Test
+  public void testOverloadOfVisibilityBridge() throws Exception {
+    // VGrandchild.v(Integer) does not override the method that VChild exposes.
+    Collection<TypedOperation> operations =
+        createModel(V_CLASSNAMES, P + "VGrandchild\\.v\\(java\\.lang\\.Integer\\)").getOperations();
+    assertHasMethod("VGrandchild.v", operations);
+    assertHasMethod("VChild.v", operations);
+    assertHasMethod("VInterface<T>.v", operations);
+  }
+
+  @Test
+  public void testOmittedVisibilityBridge() throws Exception {
+    // A call to VInterface.v might dispatch to VChild's visibility bridge.
+    OperationModel model = createModel(V_CLASSNAMES, P + "VChild\\.v\\(");
+    Collection<TypedOperation> operations = model.getOperations();
+    assertDoesNotHaveMethod("VChild.v", operations);
+    assertDoesNotHaveMethod("VInterface<T>.v", operations);
+    // VGrandchild.v(String) overrides VChild.v, so it is not omitted.
+    assertFalse(
+        model
+            .getOmitMethodsPredicate()
+            .shouldOmit(TypedOperation.forMethod(VGrandchild.class.getMethod("v", String.class))));
   }
 
   @Test
