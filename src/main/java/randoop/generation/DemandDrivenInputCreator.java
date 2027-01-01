@@ -747,9 +747,9 @@ public class DemandDrivenInputCreator {
 
   /**
    * Executes a sequence. If it terminates normally and its output is non-null, adds it to the
-   * secondary sequence collection. If {@link GenInputsAbstract#cast_to_run_time_type} is true, the
-   * added sequence also casts the output to its run-time type, when {@link
-   * ExecutableSequence#castToRunTimeType} can do so.
+   * secondary sequence collection. If {@link GenInputsAbstract#cast_to_run_time_type} is true and
+   * {@link ExecutableSequence#castToRunTimeType} can cast the output to its run-time type, also
+   * adds a second sequence that performs the cast.
    *
    * @param sequence the sequence to execute
    */
@@ -767,12 +767,13 @@ public class DemandDrivenInputCreator {
     if (outcome instanceof NormalExecution) {
       Object generatedObjectValue = ((NormalExecution) outcome).getRuntimeValue();
       if (generatedObjectValue != null) {
-        if (GenInputsAbstract.cast_to_run_time_type) {
-          // There is no need to re-execute the sequence, because a cast to the run-time type
-          // succeeds and does not change the value.
-          executableSequence.castToRunTimeType(accessibility);
+        // Add the sequence without a cast even if the cast is possible.  A later execution of the
+        // sequence might produce a value of a different run-time type, for which the cast fails.
+        secondarySequenceCollection.add(sequence);
+        if (GenInputsAbstract.cast_to_run_time_type
+            && executableSequence.castToRunTimeType(accessibility)) {
+          secondarySequenceCollection.add(executableSequence.sequence);
         }
-        secondarySequenceCollection.add(executableSequence.sequence);
       }
     }
   }

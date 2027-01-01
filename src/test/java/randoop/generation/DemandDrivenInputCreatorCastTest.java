@@ -5,14 +5,20 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.plumelib.util.SIList;
+import randoop.DummyVisitor;
 import randoop.main.GenInputsAbstract;
+import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
 import randoop.sequence.SequenceCollection;
+import randoop.test.DummyCheckGenerator;
 import randoop.types.ClassOrInterfaceType;
 import randoop.types.Type;
 
@@ -55,6 +61,37 @@ public class DemandDrivenInputCreatorCastTest {
   /** An implementation of {@link HiddenIface} that a generated test cannot name. */
   private static class HiddenImpl implements HiddenIface {}
 
+  /** A SUT-parameter-only interface whose only producer returns values of varying classes. */
+  public interface VaryingIface {
+    /**
+     * Returns a new FirstImpl on the first call, and a new LaterImpl on each later call.
+     *
+     * @return a new FirstImpl or a new LaterImpl
+     */
+    static VaryingIface make() {
+      if (varyingIfaceMade) {
+        return new LaterImpl();
+      }
+      varyingIfaceMade = true;
+      return new FirstImpl();
+    }
+  }
+
+  /** The class of the first value that {@link VaryingIface#make} returns. */
+  public static class FirstImpl implements VaryingIface {
+    /** Creates a FirstImpl; not accessible to Randoop. */
+    FirstImpl() {}
+  }
+
+  /** The class of each value but the first that {@link VaryingIface#make} returns. */
+  public static class LaterImpl implements VaryingIface {
+    /** Creates a LaterImpl; not accessible to Randoop. */
+    LaterImpl() {}
+  }
+
+  /** True if {@link VaryingIface#make} has been called since the start of the current test. */
+  private static boolean varyingIfaceMade;
+
   /** The type {@link Iface}. */
   private static final Type IFACE_TYPE = ClassOrInterfaceType.forClass(Iface.class);
 
@@ -74,6 +111,7 @@ public class DemandDrivenInputCreatorCastTest {
     savedCastToRunTimeType = GenInputsAbstract.cast_to_run_time_type;
     GenInputsAbstract.call_non_sut_methods = true;
     GenInputsAbstract.cast_to_run_time_type = true;
+    varyingIfaceMade = false;
   }
 
   /** Restores the options that {@link #setOptions} sets. */
@@ -102,13 +140,33 @@ public class DemandDrivenInputCreatorCastTest {
     for (boolean exactMatch : new boolean[] {false, true}) {
       SequenceCollection sc = collectionFor(IFACE_TYPE);
       SIList<Sequence> ifaceSequences = sc.getSequencesForType(IFACE_TYPE, exactMatch, false);
-      assertEquals(1, ifaceSequences.size());
-      assertEquals(IMPL_TYPE, ifaceSequences.get(0).getLastVariable().getType());
+      Set<Type> lastTypes = new HashSet<>();
+      for (Sequence sequence : ifaceSequences) {
+        lastTypes.add(sequence.getLastVariable().getType());
+      }
+      assertEquals(new HashSet<>(Arrays.asList(IFACE_TYPE, IMPL_TYPE)), lastTypes);
 
       SIList<Sequence> implSequences = sc.getSequencesForType(IMPL_TYPE, true, false);
       assertEquals(1, implSequences.size());
-      assertEquals(ifaceSequences.get(0), implSequences.get(0));
+      assertEquals(IMPL_TYPE, implSequences.get(0).getLastVariable().getType());
     }
+  }
+
+  /**
+   * If the run-time type of a producer's result varies, some sequence for the declared type still
+   * executes normally when it is executed again.
+   */
+  @Test
+  public void usableIfRunTimeTypeVaries() {
+    Type varyingIfaceType = ClassOrInterfaceType.forClass(VaryingIface.class);
+    SequenceCollection sc = collectionFor(varyingIfaceType);
+    boolean someNormalExecution = false;
+    for (Sequence sequence : sc.getSequencesForType(varyingIfaceType, false, false)) {
+      ExecutableSequence es = new ExecutableSequence(sequence);
+      es.execute(new DummyVisitor(), new DummyCheckGenerator());
+      someNormalExecution |= es.isNormalExecution();
+    }
+    assertTrue(someNormalExecution);
   }
 
   /** There is no cast if {@code --cast-to-run-time-type} is false. */
