@@ -429,7 +429,7 @@ public class UnreadableTypesTest {
    * @param className the simple name of a class, which determines the name of the source file
    * @param lines the lines of the source file
    */
-  private static void compile(Path dir, String className, String... lines) throws Exception {
+  static void compile(Path dir, String className, String... lines) throws Exception {
     Path source = dir.resolve(className + ".java");
     Files.write(source, Arrays.asList(lines));
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();

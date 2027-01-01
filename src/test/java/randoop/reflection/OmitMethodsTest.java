@@ -5,6 +5,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -17,14 +20,15 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.signature.qual.ClassGetName;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import randoop.condition.RandoopSpecificationError;
 import randoop.main.RandoopClassNameError;
 import randoop.main.ThrowClassNameError;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.omitinputs.p.C;
-import randoop.reflection.omitinputs.p.DeepHierarchy;
 import randoop.reflection.omitinputs.p.G;
 import randoop.reflection.omitinputs.p.LBase;
 import randoop.reflection.omitinputs.p.LChild;
@@ -107,9 +111,6 @@ import randoop.types.ClassOrInterfaceType;
  * LBase<List<Integer>>}, respectively. Each implements {@code p.LInterface}, which declares {@code
  * l(List<String>)}.
  *
- * <p>Class {@code p.DeepHierarchy.Leaf} overrides {@code d(int)} and {@code d(T)} of {@code
- * p.DeepHierarchy.D0<T>}, from which it is separated by many generic classes.
- *
  * <p>Public class {@code p.VChild} extends non-public class {@code p.VBase<String>}, which
  * implements {@code v(T)} of {@code p.VInterface<T>}. {@code VChild} has a visibility bridge,
  * {@code v(Object)}. {@code p.VGrandchild} extends {@code VChild} and declares {@code v(String)}
@@ -119,6 +120,9 @@ import randoop.types.ClassOrInterfaceType;
  * static method {@code s()}.
  */
 public class OmitMethodsTest {
+
+  /** The directory for the class files that a test compiles. */
+  @Rule public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
   /** The names of the classes under test. */
   private static final List<@ClassGetName String> CLASSNAMES =
@@ -419,25 +423,66 @@ public class OmitMethodsTest {
             .shouldOmit(TypedOperation.forMethod(UBase.class.getMethod("u", Object.class))));
   }
 
+  /**
+   * Tests a class hierarchy in which the full text of a type argument would exhaust memory. Each of
+   * the classes {@code D1} through {@code D11} uses its type parameter 8 times in the type argument
+   * that it passes to its superclass, so the full text of the type argument of {@code D0} has more
+   * than 8<sup>11</sup> characters.
+   */
   @Test
   public void testDeepHierarchy() throws Exception {
-    // Writing out the type argument of D0 in full would exhaust memory.
-    TypedClassOperation baseInt =
-        TypedOperation.forMethod(DeepHierarchy.D0.class.getMethod("d", int.class));
-    TypedClassOperation baseT =
-        TypedOperation.forMethod(DeepHierarchy.D0.class.getMethod("d", Object.class));
-    OmitMethodsPredicate omitInt =
-        omittingOverriddenMethods(
-            TypedOperation.forMethod(DeepHierarchy.Leaf.class.getMethod("d", int.class)),
-            DeepHierarchy.Leaf.class);
-    assertTrue(omitInt.shouldOmit(baseInt));
-    assertFalse(omitInt.shouldOmit(baseT));
-    OmitMethodsPredicate omitMap =
-        omittingOverriddenMethods(
-            TypedOperation.forMethod(DeepHierarchy.Leaf.class.getMethod("d", Map.class)),
-            DeepHierarchy.Leaf.class);
-    assertTrue(omitMap.shouldOmit(baseT));
-    assertFalse(omitMap.shouldOmit(baseInt));
+    Path dir = temporaryFolder.getRoot().toPath();
+    String d0 = "class D0<T> { public void d(int i) {} public void d(T t) {} }";
+    // The running time of javac is exponential in the depth of the hierarchy. Therefore, compile
+    // the lower half of the hierarchy against a placeholder for D5, whose class file the second
+    // compilation overwrites.
+    UnreadableTypesTest.compile(
+        dir,
+        "LowerHalf",
+        "import java.util.Map;",
+        d0,
+        "class D5<T> extends D0<Map<T, T>> {}",
+        deepClasses(6, 11),
+        "class Leaf extends D11<String> {",
+        "  @Override public void d(int i) {}",
+        "  @Override public void d(Map m) {}",
+        "}");
+    UnreadableTypesTest.compile(dir, "UpperHalf", "import java.util.Map;", d0, deepClasses(1, 5));
+
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      Class<?> base = loader.loadClass("D0");
+      Class<?> leaf = loader.loadClass("Leaf");
+      TypedClassOperation baseInt = TypedOperation.forMethod(base.getMethod("d", int.class));
+      TypedClassOperation baseT = TypedOperation.forMethod(base.getMethod("d", Object.class));
+      OmitMethodsPredicate omitInt =
+          omittingOverriddenMethods(TypedOperation.forMethod(leaf.getMethod("d", int.class)), leaf);
+      assertTrue(omitInt.shouldOmit(baseInt));
+      assertFalse(omitInt.shouldOmit(baseT));
+      OmitMethodsPredicate omitMap =
+          omittingOverriddenMethods(TypedOperation.forMethod(leaf.getMethod("d", Map.class)), leaf);
+      assertTrue(omitMap.shouldOmit(baseT));
+      assertFalse(omitMap.shouldOmit(baseInt));
+    }
+  }
+
+  /**
+   * Returns the declarations of classes {@code D<first>} through {@code D<last>}. Each class {@code
+   * Di<T>} extends class {@code Dj}, where j = i-1, and uses {@code T} 8 times in the type argument
+   * of {@code Dj}.
+   *
+   * @param first the number of the first class to declare
+   * @param last the number of the last class to declare
+   * @return Java source code for the classes
+   */
+  private static String deepClasses(int first, int last) {
+    String map2 = "Map<T, T>";
+    String map4 = "Map<" + map2 + ", " + map2 + ">";
+    String map8 = "Map<" + map4 + ", " + map4 + ">";
+    StringBuilder result = new StringBuilder();
+    for (int i = first; i <= last; i++) {
+      result.append(String.format("class D%d<T> extends D%d<%s> {}%n", i, i - 1, map8));
+    }
+    return result.toString();
   }
 
   /**
