@@ -228,8 +228,8 @@ import randoop.util.Log;
    * normally, compilation was successful.
    *
    * @param packageName the package of the class, null if default package
-   * @param classname the simple name of the class. If {@code neighbor} is non-null, no class of this
-   *     name exists in the package.
+   * @param classname the simple name of the class. If {@code neighbor} is non-null, no class of
+   *     this name exists in the package.
    * @param javaSource the source text of the class
    * @param neighbor a class in package {@code packageName}, or null. If non-null, the new class can
    *     access package-private elements of the package, unless the JVM does not permit Randoop to

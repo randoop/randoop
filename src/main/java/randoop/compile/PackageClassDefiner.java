@@ -11,8 +11,8 @@ import randoop.util.Log;
  * Defines classes in the run-time package of an existing class.
  *
  * <p>A run-time package is determined by a package name and a class loader. Code can access a
- * package-private class only from the same run-time package, so it is not sufficient for the code to
- * be in a package of the same name.
+ * package-private class only from the same run-time package, so it is not sufficient for the code
+ * to be in a package of the same name.
  */
 public final class PackageClassDefiner {
 
