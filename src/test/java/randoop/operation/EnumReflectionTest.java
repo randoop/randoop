@@ -11,6 +11,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +28,7 @@ import randoop.reflection.OperationExtractor;
 import randoop.test.ClassWithInnerEnum;
 import randoop.test.Coin;
 import randoop.test.EnumAsPredicate;
+import randoop.test.EnumConstantBodies;
 import randoop.test.OperatorEnum;
 import randoop.test.PlayingCard;
 import randoop.test.SimpleEnum;
@@ -314,6 +316,119 @@ public class EnumReflectionTest {
     }
 
     assertEquals(count, actual.size());
+  }
+
+  /** The body of a constant declares a method that overloads a method of the enum. */
+  @Test
+  public void constantBodyOverloads() throws RandoopSpecificationError {
+    assertOperations(
+        EnumConstantBodies.Overload.class,
+        "Overload.A : () -> Overload",
+        "Overload.B : () -> Overload",
+        "Overload.count : (Overload, java.lang.String[]) -> int",
+        "Overload.foo : (Overload) -> int");
+  }
+
+  /** The body of a constant overrides a generic method of the enum. */
+  @Test
+  public void constantBodyOverridesGenericMethod() throws RandoopSpecificationError {
+    assertOperations(
+        EnumConstantBodies.GenericMethod.class,
+        "GenericMethod.A : () -> GenericMethod",
+        "GenericMethod.B : () -> GenericMethod",
+        "GenericMethod.id : (GenericMethod, T) -> T",
+        "GenericMethod.max : (GenericMethod, T[]) -> T extends java.lang.Comparable<T>");
+  }
+
+  /** The body of a constant overrides a method, but declares a raw parameter type. */
+  @Test
+  public void constantBodyHasRawParameter() throws RandoopSpecificationError {
+    assertOperations(
+        EnumConstantBodies.RawParameter.class,
+        "RawParameter.A : () -> RawParameter",
+        "RawParameter.B : () -> RawParameter",
+        "RawParameter.len : (RawParameter, java.util.List<java.lang.String>) -> int");
+  }
+
+  /**
+   * Only the body of a constant implements a method that the enum inherits. Each operation is a
+   * member of the enum, and no operation calls an inherited method that no constant overrides.
+   */
+  @Test
+  public void constantBodyImplementsInheritedMethod() throws RandoopSpecificationError {
+    assertOperations(
+        EnumConstantBodies.Inheriting.class,
+        "Inheriting.A : () -> Inheriting",
+        "Inheriting.B : () -> Inheriting",
+        "Inheriting.echo : (Inheriting, T) -> T",
+        "Inheriting.get : (Inheriting) -> java.lang.CharSequence",
+        "Inheriting.put : (Inheriting, java.lang.CharSequence) -> void",
+        "Inheriting.putAll : (Inheriting, java.util.List<java.lang.CharSequence>) -> void",
+        "Inheriting.toString : (Inheriting) -> java.lang.String");
+  }
+
+  /**
+   * The body of a constant overrides a method with a more specific return type or with wider
+   * visibility. Each operation has the return type of the enum's method, and no operation calls a
+   * bridge method or a method that is not public in the enum.
+   */
+  @Test
+  public void constantBodyChangesReturnTypeOrVisibility() throws RandoopSpecificationError {
+    assertOperations(
+        EnumConstantBodies.Covariant.class,
+        "Covariant.A : () -> Covariant",
+        "Covariant.get : (Covariant) -> java.lang.CharSequence",
+        "Covariant.scale : (Covariant, int) -> int",
+        "Covariant.value : (Covariant) -> java.lang.Number");
+  }
+
+  /**
+   * The body of a constant overrides 2 inherited methods whose return types have the same erasure.
+   * The operation has the more specific return type.
+   */
+  @Test
+  public void constantBodyOverridesTwoInheritedMethods() throws RandoopSpecificationError {
+    assertOperations(
+        EnumConstantBodies.TwoInterfaces.class,
+        "TwoInterfaces.A : () -> TwoInterfaces",
+        "TwoInterfaces.get : (TwoInterfaces) -> java.lang.String");
+  }
+
+  /**
+   * {@link TypedOperation#forMethod} accepts a method that overrides no method of the enum. A user
+   * can name such a method in the file for {@code --side-effect-free-methods}.
+   */
+  @SuppressWarnings("GetClassOnEnum")
+  @Test
+  public void constantBodyMethodNotInEnum()
+      throws NoSuchMethodException, RandoopSpecificationError {
+    Method method = EnumConstantBodies.Overload.A.getClass().getDeclaredMethod("notInEnum");
+    TypedOperation operation = TypedOperation.forMethod(method);
+    assertEquals(method, ((MethodCall) operation.getOperation()).getMethod());
+  }
+
+  /**
+   * Asserts that the operations of {@code c} are {@code expected}.
+   *
+   * @param c a member class of {@link EnumConstantBodies}
+   * @param expected the operations, in the form "name : (input types) -> output type" and in
+   *     alphabetical order; each name omits the prefix "randoop.test.EnumConstantBodies$"
+   */
+  private void assertOperations(Class<?> c, String... expected) throws RandoopSpecificationError {
+    List<String> actual = new ArrayList<>();
+    for (TypedOperation operation : getConcreteOperations(c)) {
+      actual.add(
+          (operation.getName()
+                  + " : "
+                  + operation.getInputTypes()
+                  + " -> "
+                  + operation.getOutputType())
+              .replace(EnumConstantBodies.class.getName() + "$", "")
+              .replace(EnumConstantBodies.class.getName() + ".", ""));
+    }
+    Collections.sort(actual);
+    assertEquals(
+        String.join(System.lineSeparator(), expected), String.join(System.lineSeparator(), actual));
   }
 
   private List<TypedOperation> getConcreteOperations(Class<?> c) throws RandoopSpecificationError {
