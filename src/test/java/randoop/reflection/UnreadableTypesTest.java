@@ -525,7 +525,9 @@ public class UnreadableTypesTest {
         "class SignatureBase<T> {",
         "  public List<ChildOfAbsent> inReturn(T x) { return null; }",
         "  public void inParameter(T x, List<ChildOfAbsent> l) {}",
-        "  public void exposed(T x, List<ChildOfAbsent> l) {}",
+        // The type of x is not T, because the JDK 8 javac creates no visibility bridge for a method
+        // whose erased parameter types differ in the subclass.
+        "  public void exposed(Object x, List<ChildOfAbsent> l) {}",
         "}",
         "public class SignatureChild extends SignatureBase<String> {",
         "  @Override public List<ChildOfAbsent> inReturn(String x) { return null; }",
