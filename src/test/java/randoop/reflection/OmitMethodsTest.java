@@ -24,8 +24,16 @@ import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.omitinputs.p.C;
 import randoop.reflection.omitinputs.p.G;
+import randoop.reflection.omitinputs.p.LBase;
+import randoop.reflection.omitinputs.p.LChild;
+import randoop.reflection.omitinputs.p.LInterface;
+import randoop.reflection.omitinputs.p.LOverloadChild;
+import randoop.reflection.omitinputs.p.LRawChild;
 import randoop.reflection.omitinputs.p.M1Interface;
 import randoop.reflection.omitinputs.p.RInterface;
+import randoop.reflection.omitinputs.p.ROverride;
+import randoop.reflection.omitinputs.p.RRawInheritInterface;
+import randoop.reflection.omitinputs.p.RRawOverrideInterface;
 import randoop.reflection.omitinputs.p.UBase;
 import randoop.reflection.omitinputs.p.UChild;
 import randoop.reflection.omitinputs.p.UGenericChild;
@@ -73,7 +81,9 @@ import randoop.types.ClassOrInterfaceType;
  *
  * <p>Classes {@code p.RRawOverride} and {@code p.RRawInherit} extend the raw type {@code
  * p.ROverride}. {@code ROverride<U extends Number>} extends {@code RBase<U>} and declares {@code
- * r(U)}. {@code RRawOverride} declares {@code r(Number)}.
+ * r(U)}. {@code RRawOverride} declares {@code r(Number)}. Classes {@code p.RRawOverrideInterface}
+ * and {@code p.RRawInheritInterface} are similar, but also implement {@code RInterface<Object>}.
+ * {@code RRawOverrideInterface} also declares {@code r(Integer)}.
  *
  * <p>Class {@code p.RInnerChild} extends the raw type {@code p.ROuter.Inner} and implements {@code
  * RInterface<Object>}. {@code Inner} is an inner class of {@code ROuter<T>}; it has no type
@@ -89,6 +99,11 @@ import randoop.types.ClassOrInterfaceType;
  * {@code UChild} implements {@code p.UInterface}, which declares {@code u(String)}. {@code
  * UGenericChild} implements {@code p.UGenericInterface}, which declares {@code <V extends String>
  * u(V)}. {@code UOverride} declares {@code u(String)}.
+ *
+ * <p>Class {@code p.LBase<T>} declares {@code l(T)}. Classes {@code p.LChild}, {@code p.LRawChild},
+ * and {@code p.LOverloadChild} extend {@code LBase<List<String>>}, {@code LBase<List>}, and {@code
+ * LBase<List<Integer>>}, respectively. Each implements {@code p.LInterface}, which declares {@code
+ * l(List<String>)}.
  *
  * <p>Public class {@code p.VChild} extends non-public class {@code p.VBase<String>}, which
  * implements {@code v(T)} of {@code p.VInterface<T>}. {@code VChild} has a visibility bridge,
@@ -305,6 +320,33 @@ public class OmitMethodsTest {
   }
 
   @Test
+  public void testInterfaceOfReceiverImplementedViaRawType() throws Exception {
+    // A call to RInterface.r dispatches to the bridge method ROverride.r(Object), which calls
+    // RRawOverrideInterface.r(Number) or ROverride.r(Number).  Only the receiver class implements
+    // RInterface.
+    TypedClassOperation interfaceR =
+        TypedOperation.forMethod(RInterface.class.getMethod("r", Object.class));
+    assertTrue(
+        omittingOverriddenMethods(
+                TypedOperation.forMethod(
+                    RRawOverrideInterface.class.getDeclaredMethod("r", Number.class)),
+                RRawOverrideInterface.class)
+            .shouldOmit(interfaceR));
+    assertTrue(
+        omittingOverriddenMethods(
+                TypedOperation.forMethod(ROverride.class.getDeclaredMethod("r", Number.class)),
+                RRawInheritInterface.class)
+            .shouldOmit(interfaceR));
+    // r(Integer) is an overload that overrides nothing.
+    assertFalse(
+        omittingOverriddenMethods(
+                TypedOperation.forMethod(
+                    RRawOverrideInterface.class.getDeclaredMethod("r", Integer.class)),
+                RRawOverrideInterface.class)
+            .shouldOmit(interfaceR));
+  }
+
+  @Test
   public void testMethodInheritedViaRawInnerClass() throws Exception {
     // RInnerChild implements RInterface<Object>.r via RBase.r.  ROuter.Inner has no type
     // parameters, but it is a raw type because ROuter is raw, so its supertypes are erased.
@@ -349,6 +391,18 @@ public class OmitMethodsTest {
         omittingOverriddenMethods(baseU, UGenericChild.class)
             .shouldOmit(
                 TypedOperation.forMethod(UGenericInterface.class.getMethod("u", String.class))));
+  }
+
+  @Test
+  public void testParameterizedParameterType() throws Exception {
+    TypedClassOperation baseL = TypedOperation.forMethod(LBase.class.getMethod("l", Object.class));
+    TypedClassOperation interfaceL =
+        TypedOperation.forMethod(LInterface.class.getMethod("l", List.class));
+    assertTrue(omittingOverriddenMethods(baseL, LChild.class).shouldOmit(interfaceL));
+    assertTrue(omittingOverriddenMethods(baseL, LRawChild.class).shouldOmit(interfaceL));
+    // LBase.l(List<Integer>) does not implement LInterface.l(List<String>).
+    assertEquals("LInterface", ((LInterface) new LOverloadChild()).l(Collections.emptyList()));
+    assertFalse(omittingOverriddenMethods(baseL, LOverloadChild.class).shouldOmit(interfaceL));
   }
 
   @Test

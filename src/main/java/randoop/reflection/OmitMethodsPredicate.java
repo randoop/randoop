@@ -348,6 +348,12 @@ public class OmitMethodsPredicate {
    * {@code Sub.m}, which overrides {@code Base.m}. A call to {@code Base.m} on a {@code RawSub}
    * dispatches to the bridge method {@code Sub.m(Object)}, which calls {@code RawSub.m}.
    *
+   * <p>In that example, if {@code RawSub} also implements an interface that declares {@code
+   * m(Object)}, then {@code RawSub.m} implements the interface method only via {@code Base.m}, and
+   * only {@code RawSub} relates {@code Base} to the interface. Therefore, this method examines each
+   * overridden method both as a member of its declaring class and as a member of {@code
+   * receiverClass}.
+   *
    * @param methods methods of {@code receiverClass}, each declared in it or inherited by it
    * @param receiverClass a class
    * @return the methods whose calls, on an instance of {@code receiverClass}, might dispatch to one
@@ -359,8 +365,9 @@ public class OmitMethodsPredicate {
     while (!worklist.isEmpty()) {
       Method m = worklist.remove(worklist.size() - 1);
       if (result.add(m)) {
-        worklist.addAll(
-            overriddenMethodsAsMembers(Collections.singleton(m), m.getDeclaringClass()));
+        Set<Method> singleton = Collections.singleton(m);
+        worklist.addAll(overriddenMethodsAsMembers(singleton, m.getDeclaringClass()));
+        worklist.addAll(overriddenMethodsAsMembers(singleton, receiverClass));
       }
     }
     return result;
@@ -403,7 +410,7 @@ public class OmitMethodsPredicate {
     // most supertypes declare no method with the same name and arity as a given method.
     boolean typeArgumentsComputed = false;
     // Null if the type arguments cannot be determined.
-    Map<Class<?>, Map<TypeVariable<?>, Class<?>>> typeArguments = null;
+    Map<Class<?>, Map<TypeVariable<?>, TypeArgument>> typeArguments = null;
     for (Class<?> supertype : strictSupertypes(receiverClass)) {
       for (Method candidate : supertype.getDeclaredMethods()) {
         List<Method> sameNameMethods = methodsByName.get(candidate.getName());
@@ -434,7 +441,7 @@ public class OmitMethodsPredicate {
             typeArgumentsComputed = true;
           }
           if (hasParameterTypes(candidate, memberParameterTypes(m, typeArguments), typeArguments)
-              && typeParametersPermitOverride(m, candidate, receiverClass, typeArguments)) {
+              && isSubsignature(m, candidate, receiverClass, typeArguments)) {
             result.add(candidate);
           }
         }
@@ -474,7 +481,7 @@ public class OmitMethodsPredicate {
    * @return the erased parameter types of {@code method}, as seen from the subclass
    */
   private static Class<?>[] memberParameterTypes(
-      Method method, @Nullable Map<Class<?>, Map<TypeVariable<?>, Class<?>>> typeArguments) {
+      Method method, @Nullable Map<Class<?>, Map<TypeVariable<?>, TypeArgument>> typeArguments) {
     Class<?>[] runtimeParamTypes = method.getParameterTypes();
     if (typeArguments == null) {
       return runtimeParamTypes;
@@ -487,7 +494,7 @@ public class OmitMethodsPredicate {
         return runtimeParamTypes;
       }
       @SuppressWarnings("nullness:assignment") // the class and each supertype is a map key
-      @NonNull Map<TypeVariable<?>, Class<?>> classTypeArguments =
+      @NonNull Map<TypeVariable<?>, TypeArgument> classTypeArguments =
           typeArguments.get(genericMethod.getDeclaringClass());
       Class<?>[] result = new Class<?>[genericParamTypes.length];
       for (int i = 0; i < result.length; i++) {
@@ -521,7 +528,7 @@ public class OmitMethodsPredicate {
   private static boolean hasParameterTypes(
       Method candidate,
       Class<?>[] paramTypes,
-      @Nullable Map<Class<?>, Map<TypeVariable<?>, Class<?>>> typeArguments) {
+      @Nullable Map<Class<?>, Map<TypeVariable<?>, TypeArgument>> typeArguments) {
     if (typeArguments == null) {
       return mightHaveParameterTypes(candidate, paramTypes);
     }
@@ -533,7 +540,7 @@ public class OmitMethodsPredicate {
         return Arrays.equals(candidate.getParameterTypes(), paramTypes);
       }
       @SuppressWarnings("nullness:assignment") // the class and each supertype is a map key
-      @NonNull Map<TypeVariable<?>, Class<?>> classTypeArguments =
+      @NonNull Map<TypeVariable<?>, TypeArgument> classTypeArguments =
           typeArguments.get(genericCandidate.getDeclaringClass());
       for (int i = 0; i < paramTypes.length; i++) {
         // This can throw an exception, because reflection reads type variables' bounds lazily.
@@ -548,29 +555,35 @@ public class OmitMethodsPredicate {
   }
 
   /**
-   * Returns true if the type parameters of the two methods permit {@code method} to override {@code
-   * candidate}, given that the methods have the same erased parameter types as members of {@code
-   * receiverClass}. A non-generic method can override a generic method, but a generic method can
-   * override only a method that has the same type parameters (JLS section 8.4.2). For example, if
-   * {@code Base<T>} declares {@code <U extends T> void m(U)}, then in a subclass of {@code
-   * Base<String>}, that method does not implement an interface method {@code void m(String)}.
+   * Returns true if the signature of {@code method} is a subsignature of that of {@code candidate}
+   * (JLS section 8.4.2), given that the methods have the same erased parameter types as members of
+   * {@code receiverClass}. That is, the signature of {@code method} is the same as either the
+   * signature of {@code candidate} or the erasure of the signature of {@code candidate}.
    *
-   * <p>This method compares only the erasures of the bounds of the type parameters. It
-   * conservatively returns true if generic signature information is unavailable.
+   * <p>Here are two examples in which {@code method} does not override {@code candidate}:
+   *
+   * <ul>
+   *   <li>If {@code Base<T>} declares {@code <U extends T> void m(U)}, then in a subclass of {@code
+   *       Base<String>}, that method does not implement an interface method {@code void m(String)}.
+   *   <li>If {@code Base<T>} declares {@code void m(T)}, then in a subclass of {@code
+   *       Base<List<Integer>>}, that method does not implement an interface method {@code void
+   *       m(List<String>)}.
+   * </ul>
+   *
+   * <p>This method conservatively returns true if generic signature information is unavailable.
    *
    * @param method a method declared in {@code receiverClass} or in a supertype of it
    * @param candidate a method declared in a strict supertype of {@code receiverClass}
    * @param receiverClass a class
    * @param typeArguments the type arguments of the supertypes of {@code receiverClass}, as returned
    *     by {@link #supertypeTypeArguments}; null if they could not be determined
-   * @return true if the type parameters of the methods permit {@code method} to override {@code
-   *     candidate}
+   * @return true if the signature of {@code method} is a subsignature of that of {@code candidate}
    */
-  private static boolean typeParametersPermitOverride(
+  private static boolean isSubsignature(
       Method method,
       Method candidate,
       Class<?> receiverClass,
-      @Nullable Map<Class<?>, Map<TypeVariable<?>, Class<?>>> typeArguments) {
+      @Nullable Map<Class<?>, Map<TypeVariable<?>, TypeArgument>> typeArguments) {
     if (typeArguments == null) {
       return true;
     }
@@ -579,18 +592,28 @@ public class OmitMethodsPredicate {
       return true;
     }
     try {
-      List<Set<Class<?>>> methodBounds =
-          typeParameterBounds(withGenericSignature(method), receiverClass, typeArguments);
+      Method genericMethod = withGenericSignature(method);
+      Method genericCandidate = withGenericSignature(candidate);
+      List<Set<String>> methodBounds =
+          typeParameterBounds(genericMethod, receiverClass, typeArguments);
+      List<String> methodParamTypes =
+          parameterTypeDescriptions(genericMethod, receiverClass, typeArguments);
+      if (methodBounds.equals(typeParameterBounds(genericCandidate, receiverClass, typeArguments))
+          && methodParamTypes.equals(
+              parameterTypeDescriptions(genericCandidate, receiverClass, typeArguments))) {
+        return true;
+      }
+      // Compare to the erasure of the candidate's signature, which has no type parameters.
       return methodBounds.isEmpty()
-          || methodBounds.equals(
-              typeParameterBounds(withGenericSignature(candidate), receiverClass, typeArguments));
+          && methodParamTypes.equals(
+              describeClasses(memberParameterTypes(candidate, typeArguments)));
     } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
       return true;
     }
   }
 
   /**
-   * Returns the erased bounds of each type parameter that {@code method} has as a member of {@code
+   * Returns the bounds of each type parameter that {@code method} has as a member of {@code
    * receiverClass}. A method that {@code receiverClass} inherits from a raw type has no type
    * parameters, because its signature is erased.
    *
@@ -598,27 +621,70 @@ public class OmitMethodsPredicate {
    * @param receiverClass a class
    * @param typeArguments the type arguments of the supertypes of {@code receiverClass}, as returned
    *     by {@link #supertypeTypeArguments}
-   * @return for each type parameter of {@code method}, the erasures of its bounds
+   * @return for each type parameter of {@code method}, the descriptions of its bounds; see {@link
+   *     #describe}
    */
-  private static List<Set<Class<?>>> typeParameterBounds(
+  private static List<Set<String>> typeParameterBounds(
       Method method,
       Class<?> receiverClass,
-      Map<Class<?>, Map<TypeVariable<?>, Class<?>>> typeArguments) {
-    List<Set<Class<?>>> result = new ArrayList<>();
+      Map<Class<?>, Map<TypeVariable<?>, TypeArgument>> typeArguments) {
+    List<Set<String>> result = new ArrayList<>();
     Class<?> declaringClass = method.getDeclaringClass();
     @SuppressWarnings("nullness:assignment") // the class and each supertype is a map key
-    @NonNull Map<TypeVariable<?>, Class<?>> classTypeArguments = typeArguments.get(declaringClass);
-    if (declaringClass != receiverClass
-        && classTypeArguments.isEmpty()
-        && isGeneric(declaringClass)) {
+    @NonNull Map<TypeVariable<?>, TypeArgument> classTypeArguments =
+        typeArguments.get(declaringClass);
+    if (isRawSupertype(declaringClass, receiverClass, classTypeArguments)) {
       return result;
     }
     for (TypeVariable<?> typeParameter : method.getTypeParameters()) {
-      Set<Class<?>> bounds = new HashSet<>();
+      Set<String> bounds = new HashSet<>();
       for (Type bound : typeParameter.getBounds()) {
-        bounds.add(erasure(bound, classTypeArguments));
+        bounds.add(describe(bound, classTypeArguments, method));
       }
       result.add(bounds);
+    }
+    return result;
+  }
+
+  /**
+   * Returns descriptions of the parameter types that {@code method} has as a member of {@code
+   * receiverClass}. The parameter types of a method that {@code receiverClass} inherits from a raw
+   * type are erased.
+   *
+   * @param method a method declared in {@code receiverClass} or in a supertype of it
+   * @param receiverClass a class
+   * @param typeArguments the type arguments of the supertypes of {@code receiverClass}, as returned
+   *     by {@link #supertypeTypeArguments}
+   * @return the descriptions of the parameter types of {@code method}; see {@link #describe}
+   */
+  private static List<String> parameterTypeDescriptions(
+      Method method,
+      Class<?> receiverClass,
+      Map<Class<?>, Map<TypeVariable<?>, TypeArgument>> typeArguments) {
+    Class<?> declaringClass = method.getDeclaringClass();
+    @SuppressWarnings("nullness:assignment") // the class and each supertype is a map key
+    @NonNull Map<TypeVariable<?>, TypeArgument> classTypeArguments =
+        typeArguments.get(declaringClass);
+    if (isRawSupertype(declaringClass, receiverClass, classTypeArguments)) {
+      return describeClasses(method.getParameterTypes());
+    }
+    List<String> result = new ArrayList<>();
+    for (Type paramType : method.getGenericParameterTypes()) {
+      result.add(describe(paramType, classTypeArguments, method));
+    }
+    return result;
+  }
+
+  /**
+   * Returns descriptions of the given classes.
+   *
+   * @param classes classes
+   * @return the descriptions of the classes; see {@link #describe}
+   */
+  private static List<String> describeClasses(Class<?>[] classes) {
+    List<String> result = new ArrayList<>();
+    for (Class<?> c : classes) {
+      result.add(describe(c, Collections.emptyMap(), null));
     }
     return result;
   }
@@ -648,10 +714,10 @@ public class OmitMethodsPredicate {
   }
 
   /**
-   * Returns the erased type arguments that the given class supplies, directly or transitively, to
-   * the type parameters of its strict supertypes. For example, if class {@code Foo} implements
-   * {@code Comparable<Foo>}, the result maps {@code Comparable} to a map from its type parameter
-   * {@code T} to {@code Foo}.
+   * Returns the type arguments that the given class supplies, directly or transitively, to the type
+   * parameters of its strict supertypes. For example, if class {@code Foo} implements {@code
+   * Comparable<Foo>}, the result maps {@code Comparable} to a map from its type parameter {@code
+   * T} to {@code Foo}.
    *
    * <p>Each supertype has its own map, because a type parameter can have different meanings in
    * different supertypes. For example, if {@code Inner} is an inner class of {@code Outer<T>} and
@@ -663,14 +729,14 @@ public class OmitMethodsPredicate {
    * that extends the raw type {@code Sub} inherits the members of the raw type {@code Base}.
    *
    * @param c a class
-   * @return a map from {@code c} and each of its strict supertypes to the erased type arguments for
-   *     the type parameters that are in scope in that class; a type parameter that has no type
-   *     argument is not a key. Returns null if some generic signature is malformed or names a type
-   *     that is not present, or if a class that encloses a supertype is not present.
+   * @return a map from {@code c} and each of its strict supertypes to the type arguments for the
+   *     type parameters that are in scope in that class; a type parameter that has no type argument
+   *     is not a key. Returns null if some generic signature is malformed or names a type that is
+   *     not present, or if a class that encloses a supertype is not present.
    */
-  private static @Nullable Map<Class<?>, Map<TypeVariable<?>, Class<?>>> supertypeTypeArguments(
+  private static @Nullable Map<Class<?>, Map<TypeVariable<?>, TypeArgument>> supertypeTypeArguments(
       Class<?> c) {
-    Map<Class<?>, Map<TypeVariable<?>, Class<?>>> result = new HashMap<>();
+    Map<Class<?>, Map<TypeVariable<?>, TypeArgument>> result = new HashMap<>();
     result.put(c, Collections.emptyMap());
     List<Class<?>> worklist = new ArrayList<>();
     worklist.add(c);
@@ -678,10 +744,10 @@ public class OmitMethodsPredicate {
       while (!worklist.isEmpty()) {
         Class<?> current = worklist.remove(worklist.size() - 1);
         @SuppressWarnings("nullness:assignment") // each worklist element is a map key
-        @NonNull Map<TypeVariable<?>, Class<?>> currentTypeArguments = result.get(current);
+        @NonNull Map<TypeVariable<?>, TypeArgument> currentTypeArguments = result.get(current);
         List<Type> supertypes = new ArrayList<>();
-        if (current != c && currentTypeArguments.isEmpty() && isGeneric(current)) {
-          // It is a raw type, so its supertypes are erased.
+        if (isRawSupertype(current, c, currentTypeArguments)) {
+          // The supertypes of a raw type are erased.
           supertypes.addAll(directSupertypes(current));
         } else {
           Type genericSuperclass = current.getGenericSuperclass();
@@ -692,9 +758,9 @@ public class OmitMethodsPredicate {
         }
         for (Type supertype : supertypes) {
           Class<?> supertypeClass = erasure(supertype, currentTypeArguments);
-          Map<TypeVariable<?>, Class<?>> supertypeArguments =
-              erasedTypeArguments(supertype, currentTypeArguments);
-          Map<TypeVariable<?>, Class<?>> previous = result.get(supertypeClass);
+          Map<TypeVariable<?>, TypeArgument> supertypeArguments =
+              typeArgumentsOf(supertype, currentTypeArguments);
+          Map<TypeVariable<?>, TypeArgument> previous = result.get(supertypeClass);
           // A class can occur both as a raw type and as a parameterized type.  If so, use the
           // parameterized type.
           if (previous == null || (previous.isEmpty() && !supertypeArguments.isEmpty())) {
@@ -712,18 +778,31 @@ public class OmitMethodsPredicate {
   }
 
   /**
-   * Returns the erased type arguments of the given type and of the types that enclose it. For
-   * example, for {@code Outer<String>.Inner<Integer>}, the result maps the type parameter of {@code
-   * Outer} to {@code String} and the type parameter of {@code Inner} to {@code Integer}.
+   * Returns true if {@code supertype} is a raw type as a supertype of {@code c}.
+   *
+   * @param supertype {@code c} or a strict supertype of it
+   * @param c a class
+   * @param supertypeArguments the type arguments that {@code c} supplies to {@code supertype}
+   * @return true if {@code supertype} is a raw type as a supertype of {@code c}
+   */
+  private static boolean isRawSupertype(
+      Class<?> supertype, Class<?> c, Map<TypeVariable<?>, TypeArgument> supertypeArguments) {
+    return supertype != c && supertypeArguments.isEmpty() && isGeneric(supertype);
+  }
+
+  /**
+   * Returns the type arguments of the given type and of the types that enclose it. For example, for
+   * {@code Outer<String>.Inner<Integer>}, the result maps the type parameter of {@code Outer} to
+   * {@code String} and the type parameter of {@code Inner} to {@code Integer}.
    *
    * @param t a class or a parameterized type
-   * @param typeArguments a map from the type parameters that {@code t} mentions to the erasures of
-   *     their type arguments
-   * @return a map from type parameters to the erasures of their type arguments in {@code t}
+   * @param typeArguments a map from the type parameters that {@code t} mentions to their type
+   *     arguments
+   * @return a map from type parameters to their type arguments in {@code t}
    */
-  private static Map<TypeVariable<?>, Class<?>> erasedTypeArguments(
-      Type t, Map<TypeVariable<?>, Class<?>> typeArguments) {
-    Map<TypeVariable<?>, Class<?>> result = new HashMap<>();
+  private static Map<TypeVariable<?>, TypeArgument> typeArgumentsOf(
+      Type t, Map<TypeVariable<?>, TypeArgument> typeArguments) {
+    Map<TypeVariable<?>, TypeArgument> result = new HashMap<>();
     Type current = t;
     while (current instanceof ParameterizedType) {
       ParameterizedType parameterized = (ParameterizedType) current;
@@ -731,7 +810,11 @@ public class OmitMethodsPredicate {
           ((Class<?>) parameterized.getRawType()).getTypeParameters();
       Type[] actualTypeArguments = parameterized.getActualTypeArguments();
       for (int i = 0; i < typeParameters.length; i++) {
-        result.put(typeParameters[i], erasure(actualTypeArguments[i], typeArguments));
+        result.put(
+            typeParameters[i],
+            new TypeArgument(
+                erasure(actualTypeArguments[i], typeArguments),
+                describe(actualTypeArguments[i], typeArguments, null)));
       }
       current = parameterized.getOwnerType();
     }
@@ -771,10 +854,10 @@ public class OmitMethodsPredicate {
    * typeArguments}.
    *
    * @param t a type
-   * @param typeArguments a map from type parameters to the erasures of their type arguments
+   * @param typeArguments a map from type parameters to their type arguments
    * @return the erasure of {@code t}
    */
-  private static Class<?> erasure(Type t, Map<TypeVariable<?>, Class<?>> typeArguments) {
+  private static Class<?> erasure(Type t, Map<TypeVariable<?>, TypeArgument> typeArguments) {
     if (t instanceof Class) {
       return (Class<?>) t;
     } else if (t instanceof ParameterizedType) {
@@ -784,15 +867,99 @@ public class OmitMethodsPredicate {
           erasure(((GenericArrayType) t).getGenericComponentType(), typeArguments);
       return Array.newInstance(componentErasure, 0).getClass();
     } else if (t instanceof TypeVariable) {
-      Class<?> typeArgument = typeArguments.get(t);
+      TypeArgument typeArgument = typeArguments.get(t);
       if (typeArgument != null) {
-        return typeArgument;
+        return typeArgument.erasure;
       }
       return erasure(((TypeVariable<?>) t).getBounds()[0], typeArguments);
     } else if (t instanceof WildcardType) {
       return erasure(((WildcardType) t).getUpperBounds()[0], typeArguments);
     } else {
       throw new IllegalArgumentException("Unexpected type: " + t + " [" + t.getClass() + "]");
+    }
+  }
+
+  /**
+   * Returns a string that describes the given type, after replacing type parameters according to
+   * {@code typeArguments}. Two types are the same if and only if their descriptions are equal.
+   *
+   * <p>A type parameter of {@code method} is described by its index, so that the descriptions of
+   * types in the signatures of two generic methods are equal if the types differ only in the names
+   * of the methods' type parameters. The bounds of a type parameter are not part of its
+   * description.
+   *
+   * @param t a type
+   * @param typeArguments a map from type parameters to their type arguments
+   * @param method the method whose signature contains {@code t}, or null if {@code t} is not in a
+   *     method signature
+   * @return a description of {@code t}
+   */
+  private static String describe(
+      Type t, Map<TypeVariable<?>, TypeArgument> typeArguments, @Nullable Method method) {
+    if (t instanceof Class) {
+      Class<?> componentType = ((Class<?>) t).getComponentType();
+      // Describe an array class in the same way as a GenericArrayType.
+      return componentType == null
+          ? ((Class<?>) t).getName()
+          : describe(componentType, typeArguments, method) + "[]";
+    } else if (t instanceof ParameterizedType) {
+      ParameterizedType parameterized = (ParameterizedType) t;
+      StringBuilder result = new StringBuilder();
+      Type ownerType = parameterized.getOwnerType();
+      if (ownerType instanceof ParameterizedType) {
+        result.append(describe(ownerType, typeArguments, method)).append('.');
+      }
+      result.append(describe(parameterized.getRawType(), typeArguments, method));
+      result.append('<');
+      for (Type argument : parameterized.getActualTypeArguments()) {
+        result.append(describe(argument, typeArguments, method)).append(',');
+      }
+      return result.append('>').toString();
+    } else if (t instanceof GenericArrayType) {
+      Type componentType = ((GenericArrayType) t).getGenericComponentType();
+      return describe(componentType, typeArguments, method) + "[]";
+    } else if (t instanceof TypeVariable) {
+      TypeVariable<?> typeVariable = (TypeVariable<?>) t;
+      TypeArgument typeArgument = typeArguments.get(typeVariable);
+      if (typeArgument != null) {
+        return typeArgument.description;
+      }
+      if (method != null && method.equals(typeVariable.getGenericDeclaration())) {
+        return "#" + Arrays.asList(method.getTypeParameters()).indexOf(typeVariable);
+      }
+      return typeVariable.getName() + " of " + typeVariable.getGenericDeclaration();
+    } else if (t instanceof WildcardType) {
+      StringBuilder result = new StringBuilder("?");
+      for (Type bound : ((WildcardType) t).getUpperBounds()) {
+        result.append(" extends ").append(describe(bound, typeArguments, method));
+      }
+      for (Type bound : ((WildcardType) t).getLowerBounds()) {
+        result.append(" super ").append(describe(bound, typeArguments, method));
+      }
+      return result.toString();
+    } else {
+      throw new IllegalArgumentException("Unexpected type: " + t + " [" + t.getClass() + "]");
+    }
+  }
+
+  /** A type argument, in which type parameters have been replaced by their own type arguments. */
+  private static class TypeArgument {
+
+    /** The erasure of the type argument. */
+    final Class<?> erasure;
+
+    /** The description of the type argument; see {@link #describe}. */
+    final String description;
+
+    /**
+     * Creates a TypeArgument.
+     *
+     * @param erasure the erasure of the type argument
+     * @param description the description of the type argument; see {@link #describe}
+     */
+    TypeArgument(Class<?> erasure, String description) {
+      this.erasure = erasure;
+      this.description = description;
     }
   }
 
