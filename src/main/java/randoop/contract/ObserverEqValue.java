@@ -12,6 +12,7 @@ import randoop.sequence.Variable;
 import randoop.types.JavaTypes;
 import randoop.types.Type;
 import randoop.types.TypeTuple;
+import randoop.util.JavaLangNames;
 import randoop.util.Util;
 
 /**
@@ -121,19 +122,27 @@ public final class ObserverEqValue extends ObjectContract {
    */
   private String codeWithCall(String call) {
     StringBuilder b = new StringBuilder();
+    Type outputType = observer.getOutputType();
     if (value == null) {
       b.append(String.format("org.junit.Assert.assertNull(\"%s == null\", %s);", call, call));
-    } else if (observer.getOutputType().runtimeClassIs(boolean.class)) {
+    } else if (outputType.runtimeClassIs(boolean.class)) {
       assert value.equals(true) || value.equals(false);
       if (value.equals(true)) {
         b.append(String.format("org.junit.Assert.assertTrue(%s);", call));
       } else {
         b.append(String.format("org.junit.Assert.assertFalse(%s);", call));
       }
-    } else { // string
+    } else {
       // System.out.printf("value = %s - %s%n", value, value.getClass());
+      // The cast selects `assertEquals(Object, Object)`.  Without the cast, a call that passes a
+      // boxed primitive and a primitive is ambiguous, and `assertEquals(double, double)` always
+      // fails.
+      boolean needsCast =
+          outputType.isBoxedPrimitive() || value instanceof Double || value instanceof Float;
+      String cast = needsCast ? "(" + JavaLangNames.nameInTest(Object.class) + ") " : "";
       b.append(
-          String.format("org.junit.Assert.assertEquals(%s, %s);", call, Value.toCodeString(value)));
+          String.format(
+              "org.junit.Assert.assertEquals(%s, %s%s);", call, cast, Value.toCodeString(value)));
     }
     return b.toString();
   }

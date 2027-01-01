@@ -77,6 +77,9 @@ public class BridgeMethods {
   @SuppressWarnings("rawtypes")
   public static class RawChild extends Base {}
 
+  /** Inherits {@code only(Object)}. */
+  public static class RawGrandchild<E extends CharSequence> extends RawChild {}
+
   /** Extends a raw type, so {@code only(String)} overloads {@code only(Object)}. */
   @SuppressWarnings("rawtypes")
   public static class RawOverloadingChild extends Base {
@@ -169,6 +172,24 @@ public class BridgeMethods {
       return 1;
     }
   }
+
+  /**
+   * {@code sole(CharSequence)} overrides {@code sole(T)}. The signature of the former is the
+   * erasure of the signature of the latter, so Java does not require the return type to be {@code
+   * T}.
+   */
+  public static class ErasedOverrideChild extends GenericOverloadingChild {
+    @Override
+    public CharSequence sole(CharSequence value) {
+      return value;
+    }
+  }
+
+  /**
+   * A raw view of this class makes {@link BridgeBase} a raw type, even though the non-generic class
+   * {@link BridgeSub}, which contains the visibility bridge, is between the two classes.
+   */
+  public static class GenericBridgeSubChild<E extends CharSequence> extends BridgeSub {}
 
   static class Hidden {}
 
