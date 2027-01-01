@@ -3,6 +3,7 @@ package randoop.condition;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.lang.reflect.Method;
@@ -11,15 +12,19 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.StringJoiner;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import randoop.DummyVisitor;
+import randoop.compile.SequenceCompiler;
+import randoop.condition.inherited.PublicMiddle;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
 import randoop.test.DummyCheckGenerator;
+import randoop.types.JavaTypes;
 
 /** Tests the assertion for a postcondition that a method inherits from an overridden method. */
 public class InheritedPostconditionTest {
@@ -150,6 +155,15 @@ public class InheritedPostconditionTest {
     public Integer m() {
       return 1;
     }
+
+    /**
+     * Returns a number.
+     *
+     * @return a number
+     */
+    public Number number() {
+      return 1;
+    }
   }
 
   /** An accessible class that inherits a postcondition from an inaccessible one. */
@@ -161,6 +175,44 @@ public class InheritedPostconditionTest {
     public Integer m() {
       return 2;
     }
+
+    @Override
+    public Integer number() {
+      return 2;
+    }
+  }
+
+  /** A class that inherits from an inaccessible class in another package. */
+  public static class ChildInOtherPackage extends PublicMiddle {
+    /** Creates a ChildInOtherPackage. */
+    public ChildInOtherPackage() {}
+
+    @Override
+    public Integer m() {
+      return 2;
+    }
+  }
+
+  /**
+   * Returns its argument.
+   *
+   * @param x a number
+   * @return {@code x}
+   */
+  public static Double identity(Double x) {
+    return x;
+  }
+
+  /**
+   * Returns its second argument.
+   *
+   * @param x ignored
+   * @param y an object
+   * @param z ignored
+   * @return {@code y}
+   */
+  public static Object second(Double x, Object y, double z) {
+    return y;
   }
 
   /**
@@ -345,6 +397,158 @@ public class InheritedPostconditionTest {
   }
 
   /**
+   * A postcondition can use a member of an inaccessible class in another package, or the simple
+   * name of a class in that package.
+   */
+  @Test
+  public void inaccessibleClassInOtherPackage() throws Exception {
+    Class<?> hiddenBase = PublicMiddle.class.getSuperclass();
+    ExecutableSequence es =
+        execute(hiddenBase, ChildInOtherPackage.class, "m", "target.limit == 1");
+    assertFalse(es.hasFailure());
+    assertAssertion(es, name(es, 0) + ".limit == 1");
+
+    es = execute(hiddenBase, ChildInOtherPackage.class, "m", "PublicMiddle.yes()");
+    assertFalse(es.hasFailure());
+  }
+
+  /** The result has the type that the overridden method declares, even in an inaccessible class. */
+  @Test
+  public void resultTypeForInaccessibleClass() throws Exception {
+    // This does not compile if the type of `result` is Integer.
+    String property = "!(result instanceof Double)";
+    ExecutableSequence es = execute(HiddenParent.class, ChildOfHidden.class, "number", property);
+    assertFalse(es.hasFailure());
+    assertAssertion(es, "!(((java.lang.Number) " + name(es, 1) + ") instanceof Double)");
+
+    Class<?> hiddenBase = PublicMiddle.class.getSuperclass();
+    es = execute(hiddenBase, ChildInOtherPackage.class, "m", property);
+    assertFalse(es.hasFailure());
+    assertAssertion(es, "!(((java.lang.Number) " + name(es, 1) + ") instanceof Double)");
+  }
+
+  /** The call and the assertion use the same boxed value. */
+  @Test
+  public void primitiveIsBoxedOnce() throws Exception {
+    Method identity = InheritedPostconditionTest.class.getMethod("identity", Double.class);
+    ExecutableSequence es = executeWithDouble(identity, "result == p0 && p0.equals(result)");
+    assertFalse(es.hasFailure());
+    String var = name(es, 0);
+    String boxed = var + "Boxed";
+    String result = name(es, 1);
+    assertAssertion(es, result + " == " + boxed + " && " + boxed + ".equals(" + result + ")");
+    String code = es.toCodeString();
+    assertTrue(code, code.contains("java.lang.Double " + boxed + " = " + var + ";"));
+    assertTrue(code, code.contains(".identity(" + boxed + ");"));
+    assertCompiles(code);
+  }
+
+  /** If a primitive is passed to multiple parameters, all those of reference type share a box. */
+  @Test
+  public void primitiveIsBoxedOnceForMultipleParameters() throws Exception {
+    Method second =
+        InheritedPostconditionTest.class.getMethod(
+            "second", Double.class, Object.class, double.class);
+    ExecutableSequence es = executeWithDouble(second, "result == p0");
+    assertFalse(es.hasFailure());
+    String var = name(es, 0);
+    String boxed = var + "Boxed";
+    assertAssertion(es, name(es, 1) + " == " + boxed);
+    String code = es.toCodeString();
+    String call = ".second(" + boxed + ", (java.lang.Object) " + boxed + ", " + var + ");";
+    assertTrue(code, code.contains(call));
+    assertCompiles(code);
+  }
+
+  /** A primitive is not boxed if the postcondition does not mention it. */
+  @Test
+  public void unmentionedPrimitiveIsNotBoxed() throws Exception {
+    Method identity = InheritedPostconditionTest.class.getMethod("identity", Double.class);
+    String code = executeWithDouble(identity, "result != null").toCodeString();
+    assertFalse(code, code.contains("Boxed"));
+  }
+
+  /**
+   * Asserts that the code of a test compiles.
+   *
+   * @param code the source code of statements
+   */
+  private static void assertCompiles(String code) throws Exception {
+    try (SequenceCompiler compiler = new SequenceCompiler()) {
+      String classSource = "class C { void test() throws Throwable { " + code + " } }";
+      assertNull(code, compiler.getCompilationError("C", classSource));
+    }
+  }
+
+  /**
+   * Executes a call to a static method, whose every argument is the same variable of type double.
+   *
+   * @param method a static method
+   * @param property the postcondition of {@code method}; its parameters are named p0, p1, ...
+   * @return the result of executing a sequence whose last statement calls the method
+   */
+  private ExecutableSequence executeWithDouble(Method method, String property) throws Exception {
+    Class<?>[] parameterTypes = method.getParameterTypes();
+    StringJoiner types = new StringJoiner(", ");
+    StringJoiner names = new StringJoiner(", ");
+    for (int i = 0; i < parameterTypes.length; i++) {
+      types.add("\"" + parameterTypes[i].getName() + "\"");
+      names.add("\"p" + i + "\"");
+    }
+    TypedClassOperation operation = TypedOperation.forMethod(method);
+    try (SpecificationCollection collection =
+        createCollection(
+            method.getDeclaringClass(),
+            method.getName(),
+            types.toString(),
+            names.toString(),
+            property)) {
+      operation.setExecutableSpecification(collection.getExecutableSpecification(method));
+      Sequence sequence =
+          new Sequence()
+              .extend(TypedOperation.createPrimitiveInitialization(JavaTypes.DOUBLE_TYPE, 1.5));
+      sequence =
+          sequence.extend(
+              operation, Collections.nCopies(parameterTypes.length, sequence.getLastVariable()));
+      ExecutableSequence es = new ExecutableSequence(sequence);
+      es.execute(new DummyVisitor(), new DummyCheckGenerator());
+      return es;
+    }
+  }
+
+  /**
+   * Creates a collection that contains one postcondition.
+   *
+   * @param specifiedClass the class whose method has the postcondition
+   * @param methodName the name of the method
+   * @param parameterTypes the quoted, comma-separated parameter types of the method
+   * @param parameterNames the quoted, comma-separated parameter names of the method
+   * @param property the postcondition of the method
+   * @return a collection that contains only the given postcondition
+   */
+  private SpecificationCollection createCollection(
+      Class<?> specifiedClass,
+      String methodName,
+      String parameterTypes,
+      String parameterNames,
+      String property)
+      throws Exception {
+    String json =
+        String.format(
+            "[{\"operation\": {\"classname\": \"%s\", \"name\": \"%s\","
+                + " \"parameterTypes\": [%s]},"
+                + " \"identifiers\": {\"parameters\": [%s],"
+                + " \"receiverName\": \"target\", \"returnName\": \"result\"},"
+                + " \"pre\": [], \"throws\": [], \"post\": [{\"description\": \"d\","
+                + " \"guard\": {\"condition\": \"true\", \"description\": \"always\"},"
+                + " \"property\": {\"condition\": \"%s\", \"description\": \"d\"}}]}]",
+            specifiedClass.getName(), methodName, parameterTypes, parameterNames, property);
+    Path file = tempFolder.getRoot().toPath().resolve("spec.json");
+    Files.write(file, json.getBytes(UTF_8));
+    return SpecificationCollection.create(Collections.singletonList(file));
+  }
+
+  /**
    * Returns the name of a variable.
    *
    * @param es a sequence
@@ -380,25 +584,12 @@ public class InheritedPostconditionTest {
   private ExecutableSequence execute(
       Class<?> specifiedClass, Class<?> calledClass, String methodName, String property)
       throws Exception {
-    String json =
-        String.format(
-            "[{\"operation\": {\"classname\": \"%s\", \"name\": \"%s\","
-                + " \"parameterTypes\": []},"
-                + " \"identifiers\": {\"parameters\": [],"
-                + " \"receiverName\": \"target\", \"returnName\": \"result\"},"
-                + " \"pre\": [], \"throws\": [], \"post\": [{\"description\": \"d\","
-                + " \"guard\": {\"condition\": \"true\", \"description\": \"always\"},"
-                + " \"property\": {\"condition\": \"%s\", \"description\": \"d\"}}]}]",
-            specifiedClass.getName(), methodName, property);
-    Path file = tempFolder.getRoot().toPath().resolve("spec.json");
-    Files.write(file, json.getBytes(UTF_8));
-
     // If there is a bridge method, getDeclaredMethod returns the method with the more specific
     // return type.
     Method method = calledClass.getDeclaredMethod(methodName);
     TypedClassOperation operation = TypedOperation.forMethod(method);
     try (SpecificationCollection collection =
-        SpecificationCollection.create(Collections.singletonList(file))) {
+        createCollection(specifiedClass, methodName, "", "", property)) {
       operation.setExecutableSpecification(collection.getExecutableSpecification(method));
       Sequence sequence =
           new Sequence().extend(TypedOperation.forConstructor(calledClass.getConstructor()));

@@ -2,14 +2,19 @@ package randoop.test;
 
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.StringJoiner;
+import java.util.regex.Pattern;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import randoop.Globals;
 import randoop.condition.ExecutableBooleanExpression;
 import randoop.reflection.AccessibilityPredicate;
+import randoop.sequence.BoxedVariable;
 import randoop.sequence.DummyVariable;
 import randoop.sequence.Variable;
 import randoop.types.ArrayType;
@@ -22,7 +27,12 @@ public class PostConditionCheck implements Check {
   /** The post-condition. */
   private final List<ExecutableBooleanExpression> postConditions;
 
-  /** The input variables for the condition. */
+  /**
+   * The input variables for the condition: the receiver (a {@link DummyVariable} for a static
+   * method), the arguments, and the result if any. An element is a {@link BoxedVariable} if the
+   * call passes a primitive variable, which a post-condition mentions, to a formal parameter of
+   * reference type.
+   */
   private final Variable[] inputVariables;
 
   /**
@@ -35,6 +45,67 @@ public class PostConditionCheck implements Check {
       List<ExecutableBooleanExpression> postConditions, List<Variable> inputVariables) {
     this.postConditions = postConditions;
     this.inputVariables = inputVariables.toArray(new Variable[0]);
+    boxPrimitives(postConditions, this.inputVariables);
+  }
+
+  /**
+   * Replaces each primitive variable by a {@link BoxedVariable} where the corresponding formal
+   * parameter has reference type, if a post-condition mentions that formal parameter. Otherwise,
+   * {@code result == x} might be false in the generated test even though it was true when Randoop
+   * evaluated it, because the call and the assertion would box the primitive value separately.
+   *
+   * @param postConditions the post-conditions
+   * @param variables the input variables for the post-conditions; side-effected by this method
+   */
+  private static void boxPrimitives(
+      List<ExecutableBooleanExpression> postConditions, Variable[] variables) {
+    // The primitive variables to box.
+    Set<Variable> toBox = new HashSet<>();
+    // The indices in `variables` where a primitive variable is used as a reference.
+    Set<Integer> boxableIndices = new HashSet<>();
+    for (ExecutableBooleanExpression postCondition : postConditions) {
+      Class<?>[] parameterTypes = postCondition.getParameterTypes();
+      for (int i = 0; i < variables.length; i++) {
+        if (!(variables[i] instanceof DummyVariable)
+            && variables[i].getType().isPrimitive()
+            && !parameterTypes[i].isPrimitive()) {
+          boxableIndices.add(i);
+          if (mentions(postCondition, i)) {
+            toBox.add(variables[i]);
+          }
+        }
+      }
+    }
+    // If a variable is passed to multiple formal parameters, box it in all of them, because Randoop
+    // passed the same object to all of them.
+    for (int i : boxableIndices) {
+      if (toBox.contains(variables[i])) {
+        variables[i] = new BoxedVariable(variables[i]);
+      }
+    }
+  }
+
+  /**
+   * Returns true if the source code of a post-condition mentions the given dummy variable.
+   *
+   * @param postCondition a post-condition
+   * @param i the index of a dummy variable
+   * @return true if the source code of {@code postCondition} contains the {@code i}th dummy
+   *     variable, such as "x0"
+   */
+  private static boolean mentions(ExecutableBooleanExpression postCondition, int i) {
+    return Pattern.compile("\\bx" + i + "\\b").matcher(postCondition.getContractSource()).find();
+  }
+
+  /**
+   * Returns the variables that the generated test should pass to the call that this checks.
+   *
+   * @param numInputs the number of inputs to the call, including the receiver if any
+   * @return the inputs to the call, some of which might be {@link BoxedVariable}s
+   */
+  public List<Variable> getCallInputs(int numInputs) {
+    int start = inputVariables.length > 0 && inputVariables[0] instanceof DummyVariable ? 1 : 0;
+    return Arrays.asList(inputVariables).subList(start, start + numInputs);
   }
 
   @Override
@@ -76,7 +147,18 @@ public class PostConditionCheck implements Check {
 
   @Override
   public String toCodeStringPreStatement() {
-    return ""; // TODO should be comment with precondition
+    // TODO: This should also contain a comment with the precondition.
+    Set<String> declarations = new LinkedHashSet<>();
+    for (Variable variable : inputVariables) {
+      if (variable instanceof BoxedVariable) {
+        declarations.add(((BoxedVariable) variable).toDeclaration());
+      }
+    }
+    StringBuilder builder = new StringBuilder();
+    for (String declaration : declarations) {
+      builder.append(declaration).append(Globals.lineSep);
+    }
+    return builder.toString();
   }
 
   @Override

@@ -220,23 +220,16 @@ import randoop.util.Util;
   }
 
   /**
-   * Returns true if {@code supertype} is in the same package as {@code subtype} and is not public
-   * or is nested in a class that is not public.
+   * Returns true if the given class is not public or is nested in a class that is not public.
    *
    * <p>An expression method cannot access a member of a package-private class via that class, even
    * if they are in the same package, because different class loaders load them.
    *
-   * @param supertype a class or interface
-   * @param subtype a strict subtype of {@code supertype}
-   * @return true if {@code supertype} is non-public and is in the package of {@code subtype}
+   * @param type a class or interface
+   * @return true if {@code type} or a class that encloses it is non-public
    */
-  private static boolean isInaccessible(Class<?> supertype, Class<?> subtype) {
-    if (!Objects.equals(supertype.getPackage(), subtype.getPackage())) {
-      // `supertype` is protected or public, so the JVM permits an expression method to access its
-      // members.  An expression about `supertype` might not compile in the package of `subtype`.
-      return false;
-    }
-    for (Class<?> c = supertype; c != null; c = c.getEnclosingClass()) {
+  private static boolean isInaccessible(Class<?> type) {
+    for (Class<?> c = type; c != null; c = c.getEnclosingClass()) {
       if (!Modifier.isPublic(c.getModifiers())) {
         return true;
       }
@@ -524,13 +517,13 @@ import randoop.util.Util;
 
     if (executable instanceof Method) {
       for (Method parent : findOverridden((Method) executable)) {
-        if (isInaccessible(parent.getDeclaringClass(), executable.getDeclaringClass())) {
+        if (isInaccessible(parent.getDeclaringClass())) {
           // Neither an expression method nor a generated test can access a member of `parent`'s
-          // class via that class.  Compile the expressions as if they were about `executable`, so
-          // that they access the member via `executable`'s class.
+          // class via that class.  Compile the expressions so that they access the member via
+          // `executable`'s class.
           execSpec.addParent(
-              SpecificationTranslator.createExecutableSpecification(
-                  executable, specificationMap.get(parent), compiler));
+              SpecificationTranslator.createInheritedSpecification(
+                  (Method) executable, parent, specificationMap.get(parent), compiler));
         } else {
           execSpec.addParent(getExecutableSpecification(parent));
         }

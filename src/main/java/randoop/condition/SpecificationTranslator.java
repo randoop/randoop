@@ -19,6 +19,7 @@ import randoop.condition.specification.Precondition;
 import randoop.condition.specification.Property;
 import randoop.condition.specification.ThrowsCondition;
 import randoop.main.GenInputsAbstract;
+import randoop.reflection.AccessibilityPredicate;
 import randoop.reflection.RawSignature;
 import randoop.types.ClassOrInterfaceType;
 import randoop.util.Log;
@@ -107,25 +108,65 @@ public final class SpecificationTranslator {
    */
   /*package*/ static SpecificationTranslator createTranslator(
       Executable executable, OperationSpecification specification, SequenceCompiler compiler) {
+    Class<?> declaringClass = executable.getDeclaringClass();
+    return createTranslator(
+        renamedPackage(declaringClass.getPackage()),
+        // TODO: A constructor for an inner class has a receiver (which is not the declaring class).
+        executable instanceof Method ? declaringClass : null,
+        executable.getParameterTypes(),
+        getResultType(executable),
+        specification,
+        compiler);
+  }
+
+  /**
+   * Creates a {@link SpecificationTranslator} object to translate an {@link
+   * OperationSpecification}, given the types of the variables in its expressions.
+   *
+   * <p>The parameter types of an expression method are the receiver type, followed by the parameter
+   * types of the operation, followed (for a poststate expression) by the result type. These are all
+   * needed, in case the expression refers to them.
+   *
+   * <p>Note: The declaring class of the expression method is actually determined by {@link
+   * randoop.condition.ExecutableBooleanExpression#createMethod(RawSignature, String, String,
+   * SequenceCompiler)}.
+   *
+   * @param packageName the package name for the expression classes, or null for the default package
+   * @param receiverType the type of the receiver, or null if the operation is a constructor
+   * @param parameterTypes the parameter types of the operation
+   * @param resultType the type of the operation's result, or null if it is a void method
+   * @param specification the specification to be translated
+   * @param compiler the sequence compiler to use to create expression methods
+   * @return the translator object to convert {@code specification}
+   */
+  private static SpecificationTranslator createTranslator(
+      @Nullable @DotSeparatedIdentifiers String packageName,
+      @Nullable Class<?> receiverType,
+      Class<?>[] parameterTypes,
+      @Nullable Class<?> resultType,
+      OperationSpecification specification,
+      SequenceCompiler compiler) {
     Identifiers identifiers = specification.getIdentifiers();
 
     // Get expression method signatures.
-    RawSignature prestateExpressionSignature = getExpressionSignature(executable, false);
-    RawSignature poststateExpressionSignature = getExpressionSignature(executable, true);
+    RawSignature prestateExpressionSignature =
+        getRawSignature(packageName, receiverType, parameterTypes, null);
+    RawSignature poststateExpressionSignature =
+        getRawSignature(packageName, receiverType, parameterTypes, resultType);
 
     // parameterNames is side-effected, then used for the precondition, then side-effected and used
     // for the postcondition.
     List<String> parameterNames = new ArrayList<>(identifiers.getParameterNames().size() + 2);
 
     // Get expression method parameter declaration strings.
-    if (executable instanceof Method) { // TODO: inner class constructors have a receiver
+    if (receiverType != null) {
       parameterNames.add(identifiers.getReceiverName());
     }
     parameterNames.addAll(identifiers.getParameterNames());
     String prestateExpressionDeclarations =
         prestateExpressionSignature.getDeclarationArguments(parameterNames);
 
-    if (getResultType(executable) != null) {
+    if (resultType != null) {
       parameterNames.add(identifiers.getReturnName());
     }
     String poststateExpressionDeclarations =
@@ -140,35 +181,6 @@ public final class SpecificationTranslator {
         replacementMap,
         compiler,
         specification.isBuiltIn());
-  }
-
-  /**
-   * Create the {@link RawSignature} for evaluating an expression about a method call to the given
-   * method or constructor.
-   *
-   * <p>The parameter types of the RawSignature are the declaring class as the receiver type,
-   * followed by the parameter types of {@code executable}, followed by the return type if {@code
-   * postState} is true and {@code executable} is not a void method. These are all needed, in case
-   * the expression refers to them.
-   *
-   * <p>Note: The declaring class of the expression method is actually determined by {@link
-   * randoop.condition.ExecutableBooleanExpression#createMethod(RawSignature, String, String,
-   * SequenceCompiler)}.
-   *
-   * @param executable the method or constructor to which the expression belongs
-   * @param postState if true, include a variable for the return value in the signature
-   * @return the {@link RawSignature} for a expression method of {@code executable}
-   */
-  private static RawSignature getExpressionSignature(Executable executable, boolean postState) {
-    boolean isMethod = executable instanceof Method;
-    Class<?> declaringClass = executable.getDeclaringClass();
-    // TODO: A constructor for an inner class has a receiver (which is not the declaring class).
-    Class<?> receiverAType = isMethod ? declaringClass : null;
-    Class<?>[] parameterTypes = executable.getParameterTypes();
-    Class<?> returnType = postState ? getResultType(executable) : null;
-    String packageName = renamedPackage(declaringClass.getPackage());
-    RawSignature result = getRawSignature(packageName, receiverAType, parameterTypes, returnType);
-    return result;
   }
 
   /**
@@ -285,11 +297,78 @@ public final class SpecificationTranslator {
   public static ExecutableSpecification createExecutableSpecification(
       Executable executable, OperationSpecification specification, SequenceCompiler compiler)
       throws RandoopSpecificationError {
-    SpecificationTranslator st = createTranslator(executable, specification, compiler);
+    return createTranslator(executable, specification, compiler)
+        .toExecutableSpecification(specification);
+  }
+
+  /**
+   * Create the {@link ExecutableSpecification} object for the specification of a method whose
+   * declaring class is not public, for use when checking a call to a method that overrides it.
+   *
+   * <p>Neither an expression method nor a generated test can access a member of {@code
+   * overridden}'s class via that class. Therefore, the receiver type is {@code overrider}'s class.
+   * The result type is the one that {@code overridden} declares, if it is accessible.
+   *
+   * @param overrider a method that overrides or implements {@code overridden}, with the same
+   *     erased parameter types
+   * @param overridden the method that {@code specification} describes
+   * @param specification the specification to translate
+   * @param compiler the sequence compiler to use to create expression methods
+   * @return the {@link ExecutableSpecification} for the given specification
+   * @throws RandoopSpecificationError if an expression in the specification does not compile
+   */
+  /*package*/ static ExecutableSpecification createInheritedSpecification(
+      Method overrider,
+      Method overridden,
+      OperationSpecification specification,
+      SequenceCompiler compiler)
+      throws RandoopSpecificationError {
+    Class<?> receiverType = overrider.getDeclaringClass();
+    // Prefer the package of `overridden`, because an expression might use the simple name of a
+    // class in that package.  Source code there might be unable to name `receiverType`.
+    String packageName = renamedPackage(overridden.getDeclaringClass().getPackage());
+    if (!isPublicFrom(packageName, receiverType)) {
+      packageName = renamedPackage(receiverType.getPackage());
+    }
+    Class<?> resultType = getResultType(overridden);
+    if (resultType != null && !isPublicFrom(packageName, resultType)) {
+      resultType = getResultType(overrider);
+    }
+    return createTranslator(
+            packageName,
+            receiverType,
+            overridden.getParameterTypes(),
+            resultType,
+            specification,
+            compiler)
+        .toExecutableSpecification(specification);
+  }
+
+  /**
+   * Returns true if a class is public and source code in the given package can name it.
+   *
+   * @param packageName the name of a package, or null for the default package
+   * @param c a class
+   * @return true if {@code c} is public and source code in the given package can name it
+   */
+  private static boolean isPublicFrom(@Nullable String packageName, Class<?> c) {
+    return AccessibilityPredicate.isPublicFrom(packageName == null ? "" : packageName)
+        .isAccessible(c);
+  }
+
+  /**
+   * Translates the given specification, which is the one for which this translator was created.
+   *
+   * @param specification the specification to translate
+   * @return the {@link ExecutableSpecification} for the given specification
+   * @throws RandoopSpecificationError if an expression in the specification does not compile
+   */
+  private ExecutableSpecification toExecutableSpecification(OperationSpecification specification)
+      throws RandoopSpecificationError {
     return new ExecutableSpecification(
-        st.getGuardExpressions(specification.getPreconditions()),
-        st.getReturnConditions(specification.getPostconditions()),
-        st.getThrowsConditions(specification.getThrowsConditions()));
+        getGuardExpressions(specification.getPreconditions()),
+        getReturnConditions(specification.getPostconditions()),
+        getThrowsConditions(specification.getThrowsConditions()));
   }
 
   /**

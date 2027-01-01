@@ -29,6 +29,7 @@ import randoop.reflection.AccessibilityPredicate;
 import randoop.test.Check;
 import randoop.test.InvalidChecks;
 import randoop.test.InvalidValueCheck;
+import randoop.test.PostConditionCheck;
 import randoop.test.TestCheckGenerator;
 import randoop.test.TestChecks;
 import randoop.types.ArrayType;
@@ -193,8 +194,17 @@ public class ExecutableSequence {
         continue;
       }
 
+      List<Variable> inputs = sequence.getInputs(i);
+      if (i == sequence.size() - 1 && checks != null) {
+        for (Check check : checks.checks()) {
+          if (check instanceof PostConditionCheck) {
+            // The call must use the same boxed values as the assertions do.
+            inputs = ((PostConditionCheck) check).getCallInputs(inputs.size());
+          }
+        }
+      }
       StringBuilder oneStatement = new StringBuilder();
-      sequence.appendCode(oneStatement, i);
+      sequence.getStatement(i).appendCode(sequence.getVariable(i), inputs, oneStatement);
 
       if (i == sequence.size() - 1 && checks != null) {
         // Print exception check first, if present.
