@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.StringJoiner;
 import java.util.regex.Pattern;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.checkerframework.checker.regex.qual.Regex;
 import randoop.Globals;
 import randoop.condition.ExecutableBooleanExpression;
 import randoop.reflection.AccessibilityPredicate;
@@ -94,7 +95,9 @@ public class PostConditionCheck implements Check {
    *     variable, such as "x0"
    */
   private static boolean mentions(ExecutableBooleanExpression postCondition, int i) {
-    return Pattern.compile("\\bx" + i + "\\b").matcher(postCondition.getContractSource()).find();
+    @SuppressWarnings("regex:assignment") // concatenation of regexes and an integer
+    @Regex String dummyVariable = "\\bx" + i + "\\b";
+    return Pattern.compile(dummyVariable).matcher(postCondition.getContractSource()).find();
   }
 
   /**
