@@ -169,7 +169,7 @@
         "exception": "java.lang.IndexOutOfBoundsException",
         "description": "throws IndexOutOfBoundsException if offset < 0 or len < 0 or offset+len > str.length",
         "guard": {
-          "condition": "offset<0 || len<0 || offset>str.length || offset>str.length",
+          "condition": "str!=null && (offset<0 || len<0 || offset>str.length-len)",
           "description": "if offset < 0 or len < 0 or offset+len > str.length"
         }
       }

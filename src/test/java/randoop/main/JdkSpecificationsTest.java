@@ -193,6 +193,31 @@ public class JdkSpecificationsTest {
     }
   }
 
+  /** The array is null or the range is out of bounds. */
+  @Test
+  public void appendRange() throws Exception {
+    char[] array = new char[3];
+    for (Class<?> c : Arrays.asList(StringBuilder.class, StringBuffer.class)) {
+      Method append = c.getMethod("append", char[].class, int.class, int.class);
+      Object receiver = c.getConstructor().newInstance();
+      assertConsistent(append, receiver, null, -1, -1);
+      assertConsistent(append, receiver, null, 0, 0);
+      assertConsistent(append, receiver, array, -1, 1);
+      assertConsistent(append, receiver, array, 1, -1);
+      assertConsistent(append, receiver, array, 4, 0);
+      assertConsistent(append, receiver, array, Integer.MAX_VALUE, 1);
+      assertConsistent(append, receiver, array, 1, 2);
+
+      // The offset and the length are in bounds, but their sum is not.
+      ExpectedOutcomeTable outcomes =
+          specifications
+              .getExecutableSpecification(append)
+              .checkPrestate(new Object[] {receiver, array, 2, 2});
+      assertTrue(outcomes.addPostCheckGenerator(null) instanceof ExpectedExceptionGenerator);
+      assertConsistent(append, receiver, array, 2, 2);
+    }
+  }
+
   /** The size is negative and the reader or writer is null. */
   @Test
   public void bufferSize() throws Exception {
