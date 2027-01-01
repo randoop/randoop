@@ -64,6 +64,15 @@ public class ObjectCheck implements Check {
     // this.stackTrace = new Error();
   }
 
+  /**
+   * Returns the contract that is checked.
+   *
+   * @return the contract that is checked
+   */
+  public ObjectContract getContract() {
+    return contract;
+  }
+
   @Override
   public boolean equals(@Nullable Object o) {
     if (o == this) {

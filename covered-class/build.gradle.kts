@@ -91,6 +91,7 @@ tasks.test {
 
   // Show as much as possible to console.
   testLogging {
+    events("started", "passed", "skipped")
     showStandardStreams = true
     exceptionFormat = TestExceptionFormat.FULL
   }

@@ -31,7 +31,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -71,7 +71,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -111,7 +111,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -151,7 +151,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -191,7 +191,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -231,7 +231,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -271,7 +271,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -311,7 +311,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -351,7 +351,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -391,7 +391,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -431,7 +431,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -471,7 +471,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -511,7 +511,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -551,7 +551,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -591,7 +591,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -622,10 +622,18 @@
     },
     "throws": [
       {
+        "exception": "java.lang.IllegalArgumentException",
+        "description": "throws IllegalArgumentException if fromIndex > toIndex",
+        "guard": {
+          "condition": "a!=null && fromIndex>toIndex",
+          "description": "if fromIndex > toIndex"
+        }
+      },
+      {
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -665,7 +673,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -696,10 +704,18 @@
     },
     "throws": [
       {
+        "exception": "java.lang.IllegalArgumentException",
+        "description": "throws IllegalArgumentException if fromIndex > toIndex",
+        "guard": {
+          "condition": "a!=null && fromIndex>toIndex",
+          "description": "if fromIndex > toIndex"
+        }
+      },
+      {
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -779,7 +795,7 @@
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException if the specified array or function is null",
         "guard": {
-          "condition": "array==null",
+          "condition": "array==null || op==null",
           "description": "if the specified array or function is null"
         }
       }
@@ -859,7 +875,7 @@
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException if the specified array or function is null",
         "guard": {
-          "condition": "array==null",
+          "condition": "array==null || op==null",
           "description": "if the specified array or function is null"
         }
       }
@@ -939,7 +955,7 @@
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException if the specified array or function is null",
         "guard": {
-          "condition": "array==null",
+          "condition": "array==null || op==null",
           "description": "if the specified array or function is null"
         }
       }
@@ -1019,7 +1035,7 @@
         "exception": "java.lang.NullPointerException",
         "description": "throws NullPointerException if the specified array or function is null",
         "guard": {
-          "condition": "array==null",
+          "condition": "array==null || op==null",
           "description": "if the specified array or function is null"
         }
       }
@@ -1053,7 +1069,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1061,7 +1077,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1095,7 +1111,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1103,7 +1119,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1137,7 +1153,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1145,7 +1161,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1179,7 +1195,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1187,7 +1203,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1221,7 +1237,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1229,7 +1245,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1263,7 +1279,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1271,7 +1287,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1305,7 +1321,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1313,7 +1329,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1347,7 +1363,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1355,7 +1371,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1391,7 +1407,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1399,7 +1415,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1622,7 +1638,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1630,7 +1646,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1664,7 +1680,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1672,7 +1688,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1706,7 +1722,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1714,7 +1730,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1748,7 +1764,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1756,7 +1772,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1790,7 +1806,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1798,7 +1814,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1832,7 +1848,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1840,7 +1856,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1874,7 +1890,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1882,7 +1898,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1916,7 +1932,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1924,7 +1940,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -1958,7 +1974,7 @@
         "exception": "java.lang.IllegalArgumentException",
         "description": "throws IllegalArgumentException if fromIndex > toIndex",
         "guard": {
-          "condition": "fromIndex>toIndex",
+          "condition": "a!=null && fromIndex>toIndex",
           "description": "if fromIndex > toIndex"
         }
       },
@@ -1966,7 +1982,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if fromIndex < 0 or toIndex > a.length",
         "guard": {
-          "condition": "fromIndex<0 || toIndex>a.length",
+          "condition": "a!=null && (fromIndex<0 || toIndex>a.length)",
           "description": "if fromIndex < 0 or toIndex > a.length"
         }
       }
@@ -2036,7 +2052,7 @@
         "exception": "java.lang.NegativeArraySizeException",
         "description": "throws NegativeArraySizeException if newLength is negative",
         "guard": {
-          "condition": "newLength<0",
+          "condition": "newType!=null && newLength<0",
           "description": "if newLength is negative"
         }
       },
@@ -2430,7 +2446,7 @@
         "exception": "java.lang.ArrayIndexOutOfBoundsException",
         "description": "throws ArrayIndexOutOfBoundsException if from < 0 or from > original.length",
         "guard": {
-          "condition": "from<0 || from>original.length",
+          "condition": "newType!=null && (from<0 || from>original.length)",
           "description": "if from < 0 or from > original.length"
         }
       },

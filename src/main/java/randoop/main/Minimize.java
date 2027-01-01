@@ -925,8 +925,9 @@ public class Minimize extends CommandHandler {
       String scopeString = (scope.isPresent() ? scope.get() + "." : "");
       // Check that the type is not in the java.lang package.
       if (!scopeString.equals("java.lang.")) {
-        // Add an import statement for the type.
-        addImport(compUnitWithSimpleTypeNames, scopeString + type.getName());
+        // Add an import statement for the type.  `getNameWithScope()` omits type arguments and
+        // annotations, which are illegal in an import statement.
+        addImport(compUnitWithSimpleTypeNames, type.getNameWithScope());
       }
 
       // Simplify class type names, method call names, and field names.
