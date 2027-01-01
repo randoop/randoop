@@ -727,8 +727,8 @@ public class OmitMethodsPredicate {
   /**
    * Returns the type arguments that the given class supplies, directly or transitively, to the type
    * parameters of its strict supertypes. For example, if class {@code Foo} implements {@code
-   * Comparable<Foo>}, the result maps {@code Comparable} to a map from its type parameter {@code
-   * T} to {@code Foo}.
+   * Comparable<Foo>}, the result maps {@code Comparable} to a map from its type parameter {@code T}
+   * to {@code Foo}.
    *
    * <p>Each supertype has its own map, because a type parameter can have different meanings in
    * different supertypes. For example, if {@code Inner} is an inner class of {@code Outer<T>} and
