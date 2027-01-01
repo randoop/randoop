@@ -1619,10 +1619,10 @@ public abstract class GenInputsAbstract extends CommandHandler {
   /**
    * Returns the class names listed in the file.
    *
-   * @param file the file containing the strings
-   * @return the lines in the file, or null if listFile is null
+   * @param file the file containing the class names, or null
+   * @return the class names in the file, or an empty set if {@code file} is null
    */
-  public static Set<@ClassGetName String> getClassNamesFromFile(Path file) {
+  public static Set<@ClassGetName String> getClassNamesFromFile(@Nullable Path file) {
     Set<@ClassGetName String> result = new LinkedHashSet<>();
     for (String line : getStringSetFromFile(file, "class names")) {
       if (!Signatures.isClassGetName(line)) {
@@ -1643,29 +1643,30 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * Returns a set consisting of the lines of the file, except those starting with "#". Returns
    * empty set if listFile is null.
    *
-   * @param listFile the file containing the strings
+   * @param listFile the file containing the strings, or null
    * @param fileDescription string used in error messages
-   * @return the lines in the file, or null if listFile is null
+   * @return the lines in the file, or an empty set if {@code listFile} is null
    */
-  public static Set<String> getStringSetFromFile(Path listFile, String fileDescription) {
+  public static Set<String> getStringSetFromFile(@Nullable Path listFile, String fileDescription) {
     return getStringSetFromFile(listFile, fileDescription, "^#.*", null);
   }
 
   /**
    * Returns a set consisting of the lines of the file. Returns empty set if listFile is null.
    *
-   * @param listFile the file containing the strings
+   * @param listFile the file containing the strings, or null
    * @param fileDescription string used in error messages
    * @param commentRegex indicates which lines are comments that should be ignored
-   * @param includeRegex if this string appears in the file, then another file is recursively read
-   * @return the strings in the file, or null if listFile is null
+   * @param includeRegex if this regex matches a line of the file, then another file is recursively
+   *     read; if null, no other file is read
+   * @return the strings in the file, or an empty set if {@code listFile} is null
    */
   @SuppressWarnings("SameParameterValue")
   public static Set<String> getStringSetFromFile(
       @Nullable Path listFile,
       String fileDescription,
       @Regex String commentRegex,
-      @Regex(1) String includeRegex) {
+      @Nullable @Regex(1) String includeRegex) {
     Set<String> elementSet = new LinkedHashSet<>();
     if (listFile != null) {
       try (EntryReader er =

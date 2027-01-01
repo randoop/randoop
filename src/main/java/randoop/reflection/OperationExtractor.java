@@ -97,10 +97,10 @@ public class OperationExtractor extends DefaultClassVisitor {
   private final AccessibilityPredicate accessibilityPredicate;
 
   /**
-   * The specifications (pre/post/throws-conditions). Any relevant one is added to the {@code
-   * execSpec} field of the returned {@link TypedOperation}.
+   * The specifications (pre/post/throws-conditions), or null. Any relevant one is added to the
+   * {@code execSpec} field of the returned {@link TypedOperation}.
    */
-  private final SpecificationCollection operationSpecifications;
+  private final @Nullable SpecificationCollection operationSpecifications;
 
   /**
    * Returns the public operations in the class that satisfy the default reflection predicate.
@@ -275,7 +275,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param omitMethodsPredicate the list of {@code Pattern} objects for omitting methods, may be
    *     null
    * @param accessibilityPredicate the predicate for test accessibility
-   * @param operationSpecifications the specifications (pre/post/throws-conditions)
+   * @param operationSpecifications the specifications (pre/post/throws-conditions), or null
    * @return the operations in the class that satisfy the given predicates
    * @throws RandoopSpecificationError if an expression in a specification does not compile
    */
@@ -284,7 +284,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       ReflectionPredicate reflectionPredicate,
       OmitMethodsPredicate omitMethodsPredicate,
       AccessibilityPredicate accessibilityPredicate,
-      SpecificationCollection operationSpecifications)
+      @Nullable SpecificationCollection operationSpecifications)
       throws RandoopSpecificationError {
     return operations(
         ClassOrInterfaceType.forClass(clazz),
@@ -302,7 +302,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param omitMethodsPredicate the list of {@code Pattern} objects for omitting methods, may be
    *     null
    * @param accessibilityPredicate the predicate for test accessibility
-   * @param operationSpecifications the specifications (pre/post/throws-conditions)
+   * @param operationSpecifications the specifications (pre/post/throws-conditions), or null
    * @return the operations in the class that satisfy the given predicates
    * @throws RandoopSpecificationError if an expression in a specification does not compile
    */
@@ -311,7 +311,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       ReflectionPredicate reflectionPredicate,
       OmitMethodsPredicate omitMethodsPredicate,
       AccessibilityPredicate accessibilityPredicate,
-      SpecificationCollection operationSpecifications)
+      @Nullable SpecificationCollection operationSpecifications)
       throws RandoopSpecificationError {
     OperationExtractor extractor =
         extract(
@@ -332,7 +332,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param omitMethodsPredicate the list of {@code Pattern} objects for omitting methods, may be
    *     null
    * @param accessibilityPredicate the predicate for test accessibility
-   * @param operationSpecifications the specifications (pre/post/throws-conditions)
+   * @param operationSpecifications the specifications (pre/post/throws-conditions), or null
    * @return the operations in the class that satisfy the given predicates
    * @throws RandoopSpecificationError if an expression in a specification does not compile
    */
@@ -341,7 +341,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       ReflectionPredicate reflectionPredicate,
       OmitMethodsPredicate omitMethodsPredicate,
       AccessibilityPredicate accessibilityPredicate,
-      SpecificationCollection operationSpecifications)
+      @Nullable SpecificationCollection operationSpecifications)
       throws RandoopSpecificationError {
     Collection<TypedOperation> result = new TreeSet<>();
     ReflectionManager mgr = new ReflectionManager(accessibilityPredicate);
@@ -370,7 +370,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param omitMethodsPredicate the list of {@code Pattern} objects for omitting methods, may be
    *     null
    * @param accessibilityPredicate the predicate for test accessibility
-   * @param operationSpecifications the specifications (pre/post/throws-conditions)
+   * @param operationSpecifications the specifications (pre/post/throws-conditions), or null
    * @return an extractor that has visited {@code classType}
    * @throws RandoopSpecificationError if an expression in a specification does not compile
    */
@@ -380,7 +380,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       ReflectionPredicate reflectionPredicate,
       OmitMethodsPredicate omitMethodsPredicate,
       AccessibilityPredicate accessibilityPredicate,
-      SpecificationCollection operationSpecifications)
+      @Nullable SpecificationCollection operationSpecifications)
       throws RandoopSpecificationError {
     OperationExtractor extractor =
         new OperationExtractor(
@@ -425,14 +425,14 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param reflectionPredicate the reflection predicate
    * @param omitPredicate the list of {@code Pattern} objects for omitting methods, may be null
    * @param accessibilityPredicate the predicate for test accessibility
-   * @param operationSpecifications the specifications (pre/post/throws-conditions)
+   * @param operationSpecifications the specifications (pre/post/throws-conditions), or null
    */
   public OperationExtractor(
       ClassOrInterfaceType classType,
       ReflectionPredicate reflectionPredicate,
       OmitMethodsPredicate omitPredicate,
       AccessibilityPredicate accessibilityPredicate,
-      SpecificationCollection operationSpecifications) {
+      @Nullable SpecificationCollection operationSpecifications) {
     super();
     this.classType = classType;
     // Test the class rather than classType, which is a raw type if the class is not readable.
