@@ -215,8 +215,8 @@ import randoop.util.Util;
    * override {@code method}.
    *
    * @param method a method
-   * @param packages the packages of subtypes of the class that declares {@code method}; null
-   *     represents the unnamed package
+   * @param packages the packages of subtypes of the class that declares {@code method}; a set that
+   *     permits null, which represents the unnamed package
    * @return true if an instance method in one of {@code packages} can override {@code method}
    */
   private static boolean isOverridable(Method method, Set<@Nullable Package> packages) {
@@ -224,9 +224,12 @@ import randoop.util.Util;
     if (Modifier.isStatic(modifiers) || Modifier.isPrivate(modifiers)) {
       return false;
     }
-    return Modifier.isPublic(modifiers)
-        || Modifier.isProtected(modifiers)
-        || packages.contains(method.getDeclaringClass().getPackage());
+    if (Modifier.isPublic(modifiers) || Modifier.isProtected(modifiers)) {
+      return true;
+    }
+    @SuppressWarnings("nullness:argument") // `packages` permits null
+    boolean inPackages = packages.contains(method.getDeclaringClass().getPackage());
+    return inPackages;
   }
 
   /**
