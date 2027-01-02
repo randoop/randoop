@@ -926,7 +926,9 @@ public class UnreadableTypesTest {
    */
   @Test
   public void testInaccessibleMethodWithUnreadableAnnotation() throws Exception {
-    assertOmitsMethodWithUnreadableAnnotation("AccessibleUtil", Arrays.asList("<init>", "used"));
+    assertOmitsMethodWithUnreadableAnnotation(
+        "AccessibleUtil",
+        Arrays.asList("AccessibleUtil.<init>", "AccessibleUtil.used", "java.lang.Object.getClass"));
   }
 
   /**
@@ -943,7 +945,8 @@ public class UnreadableTypesTest {
    * reflection cannot read, Randoop omits {@code Base.omitted()}.
    *
    * @param className the name of a class, which is "AccessibleUtil" or "HiddenUtil"
-   * @param expectedNames the names of the operations that Randoop should extract from the class
+   * @param expectedNames the sorted names of the operations that Randoop should extract from the
+   *     class
    */
   private void assertOmitsMethodWithUnreadableAnnotation(
       String className, List<String> expectedNames) throws Exception {
