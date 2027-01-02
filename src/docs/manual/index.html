@@ -1956,6 +1956,13 @@ The specification contains 3 lists of conditions, one for each different
 type of condition.
 </p>
 
+<p>
+Each field, method, and constructor that a guard or property uses should be
+public.  (The class that declares it need not be public.)  Otherwise, Randoop
+might halt with an error, because neither Randoop nor a generated test in
+another package can access the member.
+</p>
+
 <dl>
   <dt><i>Pre-condition</i></dt>
   <dd>
@@ -2151,6 +2158,13 @@ Randoop classifies a test sequence according to its last method call.
     classified as error-revealing.
     Otherwise, all specifications are satisfied and the sequence has
     expected behavior.
+    <p>
+    Randoop finds the overridden and implemented methods by examining the
+    supertypes of the class that declares the called method.  Therefore, if a
+    class implements an interface method only by inheriting a method from a
+    superclass that does not implement the interface, Randoop does not check
+    the call against the specification of the interface method.
+    </p>
   </li>
   <li>
     Otherwise, the sequence is classified according to the

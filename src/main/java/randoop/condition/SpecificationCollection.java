@@ -24,12 +24,12 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.StringJoiner;
 import org.checkerframework.checker.calledmethods.qual.EnsuresCalledMethods;
@@ -168,6 +168,11 @@ import randoop.util.Util;
     Class<?> declaringClass = method.getDeclaringClass();
     Set<Class<?>> supertypes = new LinkedHashSet<>();
     addStrictSupertypes(declaringClass, supertypes);
+    // The packages of the classes that declare `method` or a method that it overrides. If one of
+    // those methods overrides a package-private method, then so does `method`; see JLS 8.4.8.1.
+    Set<@Nullable Package> packages = new HashSet<>();
+    packages.add(declaringClass.getPackage());
+    // Each class precedes its superclass in `supertypes`.
     for (Class<?> supertype : supertypes) {
       Method candidate;
       try {
@@ -176,7 +181,11 @@ import randoop.util.Util;
         // A LinkageError means that Randoop cannot read the methods of `supertype`.
         continue;
       }
-      if (specificationMap.containsKey(candidate) && isOverridable(candidate, declaringClass)) {
+      if (!isOverridable(candidate, packages)) {
+        continue;
+      }
+      packages.add(supertype.getPackage());
+      if (specificationMap.containsKey(candidate)) {
         result.add(candidate);
       }
     }
@@ -202,21 +211,22 @@ import randoop.util.Util;
   }
 
   /**
-   * Returns true if an instance method that is declared in {@code subtype} can override {@code
-   * method}.
+   * Returns true if an instance method that is declared in a class in one of {@code packages} can
+   * override {@code method}.
    *
-   * @param method a method that is declared in a strict supertype of {@code subtype}
-   * @param subtype a class or interface
-   * @return true if an instance method in {@code subtype} can override {@code method}
+   * @param method a method
+   * @param packages the packages of subtypes of the class that declares {@code method}; null
+   *     represents the unnamed package
+   * @return true if an instance method in one of {@code packages} can override {@code method}
    */
-  private static boolean isOverridable(Method method, Class<?> subtype) {
+  private static boolean isOverridable(Method method, Set<@Nullable Package> packages) {
     int modifiers = method.getModifiers();
     if (Modifier.isStatic(modifiers) || Modifier.isPrivate(modifiers)) {
       return false;
     }
     return Modifier.isPublic(modifiers)
         || Modifier.isProtected(modifiers)
-        || Objects.equals(method.getDeclaringClass().getPackage(), subtype.getPackage());
+        || packages.contains(method.getDeclaringClass().getPackage());
   }
 
   /**

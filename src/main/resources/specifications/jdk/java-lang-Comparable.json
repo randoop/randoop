@@ -16,8 +16,8 @@
     },
     "throws": [
       {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the specified object is null",
+        "exception": "java.lang.RuntimeException",
+        "description": "throws RuntimeException if the specified object is null",
         "guard": {
           "condition": "o==null",
           "description": "if the specified object is null"

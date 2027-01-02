@@ -19,6 +19,8 @@ import java.util.List;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import randoop.condition.inherited.PackagePrivateMethod;
+import randoop.condition.inherited.PublicOverride;
 import randoop.condition.specification.Guard;
 import randoop.condition.specification.Identifiers;
 import randoop.condition.specification.OperationSignature;
@@ -188,6 +190,52 @@ public class SpecificationCollectionTest {
     try (SpecificationCollection collection = SpecificationCollection.create(files)) {
       assertTrue(expectsException(collection, Overriding.class, 6));
       assertFalse(expectsException(collection, Overriding.class, 5));
+    }
+  }
+
+  /** A class whose method indirectly overrides a package-private method in another package. */
+  public static class IndirectOverride extends PublicOverride {
+    /** Creates an IndirectOverride. */
+    public IndirectOverride() {}
+
+    @Override
+    public int m(int x) {
+      return x;
+    }
+  }
+
+  /** A class whose method does not override the package-private method of its superclass. */
+  public static class NonOverride extends PackagePrivateMethod {
+    /** Creates a NonOverride. */
+    public NonOverride() {}
+
+    /**
+     * Returns its argument.
+     *
+     * @param x a number
+     * @return {@code x}
+     */
+    @SuppressWarnings("MissingOverride") // This method does not override the superclass's method.
+    public int m(int x) {
+      return x;
+    }
+  }
+
+  /**
+   * A method inherits the specification of a package-private method in another package only if it
+   * overrides that method indirectly, via a method in that package.
+   */
+  @Test
+  public void packagePrivateMethodSpecification() throws Exception {
+    List<Path> files =
+        specificationFile(
+            "package-private.json", PackagePrivateMethod.class.getName(), "m", "x > 0", "");
+    try (SpecificationCollection collection = SpecificationCollection.create(files)) {
+      for (Class<?> overrider : Arrays.asList(PublicOverride.class, IndirectOverride.class)) {
+        assertTrue(overrider.toString(), isInvalidCall(collection, overrider, 0));
+        assertFalse(overrider.toString(), isInvalidCall(collection, overrider, 1));
+      }
+      assertFalse(isInvalidCall(collection, NonOverride.class, 0));
     }
   }
 

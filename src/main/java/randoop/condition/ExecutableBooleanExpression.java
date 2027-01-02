@@ -312,8 +312,7 @@ public class ExecutableBooleanExpression {
     while (true) {
       @Identifier String simpleName = nameGenerator.next();
       @SuppressWarnings("signature:assignment") // a package name, ".", and a simple class name
-      @ClassGetName String className =
-          packageName == null ? simpleName : packageName + "." + simpleName;
+      @ClassGetName String className = packageName == null ? simpleName : packageName + "." + simpleName;
       try {
         Class.forName(className, false, loader);
         // The name is in use. Try the next one.

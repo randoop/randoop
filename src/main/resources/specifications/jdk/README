@@ -25,6 +25,9 @@ Toradocu's output as follows:
   removeIf(null) can throw UnsupportedOperationException, not
   NullPointerException.  As another example, UIDefaults.put() permits a null
   value, so the specification of Hashtable.put() mentions only a null key.
+  Similarly, Comparable.compareTo(null) should throw NullPointerException, but
+  CompositeName.compareTo(null) throws ClassCastException, so the specification
+  requires only a RuntimeException.
 * No two specifications are for the same method.  Toradocu's output gives the
   same parameter types to overloads that differ only in an array's element type,
   such as Arrays.sort(int[], int, int) and Arrays.sort(long[], int, int).

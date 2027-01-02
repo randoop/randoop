@@ -7,6 +7,9 @@ import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Point;
 import java.awt.image.BandedSampleModel;
 import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
@@ -47,12 +50,24 @@ import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 import java.util.Vector;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
+import javax.naming.CompositeName;
+import javax.naming.CompoundName;
+import javax.naming.ldap.LdapName;
+import javax.naming.ldap.Rdn;
+import javax.swing.JList;
+import javax.swing.JMenu;
+import javax.swing.JTabbedPane;
 import javax.swing.UIDefaults;
+import javax.swing.plaf.ListUI;
+import javax.swing.plaf.multi.MultiListUI;
+import javax.swing.text.AttributeSet;
+import javax.swing.text.SimpleAttributeSet;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.MutableTreeNode;
 import org.junit.AfterClass;
@@ -349,6 +364,66 @@ public class JdkSpecificationsTest {
       assertConsistent(put, defaults, "key", null);
       assertConsistent(put, defaults, null, "value");
       assertConsistent(put, defaults, null, null);
+    }
+  }
+
+  /** {@code JTabbedPane} and {@code JMenu} permit a null component. */
+  @Test
+  public void nullComponent() throws Exception {
+    for (Class<?> c : Arrays.asList(Container.class, JTabbedPane.class)) {
+      JTabbedPane pane = new JTabbedPane();
+      assertConsistent(c.getMethod("add", String.class, Component.class), pane, "title", null);
+      assertConsistent(c.getMethod("add", Component.class, Object.class), pane, null, "title");
+      assertConsistent(
+          c.getMethod("add", Component.class, Object.class, int.class), pane, null, "title", 0);
+      assertConsistent(c.getMethod("remove", Component.class), new JTabbedPane(), (Object) null);
+    }
+    for (Class<?> c : Arrays.asList(Container.class, JMenu.class)) {
+      assertConsistent(c.getMethod("remove", Component.class), new JMenu(), (Object) null);
+    }
+  }
+
+  /** Some implementations of {@code compareTo} throw {@code ClassCastException} for null. */
+  @Test
+  public void compareToNull() throws Exception {
+    for (Object name :
+        Arrays.asList(
+            "a",
+            new CompositeName("a"),
+            new CompoundName("a", new Properties()),
+            new LdapName("cn=a"),
+            new Rdn("cn=a"))) {
+      for (Class<?> c : Arrays.asList(Comparable.class, name.getClass())) {
+        assertConsistent(c.getMethod("compareTo", Object.class), name, (Object) null);
+      }
+    }
+
+    // The specification still requires an exception.
+    ExpectedOutcomeTable outcomes =
+        specifications
+            .getExecutableSpecification(Comparable.class.getMethod("compareTo", Object.class))
+            .checkPrestate(new Object[] {"a", null});
+    assertTrue(outcomes.addPostCheckGenerator(null) instanceof ExpectedExceptionGenerator);
+  }
+
+  /** {@code SimpleAttributeSet.containsAttribute} permits a null name, but not a null value. */
+  @Test
+  public void containsNullAttribute() throws Exception {
+    for (Class<?> c : Arrays.asList(AttributeSet.class, SimpleAttributeSet.class)) {
+      Method containsAttribute = c.getMethod("containsAttribute", Object.class, Object.class);
+      SimpleAttributeSet attributes = new SimpleAttributeSet();
+      assertConsistent(containsAttribute, attributes, null, "value");
+      assertConsistent(containsAttribute, attributes, "name", null);
+      assertConsistent(containsAttribute, attributes, null, null);
+    }
+  }
+
+  /** A {@code MultiListUI} that contains no UI does not use the location. */
+  @Test
+  public void locationToIndexNull() throws Exception {
+    for (Class<?> c : Arrays.asList(ListUI.class, MultiListUI.class)) {
+      Method locationToIndex = c.getMethod("locationToIndex", JList.class, Point.class);
+      assertConsistent(locationToIndex, new MultiListUI(), null, null);
     }
   }
 
