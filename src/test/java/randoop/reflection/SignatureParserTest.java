@@ -30,6 +30,14 @@ public class SignatureParserTest {
     checkParse("randoop.reflection.ConcreteClass.setThePrivateField(int)");
   }
 
+  /** Tests a method name that is not a Java identifier. The Kotlin compiler creates such names. */
+  @Test
+  public void testNonIdentifierParse() throws SignatureParseException, RandoopSpecificationError {
+    thrown.expect(SignatureParseException.class);
+    thrown.expectMessage(startsWith("Method signature expected: "));
+    checkParse("randoop.reflection.ConcreteClass.foo-impl()");
+  }
+
   @Test
   public void testBadNameParse() throws SignatureParseException, RandoopSpecificationError {
     thrown.expect(SignatureParseException.class);

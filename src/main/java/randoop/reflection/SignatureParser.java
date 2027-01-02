@@ -66,9 +66,9 @@ public final class SignatureParser {
    *     accessible
    * @param reflectionPredicate the predicate for checking reflection policy
    * @return the {@code AccessibleObject} for the method or constructor represented by the string
-   * @throws IllegalArgumentException if the string does not have the format of a signature
-   * @throws SignatureParseException if the signature is not fully-qualified, or the class, an
-   *     argument type, or the method or constructor is not found using reflection
+   * @throws SignatureParseException if the string does not have the format of a signature, if the
+   *     signature is not fully-qualified, or if the class, an argument type, or the method or
+   *     constructor is not found using reflection
    * @throws FailedPredicateException if the accessibility or reflection predicate returns false on
    *     the class or the method or constructor
    */
@@ -80,7 +80,7 @@ public final class SignatureParser {
       throws SignatureParseException, FailedPredicateException {
     Matcher signatureMatcher = SIGNATURE_PATTERN.matcher(signature);
     if (!signatureMatcher.matches()) {
-      throw new IllegalArgumentException("Method signature expected: " + signature);
+      throw new SignatureParseException("Method signature expected: " + signature);
     }
 
     String qualifiedName = signatureMatcher.group(1);

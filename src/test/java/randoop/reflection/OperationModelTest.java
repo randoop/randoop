@@ -1,5 +1,6 @@
 package randoop.reflection;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.isOneOf;
@@ -8,11 +9,14 @@ import static org.hamcrest.core.IsEqual.equalTo;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
 import compileerr.OuterGeneric;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -26,6 +30,7 @@ import randoop.condition.RandoopSpecificationError;
 import randoop.main.ClassNameErrorHandler;
 import randoop.main.GenInputsAbstract;
 import randoop.main.RandoopClassNameError;
+import randoop.main.RandoopUsageError;
 import randoop.main.ThrowClassNameError;
 import randoop.main.WarnOnBadClassName;
 import randoop.operation.TypedClassOperation;
@@ -429,6 +434,17 @@ public class OperationModelTest {
     } finally {
       GenInputsAbstract.call_non_sut_methods = savedCallNonSutMethods;
     }
+  }
+
+  /** Tests that the error message for a malformed signature gives the file name and line number. */
+  @Test
+  public void readOperationsMalformedSignature() {
+    String contents = "java.lang.String.length()\njava.lang.String.foo-impl()\n";
+    InputStream is = new ByteArrayInputStream(contents.getBytes(UTF_8));
+    RandoopUsageError e =
+        assertThrows(
+            RandoopUsageError.class, () -> OperationModel.readOperations(is, "methods.txt"));
+    assertTrue(e.getMessage(), e.getMessage().startsWith("methods.txt:2: "));
   }
 
   private OperationModel getOperationModel(@ClassGetName String classname) {
