@@ -3,10 +3,8 @@ package randoop.reflection.omitinputs.p;
 import randoop.CheckRep;
 
 /** Input for testing omitmethod patterns. A test cannot name this class. */
-class RHidden implements RInterface {
+class RHidden implements NInterface {
   @CheckRep
   @Override
-  public boolean r() {
-    return true;
-  }
+  public void n() {}
 }
