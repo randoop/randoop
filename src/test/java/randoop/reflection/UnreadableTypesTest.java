@@ -931,6 +931,22 @@ public class UnreadableTypesTest {
   public void testInaccessibleMethodWithUnreadableAnnotation() throws Exception {
     assertOmitsMethodWithUnreadableAnnotation(
         "AccessibleUtil",
+        "AbsentEnum value();",
+        "@Unreadable(AbsentEnum.A)",
+        Arrays.asList("AccessibleUtil.<init>", "AccessibleUtil.used", "java.lang.Object.getClass"));
+  }
+
+  /**
+   * Like {@link #testInaccessibleMethodWithUnreadableAnnotation}, but the default value of an
+   * annotation element is a class that is absent at run time. Reading the annotation throws an
+   * exception that is not a {@link LinkageError}.
+   */
+  @Test
+  public void testInaccessibleMethodWithUnreadableAnnotationDefault() throws Exception {
+    assertOmitsMethodWithUnreadableAnnotation(
+        "AccessibleUtil",
+        "Class<?> value() default AbsentEnum.class;",
+        "@Unreadable",
         Arrays.asList("AccessibleUtil.<init>", "AccessibleUtil.used", "java.lang.Object.getClass"));
   }
 
@@ -940,7 +956,24 @@ public class UnreadableTypesTest {
    */
   @Test
   public void testInaccessibleClassWithUnreadableAnnotation() throws Exception {
-    assertOmitsMethodWithUnreadableAnnotation("HiddenUtil", Collections.emptyList());
+    assertOmitsMethodWithUnreadableAnnotation(
+        "HiddenUtil",
+        "AbsentEnum value();",
+        "@Unreadable(AbsentEnum.A)",
+        Collections.emptyList());
+  }
+
+  /**
+   * Like {@link #testInaccessibleClassWithUnreadableAnnotation}, but the default value of an
+   * annotation element is a class that is absent at run time.
+   */
+  @Test
+  public void testInaccessibleClassWithUnreadableAnnotationDefault() throws Exception {
+    assertOmitsMethodWithUnreadableAnnotation(
+        "HiddenUtil",
+        "Class<?> value() default AbsentEnum.class;",
+        "@Unreadable",
+        Collections.emptyList());
   }
 
   /**
@@ -948,11 +981,15 @@ public class UnreadableTypesTest {
    * reflection cannot read, Randoop omits {@code Base.omitted()}.
    *
    * @param className the name of a class, which is "AccessibleUtil" or "HiddenUtil"
+   * @param element the declaration of the element of the annotation type {@code Unreadable}, which
+   *     mentions the enum {@code AbsentEnum}
+   * @param annotation the annotation to write on each overriding method
    * @param expectedNames the sorted names of the operations that Randoop should extract from the
    *     class
    */
   private void assertOmitsMethodWithUnreadableAnnotation(
-      String className, List<String> expectedNames) throws Exception {
+      String className, String element, String annotation, List<String> expectedNames)
+      throws Exception {
     Path dir = temporaryFolder.newFolder().toPath();
     compile(
         dir,
@@ -960,15 +997,15 @@ public class UnreadableTypesTest {
         "import java.lang.annotation.Retention;",
         "import java.lang.annotation.RetentionPolicy;",
         "enum AbsentEnum { A }",
-        "@Retention(RetentionPolicy.RUNTIME) @interface Unreadable { AbsentEnum value(); }",
+        "@Retention(RetentionPolicy.RUNTIME) @interface Unreadable { " + element + " }",
         "class Base { protected void omitted() {} }",
         "public class AccessibleUtil extends Base {",
         "  public AccessibleUtil() {}",
         "  public void used() {}",
-        "  @Unreadable(AbsentEnum.A) protected void omitted() {}",
+        "  " + annotation + " protected void omitted() {}",
         "}",
         "class HiddenUtil extends Base {",
-        "  @Unreadable(AbsentEnum.A) public void omitted() {}",
+        "  " + annotation + " public void omitted() {}",
         "}");
     Files.delete(dir.resolve("AbsentEnum.class"));
     try (URLClassLoader annotationLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {

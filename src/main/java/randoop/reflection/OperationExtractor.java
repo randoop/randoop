@@ -1,5 +1,6 @@
 package randoop.reflection;
 
+import java.lang.annotation.AnnotationFormatError;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.MalformedParameterizedTypeException;
@@ -841,10 +842,11 @@ public class OperationExtractor extends DefaultClassVisitor {
       if (!isCheckRep && !reflectionPredicate.test(method)) {
         return;
       }
-    } catch (LinkageError e) {
+    } catch (TypeNotPresentException | AnnotationFormatError | LinkageError e) {
       // Reflection cannot read the annotations of the method if, for example, an annotation has an
-      // element whose type is not on the classpath. Do not return, because whether an omit pattern
-      // matches the method does not depend on the annotations.
+      // element whose type, or whose default value, is a class that is not on the classpath. For a
+      // default value, the exception depends on the Java version. Do not return, because whether an
+      // omit pattern matches the method does not depend on the annotations.
       Log.logPrintf("Cannot read the annotations of inaccessible method: %s: %s%n", method, e);
     }
     if (!Signatures.isIdentifier(method.getName())) {
