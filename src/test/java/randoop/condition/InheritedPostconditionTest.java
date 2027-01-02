@@ -22,6 +22,7 @@ import randoop.condition.inherited.PublicMiddle;
 import randoop.main.GenInputsAbstract;
 import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
+import randoop.output.NameGenerator;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
 import randoop.test.DummyCheckGenerator;
@@ -411,6 +412,7 @@ public class InheritedPostconditionTest {
 
     es = execute(hiddenBase, ChildInOtherPackage.class, "m", "PublicMiddle.yes()");
     assertFalse(es.hasFailure());
+    assertAssertion(es, "PublicMiddle.yes()");
   }
 
   /** A postcondition of a method of a package-private class can use a member of that class. */
@@ -422,9 +424,13 @@ public class InheritedPostconditionTest {
     // The called class itself declares the specification.
     ExecutableSequence es = execute(hiddenChild, hiddenChild, "m", "target.limit == 2");
     assertFalse(es.hasFailure());
+    assertAssertion(es, name(es, 0) + ".limit == 2");
+    assertTrue(execute(hiddenChild, hiddenChild, "m", "target.limit == 1").hasFailure());
     // The specification is inherited, and a test in another package cannot name the superclass.
     es = execute(hiddenBase, hiddenChild, "m", "target.limit == 2");
     assertFalse(es.hasFailure());
+    assertAssertion(es, name(es, 0) + ".limit == 2");
+    assertTrue(execute(hiddenBase, hiddenChild, "m", "target.limit == 1").hasFailure());
 
     // A test in the same package can name the superclass, whose field the postcondition denotes.
     String oldPackageName = GenInputsAbstract.junit_package_name;
@@ -436,9 +442,49 @@ public class InheritedPostconditionTest {
       assertFalse(es.hasFailure());
       String receiver = "((" + hiddenBase.getCanonicalName() + ") " + name(es, 0) + ")";
       assertAssertion(es, receiver + ".limit == 1");
+      assertTrue(execute(hiddenBase, hiddenChild, "m", "target.limit == 2").hasFailure());
     } finally {
       GenInputsAbstract.junit_package_name = oldPackageName;
       GenInputsAbstract.only_test_public_members = oldOnlyPublic;
+    }
+  }
+
+  /**
+   * A postcondition of a method of a package-private class can declare classes that extend one
+   * another.
+   */
+  @Test
+  public void packagePrivateReceiverAndAuxiliaryClasses() throws Exception {
+    Class<?> hiddenBase = PublicMiddle.class.getSuperclass();
+    Class<?> hiddenChild = Class.forName(hiddenBase.getPackage().getName() + ".HiddenChild");
+    // A1 extends A2 but B2 extends B1, so that neither alphabetical order nor its reverse defines
+    // each superclass first. Verifying A2 and B1 requires loading their subclasses.
+    String expression =
+        "new Object() {"
+            + " class A2 { int n() { return 1; } A2 a() { return new A1(); } }"
+            + " class A1 extends A2 { }"
+            + " class B1 { int n() { return 1; } B1 b() { return new B2(); } }"
+            + " class B2 extends B1 { }"
+            + " int n() { return new A2().a().n() + new B1().b().n(); }"
+            + " }.n() == 2";
+    ExecutableSequence es =
+        execute(hiddenBase, hiddenChild, "m", expression + " && target.limit == 2");
+    assertFalse(es.hasFailure());
+    es = execute(hiddenBase, hiddenChild, "m", expression + " && target.limit == 1");
+    assertTrue(es.hasFailure());
+  }
+
+  /** The name of an expression class differs from that of each existing class in its package. */
+  @Test
+  public void expressionClassNameIsUnused() {
+    String packageName = InheritedPostconditionTest.class.getPackage().getName();
+    String prefix = InheritedPostconditionTest.class.getSimpleName() + "$x";
+    for (Class<?> neighbor : Arrays.asList(null, HiddenParent.class)) {
+      // The class InheritedPostconditionTest$x1 exists.
+      NameGenerator nameGenerator = new NameGenerator(prefix, 1, 0);
+      assertEquals(
+          prefix + "2",
+          ExecutableBooleanExpression.unusedClassName(nameGenerator, packageName, neighbor));
     }
   }
 
@@ -450,9 +496,15 @@ public class InheritedPostconditionTest {
   public void overriderInUnnamedPackage() throws Exception {
     Class<?> hiddenBase = PublicMiddle.class.getSuperclass();
     Class<?> child = Class.forName("ChildInUnnamedPackage");
-    for (String property : Arrays.asList("PublicMiddle.yes()", "target.limit == 1")) {
-      assertFalse(property, execute(hiddenBase, child, "m", property).hasFailure());
-    }
+    ExecutableSequence es = execute(hiddenBase, child, "m", "PublicMiddle.yes()");
+    assertFalse(es.hasFailure());
+    assertAssertion(es, "PublicMiddle.yes()");
+    assertTrue(execute(hiddenBase, child, "m", "!PublicMiddle.yes()").hasFailure());
+
+    es = execute(hiddenBase, child, "m", "target.limit == 1");
+    assertFalse(es.hasFailure());
+    assertAssertion(es, name(es, 0) + ".limit == 1");
+    assertTrue(execute(hiddenBase, child, "m", "target.limit == 2").hasFailure());
   }
 
   /** The result has the type that the overridden method declares, even in an inaccessible class. */

@@ -8,6 +8,8 @@ import java.util.Objects;
 import javax.tools.Diagnostic;
 import javax.tools.JavaFileObject;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.checkerframework.checker.signature.qual.ClassGetName;
+import org.checkerframework.checker.signature.qual.Identifier;
 import org.plumelib.util.StringsPlume;
 import randoop.Globals;
 import randoop.compile.SequenceCompiler;
@@ -269,19 +271,16 @@ public class ExecutableBooleanExpression {
       SequenceCompiler compiler)
       throws RandoopSpecificationError {
     String packageName = signature.getPackageName();
-    String classname = classNameGenerator.next(); // ignore the class name in the signature
+    Class<?> neighbor = findNonPublicClass(packageName, signature.getParameterTypes());
+    // Ignore the class name in the signature.
+    String classname = unusedClassName(classNameGenerator, packageName, neighbor);
     String classText =
         createConditionClassSource(
             signature.getName(), expressionSource, parameterDeclaration, packageName, classname);
 
     Class<?> expressionClass;
     try {
-      expressionClass =
-          compiler.compileAndLoad(
-              packageName,
-              classname,
-              classText,
-              findNonPublicClass(packageName, signature.getParameterTypes()));
+      expressionClass = compiler.compileAndLoad(packageName, classname, classText, neighbor);
     } catch (SequenceCompilerException e) {
       String msg = getCompilerErrorMessage(e.getDiagnostics().getDiagnostics(), classText);
       throw new RandoopSpecificationError(msg, e);
@@ -291,6 +290,38 @@ public class ExecutableBooleanExpression {
       return expressionClass.getDeclaredMethod(signature.getName(), signature.getParameterTypes());
     } catch (NoSuchMethodException e) {
       throw new RandoopBug("Condition class does not contain expression method", e);
+    }
+  }
+
+  /**
+   * Returns the first name from {@code nameGenerator} that no loadable class in the given package
+   * has. If an expression class had the name of a class of the program under test, then one of them
+   * would be used in place of the other.
+   *
+   * @param nameGenerator generates simple class names
+   * @param packageName the name of a package, or null for the default package
+   * @param neighbor a class whose class loader will define the new class, or null if a child of the
+   *     system class loader will define it
+   * @return a simple name that no loadable class in the package has
+   */
+  // package-private to enable test code to call it
+  /*package*/ static @Identifier String unusedClassName(
+      NameGenerator nameGenerator, @Nullable String packageName, @Nullable Class<?> neighbor) {
+    ClassLoader loader =
+        neighbor == null ? ClassLoader.getSystemClassLoader() : neighbor.getClassLoader();
+    while (true) {
+      @Identifier String simpleName = nameGenerator.next();
+      @SuppressWarnings("signature:assignment") // a package name, ".", and a simple class name
+      @ClassGetName String className =
+          packageName == null ? simpleName : packageName + "." + simpleName;
+      try {
+        Class.forName(className, false, loader);
+        // The name is in use. Try the next one.
+      } catch (ClassNotFoundException e) {
+        return simpleName;
+      } catch (LinkageError e) {
+        // A class file exists, but it cannot be loaded. Try the next name.
+      }
     }
   }
 
