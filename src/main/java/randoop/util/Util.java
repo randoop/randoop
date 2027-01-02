@@ -65,6 +65,28 @@ public final class Util {
   }
 
   /**
+   * Returns {@code sourceCode}, with each non-ASCII character replaced by a Unicode escape such as
+   * <code>&#92;u00e9</code>. The result has the same meaning to a Java compiler, and its meaning
+   * does not depend on the encoding that the compiler uses to read it.
+   *
+   * @param sourceCode Java source code in which no backslash immediately precedes a non-ASCII
+   *     character
+   * @return {@code sourceCode}, with each non-ASCII character replaced by a Unicode escape
+   */
+  public static String escapeNonAscii(String sourceCode) {
+    StringBuilder result = new StringBuilder(sourceCode.length());
+    for (int i = 0; i < sourceCode.length(); i++) {
+      char c = sourceCode.charAt(i);
+      if (c < 128) {
+        result.append(c);
+      } else {
+        result.append(String.format("\\u%04x", (int) c));
+      }
+    }
+    return result.toString();
+  }
+
+  /**
    * Convert each character to the form "\\uHEXDIGITS".
    *
    * @param unicodeString string to convert

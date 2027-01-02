@@ -996,9 +996,9 @@ public class Minimize extends CommandHandler {
     // Command to compile the input Java file.
     List<String> command = new ArrayList<>();
     command.add(Globals.jdkBinDir.resolve("javac").toString());
-    // `writeToFile` writes the file in UTF-8.
-    command.add("-encoding");
-    command.add("UTF-8");
+    // Do not pass `-encoding`, because the option would also apply to each source file on the
+    // classpath that javac compiles implicitly. A test that Randoop generates does not need the
+    // option, because the test is ASCII (except possibly for fixture code that the user wrote).
     command.add("-classpath");
     command.add(classpath == null ? "." : "." + PATH_SEPARATOR + classpath);
     command.add(file.toAbsolutePath().toString());

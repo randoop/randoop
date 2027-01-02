@@ -1,5 +1,7 @@
 package randoop.main;
 
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
+import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -7,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -20,46 +23,59 @@ import org.junit.rules.TemporaryFolder;
 import randoop.compile.FileCompiler;
 
 /**
- * Tests that Randoop compiles a test that contains a non-ASCII identifier, even if the default
- * charset is not UTF-8. Randoop writes each test in UTF-8.
+ * Tests that Randoop compiles a file that contains a non-ASCII character, even if the default
+ * charset is not UTF-8.
  *
  * <p>A JVM's default charset is fixed when the JVM starts, so each test runs Randoop in a new JVM.
  */
 public class DefaultCharsetTest {
 
-  /** A JUnit test class that contains a non-ASCII identifier and a failing test method. */
-  private static final String SOURCE =
-      String.join(
-          System.lineSeparator(),
-          "import org.junit.Assert;",
-          "import org.junit.Test;",
-          "public class NonAscii {",
-          "  static int \u00e9t\u00e9() { return 1; }",
-          "  @Test public void test1() { Assert.assertEquals(2, \u00e9t\u00e9()); }",
-          "}");
-
   /** The directory that contains the source file and the class files. */
   @Rule public TemporaryFolder tempDir = new TemporaryFolder();
 
-  /** Tests {@link FileCompiler}. */
+  /** Tests that {@link FileCompiler} reads a source file as UTF-8. */
   @Test
   public void testFileCompiler() throws Exception {
-    Path source = writeSource();
-    runInAsciiJvm(CompileFile.class, source.toString());
+    Path source =
+        writeSource("NonAscii", UTF_8, "public class NonAscii {", "  int \u00e9t\u00e9;", "}");
+    runInLatin1Jvm(CompileFile.class, source.toString());
     assertTrue(Files.exists(source.resolveSibling("NonAscii.class")));
   }
 
-  /** Tests {@link Minimize}. */
+  /**
+   * Tests that {@link Minimize} compiles a test that depends on a source file that is encoded in
+   * the default charset. {@code javac} uses a single encoding for all the files that it compiles.
+   */
   @Test
   public void testMinimize() throws Exception {
-    Path source = writeSource();
-    runInAsciiJvm(
+    writeSource(
+        "Dependency",
+        ISO_8859_1,
+        "public class Dependency {",
+        "  public static int \u00e9t\u00e9() { return 1; }",
+        "}");
+    Path source =
+        writeSource(
+            "NonAscii",
+            US_ASCII,
+            "import org.junit.Assert;",
+            "import org.junit.Test;",
+            "public class NonAscii {",
+            "  @Test public void test1() {",
+            "    Assert.assertEquals(2, Dependency.\\u00e9t\\u00e9());",
+            "  }",
+            "}");
+    runInLatin1Jvm(
         Main.class,
         "minimize",
         "--suitepath=" + source,
-        "--suiteclasspath=" + System.getProperty("java.class.path"));
+        "--suiteclasspath="
+            + tempDir.getRoot()
+            + File.pathSeparator
+            + System.getProperty("java.class.path"));
     Path minimized = source.resolveSibling("NonAsciiMinimized.java");
-    assertTrue(new String(Files.readAllBytes(minimized), UTF_8).contains("\u00e9t\u00e9()"));
+    String minimizedCode = new String(Files.readAllBytes(minimized), UTF_8);
+    assertTrue(minimizedCode, minimizedCode.contains("\\u00e9t\\u00e9()"));
   }
 
   /** A program that compiles a Java file. */
@@ -78,24 +94,27 @@ public class DefaultCharsetTest {
   }
 
   /**
-   * Writes {@link #SOURCE} to a file, in UTF-8.
+   * Writes a Java file to {@link #tempDir}.
    *
+   * @param className the name of a class
+   * @param charset the encoding of the file
+   * @param lines the lines of the file, which define the class
    * @return the file
    */
-  private Path writeSource() throws IOException {
-    Path source = tempDir.getRoot().toPath().resolve("NonAscii.java");
-    Files.write(source, SOURCE.getBytes(UTF_8));
+  private Path writeSource(String className, Charset charset, String... lines) throws IOException {
+    Path source = tempDir.getRoot().toPath().resolve(className + ".java");
+    Files.write(source, String.join(System.lineSeparator(), lines).getBytes(charset));
     return source;
   }
 
   /**
-   * Runs a program in a new JVM whose default charset is US-ASCII. Each JVM that the program starts
-   * has the same default charset. Fails if the program's exit status is not 0.
+   * Runs a program in a new JVM whose default charset is ISO-8859-1. Each JVM that the program
+   * starts has the same default charset. Fails if the program's exit status is not 0.
    *
    * @param mainClass the class whose {@code main} method to run
    * @param args the arguments to {@code mainClass}
    */
-  private static void runInAsciiJvm(Class<?> mainClass, String... args)
+  private static void runInLatin1Jvm(Class<?> mainClass, String... args)
       throws IOException, InterruptedException {
     List<String> command = new ArrayList<>();
     command.add(Paths.get(System.getProperty("java.home"), "bin", "java").toString());
@@ -105,7 +124,7 @@ public class DefaultCharsetTest {
     command.addAll(Arrays.asList(args));
     ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
     // Unlike a command-line option, this affects a `javac` process that the program starts.
-    builder.environment().put("JAVA_TOOL_OPTIONS", "-Dfile.encoding=US-ASCII");
+    builder.environment().put("JAVA_TOOL_OPTIONS", "-Dfile.encoding=ISO-8859-1");
     builder.directory(new File(System.getProperty("java.io.tmpdir")));
     Process process = builder.start();
     String output;
