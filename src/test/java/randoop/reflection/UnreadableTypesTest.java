@@ -957,10 +957,7 @@ public class UnreadableTypesTest {
   @Test
   public void testInaccessibleClassWithUnreadableAnnotation() throws Exception {
     assertOmitsMethodWithUnreadableAnnotation(
-        "HiddenUtil",
-        "AbsentEnum value();",
-        "@Unreadable(AbsentEnum.A)",
-        Collections.emptyList());
+        "HiddenUtil", "AbsentEnum value();", "@Unreadable(AbsentEnum.A)", Collections.emptyList());
   }
 
   /**
