@@ -753,40 +753,6 @@ public final class Sequence {
   }
 
   /**
-   * Returns the first value of type {@code type} that appears in the last statement of this
-   * sequence.
-   *
-   * <p><strong>Example:</strong>
-   *
-   * <pre>{@code
-   * // Sequence of statements:
-   * Integer num = 5;
-   * String text = num.toString();
-   *
-   * // Retrieve the first Integer variable from the last statement.
-   * Variable result = sequence.firstVariableForTypeInLastStatement(Integer.class, false);
-   *
-   * // 'result' refers to 'num'
-   * }</pre>
-   *
-   * <p>The first matching variable is chosen as it is typically the primary object involved in the
-   * last statement.
-   *
-   * @param type return a sequence of this type
-   * @param onlyReceivers if true, only return a sequence that is appropriate to use as a method
-   *     call receiver
-   * @return a variable used in the last statement of the given type, or null if none exists
-   */
-  public @Nullable Variable firstVariableForTypeInLastStatement(Type type, boolean onlyReceivers) {
-    for (Variable var : this.lastStatementVariables) {
-      if (matchesVariable(var, type, onlyReceivers)) {
-        return var;
-      }
-    }
-    return null;
-  }
-
-  /**
    * Checks if the given variable matches the specified type and receiver conditions.
    *
    * @param var the variable to check

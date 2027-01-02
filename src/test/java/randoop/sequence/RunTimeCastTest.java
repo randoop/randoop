@@ -246,6 +246,28 @@ public class RunTimeCastTest {
     }
   }
 
+  /** Each method takes an argument that is not the method's output. */
+  public static class Consumers {
+
+    public static int primitiveOutput(Object o) {
+      return 1;
+    }
+
+    public static String stringOutput(Object o) {
+      return "x";
+    }
+
+    public static @Nullable Integer nullOutput(Object o) {
+      return null;
+    }
+
+    public static void noOutput(Object o) {}
+
+    public static Object objectOutput(Object o) {
+      return new BitSet();
+    }
+  }
+
   /**
    * A class loader that defines its own copy of {@link RunTimeCastTest} and of each member class.
    */
@@ -411,6 +433,40 @@ public class RunTimeCastTest {
   }
 
   /**
+   * {@code castToRunTimeType} casts only the output of the last statement, never an input, even if
+   * the input's run-time type differs from the input's declared type.
+   */
+  @Test
+  public void castsOnlyOutput() throws ReflectiveOperationException, RandoopSpecificationError {
+    for (String methodName :
+        new String[] {"primitiveOutput", "stringOutput", "nullOutput", "noOutput"}) {
+      assertNull(methodName, consumerCastType(methodName));
+    }
+    assertEquals("java.util.BitSet", consumerCastType("objectOutput"));
+  }
+
+  /**
+   * Calls a method of {@link Consumers} on the result of {@link Values#visible}, then casts the
+   * output of the call to its run-time type.
+   *
+   * @param methodName the name of a method of {@link Consumers}
+   * @return the type of the cast, as it appears in source code, or null if there is no cast
+   */
+  private static @Nullable String consumerCastType(String methodName)
+      throws ReflectiveOperationException, RandoopSpecificationError {
+    Sequence sequence =
+        new Sequence()
+            .extend(
+                TypedOperation.forMethod(Values.class.getMethod("visible")),
+                Collections.emptyList());
+    sequence =
+        sequence.extend(
+            TypedOperation.forMethod(Consumers.class.getMethod(methodName, Object.class)),
+            Collections.singletonList(sequence.getLastVariable()));
+    return castType(methodName, sequence, IS_PUBLIC);
+  }
+
+  /**
    * Calls a method of {@link Values}, then casts the result to its run-time type.
    *
    * @param methodName the name of a method of {@link Values} that has no formal parameters
@@ -422,12 +478,26 @@ public class RunTimeCastTest {
     Method method = Values.class.getMethod(methodName);
     TypedClassOperation operation = TypedOperation.forMethod(method);
     Sequence sequence = new Sequence().extend(operation, Collections.emptyList());
+    return castType(methodName, sequence, accessibility);
+  }
+
+  /**
+   * Executes a sequence, then casts its output to its run-time type.
+   *
+   * @param description a description of {@code sequence}; used for diagnostics
+   * @param sequence a sequence that executes normally
+   * @param accessibility decides which classes a generated test can name
+   * @return the type of the cast, as it appears in source code, or null if there is no cast
+   */
+  private static @Nullable String castType(
+      String description, Sequence sequence, AccessibilityPredicate accessibility)
+      throws RandoopSpecificationError {
     ExecutableSequence es = new ExecutableSequence(sequence);
     TestCheckGenerator gen =
         GenTests.createTestCheckGenerator(
             accessibility, new ContractSet(), new MultiMap<>(), OmitMethodsPredicate.NO_OMISSION);
     es.execute(new DummyVisitor(), gen);
-    assertTrue(methodName, es.isNormalExecution());
+    assertTrue(description, es.isNormalExecution());
 
     boolean savedCastToRunTimeType = GenInputsAbstract.cast_to_run_time_type;
     GenInputsAbstract.cast_to_run_time_type = true;
@@ -437,10 +507,16 @@ public class RunTimeCastTest {
     } finally {
       GenInputsAbstract.cast_to_run_time_type = savedCastToRunTimeType;
     }
-    assertEquals(methodName, isCast ? 2 : 1, es.sequence.size());
+    assertEquals(description, sequence.size() + (isCast ? 1 : 0), es.sequence.size());
     if (!isCast) {
       return null;
     }
-    return es.sequence.getStatement(1).getOutputType().getFqName();
+    int castIndex = sequence.size();
+    // The cast applies to the output of the last statement of `sequence`.
+    assertEquals(
+        description,
+        Collections.singletonList(es.sequence.getVariable(castIndex - 1)),
+        es.sequence.getInputs(castIndex));
+    return es.sequence.getStatement(castIndex).getOutputType().getFqName();
   }
 }

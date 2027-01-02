@@ -452,9 +452,10 @@ public class ExecutableSequence {
   /**
    * Side-effects the sequence by casting its output to its dynamic type. Its output is the value
    * returned by the last statement. This allows Randoop to call methods on the output that do not
-   * exist in the supertype. Has no effect if the dynamic type (the run-time class) is the same as
-   * the static type, if the type arguments of the dynamic type are not known (as for {@code
-   * ArrayList}), or if source code in a generated test cannot perform the cast.
+   * exist in the supertype. Has no effect if the last statement has no output (as for a call to a
+   * void method), if the output is null or has a primitive type, if the dynamic type (the run-time
+   * class) is the same as the static type, if the type arguments of the dynamic type are not known
+   * (as for {@code ArrayList}), or if source code in a generated test cannot perform the cast.
    *
    * <p>This implements the "GRT Elephant-Brain" component, as described in <a
    * href="https://people.kth.se/~artho/papers/lei-ase2015.pdf">GRT: Program-Analysis-Guided Random
@@ -471,14 +472,15 @@ public class ExecutableSequence {
       throw new RandoopBug("Bad call to castToRunTimeType: isNormalExecution() is false");
     }
 
-    List<ReferenceValue> lastValues = this.getLastStatementValues();
-    if (lastValues.isEmpty()) {
+    Variable output = sequence.getLastVariable();
+    Type declaredType = output.getType();
+    // The value is null if the last statement is a call to a void method.
+    Object outputValue = getValue(output.index);
+    if (outputValue == null || !declaredType.isReferenceType()) {
       return false;
     }
 
-    ReferenceValue lastValue = lastValues.get(0);
-    Type declaredType = lastValue.getType();
-    Type runTimeType = getRunTimeType(lastValues, declaredType, accessibility);
+    Type runTimeType = getRunTimeType(outputValue, declaredType, accessibility);
     if (runTimeType == null) {
       return false;
     }
@@ -487,13 +489,8 @@ public class ExecutableSequence {
       return false; // cast would have no effect
     }
 
-    Variable var = sequence.firstVariableForTypeInLastStatement(declaredType, false);
-    if (var == null) {
-      throw new RandoopBug(String.format("Found no variable for %s in %s", declaredType, sequence));
-    }
-
     TypedOperation castOp = TypedOperation.createCast(declaredType, runTimeType);
-    sequence = sequence.extend(castOp, Collections.singletonList(var));
+    sequence = sequence.extend(castOp, Collections.singletonList(output));
     return true;
   }
 
@@ -501,7 +498,7 @@ public class ExecutableSequence {
    * Returns the run-time type of the last statement's output, if source code in a generated test
    * can cast the output to that type.
    *
-   * @param lastValues the non-empty values produced by the last statement
+   * @param outputValue the last statement's output
    * @param declaredType the declared type of the last statement's output
    * @param accessibility decides which classes a generated test can name
    * @return the run-time type of the last statement's output, or null if the type arguments of that
@@ -509,7 +506,7 @@ public class ExecutableSequence {
    *     type
    */
   private @Nullable Type getRunTimeType(
-      List<ReferenceValue> lastValues, Type declaredType, AccessibilityPredicate accessibility) {
+      Object outputValue, Type declaredType, AccessibilityPredicate accessibility) {
 
     Type runTimeType;
     boolean lastOpIsGetClass = lastOpIsGetClass();
@@ -520,9 +517,8 @@ public class ExecutableSequence {
       // uninstantiated type "Class<T>". By default, method `Type#forClass` (required to find the
       // run-time type to cast to in cast-to-run-time-type) on wildcard generics carries over type
       // variables, which can produce uncompilable "Class<T>" in generated tests.
-      // For a getClass() call, the index of receiver is 1 since the lastValues will always
-      // be [output, receiver].
-      ReferenceType elemType = lastValues.get(1).getType();
+      Variable receiver = sequence.getInputs(sequence.size() - 1).get(0);
+      ReferenceType elemType = (ReferenceType) receiver.getType();
       if (elemType instanceof GenericClassType) {
         GenericClassType g = (GenericClassType) elemType;
         List<ReferenceType> objectArguments =
@@ -546,7 +542,7 @@ public class ExecutableSequence {
       runTimeType = JavaTypes.CLASS_TYPE.instantiate(Collections.singletonList(elemType));
     } else {
       // Ordinary case: use the dynamic class of the returned value.
-      runTimeType = Type.forClass(lastValues.get(0).getObjectValue().getClass());
+      runTimeType = Type.forClass(outputValue.getClass());
     }
 
     // Skip un-instantiated generics.  Test this before calling findReadError(), which can be
