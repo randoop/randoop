@@ -207,7 +207,8 @@ public class CoveredClassTest {
 
   private ForwardGenerator getGeneratorForTest() throws RandoopClassNameError {
     AccessibilityPredicate accessibility = IS_PUBLIC;
-    Set<@ClassGetName String> classnames = GenInputsAbstract.getClassnamesFromArgs(accessibility);
+    Set<@ClassGetName String> classnames =
+        GenInputsAbstract.getClassnamesFromArgs(accessibility, new LinkedHashSet<>());
     Set<@ClassGetName String> coveredClassnames =
         GenInputsAbstract.getClassNamesFromFile(GenInputsAbstract.require_covered_classes);
     Set<String> omitFields =

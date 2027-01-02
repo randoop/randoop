@@ -2448,6 +2448,50 @@ public class RandoopSystemTest {
     }
   }
 
+  /**
+   * Tests that {@code --omit-classes-file} excludes an inaccessible class that {@code
+   * --test-package} finds. An omit pattern matches {@code Hidden.h()}, but because {@code Hidden}
+   * is excluded, Randoop still calls {@code Api.h()}, which {@code Hidden.h()} overrides.
+   */
+  @Test
+  public void runOmitClassesFileInaccessibleClassTest() throws IOException {
+    Path dir = temporaryFolder.getRoot().toPath();
+    writeAndCompile(
+        dir,
+        "package omitclasses; public interface Api { int h(); }",
+        "package omitclasses; class Hidden implements Api { public int h() { return 1; } }",
+        "package omitclasses; public class Factory {"
+            + " public static Api create() { return new Hidden(); } }");
+
+    SystemTestEnvironment testEnvironment =
+        systemTestEnvironmentManager.createTestEnvironment(
+            "omit-classes-file-inaccessible",
+            systemTestEnvironmentManager.classpath + java.io.File.pathSeparator + dir,
+            null);
+    RandoopOptions options = createRandoopOptions(testEnvironment);
+    options.setOption("test-package", "omitclasses");
+    Path omitClassesFile = temporaryFolder.newFile("omitclasses.txt").toPath();
+    Files.write(omitClassesFile, Arrays.asList("^omitclasses\\.Hidden$"));
+    options.setOption("omit-classes-file", omitClassesFile.toString());
+    options.setOption("omit-methods", "^omitclasses\\.Hidden\\.h\\(\\)$");
+    options.setRegressionBasename("OmitClassesFileRegression");
+    options.setOption("attempted_limit", "100");
+
+    // Do not use generateAndTest, because a CoverageChecker cannot load the classes in `dir`.
+    RandoopRunStatus runStatus = generateAndCompile(testEnvironment, options, false);
+    runRegressionTests(
+        testEnvironment, options, ExpectedTests.SOME, runStatus, options.getPackageName());
+
+    StringBuilder tests = new StringBuilder();
+    try (DirectoryStream<Path> testFiles =
+        Files.newDirectoryStream(testEnvironment.sourceDir, "OmitClassesFileRegression*.java")) {
+      for (Path path : testFiles) {
+        tests.append(FileUtils.readFileToString(path.toFile(), (String) null));
+      }
+    }
+    assertTrue("No generated test calls Api.h()", tests.indexOf(".h()") != -1);
+  }
+
   @Test
   public void UnaryObserverPurityEnforcementTest() {
     SystemTestEnvironment testEnvironment =

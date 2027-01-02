@@ -265,6 +265,9 @@ public class TypeBoundTest {
     }
 
     @Override
+    public void visitInaccessible(Method m) {}
+
+    @Override
     public void visit(Field f) {}
 
     @Override

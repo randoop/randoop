@@ -7,6 +7,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
@@ -521,6 +522,12 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
    * is not on the classpath. The result is suitable for determining whether to omit {@code
    * executable}, but not for generating a test.
    *
+   * <p>If reflection cannot read even an erased parameter type or return type (for example, because
+   * the class that encloses it is not on the classpath), then the result uses {@code Object}
+   * instead. That does not affect whether to omit {@code executable}, which depends on {@link
+   * TypedClassOperation#getRawSignature} rather than on the types of the operation. However, the
+   * results for two overloads can have the same types.
+   *
    * @param executable a constructor or method
    * @return an operation for {@code executable} whose types are all erased
    */
@@ -536,13 +543,13 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
       if (!op.isStatic()) {
         inputTypes.add(declaringType);
       }
-      outputType = Type.forType(method.getReturnType());
+      outputType = forErasedType(method.getReturnType());
     } else {
       op = new ConstructorCall((Constructor<?>) executable);
       outputType = declaringType;
     }
     for (Class<?> parameterType : executable.getParameterTypes()) {
-      inputTypes.add(Type.forType(parameterType));
+      inputTypes.add(forErasedType(parameterType));
     }
     return new TypedClassOperation(
         op,
@@ -551,6 +558,20 @@ public abstract class TypedOperation implements Operation, Comparable<TypedOpera
         outputType,
         /* execSpec= */ null,
         /* methodTypeArguments= */ Collections.emptyList());
+  }
+
+  /**
+   * Returns the type for {@code c}, or {@code Object} if reflection cannot read {@code c}.
+   *
+   * @param c an erased type
+   * @return the type for {@code c}, or {@code Object} if reflection cannot read {@code c}
+   */
+  private static Type forErasedType(Class<?> c) {
+    try {
+      return Type.forType(c);
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      return JavaTypes.OBJECT_TYPE;
+    }
   }
 
   /**

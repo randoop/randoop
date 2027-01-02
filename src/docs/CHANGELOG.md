@@ -72,6 +72,9 @@ Changed command-line arguments:
   might dispatch to M.  Randoop no longer omits methods that override M.  A
   pattern must match the signature in the class that declares a method, not
   in a class that inherits it.
+* `--omit-classes-file`:  Randoop now obeys this argument.  Randoop also now obeys
+  its default list of classes to omit, such as `java.io.File`.  Previously, only
+  `--omit-classes` had an effect.
 
 A line in a replacecall replacement file can disable a default replacement:
 a method signature followed by `DO-NOT-REPLACE`.

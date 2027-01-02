@@ -1,10 +1,13 @@
 package randoop.reflection;
 
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static randoop.reflection.AccessibilityPredicate.IS_PUBLIC;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
@@ -18,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import org.apache.commons.io.IOUtils;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.signature.qual.ClassGetName;
 import org.junit.Rule;
@@ -30,6 +34,7 @@ import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.reflection.omitinputs.p.C;
 import randoop.reflection.omitinputs.p.G;
+import randoop.reflection.omitinputs.p.HBase;
 import randoop.reflection.omitinputs.p.LBase;
 import randoop.reflection.omitinputs.p.LChild;
 import randoop.reflection.omitinputs.p.LInterface;
@@ -48,6 +53,7 @@ import randoop.reflection.omitinputs.p.UInterface;
 import randoop.reflection.omitinputs.p.UOverride;
 import randoop.reflection.omitinputs.p.VGrandchild;
 import randoop.reflection.omitinputs.q.D;
+import randoop.reflection.omitinputs.q.HOtherPackage;
 import randoop.types.ClassOrInterfaceType;
 
 /**
@@ -118,6 +124,23 @@ import randoop.types.ClassOrInterfaceType;
  *
  * <p>Public class {@code p.SChild} extends non-public class {@code p.SBase}, which declares the
  * static method {@code s()}.
+ *
+ * <p>Class {@code p.HChild} extends {@code p.HBase}, which implements {@code p.HInterface}. Enum
+ * {@code p.HEnum} also implements {@code HInterface}. All four declare {@code h()}, but a test
+ * cannot call the declarations in {@code HChild} and {@code HEnum}, because their return type is
+ * not public.
+ *
+ * <p>Class {@code q.HOtherPackage} extends {@code HBase} and overrides its protected method {@code
+ * hProtected()}. A test in package {@code p} can call only the overridden method.
+ *
+ * <p>Class {@code p.HHidden}, and each class that {@code p.HOuter} encloses, declares {@code h()}
+ * and is a subtype of {@code HInterface}. A test cannot name any of those classes.
+ *
+ * <p>Class {@code p.HHyphen} and its non-public member class {@code Nested} extend {@code HBase}.
+ * Each declares {@code h()} and {@code hyphen_name()}.
+ *
+ * <p>Non-public class {@code p.RHidden} implements {@code p.NInterface}, which declares {@code
+ * n()}. The implementation of {@code n()} is annotated as {@code @CheckRep}.
  */
 public class OmitMethodsTest {
 
@@ -590,6 +613,185 @@ public class OmitMethodsTest {
             .getOmitMethodsPredicate()
             .shouldOmit(
                 TypedOperation.forMethod(Comparable.class.getMethod("compareTo", Object.class))));
+  }
+
+  @Test
+  public void testOverrideWithInaccessibleReturnType() throws Exception {
+    List<@ClassGetName String> classnames =
+        Arrays.asList(
+            "randoop.reflection.omitinputs.p.HInterface",
+            "randoop.reflection.omitinputs.p.HBase",
+            "randoop.reflection.omitinputs.p.HChild",
+            "randoop.reflection.omitinputs.p.HEnum");
+
+    Collection<TypedOperation> operations = createModel(classnames, null).getOperations();
+    assertHasMethod("HInterface.h", operations);
+    assertHasMethod("HBase.h", operations);
+    assertDoesNotHaveMethod("HChild.h", operations);
+    assertDoesNotHaveMethod("HEnum.h", operations);
+
+    // A call to HBase.h or HInterface.h might dispatch to HChild.h.
+    operations = createModel(classnames, P + "HChild\\.h\\(\\)").getOperations();
+    assertDoesNotHaveMethod("HBase.h", operations);
+    assertDoesNotHaveMethod("HInterface.h", operations);
+
+    // A call to HInterface.h, but not to HBase.h, might dispatch to HEnum.h.
+    operations = createModel(classnames, P + "HEnum\\.h\\(\\)").getOperations();
+    assertHasMethod("HBase.h", operations);
+    assertDoesNotHaveMethod("HInterface.h", operations);
+  }
+
+  @Test
+  public void testOverrideInInaccessibleClass() throws Exception {
+    // Both HHidden and HNested extend HBase.
+    checkOverrideInInaccessibleClass("HHidden", true);
+    checkOverrideInInaccessibleClass("HOuter$HNested", true);
+    checkOverrideInInaccessibleClass("HOuter$HNestedEnum", false);
+    checkOverrideInInaccessibleClass("HOuter$1", false);
+    checkOverrideInInaccessibleClass("HOuter$1HLocal", false);
+  }
+
+  /**
+   * Checks that if an omit pattern matches the method {@code h()} of an inaccessible class under
+   * test, then Randoop omits each method that it overrides, but uses nothing in the class.
+   *
+   * @param className the name of an inaccessible class, without its package
+   * @param extendsHBase true if the class extends {@code HBase}, false if it only implements {@code
+   *     HInterface}
+   */
+  private static void checkOverrideInInaccessibleClass(String className, boolean extendsHBase)
+      throws Exception {
+    @SuppressWarnings("signature:assignment") // string concatenation
+    @ClassGetName String fullName = "randoop.reflection.omitinputs.p." + className;
+    List<@ClassGetName String> classnames =
+        Arrays.asList(
+            "randoop.reflection.omitinputs.p.HInterface",
+            "randoop.reflection.omitinputs.p.HBase",
+            fullName);
+
+    OperationModel model = createModel(classnames, null);
+    assertHasMethod("HInterface.h", model.getOperations());
+    assertHasMethod("HBase.h", model.getOperations());
+
+    model = createModel(classnames, "^" + Pattern.quote(fullName + ".h()") + "$");
+    assertDoesNotHaveMethod("HInterface.h", model.getOperations());
+    if (extendsHBase) {
+      assertDoesNotHaveMethod("HBase.h", model.getOperations());
+    } else {
+      assertHasMethod("HBase.h", model.getOperations());
+    }
+    Class<?> inaccessibleClass = Class.forName(fullName);
+    for (ClassOrInterfaceType type : model.getClassTypes()) {
+      assertFalse(type.runtimeClassIs(inaccessibleClass));
+    }
+    for (TypedOperation operation : model.getOperations()) {
+      assertFalse(
+          ((TypedClassOperation) operation).getDeclaringType().runtimeClassIs(inaccessibleClass));
+    }
+  }
+
+  @Test
+  public void testCheckRepOverrideInInaccessibleClass() throws Exception {
+    List<@ClassGetName String> classnames =
+        Arrays.asList(
+            "randoop.reflection.omitinputs.p.NInterface",
+            "randoop.reflection.omitinputs.p.RHidden");
+
+    Collection<TypedOperation> operations = createModel(classnames, null).getOperations();
+    assertHasMethod("NInterface.n", operations);
+    assertDoesNotHaveMethod("RHidden.n", operations);
+
+    // A call to NInterface.n might dispatch to RHidden.n.
+    operations = createModel(classnames, P + "RHidden\\.n\\(\\)").getOperations();
+    assertDoesNotHaveMethod("NInterface.n", operations);
+    assertDoesNotHaveMethod("RHidden.n", operations);
+  }
+
+  @Test
+  public void testProtectedOverrideInOtherPackage() throws Exception {
+    AccessibilityPredicate accessibility =
+        new AccessibilityPredicate.PackageAccessibilityPredicate("randoop.reflection.omitinputs.p");
+    OmitMethodsPredicate omitPredicate =
+        new OmitMethodsPredicate(
+            Collections.singletonList(
+                Pattern.compile(
+                    "^randoop\\.reflection\\.omitinputs\\.q\\.HOtherPackage\\.hProtected\\(\\)")));
+    OperationExtractor extractor =
+        OperationExtractor.extract(
+            new ReflectionManager(accessibility),
+            ClassOrInterfaceType.forClass(HOtherPackage.class),
+            new DefaultReflectionPredicate(),
+            omitPredicate,
+            accessibility,
+            null);
+    // A call to HBase.hProtected might dispatch to HOtherPackage.hProtected.
+    TypedClassOperation overridden =
+        TypedOperation.forMethod(HBase.class.getDeclaredMethod("hProtected"));
+    assertFalse(omitPredicate.shouldOmit(overridden));
+    assertTrue(
+        omitPredicate
+            .omittingOverriddenMethods(extractor.getOmittedOperations())
+            .shouldOmit(overridden));
+  }
+
+  /**
+   * Tests that a method whose name is not a Java identifier, and that a test cannot call, does not
+   * affect the other methods of its class.
+   */
+  @Test
+  public void testInaccessibleMethodWithNonJavaName() throws Exception {
+    String className = "randoop.reflection.omitinputs.p.HHyphen";
+    for (String name : Arrays.asList(className, className + "$Nested")) {
+      Class<?> c = loadWithHyphenatedMethod(name);
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              ClassOrInterfaceType.forClass(c),
+              new DefaultReflectionPredicate(),
+              new OmitMethodsPredicate(
+                  Collections.singletonList(
+                      Pattern.compile("^" + Pattern.quote(name + ".h()") + "$"))),
+              IS_PUBLIC,
+              null);
+      assertEquals(name, 1, extractor.getOmittedOperations().size());
+      assertHasMethod("h", extractor.getOmittedOperations());
+      if (name.equals(className)) {
+        assertHasMethod("usable", extractor.getOperations());
+      }
+    }
+  }
+
+  /**
+   * Loads {@code p.HHyphen} or its member class, after renaming its method {@code hyphen_name} to
+   * {@code hyphen-name}. A Java compiler cannot create such a method, but the Kotlin compiler can.
+   *
+   * @param className the name of the class to load
+   * @return the class
+   * @throws ClassNotFoundException if the class cannot be loaded
+   */
+  private static Class<?> loadWithHyphenatedMethod(String className) throws ClassNotFoundException {
+    ClassLoader loader =
+        new ClassLoader(OmitMethodsTest.class.getClassLoader()) {
+          @Override
+          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (!name.contains(".HHyphen")) {
+              return super.loadClass(name, resolve);
+            }
+            Class<?> loaded = findLoadedClass(name);
+            if (loaded != null) {
+              return loaded;
+            }
+            try (InputStream in = getResourceAsStream(name.replace('.', '/') + ".class")) {
+              // ISO_8859_1 maps each byte to one character and back.
+              String contents = new String(IOUtils.toByteArray(in), ISO_8859_1);
+              byte[] bytes = contents.replace("hyphen_name", "hyphen-name").getBytes(ISO_8859_1);
+              return defineClass(name, bytes, 0, bytes.length);
+            } catch (IOException e) {
+              throw new ClassNotFoundException(name, e);
+            }
+          }
+        };
+    return loader.loadClass(className);
   }
 
   @Test

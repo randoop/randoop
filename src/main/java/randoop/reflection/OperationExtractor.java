@@ -1,5 +1,6 @@
 package randoop.reflection;
 
+import java.lang.annotation.AnnotationFormatError;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.MalformedParameterizedTypeException;
@@ -8,16 +9,20 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Queue;
 import java.util.Set;
 import java.util.TreeSet;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.plumelib.reflection.Signatures;
 import org.plumelib.util.CollectionsPlume;
 import org.plumelib.util.StringsPlume;
+import randoop.CheckRep;
 import randoop.condition.RandoopSpecificationError;
 import randoop.condition.SpecificationCollection;
 import randoop.main.GenInputsAbstract;
@@ -50,6 +55,20 @@ import randoop.util.Log;
  */
 public class OperationExtractor extends DefaultClassVisitor {
 
+  /**
+   * Orders omitted operations, each of which is a method or constructor call. Unlike the natural
+   * ordering, distinguishes overloads whose operations have the same types because {@link
+   * TypedOperation#forErasure} could not read their parameter types.
+   */
+  /*package*/ static final Comparator<TypedOperation> OMITTED_OPERATION_COMPARATOR =
+      Comparator.<TypedOperation>naturalOrder()
+          // The string representation of a class contains its binary name, which is unique.  The
+          // string representation of a RawSignature is not unique.
+          .thenComparing(
+              op ->
+                  Arrays.toString(
+                      ((TypedClassOperation) op).getRawSignature().getParameterTypes()));
+
   /** If true, produce debugging output to the Randoop log. */
   private static boolean debug = false;
 
@@ -67,7 +86,8 @@ public class OperationExtractor extends DefaultClassVisitor {
   private final Collection<TypedOperation> operations = new TreeSet<>();
 
   /** The operations that the extractor omitted because {@link #omitPredicate} matched them. */
-  private final Collection<TypedOperation> omittedOperations = new TreeSet<>();
+  private final Collection<TypedOperation> omittedOperations =
+      new TreeSet<>(OMITTED_OPERATION_COMPARATOR);
 
   /** The reflection policy for collecting operations. */
   private final ReflectionPredicate reflectionPredicate;
@@ -79,10 +99,10 @@ public class OperationExtractor extends DefaultClassVisitor {
   private final AccessibilityPredicate accessibilityPredicate;
 
   /**
-   * The specifications (pre/post/throws-conditions). Any relevant one is added to the {@code
-   * execSpec} field of the returned {@link TypedOperation}.
+   * The specifications (pre/post/throws-conditions), or null. Any relevant one is added to the
+   * {@code execSpec} field of the returned {@link TypedOperation}.
    */
-  private final SpecificationCollection operationSpecifications;
+  private final @Nullable SpecificationCollection operationSpecifications;
 
   /**
    * Returns the public operations in the class that satisfy the default reflection predicate.
@@ -257,7 +277,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param omitMethodsPredicate the list of {@code Pattern} objects for omitting methods, may be
    *     null
    * @param accessibilityPredicate the predicate for test accessibility
-   * @param operationSpecifications the specifications (pre/post/throws-conditions)
+   * @param operationSpecifications the specifications (pre/post/throws-conditions), or null
    * @return the operations in the class that satisfy the given predicates
    * @throws RandoopSpecificationError if an expression in a specification does not compile
    */
@@ -266,7 +286,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       ReflectionPredicate reflectionPredicate,
       OmitMethodsPredicate omitMethodsPredicate,
       AccessibilityPredicate accessibilityPredicate,
-      SpecificationCollection operationSpecifications)
+      @Nullable SpecificationCollection operationSpecifications)
       throws RandoopSpecificationError {
     return operations(
         ClassOrInterfaceType.forClass(clazz),
@@ -284,7 +304,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param omitMethodsPredicate the list of {@code Pattern} objects for omitting methods, may be
    *     null
    * @param accessibilityPredicate the predicate for test accessibility
-   * @param operationSpecifications the specifications (pre/post/throws-conditions)
+   * @param operationSpecifications the specifications (pre/post/throws-conditions), or null
    * @return the operations in the class that satisfy the given predicates
    * @throws RandoopSpecificationError if an expression in a specification does not compile
    */
@@ -293,7 +313,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       ReflectionPredicate reflectionPredicate,
       OmitMethodsPredicate omitMethodsPredicate,
       AccessibilityPredicate accessibilityPredicate,
-      SpecificationCollection operationSpecifications)
+      @Nullable SpecificationCollection operationSpecifications)
       throws RandoopSpecificationError {
     OperationExtractor extractor =
         extract(
@@ -314,7 +334,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param omitMethodsPredicate the list of {@code Pattern} objects for omitting methods, may be
    *     null
    * @param accessibilityPredicate the predicate for test accessibility
-   * @param operationSpecifications the specifications (pre/post/throws-conditions)
+   * @param operationSpecifications the specifications (pre/post/throws-conditions), or null
    * @return the operations in the class that satisfy the given predicates
    * @throws RandoopSpecificationError if an expression in a specification does not compile
    */
@@ -323,7 +343,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       ReflectionPredicate reflectionPredicate,
       OmitMethodsPredicate omitMethodsPredicate,
       AccessibilityPredicate accessibilityPredicate,
-      SpecificationCollection operationSpecifications)
+      @Nullable SpecificationCollection operationSpecifications)
       throws RandoopSpecificationError {
     Collection<TypedOperation> result = new TreeSet<>();
     ReflectionManager mgr = new ReflectionManager(accessibilityPredicate);
@@ -352,7 +372,7 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param omitMethodsPredicate the list of {@code Pattern} objects for omitting methods, may be
    *     null
    * @param accessibilityPredicate the predicate for test accessibility
-   * @param operationSpecifications the specifications (pre/post/throws-conditions)
+   * @param operationSpecifications the specifications (pre/post/throws-conditions), or null
    * @return an extractor that has visited {@code classType}
    * @throws RandoopSpecificationError if an expression in a specification does not compile
    */
@@ -362,7 +382,7 @@ public class OperationExtractor extends DefaultClassVisitor {
       ReflectionPredicate reflectionPredicate,
       OmitMethodsPredicate omitMethodsPredicate,
       AccessibilityPredicate accessibilityPredicate,
-      SpecificationCollection operationSpecifications)
+      @Nullable SpecificationCollection operationSpecifications)
       throws RandoopSpecificationError {
     OperationExtractor extractor =
         new OperationExtractor(
@@ -407,14 +427,14 @@ public class OperationExtractor extends DefaultClassVisitor {
    * @param reflectionPredicate the reflection predicate
    * @param omitPredicate the list of {@code Pattern} objects for omitting methods, may be null
    * @param accessibilityPredicate the predicate for test accessibility
-   * @param operationSpecifications the specifications (pre/post/throws-conditions)
+   * @param operationSpecifications the specifications (pre/post/throws-conditions), or null
    */
   public OperationExtractor(
       ClassOrInterfaceType classType,
       ReflectionPredicate reflectionPredicate,
       OmitMethodsPredicate omitPredicate,
       AccessibilityPredicate accessibilityPredicate,
-      SpecificationCollection operationSpecifications) {
+      @Nullable SpecificationCollection operationSpecifications) {
     super();
     this.classType = classType;
     // Test the class rather than classType, which is a raw type if the class is not readable.
@@ -551,7 +571,8 @@ public class OperationExtractor extends DefaultClassVisitor {
    * omits it. The operation has erased types, so this method does not read the declaration of any
    * class.
    *
-   * @param method a method of {@link #classType} that is not usable
+   * @param method a method of {@link #classType} for which the extractor creates no operation,
+   *     because the method is not usable or is inaccessible
    */
   private void recordIfOmitted(Method method) {
     TypedClassOperation operation = TypedOperation.forErasure(method);
@@ -797,6 +818,58 @@ public class OperationExtractor extends DefaultClassVisitor {
       Log.logPrintln("OperationExtractor.visit: add operation " + operation);
     }
     addIfUsable(operation);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Creates no operation, but if {@link #omitPredicate} omits the method, then records that, so
+   * that {@link OmitMethodsPredicate#omittingOverriddenMethods} also omits each method that {@code
+   * method} overrides.
+   */
+  @Override
+  public void visitInaccessible(Method method) {
+    int mods = method.getModifiers();
+    if (Modifier.isPrivate(mods) || Modifier.isStatic(mods)) {
+      // The method overrides no method.
+      return;
+    }
+    // DefaultReflectionPredicate rejects a @CheckRep method, because such a method is a contract
+    // rather than a method under test. Nonetheless, a call to a method that it overrides might
+    // dispatch to it. Test for synthetic methods because a compiler copies annotations to bridges.
+    try {
+      boolean isCheckRep = !method.isSynthetic() && method.isAnnotationPresent(CheckRep.class);
+      if (!isCheckRep && !reflectionPredicate.test(method)) {
+        return;
+      }
+    } catch (TypeNotPresentException | AnnotationFormatError | LinkageError e) {
+      // Reflection cannot read the annotations of the method if, for example, an annotation has an
+      // element whose type, or whose default value, is a class that is not on the classpath. For a
+      // default value, the exception depends on the Java version. Do not return, because whether an
+      // omit pattern matches the method does not depend on the annotations.
+      Log.logPrintf("Cannot read the annotations of inaccessible method: %s: %s%n", method, e);
+    }
+    if (!Signatures.isIdentifier(method.getName())) {
+      // RawSignature cannot represent the method, so no omit pattern can match it.  An example of
+      // such a name is "foo-impl", which the Kotlin compiler creates.
+      Log.logPrintf("Will not test whether to omit method with non-Java name: %s%n", method);
+      return;
+    }
+    try {
+      // Creating an operation requires this call.
+      method.setAccessible(true);
+    } catch (RuntimeException e) {
+      // Under Java 9 and later, this is an InaccessibleObjectException if the module of the
+      // declaring class does not open its package, as for a protected method of a JDK class.
+      Log.logPrintf("Will not test whether to omit inaccessible method: %s: %s%n", method, e);
+      return;
+    }
+    try {
+      recordIfOmitted(method);
+    } catch (TypeNotPresentException | MalformedParameterizedTypeException | LinkageError e) {
+      // For example, the class that encloses the declaring class is not on the classpath.
+      Log.logPrintf("Will not test whether to omit unreadable method: %s: %s%n", method, e);
+    }
   }
 
   /**

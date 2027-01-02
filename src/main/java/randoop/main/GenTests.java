@@ -340,8 +340,20 @@ public class GenTests extends GenInputsAbstract {
               + " since --only-test-public-members is set");
     }
 
-    // Get names of classes under test
-    Set<@ClassGetName String> classnames = GenInputsAbstract.getClassnamesFromArgs(accessibility);
+    // Do this before calling getClassnamesFromArgs, which excludes the classes that match
+    // omit_classes.
+    for (Path omitClassesFile : GenInputsAbstract.omit_classes_file) {
+      omit_classes.addAll(readPatterns(omitClassesFile));
+    }
+    if (!GenInputsAbstract.omit_classes_no_defaults) {
+      omit_classes.addAll(readPatternsFromResource("/omit-classes-defaults.txt"));
+    }
+
+    // Get names of classes under test, and of inaccessible classes, which Randoop does not test but
+    // which can affect the methods that it omits
+    Set<@ClassGetName String> inaccessibleClassnames = new LinkedHashSet<>();
+    Set<@ClassGetName String> classnames =
+        GenInputsAbstract.getClassnamesFromArgs(accessibility, inaccessibleClassnames);
 
     // Get names of classes that must be covered by output tests
     Set<@ClassGetName String> coveredClassnames =
@@ -355,10 +367,6 @@ public class GenTests extends GenInputsAbstract {
 
     for (Path omitMethodsFile : GenInputsAbstract.omit_methods_file) {
       omit_methods.addAll(readPatterns(omitMethodsFile));
-    }
-
-    for (Path omitClassesFile : GenInputsAbstract.omit_classes_file) {
-      omit_classes.addAll(readPatterns(omitClassesFile));
     }
 
     // Patterns for the default omissions.  They do not omit an operation whose signature matches a
@@ -378,16 +386,6 @@ public class GenTests extends GenInputsAbstract {
     if (!GenInputsAbstract.omit_methods_no_defaults) {
       defaultOmitMethods.addAll(readPatternsFromResource("/omitmethods-defaults.txt"));
       defaultOmitMethods.addAll(readPatternsFromResource("/JDK-nondet-methods.txt"));
-    }
-
-    if (!GenInputsAbstract.omit_classes_no_defaults) {
-      String omitClassesDefaultsFileName = "/omit-classes-defaults.txt";
-      try (InputStream inputStream =
-          GenTests.class.getResourceAsStream(omitClassesDefaultsFileName)) {
-        omit_classes.addAll(readPatterns(inputStream, omitClassesDefaultsFileName));
-      } catch (IOException e) {
-        throw new RandoopBug(e);
-      }
     }
 
     ReflectionPredicate reflectionPredicate = new DefaultReflectionPredicate(omitFields);
@@ -419,6 +417,7 @@ public class GenTests extends GenInputsAbstract {
                 defaultOmitMethods,
                 exemptFromDefaultOmitMethods,
                 classnames,
+                inaccessibleClassnames,
                 coveredClassnames,
                 classNameErrorHandler,
                 GenInputsAbstract.literals_file,

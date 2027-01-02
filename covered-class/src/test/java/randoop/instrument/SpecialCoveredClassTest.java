@@ -65,7 +65,8 @@ public class SpecialCoveredClassTest {
     randoop.util.Randomness.setSeed(0);
 
     AccessibilityPredicate accessibility = IS_PUBLIC;
-    Set<@ClassGetName String> classnames = GenInputsAbstract.getClassnamesFromArgs(accessibility);
+    Set<@ClassGetName String> classnames =
+        GenInputsAbstract.getClassnamesFromArgs(accessibility, new LinkedHashSet<>());
     Set<@ClassGetName String> coveredClassnames =
         GenInputsAbstract.getClassNamesFromFile(GenInputsAbstract.require_covered_classes);
     Set<String> omitFields = new HashSet<>(0);

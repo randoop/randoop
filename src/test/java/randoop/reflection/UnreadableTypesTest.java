@@ -59,7 +59,10 @@ public class UnreadableTypesTest {
           "Fields$Nested$ReadableInUnreadable",
           "Fields$NestedBound$ReadableInBound");
 
-  /** Omits the method {@code omitted()} of {@code Util} and of {@code GenericUtil}. */
+  /**
+   * Omits the method {@code omitted()} of {@code Util}, of {@code GenericUtil}, and of {@code
+   * ReturnUtil}.
+   */
   private static final OmitMethodsPredicate OMIT_UTIL =
       new OmitMethodsPredicate(Arrays.asList(Pattern.compile("Util\\.omitted\\(\\)")));
 
@@ -202,6 +205,7 @@ public class UnreadableTypesTest {
             "  public static class ReadableNested {}",
             "  public static Nested readsAbsent() { return null; }",
             "  public static String doesNotReadAbsent() { return null; }",
+            "  protected AbsentOuter.Nested inaccessible() { return null; }",
             "}"));
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertEquals(0, compiler.run(null, null, null, "-d", dir.toString(), source.toString()));
@@ -366,7 +370,10 @@ public class UnreadableTypesTest {
     }
   }
 
-  /** Tests that {@link OperationExtractor} omits only an operation that has an unreadable type. */
+  /**
+   * Tests that {@link OperationExtractor} omits only an operation that has an unreadable type, even
+   * if reflection cannot read the return type of an inaccessible method.
+   */
   @Test
   public void testOperationExtractor() throws Exception {
     List<String> names =
@@ -423,7 +430,8 @@ public class UnreadableTypesTest {
   }
 
   /**
-   * Compiles a source file, and writes its class files under the directory that contains it.
+   * Compiles a source file, and writes its class files under the directory that contains it. The
+   * source file can use a class that a previous call wrote in that directory.
    *
    * @param dir the directory in which to write the source file and the class files
    * @param className the simple name of a class, which determines the name of the source file
@@ -433,7 +441,10 @@ public class UnreadableTypesTest {
     Path source = dir.resolve(className + ".java");
     Files.write(source, Arrays.asList(lines));
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-    assertEquals(0, compiler.run(null, null, null, "-d", dir.toString(), source.toString()));
+    assertEquals(
+        0,
+        compiler.run(
+            null, null, null, "-cp", dir.toString(), "-d", dir.toString(), source.toString()));
   }
 
   /**
@@ -671,6 +682,345 @@ public class UnreadableTypesTest {
           OMIT_UTIL.omittingOverriddenMethods(extract(className).getOmittedOperations());
       assertTrue(className, predicate.shouldOmit(overridden));
       assertFalse(className, predicate.shouldOmit(notOverridden));
+    }
+  }
+
+  /**
+   * Tests that Randoop omits a method that an omitted, inaccessible method overrides, even if
+   * reflection cannot read the return type of the omitted method.
+   */
+  @Test
+  public void testOmittedMethodWithUnreadableReturnType() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "ReturnUtil",
+        "class AbsentOuter { static class Nested {} }",
+        "class ReturnBase {",
+        "  protected Object omitted() { return null; }",
+        "  protected Object notOmitted() { return null; }",
+        "}",
+        "public class ReturnUtil extends ReturnBase {",
+        "  protected AbsentOuter.Nested omitted() { return null; }",
+        "  protected AbsentOuter.Nested notOmitted() { return null; }",
+        "}");
+    Files.delete(dir.resolve("AbsentOuter.class"));
+    try (URLClassLoader returnLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              ClassOrInterfaceType.forClass(returnLoader.loadClass("ReturnUtil")),
+              new DefaultReflectionPredicate(),
+              OMIT_UTIL,
+              IS_PUBLIC,
+              null);
+      OmitMethodsPredicate predicate =
+          OMIT_UTIL.omittingOverriddenMethods(extractor.getOmittedOperations());
+      Class<?> base = returnLoader.loadClass("ReturnBase");
+      assertTrue(predicate.shouldOmit(TypedOperation.forMethod(base.getDeclaredMethod("omitted"))));
+      assertFalse(
+          predicate.shouldOmit(TypedOperation.forMethod(base.getDeclaredMethod("notOmitted"))));
+    }
+  }
+
+  /**
+   * Tests that Randoop omits a method that an omitted method of an inaccessible class overrides,
+   * even if reflection cannot read a parameter type of the omitted method. An omit pattern
+   * distinguishes overloads by the names of such types.
+   */
+  @Test
+  public void testOmittedMethodWithUnreadableParameterType() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "ParameterUtil",
+        "class AbsentOuter { static class A {} static class B {} static class C {} }",
+        "interface TakesA<T> { void m(T x); }",
+        "interface TakesB<T> { void m(T[] x); }",
+        "interface TakesC<T> { void m(T x, int i); }",
+        "class ParameterUtil implements",
+        "    TakesA<AbsentOuter.A>, TakesB<AbsentOuter.B>, TakesC<AbsentOuter.C> {",
+        "  public void m(AbsentOuter.A x) {}",
+        "  public void m(AbsentOuter.B x) {}",
+        "  public void m(AbsentOuter.B[] x) {}",
+        "  public void m(AbsentOuter.C x, int i) {}",
+        "}");
+    Files.delete(dir.resolve("AbsentOuter.class"));
+    OmitMethodsPredicate omitAAndB =
+        new OmitMethodsPredicate(
+            Arrays.asList(
+                Pattern.compile("^ParameterUtil\\.m\\(AbsentOuter\\.A\\)$"),
+                Pattern.compile("^ParameterUtil\\.m\\(AbsentOuter\\.B(\\[\\])?\\)$")));
+    try (URLClassLoader parameterLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              ClassOrInterfaceType.forType(parameterLoader.loadClass("ParameterUtil")),
+              new DefaultReflectionPredicate(),
+              omitAAndB,
+              IS_PUBLIC,
+              null);
+      // The overloads for A, B, and B[], whose operations all have the same types.
+      assertEquals(3, extractor.getOmittedOperations().size());
+      OmitMethodsPredicate predicate =
+          omitAAndB.omittingOverriddenMethods(extractor.getOmittedOperations());
+      for (String className : Arrays.asList("TakesA", "TakesB", "TakesC")) {
+        Method overridden = parameterLoader.loadClass(className).getMethods()[0];
+        assertEquals(
+            className,
+            !className.equals("TakesC"),
+            predicate.shouldOmit(TypedOperation.forMethod(overridden)));
+      }
+    }
+  }
+
+  /**
+   * Tests that an omit pattern distinguishes two overloads whose parameter types are {@code
+   * p$X.Outer.A} and {@code p.X.Outer.A}, where {@code p$X} is a package, even though reflection
+   * cannot read those types.
+   */
+  @Test
+  public void testOmittedOverloadsWithDollarSignInPackageName() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(dir, "Outer", "package p$X;", "public class Outer { public static class A {} }");
+    compile(
+        dir,
+        "X",
+        "package p;",
+        "public class X {",
+        "  public static class Outer {",
+        "    public static class A implements java.io.Serializable {}",
+        "  }",
+        "}");
+    compile(
+        dir,
+        "OverloadUtil",
+        "interface Takes1<T> { void m(T x); }",
+        "interface Takes2<T extends java.io.Serializable> { void m(T x); }",
+        "class OverloadUtil implements Takes1<p$X.Outer.A>, Takes2<p.X.Outer.A> {",
+        "  public void m(p$X.Outer.A x) {}",
+        "  public void m(p.X.Outer.A x) {}",
+        "}");
+    Files.delete(dir.resolve("p$X").resolve("Outer.class"));
+    Files.delete(dir.resolve("p").resolve("X$Outer.class"));
+    try (URLClassLoader overloadLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      assertOmittedOverloads(overloadLoader, "p\\$X", true, false);
+      assertOmittedOverloads(overloadLoader, "p\\.X", false, true);
+      assertOmittedOverloads(overloadLoader, "p[$.]X", true, true);
+    }
+  }
+
+  /**
+   * Asserts which interface methods Randoop omits, given an omit pattern that matches overloads of
+   * {@code OverloadUtil.m}.
+   *
+   * @param overloadLoader the class loader for {@code OverloadUtil}
+   * @param prefixRegex matches the part of the parameter type that precedes {@code .Outer.A}
+   * @param omits1 true if Randoop should omit {@code Takes1.m}, which takes a {@code p$X.Outer.A}
+   * @param omits2 true if Randoop should omit {@code Takes2.m}, which takes a {@code p.X.Outer.A}
+   */
+  private static void assertOmittedOverloads(
+      ClassLoader overloadLoader, String prefixRegex, boolean omits1, boolean omits2)
+      throws Exception {
+    OmitMethodsPredicate omitOverloads =
+        new OmitMethodsPredicate(
+            Collections.singletonList(
+                Pattern.compile("^OverloadUtil\\.m\\(" + prefixRegex + "\\.Outer\\.A\\)$")));
+    OperationExtractor extractor =
+        OperationExtractor.extract(
+            new ReflectionManager(IS_PUBLIC),
+            ClassOrInterfaceType.forType(overloadLoader.loadClass("OverloadUtil")),
+            new DefaultReflectionPredicate(),
+            omitOverloads,
+            IS_PUBLIC,
+            null);
+    OmitMethodsPredicate predicate =
+        omitOverloads.omittingOverriddenMethods(extractor.getOmittedOperations());
+    Method m1 = overloadLoader.loadClass("Takes1").getMethods()[0];
+    Method m2 = overloadLoader.loadClass("Takes2").getMethods()[0];
+    assertEquals(prefixRegex, omits1, predicate.shouldOmit(TypedOperation.forMethod(m1)));
+    assertEquals(prefixRegex, omits2, predicate.shouldOmit(TypedOperation.forMethod(m2)));
+  }
+
+  /**
+   * Tests that {@link OperationExtractor} examines the declared methods of an inaccessible class,
+   * even if reflection cannot read the methods that the class inherits.
+   */
+  @Test
+  public void testInaccessibleClassWithUnreadableInheritedMethod() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "InheritingUtil",
+        "class AbsentArg {}",
+        "interface OmittedInterface { void omitted(); }",
+        "class UnreadableBase { public AbsentArg get() { return null; } }",
+        "class InheritingUtil extends UnreadableBase implements OmittedInterface {",
+        "  public void omitted() {}",
+        "}");
+    Files.delete(dir.resolve("AbsentArg.class"));
+    try (URLClassLoader inheritingLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              ClassOrInterfaceType.forType(inheritingLoader.loadClass("InheritingUtil")),
+              new DefaultReflectionPredicate(),
+              OMIT_UTIL,
+              IS_PUBLIC,
+              null);
+      Method overridden =
+          inheritingLoader.loadClass("OmittedInterface").getDeclaredMethod("omitted");
+      assertTrue(
+          OMIT_UTIL
+              .omittingOverriddenMethods(extractor.getOmittedOperations())
+              .shouldOmit(TypedOperation.forMethod(overridden)));
+    }
+  }
+
+  /**
+   * Tests that {@link OperationExtractor} examines an inaccessible class whose declaration
+   * reflection cannot read, and ignores one whose methods reflection cannot read.
+   */
+  @Test
+  public void testInaccessibleClass() throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "HiddenUtil",
+        "class AbsentArg {}",
+        "interface OmittedInterface { void omitted(); }",
+        "class HiddenUtil<T extends AbsentArg>",
+        "    implements OmittedInterface, java.util.function.Supplier<AbsentArg> {",
+        "  public void omitted() {}",
+        "  public AbsentArg get() { return null; }",
+        "}",
+        "class ReadableHiddenUtil<T extends AbsentArg> implements OmittedInterface {",
+        "  public void omitted() {}",
+        "}");
+    Files.delete(dir.resolve("AbsentArg.class"));
+    try (URLClassLoader hiddenLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      TypedClassOperation overridden =
+          TypedOperation.forMethod(
+              hiddenLoader.loadClass("OmittedInterface").getDeclaredMethod("omitted"));
+      for (String className : Arrays.asList("HiddenUtil", "ReadableHiddenUtil")) {
+        OperationExtractor extractor =
+            OperationExtractor.extract(
+                new ReflectionManager(IS_PUBLIC),
+                ClassOrInterfaceType.forType(hiddenLoader.loadClass(className)),
+                new DefaultReflectionPredicate(),
+                OMIT_UTIL,
+                IS_PUBLIC,
+                null);
+        assertTrue(extractor.getOperations().isEmpty());
+        // Reflection cannot read the methods of HiddenUtil, because one returns an AbsentArg.
+        assertEquals(
+            className,
+            className.equals("ReadableHiddenUtil"),
+            OMIT_UTIL
+                .omittingOverriddenMethods(extractor.getOmittedOperations())
+                .shouldOmit(overridden));
+      }
+    }
+  }
+
+  /**
+   * Tests that {@link OperationExtractor} extracts the operations of an accessible class, even if
+   * reflection cannot read the annotations of an inaccessible method of the class.
+   */
+  @Test
+  public void testInaccessibleMethodWithUnreadableAnnotation() throws Exception {
+    assertOmitsMethodWithUnreadableAnnotation(
+        "AccessibleUtil",
+        "AbsentEnum value();",
+        "@Unreadable(AbsentEnum.A)",
+        Arrays.asList("AccessibleUtil.<init>", "AccessibleUtil.used", "java.lang.Object.getClass"));
+  }
+
+  /**
+   * Like {@link #testInaccessibleMethodWithUnreadableAnnotation}, but the default value of an
+   * annotation element is a class that is absent at run time. Reading the annotation throws an
+   * exception that is not a {@link LinkageError}.
+   */
+  @Test
+  public void testInaccessibleMethodWithUnreadableAnnotationDefault() throws Exception {
+    assertOmitsMethodWithUnreadableAnnotation(
+        "AccessibleUtil",
+        "Class<?> value() default AbsentEnum.class;",
+        "@Unreadable",
+        Arrays.asList("AccessibleUtil.<init>", "AccessibleUtil.used", "java.lang.Object.getClass"));
+  }
+
+  /**
+   * Tests that {@link OperationExtractor} examines the methods of an inaccessible class, even if
+   * reflection cannot read the annotations of a method of the class.
+   */
+  @Test
+  public void testInaccessibleClassWithUnreadableAnnotation() throws Exception {
+    assertOmitsMethodWithUnreadableAnnotation(
+        "HiddenUtil", "AbsentEnum value();", "@Unreadable(AbsentEnum.A)", Collections.emptyList());
+  }
+
+  /**
+   * Like {@link #testInaccessibleClassWithUnreadableAnnotation}, but the default value of an
+   * annotation element is a class that is absent at run time.
+   */
+  @Test
+  public void testInaccessibleClassWithUnreadableAnnotationDefault() throws Exception {
+    assertOmitsMethodWithUnreadableAnnotation(
+        "HiddenUtil",
+        "Class<?> value() default AbsentEnum.class;",
+        "@Unreadable",
+        Collections.emptyList());
+  }
+
+  /**
+   * Asserts that, given a class that overrides {@code Base.omitted()} by a method whose annotations
+   * reflection cannot read, Randoop omits {@code Base.omitted()}.
+   *
+   * @param className the name of a class, which is "AccessibleUtil" or "HiddenUtil"
+   * @param element the declaration of the element of the annotation type {@code Unreadable}, which
+   *     mentions the enum {@code AbsentEnum}
+   * @param annotation the annotation to write on each overriding method
+   * @param expectedNames the sorted names of the operations that Randoop should extract from the
+   *     class
+   */
+  private void assertOmitsMethodWithUnreadableAnnotation(
+      String className, String element, String annotation, List<String> expectedNames)
+      throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "AccessibleUtil",
+        "import java.lang.annotation.Retention;",
+        "import java.lang.annotation.RetentionPolicy;",
+        "enum AbsentEnum { A }",
+        "@Retention(RetentionPolicy.RUNTIME) @interface Unreadable { " + element + " }",
+        "class Base { protected void omitted() {} }",
+        "public class AccessibleUtil extends Base {",
+        "  public AccessibleUtil() {}",
+        "  public void used() {}",
+        "  " + annotation + " protected void omitted() {}",
+        "}",
+        "class HiddenUtil extends Base {",
+        "  " + annotation + " public void omitted() {}",
+        "}");
+    Files.delete(dir.resolve("AbsentEnum.class"));
+    try (URLClassLoader annotationLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      Class<?> c = annotationLoader.loadClass(className);
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              ClassOrInterfaceType.forType(c),
+              new DefaultReflectionPredicate(),
+              OMIT_UTIL,
+              IS_PUBLIC,
+              null);
+      assertEquals(expectedNames, operationNames(extractor));
+      Method overridden = annotationLoader.loadClass("Base").getDeclaredMethod("omitted");
+      assertTrue(
+          OMIT_UTIL
+              .omittingOverriddenMethods(extractor.getOmittedOperations())
+              .shouldOmit(TypedOperation.forMethod(overridden)));
     }
   }
 
