@@ -156,7 +156,7 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * A file containing a list of regular expressions that indicate classes not to call in a test.
    * These patterns are used along with those provided with {@code --omit-classes}.
    */
-  @Option("File containing regular expressions for methods to omit")
+  @Option("File containing regular expressions for classes to omit")
   public static List<Path> omit_classes_file = new ArrayList<>();
 
   /**
@@ -179,10 +179,11 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * A call can still dispatch to any other omitted method. An example is an omitted method of a
    * non-public class that implements an interface under test, if no command-line argument specifies
    * the non-public class. Specifying a class does not specify an inaccessible class that is nested
-   * in it. Another example is an inaccessible method in a module that does not open its package to
-   * Randoop, such as a method of a non-public JDK class. A third example is a method that
-   * reflection cannot list, because a method of the same class mentions a class that is not on the
-   * classpath.
+   * in it. Specifying a class has no effect if the class is excluded by {@code --omit-classes},
+   * {@code --omit-classes-file}, or the default list of classes to omit. Another example is an
+   * inaccessible method in a module that does not open its package to Randoop, such as a method of a
+   * non-public JDK class. A third example is a method that reflection cannot list, because a method
+   * of the same class mentions a class that is not on the classpath.
    *
    * <p>If the regular expression contains anchors "{@code ^}" or "{@code $}", they refer to the
    * beginning and the end of the signature string.
