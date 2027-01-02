@@ -21,6 +21,7 @@ import org.apache.commons.io.IOUtils;
 import org.junit.Test;
 import randoop.DummyVisitor;
 import randoop.condition.RandoopSpecificationError;
+import randoop.operation.TypedClassOperation;
 import randoop.operation.TypedOperation;
 import randoop.sequence.ExecutableSequence;
 import randoop.sequence.Sequence;
@@ -29,6 +30,7 @@ import randoop.test.DummyCheckGenerator;
 import randoop.test.ExpectedExceptionCheckGen;
 import randoop.test.RegressionCaptureGenerator;
 import randoop.types.ClassOrInterfaceType;
+import randoop.types.Type;
 import randoop.util.MultiMap;
 
 /**
@@ -48,6 +50,13 @@ public class NonJavaNameTest {
 
   /** A name that contains a soft hyphen, which a Java compiler ignores within an identifier. */
   private static final String IGNORABLE = "ign\u00ad";
+
+  /**
+   * A predicate that omits no method. Unlike {@link OmitMethodsPredicate#NO_OMISSION}, it has a
+   * pattern. Comparing a method to a pattern requires a signature of the method.
+   */
+  private static final OmitMethodsPredicate OMIT_NOTHING =
+      new OmitMethodsPredicate(Collections.singletonList(Pattern.compile("^nothing$")));
 
   @Test
   public void testMethodsAndFields() throws Exception {
@@ -73,22 +82,53 @@ public class NonJavaNameTest {
   }
 
   /**
+   * Tests that no assertion calls a side-effect-free method whose name cannot appear in source
+   * code. A user can list such a method in the file for {@code --side-effect-free-methods}.
+   */
+  @Test
+  public void testSideEffectFreeMethod() throws Exception {
+    Class<?> renamed = new RenamingLoader().loadClass(NonJavaNameInput.Members.class.getName());
+    MultiMap<Type, TypedClassOperation> sideEffectFreeMethods = new MultiMap<>();
+    for (String name : Arrays.asList("goto", "usable")) {
+      sideEffectFreeMethods.add(
+          Type.forClass(renamed), TypedOperation.forMethod(renamed.getMethod(name)));
+    }
+    String code =
+        assertionCode(
+            TypedOperation.forConstructor(renamed.getConstructor()), sideEffectFreeMethods);
+    assertFalse(code, code.contains("goto"));
+    assertTrue(code, code.contains("usable"));
+  }
+
+  /**
    * Returns the code of the regression assertions for a call to {@code method}.
    *
    * @param method a static method that has no formal parameters
    * @return the code of the regression assertions for a call to {@code method}
    */
   private static String assertionCode(Method method) throws RandoopSpecificationError {
+    return assertionCode(TypedOperation.forMethod(method), new MultiMap<>());
+  }
+
+  /**
+   * Returns the code of the regression assertions for a call to {@code operation}.
+   *
+   * @param operation an operation that has no inputs
+   * @param sideEffectFreeMethods the methods that an assertion can call, indexed by receiver type
+   * @return the code of the regression assertions for a call to {@code operation}
+   */
+  private static String assertionCode(
+      TypedClassOperation operation, MultiMap<Type, TypedClassOperation> sideEffectFreeMethods)
+      throws RandoopSpecificationError {
     ExecutableSequence eseq =
-        new ExecutableSequence(
-            new Sequence().extend(TypedOperation.forMethod(method), new ArrayList<>()));
+        new ExecutableSequence(new Sequence().extend(operation, new ArrayList<>()));
     eseq.execute(new DummyVisitor(), new DummyCheckGenerator());
     RegressionCaptureGenerator generator =
         new RegressionCaptureGenerator(
             new ExpectedExceptionCheckGen(IS_PUBLIC),
-            new MultiMap<>(),
+            sideEffectFreeMethods,
             IS_PUBLIC,
-            OmitMethodsPredicate.NO_OMISSION,
+            OMIT_NOTHING,
             true);
     StringJoiner code = new StringJoiner(System.lineSeparator());
     for (Check check : generator.generateTestChecks(eseq).checks()) {
@@ -123,8 +163,7 @@ public class NonJavaNameTest {
             new ReflectionManager(IS_PUBLIC),
             ClassOrInterfaceType.forClass(renamed),
             new DefaultReflectionPredicate(),
-            // Comparing a method to an omit pattern requires a signature of the method.
-            new OmitMethodsPredicate(Collections.singletonList(Pattern.compile("^nothing$"))),
+            OMIT_NOTHING,
             IS_PUBLIC,
             null);
     Set<String> result = new TreeSet<>();

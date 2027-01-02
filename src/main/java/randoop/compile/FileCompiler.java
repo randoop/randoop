@@ -1,5 +1,7 @@
 package randoop.compile;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -14,7 +16,10 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import randoop.main.RandoopBug;
 
-/** Compiler for Java source code files. Ignores each other source file on the classpath. */
+/**
+ * Compiler for Java source code files, each of which must be encoded in UTF-8. Ignores each other
+ * source file on the classpath.
+ */
 public class FileCompiler {
 
   /**
@@ -66,7 +71,7 @@ public class FileCompiler {
 
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
     try (StandardJavaFileManager fileManager =
-        compiler.getStandardFileManager(diagnostics, null, null)) {
+        compiler.getStandardFileManager(diagnostics, null, UTF_8)) {
       Iterable<? extends JavaFileObject> filesToCompile =
           fileManager.getJavaFileObjectsFromFiles(sourceFiles);
 

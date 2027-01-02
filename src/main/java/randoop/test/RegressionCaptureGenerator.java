@@ -352,12 +352,19 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
       AccessibilityPredicate accessibility,
       Class<?> receiverClass) {
 
+    AccessibleObject executable = m.getOperation().getReflectionObject();
+
+    // Source code must be able to name the method. Test this first, because `shouldOmit` throws an
+    // exception if the method's name is not a Java identifier.
+    if (executable instanceof Method && !Util.isJavaIdentifier(((Method) executable).getName())) {
+      return false;
+    }
+
     if (omitMethodsPredicate.shouldOmit(m, receiverClass)) {
       return false;
     }
 
     // Must be accessible.
-    AccessibleObject executable = m.getOperation().getReflectionObject();
     if (executable instanceof Method) {
       Method method = (Method) executable;
       if (!accessibility.isAccessible(method)) {

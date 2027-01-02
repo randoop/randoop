@@ -996,6 +996,9 @@ public class Minimize extends CommandHandler {
     // Command to compile the input Java file.
     List<String> command = new ArrayList<>();
     command.add(Globals.jdkBinDir.resolve("javac").toString());
+    // `writeToFile` writes the file in UTF-8.
+    command.add("-encoding");
+    command.add("UTF-8");
     command.add("-classpath");
     command.add(classpath == null ? "." : "." + PATH_SEPARATOR + classpath);
     command.add(file.toAbsolutePath().toString());
