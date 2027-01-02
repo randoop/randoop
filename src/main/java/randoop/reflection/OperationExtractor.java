@@ -836,9 +836,16 @@ public class OperationExtractor extends DefaultClassVisitor {
     // DefaultReflectionPredicate rejects a @CheckRep method, because such a method is a contract
     // rather than a method under test. Nonetheless, a call to a method that it overrides might
     // dispatch to it. Test for synthetic methods because a compiler copies annotations to bridges.
-    boolean isCheckRep = method.isAnnotationPresent(CheckRep.class) && !method.isSynthetic();
-    if (!isCheckRep && !reflectionPredicate.test(method)) {
-      return;
+    try {
+      boolean isCheckRep = !method.isSynthetic() && method.isAnnotationPresent(CheckRep.class);
+      if (!isCheckRep && !reflectionPredicate.test(method)) {
+        return;
+      }
+    } catch (LinkageError e) {
+      // Reflection cannot read the annotations of the method if, for example, an annotation has an
+      // element whose type is not on the classpath. Do not return, because whether an omit pattern
+      // matches the method does not depend on the annotations.
+      Log.logPrintf("Cannot read the annotations of inaccessible method: %s: %s%n", method, e);
     }
     if (!Signatures.isIdentifier(method.getName())) {
       // RawSignature cannot represent the method, so no omit pattern can match it.  An example of

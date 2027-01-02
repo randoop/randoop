@@ -921,6 +921,70 @@ public class UnreadableTypesTest {
   }
 
   /**
+   * Tests that {@link OperationExtractor} extracts the operations of an accessible class, even if
+   * reflection cannot read the annotations of an inaccessible method of the class.
+   */
+  @Test
+  public void testInaccessibleMethodWithUnreadableAnnotation() throws Exception {
+    assertOmitsMethodWithUnreadableAnnotation("AccessibleUtil", Arrays.asList("<init>", "used"));
+  }
+
+  /**
+   * Tests that {@link OperationExtractor} examines the methods of an inaccessible class, even if
+   * reflection cannot read the annotations of a method of the class.
+   */
+  @Test
+  public void testInaccessibleClassWithUnreadableAnnotation() throws Exception {
+    assertOmitsMethodWithUnreadableAnnotation("HiddenUtil", Collections.emptyList());
+  }
+
+  /**
+   * Asserts that, given a class that overrides {@code Base.omitted()} by a method whose annotations
+   * reflection cannot read, Randoop omits {@code Base.omitted()}.
+   *
+   * @param className the name of a class, which is "AccessibleUtil" or "HiddenUtil"
+   * @param expectedNames the names of the operations that Randoop should extract from the class
+   */
+  private void assertOmitsMethodWithUnreadableAnnotation(
+      String className, List<String> expectedNames) throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    compile(
+        dir,
+        "AccessibleUtil",
+        "import java.lang.annotation.Retention;",
+        "import java.lang.annotation.RetentionPolicy;",
+        "enum AbsentEnum { A }",
+        "@Retention(RetentionPolicy.RUNTIME) @interface Unreadable { AbsentEnum value(); }",
+        "class Base { protected void omitted() {} }",
+        "public class AccessibleUtil extends Base {",
+        "  public AccessibleUtil() {}",
+        "  public void used() {}",
+        "  @Unreadable(AbsentEnum.A) protected void omitted() {}",
+        "}",
+        "class HiddenUtil extends Base {",
+        "  @Unreadable(AbsentEnum.A) public void omitted() {}",
+        "}");
+    Files.delete(dir.resolve("AbsentEnum.class"));
+    try (URLClassLoader annotationLoader = new URLClassLoader(new URL[] {dir.toUri().toURL()})) {
+      Class<?> c = annotationLoader.loadClass(className);
+      OperationExtractor extractor =
+          OperationExtractor.extract(
+              new ReflectionManager(IS_PUBLIC),
+              ClassOrInterfaceType.forType(c),
+              new DefaultReflectionPredicate(),
+              OMIT_UTIL,
+              IS_PUBLIC,
+              null);
+      assertEquals(expectedNames, operationNames(extractor));
+      Method overridden = annotationLoader.loadClass("Base").getDeclaredMethod("omitted");
+      assertTrue(
+          OMIT_UTIL
+              .omittingOverriddenMethods(extractor.getOmittedOperations())
+              .shouldOmit(TypedOperation.forMethod(overridden)));
+    }
+  }
+
+  /**
    * Returns an extractor that has visited an unreadable class and that omits the methods that match
    * {@link #OMIT_UTIL}. The extractor ignores private members, such as the field {@code
    * $jacocoData} that JaCoCo adds to a class when these tests run under Java 8.
