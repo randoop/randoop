@@ -157,7 +157,7 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * These patterns are used along with those provided with {@code --omit-classes}.
    */
   @Option("File containing regular expressions for methods to omit")
-  public static @MonotonicNonNull List<Path> omit_classes_file = null;
+  public static List<Path> omit_classes_file = new ArrayList<>();
 
   /**
    * A regex that indicates methods that should not be called directly in generated tests. This does
