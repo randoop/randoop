@@ -200,7 +200,7 @@ public abstract class GenInputsAbstract extends CommandHandler {
    * --omit-methods}, and the default omissions.
    */
   @Option("File containing regular expressions for methods to omit")
-  public static @MonotonicNonNull List<Path> omit_methods_file = null;
+  public static List<Path> omit_methods_file = new ArrayList<>();
 
   /**
    * Include methods that are otherwise omitted by default. Unless you set this to true, every
