@@ -170,6 +170,23 @@ public class GetClassCastTest {
     assertFalse(classArgument.isGeneric());
   }
 
+  /** The receiver of {@code getClass()} is a String. */
+  @Test
+  public void testGetClassOfString() throws NoSuchMethodException, RandoopSpecificationError {
+    assertEquals(
+        JavaTypes.STRING_TYPE, castGetClassResult(Sequence.createSequenceForPrimitive("hello")));
+  }
+
+  /** The receiver and the result of {@code getClass()} have the same value and the same type. */
+  @Test
+  public void testGetClassOfClassClass() throws NoSuchMethodException, RandoopSpecificationError {
+    TypedOperation getClassOp = TypedOperation.forMethod(Object.class.getMethod("getClass"));
+    Sequence sequence = Sequence.createSequenceForPrimitive("hello");
+    sequence = sequence.extend(getClassOp, Collections.singletonList(sequence.getLastVariable()));
+    sequence = sequence.extend(getClassOp, Collections.singletonList(sequence.getLastVariable()));
+    assertEquals(getClassOp.getOutputType(), castGetClassResult(sequence));
+  }
+
   /**
    * Extends the given sequence by a call to {@code getClass()} on its last value, executes it,
    * casts the result to its run-time type, and returns the type argument of the {@code Class} type
