@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.StringJoiner;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.lang.model.SourceVersion;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.regex.qual.Regex;
@@ -45,21 +46,44 @@ public final class Util {
   }
 
   /**
-   * Returns true if the string is a legal Java identifier.
+   * Returns true if the string is a legal Java identifier. A class file can contain a name that is
+   * not, such as {@code foo-impl} (which the Kotlin compiler creates) or the keyword {@code goto}.
+   * Source code cannot use a member that has such a name.
+   *
+   * <p>This method returns false for a name that contains an ignorable character, such as U+200C. A
+   * Java compiler disregards such a character, so in source code the name refers to a different
+   * member or class.
    *
    * @param s string to test
-   * @return true if the string is a legal Java identifier
+   * @return true if the string is a legal Java identifier that contains no ignorable character
    */
   public static boolean isJavaIdentifier(String s) {
-    if (s == null || s.length() == 0 || !Character.isJavaIdentifierStart(s.charAt(0))) {
-      return false;
-    }
-    for (int i = 1; i < s.length(); i++) {
-      if (!Character.isJavaIdentifierPart(s.charAt(i))) {
-        return false;
+    // SourceVersion.isIdentifier returns true for a keyword.
+    return SourceVersion.isIdentifier(s)
+        && !SourceVersion.isKeyword(s)
+        && s.codePoints().noneMatch(Character::isIdentifierIgnorable);
+  }
+
+  /**
+   * Returns {@code sourceCode}, with each non-ASCII character replaced by a Unicode escape such as
+   * <code>&#92;u00e9</code>. The result has the same meaning to a Java compiler, and its meaning
+   * does not depend on the encoding that the compiler uses to read it.
+   *
+   * @param sourceCode Java source code in which no backslash immediately precedes a non-ASCII
+   *     character
+   * @return {@code sourceCode}, with each non-ASCII character replaced by a Unicode escape
+   */
+  public static String escapeNonAscii(String sourceCode) {
+    StringBuilder result = new StringBuilder(sourceCode.length());
+    for (int i = 0; i < sourceCode.length(); i++) {
+      char c = sourceCode.charAt(i);
+      if (c < 128) {
+        result.append(c);
+      } else {
+        result.append(String.format("\\u%04x", (int) c));
       }
     }
-    return true;
+    return result.toString();
   }
 
   /**

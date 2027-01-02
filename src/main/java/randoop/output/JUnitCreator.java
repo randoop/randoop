@@ -59,6 +59,7 @@ import randoop.main.GenTests;
 import randoop.main.RandoopBug;
 import randoop.sequence.ExecutableSequence;
 import randoop.util.JavaLangNames;
+import randoop.util.Util;
 
 /** Creates Java source as {@code String} for a suite of JUnit4 tests. */
 @SuppressWarnings("deprecation") // TODO: fix. "new ClassOrInterfaceType()" does not handle generics
@@ -375,7 +376,9 @@ public final class JUnitCreator {
     statements.add(new IfStmt(new NameExpr("debug"), new ExpressionStmt(call), null));
 
     // TODO make sequence generate list of JavaParser statements
-    String sequenceBlockString = "{ " + testSequence.toCodeString() + " }";
+    // Escaping lets a user compile the test no matter what the default charset is. It also lets
+    // JavaParser parse an identifier that contains a character that JavaParser does not know.
+    String sequenceBlockString = "{ " + Util.escapeNonAscii(testSequence.toCodeString()) + " }";
     BlockStmt sequenceBlock;
     // try {
     try {

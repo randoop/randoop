@@ -36,6 +36,7 @@ import randoop.types.Type;
 import randoop.types.TypeTuple;
 import randoop.types.UnreadableTypes;
 import randoop.util.Log;
+import randoop.util.Util;
 
 /**
  * OperationExtractor is a {@link ClassVisitor} that creates a collection of {@link TypedOperation}
@@ -1010,12 +1011,17 @@ public class OperationExtractor extends DefaultClassVisitor {
   }
 
   /**
-   * Creates a {@link EnumConstant} object for the {@link Enum}.
+   * Creates a {@link EnumConstant} object for the {@link Enum}, unless source code cannot name the
+   * constant because its name is not a Java identifier.
    *
    * @param e an {@link Enum} object to be represented as an {@link Operation}
    */
   @Override
   public void visit(Enum<?> e) {
+    if (!Util.isJavaIdentifier(e.name())) {
+      Log.logPrintf("Will not use enum constant that source code cannot name: %s%n", e.name());
+      return;
+    }
     ClassOrInterfaceType enumType = NonParameterizedType.forClass(e.getDeclaringClass());
     assert !enumType.isGeneric() : "type of enum class cannot be generic";
     EnumConstant op = new EnumConstant(e);

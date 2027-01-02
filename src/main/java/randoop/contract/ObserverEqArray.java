@@ -13,6 +13,7 @@ import randoop.sequence.Value;
 import randoop.types.JavaTypes;
 import randoop.types.PrimitiveTypes;
 import randoop.types.TypeTuple;
+import randoop.util.Util;
 
 /**
  * A check recording the current state of an array during execution.
@@ -57,8 +58,9 @@ public final class ObserverEqArray extends ObjectContract {
    * @param value an array
    * @param isAccessible the accessibility predicate
    * @return true iff the array elements are primitives, boxed primitives, accessible Classes,
-   *     accessible Enums, or Strings that an assertion can contain (see {@link
-   *     Value#isUnassertableString}), or if the array consists of only null values
+   *     constants of an accessible Enum whose names are Java identifiers, or Strings that an
+   *     assertion can contain (see {@link Value#isUnassertableString}), or if the array consists of
+   *     only null values
    */
   public static boolean isLiteralType(Object value, AccessibilityPredicate isAccessible) {
     @SuppressWarnings("nullness:assignment") // `value` is an array
@@ -76,7 +78,11 @@ public final class ObserverEqArray extends ObjectContract {
     if (!isAccessible.isAccessible(cls)) {
       return false;
     }
-    return cls.isEnum() || Arrays.stream((Object[]) value).allMatch(element -> element == null);
+    return Arrays.stream((Object[]) value)
+        .allMatch(
+            element ->
+                element == null
+                    || (cls.isEnum() && Util.isJavaIdentifier(((Enum<?>) element).name())));
   }
 
   /**
