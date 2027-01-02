@@ -9,6 +9,7 @@ public class NonJavaNameInput {
     public static int hyphen_static_field = 2;
     public int gotX = 3;
     public int acute = 4;
+    public int ign__ = 10;
 
     public int hyphen_method() {
       return 5;
@@ -26,6 +27,10 @@ public class NonJavaNameInput {
       return 8;
     }
 
+    public int ign__() {
+      return 11;
+    }
+
     public int usable() {
       return 9;
     }
@@ -36,6 +41,7 @@ public class NonJavaNameInput {
     hyphen_constant,
     gotX,
     acute,
+    ign__,
     USABLE;
 
     public int hyphen_method() {

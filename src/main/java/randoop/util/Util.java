@@ -50,12 +50,18 @@ public final class Util {
    * not, such as {@code foo-impl} (which the Kotlin compiler creates) or the keyword {@code goto}.
    * Source code cannot use a member that has such a name.
    *
+   * <p>This method returns false for a name that contains an ignorable character, such as U+200C. A
+   * Java compiler disregards such a character, so in source code the name refers to a different
+   * member or class.
+   *
    * @param s string to test
-   * @return true if the string is a legal Java identifier
+   * @return true if the string is a legal Java identifier that contains no ignorable character
    */
   public static boolean isJavaIdentifier(String s) {
     // SourceVersion.isIdentifier returns true for a keyword.
-    return SourceVersion.isIdentifier(s) && !SourceVersion.isKeyword(s);
+    return SourceVersion.isIdentifier(s)
+        && !SourceVersion.isKeyword(s)
+        && s.codePoints().noneMatch(Character::isIdentifierIgnorable);
   }
 
   /**

@@ -182,17 +182,17 @@ public final class RegressionCaptureGenerator extends TestCheckGenerator {
               // The assertion passes the variable to `assertArrayEquals`, which does not compile
               // if the variable's declared type is not an array type, such as `Serializable`.
               && var.getType().isArray()
+              // Test the length first, because `isLiteralType` may examine every element.
+              && Array.getLength(runtimeValue) <= MAX_ARRAY_LENGTH
               && ObserverEqArray.isLiteralType(runtimeValue, isAccessible)) {
 
             if (!statement.isConstructorCall()) {
               checks.add(new ObjectCheck(new IsNotNull(), var));
             }
 
-            if (Array.getLength(runtimeValue) <= MAX_ARRAY_LENGTH) {
-              ObjectContract observerEqArray = new ObserverEqArray(runtimeValue, isAccessible);
-              ObjectCheck observerCheck = new ObjectCheck(observerEqArray, var);
-              checks.add(observerCheck);
-            }
+            ObjectContract observerEqArray = new ObserverEqArray(runtimeValue, isAccessible);
+            ObjectCheck observerCheck = new ObjectCheck(observerEqArray, var);
+            checks.add(observerCheck);
 
           } else { // It's a more complex type with a non-null value.
 

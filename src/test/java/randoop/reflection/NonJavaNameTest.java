@@ -38,12 +38,16 @@ import randoop.util.MultiMap;
  * <p>A Java compiler cannot create such a name, but a compiler for another language can. For
  * example, the Kotlin compiler creates method names such as {@code foo-impl}. This test loads its
  * input, {@link NonJavaNameInput}, after replacing {@code hyphen_} by {@code hyphen-}, {@code gotX}
- * by {@code goto}, and {@code acute} by {@link #ACUTE} in each class file.
+ * by {@code goto}, {@code acute} by {@link #ACUTE}, and {@code ign__} by {@link #IGNORABLE} in each
+ * class file.
  */
 public class NonJavaNameTest {
 
   /** A legal Java identifier that contains a non-ASCII character. */
   private static final String ACUTE = "\u00e9t\u00e9";
+
+  /** A name that contains a soft hyphen, which a Java compiler ignores within an identifier. */
+  private static final String IGNORABLE = "ign\u00ad";
 
   @Test
   public void testMethodsAndFields() throws Exception {
@@ -160,6 +164,7 @@ public class NonJavaNameTest {
                 .replace("hyphen_", "hyphen-")
                 .replace("gotX", "goto")
                 .replace("acute", new String(ACUTE.getBytes(UTF_8), ISO_8859_1))
+                .replace("ign__", new String(IGNORABLE.getBytes(UTF_8), ISO_8859_1))
                 .getBytes(ISO_8859_1);
         return defineClass(name, bytes, 0, bytes.length);
       } catch (IOException e) {
