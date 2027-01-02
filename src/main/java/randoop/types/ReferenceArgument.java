@@ -126,7 +126,7 @@ public final class ReferenceArgument extends TypeArgument {
 
   @Override
   public boolean hasWildcard() {
-    return referenceType.isParameterized() && ((ClassOrInterfaceType) referenceType).hasWildcard();
+    return referenceType.hasWildcard();
   }
 
   @Override
