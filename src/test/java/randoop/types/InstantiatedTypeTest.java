@@ -357,6 +357,15 @@ public class InstantiatedTypeTest {
     /** A map whose keys and values have the same type. */
     java.util.Map<String, String> stringToString;
 
+    /** A list whose type argument is an array of lists with a wildcard. */
+    List<List<?>[]> wildcardArrayArgument;
+
+    /** A list with the wildcard nested inside two array dimensions. */
+    List<List<?>[][]> nestedWildcardArrayArgument;
+
+    /** A list whose array type argument contains no wildcard. */
+    List<List<String>[]> concreteArrayArgument;
+
     /**
      * A method whose parameter is a map whose keys and values have the same type.
      *
@@ -378,6 +387,14 @@ public class InstantiatedTypeTest {
     } catch (NoSuchFieldException e) {
       throw new Error(e);
     }
+  }
+
+  /** An array type argument can contain a wildcard in its component type. */
+  @Test
+  public void hasWildcardInArrayTypeArgumentTest() {
+    assertTrue(fieldType("wildcardArrayArgument").hasWildcard());
+    assertTrue(fieldType("nestedWildcardArrayArgument").hasWildcard());
+    assertFalse(fieldType("concreteArrayArgument").hasWildcard());
   }
 
   @Test
