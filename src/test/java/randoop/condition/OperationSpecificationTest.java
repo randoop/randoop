@@ -12,7 +12,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.junit.Test;
 import randoop.DummyVisitor;
 import randoop.condition.specification.Guard;
@@ -36,7 +35,6 @@ import randoop.test.PostConditionCheckGenerator;
 import randoop.test.TestCheckGenerator;
 import randoop.types.JavaTypes;
 import randoop.types.Type;
-import randoop.util.MultiMap;
 
 public class OperationSpecificationTest {
   @Test
@@ -288,10 +286,7 @@ public class OperationSpecificationTest {
     Map<AccessibleObject, OperationSpecification> specMap = new HashMap<>(1);
     specMap.put(method, spec);
 
-    Map<AccessibleObject, Set<Method>> parentMap = new HashMap<>();
-    MultiMap<OperationSignature, Method> signatureMap = new MultiMap<>();
-    SpecificationCollection collection =
-        new SpecificationCollection(specMap, signatureMap, parentMap);
+    SpecificationCollection collection = new SpecificationCollection(specMap);
     return collection.getExecutableSpecification(method);
   }
 
@@ -318,10 +313,7 @@ public class OperationSpecificationTest {
 
     Map<AccessibleObject, OperationSpecification> specMap = new HashMap<>();
     specMap.put(constructor, spec);
-    Map<AccessibleObject, Set<Method>> parentMap = new HashMap<>();
-    MultiMap<OperationSignature, Method> signatureMap = new MultiMap<>();
-    SpecificationCollection collection =
-        new SpecificationCollection(specMap, signatureMap, parentMap);
+    SpecificationCollection collection = new SpecificationCollection(specMap);
     return collection.getExecutableSpecification(constructor);
   }
 
@@ -348,10 +340,7 @@ public class OperationSpecificationTest {
 
     Map<AccessibleObject, OperationSpecification> specMap = new HashMap<>();
     specMap.put(method, spec);
-    Map<AccessibleObject, Set<Method>> parentMap = new HashMap<>();
-    MultiMap<OperationSignature, Method> signatureMap = new MultiMap<>();
-    SpecificationCollection collection =
-        new SpecificationCollection(specMap, signatureMap, parentMap);
+    SpecificationCollection collection = new SpecificationCollection(specMap);
     return collection.getExecutableSpecification(method);
   }
 }

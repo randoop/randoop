@@ -54,16 +54,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -88,16 +79,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -126,16 +108,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -160,16 +133,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -198,16 +162,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -232,16 +187,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -266,16 +212,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -304,16 +241,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -342,16 +270,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -380,16 +299,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -414,16 +324,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -448,16 +349,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -482,16 +374,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -522,16 +405,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -562,16 +436,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -602,16 +467,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -636,16 +492,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if iArray or data is null.",
-        "guard": {
-          "condition": "iArray==null || data==null",
-          "description": "if iArray or data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -670,16 +517,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fArray or data is null.",
-        "guard": {
-          "condition": "fArray==null || data==null",
-          "description": "if fArray or data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -704,16 +542,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if dArray or data is null.",
-        "guard": {
-          "condition": "dArray==null || data==null",
-          "description": "if dArray or data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -742,16 +571,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if iArray or data is null.",
-        "guard": {
-          "condition": "iArray==null || data==null",
-          "description": "if iArray or data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -780,16 +600,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fArray or data is null.",
-        "guard": {
-          "condition": "fArray==null || data==null",
-          "description": "if fArray or data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -818,16 +629,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if dArray or data is null.",
-        "guard": {
-          "condition": "dArray==null || data==null",
-          "description": "if dArray or data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -854,16 +656,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -890,16 +683,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -926,16 +710,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -966,16 +741,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if iArray or data is null.",
-        "guard": {
-          "condition": "iArray==null || data==null",
-          "description": "if iArray or data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -1006,16 +772,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fArray or data is null.",
-        "guard": {
-          "condition": "fArray==null || data==null",
-          "description": "if fArray or data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -1046,16 +803,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if dArray or data is null.",
-        "guard": {
-          "condition": "dArray==null || data==null",
-          "description": "if dArray or data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },

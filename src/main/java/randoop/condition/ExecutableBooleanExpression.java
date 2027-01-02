@@ -2,11 +2,14 @@ package randoop.condition;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Objects;
 import javax.tools.Diagnostic;
 import javax.tools.JavaFileObject;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.checkerframework.checker.signature.qual.ClassGetName;
+import org.checkerframework.checker.signature.qual.Identifier;
 import org.plumelib.util.StringsPlume;
 import randoop.Globals;
 import randoop.compile.SequenceCompiler;
@@ -232,6 +235,18 @@ public class ExecutableBooleanExpression {
   }
 
   /**
+   * Returns the types with which this expression was compiled, which are erased. The {@code i}th
+   * element is the type of the variable {@code xi} in {@link #getContractSource()}. If this
+   * expression is inherited, these are the types in the declaration of the overridden method, not
+   * the overriding one.
+   *
+   * @return the types of the variables in this expression
+   */
+  public Class<?>[] getParameterTypes() {
+    return expressionMethod.getParameterTypes();
+  }
+
+  /**
    * Creates a {@code java.lang.reflect.Method} to test the expression given by {@code
    * contractSource}.
    *
@@ -256,14 +271,16 @@ public class ExecutableBooleanExpression {
       SequenceCompiler compiler)
       throws RandoopSpecificationError {
     String packageName = signature.getPackageName();
-    String classname = classNameGenerator.next(); // ignore the class name in the signature
+    Class<?> neighbor = findNonPublicClass(packageName, signature.getParameterTypes());
+    // Ignore the class name in the signature.
+    String classname = unusedClassName(classNameGenerator, packageName, neighbor);
     String classText =
         createConditionClassSource(
             signature.getName(), expressionSource, parameterDeclaration, packageName, classname);
 
     Class<?> expressionClass;
     try {
-      expressionClass = compiler.compileAndLoad(packageName, classname, classText);
+      expressionClass = compiler.compileAndLoad(packageName, classname, classText, neighbor);
     } catch (SequenceCompilerException e) {
       String msg = getCompilerErrorMessage(e.getDiagnostics().getDiagnostics(), classText);
       throw new RandoopSpecificationError(msg, e);
@@ -274,6 +291,60 @@ public class ExecutableBooleanExpression {
     } catch (NoSuchMethodException e) {
       throw new RandoopBug("Condition class does not contain expression method", e);
     }
+  }
+
+  /**
+   * Returns the first name from {@code nameGenerator} that no loadable class in the given package
+   * has. If an expression class had the name of a class of the program under test, then one of them
+   * would be used in place of the other.
+   *
+   * @param nameGenerator generates simple class names
+   * @param packageName the name of a package, or null for the default package
+   * @param neighbor a class whose class loader will define the new class, or null if a child of the
+   *     system class loader will define it
+   * @return a simple name that no loadable class in the package has
+   */
+  // package-private to enable test code to call it
+  /*package*/ static @Identifier String unusedClassName(
+      NameGenerator nameGenerator, @Nullable String packageName, @Nullable Class<?> neighbor) {
+    ClassLoader loader =
+        neighbor == null ? ClassLoader.getSystemClassLoader() : neighbor.getClassLoader();
+    while (true) {
+      @Identifier String simpleName = nameGenerator.next();
+      @SuppressWarnings("signature:assignment") // a package name, ".", and a simple class name
+      @ClassGetName String className = packageName == null ? simpleName : packageName + "." + simpleName;
+      try {
+        Class.forName(className, false, loader);
+        // The name is in use. Try the next one.
+      } catch (ClassNotFoundException e) {
+        return simpleName;
+      } catch (LinkageError e) {
+        // A class file exists, but it cannot be loaded. Try the next name.
+      }
+    }
+  }
+
+  /**
+   * Returns a non-public class that is in the given package and that {@code types} mentions. An
+   * expression class can access such a class only if both are in the same run-time package.
+   *
+   * @param packageName the name of a package, or null for the default package
+   * @param types the parameter types of an expression method
+   * @return a non-public class in the package, or null if {@code types} mentions none
+   */
+  private static @Nullable Class<?> findNonPublicClass(
+      @Nullable String packageName, Class<?>[] types) {
+    for (Class<?> type : types) {
+      Class<?> c = type;
+      while (c.isArray()) {
+        c = c.getComponentType();
+      }
+      if (!Modifier.isPublic(c.getModifiers())
+          && Objects.equals(packageName, RawSignature.getPackageName(c.getPackage()))) {
+        return c;
+      }
+    }
+    return null;
   }
 
   /**

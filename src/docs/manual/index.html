@@ -1956,6 +1956,13 @@ The specification contains 3 lists of conditions, one for each different
 type of condition.
 </p>
 
+<p>
+Each field, method, and constructor that a guard or property uses should be
+public.  (The class that declares it need not be public.)  Otherwise, Randoop
+might halt with an error, because neither Randoop nor a generated test in
+another package can access the member.
+</p>
+
 <dl>
   <dt><i>Pre-condition</i></dt>
   <dd>
@@ -2138,14 +2145,26 @@ Randoop classifies a test sequence according to its last method call.
     Otherwise, the sequence is classified as error-revealing.
   </li>
   <li>
-    If the method is inherited, the method call is also checked against all
-    specifications of overridden methods in the inheritance chain.
-    If the call is invalid by any specification, the sequence is classified
-    as invalid.
+    If the method overrides or implements other methods, the method call is also
+    checked against the specification of each overridden or implemented method.
+    The call is invalid only if it violates the pre-conditions of every one of
+    these specifications that has any pre-conditions, because an overriding
+    method is permitted to weaken a pre-condition.
+    If the call violates the pre-conditions of one specification but satisfies
+    those of another, Randoop ignores the throws-conditions of the former.
+    However, a call that passes null to a formal parameter whose type is
+    annotated as <code>@NonNull</code> in the called method is always invalid.
     If the call is error-revealing by any specification, the sequence is
     classified as error-revealing.
     Otherwise, all specifications are satisfied and the sequence has
     expected behavior.
+    <p>
+    Randoop finds the overridden and implemented methods by examining the
+    supertypes of the class that declares the called method.  Therefore, if a
+    class implements an interface method only by inheriting a method from a
+    superclass that does not implement the interface, Randoop does not check
+    the call against the specification of the interface method.
+    </p>
   </li>
   <li>
     Otherwise, the sequence is classified according to the

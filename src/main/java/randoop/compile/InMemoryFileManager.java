@@ -63,9 +63,19 @@ class InMemoryFileManager extends ForwardingJavaFileManager<JavaFileManager> {
    * @return a class loader for the class files
    */
   /*package*/ ClassLoader createClassLoader() {
+    return new InMemoryClassLoader(getByteCodes());
+  }
+
+  /**
+   * Returns the contents of the class files that the compiler has created since the last call to
+   * {@link #clear}.
+   *
+   * @return the byte code of each class, indexed by the binary name of the class
+   */
+  /*package*/ Map<String, byte[]> getByteCodes() {
     Map<String, byte[]> byteCodes = new HashMap<>();
     classFiles.forEach((className, classFile) -> byteCodes.put(className, classFile.getByteCode()));
-    return new InMemoryClassLoader(byteCodes);
+    return byteCodes;
   }
 
   /** A class loader for classes whose byte code is in memory. */

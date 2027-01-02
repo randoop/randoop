@@ -217,10 +217,10 @@
     "throws": [
       {
         "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if the key or value is null",
+        "description": "throws NullPointerException if the key is null",
         "guard": {
-          "condition": "key==null || value==null",
-          "description": "if the key or value is null"
+          "condition": "key==null",
+          "description": "if the key is null"
         }
       }
     ],

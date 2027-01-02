@@ -19,10 +19,10 @@
     "throws": [
       {
         "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if either name or value is null",
+        "description": "throws NullPointerException if value is null",
         "guard": {
-          "condition": "name==null || value==null",
-          "description": "if either name or value is null"
+          "condition": "value==null",
+          "description": "if value is null"
         }
       }
     ],

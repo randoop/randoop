@@ -160,16 +160,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -194,16 +185,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if data is null.",
-        "guard": {
-          "condition": "data==null",
-          "description": "if data is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }

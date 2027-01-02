@@ -157,16 +157,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if inData is null.",
-        "guard": {
-          "condition": "inData==null",
-          "description": "if inData is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -249,16 +240,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if iArray is null.",
-        "guard": {
-          "condition": "iArray==null",
-          "description": "if iArray is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -349,16 +331,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if iArray is null.",
-        "guard": {
-          "condition": "iArray==null",
-          "description": "if iArray is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -385,16 +358,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fArray is null.",
-        "guard": {
-          "condition": "fArray==null",
-          "description": "if fArray is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -421,16 +385,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if dArray is null.",
-        "guard": {
-          "condition": "dArray==null",
-          "description": "if dArray is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -459,16 +414,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if iArray is null.",
-        "guard": {
-          "condition": "iArray==null",
-          "description": "if iArray is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -497,16 +443,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if fArray is null.",
-        "guard": {
-          "condition": "fArray==null",
-          "description": "if fArray is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   },
@@ -535,16 +472,7 @@
       "receiverName": "target",
       "returnName": "result"
     },
-    "throws": [
-      {
-        "exception": "java.lang.NullPointerException",
-        "description": "throws NullPointerException if dArray is null.",
-        "guard": {
-          "condition": "dArray==null",
-          "description": "if dArray is null."
-        }
-      }
-    ],
+    "throws": [],
     "post": [],
     "pre": []
   }
