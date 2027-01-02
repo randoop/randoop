@@ -1544,9 +1544,9 @@ public abstract class GenInputsAbstract extends CommandHandler {
           classname =
               Signatures.binaryNameToClassGetName(
                   Signatures.classfilenameToBinaryName(entry.getName()));
-          if (classname.startsWith(packageName)
-              // no following "." means the class is not in a subpackage.
-              && !classname.substring(packageName.length() + 1).contains(".")) {
+          int lastDotPos = classname.lastIndexOf('.');
+          String classPackageName = lastDotPos == -1 ? "" : classname.substring(0, lastDotPos);
+          if (classPackageName.equals(packageName)) {
             Class<?> classFromPackage = initializeClass(classname, jarFile);
             if (classFromPackage != null) {
               (accessibility.isAccessible(classFromPackage) ? classnames : inaccessibleClassnames)

@@ -60,6 +60,24 @@ public class TestPackageTest {
     checkClassnames(createJar());
   }
 
+  /**
+   * {@code --test-package} does not select a class in a jar file merely because the argument is a
+   * prefix of the class name.
+   */
+  @Test
+  public void packageNameIsPrefixOfClassName() throws Exception {
+    GenInputsAbstract.test_package.clear();
+    // These are prefixes of the names of an accessible class and an inaccessible class.
+    GenInputsAbstract.test_package.add(PACKAGE_NAME + ".Good");
+    GenInputsAbstract.test_package.add(PACKAGE_NAME + ".Package");
+    System.setProperty("java.class.path", createJar().toString());
+    Set<@ClassGetName String> inaccessibleClassnames = new LinkedHashSet<>();
+    assertEquals(
+        Collections.emptySet(),
+        GenInputsAbstract.getClassnamesFromArgs(IS_PUBLIC, inaccessibleClassnames));
+    assertEquals(Collections.emptySet(), inaccessibleClassnames);
+  }
+
   /** {@code --testjar} treats each class as {@code --test-package} does. */
   @Test
   public void testjar() throws Exception {
